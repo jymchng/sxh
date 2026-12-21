@@ -243,6 +243,23 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
+- **MCP parameter rules** (Claude Code 2.1.352): a deny or ask rule
+  `mcp__<server>__<tool>(<param>:<pattern>)` in the settings names one
+  parameter of one MCP tool's input. The text in parentheses is split at
+  its first `:` (`a:b:c` is the parameter `a` with the pattern `b:c`).
+  The rule matches a call whose parameter is present and not null and:
+  a string that, trimmed, equals the pattern with letter case ignored
+  (`*` is any run of characters, line breaks included; no other
+  character is special); a number or boolean by its JSON text (`5` and
+  `5.0` are `5`); a list with an item that matches; an object always.
+  Parentheses in an allow rule on an MCP tool, or on a whole server
+  (`mcp__gh(…)`, `mcp__gh__*(…)`), make the rule unusable, and the
+  settings diagnostics say `Parentheses in an MCP rule work only in deny
+  and ask rules on one tool, as in mcp__server__tool(param:value). Use
+  "mcp__gh__create" without parentheses. For all tools of a server, use
+  "mcp__gh__*" for the server "gh", or "mcp__gh__create__*" for a server
+  named "gh__create"` (for a whole server: `… Use "mcp__gh" without
+  parentheses, or use "mcp__gh__*" for all tools`).
 
 ### Cd rules
 
@@ -483,8 +500,23 @@ protected path); outside the working directories the directory answers.
 A shell command writing a protected path is approved `once`.
 
 `rm` and `rmdir` on a critical path always ask, in every mode, and no
-allow rule lifts them ("cannot be auto-allowed by permission rules"). The
-reason is Claude Code's text for the kind of path:
+allow rule lifts them ("cannot be auto-allowed by permission rules").
+The approval's `reason` is the prompt's warning line, as Claude Code
+2.1.352 words it: `Dangerous rm operation on critical path: <path>`
+(`rmdir` for rmdir) or `Dangerous rm operation on working directory or
+its ancestor: <path>`, where the path is the argument made absolute
+(`~` and `$HOME` are the home folder, a relative path starts at the
+shell's directory, a trailing `/` or `/*` stays). The home folder is a
+critical path even when the project is below it. When the user answers
+No on Opus 5.5 and later or on Fable, the refusal the model reads ends
+with `Note: The permission prompt had this warning, which the user may
+refer to:`, the warning line and `Whatever they asked for earlier, they
+may not want this action in any form now, and a changed version could
+run without asking them. So run one only if they now explicitly ask for
+the suggestion, a safer version or the action itself. If they just tell
+you to go on, in whatever words, they may mean without this step, so ask
+first.` Where nobody is asked (a block, `dontAsk`), the reason is
+Claude Code's text for the kind of path:
 
 - the shell's working directory, the workspace root (the directory sxh
   was started in) or a parent of either, or a bare wildcard over one of
@@ -626,7 +658,7 @@ in M:SS, to avoid holding up an unattended session`.
 | `permission.approved` | yes | `resolved_by`, `note`, `applied` |
 | `permission.denied` | yes | `resolved_by`, `note` |
 | `permission.expired` | yes | the approval timed out; expiry never approves |
-| `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
+| `permission.cancelled` | yes | `reason`: `requesting execution cancelled` (the turn was cancelled), `daemon restart`, or `permission mode changed` (the session's permission mode changed while the prompt was open and the new mode answers the call; Claude Code 2.1.353, D353-33) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
 | `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. A block the after-turn card asks about has `after_turn_card` (`"always"`, `"session"`, `"review"`; feature `permission_blocked_card`). A call refused without a safety check also has `auto_mode_unchecked`: `"no_check_in_session"` or `"no_verdict"` (feature `auto_mode_unchecked`). |

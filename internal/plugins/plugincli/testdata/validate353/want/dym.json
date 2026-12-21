@@ -1,0 +1,156 @@
+{
+  "success": true,
+  "strict": false,
+  "target": "<CASES>/dym/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/dym/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [
+      {
+        "path": "hoks",
+        "message": "Unknown field 'hoks' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.",
+        "code": null
+      },
+      {
+        "path": "nmae",
+        "message": "Unknown field 'nmae' — did you mean 'name'? Claude Code ignores unrecognized fields at load time, so this field has no effect.",
+        "code": null
+      },
+      {
+        "path": "user_config",
+        "message": "Field 'user_config' is the cross-tool spelling of Claude Code's 'userConfig'. Rename it to 'userConfig' for Claude Code to read it (the option shapes differ slightly — re-run validate after renaming to check). As-is, Claude Code ignores it at load time.",
+        "code": null
+      },
+      {
+        "path": "main",
+        "message": "Unknown field 'main' (commonly seen in an npm package.json). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "contributes",
+        "message": "Unknown field 'contributes' (commonly seen in a VS Code/Cursor extension manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "prompts",
+        "message": "Unknown field 'prompts' (commonly seen in an MCP server manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "dxt_version",
+        "message": "Unknown field 'dxt_version' (commonly seen in an MCPB/DXT manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "privacy_policies",
+        "message": "Unknown field 'privacy_policies' (commonly seen in manifests across many tools). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "capabilities",
+        "message": "'capabilities' is no longer read: what a hooks module hooks and calls on $ is read from its source and listed under its hooks.json below. Delete the field.",
+        "code": null
+      },
+      {
+        "path": "id",
+        "message": "Field 'id' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.",
+        "code": null
+      },
+      {
+        "path": "hosts",
+        "message": "Unknown field 'hosts' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.",
+        "code": null
+      },
+      {
+        "path": "abc",
+        "message": "Unknown field 'abc'. Claude Code ignores it at load time.",
+        "code": null
+      },
+      {
+        "path": "type",
+        "message": "Unknown field 'type' (commonly seen in an npm package.json). Claude Code ignores unrecognized fields at load time, so it's safe to keep.",
+        "code": null
+      },
+      {
+        "path": "Version",
+        "message": "Unknown field 'Version' — did you mean 'version'? Claude Code ignores unrecognized fields at load time, so this field has no effect.",
+        "code": null
+      },
+      {
+        "path": "engines",
+        "message": "'engines' must be an object such as { \"claude-code\": \">=2.1.0\" }; got number. It will be ignored at load time.",
+        "code": null
+      }
+    ],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": {
+    "modules": [],
+    "hooks": [],
+    "mcpServers": [],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [],
+    "commands": [],
+    "agents": [],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [],
+    "unread": [],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      },
+      {
+        "code": "LISTING_URL_SCHEME",
+        "title": "Listing link or icon path not accepted",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "bugs",
+        "message": "bugs \"x\" is not https:// or mailto:; it was dropped from the listing preview.",
+        "fix": "Use an https:// or mailto: URL."
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "success": false,
+  "strict": false,
+  "target": "<CASES>/content/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/content/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [
+    {
+      "file": "<CASES>/content/skills/b/SKILL.md",
+      "type": "skill",
+      "errors": [
+        {
+          "path": "allowed-tools",
+          "message": "allowed-tools must be a string or array of strings, got number.",
+          "code": null
+        }
+      ],
+      "warnings": [],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    },
+    {
+      "file": "<CASES>/content/agents/c.md",
+      "type": "agent",
+      "errors": [],
+      "warnings": [
+        {
+          "path": "frontmatter",
+          "message": "No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.",
+          "code": null
+        }
+      ],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    },
+    {
+      "file": "<CASES>/content/commands/b.md",
+      "type": "command",
+      "errors": [],
+      "warnings": [
+        {
+          "path": "frontmatter",
+          "message": "No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.",
+          "code": null
+        }
+      ],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    },
+    {
+      "file": "<CASES>/content/hooks/hooks.json",
+      "type": "hooks",
+      "errors": [
+        {
+          "path": "hooks",
+          "message": "hooks.PreToolUse.0.hooks.0: Unknown hook type \"zzz\" — a PreToolUse/PermissionRequest hook that cannot be loaded may be what guards the permissions declared beside it, so nothing it sits in is applied until the entry is fixed or removed",
+          "code": null
+        }
+      ],
+      "warnings": [
+        {
+          "path": "hooks",
+          "message": "hooks.Nope: unknown hook event; entry ignored at runtime",
+          "code": null
+        },
+        {
+          "path": "hooks",
+          "message": "hooks.Stop: must be an array of matchers; received a string; entry ignored at runtime",
+          "code": null
+        }
+      ],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": null
+    },
+    {
+      "file": "<CASES>/content/.mcp.json",
+      "type": "mcp",
+      "errors": [
+        {
+          "path": "mcpServers.a.command",
+          "message": "Invalid input: expected string, received number. The plugin loader drops this server at load.",
+          "code": null
+        },
+        {
+          "path": "mcpServers.b.url",
+          "message": "Invalid input: expected string, received undefined. The plugin loader drops this server at load.",
+          "code": null
+        },
+        {
+          "path": "mcpServers.c.type",
+          "message": "unknown server type \"nope\" — expected \"stdio\" (or no type) for a local command, or \"http\", \"sse\", \"ws\" for a remote server. The plugin loader drops this server at load.",
+          "code": null
+        }
+      ],
+      "warnings": [],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    }
+  ],
+  "provides": null,
+  "hosts": null,
+  "runs": null,
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      }
+    ],
+    "undecided": [
+      "HOOKS_SCHEMA_INVALID",
+      "PRIVACY_URL_MISSING"
+    ],
+    "incomplete": true,
+    "failure": null,
+    "notes": [
+      "hooks/hooks.json has a hook event (Stop) whose value is not a list. The directory refuses a plugin with such a file (HOOKS_SCHEMA_INVALID). Give that event a list of matchers.",
+      "No remote service was seen in what these checks could read, and plugin.json sets no privacy policy URL that they accept, so the directory's privacy warning (PRIVACY_URL_MISSING) cannot be ruled out until the file named above can be read in full. Fix that first, or set `privacyPolicyUrl` in plugin.json if the plugin connects to a remote service."
+    ]
+  }
+}

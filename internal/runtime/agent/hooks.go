@@ -129,6 +129,10 @@ type CallState struct {
 	// not compact because the conversation is a single exchange: the
 	// turn then fails with Claude Code's text for that case.
 	TooLongSingleExchange bool
+	// ConversationTokens, set with TooLongSingleExchange, estimates the
+	// request's messages (the conversation's own content) for the
+	// error's text (TooLongSingleExchangeError).
+	ConversationTokens int64
 	// Dynamic are the user-context blocks put at the start of the first
 	// user message of the request (UserContext: instruction files, git
 	// status); they are part of what loads with every request.

@@ -116,6 +116,9 @@ type Manifest struct {
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
 	Hosts []string `json:"hosts,omitempty"`
+	// Network is Claude Code's declaration of the hosts the plugin
+	// reaches: {"hosts": [...]} (NetworkHosts).
+	Network json.RawMessage `json:"network,omitempty"`
 
 	// Dependencies are the plugins this one needs (deps.go).
 	Dependencies []Dependency `json:"dependencies,omitempty"`
@@ -126,6 +129,15 @@ type Manifest struct {
 	Repository json.RawMessage `json:"repository,omitempty"`
 	License    string          `json:"license,omitempty"`
 	Keywords   []string        `json:"keywords,omitempty"`
+}
+
+// NetworkHosts are the hosts of the manifest's "network" member.
+func (m Manifest) NetworkHosts() []string {
+	var n struct {
+		Hosts []string `json:"hosts"`
+	}
+	_ = json.Unmarshal(m.Network, &n)
+	return n.Hosts
 }
 
 // Component is one thing a plugin provides.
@@ -209,6 +221,14 @@ var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 // letters, digits, "-" and "_".
 func ValidName(s string) bool { return nameRE.MatchString(s) && !strings.Contains(s, "__") }
 
+// loadNameRE is the plugin names the loader takes: Claude Code 2.1.353
+// loads a name that is not kebab-case ("Kebab_X"; `plugin validate`
+// only warns), as each part of a plugin id may use the letters a-z and
+// A-Z, digits, ".", "_" and "-", and must start with a letter or digit.
+var loadNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func loadableName(s string) bool { return loadNameRE.MatchString(s) && !strings.Contains(s, "__") }
+
 // MCPServerName is the pooled name of a plugin's MCP server.
 func MCPServerName(plugin, server string) string {
 	return "plugin_" + plugin + "_" + server
@@ -287,8 +307,8 @@ func Load(dir, scope string) (*Plugin, error) {
 	if len(m.Experimental.Monitors) > 0 {
 		m.Monitors = m.Experimental.Monitors
 	}
-	if !ValidName(m.Name) {
-		return nil, fmt.Errorf("%s: plugin name %q is invalid (lowercase letters, digits, '-' and '_')", mp, m.Name)
+	if !loadableName(m.Name) {
+		return nil, fmt.Errorf("%s: plugin name %q is invalid (letters, digits, '.', '-' and '_')", mp, m.Name)
 	}
 	p := &Plugin{
 		Name: m.Name, Version: m.Version, Description: m.Description,

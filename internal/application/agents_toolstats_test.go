@@ -25,3 +25,22 @@ func TestAgentToolStats(t *testing.T) {
 		t.Fatalf("json = %s", raw)
 	}
 }
+
+// D353-103 (Claude Code 2.1.353): the Fetch row of the web-fetch agent
+// counts the agent's WebFetch calls and those that did not fetch their
+// page: an error, or an HTTP error page (a 404 counts).
+func TestCountWebFetchPages(t *testing.T) {
+	items := [][2]string{
+		{"tool_call", `{"call_id":"a","name":"WebFetch","arguments":{}}`},
+		{"tool_call", `{"call_id":"b","name":"WebFetch","arguments":{}}`},
+		{"tool_call", `{"call_id":"c","name":"WebFetch","arguments":{}}`},
+		{"tool_call", `{"call_id":"d","name":"Read","arguments":{}}`},
+		{"tool_result", `{"call_id":"a","output":"ok","is_error":false,"web":{"code":200}}`},
+		{"tool_result", `{"call_id":"b","output":"Request failed with status code 404","is_error":false,"web":{"code":404}}`},
+		{"tool_result", `{"call_id":"c","output":"refused","is_error":true}`},
+		{"tool_result", `{"call_id":"d","output":"no","is_error":true}`},
+	}
+	if pages, failed := countWebFetchPages(items); pages != 3 || failed != 2 {
+		t.Fatalf("pages %d, failed %d", pages, failed)
+	}
+}

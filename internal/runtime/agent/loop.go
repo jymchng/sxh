@@ -495,7 +495,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				case reactiveAt == iteration && reactiveCount > 0:
 					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
 				case cs.TooLongSingleExchange:
-					err = providers.WithErrorText(err, TooLongSingleExchangeText)
+					err = providers.WithErrorText(err, TooLongSingleExchangeError(tl, cs.ConversationTokens))
 				}
 			}
 			return fail(err)

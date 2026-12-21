@@ -68,7 +68,7 @@ func webFetchAgentArg(a webFetchAgentArgs) string {
 }
 
 // webFetchAgentData is what the daemon says about the pages of a
-// finished web fetch (tool_result data.web_fetch): how many the agent
+// finished web fetch (the tool_result's web_fetch): how many the agent
 // asked for, how many did not come, and the size of its report.
 type webFetchAgentData struct {
 	Pages      int   `json:"pages"`
@@ -78,14 +78,12 @@ type webFetchAgentData struct {
 
 func webFetchAgentDataOf(result *state.Item) (webFetchAgentData, bool) {
 	var c struct {
-		Data struct {
-			WebFetch *webFetchAgentData `json:"web_fetch"`
-		} `json:"data"`
+		WebFetch *webFetchAgentData `json:"web_fetch"`
 	}
-	if result == nil || json.Unmarshal(result.Content, &c) != nil || c.Data.WebFetch == nil {
+	if result == nil || json.Unmarshal(result.Content, &c) != nil || c.WebFetch == nil {
 		return webFetchAgentData{}, false
 	}
-	return *c.Data.WebFetch, true
+	return *c.WebFetch, true
 }
 
 // agentReportBytes is the size of the report in an Agent result: the

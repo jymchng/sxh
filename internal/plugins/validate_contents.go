@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -24,7 +23,11 @@ import (
 type Finding struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	// Code is null in every finding Claude Code 2.1.353 gives.
+	Code *string `json:"code"`
 }
+
+func newFinding(path, message string) Finding { return Finding{Path: path, Message: message} }
 
 // FileReport is what the checks found in one file of the plugin.
 type FileReport struct {
@@ -33,6 +36,8 @@ type FileReport struct {
 	Type     string    `json:"type"`
 	Errors   []Finding `json:"errors"`
 	Warnings []Finding `json:"warnings"`
+	// Notes are remarks that change nothing (the files in bin/).
+	Notes []string `json:"notes"`
 }
 
 const (
@@ -55,6 +60,9 @@ func contentChecks(dir string) []FileReport {
 			if r.Warnings == nil {
 				r.Warnings = []Finding{}
 			}
+			if r.Notes == nil {
+				r.Notes = []string{}
+			}
 			out = append(out, r)
 		}
 	}
@@ -72,16 +80,27 @@ func contentChecks(dir string) []FileReport {
 	return out
 }
 
-// subNames lists the sub-folders (dirs) or the .md files of dir, sorted.
+// subNames lists the sub-folders (dirs) or the .md files of dir in the
+// order the folder lists them, as Claude Code reads them.
 func subNames(dir string, dirs bool) []string {
-	entries, _ := os.ReadDir(dir)
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	entries, _ := f.ReadDir(-1)
 	var names []string
 	for _, e := range entries {
-		if dirs && e.IsDir() || !dirs && !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 {
+			if st, err := os.Stat(filepath.Join(dir, e.Name())); err == nil {
+				isDir = st.IsDir()
+			}
+		}
+		if dirs && isDir || !dirs && !isDir && strings.HasSuffix(e.Name(), ".md") {
 			names = append(names, e.Name())
 		}
 	}
-	sort.Strings(names)
 	return names
 }
 
@@ -132,7 +151,7 @@ func markdownCheck(file, typ string) FileReport {
 	}
 	fm, ok := frontmatterOf(b)
 	if !ok {
-		r.Warnings = append(r.Warnings, Finding{"frontmatter", noFrontmatter})
+		r.Warnings = append(r.Warnings, newFinding("frontmatter", noFrontmatter))
 		return r
 	}
 	if v, has := fm["allowed-tools"]; has && typ != "agent" && v != nil {
@@ -149,15 +168,15 @@ func markdownCheck(file, typ string) FileReport {
 			}
 		}
 		if !valid {
-			r.Errors = append(r.Errors, Finding{"allowed-tools", "allowed-tools must be a string or array of strings, got " + jsType(v) + "."})
+			r.Errors = append(r.Errors, newFinding("allowed-tools", "allowed-tools must be a string or array of strings, got "+jsType(v)+"."))
 		}
 	}
 	if _, has := fm["description"]; !has {
 		switch typ {
 		case "skill":
-			r.Warnings = append(r.Warnings, Finding{"description", skillNoDescription})
+			r.Warnings = append(r.Warnings, newFinding("description", skillNoDescription))
 		case "agent":
-			r.Warnings = append(r.Warnings, Finding{"description", agentNoDescription})
+			r.Warnings = append(r.Warnings, newFinding("description", agentNoDescription))
 		}
 	}
 	return r
@@ -172,10 +191,12 @@ func readChecked(file, suffix string) (raw map[string]json.RawMessage, finding *
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return nil, &Finding{"file", "Failed to read file: " + err.Error()}, false
+		f := newFinding("file", "Failed to read file: "+err.Error())
+		return nil, &f, false
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, &Finding{"json", "Invalid JSON syntax: " + err.Error() + ". " + suffix}, false
+		f := newFinding("json", "Invalid JSON syntax: "+jsonSyntaxMessage(b, err)+". "+suffix)
+		return nil, &f, false
 	}
 	return raw, nil, true
 }
@@ -205,7 +226,7 @@ func hooksFileCheck(file string) FileReport {
 	_, hasHooks := raw["hooks"]
 	mods, hasModules := raw["modules"]
 	if !hasHooks && !hasModules {
-		r.Errors = append(r.Errors, Finding{"root", "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both"})
+		r.Errors = append(r.Errors, newFinding("root", "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both"))
 		return r
 	}
 	if hasModules {
@@ -213,10 +234,10 @@ func hooksFileCheck(file string) FileReport {
 		var v any
 		_ = json.Unmarshal(mods, &v)
 		if json.Unmarshal(mods, &list) != nil || v == nil {
-			r.Errors = append(r.Errors, Finding{"modules", "Invalid input: expected array, received " + jsType(v)})
+			r.Errors = append(r.Errors, newFinding("modules", "Invalid input: expected array, received "+jsType(v)))
 		}
 		if _, isList := v.([]any); !isList || len(list) > 1 {
-			r.Errors = append(r.Errors, Finding{"modules", "hooks.json `modules` names one hooks module per plugin; a second entry is refused"})
+			r.Errors = append(r.Errors, newFinding("modules", "hooks.json `modules` names one hooks module per plugin; a second entry is refused"))
 		}
 	}
 	var events map[string]json.RawMessage
@@ -226,14 +247,14 @@ func hooksFileCheck(file string) FileReport {
 	names := orderedKeys(raw["hooks"])
 	for _, ev := range names {
 		if !hookEvent(ev) {
-			r.Warnings = append(r.Warnings, Finding{"hooks", "hooks." + ev + ": unknown hook event; entry ignored at runtime"})
+			r.Warnings = append(r.Warnings, newFinding("hooks", "hooks."+ev+": unknown hook event; entry ignored at runtime"))
 			continue
 		}
 		var matchers []map[string]json.RawMessage
 		if json.Unmarshal(events[ev], &matchers) != nil {
 			var v any
 			_ = json.Unmarshal(events[ev], &v)
-			r.Warnings = append(r.Warnings, Finding{"hooks", "hooks." + ev + ": must be an array of matchers; received " + article(jsType(v)) + "; entry ignored at runtime"})
+			r.Warnings = append(r.Warnings, newFinding("hooks", "hooks."+ev+": must be an array of matchers; received "+article(jsType(v))+"; entry ignored at runtime"))
 			continue
 		}
 		suffix := ""
@@ -250,10 +271,10 @@ func hooksFileCheck(file string) FileReport {
 				typ, _ := h["type"].(string)
 				switch {
 				case !hookTypes[typ]:
-					r.Errors = append(r.Errors, Finding{"hooks", at + fmt.Sprintf("Unknown hook type %q", typ) + suffix})
+					r.Errors = append(r.Errors, newFinding("hooks", at+fmt.Sprintf("Unknown hook type %q", typ)+suffix))
 				case typ == "command":
 					if _, isString := h["command"].(string); !isString {
-						r.Errors = append(r.Errors, Finding{"hooks", at + "Invalid command hook (command: Invalid input: expected string, received " + jsType(h["command"]) + ")" + suffix})
+						r.Errors = append(r.Errors, newFinding("hooks", at+"Invalid command hook (command: Invalid input: expected string, received "+jsType(h["command"])+")"+suffix))
 					}
 				}
 			}
@@ -294,14 +315,14 @@ func mcpFileCheck(file string) FileReport {
 		switch {
 		case !hasType || typ == "stdio":
 			if _, isString := s["command"].(string); !isString {
-				r.Errors = append(r.Errors, Finding{at + "command", "Invalid input: expected string, received " + jsType(s["command"]) + "." + serverDropped})
+				r.Errors = append(r.Errors, newFinding(at+"command", "Invalid input: expected string, received "+jsType(s["command"])+"."+serverDropped))
 			}
 		case typ == "http" || typ == "sse" || typ == "ws":
 			if _, isString := s["url"].(string); !isString {
-				r.Errors = append(r.Errors, Finding{at + "url", "Invalid input: expected string, received " + jsType(s["url"]) + "." + serverDropped})
+				r.Errors = append(r.Errors, newFinding(at+"url", "Invalid input: expected string, received "+jsType(s["url"])+"."+serverDropped))
 			}
 		default:
-			r.Errors = append(r.Errors, Finding{at + "type", fmt.Sprintf(`unknown server type %q — expected "stdio" (or no type) for a local command, or "http", "sse", "ws" for a remote server.`, typ) + serverDropped})
+			r.Errors = append(r.Errors, newFinding(at+"type", fmt.Sprintf(`unknown server type %q — expected "stdio" (or no type) for a local command, or "http", "sse", "ws" for a remote server.`, typ)+serverDropped))
 		}
 	}
 	return r

@@ -169,9 +169,9 @@ var seenIn = map[string]string{
 	"files": "an npm package.json", "bin": "an npm package.json", "type": "an npm package.json", "private": "an npm package.json",
 	"contributes": "a VS Code/Cursor extension manifest", "activationEvents": "a VS Code/Cursor extension manifest",
 	"publisher": "a VS Code/Cursor extension manifest", "categories": "a VS Code/Cursor extension manifest",
-	"preview":   "a VS Code/Cursor extension manifest",
-	"prompts":   "an MCP server manifest", "tools": "an MCP server manifest", "server": "an MCP server manifest",
-	"resources": "an MCP server manifest",
+	"preview": "a VS Code/Cursor extension manifest",
+	"prompts": "an MCP server manifest", "tools": "an MCP server manifest", "server": "an MCP server manifest",
+	"resources":   "an MCP server manifest",
 	"dxt_version": "an MCPB/DXT manifest", "compatibility": "an MCPB/DXT manifest",
 	"privacy_policies": "manifests across many tools",
 }
@@ -369,7 +369,7 @@ func jsonSyntaxMessage(b []byte, err error) string {
 		}
 		return "JSON Parse error: Unable to parse JSON string"
 	}
-	msg := se.Msg
+	msg := se.Error()
 	if msg == "unexpected end of JSON input" {
 		return "JSON Parse error: " + eofMessage(trimmed)
 	}

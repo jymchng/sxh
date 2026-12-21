@@ -1,0 +1,115 @@
+{
+  "success": true,
+  "strict": false,
+  "target": "<CASES>/good/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/good/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": {
+    "modules": [],
+    "hooks": [
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "type": "command",
+        "command": "echo hi"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "l",
+        "type": "stdio",
+        "target": "node",
+        "args": [
+          "x.js"
+        ]
+      },
+      {
+        "name": "w",
+        "type": "http",
+        "target": "https://a.example.com/mcp"
+      }
+    ],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [
+      "good:a"
+    ],
+    "commands": [
+      "good:a"
+    ],
+    "agents": [
+      "good:a"
+    ],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [
+      {
+        "host": "a.example.com",
+        "sources": [
+          {
+            "type": "mcp",
+            "name": "w"
+          }
+        ]
+      }
+    ],
+    "unread": [
+      {
+        "kind": "hooks",
+        "name": "PreToolUse",
+        "reason": "process"
+      },
+      {
+        "kind": "mcpServers",
+        "name": "l",
+        "reason": "process"
+      },
+      {
+        "kind": "skills",
+        "name": "good:a",
+        "reason": "process"
+      },
+      {
+        "kind": "commands",
+        "name": "good:a",
+        "reason": "process"
+      }
+    ],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

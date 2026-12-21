@@ -74,12 +74,17 @@ func directoryEarly(p *Plugin, keys map[string]json.RawMessage, manifestRel stri
 			Message: "MCP config is a symlink, goes through one, or is not a regular file and was not read. The loader reads it anyway, so none of its servers were checked.",
 			Fix:     "Ship the config as a regular file inside the plugin."})
 	}
-	for _, key := range []string{"hooks", "mcpServers"} {
+	for _, key := range []string{"hooks", "mcpServers", "icon"} {
 		for i, entry := range listedStrings(keys[key]) {
 			if slicesContains(strings.Split(filepath.ToSlash(entry), "/"), "..") {
+				field := fmt.Sprintf("%s[%d]", key, i)
+				if key == "icon" {
+					field = key
+				}
 				out = append(out, DirectoryFinding{Code: "PATH_TRAVERSAL", Title: "Path climbs out of the plugin", Severity: "error", Blocking: true,
-					File: manifestRel, Field: fmt.Sprintf("%s[%d]", key, i),
-					Message: fmt.Sprintf(`Path contains ".." which could be a path traversal attempt: %s`, entry)})
+					File: manifestRel, Field: field,
+					Message: fmt.Sprintf(`Path contains ".." which could be a path traversal attempt: %s`, entry),
+					Fix:     "Reference the file by its plain plugin-relative path (./servers.json)."})
 			}
 		}
 	}

@@ -1,0 +1,35 @@
+Validating plugin manifest: <CASES>/dym/.claude-plugin/plugin.json
+
+⚠ Found 15 warnings:
+
+  ❯ hoks: Unknown field 'hoks' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ nmae: Unknown field 'nmae' — did you mean 'name'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ user_config: Field 'user_config' is the cross-tool spelling of Claude Code's 'userConfig'. Rename it to 'userConfig' for Claude Code to read it (the option shapes differ slightly — re-run validate after renaming to check). As-is, Claude Code ignores it at load time.
+  ❯ main: Unknown field 'main' (commonly seen in an npm package.json). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ contributes: Unknown field 'contributes' (commonly seen in a VS Code/Cursor extension manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ prompts: Unknown field 'prompts' (commonly seen in an MCP server manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ dxt_version: Unknown field 'dxt_version' (commonly seen in an MCPB/DXT manifest). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ privacy_policies: Unknown field 'privacy_policies' (commonly seen in manifests across many tools). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ capabilities: 'capabilities' is no longer read: what a hooks module hooks and calls on $ is read from its source and listed under its hooks.json below. Delete the field.
+  ❯ id: Field 'id' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ hosts: Unknown field 'hosts' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ abc: Unknown field 'abc'. Claude Code ignores it at load time.
+  ❯ type: Unknown field 'type' (commonly seen in an npm package.json). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ Version: Unknown field 'Version' — did you mean 'version'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ engines: 'engines' must be an object such as { "claude-code": ">=2.1.0" }; got number. It will be ignored at load time.
+
+Plugin directory checks for <CASES>/dym. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+⚠ Found 2 plugin directory warnings:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+  ❯ .claude-plugin/plugin.json bugs: Listing link or icon path not accepted (LISTING_URL_SCHEME). bugs "x" is not https:// or mailto:; it was dropped from the listing preview.
+    Fix: Use an https:// or mailto: URL.
+
+These plugin directory checks do not change the result below.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+[exit 0]

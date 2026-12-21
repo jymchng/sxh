@@ -132,7 +132,20 @@ func directoryChecks(p *Plugin, keys map[string]json.RawMessage) *DirectoryRepor
 	if json.Unmarshal(keys["icon"], &listed) == nil && listed != "" {
 		icon = filepath.ToSlash(strings.TrimPrefix(listed, "./"))
 	}
-	if icon == "" {
+	listedMissing := false
+	if icon != "" {
+		switch abs, err := confine(p.Dir, icon); {
+		case strings.HasPrefix(listed, "https://"):
+			icon = "" // a listing URL, not a file to check
+			listed = "https://"
+		case err != nil:
+			listedMissing = true
+		default:
+			st, err := os.Stat(abs)
+			listedMissing = err != nil || !st.Mode().IsRegular()
+		}
+	}
+	if icon == "" && listed == "" {
 		for _, rel := range []string{".claude-plugin/icon.png", ".claude-plugin/icon.svg", "assets/icon.png", "assets/icon.svg", "icon.png", "icon.svg"} {
 			if st, err := os.Stat(filepath.Join(p.Dir, filepath.FromSlash(rel))); err == nil && st.Mode().IsRegular() {
 				icon = rel
@@ -141,6 +154,12 @@ func directoryChecks(p *Plugin, keys map[string]json.RawMessage) *DirectoryRepor
 		}
 	}
 	switch {
+	case listed == "https://":
+	case listedMissing:
+		d.Findings = append(d.Findings, DirectoryFinding{
+			Code: "ICON_INVALID", Title: "Icon can’t be used", Severity: "warning", File: manifestRel, Field: "icon",
+			Message: fmt.Sprintf("manifest `icon` points at %q, which is not a file in the plugin.", listed),
+		})
 	case icon == "":
 		d.Findings = append(d.Findings, DirectoryFinding{
 			Code: "ICON_MISSING", Title: "No icon", Severity: "warning", File: manifestRel, Field: "icon",
@@ -200,6 +219,9 @@ func usableIcon(dir, rel string) bool {
 	}
 	switch {
 	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")), bytes.HasPrefix(b, []byte("\xff\xd8\xff")):
+		return true
+	case bytes.HasPrefix(b, []byte("RIFF")) && string(b[8:12]) == "WEBP":
+		// Claude Code 2.1.353 takes a WebP file named by `icon` here.
 		return true
 	}
 	low := bytes.ToLower(b)

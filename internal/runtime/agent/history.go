@@ -306,6 +306,8 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			At        int    `json:"at"` // reminder blocks before it
 		} `json:"mention_images"`
 		MentionNotes []string `json:"mention_notes"`
+		// LongCut: the text goes cut (ContentLongCut, longcut.go).
+		LongCut bool `json:"long_cut"`
 		// Images: the images sent with a prompt (turn.MetaInputImages).
 		Images []struct {
 			MediaType string `json:"media_type"`
@@ -322,6 +324,14 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		}
 	default:
 		return // system, reasoning, unmapped extension types
+	}
+	if it.Type == conversation.UserMessage && content.LongCut && content.Command == nil {
+		// A message too long for the model goes as its two ends after
+		// Claude Code's reminder (2.1.353, D352-21).
+		if cut, total, left, ok := CutLongText(content.Text); ok {
+			content.Text = cut
+			content.LeadReminders = append([]string{LongCutReminder(total, left)}, content.LeadReminders...)
+		}
 	}
 	// fromUser: a message the user sent, which a running turn takes as
 	// one sent while the model worked. A goal's "Goal set: <condition>"

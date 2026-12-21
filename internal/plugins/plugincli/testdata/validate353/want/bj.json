@@ -1,0 +1,27 @@
+{
+  "success": false,
+  "strict": false,
+  "target": "<CASES>/bj/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/bj/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [
+      {
+        "path": "json",
+        "message": "Invalid JSON syntax: JSON Parse error: Unexpected EOF",
+        "code": null
+      }
+    ],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": null,
+  "hosts": null,
+  "runs": null,
+  "advice": [],
+  "directory": null
+}

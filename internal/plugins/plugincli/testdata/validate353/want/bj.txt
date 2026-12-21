@@ -1,0 +1,8 @@
+Validating plugin manifest: <CASES>/bj/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
+
+✘ Validation failed
+[exit 1]

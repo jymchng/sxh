@@ -66,9 +66,9 @@ func TestWebFetchAgentIsOneToolCall(t *testing.T) {
 		want  string
 	}{
 		{"fetched", report + footer, false, nil, "Received 31 bytes"},
-		{"fetched, counted", report + footer, false, map[string]any{"data": map[string]any{"web_fetch": map[string]any{"pages": 2, "not_fetched": 0, "bytes": 2048}}}, "Received 2KB"},
-		{"one of two", report + footer, false, map[string]any{"data": map[string]any{"web_fetch": map[string]any{"pages": 2, "not_fetched": 1}}}, "1 of 2 pages not fetched"},
-		{"none", report + footer, false, map[string]any{"data": map[string]any{"web_fetch": map[string]any{"pages": 1, "not_fetched": 1}}}, "Not fetched"},
+		{"fetched, counted", report + footer, false, map[string]any{"web_fetch": map[string]any{"pages": 2, "not_fetched": 0, "bytes": 2048}}, "Received 2KB"},
+		{"one of two", report + footer, false, map[string]any{"web_fetch": map[string]any{"pages": 2, "not_fetched": 1}}, "1 of 2 pages not fetched"},
+		{"none", report + footer, false, map[string]any{"web_fetch": map[string]any{"pages": 1, "not_fetched": 1}}, "Not fetched"},
 		{"failed", "The subagent did not complete (failed): boom", true, nil, "Not fetched"},
 	} {
 		m, f := start()

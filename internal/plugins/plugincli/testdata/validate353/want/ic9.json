@@ -1,0 +1,80 @@
+{
+  "success": true,
+  "strict": false,
+  "target": "<CASES>/ic9/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/ic9/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": {
+    "modules": [],
+    "hooks": [],
+    "mcpServers": [],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [],
+    "commands": [],
+    "agents": [],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [],
+    "unread": [],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "PATH_TRAVERSAL",
+        "title": "Path climbs out of the plugin",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "Path contains \"..\" which could be a path traversal attempt: ../i.png",
+        "fix": "Reference the file by its plain plugin-relative path (./servers.json)."
+      },
+      {
+        "code": "ICON_INVALID",
+        "title": "Icon can’t be used",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "manifest `icon` points at \"../i.png\", which is not a file in the plugin.",
+        "fix": null
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

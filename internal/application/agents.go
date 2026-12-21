@@ -1912,7 +1912,8 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 // run of the built-in web-fetch agent (Claude Code 2.1.353, D353-103:
 // `Received <size of the report>`, `K of N pages not fetched`, `Not
 // fetched`): the WebFetch calls of the run and those that failed. nil
-// for any other agent.
+// for any other agent. The agent loop copies it into the Agent call's
+// tool_result as web_fetch.
 func (m *AgentsModule) webFetchPages(ctx context.Context, childID, turnID string) map[string]any {
 	sess, err := m.s.SessionGet(ctx, childID)
 	if err != nil || sess.Metadata["subagent_type"] != agents.WebFetch {
@@ -1926,30 +1927,45 @@ func (m *AgentsModule) webFetchPages(ctx context.Context, childID, turnID string
 		return nil
 	}
 	defer rows.Close()
-	fetches := map[string]bool{}
-	pages, failed := 0, 0
+	var items [][2]string
 	for rows.Next() {
 		var typ, raw string
 		if rows.Scan(&typ, &raw) != nil {
 			break
 		}
+		items = append(items, [2]string{typ, raw})
+	}
+	pages, failed := countWebFetchPages(items)
+	return map[string]any{"pages": pages, "not_fetched": failed, "bytes": 0}
+}
+
+// countWebFetchPages counts the WebFetch calls among a turn's tool_call
+// and tool_result items ({type, content}, in order) and those that
+// failed: refused or in error, or an HTTP error page (Claude Code
+// counts a 404 as not fetched: captures web-fetch-agent wf-two-end).
+func countWebFetchPages(items [][2]string) (pages, failed int) {
+	fetches := map[string]bool{}
+	for _, it := range items {
 		var c struct {
 			CallID  string `json:"call_id"`
 			Name    string `json:"name"`
 			IsError bool   `json:"is_error"`
+			Web     struct {
+				Code int `json:"code"`
+			} `json:"web"`
 		}
-		if json.Unmarshal([]byte(raw), &c) != nil {
+		if json.Unmarshal([]byte(it[1]), &c) != nil {
 			continue
 		}
 		switch {
-		case typ == string(conversation.ToolCall) && c.Name == "WebFetch":
+		case it[0] == string(conversation.ToolCall) && c.Name == "WebFetch":
 			fetches[c.CallID] = true
 			pages++
-		case typ == string(conversation.ToolResult) && fetches[c.CallID] && c.IsError:
+		case it[0] == string(conversation.ToolResult) && fetches[c.CallID] && (c.IsError || c.Web.Code >= 400):
 			failed++
 		}
 	}
-	return map[string]any{"pages": pages, "not_fetched": failed, "bytes": 0}
+	return pages, failed
 }
 
 // finishRun records the end of a child run whose turn turnID is

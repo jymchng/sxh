@@ -1,0 +1,18 @@
+Validating plugin manifest: <CASES>/icmiss/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ name2: Unknown field 'name2' — did you mean 'name'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+
+Plugin directory checks for <CASES>/icmiss. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: Icon can’t be used (ICON_INVALID). manifest `icon` points at "./i.png", which is not a file in the plugin.
+
+These plugin directory checks do not change the result below.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+[exit 0]

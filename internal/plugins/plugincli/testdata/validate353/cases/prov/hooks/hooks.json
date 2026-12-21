@@ -1,0 +1,1 @@
+{"hooks": {"PreToolUse": [{"matcher": "Bash|Edit", "hooks": [{"type": "command", "command": "./check.sh"}, {"type": "http", "url": "https://hook.example.com/x"}, {"type": "prompt", "prompt": "is it ok"}]}], "SessionStart": [{"hooks": [{"type": "command", "command": "echo start"}]}]}}
