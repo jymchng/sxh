@@ -29,10 +29,7 @@ func TestModeChangeAnswersWaitingCalls(t *testing.T) {
 	})
 	call := func(tool, resource string, fx ...tools.Effect) <-chan bool {
 		out := make(chan bool, 1)
-		req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: tool, Resource: resource, Path: resource, Effects: fx, CallID: "call-" + tool + "-" + resource}
-		if tool == "Bash" {
-			req.Path = ""
-		}
+		req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: tool, Resource: resource, Effects: fx, CallID: "call-" + tool + "-" + resource}
 		go func() {
 			ok, _, _ := svc.Check(ctx, req)
 			out <- ok
@@ -59,8 +56,12 @@ func TestModeChangeAnswersWaitingCalls(t *testing.T) {
 		t.Fatalf("an unchanged mode closed prompts: %d left", pending())
 	}
 
-	sess.Config = map[string]string{SessionConfigKey: string(ModeAuto)}
-	if err := (sqlite.SessionRepo{}).UpdateTx(ctx, db.SQL(), sess); err != nil {
+	cur, err := (sqlite.SessionRepo{}).GetTx(ctx, db.SQL(), sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur.Config = map[string]string{SessionConfigKey: string(ModeAuto)}
+	if err := (sqlite.SessionRepo{}).UpdateTx(ctx, db.SQL(), cur); err != nil {
 		t.Fatal(err)
 	}
 	svc.ModeChanged(ctx, sess.ID)

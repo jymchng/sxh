@@ -263,3 +263,152 @@ func TestDiffNotARepoAndGates(t *testing.T) {
 		t.Fatalf("closed gate toast %q", g.toastText())
 	}
 }
+
+// scriptRepos answers workspace.git_diff for a session of repositories:
+// each has its own file; start reports whether the start folder is in
+// one.
+func scriptRepos(start bool, names ...string) func(l *daemonlink.FakeLink) {
+	return func(l *daemonlink.FakeLink) {
+		l.Handle("workspace.git_diff", func(p any) (any, error) {
+			var q struct {
+				Repo  string `json:"repo"`
+				Repos bool   `json:"repos"`
+			}
+			_ = daemonlink.Params(daemonlink.FakeCall{Args: []any{p}}, &q)
+			var repos []map[string]any
+			known := q.Repo == ""
+			for _, n := range names {
+				repos = append(repos, map[string]any{"path": "/w/" + n, "root": "/w/" + n, "name": n})
+				known = known || q.Repo == "/w/"+n
+			}
+			if !known {
+				return nil, &daemonlink.RPCError{Code: -32602, Message: "repo is not a git repository of this session"}
+			}
+			out := map[string]any{"is_repo": true, "base": "HEAD", "files": []map[string]any{}}
+			if q.Repos {
+				out["repos"] = repos
+			}
+			switch {
+			case q.Repo == "" && !start:
+				out = map[string]any{"is_repo": false, "reason": "the workspace is not a git repository", "repos": repos}
+			case q.Repo != "" && q.Repo != "/w/"+names[0]:
+				out["repo"] = q.Repo
+				out["files"] = []map[string]any{{"path": strings.TrimPrefix(q.Repo, "/w/") + ".go", "added": 1}}
+			}
+			return out, nil
+		})
+	}
+}
+
+// D352-04, Claude Code 2.1.352 (live, captures cc-2.1.353/diff-tabs
+// 01, 05, 06): with more than one repository in the session the dock's
+// second row holds a tab for each, the shown one bold in reverse video;
+// an empty repository reads "No changes this session" and "Pick another
+// repository"; a click on a tab shows that repository; one repository
+// has no tabs.
+func TestDiffDockRepositoryTabs(t *testing.T) {
+	feats := append([]string{"workspace_git", "workspace_git_base", "workspace_git_repos"}, recFeatures...)
+	f := newTUI4Fixture(t, withRecords(scriptRepos(true, "main", "other")), feats...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/diff")
+	wantRecord(t, f, "diff", "", "Diff panel shown", "system", false)
+	rows := dockLines(t, f)
+	if strings.TrimRight(rows[1], " ") != " main   other" || strings.TrimSpace(rows[2]) != "/diff to close" {
+		t.Fatalf("tab row:\n%s", strings.Join(rows[:4], "\n"))
+	}
+	f.mustContain("No changes this session", "Pick another repository")
+	var p struct {
+		Repo  string `json:"repo"`
+		Repos bool   `json:"repos"`
+	}
+	lastParams(t, f.link, "workspace.git_diff", &p)
+	if p.Repo != "" || !p.Repos {
+		t.Fatalf("first read: %+v", p)
+	}
+	raw, _ := f.m.Render(120, 40)
+	if !strings.Contains(strings.Join(raw, "\n"), "\x1b[1;7") && !strings.Contains(strings.Join(raw, "\n"), "\x1b[7;1") {
+		t.Fatalf("the shown tab is not bold in reverse video")
+	}
+	if !f.m.o.Term.MouseClicks {
+		t.Skip("no mouse in this fixture")
+	}
+	l := f.m.ti.lay
+	// " main " takes columns 1-6 of the dock, " other " columns 8-14.
+	f.send(tea.MouseClickMsg{X: l.dockX + 9, Y: 1, Button: tea.MouseLeft})
+	lastParams(t, f.link, "workspace.git_diff", &p)
+	if p.Repo != "/w/other" {
+		t.Fatalf("click on the second tab read %q", p.Repo)
+	}
+	f.mustContain("1 file changed +1", "other.go")
+	f.mustNotContain("Pick another repository")
+	if st := dockUI(f.m); st.dock.Repo != 1 || st.repo != "/w/other" {
+		t.Fatalf("shown repository %d %q", st.dock.Repo, st.repo)
+	}
+	// A click beside the tabs, and one on the shown tab, change nothing.
+	n := len(f.link.CallsTo("workspace.git_diff"))
+	f.send(tea.MouseClickMsg{X: l.dockX + 30, Y: 1, Button: tea.MouseLeft})
+	f.send(tea.MouseClickMsg{X: l.dockX + 9, Y: 1, Button: tea.MouseLeft})
+	if len(f.link.CallsTo("workspace.git_diff")) != n {
+		t.Fatal("a click that picks no other tab read the diff")
+	}
+	f.send(tea.MouseClickMsg{X: l.dockX + 2, Y: 1, Button: tea.MouseLeft})
+	f.mustContain("No changes this session", "Pick another repository")
+
+	// One repository: no tab row, no "Pick another repository".
+	one := newTUI4Fixture(t, withRecords(scriptRepos(true, "main")), feats...)
+	one.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	one.command("/diff")
+	if rows := dockLines(t, one); strings.TrimSpace(rows[1]) != "/diff to close" {
+		t.Fatalf("one repository:\n%s", strings.Join(rows[:3], "\n"))
+	}
+	one.mustNotContain("Pick another repository")
+}
+
+// D352-04 (captures cc-2.1.353/diff-tabs 03): in a start folder that is
+// not in a repository but holds some, /diff opens with a tab for each
+// and shows the first; 2.1.351 refused.
+func TestDiffDockFolderOfRepositories(t *testing.T) {
+	feats := append([]string{"workspace_git", "workspace_git_repos"}, recFeatures...)
+	f := newTUI4Fixture(t, withRecords(scriptRepos(false, "r1", "r2")), feats...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/diff")
+	wantRecord(t, f, "diff", "", "Diff panel shown", "system", false)
+	if rows := dockLines(t, f); strings.TrimRight(rows[1], " ") != " r1   r2" {
+		t.Fatalf("tab row:\n%s", strings.Join(rows[:4], "\n"))
+	}
+	if st := dockUI(f.m); st.repo != "/w/r1" || st.dock.Repo != 0 {
+		t.Fatalf("shown repository %q", st.repo)
+	}
+	// None inside either: the refusal stays.
+	g := newTUI4Fixture(t, withRecords(scriptRepos(false)), feats...)
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	g.command("/diff")
+	wantRecord(t, g, "diff", "", "The diff panel shows git changes — the current directory isn't in a git repository", "system", false)
+}
+
+// Claude Code 2.1.353 (live at 120 columns, captures cc-2.1.353/diff-tabs
+// 07): tabs that do not fit in a row go on the next one, and a name
+// wider than the row is cut at its end; 2.1.352 kept one row and cut
+// the names' starts.
+func TestDiffDockLongRepositoryNames(t *testing.T) {
+	feats := append([]string{"workspace_git", "workspace_git_repos"}, recFeatures...)
+	f := newTUI4Fixture(t, withRecords(scriptRepos(false, "a-very-long-repository-name-number-one",
+		"a-very-long-repository-name-number-three-and-more", "a-very-long-repository-name-number-two", "short")), feats...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/diff")
+	rows := dockLines(t, f)
+	for i, want := range []string{" a-very-long-repository-name-number-one", " a-very-long-repository-name-number-three-and-…",
+		" a-very-long-repository-name-number-two   short", "                                /diff to close"} {
+		if got := strings.TrimRight(rows[1+i], " "); got != want {
+			t.Fatalf("row %d: %q, want %q\n%s", 1+i, got, want, strings.Join(rows[:6], "\n"))
+		}
+	}
+	if !f.m.o.Term.MouseClicks {
+		return
+	}
+	l := f.m.ti.lay
+	f.send(tea.MouseClickMsg{X: l.dockX + 45, Y: 3, Button: tea.MouseLeft}) // "short", on the third tab row
+	if st := dockUI(f.m); st.repo != "/w/short" || st.dock.Repo != 3 {
+		t.Fatalf("click on a wrapped tab: %q %d", st.repo, st.dock.Repo)
+	}
+}

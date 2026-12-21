@@ -106,7 +106,8 @@ func (a *Adapter) CountRequestTokens(ctx context.Context, model, text string, de
 		names = append(names, betaContextManagement)
 	}
 	names = append(names, betaTokenCounting)
-	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+	kctx, keySrc := providers.WithKeySource(ctx)
+	resp, err := providers.SendWithKey(kctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+countTokensPath, bytes.NewReader(payload))
 		if err != nil {
 			return nil, err
@@ -114,10 +115,7 @@ func (a *Adapter) CountRequestTokens(ctx context.Context, model, text string, de
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("anthropic-version", a.version)
-		if apiKey != "" {
-			req.Header.Set("x-api-key", apiKey)
-		}
-		providers.ApplyHeaders(req, header, "x-api-key", "x-api-key", "Authorization")
+		setAuth(req, header, lookup, apiKey, *keySrc)
 		a.setBetas(req.Header, names)
 		return req, nil
 	})

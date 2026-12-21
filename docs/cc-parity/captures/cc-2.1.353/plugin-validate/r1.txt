@@ -1,0 +1,39 @@
+Validating plugin manifest: /var/tmp/cc353/c2/v/r1/.claude-plugin/plugin.json
+
+Validating plugin: /var/tmp/cc353/c2/v/r1/bin
+
+  ❯ Claude Code loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files elsewhere and run them by path.
+
+Provides:
+
+  ❯ hooks: Stop command "echo hi"
+  ❯ mcpServers: s stdio node ["x.js"]
+  ❯ skills: r1:foo
+  ❯ bin: tool
+
+Runs:
+
+  ❯ mcpServerEnv: s ["A"]
+  ❯ inlineShell: r1:foo ls
+
+Hosts not read for: hooks (1), mcpServers (1), skills (1), bin (1)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+
+Plugin directory checks for /var/tmp/cc353/c2/v/r1. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed
+[exit 0]

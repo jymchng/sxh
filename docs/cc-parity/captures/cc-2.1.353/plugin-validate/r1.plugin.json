@@ -1,0 +1,1 @@
+{"name":"r1","version":"1.0.0","description":"d","author":{"name":"me"},"license":"MIT","mcpServers":{"s":{"command":"node","args":["x.js"],"env":{"A":"b"}}}}

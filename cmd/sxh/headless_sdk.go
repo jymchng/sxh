@@ -35,8 +35,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// sdkCapabilities are the capabilities of Claude Code 2.1.351's
-// system/init that sxh honours as Claude Code does. The rest of its 30
+// sdkCapabilities are the capabilities of Claude Code 2.1.353's
+// system/init that sxh honours as Claude Code does. The rest of its 33
 // (docs/cc-parity/knowledge/15-headless-and-sdk.md) name behaviours of
 // requests sxh does not serve, or of hosts it does not have (Remote
 // Control, cloud sessions, voice, the desktop app's panes).
@@ -52,18 +52,25 @@ var sdkCapabilities = []string{
 	"sdk_mcp_manifests",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"mcp_set_servers_starts_in_v1", // 2.1.353
 	"rewind_replaces_restart_v1",
 	"rewind_replaces_restart_v2",
+	"rewind_refuse_if_open_elsewhere_v1", // 2.1.353
 	"lifecycle_idle_v1",
+	"rewind_if_unanswered_v1", // 2.1.353
 }
 
 // sdkInitCapabilities are those of the initialize response (Claude
-// Code's list there is another one: probe1).
+// Code's list there is another one: probe1; 2.1.353's has the three new
+// ones too).
 var sdkInitCapabilities = []string{
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"mcp_set_servers_starts_in_v1",
 	"rewind_replaces_restart_v1",
 	"rewind_replaces_restart_v2",
+	"rewind_refuse_if_open_elsewhere_v1",
+	"rewind_if_unanswered_v1",
 }
 
 // lockedWriter writes each line in one piece: the control responses
@@ -1667,6 +1674,24 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 	}
 	sort.Strings(added)
 	sort.Strings(removed)
+	if bg, _ := req["connect_in_background"].(bool); bg {
+		// mcp_set_servers_starts_in_v1 (Claude Code 2.1.353, probe
+		// sdk353/mcpbg): with connect_in_background true (the boolean;
+		// another value is ignored) the answer does not wait for the
+		// servers. Its pending names the servers the request started
+		// and any other it names that is still connecting; the key is
+		// there, also when empty, only on such a request. mcp_status
+		// tells how each ends.
+		pending := append([]string{}, added...)
+		for _, sv := range c.mcpList(ctx) {
+			if _, named := servers[sv.Name]; named && !containsString(pending, sv.Name) && mcpConnecting(sv.Status) {
+				pending = append(pending, sv.Name)
+			}
+		}
+		sort.Strings(pending)
+		c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs, "pending": pending})
+		return
+	}
 	// Claude Code reports the connection errors of the added servers.
 	deadline := time.Now().Add(5 * time.Second)
 	for len(added) > 0 && time.Now().Before(deadline) {
@@ -1677,7 +1702,7 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 				continue
 			}
 			seen++
-			if s.Status == "pending" || s.Status == "starting" || s.Status == "connecting" || s.Status == "" {
+			if mcpConnecting(s.Status) {
 				settled = false
 			}
 		}
@@ -1695,6 +1720,11 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 		}
 	}
 	c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs})
+}
+
+// mcpConnecting reports a server status that has not ended yet.
+func mcpConnecting(status string) bool {
+	return status == "pending" || status == "starting" || status == "connecting" || status == ""
 }
 
 func mustJSON(v any) json.RawMessage {
@@ -1830,15 +1860,52 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 		return
 	}
 	restart, _ := req["replaces_restart"].(bool)
-	notFound := map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
-		"error": "target not found", "reason": "target_not_found"}
+	// The two keys of 2.1.353 count only as the boolean true (probes
+	// sdk353: "yes" is ignored).
+	ifUnanswered, _ := req["if_unanswered"].(bool)
+	refuseOpen, _ := req["refuse_if_open_elsewhere"].(bool)
+	refuse := func(text, reason string) {
+		c.success(id, map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
+			"error": text, "reason": reason})
+	}
+	c.mu.Lock()
+	busy := c.turn != "" || c.running != nil
+	c.mu.Unlock()
+	if busy {
+		// Claude Code refuses while a turn runs, whatever the target
+		// and the keys (probe sdk353/rwslow).
+		refuse("turn running", "turn_running")
+		return
+	}
 	turn := c.turnOfUUID(target)
 	if turn == "" {
-		c.success(id, notFound)
+		refuse("target not found", "target_not_found")
+		return
+	}
+	switch last, answered := c.rewindTarget(target); {
+	case ifUnanswered && (!last || answered):
+		// rewind_if_unanswered_v1: only the conversation's last user
+		// message is cut, and only while nothing answered it (a turn
+		// stopped before its first assistant message). A message with
+		// an answer, or with messages after it, stays (probes
+		// sdk353/rwans, rwunans2, rwtool).
+		refuse("more than an unanswered message would be cut", "would_cut_more")
+		return
+	case !last:
+		// Claude Code cuts at the last user message only (probe
+		// sdk353/rwold: an earlier one is a stale target).
+		refuse("stale target", "stale_target")
 		return
 	}
 	if err := c.attach(ctx); err != nil {
 		c.fail(id, err.Error(), "")
+		return
+	}
+	if refuseOpen && c.openElsewhere(ctx) {
+		// rewind_refuse_if_open_elsewhere_v1: another client has the
+		// session open, and would keep showing the messages the cut
+		// removes.
+		refuse("open elsewhere", "open_elsewhere")
 		return
 	}
 	var res struct {
@@ -1871,6 +1938,11 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 	}
 	if len(removed) > 0 {
 		firstRemoved = removed[0].uuids()
+		if ifUnanswered {
+			// The unanswered message and the line of its stop: all
+			// of them are user messages (probe sdk353/rwslow).
+			removedUsers = firstRemoved
+		}
 	}
 	if len(kept) > 0 {
 		last := kept[len(kept)-1]
@@ -1888,6 +1960,44 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 	out["firstRemovedUuids"] = orEmpty(firstRemoved)
 	out["lastKeptUuids"] = orEmpty(lastKept)
 	c.success(id, out)
+}
+
+// rewindTarget tells whether the user message is the run's last one,
+// and whether an assistant message answered it.
+func (c *sdkCtl) rewindTarget(target string) (last, answered bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, h := range c.history {
+		if h.user != target {
+			continue
+		}
+		for _, a := range h.assistant {
+			answered = answered || a
+		}
+		return i == len(c.history)-1, answered
+	}
+	return true, false
+}
+
+// openElsewhere reports another client attached to the session (the
+// daemon's session.overview counts the connected ones; this run is one
+// of them).
+func (c *sdkCtl) openElsewhere(ctx context.Context) bool {
+	var r struct {
+		Sessions []struct {
+			ID      string `json:"session_id"`
+			Clients int    `json:"attached_clients"`
+		} `json:"sessions"`
+	}
+	if c.link.Call(ctx, "session.overview", map[string]any{"include_archived": true}, &r) != nil {
+		return false
+	}
+	for _, s := range r.Sessions {
+		if s.ID == c.sid {
+			return s.Clients > 1
+		}
+	}
+	return false
 }
 
 // uuids are a turn's message uuids: its user message, then its lines.

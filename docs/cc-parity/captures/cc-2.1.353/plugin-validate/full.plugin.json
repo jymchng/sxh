@@ -1,0 +1,1 @@
+{"name":"full","version":"1.0.0","description":"d","author":{"name":"me"},"commands":["./c/a.md","./c/b.MD","./c/missing.md","./cdir"],"outputStyles":["./o/s.md","./o/t.Md"],"workflows":["./w/a.js","./w/b.JS","./w/c.mjs"],"agents":["./ag/x.txt"],"skills":["./sk"]}

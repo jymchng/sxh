@@ -985,6 +985,23 @@ func (m *Model) typedHiddenCommand() bool {
 	return true
 }
 
+// commandLike reports whether the first word of text, which starts with
+// "/", has only the characters of a command name (Claude Code's test:
+// letters, digits, ":", "_" and "-"); any other first word is a file
+// path.
+func commandLike(text string) bool {
+	name := text[1:]
+	if i := strings.IndexAny(name, " \n"); i >= 0 {
+		name = name[:i]
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == ':' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *Model) submit(queue bool) Result {
 	// "\" then Enter inserts a newline (design §5.2).
 	if m.cur > 0 && m.buf[m.cur-1] == '\\' && lineEnd(m.buf, m.cur) == m.cur {
@@ -1026,7 +1043,9 @@ func (m *Model) submit(queue bool) Result {
 	if !m.shell {
 		sub.Images = m.imagesIn(m.buf)
 	}
-	if !m.shell && !(strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ') {
+	if !m.shell && !(strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ' && commandLike(text)) {
+		// A text whose first word is a file path (`/src/x.go fix this`)
+		// may be sent as a prompt: it keeps its parts.
 		sub.Parts = m.pasteParts()
 	}
 	if !m.shell && strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ' {

@@ -275,18 +275,41 @@ func (d *linearDriver) prompt(line string) {
 }
 
 // linearDiff is /diff in linear mode: the uncommitted changes as a
-// numbered list of files (linear.ShowDiff).
+// numbered list of files (linear.ShowDiff). With several repositories
+// in the session (Claude Code 2.1.352's tabs; feature
+// workspace_git_repos) the list names them and "r<number>" reads
+// another one; a start folder that is not in a repository but holds
+// some shows the first.
 func linearDiff(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, p *linear.Printer, out io.Writer) {
 	if !caps.Gate(daemonlink.GateGit) {
 		fmt.Fprintln(out, "error: this sxh-daemon cannot show git changes (no "+string(daemonlink.GateGit)+")")
 		return
 	}
-	var d linear.Diff
-	if err := link.Call(ctx, "workspace.git_diff", map[string]any{"session_id": sid}, &d); err != nil {
-		fmt.Fprintln(out, "error:", err)
-		return
+	var read func(repo string)
+	read = func(repo string) {
+		params := map[string]any{"session_id": sid}
+		if caps.Gate(daemonlink.GateGitRepos) {
+			params["repos"] = true
+			if repo != "" {
+				params["repo"] = repo
+			}
+		}
+		var d linear.Diff
+		if err := link.Call(ctx, "workspace.git_diff", params, &d); err != nil {
+			fmt.Fprintln(out, "error:", err)
+			return
+		}
+		if !d.IsRepo && repo == "" && len(d.Repos) > 0 {
+			read(d.Repos[0].Path)
+			return
+		}
+		if d.Repo == "" && len(d.Repos) > 0 {
+			d.Repo = d.Repos[0].Path
+		}
+		p.ShowDiff(d)
 	}
-	p.ShowDiff(d)
+	p.DiffRepo = read
+	read("")
 }
 
 func exitInfo(s *state.Session) app.ExitInfo {

@@ -1144,7 +1144,7 @@ func TestL3ExitPlanModeWithoutPlanFile(t *testing.T) {
 	if !res.IsError || res.Content != want {
 		t.Fatalf("result:\n got %q\nwant %q", res.Content, want)
 	}
-	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: false}, ""); err != nil {
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: false, Feedback: "write it to the file"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")

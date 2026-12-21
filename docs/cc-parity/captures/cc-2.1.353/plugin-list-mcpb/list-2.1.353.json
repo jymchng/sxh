@@ -1,0 +1,41 @@
+[
+  {
+    "id": "mp@mbmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/var/tmp/cc353/c2/cc/hm2.1.353/cfg/plugins/cache/mbmk/mp/1.0.0",
+    "readFromFolder": "/var/tmp/cc353/c2/mb/mk/plugins/mp",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-21T00:35:14.808Z",
+    "lastUpdated": "2026-12-21T00:35:14.808Z",
+    "mcpServers": {
+      "bun": {
+        "command": "node",
+        "args": [
+          "/var/tmp/cc353/c2/cc/hm2.1.353/cfg/plugins/mcpb/ac0ebc50855b61d5ae3d/srv.js",
+          "--greet",
+          "${user_config.greeting}"
+        ],
+        "env": {
+          "SECRET": "${user_config.secret}"
+        },
+        "pluginEndpointTemplated": true
+      },
+      "plain": {
+        "command": "node",
+        "args": [
+          "x.js",
+          "${user_config.token}"
+        ],
+        "env": {
+          "T": "${user_config.token}",
+          "R": "${CLAUDE_PLUGIN_ROOT}/x"
+        }
+      }
+    },
+    "mcpServerNamespace": "mp",
+    "projectEnabled": false,
+    "hasUserConfig": true
+  }
+]

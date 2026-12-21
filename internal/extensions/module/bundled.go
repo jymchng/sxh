@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -424,6 +425,21 @@ func (f *facts) GitRepo() bool {
 		dir = parent
 	}
 	return false
+}
+
+// MachineChecks are /doctor's machine checks (Claude Code 2.1.352,
+// bundledskills.MachineFacts): the start time of the session's shell,
+// the one the Bash tool runs, fastest of three `<shell> --version`.
+func (f *facts) MachineChecks() []bundledskills.MachineCheck {
+	configured := ""
+	if f.m.cfg != nil {
+		configured = f.m.cfg.Tools.Shell
+	}
+	sh := shellenv.Detect(configured, os.Getenv("SHELL"))
+	if c, ok := bundledskills.ShellStartCheck(f.ctx, sh.Path); ok {
+		return []bundledskills.MachineCheck{c}
+	}
+	return nil
 }
 
 // WorktreeHook: sxh runs no WorktreeCreate hooks (worktrees need git).

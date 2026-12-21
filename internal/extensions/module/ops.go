@@ -662,6 +662,9 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 	if err != nil {
 		return dto.ExtReloadResult{}, err
 	}
+	// A full plugin load applies the managed pluginRedirects first: the
+	// new ids are fetched and the user's entries move (plugin_redirects.go).
+	m.applyRedirects(ctx, sess.WorkspacePath, m.trusted(ctx, sess.WorkspacePath))
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
 	if snap.held != nil && (force || !hold) {
 		m.releasePluginMCP(mcp.BaseKey(snap.key))
@@ -678,6 +681,7 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 	// /reload-plugins reads the plugin agents again (held per session
 	// tree since its start, plugin_agents_cache.go).
 	m.reloadPluginAgents(ctx, sess.ID)
+	m.restartFailedPluginServers(ctx, snap) // plugin_mcp_restart.go
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
 		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload

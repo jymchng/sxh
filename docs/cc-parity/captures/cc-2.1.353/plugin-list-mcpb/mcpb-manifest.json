@@ -1,0 +1,3 @@
+{"manifest_version":"0.2","name":"bun","version":"1.0.0","description":"d","author":{"name":"a"},
+ "server":{"type":"node","entry_point":"srv.js","mcp_config":{"command":"node","args":["${__dirname}/srv.js","--greet","${user_config.greeting}"],"env":{"SECRET":"${user_config.secret}"}}},
+ "user_config":{"greeting":{"type":"string","title":"Greeting","description":"g","required":true},"secret":{"type":"string","title":"Secret","description":"s","sensitive":true,"required":true}}}

@@ -170,6 +170,9 @@ type Module struct {
 	// autoUpdate is the start-up plugin auto-update pass per workspace
 	// (plugin_autoupdate.go).
 	autoUpdate map[string]*autoUpdateState
+	// redirects is the last pluginRedirects pass per workspace
+	// (plugin_redirects.go).
+	redirects map[string]*redirectState
 	// toolHolds are, per session, the running hooks that hold its
 	// tools (plugin_holds_tools.go).
 	toolHolds map[string][]chan struct{}
@@ -715,6 +718,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
 		m.ensureSkillWatch(workspace, sessionID, sel.configRoot) // skills_watch.go
+		m.applyRedirectsOnce(ctx, workspace)                     // plugin_redirects.go
 		m.autoUpdateOnce(ctx, sessionID, workspace)              // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.

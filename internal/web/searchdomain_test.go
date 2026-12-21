@@ -1,6 +1,54 @@
 package web
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+// recSearcher records the request the tool hands to its backend.
+type recSearcher struct{ got *SearchRequest }
+
+func (recSearcher) Name() string { return "rec" }
+
+func (r recSearcher) Search(_ context.Context, req SearchRequest) (SearchOutcome, error) {
+	*r.got = req
+	return SearchOutcome{Query: req.Query}, nil
+}
+
+// The lists reach the backend (the server tool's allowed_domains and
+// blocked_domains, a search service's filters) normalised and without
+// repeats, as 2.1.353 sends them (2.1.352 sent them as written and the
+// search failed).
+func TestSearchToolNormalizesDomains(t *testing.T) {
+	var got SearchRequest
+	tool := &SearchTool{Searcher: recSearcher{&got}}
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"alpha","allowed_domains":["https://Example.com/path?q=1","*.example.org","EXAMPLE.net","https://www.foo.com/","example.org","  spaced.com  ","//Docs.Example.com/Guide#top"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://Example.com/path?q=1", "example.org", "EXAMPLE.net", "www.foo.com", "spaced.com", "docs.example.com/Guide"}
+	if !reflect.DeepEqual(got.AllowedDomains, want) || got.BlockedDomains != nil {
+		t.Fatalf("allowed %q blocked %q, want %q", got.AllowedDomains, got.BlockedDomains, want)
+	}
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"beta","blocked_domains":["https://Example.com/path","*.example.org","ftp://x.com"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"example.com/path", "example.org", "ftp://x.com"}
+	if !reflect.DeepEqual(got.BlockedDomains, want) || got.AllowedDomains != nil {
+		t.Fatalf("blocked %q allowed %q, want %q", got.BlockedDomains, got.AllowedDomains, want)
+	}
+}
+
+// sxh's own filter (backends that do not filter) matches the host of a
+// normalised entry, path or not.
+func TestDomainMatchNormalized(t *testing.T) {
+	for _, d := range []string{"example.com/path", "example.com", "*.example.com", "https://example.com/x?y=1"} {
+		if !DomainMatch("docs.example.com", d) || DomainMatch("example.org", d) {
+			t.Errorf("DomainMatch with %q", d)
+		}
+	}
+}
 
 // The forms measured against Claude Code 2.1.353 (D353-58): each entry
 // was sent as WebSearch's blocked_domains and read back from the

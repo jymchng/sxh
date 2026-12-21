@@ -1,0 +1,38 @@
+Validating plugin manifest: /var/tmp/cc353/c2/v/k1/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ types: Path not found: ./t.d.ts. The runtime loader will report this as a load failure.
+
+⚠ Found 10 warnings:
+
+  ❯ hosts: Unknown field 'hosts' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ category: Field 'category' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ tags: Field 'tags' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ strict: Field 'strict' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ source: Field 'source' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ interface: Unknown field 'interface'. Claude Code ignores it at load time.
+  ❯ apps: Unknown field 'apps'. Claude Code ignores it at load time.
+  ❯ monitors: 'monitors' is an experimental component; declare it under 'experimental.monitors' instead of at the top level. Top-level still loads for now but will be removed in a future release.
+  ❯ themes: 'themes' is an experimental component; declare it under 'experimental.themes' instead of at the top level. Top-level still loads for now but will be removed in a future release.
+  ❯ network: 'network' must be an object with a list of hosts, such as { "hosts": ["api.example.com"] }. It will be ignored at load time.
+
+Plugin directory checks for /var/tmp/cc353/c2/v/k1. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: Icon can’t be used (ICON_INVALID). manifest `icon` points at "./i.png", which is not a file in the plugin.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]

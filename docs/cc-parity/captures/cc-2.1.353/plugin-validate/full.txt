@@ -1,0 +1,51 @@
+Validating plugin manifest: /var/tmp/cc353/c2/v/full/.claude-plugin/plugin.json
+
+✘ Found 2 errors:
+
+  ❯ agents.0: Invalid string: must end with ".md"
+  ❯ commands[2]: Path not found: ./c/missing.md. The runtime loader will report this as a load failure.
+
+⚠ Found 4 warnings:
+
+  ❯ commands[1]: Entry is ignored; a file listed in commands must end in lowercase .md: ./c/b.MD
+  ❯ outputStyles[1]: Entry is ignored; a file listed in outputStyles must end in lowercase .md: ./o/t.Md
+  ❯ workflows[1]: Entry is ignored; a file listed in workflows must end in lowercase .js: ./w/b.JS
+  ❯ workflows[2]: Entry is ignored; a file listed in workflows must end in lowercase .js: ./w/c.mjs
+
+Validating agent: /var/tmp/cc353/c2/v/full/agents/plain.md
+
+⚠ Found 1 warning:
+
+  ❯ frontmatter: No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.
+
+Validating hooks: /var/tmp/cc353/c2/v/full/hooks/hooks.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'. At runtime this breaks the entire plugin load.
+
+Plugin directory checks for /var/tmp/cc353/c2/v/full. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+About these checks:
+
+  ❯ hooks/hooks.json is not valid JSON. The directory refuses a plugin with such a file (HOOKS_JSON_INVALID). Fix the JSON.
+  ❯ No remote service was seen in what these checks could read, and plugin.json sets no privacy policy URL that they accept, so the directory's privacy warning (PRIVACY_URL_MISSING) cannot be ruled out until the file named above can be read in full. Fix that first, or set `privacyPolicyUrl` in plugin.json if the plugin connects to a remote service.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]

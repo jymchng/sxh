@@ -453,6 +453,7 @@ func (c *cli) list(args []string) int {
 				}
 				row["errors"], row["errorDetails"] = msgs, details
 			}
+			listServers(row, p.ReadFrom)
 			rows = append(rows, row)
 		}
 		for _, p := range sd {
@@ -537,6 +538,53 @@ func (c *cli) list(args []string) int {
 		}
 	}
 	return 0
+}
+
+// listServers adds a plugin's MCP servers to its `plugin list --json`
+// row as the plugin declares them: ${user_config.KEY} stays a
+// placeholder, for an MCPB (.mcpb, .dxt) server too (Claude Code
+// 2.1.352, D352-59: up to 2.1.351 the saved values, secrets included,
+// were printed for those), with "mcpServerNamespace" and
+// "hasUserConfig".
+func listServers(row map[string]any, dir string) {
+	p, err := plugins.Load(dir, plugins.ScopeUser)
+	if err != nil {
+		return
+	}
+	hasConfig := !plugins.PluginOptionSchema(p).Empty()
+	servers := map[string]any{}
+	prefix := plugins.MCPServerName(p.Name, "")
+	for _, s := range p.MCPServers {
+		if b := s.Bundle; b != nil {
+			hasConfig = hasConfig || len(b.Fields) > 0
+			here := func(v string) string { return strings.ReplaceAll(v, "${__dirname}", b.Dir) }
+			def := map[string]any{"command": here(b.Command)}
+			if b.Args != nil {
+				args := make([]string, len(b.Args))
+				for i, a := range b.Args {
+					args[i] = here(a)
+				}
+				def["args"] = args
+			}
+			if len(b.Env) > 0 {
+				env := map[string]string{}
+				for k, v := range b.Env {
+					env[k] = here(v)
+				}
+				def["env"] = env
+			}
+			def["pluginEndpointTemplated"] = true
+			servers[b.Server] = def
+			continue
+		}
+		servers[strings.TrimPrefix(s.Name, prefix)] = s.Unexpanded
+	}
+	if len(servers) > 0 {
+		row["mcpServers"], row["mcpServerNamespace"] = servers, p.Name
+	}
+	if hasConfig {
+		row["hasUserConfig"] = true
+	}
 }
 
 // builtinsLeftOn are the built-ins `plugin disable --all` leaves alone:

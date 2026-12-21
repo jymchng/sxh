@@ -109,6 +109,10 @@ type Market struct {
 	// (nil: the saved secrets are left alone). Uninstalling a plugin and
 	// removing its marketplace delete its saved options and secrets.
 	Secrets plugins.SecretStore
+	// Unloaded are the ids this load serves as off whatever settings
+	// say: both ids of a redirect whose new id could not be fetched
+	// (redirects.go).
+	Unloaded map[string]bool
 }
 
 // Options is the store of the plugins' saved options (nil without
@@ -273,6 +277,13 @@ const SkillsDir = "skills-dir"
 // Code's precedence). A plugin no settings name is off, except one of
 // a skills directory.
 func (m *Market) Enabled(id string) bool {
+	if m.Unloaded[id] {
+		return false
+	}
+	// A redirected id follows the managed pluginRedirects (redirects.go).
+	if v, decided := m.redirectedEnabled(id); decided {
+		return v
+	}
 	for _, scope := range []string{ScopeManaged, ScopeLocal, ScopeProject, ScopeUser} {
 		if v, set := m.enabledIn(scope, id); set {
 			return v

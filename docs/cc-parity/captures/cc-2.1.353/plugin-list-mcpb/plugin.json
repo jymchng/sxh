@@ -1,0 +1,1 @@
+{"name":"mp","version":"1.0.0","description":"d","userConfig":{"token":{"type":"string","title":"Token","description":"t","sensitive":true}},"mcpServers":["./bun.mcpb",{"plain":{"command":"node","args":["x.js","${user_config.token}"],"env":{"T":"${user_config.token}","R":"${CLAUDE_PLUGIN_ROOT}/x"}}}]}

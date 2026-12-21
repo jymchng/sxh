@@ -37,8 +37,11 @@ import (
 
 // Limits (Claude Code's, from the tool's description).
 const (
-	MaxPageBytes     = 16 << 20  // the page and each text file
-	MaxBinaryBytes   = 15 << 20  // each binary file
+	// MaxPageBytes and MaxBinaryBytes: Claude Code 2.1.352 publishes
+	// pages and files of up to 32 MiB (23 MiB in 2.1.351; before that
+	// 16 MiB for pages and text files and 15 MiB for others).
+	MaxPageBytes     = 32 << 20  // the page and each text file
+	MaxBinaryBytes   = 32 << 20  // each other file
 	MaxPublishFiles  = 255       // files of one publish
 	MaxPublishBytes  = 64 << 20  // bytes of one publish
 	MaxVersionFiles  = 511       // files of a version
@@ -267,7 +270,7 @@ func (s *Store) Publish(req PublishRequest) (*Page, error) {
 	}
 	total := int64(len(req.Page))
 	if len(req.Page) > MaxPageBytes {
-		return nil, fmt.Errorf("the page is %d bytes; the limit is 16MB", len(req.Page))
+		return nil, fmt.Errorf("the page is %d bytes; the limit is %dMB", len(req.Page), MaxPageBytes>>20)
 	}
 	for p, b := range req.Files {
 		if _, err := CleanPath(p); err != nil {
@@ -482,7 +485,7 @@ func contentType(p, given string) string {
 	return "application/octet-stream"
 }
 
-// textType reports a text media type (16MB limit; binaries 15MB).
+// textType reports a text media type.
 func textType(ct string) bool {
 	return strings.HasPrefix(ct, "text/") || strings.Contains(ct, "json") || strings.Contains(ct, "javascript") || strings.Contains(ct, "svg") || strings.Contains(ct, "xml")
 }

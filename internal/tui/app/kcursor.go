@@ -3,6 +3,7 @@ package app
 import (
 	"net/url"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -176,15 +177,45 @@ func (m *Model) kcursorCopy() tea.Cmd {
 }
 
 // linkAt is the http(s) address under column col of a transcript row
-// ("" when the cell holds none).
+// ("" when the cell holds none). A URL that ends with a port stops at
+// the port when text that is not ASCII follows it (portURL); the cells
+// of that text hold no link.
 func linkAt(line string, col int) string {
-	tok := tokenAt(line, col)
+	word, at := wordAt(line, col)
+	tok := strings.Trim(word, tokenTrim)
 	if i := strings.Index(tok, "http"); i > 0 {
 		tok = tok[i:] // "(https://…" and similar
+	}
+	if cut, ok := portURL(tok); ok {
+		start := strings.Index(word, cut)
+		before := len([]rune(word[:max(start, 0)]))
+		if start < 0 || at < before || at >= before+len([]rune(cut)) {
+			return ""
+		}
+		tok = cut
 	}
 	u, err := url.Parse(tok)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ""
 	}
 	return u.String()
+}
+
+// portURLRe is an http(s) address up to its port, with the character
+// that follows the port.
+var portURLRe = regexp.MustCompile(`^(?i)(https?://(?:\[[0-9a-fA-F:.]+\]|[^/?#\s:@]+):[0-9]+)([^\x00-\x7f])`)
+
+// portURL cuts tok at its port when a character that is not ASCII
+// follows the port directly: `http://localhost:3000で起動します。` is the
+// link `http://localhost:3000` (Claude Code 2.1.353, D353-73,
+// captures/cc-2.1.353/links-cjk; 2.1.352 took the text into the link).
+// After a path or a query the text stays part of the link
+// (`https://example.com/docsです`, `https://example.com/a?b=c。次`), as
+// in Claude Code.
+func portURL(tok string) (string, bool) {
+	m := portURLRe.FindStringSubmatch(tok)
+	if m == nil {
+		return tok, false
+	}
+	return m[1], true
 }

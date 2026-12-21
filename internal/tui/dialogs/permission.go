@@ -779,6 +779,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// say (an ask rule, a hook, auto mode, a variable in the command):
 	// a reason that only names the rule or default that asks is left out.
 	reason := sp.reason
+	if strings.HasPrefix(a.Reason, autoConfirmPrefix) {
+		// Why auto mode asks is shown in every prompt, the workflow's
+		// included (Claude Code 2.1.353, D353-35).
+		sp.ownReason = false
+	}
 	if !genericReason(a.Reason) && !sp.ownReason {
 		reason = term.Sanitize(a.Reason, term.Inline)
 	}
@@ -868,6 +873,23 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if len(extra) == 0 && !sp.tight {
 		// Claude Code leaves a blank row before the question.
 		extra = []string{""}
+	}
+	if sp.shellBox && env.Session != nil && env.Session.Cwd() != "" && rmRunsIn(sp.subject) {
+		// Claude Code 2.1.353: a blank row and " Runs in <cwd>" (the
+		// path bold) between the command and what follows it.
+		runs := Indent("Runs in "+term.Sanitize(env.Session.Cwd(), term.Inline), w, 1)
+		for i, l := range runs {
+			if i == 0 {
+				l = " Runs in " + TitleSpec.Render(strings.TrimPrefix(l, " Runs in "))
+			} else {
+				l = " " + TitleSpec.Render(strings.TrimPrefix(l, " "))
+			}
+			runs[i] = l
+		}
+		if len(extra) == 0 || extra[0] != "" {
+			extra = append([]string{""}, extra...)
+		}
+		extra = append(append([]string{""}, runs...), extra...)
 	}
 	var ask []string
 	ask = append(ask, Indent(sp.question, w, 1)...)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -81,6 +82,14 @@ func TestBundledSkills(t *testing.T) {
 	if r, err := e.c.CommandsRender(ctx, sid, "doctor", "prompt-audit src"); err != nil ||
 		!strings.Contains(r.Prompt, "/claude-api\n\n# Building LLM-Powered Applications with Claude") || !strings.HasSuffix(r.Prompt, "## User Request\n\nprompt-audit src") {
 		t.Errorf("doctor prompt-audit = %.300q %v", r.Prompt, err)
+	}
+
+	// /doctor carries the machine checks (Claude Code 2.1.352): the
+	// session shell's start time, before the report format.
+	if r, err := e.c.CommandsRender(ctx, sid, "doctor", ""); err != nil ||
+		!regexp.MustCompile(`(?s)## Machine checks\n\n.*\n- Shell start, without startup files: \d+ ms \(fastest of 3 runs of /\S+ --version\).*## Report format\n`).MatchString(r.Prompt) ||
+		!strings.Contains(r.Prompt, "Start this section with the machine checks.") {
+		t.Errorf("doctor machine checks = %q %v", r.Prompt, err)
 	}
 
 	// Rendering, by alias too.
@@ -218,7 +227,7 @@ func TestBundledCodeReview(t *testing.T) {
 	cr, sim := byName["code-review"], byName["simplify"]
 	if cr.Kind != "skill" || cr.Source != "bundled" || strings.Join(cr.Aliases, ",") != "review" ||
 		cr.MenuDescription != "Review the current diff or a PR for bugs" ||
-		cr.ArgumentHint != "[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]" {
+		cr.ArgumentHint != "[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--include-nits] [--include-pre-existing] [--stack] [--max-findings <n>|all]" {
 		t.Fatalf("code-review = %+v", cr)
 	}
 	if sim.MenuDescription != "Clean up the changed code without changing behavior" || sim.ArgumentHint != "[<target>]" {

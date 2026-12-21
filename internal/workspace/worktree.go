@@ -149,6 +149,11 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 		if spec.BaseErr != nil {
 			return WorktreeResult{}, spec.BaseErr
 		}
+		if spec.Base == "" && !HasCommits(ctx, top) {
+			// Claude Code makes no worktree in a repository with no
+			// commits (git would make one on an orphan branch).
+			return WorktreeResult{}, ErrNoCommits
+		}
 		args = append(args, "-b", branch, path)
 		if spec.Base != "" {
 			args = append(args, spec.Base)
@@ -279,6 +284,27 @@ func TopLevel(ctx context.Context, dir string) (string, error) {
 		top = real
 	}
 	return top, nil
+}
+
+// ErrNoCommits is why no worktree is made from a HEAD that names no
+// commit: a new repository, or a branch without a commit yet (Claude
+// Code's text, 2.1.352 and 2.1.353 alike, with sxh for the product).
+// A background session gets NoCommitsInPlaceText instead and edits the
+// folder itself until the first commit.
+var ErrNoCommits = errors.New(`Failed to resolve base branch "HEAD": git rev-parse returned no commit for HEAD (for example in a new repository, or on a branch without a commit yet), so sxh has nothing to base a worktree on. It may also be that the git that sxh runs (which may not be the one in your shell) is not working. Running git status in this repository may show more.`)
+
+// NoCommitsInPlaceText is EnterWorktree's answer (an error result) in a
+// background session whose repository has no commits yet (Claude Code
+// 2.1.353, live): from then on the session's edits are accepted in the
+// folder itself, until the repository's first commit.
+const NoCommitsInPlaceText = "No worktree was made because this repository has no commits yet. Until its first commit, you can edit files in place, so retry any edit that was refused for lack of a worktree. If an edit is refused that way later, call EnterWorktree again. If it is still refused, the file is probably in a nested git repository: cd there, then call it."
+
+// HasCommits reports whether HEAD of the repository that dir is in
+// names a commit (false in a repository with no commits yet, and where
+// git cannot tell).
+func HasCommits(ctx context.Context, dir string) bool {
+	_, err := NewGit(dir).run(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	return err == nil
 }
 
 // HeadCommit returns the commit checked out in dir ("" when unknown).

@@ -76,6 +76,8 @@ func (m *Module) withViewSettings(ctx context.Context, sessionID string) context
 //     user);
 //   - disableAllHooks true in any other settings (user, project, local,
 //     --settings): the user's hooks are off and only managed hooks run.
+//     Since 2.1.353 true in the user settings is not undone by false in
+//     the project's settings file (userGuardedBool).
 func hookPolicy(s *settings.Snapshot) string {
 	if s == nil {
 		return hooksAll
@@ -86,10 +88,30 @@ func hookPolicy(s *settings.Snapshot) string {
 	if e := s.Entry(keyAllowManagedHooksOnly); e != nil && e.ByScope[settings.ScopeManaged] == true {
 		return hooksManagedOnly
 	}
-	if v, _ := s.Bool(keyDisableAllHooks); v {
+	if userGuardedBool(s, keyDisableAllHooks, true) {
 		return hooksManagedOnly
 	}
 	return hooksAll
+}
+
+// userGuardedBool reads a boolean setting whose restricting value in
+// the user settings is not undone by the project's settings file, as in
+// Claude Code 2.1.353 (disableAllHooks and disableSkillShellExecution
+// true, skipWebFetchPreflight false): the project file is passed over
+// when the user file sets that value. The local file, the flag settings
+// and the managed settings still win over the user file. Measured over
+// the 81 combinations of unset, true and false in the four sources
+// (docs/cc-parity/captures/cc-2.1.353/user-over-project/).
+func userGuardedBool(s *settings.Snapshot, key string, restricting bool) bool {
+	e := s.Entry(key)
+	if e == nil || !e.Set {
+		return false
+	}
+	if u, ok := e.ByScope[settings.ScopeUser].(bool); ok && u == restricting && e.Scope == settings.ScopeProject {
+		return restricting
+	}
+	v, _ := e.Value.(bool)
+	return v
 }
 
 // hooksOffBy says which settings set disableAllHooks: "managed", or
@@ -98,7 +120,7 @@ func hooksOffBy(s *settings.Snapshot) string {
 	if e := s.Entry(keyDisableAllHooks); e != nil && e.ByScope[settings.ScopeManaged] == true {
 		return "managed"
 	}
-	if v, _ := s.Bool(keyDisableAllHooks); v {
+	if userGuardedBool(s, keyDisableAllHooks, true) {
 		return "settings"
 	}
 	return ""
@@ -161,7 +183,7 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 	}
 	policy := hookPolicy(s)
 	overrides := skillOverrides(s)
-	noShell, _ := s.Bool(keyDisableSkillShellExecution)
+	noShell := userGuardedBool(s, keyDisableSkillShellExecution, true)
 	flagHooks := flagScopeHooks(s)
 	lockSkills, lockHooks := s.StrictPluginOnly(settings.StrictSkills), s.StrictPluginOnly(settings.StrictHooks)
 	if policy == hooksAll && len(overrides) == 0 && !noShell && len(flagHooks) == 0 && !lockSkills && !lockHooks {

@@ -48,9 +48,12 @@ func NormalizeDomain(entry string) string {
 	if strings.ContainsAny(host, ":@") {
 		return entry
 	}
-	host, err := domainIDNA.ToASCII(host)
-	if err != nil {
-		return entry
+	if strings.IndexFunc(host, func(r rune) bool { return r > 0x7f }) >= 0 {
+		ascii, err := domainIDNA.ToASCII(host)
+		if err != nil {
+			return entry
+		}
+		host = ascii
 	}
 	host = strings.ToLower(host)
 	if !domainHostRE.MatchString(host) {

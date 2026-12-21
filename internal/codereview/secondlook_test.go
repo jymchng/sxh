@@ -191,3 +191,30 @@ func TestReviewResultCC353(t *testing.T) {
 		}
 	}
 }
+
+// Live 2.1.353 (captures composer-flags-*.txt): the flags the composer
+// suggests, without those already typed; --comment's words with --stack.
+func TestFlagHintsCC353(t *testing.T) {
+	list := func(args string) string {
+		var out []string
+		for _, h := range FlagHints(args) {
+			out = append(out, h.Flag+"="+h.Description)
+		}
+		return strings.Join(out, "|")
+	}
+	if got := list(""); got != "--include-nits=Also show nits|--include-pre-existing=Also show bugs already there|--stack=Review each branch of the stack|--max-findings=Set a limit: a number or all|--fix=Apply the fixes|--comment=Post findings on the PR" {
+		t.Errorf("all flags: %s", got)
+	}
+	if got := list("high --fix"); got != "--include-nits=Also show nits|--include-pre-existing=Also show bugs already there|--stack=Review each branch of the stack|--max-findings=Set a limit: a number or all|--comment=Post findings on the PR" {
+		t.Errorf("after --fix: %s", got)
+	}
+	if got := list("--stack"); got != "--include-nits=Also show nits|--include-pre-existing=Also show bugs already there|--max-findings=Set a limit: a number or all|--fix=Apply the fixes|--comment=Post each finding on its branch's PR" {
+		t.Errorf("after --stack: %s", got)
+	}
+	if got := list("--stack --comment --fix --include-nits --include-pre-existing --max-findings 3"); got != "" {
+		t.Errorf("every flag typed: %s", got)
+	}
+	if ComposerHint != "[low|medium|high|xhigh|max] [<pr#>|<branch>|<path>]" {
+		t.Error(ComposerHint)
+	}
+}

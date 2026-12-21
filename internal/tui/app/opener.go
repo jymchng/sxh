@@ -71,9 +71,33 @@ func (m *Model) ctrlClick(x, y int) tea.Cmd {
 	return func() tea.Msg { return openedMsg{target: target, err: openTarget(target)} }
 }
 
+// tokenTrim is the punctuation that usually surrounds a link in prose.
+const tokenTrim = "()[]<>\"'`,;."
+
 // tokenAt is the whitespace-delimited word at cell x, without the
-// punctuation that usually surrounds a link in prose.
+// punctuation that usually surrounds a link in prose. A URL that ends
+// with a port and is followed directly by text that is not ASCII is
+// the URL alone (portURL).
 func tokenAt(row string, x int) string {
+	word, at := wordAt(row, x)
+	tok := strings.Trim(word, tokenTrim)
+	if i := strings.Index(tok, "http"); i >= 0 {
+		if cut, ok := portURL(tok[i:]); ok {
+			start := strings.Index(word, cut)
+			before := len([]rune(word[:max(start, 0)]))
+			if start < 0 || at < before || at >= before+len([]rune(cut)) {
+				return ""
+			}
+			return cut
+		}
+	}
+	return tok
+}
+
+// wordAt is the whitespace-delimited word at cell x and the offset, in
+// runes, of that cell's rune in it ("" when the cell is blank or past
+// the row).
+func wordAt(row string, x int) (string, int) {
 	cells := []rune(row)
 	// The rune under cell x (wide runes take two cells).
 	idx, col := -1, 0
@@ -86,17 +110,16 @@ func tokenAt(row string, x int) string {
 		col += w
 	}
 	if idx < 0 || cells[idx] == ' ' {
-		return ""
+		return "", 0
 	}
-	x = idx
-	lo, hi := x, x
+	lo, hi := idx, idx
 	for lo > 0 && cells[lo-1] != ' ' {
 		lo--
 	}
 	for hi < len(cells)-1 && cells[hi+1] != ' ' {
 		hi++
 	}
-	return strings.Trim(string(cells[lo:hi+1]), "()[]<>\"'`,;.")
+	return string(cells[lo : hi+1]), idx - lo
 }
 
 var lineSuffix = regexp.MustCompile(`(:\d+){1,2}$`)

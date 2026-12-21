@@ -372,9 +372,10 @@ type anthropicRequest struct {
 }
 
 // authToken is ANTHROPIC_AUTH_TOKEN for a request whose key is the
-// environment's (ANTHROPIC_API_KEY) or absent: a provider with a key of
-// its own (apiKeyEnv, apiKeyHelper, a stored key) never gets the token.
-func authToken(lookup func(string) (string, bool), apiKey string) string {
+// environment's (ANTHROPIC_API_KEY), a helper's, a stored one or
+// absent: a provider whose key comes from another variable (apiKeyEnv)
+// never gets the token.
+func authToken(lookup func(string) (string, bool), apiKey string, src providers.KeySource) string {
 	if lookup == nil {
 		return ""
 	}
@@ -382,10 +383,38 @@ func authToken(lookup func(string) (string, bool), apiKey string) string {
 	if tok = strings.TrimSpace(tok); tok == "" {
 		return ""
 	}
-	if envKey, _ := lookup(envAPIKey); apiKey != "" && apiKey != strings.TrimSpace(envKey) {
+	if envKey, _ := lookup(envAPIKey); src == providers.KeyFromEnv && apiKey != "" && apiKey != strings.TrimSpace(envKey) {
 		return ""
 	}
 	return tok
+}
+
+// setAuth writes a request's credentials as Claude Code 2.1.353 does
+// (probes of 2026-12-21, capture cc-2.1.353/auth-headers):
+//
+//	ANTHROPIC_AUTH_TOKEN                  Authorization: Bearer <token>
+//	  with ANTHROPIC_API_KEY              and x-api-key: <key>
+//	  with an apiKeyHelper                and x-api-key: <helper's key>
+//	  with a stored key                   and no x-api-key (2.1.351 sent the stored key)
+//	apiKeyHelper alone                    x-api-key and Authorization: Bearer, both the helper's key
+//	ANTHROPIC_API_KEY or a stored key     x-api-key
+//
+// A custom x-api-key or Authorization header replaces the built one.
+func setAuth(req *http.Request, custom http.Header, lookup func(string) (string, bool), apiKey string, src providers.KeySource) {
+	tok := authToken(lookup, apiKey, src)
+	if apiKey != "" && (tok == "" || src != providers.KeyStored) {
+		req.Header.Set("x-api-key", apiKey)
+	}
+	providers.ApplyHeaders(req, custom, "x-api-key", "x-api-key", "Authorization")
+	if req.Header.Get("Authorization") != "" {
+		return
+	}
+	switch {
+	case tok != "":
+		req.Header.Set("Authorization", "Bearer "+tok)
+	case src == providers.KeyFromHelper && apiKey != "" && req.Header.Get("x-api-key") == apiKey:
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 }
 
 // safeguard is one entry of the safeguards field.
@@ -666,20 +695,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		names := append(head, cacheBetas(req.Cache, f)...)
 		names = append(append(append(names, req.Betas...), tail...), lastBetas(f)...)
-		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+		kctx, keySrc := providers.WithKeySource(ctx)
+		resp, err := providers.SendWithKey(kctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 			if err != nil {
 				return nil, err
 			}
 			httpReq.Header.Set("Content-Type", "application/json")
 			httpReq.Header.Set("anthropic-version", a.version)
-			if apiKey != "" {
-				httpReq.Header.Set("x-api-key", apiKey)
-			}
-			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-			if tok := authToken(lookup, apiKey); tok != "" && httpReq.Header.Get("Authorization") == "" {
-				httpReq.Header.Set("Authorization", "Bearer "+tok)
-			}
+			setAuth(httpReq, header, lookup, apiKey, *keySrc)
 			a.setBetas(httpReq.Header, names)
 			return httpReq, nil
 		})

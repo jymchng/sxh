@@ -18,6 +18,36 @@ import (
 // last one. A *NoKeyError says that there is none.
 type KeyFunc func(ctx context.Context, refresh bool) (string, error)
 
+// KeySource says where a request's key came from.
+type KeySource int
+
+const (
+	// KeyFromEnv: the provider's key variable (or no key).
+	KeyFromEnv KeySource = iota
+	// KeyFromHelper: an apiKeyHelper's output.
+	KeyFromHelper
+	// KeyStored: the key stored with `sxh auth set`.
+	KeyStored
+)
+
+type keySourceKey struct{}
+
+// WithKeySource returns ctx with a place where the KeyFunc of the
+// request notes its key's source, and that place (KeyFromEnv until a
+// KeyFunc says otherwise). An adapter whose headers depend on the
+// source passes the ctx to SendWithKey and reads the place in build.
+func WithKeySource(ctx context.Context) (context.Context, *KeySource) {
+	src := new(KeySource)
+	return context.WithValue(ctx, keySourceKey{}, src), src
+}
+
+// NoteKeySource records the source of the key a KeyFunc returns.
+func NoteKeySource(ctx context.Context, s KeySource) {
+	if p, ok := ctx.Value(keySourceKey{}).(*KeySource); ok && p != nil {
+		*p = s
+	}
+}
+
 // SendWithKey sends the request build makes for a key. A key from the
 // environment (static) is used when there is one, as Claude Code prefers
 // ANTHROPIC_API_KEY to apiKeyHelper; otherwise the key comes from the

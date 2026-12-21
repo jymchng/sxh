@@ -12,3 +12,19 @@ $ claude plugin disable --all --json     (second run in the same folders)
 $ claude plugin disable --help | grep -- --all
 2.1.352:   -a, --all            Disable all enabled plugins
 2.1.353:   -a, --all            Disable all enabled plugins, except built-ins that are on by default   (wrapped over two lines at 80 columns)
+
+More runs (2.1.353, implementer c2; marketplace localmk with plugins pa and pb installed):
+
+$ claude plugin disable --all --json
+{"command":"disable","outcome":"ok","all":true,"message":"Disabled 2 plugins (6 default built-in plugins stay on)","builtinsLeftOn":["cc-plugin-agents-md@builtin","cc-plugin-privacy@builtin","cc-plugin-plugin-authoring@builtin","cc-plugin-flag-gate@builtin","cc-plugin-flag@builtin","cc-plugin-verbs@builtin"]}
+$ claude plugin enable pa@localmk; claude plugin disable --all
+✔ Disabled 1 plugin (6 default built-in plugins stay on)
+$ claude plugin disable cc-plugin-flag@builtin; claude plugin disable --all
+✔ No enabled plugins to disable (5 default built-in plugins stay on)        (--json: builtinsLeftOn without cc-plugin-flag@builtin)
+(every built-in turned off by name)
+$ claude plugin disable --all
+✔ No enabled plugins to disable
+$ claude plugin disable --all --json
+{"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable"}
+$ claude plugin enable cc-plugin-verbs; claude plugin disable --all
+✔ No enabled plugins to disable (1 default built-in plugin stays on)

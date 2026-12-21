@@ -111,6 +111,46 @@ func TestPluginOptionsCLI(t *testing.T) {
 	}
 	stdinIn = os.Stdin
 
+	// Claude Code 2.1.352 (D352-59; captures/cc-2.1.353/plugin-list-mcpb):
+	// `plugin list --json` shows an MCPB server with its
+	// ${user_config.*} placeholders, never the saved values.
+	listed, code := run(t, proj, "list", "--json")
+	var rows []struct {
+		ID         string `json:"id"`
+		MCPServers map[string]struct {
+			Command   string            `json:"command"`
+			Args      []string          `json:"args"`
+			Env       map[string]string `json:"env"`
+			Templated bool              `json:"pluginEndpointTemplated"`
+		} `json:"mcpServers"`
+		Namespace     string `json:"mcpServerNamespace"`
+		HasUserConfig bool   `json:"hasUserConfig"`
+	}
+	if err := json.Unmarshal([]byte(listed), &rows); err != nil || code != 0 {
+		t.Fatalf("list --json: %v\n%s", err, listed)
+	}
+	seen := 0
+	for _, r := range rows {
+		switch r.ID {
+		case "mbp@optm":
+			seen++
+			srv := r.MCPServers["bunsrv"]
+			if r.Namespace != "mbp" || !r.HasUserConfig || !srv.Templated || srv.Command != "python3" || len(srv.Args) != 1 ||
+				!strings.HasSuffix(srv.Args[0], "/srv.py") || strings.Contains(srv.Args[0], "${__dirname}") ||
+				srv.Env["GREETING"] != "${user_config.greeting}" || srv.Env["SECRET"] != "${user_config.secret}" {
+				t.Fatalf("mbp row: %+v", r)
+			}
+		case "optp@optm":
+			seen++
+			if !r.HasUserConfig || r.MCPServers != nil {
+				t.Fatalf("optp row: %+v", r)
+			}
+		}
+	}
+	if seen != 2 || strings.Contains(listed, `"hi"`) || strings.Contains(listed, "s3") || strings.Contains(listed, "sekret") {
+		t.Fatalf("list --json shows saved values or lacks rows:\n%s", listed)
+	}
+
 	var user struct {
 		PluginConfigs map[string]any `json:"pluginConfigs"`
 	}

@@ -1,0 +1,211 @@
+package main
+
+import (
+	"context"
+	"io"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+// rewindAnswer is a rewind_conversation response's body.
+func rewindAnswer(t *testing.T, h *sdkHost, id string, req map[string]any) map[string]any {
+	t.Helper()
+	req["subtype"] = "rewind_conversation"
+	h.control(id, req)
+	r := h.response(id)
+	body, _ := r["response"].(map[string]any)
+	if r["subtype"] != "success" || body == nil {
+		t.Fatalf("%s: %v", id, r)
+	}
+	return body
+}
+
+func sdkTurn(h *sdkHost, text, uuid string) map[string]any {
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}, "uuid": uuid})
+	res := h.wait(isType("result", ""))
+	h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == uuid && (m["state"] == "completed" || m["state"] == "cancelled")
+	})
+	return res
+}
+
+// TestSDKRewindIfUnanswered: rewind_conversation as Claude Code 2.1.353
+// answers it (probes sdk353, 2026-12-21). While a turn runs it is
+// refused (turn_running); with if_unanswered true only the last user
+// message is cut, and only when no assistant message answered it
+// (else would_cut_more); without the key an earlier user message is a
+// stale target; a value that is not the boolean true is ignored. Both
+// capabilities are advertised.
+func TestSDKRewindIfUnanswered(t *testing.T) {
+	for _, c := range []string{"rewind_if_unanswered_v1", "rewind_refuse_if_open_elsewhere_v1", "mcp_set_servers_starts_in_v1"} {
+		if !containsString(sdkCapabilities, c) || !containsString(sdkInitCapabilities, c) {
+			t.Errorf("capability %s is not advertised", c)
+		}
+	}
+	h, done, fk, closeIn := startSDK(t, false, nil)
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "slow", Match: "^slow$", Steps: []fake.ScriptStep{{Text: []string{"never"}, FirstTokenDelayMS: 20000}}},
+		{Name: "quick", Match: "quick", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+	}})
+	u1, u2, u3 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	if res := sdkTurn(h, "quick one", u1); res["subtype"] != "success" {
+		t.Fatalf("first turn: %v", res)
+	}
+	want := func(name string, got map[string]any, text, reason string) {
+		t.Helper()
+		if got["rewound"] != false || got["error"] != text || got["reason"] != reason || got["prefillText"] != nil {
+			t.Errorf("%s = %v, want the refusal %q (%s)", name, got, text, reason)
+		}
+	}
+	// Answered, and the last message: nothing is cut.
+	want("answered", rewindAnswer(t, h, "r1", map[string]any{"target_message_uuid": u1, "if_unanswered": true}),
+		"more than an unanswered message would be cut", "would_cut_more")
+	want("unknown", rewindAnswer(t, h, "r2", map[string]any{"target_message_uuid": "nope", "if_unanswered": true}),
+		"target not found", "target_not_found")
+
+	// A turn stopped before its first assistant message.
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "slow"}, "uuid": u2})
+	h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == u2 && m["state"] == "started"
+	})
+	want("running", rewindAnswer(t, h, "r3", map[string]any{"target_message_uuid": u2, "if_unanswered": true}), "turn running", "turn_running")
+	want("running, plain", rewindAnswer(t, h, "r4", map[string]any{"target_message_uuid": u1}), "turn running", "turn_running")
+	h.control("int", map[string]any{"subtype": "interrupt"})
+	h.response("int")
+	h.wait(isType("result", ""))
+	h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == u2 && m["state"] == "cancelled"
+	})
+	// The earlier message: more than the unanswered one would go, and
+	// without the key it is a stale target.
+	want("earlier, if_unanswered", rewindAnswer(t, h, "r5", map[string]any{"target_message_uuid": u1, "if_unanswered": true}),
+		"more than an unanswered message would be cut", "would_cut_more")
+	want("earlier", rewindAnswer(t, h, "r6", map[string]any{"target_message_uuid": u1, "if_unanswered": "yes"}), "stale target", "stale_target")
+	// The unanswered one is cut; nobody else has the session open.
+	got := rewindAnswer(t, h, "r7", map[string]any{"target_message_uuid": u2, "if_unanswered": true, "refuse_if_open_elsewhere": true})
+	if got["rewound"] != true || got["prefillText"] != "slow" || got["targetMessageUuid"] != u2 {
+		t.Fatalf("unanswered = %v, want it rewound", got)
+	}
+	removed, _ := got["removedUserMessageUuids"].([]any)
+	first, _ := got["firstRemovedUuids"].([]any)
+	if len(removed) == 0 || removed[0] != u2 || len(removed) != len(first) {
+		t.Errorf("removedUserMessageUuids = %v, want the cut turn's lines %v", removed, first)
+	}
+	if kept, _ := got["lastKeptUuids"].([]any); len(kept) == 0 || kept[0] != u1 {
+		t.Errorf("lastKeptUuids = %v, want the first turn's", got["lastKeptUuids"])
+	}
+	if res := sdkTurn(h, "quick three", u3); res["subtype"] != "success" || res["result"] != "quick answer" {
+		t.Errorf("turn after the cut: %v", res)
+	}
+	closeIn()
+	<-done
+}
+
+// TestSDKRewindRefusedIfOpenElsewhere: with refuse_if_open_elsewhere
+// true a session another client has open is not cut
+// (rewind_refuse_if_open_elsewhere_v1, Claude Code 2.1.353); without
+// the key, or once that client is gone, it is.
+func TestSDKRewindRefusedIfOpenElsewhere(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "quick", Match: "quick", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+	}})
+	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	sdkTurn(h, "quick one", u1)
+	sdkTurn(h, "quick two", u2)
+
+	ctx := context.Background()
+	other, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "other-" + t.Name(), Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := daemonlink.AttachOnly(ctx, other, sid, daemonlink.RoleObserver); err != nil {
+		t.Fatal(err)
+	}
+	got := rewindAnswer(t, h, "r1", map[string]any{"target_message_uuid": u2, "refuse_if_open_elsewhere": true})
+	if got["rewound"] != false || got["reason"] != "open_elsewhere" || got["error"] != "open elsewhere" {
+		t.Errorf("open elsewhere = %v, want the refusal open_elsewhere", got)
+	}
+	_ = other.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got = rewindAnswer(t, h, "r2", map[string]any{"target_message_uuid": u2, "refuse_if_open_elsewhere": true})
+		if got["rewound"] == true || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if got["rewound"] != true || got["prefillText"] != "quick two" {
+		t.Errorf("after the other client left = %v, want it rewound", got)
+	}
+	_ = pw.Close()
+	<-done
+}
+
+// TestSDKMCPSetServersInBackground: mcp_set_servers with
+// connect_in_background true answers without waiting for the servers
+// and names them in pending; without the key, or with a value that is
+// not the boolean, the answer has no pending
+// (mcp_set_servers_starts_in_v1, Claude Code 2.1.353 probe
+// sdk353/mcpbg).
+func TestSDKMCPSetServersInBackground(t *testing.T) {
+	h, done, _, closeIn := startSDK(t, false, nil)
+	// A server that never answers: the foreground request would wait
+	// for it.
+	srv := map[string]any{"type": "stdio", "command": "sleep", "args": []any{"30"}}
+	start := time.Now()
+	h.control("s1", map[string]any{"subtype": "mcp_set_servers", "servers": map[string]any{"slow": srv}, "connect_in_background": true})
+	r := h.response("s1")
+	body, _ := r["response"].(map[string]any)
+	if r["subtype"] != "success" || body == nil {
+		t.Fatalf("mcp_set_servers: %v", r)
+	}
+	if p, ok := body["pending"].([]any); !ok || len(p) != 1 || p[0] != "slow" {
+		t.Errorf("pending = %#v, want [slow]", body["pending"])
+	}
+	if a, _ := body["added"].([]any); len(a) != 1 || a[0] != "slow" {
+		t.Errorf("added = %v", body["added"])
+	}
+	if e, _ := body["errors"].(map[string]any); len(e) != 0 {
+		t.Errorf("errors = %v", body["errors"])
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("the answer took %v: it waited for the server", took)
+	}
+	// Named again while it still connects: pending, not added.
+	h.control("s2", map[string]any{"subtype": "mcp_set_servers", "servers": map[string]any{"slow": srv}, "connect_in_background": true})
+	body, _ = h.response("s2")["response"].(map[string]any)
+	if p, ok := body["pending"].([]any); !ok || len(p) != 1 || len(body["added"].([]any)) != 0 {
+		t.Errorf("second request = %v, want pending [slow] and nothing added", body)
+	}
+	// Removing all: the key is there, empty.
+	h.control("s3", map[string]any{"subtype": "mcp_set_servers", "servers": map[string]any{}, "connect_in_background": true})
+	body, _ = h.response("s3")["response"].(map[string]any)
+	if p, ok := body["pending"].([]any); !ok || len(p) != 0 {
+		t.Errorf("empty request: pending = %#v, want []", body["pending"])
+	}
+	for id, v := range map[string]any{"s4": nil, "s5": "yes", "s6": false} {
+		req := map[string]any{"subtype": "mcp_set_servers", "servers": map[string]any{}}
+		if v != nil {
+			req["connect_in_background"] = v
+		}
+		h.control(id, req)
+		body, _ = h.response(id)["response"].(map[string]any)
+		if _, ok := body["pending"]; ok || body == nil {
+			t.Errorf("connect_in_background %v: %v, want no pending", v, body)
+		}
+	}
+	closeIn()
+	<-done
+}

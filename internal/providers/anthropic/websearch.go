@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -68,17 +69,15 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 		}
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
-	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+	kctx, keySrc := providers.WithKeySource(ctx)
+	resp, err := providers.SendWithKey(kctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 		if err != nil {
 			return nil, err
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set("anthropic-version", a.version)
-		if apiKey != "" {
-			httpReq.Header.Set("x-api-key", apiKey)
-		}
-		providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+		setAuth(httpReq, header, netx.LookupFor(ctx), apiKey, *keySrc)
 		return httpReq, nil
 	})
 	if err != nil {

@@ -119,6 +119,14 @@ type Dock struct {
 	ListOff, BodyOff int
 	// Asked is the path whose [ ask ] was pressed last.
 	Asked string
+	// Repos are the session's repositories and Repo the one shown:
+	// with more than one, a row of tabs stands under the first row
+	// (Claude Code 2.1.352).
+	Repos []Repo
+	Repo  int
+
+	// tabs are the tab labels of the last view (mouse).
+	tabs []tabBox
 
 	// asks are the [ ask ] buttons of the last view: row and path.
 	asks map[int]string
@@ -128,6 +136,64 @@ type Dock struct {
 	// 2,000 diff lines again. A file drawn before its colours came is
 	// drawn again when HighlightGen moves.
 	rowsCache map[string]fileRowsEntry
+}
+
+// Repo is one repository of the session: where its diff is read and the
+// name of its folder, the tab's label.
+type Repo struct {
+	Path string
+	Name string
+}
+
+// tabBox is where a tab was drawn: its row and its columns in the dock.
+type tabBox struct{ row, from, to, repo int }
+
+// tabRows are the rows of tabs, one tab per repository (none with a
+// single repository). Claude Code 2.1.353 (live at 120 columns,
+// captures cc-2.1.353/diff-tabs): each tab is its name between two
+// spaces, the shown one bold in reverse video; one space separates two
+// tabs; a tab that does not fit in what is left of the row starts the
+// next row, and a name wider than a row is cut at its end with "…"
+// (2.1.352 kept one row and cut the names' starts, so that long names
+// with the same end looked the same).
+func (d *Dock) tabRows(first, cw int) [][]dockSeg {
+	d.tabs = nil
+	if len(d.Repos) < 2 {
+		return nil
+	}
+	var rows [][]dockSeg
+	var row []dockSeg
+	used := 0
+	for i, r := range d.Repos {
+		label := " " + term.Truncate(kit.Clean(r.Name), max(cw-2, 1)) + " "
+		lw := term.Width(label)
+		if len(row) > 0 && used+1+lw > cw {
+			rows, row, used = append(rows, row), nil, 0
+		}
+		if len(row) > 0 {
+			row = append(row, dockSeg{text: " "})
+			used++
+		}
+		sp := theme.Spec{}
+		if i == d.Repo {
+			sp = theme.Spec{Bold: true, Reverse: true}
+		}
+		d.tabs = append(d.tabs, tabBox{row: first + len(rows), from: used, to: used + lw, repo: i})
+		row = append(row, dockSeg{label, sp})
+		used += lw
+	}
+	return append(rows, row)
+}
+
+// TabAt returns the repository whose tab is at column x (from the
+// dock's divider) of row y of the last view.
+func (d *Dock) TabAt(x, y int) (int, bool) {
+	for _, t := range d.tabs {
+		if t.row == y && x-1 >= t.from && x-1 < t.to {
+			return t.repo, true
+		}
+	}
+	return 0, false
 }
 
 // fileRowsEntry is a file's drawn diff and what it was drawn from.
@@ -277,6 +343,10 @@ func (d *Dock) empty() (string, string) {
 	case d.Mode == ModeBranch:
 		return "No uncommitted changes", ""
 	}
+	if len(d.Repos) > 1 {
+		// Claude Code 2.1.352, under the title when there are tabs.
+		return "No changes this session", "Pick another repository"
+	}
 	return "No changes this session", ""
 }
 
@@ -318,6 +388,7 @@ func (d *Dock) View(env dialogs.Env, w, h int) []string {
 	var rows [][]dockSeg
 
 	rows = append(rows, spread(nil, []dockSeg{{g.Close, sub}}, cw))
+	rows = append(rows, d.tabRows(len(rows), cw)...)
 	title, detail := d.empty()
 	if title != "" && !d.Loading {
 		rows = append(rows, spread(nil, []dockSeg{{"/diff to close", sub}, {text: "  "}}, cw))

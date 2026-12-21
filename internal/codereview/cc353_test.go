@@ -95,6 +95,20 @@ func TestPromptsCC353(t *testing.T) {
 		tm("stk3b", "--stack", stk3b),
 		{"terminal-gl-comment.prompt.txt", "--stack --comment", env353(true, stk2, "", "gitlab.com")},
 	}
+	// A terminal session with the ReportFindings call in the
+	// conversation (CLAUDE_CODE_REPORT_FINDINGS=1).
+	rf := func(name, args string, st *Stack, remote string) c {
+		e := env353(true, st, "", remote)
+		e.Mode, e.SessionEffort = ModeSpawn, "medium" // the session's effort in a terminal
+		return c{"reportfindings-" + name + ".prompt.txt", args, e}
+	}
+	cases = append(cases,
+		rf("none", "", nil, ""), rf("fixx", "--fixx", nil, ""), rf("nostack", "--stack", nil, ""),
+		rf("stack", "--stack", stk2, ""), rf("stack-target", "--stack layer-a", stk2, ""),
+		rf("stack-comment", "--stack --comment", stk2, ""), rf("stack-fix", "--stack --fix", stk2, ""),
+		rf("stack-low", "low --stack", stk2, ""), rf("stack-max", "max --stack", stk2, ""),
+		rf("stack-all", "--stack --max-findings all", stk2, ""), rf("stk3b", "--stack", stk3b, ""),
+		rf("gl-comment", "--stack --comment", stk2, "gitlab.com"))
 	dump := os.Getenv("CODEREVIEW_DUMP")
 	for _, c := range cases {
 		got, want := Prompt(c.args, c.env), capture353(t, c.file)

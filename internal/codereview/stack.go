@@ -80,7 +80,7 @@ func (a Args) stackNote(env Env, fork, jsonList bool) string {
 		text = "`--stack` couldn't split this branch into a stack, so this is an ordinary review. It needs the top branch checked out and restacked, and the branches beneath it fetched."
 	}
 	if !fork {
-		return "(" + text + " Tell the user all of this in one line" + names + " as you begin.)\n\n"
+		return "(" + text + " Tell the user all of this in one line" + names + " before the " + reportTool + " call.)\n\n"
 	}
 	out := "(" + text + " Tell the user all of this in one line" + names + " at the top of your final reply."
 	if jsonList {

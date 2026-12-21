@@ -1,0 +1,50 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.353[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/tmp/xxxxxxxxxxxxx/stk[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;248mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before
+[38;5;174m▎[39m [38;5;248mexecuting, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/code-review --stack[39m
+
+[38;5;231m[49m●[39m Reviewing the stack.
+
+[38;5;114m●[39m [1mCode review[0m(high · 6 findings)
+[38;5;248m  ⎿  [38;5;153mx.txt (branch layer-b)[39m
+       ● [38;5;153m5[39m [38;5;211m[important][39m    B five.
+       ● [38;5;153m1[39m [38;5;248m[pre-existing][39m B one.
+     [38;5;153mx.txt (branch layer-a)[39m
+       ● [38;5;153m2[39m [38;5;211m[important][39m    A two.
+     [38;5;153mx.txt[39m
+       ● [38;5;153m9[39m [38;5;211m[important][39m    None nine.
+     [38;5;153my.txt (branch layer-a)[39m
+       ● [38;5;153m1[39m [38;5;248m[nit][39m          A y one.
+     [38;5;153mx.txt (branch a-very-long-branch-name/with/slashes-and-more-characters-to-see-truncation-of-the-header-line-in-a-narrow-terminal-w[39m
+     [38;5;153mindow-1234567890)[39m
+       ● [38;5;153m3[39m [38;5;211m[important][39m    Long.
+
+[38;5;231m●[39m Done.
+
+[38;5;248m✻[39m [38;5;248mCrunched for 9s · done 12:57 AM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;248m (shift+tab to cycle)[39m

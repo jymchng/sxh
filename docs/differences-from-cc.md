@@ -433,10 +433,11 @@ mirror).
   Claude Code switches it from its server (off by default).
 - **Features Claude Code switches on from its server** and that are off
   without it are not built: the output-limit hint `Lower the effort
-  level to leave room for a reply.`, the PDF text mode of Read, and
-  2.1.339's /code-review filter of nits and pre-existing bugs with its
-  second look (its `--include-nits` and `--include-pre-existing` flags
-  are read and change nothing).
+  level to leave room for a reply.` and the PDF text mode of Read.
+  (/code-review's filter of nits and pre-existing bugs, with its second
+  look and its `--include-nits` and `--include-pre-existing` flags, is
+  built as in Claude Code 2.1.353: in a terminal session and under
+  `-p`, on Fable and Opus 5.5 or later, below max.)
 
 - **Permission prompts** follow Claude Code 2.1.339
   ([cc-parity/permission-prompts.md](cc-parity/permission-prompts.md)).

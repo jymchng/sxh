@@ -111,14 +111,15 @@ const (
 // flags):
 //
 //   - the category paragraph and "Beside the list…" when findings are
-//     hidden; with both include flags, and at max, a terminal session
-//     keeps only the `security` category and -p has no paragraph;
+//     hidden; with both include flags, at max, and when the review
+//     reports with the ReportFindings call, a terminal session keeps
+//     only the `security` category and -p has no paragraph;
 //   - for a target that is no pull or merge request, the grading of a
 //     target without a diff (when findings are hidden);
 //   - under -p with no target, the line to write when the diff could
 //     not be had.
 func (a Args) filterSection(env Env, prTarget bool) string {
-	if env.Mode == ModeSpawn || a.Ultra || !FiltersModel(env.Model) {
+	if a.Ultra || !FiltersModel(env.Model) {
 		return ""
 	}
 	s := ""
@@ -352,4 +353,44 @@ func (r Review) filter(text string) (out string, ok, all bool) {
 		list = "[\n" + strings.Join(kept, ",\n") + "\n]"
 	}
 	return text[:start] + "```json\n" + list + "\n```" + text[end:], true, len(raw) > 0 && len(kept) == 0
+}
+
+// FlagHint is one flag the composer suggests after "/code-review "
+// (Claude Code 2.1.352; live 2.1.353, captures cc-2.1.353/code-review/
+// composer-flags-*.txt).
+type FlagHint struct {
+	Flag, Description string
+}
+
+// ComposerHint is the argument hint the composer shows after
+// "/code-review " in 2.1.353, where the flags are in the suggestions
+// (the skill's ArgumentHint, in the init message, lists them all).
+const ComposerHint = "[low|medium|high|xhigh|max] [<pr#>|<branch>|<path>]"
+
+// FlagHints are the flags the composer suggests for the arguments typed
+// so far, in Claude Code's order: a flag already typed is left out, and
+// --comment is described by what it does with --stack.
+func FlagHints(arguments string) []FlagHint {
+	a := ParseArgs(arguments)
+	comment := "Post findings on the PR"
+	if a.Stack {
+		comment = "Post each finding on its branch's PR"
+	}
+	var out []FlagHint
+	for _, h := range []struct {
+		typed bool
+		hint  FlagHint
+	}{
+		{a.IncludeNits, FlagHint{"--include-nits", "Also show nits"}},
+		{a.IncludePreExisting, FlagHint{"--include-pre-existing", "Also show bugs already there"}},
+		{a.Stack, FlagHint{"--stack", "Review each branch of the stack"}},
+		{a.MaxFindings != "" || a.MaxFindingsIgnored, FlagHint{"--max-findings", "Set a limit: a number or all"}},
+		{a.Fix, FlagHint{"--fix", "Apply the fixes"}},
+		{a.Comment, FlagHint{"--comment", comment}},
+	} {
+		if !h.typed {
+			out = append(out, h.hint)
+		}
+	}
+	return out
 }

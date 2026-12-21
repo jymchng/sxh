@@ -13,14 +13,24 @@ import (
 // perMessageOverhead approximates the framing tokens of one message.
 const perMessageOverhead = 4
 
-// EstimateText estimates the token count of s with the usual 4 bytes per
-// token rule. It is an estimate: callers must label numbers derived from
-// it as estimated and prefer provider-reported usage when available.
+// EstimateText estimates the token count of s the way Claude Code 2.1.353
+// does when the provider gave no count (see tokens_estimate.go): by
+// character class and run, so code, upper case, line ends, punctuation
+// and non-Latin text count for more than plain words. It is an estimate:
+// callers must label numbers derived from it as estimated and prefer
+// provider-reported usage when available.
 func EstimateText(s string) int64 {
-	if s == "" {
-		return 0
+	return estimateWith(&estimateNew, s)
+}
+
+// EstimateTextModel is EstimateText for a named model: the Claude models
+// before Opus 4.7 split text into fewer tokens, and Claude Code keeps a
+// second set of weights for them.
+func EstimateTextModel(model, s string) int64 {
+	if olderTokenizer(model) {
+		return estimateWith(&estimateOld, s)
 	}
-	return int64(len(s)+3) / 4
+	return estimateWith(&estimateNew, s)
 }
 
 // imageTokens estimates an image block: Claude bills about
@@ -75,7 +85,7 @@ func EstimateTools(defs []providers.ToolDef) int64 {
 }
 
 // Breakdown splits a context estimate by origin. Every figure is an
-// estimate (4 bytes per token). The fields from MCPTools on are Claude
+// estimate (EstimateText). The fields from MCPTools on are Claude
 // Code's /context categories (feature context_categories): Tools counts
 // the built-in tools only and Messages excludes the notices counted as
 // Skills, CustomAgents and MCPInstructions. The two deferred figures are

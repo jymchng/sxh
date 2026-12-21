@@ -1,0 +1,13 @@
+$ claude plugin install lp@lfsmk        (2.1.353; lp's repository has .gitattributes "*.bin filter=lfs …" and big.bin committed as an LFS pointer)
+Installing plugin "lp@lfsmk"...✔ Successfully installed plugin: lp@lfsmk (scope: user). Note: "lp" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS
+
+$ claude plugin install lq@lfsmk        (a pointer file, no .gitattributes)
+Installing plugin "lq@lfsmk"...✔ Successfully installed plugin: lq@lfsmk (scope: user). Note: "lq" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS
+
+$ claude plugin install lr@lfsmk        (.gitattributes with filter=lfs, big.bin an ordinary file)
+Installing plugin "lr@lfsmk"...✔ Successfully installed plugin: lr@lfsmk (scope: user)
+
+$ claude plugin install lp@lfsmk --json  (after uninstall)
+{"command":"install","outcome":"ok","plugin":"lp@lfsmk","pluginId":"lp@lfsmk","scope":"user","message":"Successfully installed plugin: lp@lfsmk (scope: user). Note: \"lp\" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS"}
+
+The cached copy keeps big.bin as the 130-byte pointer file.
