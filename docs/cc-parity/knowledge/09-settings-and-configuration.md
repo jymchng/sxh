@@ -340,3 +340,8 @@ Facts recorded for OWN-099 (2026-12-21). From 2.1.346 on, the extracted bundles 
 - The 2.1.353 changelog: `Fixed the red "Auto-update failed" line staying until you quit, even after a later update check succeeds`<br>bundle: `@353:233467641`<br>source: OWN-101 research 2026-12-21<br>sxh: internal/tui/app/autoupdate.go clears the failure on an up-to-date check; TestAutoUpdaterStates
 - `claude update` with `DISABLE_UPDATES` prints `Updates are disabled by your administrator. Contact your IT team to get the latest version.` and exits with status 0<br>bundle: `@337:159352673` `async function ie(s){if(r.DISABLE_UPDATES)ei(…),await br(0)`; `@353:70506140`<br>source: OWN-101 research 2026-12-21<br>sxh: internal/cli/install.go `updateRun` (before: sxh updated anyway); TestUpdateRefusedUnderDisableUpdates
 - Claude Code's key and code prompts (API key, Bedrock key, AWS secret access key, "Paste code here") draw one `*` per typed character (Ink text input `mask:"*"`) rather than hiding the input.<br>bundle: `mask:"*"` 8 times in 2.1.337 and in 2.1.353<br>source: OWN-102 (2026-12-21)<br>sxh: done: `sxh auth set` draws `*` per character (internal/cli/maskedinput.go; TestReadMaskedDrawsDots, TestReadMaskedEditing)
+
+## Changed in 2.1.354 (OWN-104, recorded 2026-12-22)
+
+- 2.1.354: new key `sandbox.filesystem.ask`: paths closed to sandboxed commands until allowed on a prompt<br>live and schema<br>source: [diff-2.1.353-2.1.354.md](../diff-2.1.353-2.1.354.md), D354-19<br>sxh: gap
+- 2.1.354: new network rule field `yesCovers` in the settings schema<br>live (/update-config body)<br>source: [diff-2.1.353-2.1.354.md](../diff-2.1.353-2.1.354.md), "What the model sees"<br>sxh: gap

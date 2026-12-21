@@ -1,0 +1,185 @@
+# Claude Code 2.1.353 → 2.1.354: what changed, measured against sxh
+
+Study for OWN-104 (2026-12-22). Nothing is implemented yet. sxh was
+measured on `dev` 12e6de66d (v0.1.112).
+
+**Inputs.** The official changelog ([changelog/2.1.354.md](changelog/2.1.354.md),
+160 items; D354-NN is item NN); the string tables of both bundles
+(`scripts/parity/sentences.py`); every `--help` page of the 2.1.353
+option list (58 pages, identical); offline requests of both versions
+([captures/cc-2.1.354/](captures/cc-2.1.354/NOTES.md)); the side-by-side
+harness against both versions.
+
+**Result.** 77 rows below: gap 38, partial 6, matching 25, to probe 2, n.a. 6. 5 more applicable
+items are tracked outside this page. The other 78 items do not apply: Bedrock,
+Vertex, Foundry, the Claude apps gateway, claude.ai accounts, cloud,
+Remote Control, Claude Desktop, VS Code, Windows, connectors, the
+self-hosted runner, OpenTelemetry, the npm updater, Claude in Chrome,
+Code Review (the service).
+
+**Harness.** Against 2.1.353 (130 runs) no difference is unexplained:
+the full run listed 20 unclassified findings; reruns outside
+`~/.claude/` and with `socat` on `PARITY_EXTRA_PATH` cleared the ones
+the set-up caused, one is a long path that wraps, and two are the
+attribution reminder (owner decision) in `sdk353/failed.sdk`, which
+known.json does not match yet. Against 2.1.354 there are 49 unclassified
+findings, most of them the new default models.
+**Do not put the harness's output folder under `~/.claude/`:** Claude
+Code treats that as a sensitive path and its answers change.
+
+## What the model sees
+
+With the model held at Opus 5.5, one line of the prompt changed (the
+list of current models), and one tool: the `gh pr checks` example in
+Monitor's description. Fable 5, Fable 5.1, Haiku 5.5, Opus 5 and
+Sonnet 4.6 change in nothing but that line.
+
+- **Opus 5.6, Sonnet 5.6** against their 5.5 models: knowledge cutoff
+  October 2026; the harness section starts at "Sending content to an
+  external service publishes it" (the "For actions that are hard to
+  reverse …" sentence is gone); a new paragraph "The training of
+  <model> included measures to limit advances …". Opus 5.6 has no
+  paragraph on recreating games. Sonnet 5.6 has two new ones, on
+  copying games and characters and on declining legitimate work. Effort
+  `medium`, max_tokens 128000, the same betas.
+- **Fable 5.2, Mythos 5.2**: "Claude should have less confidence in its
+  preconceptions and should probably look up" is now "Claude should
+  probably look up"; Fable 5.2: "is available without the dual-use
+  safety measures to only approved organizations".
+- **The `/goal` evaluator** ([capture](captures/cc-2.1.354/goal-evaluator/system-and-schema.txt)):
+  the answer is now `parts` (each with `part`, `evidence`, `met`),
+  `failing` (tests and builds that failed last), `ok`, `reason`,
+  `impossible`, and `unfinished` when only the condition's own limit
+  ended the goal; new rules on fallbacks in a condition and on evidence
+  that is gone. sxh has its own evaluator prompt and `met`/`blocked`
+  answer (internal/goals/goals.go).
+- **The goal tool that pauses**: "Waiting on something that will finish
+  by itself is not being blocked." is now "Waiting for CI, someone
+  else's review or anything else that a command can check is not being
+  blocked:"; "… slow or uncertain, or to ask about a choice that is easy
+  to change later:" (bundle only).
+- **Skills**: of 15 bodies compared, `claude-api` changed in substance
+  and `update-config` in its settings schema (`yesCovers` in the network
+  rules, enforceAvailableModels, network.ask). `/keybindings-help` swaps
+  the order of two keys.
+
+## Changelog items
+
+Evidence: *probed* (the programs were run), *read code* (sxh's code
+only), *changelog only*. Sizes: S, M, L.
+
+| ID | Item | sxh | Evidence | Size | What sxh does, and Claude Code's text |
+|---|---|---|---|---|---|
+| D354-01 | Added Claude Opus 5.6 (`claude-opus-5-6`), now the default Opus model on most plans and providers — 1M context, $4/$20 per Mtok | **gap** | probed | S | `opus` and the default stay on claude-opus-5-5 (internal/claudemodel/aliases.go). Named explicitly, claude-opus-5-6 is an unknown model: effort `high` (CC `medium`), max_tokens 64000 (CC 128000), "You are powered by the model claude-opus-5-6.", no 5.6 prompt sections. Also the step-down chain (5-6, 5-5, 5), windows, prices, Bash paragraph of auto mode |
+| D354-02 | Added Claude Sonnet 5.6 (`claude-sonnet-5-6`), now the default Sonnet model on most plans and providers — 1M context, $2/$10 per Mtok | **gap** | probed | S | as D354-01 for `sonnet` and claude-sonnet-5-6, which has two prompt sections of its own (captures `models/sonnet-5-6.txt`) |
+| D354-04 | Changed effort to start at medium on Opus 5.6 and Sonnet 5.6: a level or auto-compact window you saved for Opus 5.5 or Sonnet 5.5 doesn't carry … | **gap** | probed | S | 5.6 models start at `medium` in CC, `high` in sxh; a level or window saved for 5.5 must not carry over (not probed) |
+| D354-08 | Changed new sessions with fast mode on, in the terminal and VS Code, to stay on Opus 5.5 where Opus 5.6 can't run fast; pick Opus 5.6 in the model … | to probe | read code | S | fast mode names claude-opus-5-5 (internal/providers/fastmode.go:27); probe which model a new fast session uses in 2.1.354 |
+| D354-18 | Added Shift+Up/Down (Apple Terminal: Ctrl+X then = or -) to set effort (on clouds, newest models only); not on Claude apps gateway or Claude API … | matching | probed | - | shift+up / shift+down and the ctrl+x chords exist (internal/tui/app/effort.go) |
+| D354-19 | Added `sandbox.filesystem.ask`: paths that sandboxed commands can't open until you allow them on a prompt | **gap** | probed | L | no `sandbox.filesystem.ask` (internal/settings/schema_table.go, internal/application/sandbox_scopes.go). CC asks under the failed call: "Allow <path> in the sandbox? Sandboxed commands could then read it and change it" |
+| D354-20 | Added a notice when you resume a conversation in a terminal while it's still open in the desktop app or another terminal, because the two can't … | n.a. | read code | - | sxh terminals share one daemon and session |
+| D354-21 | Added a start-up warning and a `/status` line when auto memory's `MEMORY.md` is over its 200-line or 25KB load limit | **gap** | probed | S | no start-up or /status text. CC: "Auto-memory’s MEMORY.md is over 200 lines · the end won’t load · ask Claude to move detail to topic files"; for bytes "is over its size limit"; /status: "… is over 200 lines, so the end won’t load" |
+| D354-22 | Added horizontal scrolling with the mouse for wide tables and code blocks in fullscreen, except on third-party providers; set … | **gap** | read code | M | no horizontal scrolling of wide tables and code; 2.1.354 did not switch it on against the stub, so its look is not captured |
+| D354-23 | Added image thumbnails to the fullscreen transcript in iTerm2 3.7.9 and later, except in tmux and on third-party providers | **gap** | changelog only | M | no iTerm2 image thumbnails (sxh draws `[Image #N]`) |
+| D354-24 | Fixed `claude -p --json-schema` and workflow agents with a schema reporting success when the content filter stopped the reply (regression in 2.1.353) | **gap** | probed | M | no `refusal` stop handling (internal/runtime/agent/loop.go): partial text, exit 0; with --json-schema five reminders, or a success when the refused reply called StructuredOutput. CC: API error, exit 1, is_error, no structured_output, no second request |
+| D354-26 | Fixed `/code-review --base <branch>` often reviewing that branch instead of your own changes (regression in 2.1.349) | matching | probed | - | `--base` is no flag in 2.1.354 either (read as part of the target); the prompts agree. The fix itself was not seen |
+| D354-27 | Fixed subagents limited to Read, Grep and Glob receiving your recent messages in auto mode (regression in 2.1.347) | matching | read code | - | recent user messages go to the classifier only (internal/application/automode.go) |
+| D354-28 | Fixed deleting a background session removing its worktree along with the uncommitted changes of another stopped session that was started inside it | matching | read code | - | `sxh rm` keeps a worktree another session uses or that holds work (internal/cli/bg.go) |
+| D354-29 | Fixed a background subagent with its own worktree editing your main checkout if it had changed nothing yet and was resumed after a usage limit or … | matching | read code | - | a removed worktree is made again at the same path; never the main checkout (agents_isolation.go) |
+| D354-30 | Fixed worktrees and branches of finished agents sometimes being left behind when several agents end at the same time | matching | probed | - | six worktree agents ending together, three runs: nothing left behind |
+| D354-31 | Fixed saves over sshfs emptying or corrupting a file when the server could not store the new content; the save now fails and the old file is kept | matching | read code | - | temporary file, errors returned before the rename (internal/workspace/workspace.go) |
+| D354-32 | Fixed the late or missing warning in the terminal when a broken link or a file in `~/.claude/projects` stops a conversation from being saved: it … | **gap** | read code | M | a failed transcript write is only a daemon log line (internal/homestore/transcript.go). The conversation itself is safe in the database. CC: "Can't save conversation to <dir>" |
+| D354-33 | Fixed pressing Up after you queued a slash command such as `/clear` and then a message: it joined the two, so the message was never sent | **gap** | probed | S | Up joins a queued slash command and message into one draft (internal/tui/app/queue.go). CC takes back only the message |
+| D354-34 | Fixed `claude -p` sometimes exiting before a background subagent reported back, when its Monitor or background command ended or it got a message … | matching | probed | - | `-p` waits for a subagent's background command and report (Monitor variant not probed) |
+| D354-35 | Fixed `claude -p` stopping background subagents and workflows after 10 minutes while a scheduled wakeup still kept the run open | **gap** | probed | S | the background wait ceiling applies although a wakeup is pending (cmd/sxh/headless.go bgWait). CC stays |
+| D354-36 | Fixed `claude -p` sometimes staying open after background work had finished, and then ending on a second answer, because of a fallback timer that … | **gap** | probed | S | ScheduleWakeup's result lacks "If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. …"; `stop` on a wakeup of no loop: "Cancelled the pending wakeup." |
+| D354-37 | Fixed `claude -p` sometimes printing no reply when it was stopped by SIGTERM or Ctrl+C while waiting for background work | matching | probed | - | SIGTERM and SIGINT during the background wait print the reply |
+| D354-39 | Fixed `claude -p --json-schema` returning no structured output when `--agent` names an agent with a `tools` list | **gap** | probed | S | `--json-schema` with an `--agent` that has a `tools` list: StructuredOutput is not offered |
+| D354-40 | Fixed prompt cache misses after a restart in `claude -p` and Agent SDK sessions, caused by a hint about charts in the system prompt that came and … | n.a. | read code | - | sxh has no chart hint |
+| D354-43 | Fixed Claude stopping partway to ask what to do when you request more subagents than can run at once: it now starts the rest as others finish | **gap** | probed | S | new text: "Concurrent subagent limit reached: N are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first. …" (internal/application/agents.go:1346 has the 353 text) |
+| D354-44 | Fixed Claude sometimes launching the next batch of subagents right after you stop all agents with Ctrl+X Ctrl+K | **gap** | read code | M | after ctrl+x ctrl+k the notice lacks "The user stopped it by pressing the \"stop all agents\" shortcut. When told to continue, leave this one off, …" |
+| D354-46 | Fixed `claude stop`, `attach`, `logs`, `respawn` and `rm` not accepting the full session ID that `/status` shows | matching | read code | - | full session ids are accepted (internal/cli/bg.go MatchSession) |
+| D354-47 | Fixed the reply box in `claude agents` closing when the list re-sorted, which sent the rest of the reply to a new or different session | **partial** | read code | S | a re-sort is safe; when the row leaves the list the typed reply is lost and the box moves to another session (internal/tui/hub/hub.go syncSel) |
+| D354-48 | Fixed reminders and `/loop` running twice when a session is open in two windows: they now run once, in the window you last wrote in | matching | read code | - | schedules belong to the daemon and fire once |
+| D354-49 | Fixed Claude sometimes starting again by itself while a `/goal` is active: within a minute after you press Esc, or at a check-in after a usage … | **gap** | read code | S | Esc on an idle session cancels wakeups but not a pending goal retry (internal/goals/interruption.go) |
+| D354-55 | Fixed `/model` replacing a saved alias such as `sonnet` or `opus[1m]` with a fixed model ID when you pressed Enter on its row with a third-party … | **partial** | read code | S | Enter on the current row can save a fixed id in place of a saved alias on some providers (internal/tui/dialogs/modelpick) |
+| D354-59 | Fixed a session staying on a skill's or command's `model`, meant for one turn, after you move it to the background or use `--continue` or `--resume` | matching | read code | - | a skill's model ends with its turn |
+| D354-60 | Fixed fast mode staying on for the rest of the turn and in subagents after it was switched off | matching | read code | - | speed is resolved at each request |
+| D354-63 | Fixed every message and `/compact` failing with "does not support image input" after an image reached a model that takes none; it now answers … | **gap** | probed | M | "does not support image input" is not a known refusal (internal/providers/mediarefusal.go): four refused requests, then an error, and later messages fail too. CC removes the image and answers |
+| D354-64 | Fixed an API error when a damaged PNG was read or pasted, and good images being dropped from the conversation when the Claude API refused a … | **gap** | probed | M | a damaged PNG is sent as an image; CC: "Unable to resize image — the file is incomplete, damaged or 0 pixels wide or high. …". Beside a damaged image a good one is dropped too |
+| D354-65 | Fixed every later message failing behind some gateways after a command printed NUL bytes, as `find -print0` does | **gap** | probed | S | NUL bytes of a command's output reach the model; CC sends spaces |
+| D354-66 | Fixed sign-in failing for some MCP servers that use Microsoft Entra ID, because Claude Code added a slash to the server's address | matching | read code | - | the OAuth resource is used as given |
+| D354-67 | Fixed `claude mcp login` signing you out of the MCP server when run without a terminal, such as in CI or over `ssh` without `-t` | **gap** | read code | S | `mcp login` forgets the grant before it finds there is no terminal (internal/mcp/mcpcli/auth.go). CC checks first |
+| D354-68 | Fixed `/mcp` and `claude mcp list`, `get` and `login` showing raw HTML when an MCP server answers client registration with an error page; they now … | **gap** | probed | S | raw HTML in registration errors (internal/mcp/oauth.go). CC: "Sign-in unavailable (HTTP 403). Check your proxy or firewall, or ask the server's owner."; HTML with 200: "Sign-in returned a web page. …" |
+| D354-70 | Fixed SessionStart, Setup, CwdChanged and FileChanged hooks being skipped when the config folder is read-only | matching | probed | - | SessionStart hooks run with a read-only config folder |
+| D354-71 | Fixed prompt hooks giving no verdict behind a gateway that doesn't serve the default model yet: they now also try the older model that the … | **gap** | probed | M | prompt hooks have no fallback model (internal/application/hook_models.go). CC steps down opus-5-6, opus-5-5, opus-5 |
+| D354-73 | Fixed a missing warning for MCP deny and ask rules with a `C:/` path and no parameter name, and Claude not being told when a rule it saves, such … | **gap** | probed | M | no "Notes on permission rules in this file:" after a write that adds a rule that cannot work; no drive-letter check |
+| D354-74 | Fixed auto mode blocking safe actions behind gateways that send the stop reason `END_TURN` in capitals | matching | probed | - | `END_TURN` works in the main loop and the classifier; other capitals (`MAX_TOKENS`, `REFUSAL`) are not mapped (anthropic.go stopReason) |
+| D354-75 | Fixed auto mode asking for permission when `cp`, or `sed -n` with `$` or a pattern, only reads a file through a symlink that leads out of the … | matching | probed | - | reads through a link run without a question |
+| D354-77 | Fixed memory growing with every tool call in auto mode in repositories with many tracked branches | n.a. | read code | - | no branch list in auto mode |
+| D354-78 | Fixed needless Bash permission prompts on Bedrock, Vertex, Foundry and gateways: for a `cd` and then only allowed reads when a `Read` deny rule is … | **partial** | probed | S | the `cd` half is fine; a quoted `$$(` still asks (internal/permissions/readonly.go) |
+| D354-79 | Fixed `/permissions` sometimes showing none of a project's saved rules in an open session | matching | read code | - | /permissions asks the daemon each time |
+| D354-80 | Fixed Claude asking you to approve entering a worktree, then failing with "Cannot enter an existing worktree", in sessions that started outside a … | **gap** | probed | S | outside git, EnterWorktree asks for permission, then fails. CC refuses first: "Cannot enter worktree: the current directory is not in a git repository." |
+| D354-81 | Fixed some healthy worktrees being refused, with advice to remove their `.git` entry, when `git` was briefly slow to answer, as on a busy Windows … | matching | read code | - | 30 s limit, git's own error, no advice to delete `.git` |
+| D354-82 | Fixed `grep` in the Bash tool hiding lines or keeping blank ones with filters such as `grep -vE '(^#\|^\s*$)'` | matching | probed | - | same output; sxh does not replace grep |
+| D354-83 | Fixed `module`, `ml` and `spack` not being found in Bash commands on accounts that have no `~/.bashrc` or `~/.zshrc` | **gap** | probed | S | with only ~/.bashrc, functions of /etc/profile.d are missing (internal/shellenv/snapshot.go) |
+| D354-85 | Fixed Claude not being told that a command's long output was cut when it couldn't be saved, or that Grep and Glob results are partial when a … | **partial** | read code | S | a Grep stopped by Send now is reported as a time limit; Glob ignores the stop |
+| D354-86 | Fixed sandboxed commands sometimes failing to start on Linux when several sessions run at once, and continuing to run on macOS after Claude Code … | to probe | read code | - | Linux: many sandboxed sessions started at once; macOS: a killed daemon during a sandboxed command |
+| D354-90 | Fixed `/usage` Stats showing token totals two to three times too high: each response now counts once, so your totals drop; saved ones are … | matching | read code | - | one usage record per response |
+| D354-91 | Fixed `/usage` Stats leaving out Workflow agents and the start of sessions whose transcript is over 100 MB | matching | read code | - | child sessions count; no transcript is read |
+| D354-93 | Fixed Macs failing to connect with `NODE_OPTIONS=--use-system-ca`: on every OS it now keeps the built-in certificates, unless … | n.a. | read code | - | Go binary: system store plus extra CAs |
+| D354-95 | Fixed a queued message taking the lines you had selected in your IDE for your next message | **partial** | read code | S | a prompt held in the client's queue takes the IDE selection made later (internal/tui/app/ide_selection.go) |
+| D354-96 | Fixed CLAUDE.md imports that go through a link to a file outside the project being left out without asking (anthropics/claude-code#113267) | **gap** | probed | M | an import through a link to an outside file is left out with a diagnostic only; CC asks "Allow external CLAUDE.md file imports?" (sxh has no such question at all) |
+| D354-97 | Fixed background command and monitor output staying in the temp folder after a normal exit with `--no-session-persistence` or … | **gap** | probed | S | `-p --no-session-persistence` leaves the background command's log; CLAUDE_CODE_SKIP_PROMPT_HISTORY is not read |
+| D354-98 | Fixed the end of a long prompt being cut off below the task list in fullscreen mode | matching | probed | - | the end of a long draft stays visible below the task list |
+| D354-102 | Linux: Fixed some copied text, such as certificates and Perl code, not pasting in other apps on Wayland when `wl-copy` is installed | **gap** | read code | S | plain `wl-copy` (internal/tui/term/integration.go:110) guesses the type; CC's arguments not found |
+| D354-112 | Reverted letting `SubagentStop` hooks block structured output or read it in `last_assistant_message` (added in 2.1.353); use a `PreToolUse` hook … | matching | read code | - | sxh built only the part 2.1.354 keeps: no revert needed |
+| D354-113 | Improved `/goal`: it takes up to 8,000 characters, up from 4,000, Claude stops sooner once the goal is met, and it says when only a limit such as … | **gap** | probed | M | limit 4000 (CC 8000; the text names no number any more in the string table); the evaluator is rewritten, see below |
+| D354-114 | Improved subagents after you decline one of their tool calls: they're less likely to look for another way to do it | **gap** | read code | S | new decline text for subagents: "… The user declined it. Carry on with the rest of your task, and say in your report that the user declined this." |
+| D354-115 | Improved subagents resumed after your plan's usage limit: they're now told that files may have changed, so they're less likely to overwrite edits … | **gap** | read code | S | a subagent resumed after a usage limit is not told; CC: "You were paused, maybe for hours, and can go on now. Files and anything else you looked at before the pause may have changed since. …" |
+| D354-116 | Improved sandbox permission prompts in fullscreen mode: you can now click a choice to answer, as well as press its keys | **gap** | read code | M | the sandbox question answers to keys only (internal/tui/app/aftercard.go) |
+| D354-117 | Improved `/doctor prompt-audit` to check saved memories and find writing-style rules, such as "sacrifice grammar", that make Claude's writing worse | **gap** | probed | S | shared/prompt-audit.md is 2.1.353's; it now covers rules saved in memory |
+| D354-118 | Updated the `/claude-api` skill for Opus 5.6 and Sonnet 5.6, with migration and prompting guidance, and to offer a one-line install of the `ant` … | **gap** | probed | M | claude-api skill files are 2.1.353's; 2.1.354 covers the 5.6 models and installing `ant` |
+| D354-126 | Changed (breaking) `sonnet`: Sonnet 5.6 gives an error if `CLAUDE_CODE_EXTRA_BODY` sets thinking to `disabled` or `between_tools`; drop that … | n.a. | read code | - | the API refuses the setting; no client change seen. Applies through D354-02 (`sonnet` becomes 5.6) |
+| D354-127 | Changed MCP sign-ins that Claude starts to finish from your browser again, without the second question in Claude Code that 2.1.353 added | **gap** | probed | M | **revert**: 2.1.353's second question for MCP sign-ins is gone (internal/extensions/module/mcp_authtool.go, internal/tui/dialogs/signin_confirm.go, capability `mcp_sign_in_confirm`) |
+| D354-129 | Changed managed `PostToolUse` hooks: a failed tool call now stays an error when they rewrite its output, so they can't turn it into a success | matching | read code | - | a failed call never runs PostToolUse, so it stays an error |
+| D354-131 | Changed plugins installed from npm to need npm 7 or later; a wrapper around `npm` has to pass on `NODE_OPTIONS` and stay in the same folder | n.a. | read code | - | sxh installs with `npm install`, not a `npm pack` wrapper |
+| D354-133 | Changed `/rewind` to keep the current permission mode when you pick a prompt from before a resume or `/branch`; a plan mode prompt still turns … | **gap** | probed | M | /rewind never changes the mode; CC turns plan mode on for a plan mode prompt |
+| D354-135 | Changed status summaries and `--bg` names to send an `inference_geo` set in `CLAUDE_CODE_EXTRA_BODY`, using the session's model if the small model … | **partial** | read code | S | inference_geo is sent; the Haiku 4.5 exception is missing (internal/application/smallfast.go) |
+| D354-137 | Changed most animations to hold still on Linux when GNOME is set to reduce motion. To bring them back, turn off "Reduce motion" in `/config` | **gap** | read code | S | reduced motion follows macOS only; add GNOME (gsettings) |
+| D354-140 | Removed the "Sandbox blocked" line above the input: blocked sites show under the command that was blocked, and the notice that a background … | **gap** | probed | S | **remove** the "Sandbox blocked" line; the ended notice gives the number: `Background command "…" completed (exit code 0); the sandbox blocked 2 sites` |
+
+## Found on the way, older than 2.1.354
+
+- **`sxh -p` does not wait for a running dynamic workflow** (probed):
+  cmd/sxh/headless.go bgWork ignores workflows. Claude Code waits and
+  prints the follow-up answer.
+- `--json-schema`: Claude Code ends the turn after a successful
+  StructuredOutput call; sxh makes one more request. When the tool is
+  never called Claude Code reminds once ("[structured-output-enforce] You
+  MUST call the StructuredOutput tool …") and ends with success; sxh
+  reminds five times and reports an error, with exit 0.
+- `--agent` with `tools: Read, Grep` offers only Read; Claude Code Read,
+  Grep and DeferredToolPlaceholder.
+- No `gitStatus` block in a repository without commits; Claude Code
+  sends one with an empty "Recent commits:".
+- sxh asks before `echo` and `ls` with quoted special characters
+  (`echo 'a (b)'`).
+- A prompt hook that answers `ok: false` to UserPromptSubmit in `-p`:
+  Claude Code ends with success and "Operation stopped by hook: …"; sxh
+  with error_during_execution.
+- After an image is removed sxh loses the "[Image removed: …]" note.
+- S353-11, the slow-command reminder, is live
+  ([capture](captures/cc-2.1.354/slow-command-reminder/reminder.txt));
+  sxh has none.
+- About 50 facts in knowledge/ marked `gap` for 2.1.347 to 2.1.353 are
+  built already: their labels are out of date.
+
+## Order proposed
+
+1. The items tracked outside this page.
+2. The 5.6 models (D354-01, 02, 04, 118) and the two reworded prompts.
+3. Print mode: the workflow wait, D354-24, 35, 39.
+4. Reverts: D354-127, 140.
+5. `/goal` (D354-113, 49), then images (63, 64), MCP sign-in (67, 68)
+   and the small texts (36, 43, 44, 114, 115).
+6. The larger additions: D354-19, 22, 23, 96.
