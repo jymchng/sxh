@@ -197,6 +197,14 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 	switch {
 	case pe.NoKey:
 		return APIErrorMessage{Text: pe.Msg, Error: "authentication_failed"}
+	case pe.HeaderValue != nil:
+		// Claude Code: error invalid_request, api_error
+		// invalid_credential_header for a credential the user supplied.
+		m := APIErrorMessage{Text: pe.HeaderValue.Text(), Error: "invalid_request"}
+		if pe.HeaderValue.UserSupplied() && pe.HeaderValue.Header != "other" {
+			m.APIError = "invalid_credential_header"
+		}
+		return m
 	case pe.Kind == ErrTimeout && status == 0:
 		return timeoutMessage(pe, chain)
 	case status == http.StatusTooManyRequests:

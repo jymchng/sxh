@@ -39,6 +39,9 @@ type HTTPOptions struct {
 	// SendWithKey sends (a provider's customHeadersHelper); refresh asks
 	// for new ones after a 401 or 403 answer.
 	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error) `json:"-"`
+	// KeyEnv names the variable of the key given to SendWithKey as
+	// static ("" when not known).
+	KeyEnv string `json:"-"`
 }
 
 // EnvConfig is what a provider takes from its environment.
@@ -47,6 +50,9 @@ type EnvConfig struct {
 	BaseURL string
 	// APIKey replaces the key given at construction.
 	APIKey string
+	// APIKeyEnv names the variable APIKey comes from (the messages
+	// about an invalid key name it).
+	APIKeyEnv string
 	// Header replaces the custom headers given at construction.
 	Header http.Header
 	// HeaderTimeout and IdleTimeout replace the timeouts.
@@ -66,6 +72,7 @@ func (o HTTPOptions) ForContext(ctx context.Context) (HTTPOptions, *EnvConfig, e
 		return o, nil, err
 	}
 	o.HeaderTimeout, o.IdleTimeout = ec.HeaderTimeout, ec.IdleTimeout
+	o.KeyEnv = ec.APIKeyEnv
 	return o, &ec, nil
 }
 

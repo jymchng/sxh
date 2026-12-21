@@ -169,7 +169,7 @@ func providerEnv(cfg *config.Config, pc config.ProviderConfig) func(netx.Lookup)
 		}
 		header, idle := providerTimeoutsFrom(cfg, pc, lookup)
 		return providers.EnvConfig{
-			BaseURL: strings.TrimSpace(pc.BaseURLFrom(lookup)), APIKey: pc.APIKeyFrom(lookup), Header: hdr,
+			BaseURL: strings.TrimSpace(pc.BaseURLFrom(lookup)), APIKey: pc.APIKeyFrom(lookup), APIKeyEnv: pc.APIKeyEnv, Header: hdr,
 			HeaderTimeout: header, IdleTimeout: idle,
 		}, nil
 	}

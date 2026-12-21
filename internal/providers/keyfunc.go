@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -103,6 +104,23 @@ func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 }
 
 func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
+	if _, ok := ctx.Value(keySourceKey{}).(*KeySource); !ok {
+		ctx, _ = WithKeySource(ctx)
+	}
+	// Each request is checked before it is sent: a header value the
+	// HTTP runtime refuses fails with Claude Code's message instead of
+	// a transport error that would be retried.
+	inner := build
+	build = func(key string) (*http.Request, error) {
+		req, err := inner(key)
+		if err != nil || req == nil {
+			return req, err
+		}
+		if err := checkRequestHeaders(ctx, req, key, hopts.KeyEnv); err != nil {
+			return nil, err
+		}
+		return req, nil
+	}
 	k := static
 	// fallback is the KeyFunc a refused environment key falls back to.
 	var fallback KeyFunc
@@ -244,4 +262,93 @@ func sameOriginClient(ctx context.Context, c *http.Client) *http.Client {
 		return nil
 	}
 	return &cc
+}
+
+// checkRequestHeaders trims the header values of req (as the fetch
+// Headers of Claude Code's runtime do) and refuses one the HTTP
+// runtime cannot send with a *netx.HeaderValueError naming where it
+// came from: key is the request's key, keyEnv the variable of a key
+// from the environment (Claude Code 2.1.337 rws: "Invalid X-Api-Key
+// header value from ANTHROPIC_API_KEY: it contains a line break at
+// character 41 (52 characters on 2 lines).").
+func checkRequestHeaders(ctx context.Context, req *http.Request, key, keyEnv string) error {
+	key = netx.TrimHeaderValue(key)
+	var bad []string
+	for n, vs := range req.Header {
+		for i, v := range vs {
+			if t := netx.TrimHeaderValue(v); t != v {
+				vs[i] = t
+			}
+			if !netx.ValidHeaderValue(vs[i]) {
+				bad = append(bad, n)
+				break
+			}
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	// Claude Code checks the key first, then the other headers, then
+	// the auth token.
+	sort.Slice(bad, func(i, j int) bool { return headerRank(bad[i]) < headerRank(bad[j]) || headerRank(bad[i]) == headerRank(bad[j]) && bad[i] < bad[j] })
+	n := bad[0]
+	v := req.Header.Get(n)
+	keySource := func() string {
+		if p, ok := ctx.Value(keySourceKey{}).(*KeySource); ok && p != nil {
+			switch *p {
+			case KeyFromHelper:
+				return "apiKeyHelper"
+			case KeyStored:
+				return "stored"
+			}
+		}
+		if keyEnv == "" {
+			return "unknown"
+		}
+		return keyEnv
+	}
+	switch http.CanonicalHeaderKey(n) {
+	case "X-Api-Key":
+		src := "unknown"
+		if key != "" && v == key {
+			src = keySource()
+		}
+		return &netx.HeaderValueError{Header: "X-Api-Key", Source: src,
+			Msg: fmt.Sprintf("Invalid X-Api-Key header value%s: %s.", netx.SourceSuffix(src), netx.HeaderValueProblem(v))}
+	case "Authorization":
+		tok, bearer := strings.CutPrefix(v, "Bearer ")
+		src := "unknown"
+		switch {
+		case bearer && key != "" && tok == key:
+			src = keySource()
+		case bearer && tok == authTokenOf(ctx):
+			src = "ANTHROPIC_AUTH_TOKEN"
+		default:
+			tok = v
+		}
+		return &netx.HeaderValueError{Header: "Authorization", Source: src,
+			Msg: fmt.Sprintf("Invalid Authorization header value%s: %s.", netx.SourceSuffix(src), netx.HeaderValueProblem(tok))}
+	}
+	return &netx.HeaderValueError{Header: "other", Source: "sxh",
+		Msg: fmt.Sprintf("Invalid request header value: %s.", netx.HeaderValueProblem(v))}
+}
+
+func headerRank(n string) int {
+	switch http.CanonicalHeaderKey(n) {
+	case "X-Api-Key":
+		return 0
+	case "Authorization":
+		return 2
+	}
+	return 1
+}
+
+// authTokenOf is ANTHROPIC_AUTH_TOKEN in the request's environment.
+func authTokenOf(ctx context.Context) string {
+	lookup := netx.Lookup(nil)
+	if e := netx.EnvFrom(ctx); e != nil {
+		lookup = e.Lookup()
+	}
+	v, _ := netx.Aliased(lookup)("ANTHROPIC_AUTH_TOKEN")
+	return netx.TrimHeaderValue(v)
 }

@@ -55,6 +55,9 @@ type Error struct {
 	// What DescribeAPIError reads to word the failure as Claude Code
 	// does (apierror.go).
 
+	// HeaderValue is a request header refused before the request was
+	// sent (netx.HeaderValueError).
+	HeaderValue *netx.HeaderValueError
 	// Body is the response body of an HTTP refusal (as read, at most
 	// 8 KiB) or the data of a stream's error event.
 	Body string
@@ -134,6 +137,14 @@ func Classify(provider string, statusCode int, err error) *Error {
 		nk, _ := AsNoKey(err)
 		pe.Kind, pe.Retryable, pe.Msg, pe.NoKey = ErrAuth, false, nk.Error(), true
 		pe.StatusCode = nk.Status
+		return pe
+	case func() bool { var hv *netx.HeaderValueError; return errors.As(err, &hv) }():
+		// A header the HTTP runtime refuses, found before the request
+		// left (Claude Code's InvalidRequestHeaderValueError): sending
+		// it again cannot help.
+		var hv *netx.HeaderValueError
+		errors.As(err, &hv)
+		pe.Kind, pe.Retryable, pe.Msg, pe.HeaderValue = ErrBadRequest, false, hv.Text(), hv
 		return pe
 	case errors.Is(err, context.Canceled):
 		pe.Kind, pe.Retryable, pe.Msg = ErrCancelled, false, "request cancelled"
