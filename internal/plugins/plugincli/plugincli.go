@@ -189,7 +189,7 @@ func ccReport(r plugins.Report, strict, profile, success bool) ccValidation {
 }
 
 // writeDirectoryChecks prints the plugin directory checks block.
-func writeDirectoryChecks(w io.Writer, r plugins.Report, profile bool) {
+func writeDirectoryChecks(w io.Writer, r plugins.Report, profile, session bool) {
 	d := r.Directory
 	if d == nil {
 		return
@@ -243,7 +243,13 @@ func writeDirectoryChecks(w io.Writer, r plugins.Report, profile bool) {
 	if !profile && len(d.Findings) > 0 {
 		fmt.Fprint(w, "These plugin directory checks do not change the result below.")
 		if d.Blocking() > 0 {
-			fmt.Fprint(w, " To fail on problems the directory refuses a submission for, run this command with --profile directory.")
+			if session {
+				// In a session (Claude Code 2.1.353, tui-se8.txt) the
+				// command is named.
+				fmt.Fprint(w, " To fail on problems the directory refuses a submission for, run sxh plugin validate <path> --profile directory.")
+			} else {
+				fmt.Fprint(w, " To fail on problems the directory refuses a submission for, run this command with --profile directory.")
+			}
 		}
 		fmt.Fprint(w, "\n\n")
 	}
@@ -372,7 +378,7 @@ func writeValidationAs(w io.Writer, r plugins.Report, profile, session bool) {
 		fmt.Fprintf(w, "%s\n\n", strings.Join(lines, "\n"))
 	}
 	if r.Directory != nil {
-		writeDirectoryChecks(w, r, profile)
+		writeDirectoryChecks(w, r, profile, session)
 	}
 	if len(r.Advice) > 0 {
 		fmt.Fprint(w, "ℹ Advice (does not change the verdict):\n\n")

@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/plugins"
 )
 
 // copyCase copies testdata/validate353/cases/<name> into a folder with
@@ -98,6 +101,29 @@ func TestPluginValidateJSONMatchesClaudeCode353(t *testing.T) {
 				g, _ := json.MarshalIndent(got, "", "  ")
 				w, _ := json.MarshalIndent(want, "", "  ")
 				t.Errorf("--json differs from Claude Code's.\n--- got\n%s\n--- want\n%s", g, w)
+			}
+		})
+	}
+}
+
+// `/plugin validate <path>` in a Claude Code 2.1.353 session (tmux
+// capture, 120 columns): the report without Provides, Runs and the
+// hosts lines, "•" bullets. The screen wraps lines, so words are
+// compared.
+func TestSessionValidationTextMatchesClaudeCode353(t *testing.T) {
+	for _, name := range []string{"se8", "prov"} {
+		t.Run(name, func(t *testing.T) {
+			root := copyCase(t, name)
+			r := plugins.Validate(filepath.Join(root, name))
+			got := strings.Fields(strings.ReplaceAll(SessionValidationText(r), root, "<CASES>"))
+			b, err := os.ReadFile(filepath.Join("testdata", "validate353", "want", "tui-"+name+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := strings.Fields(strings.ReplaceAll(sxhWords(string(b)), "run claude plugin validate", "run sxh plugin validate"))
+			want = want[slices.Index(want, "⎿")+1:] // after "❯ /plugin validate <path>"
+			if !slices.Equal(got, want) {
+				t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, " "), strings.Join(want, " "))
 			}
 		})
 	}

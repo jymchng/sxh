@@ -180,6 +180,9 @@ type Validation struct {
 	Valid    bool   `json:"valid"`
 	Errors   Texts  `json:"errors"`
 	Warnings Texts  `json:"warnings"`
+	// Text is the daemon's report in Claude Code's session layout
+	// (`/plugin validate` in a session, 2.1.353), when it sends one.
+	Text string `json:"text,omitempty"`
 }
 
 // Intents.

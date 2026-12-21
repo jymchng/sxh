@@ -324,6 +324,15 @@ func pluginListText(l plugdlg.List, filter string) string {
 // what the plugin provides and runs, then "✓ Validation passed" (" with
 // warnings") or "✗ Validation failed".
 func pluginValidateText(v plugdlg.Validation) string {
+	if v.Text != "" {
+		// Claude Code 2.1.353's session report, made by the daemon
+		// (plugincli.SessionValidationText).
+		lines := strings.Split(v.Text, "\n")
+		for i, l := range lines {
+			lines[i] = kit.Clean(l)
+		}
+		return strings.Join(lines, "\n")
+	}
 	item := func(s string) string { return "  ❯ " + kit.Clean(s) }
 	lines := []string{"Validating plugin manifest: " + filepath.Join(kit.Clean(v.Path), "plugin.json"), ""}
 	for _, sec := range []struct {
