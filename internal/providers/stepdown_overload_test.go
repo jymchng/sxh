@@ -47,8 +47,8 @@ func TestServerErrorSwitchesAtOnce(t *testing.T) {
 		w := &WithFallback{Primary: primary, Fallback: fb, State: &FallbackState{}, StepDown: stepDown,
 			Rewrite: func(r *Request) { r.Model = "small" }}
 		w.OnSwitch = func(cause error) { reason = w.Reason(cause) }
-		_, err := w.CreateResponse(context.Background(), Request{Model: "big"})
-		switched := err == nil && len(fb.calls) == 1 && len(primary.calls) == 1
+		_, err := w.CreateResponse(context.Background(), Request{Model: "big", NonStreaming: true})
+		switched := err == nil && len(fb.calls) == 1 && len(primary.calls) == 1 && !fb.calls[0].NonStreaming
 		if switched == stepDown || !stepDown && reason != FallbackServerError {
 			t.Errorf("step down %v: err %v, primary %d, fallback %d, reason %q", stepDown, err, len(primary.calls), len(fb.calls), reason)
 		}

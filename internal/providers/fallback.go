@@ -230,6 +230,9 @@ func (w *WithFallback) tripped(cause error) {
 
 func (w *WithFallback) callFallback(ctx context.Context, req Request) (Stream, error) {
 	from := req.Model
+	// The fallback model streams, also when the primary's request went
+	// without streaming (Claude Code 2.1.353, probe ms3/fb-api).
+	req.NonStreaming = false
 	if w.Rewrite != nil {
 		w.Rewrite(&req)
 	}
