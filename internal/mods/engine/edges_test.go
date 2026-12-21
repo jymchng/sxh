@@ -548,3 +548,18 @@ export const register = (on) => {
 		}
 	}
 }
+
+// ToolSpec.isDestructive (claude-code.d.ts: "Claude's call asks unless a
+// rule or the mode allows it"): a mod's tool is never read-only to the
+// permission check, with or without the mark, so its call asks.
+func TestModToolDestructiveAsks(t *testing.T) {
+	for _, spec := range []*jsrt.Object{
+		jsrt.NewObject("description", "d", "isDestructive", true),
+		jsrt.NewObject("description", "d", "isDestructive", true, "isReadOnly", true),
+	} {
+		d := (&modTool{t: nouns.RegisteredTool{Name: "mcp__p__wipe", Short: "wipe", Plugin: "p", Spec: spec}}).Definition()
+		if readOnly(d.Effects) || len(d.Effects) == 0 {
+			t.Errorf("effects %v: the call would not ask", d.Effects)
+		}
+	}
+}

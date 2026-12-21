@@ -23,3 +23,21 @@ Keys: Tab, Shift+Tab, Left and Right at the prompt do not change the tab
 are switched with the mouse. The tab label is the repository folder's
 name. The changelog's second half (2.1.353: long names cut so that they
 looked the same) is a later fix.
+
+## Long names, 2.1.352 against 2.1.353 (implementer d1, 2026-12-20): `d1-*.ansi`
+
+Same set-up, 120 columns; a start folder `dr` holding four repositories
+(`a-very-long-repository-name-number-one`, `…-number-three-and-more`,
+`…-number-two`, `short`), or started inside the first with the others
+added by `/add-dir`. Each file is the screen after `/diff`.
+
+- `d1-dl352`: 2.1.352 keeps one row and cuts each name at its start
+  (`…umber-one   …umber-two   short   …-and-more`): names with the same end
+  look the same.
+- `d1-dn353`: 2.1.353 wraps the tabs: a tab that does not fit in what is
+  left of the row starts the next row; a name wider than the row is cut at
+  its end (`a-very-long-repository-name-number-three-and-…`).
+- `d1-ds353`: two tabs on one row (`…-number-one   short`).
+- `d1-dl353`, `d1-dt353`, `d1-dn352`: runs where the panel showed no tab row
+  (one repository in the session at that moment) or `/diff` was typed
+  before the screen settled; kept for the record.

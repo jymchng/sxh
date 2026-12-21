@@ -1,18 +1,18 @@
-
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   MCP servers
-  5 servers
+  4 servers
     Project MCPs (/home/dev/src/calc/.mcp.json)
-    ⚠ db   needs approval
-  ❯ ✔ test   2 tools
+    ✔ test   2 tools
     User MCPs (config:mcp.servers)
-    ✘ github
+  ❯ ✘ github
     ◯ notes
     Plugin MCPs (/plugin to manage)
     ◯ plugin_toolkit_db   not started
+    Pending approval (restart sxh and approve when asked)
+    db · ◯ from this project's .mcp.json
   Problems
     ⚠ 1 problem   files sxh-daemon could not load
   Learn more: https://github.com/jymchng/sxh/blob/main/docs/

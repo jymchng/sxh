@@ -629,6 +629,9 @@ func (p *ElicitationPane) Sync(env Env, ch state.Change) tea.Cmd {
 	if in.Pending() {
 		return nil
 	}
+	if p.confirm {
+		return Close(p.id, "") // the transcript's notice row says how it ended
+	}
 	return Close(p.id, interactionToast(in, p.o.ClientID, "MCP input request"))
 }
 

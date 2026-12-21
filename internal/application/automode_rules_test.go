@@ -223,4 +223,20 @@ func TestAutoModeRulesReminderInRequests(t *testing.T) {
 	if got := last(prompt("six")); !hasRules(got) || got[len(got)-1] != "six" {
 		t.Fatalf("after a compaction:\n%q", got)
 	}
+	// A new session: the block opens the first message, before the
+	// user context; it ends in a newline only when the prompt's text
+	// follows it directly.
+	sess, err = s.SessionCreateWith(ctx, CreateOptions{Name: "auto 2", WorkspacePath: t.TempDir(), Config: map[string]string{"permission_mode": "auto"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := prompt("fresh")
+	if len(first) != 1 {
+		t.Fatalf("user messages of a new session's first request: %d", len(first))
+	}
+	got = first[0]
+	if len(got) < 2 || strings.TrimSuffix(got[0], "\n") != want || got[len(got)-1] != "fresh" ||
+		(len(got) > 2) == strings.HasSuffix(got[0], "\n") {
+		t.Fatalf("the first message of a new session:\n%q", got)
+	}
 }

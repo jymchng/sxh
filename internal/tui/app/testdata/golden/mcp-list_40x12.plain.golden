@@ -2,10 +2,10 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   MCP servers
-  5 servers
-    ↑ 1 more
-    ⚠ db   needs approval
-  ❯ ✔ test   2 tools
+  4 servers
+    ↑ 2 more
+    User MCPs (config:mcp.servers)
+  ❯ ✘ github
     ↓ 7 more
   Learn more: https://github.com/jymchng
 

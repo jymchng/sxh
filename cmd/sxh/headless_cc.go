@@ -1851,8 +1851,11 @@ type ccResult struct {
 	// Origin: what started a notification turn (Claude Code's
 	// task-notification origin).
 	Origin map[string]any `json:"origin,omitempty"`
-	// BegunMessageIDs: the responses streamed (--include-partial-messages).
-	BegunMessageIDs []string `json:"begun_message_ids,omitempty"`
+	// BegunMessageIDs: the responses streamed. With
+	// --include-partial-messages the key is always there, empty when
+	// the turn was stopped before a response began (Claude Code
+	// 2.1.353, parity run sdk353/rwunanswered); without, never.
+	BegunMessageIDs *[]string `json:"begun_message_ids,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).
 	Errors []string `json:"errors,omitempty"`
 	// StructuredOutput is the input of the turn's successful

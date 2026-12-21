@@ -28,6 +28,48 @@ type fbTarget struct {
 	stepDown bool
 }
 
+// stepMemory is what a session knows about the newest model of its
+// family alias (Claude Code 2.1.353, probes of 2026-12-21, capture
+// cc-2.1.353/model-step-down "after an answered turn"):
+//   - once the model answered, an error that cannot be retried (any 403,
+//     an unrecognized 400) no longer steps down: it is the turn's error.
+//     A 404 still steps down, every turn;
+//   - after a last-resort step down the later turns go to the previous
+//     model without asking the newest again, and each writes the notice
+//     again.
+//
+// A configured fallback model has no such memory. The memory lasts as
+// long as the daemon runs, as Claude Code's lasts for its process.
+type stepMemory struct {
+	answered map[string]bool
+	refused  map[string]stepRefusal
+}
+
+// stepRefusal is a remembered last-resort refusal.
+type stepRefusal struct{ kind, cause, detail string }
+
+func (m *Module) stepMem(sessionID string) *stepMemory {
+	if m.steps == nil {
+		m.steps = map[string]*stepMemory{}
+	}
+	sm := m.steps[sessionID]
+	if sm == nil {
+		sm = &stepMemory{answered: map[string]bool{}, refused: map[string]stepRefusal{}}
+		m.steps[sessionID] = sm
+	}
+	return sm
+}
+
+// noteAnswered records that a model answered in the session.
+func (m *Module) noteAnswered(sessionID, provider, model string) {
+	if sessionID == "" || model == "" {
+		return
+	}
+	m.mu.Lock()
+	m.stepMem(sessionID).answered[provider+"/"+model] = true
+	m.mu.Unlock()
+}
+
 // activeSteps is the number of leading fallback steps that took over.
 func activeSteps(fbs []*providers.FallbackState) int {
 	n := 0
@@ -188,6 +230,36 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 	if len(chain) == 0 {
 		return
 	}
+	sessionID, turnID, iteration := cs.SessionID, cs.TurnID, cs.Iteration
+	evCtx := context.WithoutCancel(ctx)
+	announce := func(prev, t fbTarget, reason, kind, cause, detail string) {
+		_ = m.app.Events().Durable(evCtx, sessionID, event.ModelFallback, map[string]any{
+			"turn_id": turnID, "iteration": iteration,
+			"from":   dto.ModelRef{Provider: prev.provider, Model: prev.info.ID},
+			"to":     dto.ModelRef{Provider: t.provider, Model: t.info.ID},
+			"reason": providers.Sanitize(cause, 512), "error_kind": kind,
+			"fallback_reason": reason,
+			"notice":          FallbackNotice(reason, prev.info.ID, t.info.ID, providers.Sanitize(detail, 512)),
+			// The same notice with the models' names, as Claude
+			// Code words it ("Switched to Opus 5 because Opus 5.5
+			// is not available").
+			"notice_named": FallbackNotice(reason, modelLabel(prev.info), modelLabel(t.info), providers.Sanitize(detail, 512)),
+		})
+	}
+	primaryKey := cs.ProviderName + "/" + primary.ID
+	answered := false
+	if chain[0].stepDown && sessionID != "" {
+		m.mu.Lock()
+		sm := m.stepMem(sessionID)
+		refusal, refused := sm.refused[primaryKey]
+		answered = sm.answered[primaryKey]
+		m.mu.Unlock()
+		// The session's newest model was refused as a last resort: this
+		// turn goes to the previous one at once, with the notice.
+		if refused && states[0].Trip() {
+			announce(fbTarget{provider: cs.ProviderName, info: primary}, chain[0], providers.FallbackLastResort, refusal.kind, refusal.cause, refusal.detail)
+		}
+	}
 	k := activeSteps(states)
 	from := fbTarget{provider: cs.ProviderName, info: primary}
 	if k > 0 {
@@ -199,8 +271,6 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 		cs.Provider = fb
 		m.apply(cs, from.provider, from.info, want, think)
 	}
-	sessionID, turnID, iteration := cs.SessionID, cs.TurnID, cs.Iteration
-	evCtx := context.WithoutCancel(ctx)
 	// Wrap from the end of the chain: step i falls back to i+1.
 	var next providers.Provider
 	for i := len(chain) - 1; i >= k; i-- {
@@ -226,13 +296,12 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 			}
 			primaryProv = p
 		}
-		fromRef := dto.ModelRef{Provider: prev.provider, Model: prev.info.ID}
-		toRef := dto.ModelRef{Provider: t.provider, Model: t.info.ID}
 		next = &providers.WithFallback{
-			Primary:  primaryProv,
-			Fallback: fb,
-			State:    states[i],
-			StepDown: t.stepDown,
+			Primary:      primaryProv,
+			Fallback:     fb,
+			State:        states[i],
+			StepDown:     t.stepDown,
+			NoLastResort: t.stepDown && i == 0 && answered,
 			Rewrite: func(req *providers.Request) {
 				c := agent.CallState{Request: req}
 				m.apply(&c, t.provider, t.info, want, think)
@@ -249,16 +318,12 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 						detail = d
 					}
 				}
-				_ = m.app.Events().Durable(evCtx, sessionID, event.ModelFallback, map[string]any{
-					"turn_id": turnID, "iteration": iteration, "from": fromRef, "to": toRef,
-					"reason": providers.Sanitize(cause.Error(), 512), "error_kind": kind,
-					"fallback_reason": reason,
-					"notice":          FallbackNotice(reason, prev.info.ID, t.info.ID, providers.Sanitize(detail, 512)),
-					// The same notice with the models' names, as Claude
-					// Code words it ("Switched to Opus 5 because Opus 5.5
-					// is not available").
-					"notice_named": FallbackNotice(reason, modelLabel(prev.info), modelLabel(t.info), providers.Sanitize(detail, 512)),
-				})
+				if t.stepDown && reason == providers.FallbackLastResort && sessionID != "" {
+					m.mu.Lock()
+					m.stepMem(sessionID).refused[prev.provider+"/"+prev.info.ID] = stepRefusal{kind: kind, cause: cause.Error(), detail: detail}
+					m.mu.Unlock()
+				}
+				announce(prev, t, reason, kind, cause.Error(), detail)
 			},
 		}
 	}

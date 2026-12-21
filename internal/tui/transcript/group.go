@@ -1152,7 +1152,9 @@ func isAgentCall(b *block) bool {
 		return false
 	}
 	_, name, _ := toolCall(b.item)
-	return name == "Agent"
+	// A web fetch is one tool call of its own, never a row of a spawn
+	// block (tool_webfetch_agent.go).
+	return name == "Agent" && !isWebFetchAgentCall(b.item)
 }
 
 // noSuchToolText starts the result of a call to a tool that does not

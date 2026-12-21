@@ -491,9 +491,13 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 // toolHeader renders "● Title(arg)": wrapped with a 6-column hanging
 // indent, cut to two lines ending in "…)".
 func toolHeader(v toolView, c RenderCtx) []sline {
-	th, g := c.O.Theme, c.O.Glyphs
 	title, arg := toolTitle(v.name, v.args)
-	arg = displayArg(v.name, arg, v.ws)
+	return toolHeaderOf(v, title, displayArg(v.name, arg, v.ws), c)
+}
+
+// toolHeaderOf is toolHeader with the title and the argument given.
+func toolHeaderOf(v toolView, title, arg string, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
 	title = term.Sanitize(title, term.Inline)
 	// The header keeps two rows: cap a huge argument before sanitising
 	// and wrapping it (64 bytes per cell covers any grapheme cluster).

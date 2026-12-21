@@ -343,8 +343,8 @@ call) is hookable too; its `e` is the call's argument and its result is
 | Event | `e` type | When (d.ts) | sxh |
 |---|---|---|---|
 | `vcs.detect` | `VcsDetectInput` | Fires when the engine asks which version control system a folder uses; `next(e)` resolves to the working copy (VcsWorkingCopy) or null. | T |
-| `vcs.diff` | `VcsDiffInput` | Fires when a mod asks what changed in a working copy, as `/diff` does where `vcs.detect` names a system other than Git; match it on `vcs`. | T |
-| `vcs.isolate` | `VcsIsolateInput` | Fires when a working copy is needed, before anything is made: for a subagent run with `isolation: "worktree"` (the Agent tool, a workflow's `agent()`), or for a session: | T |
+| `vcs.diff` | `VcsDiffInput` | Fires when a mod asks what changed in a working copy, as `/diff` does of any but the Git repository the session started in (2.1.353; before: where `vcs.detect` names a system other than Git); match it on `vcs`. | T: `/diff` raises it under the system `vcs.detect` names, and not for the session's own Git repository. Core's reasons under the sandbox, in a linked worktree, for settings that could run a program and for filter drivers are not in sxh |
+| `vcs.isolate` | `VcsIsolateInput` | Fires when a working copy is needed, before anything is made: for a subagent run with `isolation: "worktree"` (the Agent tool, a workflow's `agent()`), or for a session: | T. 2.1.353: an answer's `branch` (one token of 1 to 100 ASCII letters, digits and `._/@#:+-`) is told to the agent in the folder the mod made, as a text block after its prompt: `Note: the worktree you were started in was already given <vcs> branch or label "<branch>".`; not to one isolated in place |
 | `vcs.list` | `VcsListInput` | Fires when the working copies of the repository holding `path` are asked for: EnterWorktree is to enter one by its path, a mod calls `$.vcs.list`, or a session recorded | T |
 | `vcs.status` | `VcsStatusInput` | Fires when the engine asks what changed in a working copy and what removing it would lose: the subagent or the Remote Control session that worked there ended, ExitWorktr | T |
 | `vcs.release` | `VcsReleaseInput` | Fires when the engine would take a working copy away: it read clean with nothing unpublished, or what it holds is to be discarded (`isDiscard`). | T |
@@ -405,7 +405,7 @@ once as `model.complete` / `http.fetch`.
 | `PromptHint` | the dim hint line under the prompt (`? for shortcuts`) | T |
 | `StatusLine` | the status line under the prompt; `e.props.text` is the `statusLine` command output | T |
 | `Placeholder` | the dim `Try "..."` example in an empty box; text only | T |
-| `AbovePrompt` | the band: one row per plugin | T |
+| `AbovePrompt` | the band: one row per plugin | T (props `maxRows`, `bodyColumns`, `isWorking`, `hasSurvey`, `isCollapsed`, `isFocused`: true while the band has the keyboard) |
 | `AbovePromptList` | hide/order the band's rows | T |
 | `BesidePrompt` | a cell right of the prompt (fullscreen) | T |
 | `BesidePromptList` | hide/order those cells | T |

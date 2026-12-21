@@ -528,7 +528,10 @@ in Claude Code. A value of the wrong shape locks, as in Claude Code.
    invalid or shadowed, is listed under **problems** with its file.
 2. A **project** server waits for approval: the session shows a prompt
    (`mcp.server_approval_required`); approve this server, or all servers of
-   the project. Approvals are stored in the settings keys
+   the project. `/mcp` lists the servers still waiting under
+   `Pending approval (restart sxh and approve when asked)` and the declined
+   ones under ``Rejected (run `sxh mcp reset-project-choices`, restart, and
+   approve)``; neither opens from the list. Approvals are stored in the settings keys
    `enabledMcpjsonServers`, `disabledMcpjsonServers` and
    `enableAllProjectMcpServers` (the local settings file), as in Claude
    Code. If the workspace is not trusted, its `.mcp.json` is not read.

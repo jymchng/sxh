@@ -175,7 +175,12 @@ func signInConfirmRequested(f *fixture, id string) {
 	payload := map[string]any{"server": "osrv", "tool": "mcp__osrv__authenticate", "mode": "form",
 		"message":          "Finish signing in to osrv? Choose Yes only if you just signed in to osrv in your browser and it then said “Return to sxh”. If you didn't sign in, or it showed an error, choose No, because someone else may be trying to connect osrv to their account.",
 		"requested_schema": map[string]any{"type": "object", "properties": map[string]any{}, "title": "http://127.0.0.1:18931"}}
-	f.emit(f.ev("interaction.requested", map[string]any{"interaction_id": id, "session_id": "ses-1",
+	// The daemon adds the question's item to the conversation (no turn:
+	// the session is idle).
+	q := f.ev("message.created", map[string]any{"item_id": "q-" + id, "type": state.ItemElicitation})
+	q.Item = item("q-"+id, "", state.ItemElicitation, 21, map[string]any{"interaction_id": id, "kind": "elicitation", "state": "PENDING"})
+	f.emit(q)
+	f.emit(f.ev("interaction.requested", map[string]any{"interaction_id": id, "session_id": "ses-1", "item_id": "q-" + id,
 		"kind": state.KindElicitation, "state": "PENDING", "payload": payload, "required_role": "controller"}))
 }
 

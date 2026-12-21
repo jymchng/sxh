@@ -15,3 +15,18 @@ was pressed, which rejects `alpha`. Then `/mcp`.
 A server still waiting for its approval question was not produced here
 (the start dialog always answers it); the bundle's heading for that group
 is next to the Rejected one (see the D352-73 row).
+
+## Pending approval, and with a loaded server, 2.1.353 (implementer d1, 2026-12-21): `d1-*.ansi`
+
+Same set-up. A server waiting for its approval question was made by adding
+`gamma` to `.mcp.json` after the start (the start dialog had asked about
+`alpha` only, and Esc rejected it); then `/mcp`.
+
+- `d1-mp353`: `0 servers`, then ``Pending approval (restart Claude Code and
+  approve when asked)`` with `gamma · ◯ from this project's .mcp.json`, a
+  blank row, then the Rejected group with `alpha`. The key row is `esc to
+  close`; Down and Enter do nothing (the rows cannot be opened).
+- `d1-mq353`: the same with a user server `usrv` in `~/.claude.json`:
+  `1 server`, `User MCPs (<path>)` with `❯ ✘ usrv`, then the two groups.
+  They come after the scope groups and are not counted; the cursor never
+  reaches them (`enter to view · esc to close`).

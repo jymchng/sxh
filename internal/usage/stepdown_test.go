@@ -262,3 +262,76 @@ func TestStepDownAndFallbackModel(t *testing.T) {
 		})
 	}
 }
+
+// Claude Code 2.1.353 (probes of 2026-12-21, capture
+// cc-2.1.353/model-step-down, "after an answered turn"): a last-resort
+// step down is remembered for the session: the later turns go to the
+// previous model without asking the newest again, and each has the
+// notice. sxh asked the newest model again every turn.
+func TestStepDownLastResortIsRemembered(t *testing.T) {
+	g := &stepGateway{refuse: refuseNewest(403, "permission_error", "nope")}
+	e := stepEnv(t, g)
+	e.model(t, "opus")
+	for i, want := range []string{"claude-opus-5-5 claude-opus-5", "claude-opus-5-5 claude-opus-5 claude-opus-5"} {
+		tr := e.runTurn(t, "hello", client.SubmitOptions{})
+		if tr.Status != "COMPLETED" || tr.Result != "served by claude-opus-5" || g.asked() != want {
+			t.Fatalf("turn %d = %s %q, asked %q, want %q", i+1, tr.Status, tr.Result, g.asked(), want)
+		}
+	}
+	fbs := fallbackEvents(t, e)
+	notice := "Switched to claude-opus-5 because claude-opus-5-5 returned an error that could not be retried (403 nope)"
+	if len(fbs) != 2 || fbs[1]["fallback_reason"] != "last_resort" || fbs[1]["notice"] != notice || fbs[0]["notice"] != notice {
+		t.Fatalf("fallback events %v", fbs)
+	}
+}
+
+// Once the newest model answered in the session, an error that cannot
+// be retried is the turn's error and not a reason to step down (Claude
+// Code 2.1.353: a 403 after an answered turn made one request and
+// failed with "API Error: 403 nope"; an unrecognized 400 made its four
+// requests and failed). A 404 still steps down. sxh stepped down for
+// all three.
+func TestNoLastResortStepDownAfterAnAnswer(t *testing.T) {
+	var mu sync.Mutex
+	status, typ, msg := 0, "", ""
+	set := func(s int, ty, m string) {
+		mu.Lock()
+		status, typ, msg = s, ty, m
+		mu.Unlock()
+	}
+	g := &stepGateway{refuse: func(model string) (int, string, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if model != "claude-opus-5-5" {
+			return 0, "", ""
+		}
+		return status, typ, msg
+	}}
+	e := stepEnv(t, g)
+	e.model(t, "opus")
+	if tr := e.runTurn(t, "one", client.SubmitOptions{}); tr.Result != "served by claude-opus-5-5" {
+		t.Fatalf("turn 1 = %s %q", tr.Status, tr.Result)
+	}
+	asked := "claude-opus-5-5"
+	set(403, "permission_error", "nope")
+	asked += " claude-opus-5-5"
+	if tr := e.runTurn(t, "two", client.SubmitOptions{}); tr.Status == "COMPLETED" || g.asked() != asked {
+		t.Fatalf("after a 403: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
+	}
+	set(400, "invalid_request_error", "messages: something is wrong")
+	asked += strings.Repeat(" claude-opus-5-5", 4)
+	if tr := e.runTurn(t, "three", client.SubmitOptions{}); tr.Status == "COMPLETED" || g.asked() != asked {
+		t.Fatalf("after a 400: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
+	}
+	if fbs := fallbackEvents(t, e); len(fbs) != 0 {
+		t.Fatalf("fallback events %v", fbs)
+	}
+	set(404, "not_found_error", "model: claude-opus-5-5")
+	asked += " claude-opus-5-5 claude-opus-5"
+	if tr := e.runTurn(t, "four", client.SubmitOptions{}); tr.Result != "served by claude-opus-5" || g.asked() != asked {
+		t.Fatalf("after a 404: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
+	}
+	if fbs := fallbackEvents(t, e); len(fbs) != 1 || fbs[0]["fallback_reason"] != "model_not_found" {
+		t.Fatalf("fallback events %v", fbs)
+	}
+}

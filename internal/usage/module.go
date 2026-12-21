@@ -47,6 +47,9 @@ type Module struct {
 
 	mu    sync.Mutex
 	turns map[string]*turnState
+	// steps: what each session knows about its alias's newest model
+	// (stepMemory); guarded by mu.
+	steps map[string]*stepMemory
 	obs   *observer
 }
 
@@ -362,10 +365,17 @@ func (m *Module) apply(cs *agent.CallState, provider string, info providers.Mode
 
 // afterModelCall attributes a response served by a fallback model to
 // that model (usage.recorded reads the call's provider and model).
-func (m *Module) afterModelCall(_ context.Context, cs *agent.CallState, _ *agent.ModelResult) {
+func (m *Module) afterModelCall(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
 	st := m.peekTurn(cs.TurnID)
 	if st == nil {
 		return
+	}
+	m.mu.Lock()
+	steps := activeSteps(st.fbs)
+	m.mu.Unlock()
+	if steps == 0 && res != nil && cs.Request != nil {
+		// The call's own model answered (stepMemory).
+		m.noteAnswered(cs.SessionID, cs.ProviderName, cs.Request.Model)
 	}
 	if _, wrapped := cs.Provider.(*providers.WithFallback); !wrapped {
 		return // already selected the fallback directly

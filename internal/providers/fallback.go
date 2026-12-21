@@ -56,6 +56,10 @@ func (s *FallbackState) trip() bool {
 	return true
 }
 
+// Trip makes the fallback active before any call (a model the session
+// already knows as refused); it reports whether it was not active yet.
+func (s *FallbackState) Trip() bool { return s.trip() }
+
 // Reasons a fallback takes over, as Claude Code 2.1.337 names them.
 const (
 	FallbackOverloaded  = "overloaded"
@@ -158,14 +162,21 @@ type WithFallback struct {
 	// StepDown marks a family alias's step to its previous model: the
 	// switch follows StepDownReason (any 403 too).
 	StepDown bool
+	// NoLastResort: a step down does not switch as a last resort (the
+	// primary already answered in this session, so an error that cannot
+	// be retried is not about the model; Claude Code 2.1.353, probes of
+	// 2026-12-21). A model that is not found still switches.
+	NoLastResort bool
 }
 
 // unavailable reports a failure that switches at once.
 func (w *WithFallback) unavailable(err error) bool {
 	if w.StepDown {
 		switch StepDownReason(err) {
-		case FallbackNotFound, FallbackDenied, FallbackLastResort:
+		case FallbackNotFound, FallbackDenied:
 			return true
+		case FallbackLastResort:
+			return !w.NoLastResort
 		}
 		return false
 	}

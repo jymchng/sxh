@@ -72,15 +72,7 @@ func TestGoldenMCPList(t *testing.T) {
 func TestGoldenMCPDetail(t *testing.T) {
 	goldens(t, "mcp-detail", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
-		f.key("down")
-		f.key("enter")
-	})
-}
-
-func TestGoldenMCPApproval(t *testing.T) {
-	goldens(t, "mcp-approval", mcpFixture, func(f *fixture) {
-		f.command("/mcp")
-		f.key("enter")
+		f.key("enter") // test: db waits for approval and does not open
 	})
 }
 
@@ -126,8 +118,7 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/mcp")
-	f.key("down")
-	f.key("enter") // test (servers are sorted by name: db, test)
+	f.key("enter") // test (db waits for approval: not a row to open)
 	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
 		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 resource · 1 prompt",
 		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · enter to select · esc to go back")
@@ -167,10 +158,10 @@ func TestMCPEnableDisableFromDetail(t *testing.T) {
 	f := mcpFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		f.key("down")
 	}
-	f.key("enter") // notes (disabled; after db, test, github): Enable, Back
+	f.key("enter") // notes (disabled; after test, github): Enable, Back
 	f.mustContain("❯ Enable", "Back")
 	if strings.Contains(f.screen(), "Reconnect") {
 		t.Fatalf("reconnect offered for a disabled server:\n%s", f.screen())

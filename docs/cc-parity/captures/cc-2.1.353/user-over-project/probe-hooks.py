@@ -28,7 +28,7 @@ def run(combo):
         if os.path.exists(uf) and os.path.getsize(uf): break
         time.sleep(0.2)
     url=open(uf).read().strip()
-    env={'PATH':'/usr/bin:/bin','HOME':H,'CLAUDE_CONFIG_DIR':H+'/.claude','ANTHROPIC_BASE_URL':url,'ANTHROPIC_API_KEY':'sk-ant-dummy','CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1','DISABLE_AUTOUPDATER':'1','HTTPS_PROXY':'http://127.0.0.1:9','NO_PROXY':'127.0.0.1,localhost'}
+    env={'PATH':'/usr/bin:/bin','HOME':H,'CLAUDE_CONFIG_DIR':H+'/.claude','ANTHROPIC_BASE_URL':url,'ANTHROPIC_API_KEY':'dummy','CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1','DISABLE_AUTOUPDATER':'1','HTTPS_PROXY':'http://127.0.0.1:9','NO_PROXY':'127.0.0.1,localhost'}
     args=['/home/XXXXXXXXX/.local/share/claude/versions/2.1.'+ver,'-p','hi']
     if f is not None: args+=['--settings',st(f)]
     try: r=subprocess.run(args,cwd=P,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=90); out=r.stdout.decode()[:40].strip()

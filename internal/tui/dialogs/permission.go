@@ -814,6 +814,18 @@ func (p *Permission) View(env Env, w, h int) []string {
 			}
 		}
 		extra = append(extra, "")
+	} else if strings.HasPrefix(a.Reason, gitTopUntrustedPrefix) && !sp.ownReason {
+		// The note of a git command below an untrusted repository top
+		// (Claude Code 2.1.352, D352-09; live, captures
+		// cc-2.1.353/git-home-repo/02): behind the dim bar, in the text
+		// colour, wrapped as the unsandboxed reason is, a blank row
+		// above and below.
+		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
+		extra = append(extra, "")
+		for _, wl := range term.Wrap(term.Sanitize(a.Reason, term.Inline), max1(w-5)) {
+			extra = append(extra, bar+wl)
+		}
+		extra = append(extra, "")
 	} else if len(lines) > 1 && !sp.ownReason {
 		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
 		// overrides auto mode." / "/permissions to let auto mode decide").
@@ -1205,6 +1217,11 @@ const (
 	worktreeTrustTool   = state.WorktreeTrustTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
+
+// gitTopUntrustedPrefix starts the daemon's reason for a git command
+// below a repository top that is not trusted (internal/permissions
+// GitTopUntrustedNote).
+const gitTopUntrustedPrefix = "The git repository this project is in isn't trusted."
 
 // unsandboxedReason is the daemon's decision reason of a Bash call that
 // sets dangerouslyDisableSandbox (permissions.sandboxEscapeReason).

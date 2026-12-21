@@ -595,6 +595,9 @@
      "timeout": 10
     },
     {
+     "sleep": 9000
+    },
+    {
      "close": true
     }
    ]
