@@ -1,14 +1,15 @@
-# Provider keys: `runtime.keys` and `runtime.restart {env}`
+# Provider keys: `runtime.keys`, `runtime.restart {env}` and `session.keys.set`
 
-Capability string: `restart_env` (with the method `runtime.keys`).
-Requirements AUTH-03, AUTH-04, AUTH-06, AUTH-09, AUTH-10.
+Capability strings: `restart_env` (with the method `runtime.keys`);
+`session_keys` (with `session.keys.set` and `shell.status`'s `key_env`).
+Requirements AUTH-03, AUTH-04, AUTH-09, AUTH-10, AUTH-11.
 
 sxh-daemon reads provider keys from its own environment, which is fixed
 when it starts. These two calls let a client see which credential
 variables the daemon holds (by name, never by value), compare its own
 values with the daemon's without sending them, and restart the daemon
 with its values. `sxh auth status`, `sxh daemon env`, `sxh doctor`,
-`sxh daemon restart` and the terminal UI's offer use them
+`sxh daemon restart` and `/status` use them
 ([configuration.md, API keys and the daemon](../configuration.md#api-keys-and-the-daemon)).
 
 Both are **admin** calls: served on the control socket to a local
@@ -16,7 +17,7 @@ client of the same user, or over HTTP to a token with the `admin` role;
 never on a session socket. No key value is ever part of a response, an
 error message or the daemon's log.
 
-## `runtime.keys {salt?, hashes?}`
+## `runtime.keys {salt?, hashes?, session_id?}`
 
 ```json
 {"salt": "9f0c…", "hashes": {"GATEWAY_API_KEY": "3b1e0f6a9c27d4e8"}}
@@ -69,6 +70,13 @@ error message or the daemon's log.
     (`credentials-meta.json`, mode `0600`), to tell two keys apart.
     Never part of the key, and useless to check a guess without the
     salt.
+- With `session_id`, `providers[]` describe that session's requests:
+  `source`, `env_set`, `origin` and `key_id` are taken under the
+  session's environment (its settings `env` and the key variables of the
+  shell that started it, `session.keys.set`), and `shell: true` says the
+  key in use is the launching shell's variable (`source` is then `env`).
+  `/status` asks this way. `variables[]` always describe the daemon's own
+  environment.
 - `variables[]`: the credential variables of the configuration, sorted:
   each provider's `apiKeyEnv`, `headerEnv` values and `customHeadersEnv`;
   `ANTHROPIC_API_KEY` and `ANTHROPIC_CUSTOM_HEADERS` for an `anthropic`
@@ -151,3 +159,61 @@ for the new daemon's environment:
 
 Errors: `-32602` for params that do not decode (the message never quotes
 them), otherwise as `runtime.restart` ([transport](transport.md#session-sockets-across-restarts)).
+
+## `session.keys.set {session_id, keys}`
+
+Feature `session_keys` (OWN-100, AUTH-11). Role: **approver** attachment
+on the session, as `session.env.set`.
+
+```json
+{"session_id": "ses_…", "keys": {"GATEWAY_API_KEY": "…"}}
+```
+
+→
+
+```json
+{"session_id": "ses_…", "keys": ["GATEWAY_API_KEY"], "ignored": ["HOME"]}
+```
+
+Replaces the provider key variables of the shell that started or
+resumed the session (Claude Code reads `ANTHROPIC_API_KEY` from the
+shell that started it; sxh-daemon outlives that shell). `sxh` sends it
+right after `session.env.set` when it starts or resumes a session
+(also as a step of `session.open`), on `/resume`, and again after it
+reconnects to a restarted daemon. An empty `keys` drops the session's
+keys (a shell without the variable).
+
+- **Names.** Only the names `shell.status` lists as `key_env` are kept:
+  each provider's `apiKeyEnv`, `headerEnv` values and
+  `customHeadersEnv`; `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
+  and `ANTHROPIC_AUTH_TOKEN` for an Anthropic provider that reads them;
+  the `SXH_` alias of each. Others, empty values and values with a NUL
+  or a line break are dropped and named in `ignored`. Web-search keys
+  are not taken.
+- **Where they apply.** The values stay in the daemon's memory, never
+  in the session database, an event or the log; the answer names the
+  variables only. They are a layer of the session's request environment
+  between the daemon's process environment and the settings `env` (a
+  settings value wins), for the model requests and model discovery of
+  the session and of its subagents. They are not part of the settings
+  overlay, so they never reach the session's shell commands, hooks, MCP
+  servers or another session.
+- **Bound to origins.** Each variable is bound to the origins (scheme,
+  host, port) of the providers that read it, under the session's
+  environment when it is set. When a settings `env` later moves one of
+  those providers elsewhere, the variable is withheld from the session's
+  requests (the daemon's value, the helper or the stored key apply).
+- **Who may send it.** Keys (a non-empty `keys`) are accepted only over
+  the control Unix socket, from a client that passed the same check as
+  `runtime.restart {env}` at accept (not a session's process, not
+  detached); otherwise `-32004` with the reason (`keys are refused …`).
+  Clients inside a session's environment (`SXH_SESSION_ID`, `SXHCODE`
+  or `CLAUDECODE` set) send nothing. A subagent session is refused
+  (`-32602`): its keys are its main session's.
+- **Lifetime.** Until the next `session.keys.set`, the session's
+  deletion, or the daemon's restart (the daemon keeps none across a
+  restart; clients send them again when they reconnect).
+
+Errors: `-32602` for params that do not decode (the message never quotes
+them), `-32004` for a role below approver or a refused client, the usual
+session errors otherwise.

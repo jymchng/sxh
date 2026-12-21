@@ -29,22 +29,37 @@ permissions and path lengths as described in the runtime directory reference.
 
 ## A key works in my shell but sxh says it is missing
 
-The daemon reads API keys from its own environment, fixed when it
-started, not from the terminal you are typing in. Check with
-`sxh auth status` (where each provider's key comes from, and whether
-your shell's value is the daemon's) or `sxh doctor`, then either:
+A session uses the provider key variables of the shell that started (or
+resumed) it, as a new Claude Code reads its shell, then sxh-daemon's own
+environment, then `apiKeyHelper` and the key stored with
+`sxh auth set`. So after exporting a new key, start `sxh` again from
+that shell (or `/resume` the session there): no daemon restart. Check
+with `/status` (the key the current session uses) or `sxh auth status`
+(where each provider's key comes from, and whether your shell's value
+is the daemon's). When it is still missing:
 
-- run `sxh daemon restart` in the shell that has the key: it carries
-  the provider key variables of that shell (and only those) to the new
-  daemon; sessions stay open. When `sxh` starts in such a shell it
-  offers the same restart;
+- the provider's key variable may not be the one you exported:
+  `sxh daemon env` lists the variables the configuration names;
+- the shell key is not sent from inside an sxh session (a command the
+  model runs, or a shell with `SXH_SESSION_ID`, `SXHCODE` or
+  `CLAUDECODE` set), from a detached `sxh -p` (it warns `this shell's
+  API keys are not used for the session`) or with `--no-shell-env`;
+- the session's settings `env` may set the variable (it wins over the
+  shell), or point the provider at another endpoint (the shell key is
+  then withheld);
+- for sessions without a terminal of yours (schedules, a remote
+  client), run `sxh daemon restart` in the shell that has the key: it
+  carries the provider key variables of that shell (and only those) to
+  the daemon's own environment; sessions stay open;
 - or store the key once with `sxh auth set <provider>` (Keychain,
   secret service or `~/.sxh/credentials.json`): the daemon reads it at
-  the next request, no restart needed. A variable set in the daemon's
-  environment still wins over the stored key.
+  the next request, no restart needed. A variable from the shell or the
+  daemon's environment still wins over the stored key.
 
-`sxh daemon env` lists the key variables the daemon has, by name. See
-[API keys and the daemon](configuration.md#api-keys-and-the-daemon).
+When the endpoint refuses a key from a variable (`Invalid API key · Fix
+external API key`), sxh first asks `apiKeyHelper` and the store again
+and retries once with a different key; fix or unset the variable.
+See [API keys and the daemon](configuration.md#api-keys-and-the-daemon).
 
 ## The agent cannot answer a prompt
 
@@ -55,14 +70,12 @@ over those automatic choices. Or store a key with `sxh auth set anthropic` (or `
 `sxh doctor` to check the settings files and keys, then
 `sxh daemon restart` after changing the providers. Sessions are kept.
 
-The key is read from the **daemon's** environment, not the client's:
-`CMD_API_KEY=... sxh` against a daemon already running does not change
-the daemon, because a session gets only an allow-list of toolchain
-variables (`PATH`, `VIRTUAL_ENV`, ...) from the client and never
-credentials. Claude Code behaves differently only because it is a
-single process that reads its own environment; sxh's daemon outlives
-the client. `CMD_API_KEY=... sxh daemon restart` (or accepting the
-offer `sxh` makes in that terminal) gives the daemon the key.
+A configured provider's key is read from the shell that starts the
+session: `GATEWAY_API_KEY=... sxh` uses that key for that session, as
+Claude Code would. Choosing the provider itself (a provider detected
+from `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` when none is configured)
+happens when the daemon starts: `ANTHROPIC_API_KEY=... sxh daemon
+restart` gives the daemon the key and the provider.
 See
 [Getting started](getting-started.md#configure-a-compatible-endpoint) and
 [Providers](providers.md) for endpoint and model settings.
