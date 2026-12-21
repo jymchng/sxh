@@ -205,8 +205,10 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	for _, st := range m.pool.States(snap.key) {
 		if st.Status == mcp.StatusNeedsAuth {
 			// A server waiting for a sign-in offers its sign-in tools
-			// (Claude Code's auth stubs).
-			if e, ok := snap.server(st.Name); ok && e.gate == "" {
+			// (Claude Code's auth stubs), except in print mode, where
+			// nobody can confirm the sign-in (Claude Code 2.1.352 and
+			// 2.1.353, live: captures cc-2.1.353/mcp-signin-confirm).
+			if e, ok := snap.server(st.Name); ok && e.gate == "" && info.Config[ConfigMCPNonInteractive] != "true" {
 				out = append(out, m.authTools(snap.key, e.cfg)...)
 			}
 			continue

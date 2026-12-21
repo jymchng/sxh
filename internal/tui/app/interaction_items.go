@@ -76,7 +76,7 @@ func renderElicitationItem(it *state.Item, c transcript.RenderCtx) []string {
 	// 2.1.353, D353-98, live): a notice row, "∷ Signed in to <server>."
 	// after a Yes, "∷ The sign-in to <server> didn't finish. Run /mcp
 	// to sign in." after a No, Escape or no answer.
-	if dialogs.SignInConfirm(p.Mode, p.Tool, len(p.Schema.Properties)) {
+	if dialogs.SignInConfirm(p.Purpose, p.Mode, p.Tool, len(p.Schema.Properties)) {
 		var ans struct {
 			Action string `json:"action"`
 		}

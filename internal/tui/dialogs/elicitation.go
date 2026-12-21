@@ -148,7 +148,7 @@ func NewElicitation(in *state.Interaction, o ElicitationOptions) *ElicitationPan
 	if len(e.fields) == 0 {
 		e.cursor = 0 // Accept
 	}
-	if err == nil && SignInConfirm(p.Mode, p.Tool, len(fields)) {
+	if err == nil && SignInConfirm(p.Purpose, p.Mode, p.Tool, len(fields)) {
 		// No is selected: Enter alone connects nothing.
 		e.confirm, e.cursor = true, e.decline()
 		e.origin = signInOrigin(p.RequestedSchema)

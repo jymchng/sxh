@@ -172,7 +172,7 @@ func TestMCPSignInPrompt(t *testing.T) {
 // No selected, so Enter alone connects nothing; the transcript then
 // gets a notice row.
 func signInConfirmRequested(f *fixture, id string) {
-	payload := map[string]any{"server": "osrv", "tool": "mcp__osrv__authenticate", "mode": "form",
+	payload := map[string]any{"server": "osrv", "tool": "mcp__osrv__authenticate", "mode": "form", "purpose": "sign_in_confirm",
 		"message":          "Finish signing in to osrv? Choose Yes only if you just signed in to osrv in your browser and it then said “Return to sxh”. If you didn't sign in, or it showed an error, choose No, because someone else may be trying to connect osrv to their account.",
 		"requested_schema": map[string]any{"type": "object", "properties": map[string]any{}, "title": "http://127.0.0.1:18931"}}
 	// The daemon adds the question's item to the conversation (no turn:

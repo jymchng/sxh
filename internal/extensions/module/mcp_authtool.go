@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -232,12 +233,18 @@ func (s *toolSignIns) set(which toolSignInsSet, sessionID, name string, on bool)
 	}
 }
 
-// canConfirmSignIn reports whether the session has someone to ask.
+// canConfirmSignIn reports whether the session has someone to ask: not
+// a print-mode or unattended session, nor one under dontAsk (Claude
+// Code 2.1.353, live with --permission-mode dontAsk) or
+// permissions.denyInsteadOfPrompting.
 func (m *Module) canConfirmSignIn(ctx context.Context, sessionID string) bool {
 	if m.interactionsModule() == nil || sessionID == "" {
 		return false
 	}
 	if m.app.Unattended(ctx, sessionID) || m.app.DenyInsteadOfPrompting(ctx, sessionID) {
+		return false
+	}
+	if mode, _, err := m.app.PermissionMode(ctx, sessionID); err != nil || mode == permissions.ModeDontAsk {
 		return false
 	}
 	nonInteractive, _, _ := m.headlessOf(ctx, sessionID)

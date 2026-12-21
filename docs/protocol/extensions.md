@@ -80,6 +80,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tools_error` | `mcp.list` `tools_error` (a connected server whose `tools/list` does not match the MCP schema: no tools) and `tools_left_out` (tools left out for an input schema the API would reject); see [`mcp.list`](#mcplist-session_id) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `mcp_sign_in_prompt` | a tool call to a remote server that needs a sign-in asks to sign in (elicitation `purpose: "sign_in"`) and runs again once signed in ([interactions.md](interactions.md#elicitation)) |
+| `mcp_sign_in_confirm` | a sign-in Claude started with a server's `mcp__<server>__authenticate` tool is confirmed by the person (elicitation `purpose: "sign_in_confirm"`) before the code is exchanged ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.

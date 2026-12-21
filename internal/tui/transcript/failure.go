@@ -203,7 +203,9 @@ func apiErrorRows(text string, c RenderCtx) []sline {
 		return inResult("Context limit reached " + g.Sep + " /compact or /clear to continue" + autoCompactOff(c, g.Sep))
 	case strings.HasPrefix(text, apiTextPromptTooLong+" · "):
 		return inResult(text + " · /clear to start fresh")
-	case text == apiTextCreditBalance:
+	case text == apiTextCreditBalance, strings.HasPrefix(text, apiTextCreditBalance+" · "):
+		// On api.anthropic.com the text ends with " · Add funds:
+		// clau.de/add-funds" (providers.TextCreditAddFunds, 2.1.353).
 		return inResult(apiCreditRow)
 	case text == apiTextRequestTimeout, text == apiTextInvalidKey, strings.HasPrefix(text, "Not logged in · "):
 		return inResult(text)

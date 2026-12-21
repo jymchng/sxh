@@ -513,18 +513,22 @@ server it connects to.
   server later sends `notifications/elicitation/complete`, the daemon emits
   `mcp.elicitation_complete {server, elicitation_id}` and runs the
   `elicitation_complete` notification hooks.
-- **Sign-in confirmation** (Claude Code 2.1.353). A sign-in that Claude
+- **Sign-in confirmation** (feature `mcp_sign_in_confirm`, Claude Code
+  2.1.353). A sign-in that Claude
   started with a server's `mcp__<server>__authenticate` tool is confirmed
   by the person after the browser step, before the authorization code is
   exchanged. The daemon raises an elicitation of its own in the session
-  (no turn, no call): payload `{server, message, mode: "form", tool:
-  "mcp__<server>__authenticate", requested_schema: {type: "object",
-  properties: {}, title: "<origin of the server's URL>"}}`, `message`
+  (no turn, no call): payload `{server, message, mode: "form", purpose:
+  "sign_in_confirm", tool: "mcp__<server>__authenticate",
+  requested_schema: {type: "object", properties: {}, title: "<origin of
+  the server's URL>"}}` (a `sign_in_confirm` request always has an empty
+  form; `purpose` is refused on other form requests), `message`
   `Finish signing in to <server>? Choose Yes only if you just signed in to
   <server> in your browser and it then said “Return to sxh”. If you didn't
   sign in, or it showed an error, choose No, because someone else may be
   trying to connect <server> to their account.` A client that knows the
-  tool name draws Claude Code's permission card (`Tool use`, `<server> —
+  purpose (or, from a daemon that does not send it, the tool name and the
+  empty form) draws Claude Code's permission card (`Tool use`, `<server> —
   Finish Signing In Tool: (MCP)`, `server: "<origin>"`, `Do you want to
   proceed?`, `1. Yes`, `2. No` with No selected); another client shows the
   usual empty form. `{action: "accept"}` finishes the sign-in; `decline`
@@ -535,8 +539,16 @@ server it connects to.
   (`mcp_non_interactive`, unattended, `permissions.denyInsteadOfPrompting`)
   starts no sign-in: the tool answers `This session can't finish a sign-in
   for <server>. Ask the user to run /mcp in this session's terminal, or
-  `sxh mcp login <server>` in their own terminal, and sign in there.` A
-  sign-in started with `mcp.authenticate` (`/mcp`) is not confirmed.
+  `sxh mcp login <server>` in their own terminal, and sign in there.`;
+  a session in the `dontAsk` permission mode is one. A print-mode session
+  (`mcp_non_interactive`, `sxh -p`) is not offered the sign-in tools at
+  all. The page the browser reaches at the redirect, before the answer,
+  is titled `sxh`, with the heading `Return to sxh` and `Answer the
+  question there now to finish signing in. It closes after 5 minutes.`
+  A sign-in started with `mcp.authenticate` (`/mcp`) is not confirmed.
+  The terminal client adds a notice row once the question is answered:
+  `∷ Signed in to <server>.` after Yes, `∷ The sign-in to <server>
+  didn't finish. Run /mcp to sign in.` after No, Escape or no answer.
 - **Sign-in prompt** (feature `mcp_sign_in_prompt`, Claude Code 2.1.349).
   A tool call to a remote (HTTP or SSE) server that refuses it for want of
   a sign-in (no grant, or a grant it no longer accepts and that could not

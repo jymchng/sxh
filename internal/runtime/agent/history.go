@@ -494,15 +494,21 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			// ends in a newline: the stopped prompt, the interrupt
 			// record and each queued prompt (Claude Code 2.1.353, live:
 			// captures cc-2.1.353/stop-reminders p13a and p20).
+			// Queued prompts that started the turn together are user
+			// messages of their own here (the API joins adjacent user
+			// messages): their texts end in a newline too.
 			if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleUser {
-				bl := append([]providers.ContentBlock(nil), m.out[last].Blocks...)
-				for n := range bl {
-					if tb, ok := bl[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
-						tb.Text += "\n"
-						bl[n] = tb
+				for i := last; i >= 0 && m.out[i].Role == providers.RoleUser; i-- {
+					bl := append([]providers.ContentBlock(nil), m.out[i].Blocks...)
+					for n := range bl {
+						if tb, ok := bl[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+							tb.Text += "\n"
+							bl[n] = tb
+						}
 					}
+					m.out[i].Blocks = bl
 				}
-				m.out[last].Blocks = append(bl, providers.TextBlock{Text: r})
+				m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: r})
 			}
 		}
 		if notes {

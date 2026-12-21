@@ -39,12 +39,22 @@ import (
 // capture is plain text.
 
 // SignInConfirm reports whether an elicitation's payload is that
-// question: an empty form that belongs to the server's authenticate
-// tool, which only sxh-daemon asks for (a server waiting for a sign-in
-// sends no request).
-func SignInConfirm(mode, tool string, fields int) bool {
-	return mode != "url" && fields == 0 && strings.HasPrefix(tool, "mcp__") && strings.HasSuffix(tool, "__authenticate")
+// question: purpose sign_in_confirm (docs/protocol/interactions.md), or,
+// from a daemon that does not send the purpose, an empty form that
+// belongs to the server's authenticate tool, which only sxh-daemon asks
+// for (a server waiting for a sign-in sends no request).
+func SignInConfirm(purpose, mode, tool string, fields int) bool {
+	if mode == "url" || fields != 0 {
+		return false
+	}
+	if purpose != "" {
+		return purpose == PurposeSignInConfirm
+	}
+	return strings.HasPrefix(tool, "mcp__") && strings.HasSuffix(tool, "__authenticate")
 }
+
+// PurposeSignInConfirm is the payload's purpose of the question.
+const PurposeSignInConfirm = "sign_in_confirm"
 
 // SignInDone and SignInNotDone are the transcript's notice rows once
 // the question is answered.

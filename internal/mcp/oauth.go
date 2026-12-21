@@ -785,7 +785,8 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 				// Claude Code 2.1.353 (live, captures
 				// cc-2.1.353/mcp-signin-confirm): nothing is connected
 				// yet; the question waits in the session.
-				writeCallbackPage(w, http.StatusOK, "Return to sxh", "Answer the question there now to finish signing in. It closes after 5 minutes.", "")
+				// Title "Claude Code" there: the product's name.
+				writeTitledCallbackPage(w, http.StatusOK, "sxh", "Return to sxh", "Answer the question there now to finish signing in. It closes after 5 minutes.", "")
 				break
 			}
 			writeCallbackPage(w, http.StatusOK, "Authentication successful", "You can close this tab and return to sxh.", "")
@@ -893,13 +894,18 @@ func (f *Flow) deliver(q url.Values) error {
 // writeCallbackPage writes the page the browser shows after the
 // redirect, with Claude Code's headings and messages.
 func writeCallbackPage(w http.ResponseWriter, status int, heading, message, detail string) {
+	writeTitledCallbackPage(w, status, heading, heading, message, detail)
+}
+
+// writeTitledCallbackPage is writeCallbackPage with a title of its own.
+func writeTitledCallbackPage(w http.ResponseWriter, status int, title, heading, message, detail string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Connection", "close")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	var b strings.Builder
 	fmt.Fprintf(&b, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>%s</title></head><body><h1>%s</h1><p>%s</p>",
-		html.EscapeString(heading), html.EscapeString(heading), html.EscapeString(message))
+		html.EscapeString(title), html.EscapeString(heading), html.EscapeString(message))
 	if detail != "" {
 		fmt.Fprintf(&b, "<pre>%s</pre>", html.EscapeString(detail))
 	}

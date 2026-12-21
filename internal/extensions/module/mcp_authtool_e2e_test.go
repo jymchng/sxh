@@ -179,6 +179,12 @@ func TestMCPAuthenticateToolConfirm(t *testing.T) {
 		allowMCP(c)
 	}})
 	ctx := context.Background()
+	var caps struct {
+		Features []string `json:"features"`
+	}
+	if err := e.c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps); err != nil || !contains(caps.Features, "mcp_sign_in_confirm") {
+		t.Fatalf("mcp_sign_in_confirm not advertised: %v, %v", caps.Features, err)
+	}
 	call := func(sid, prompt string) string {
 		t.Helper()
 		e.d.Fake().SetSteps(
@@ -207,7 +213,7 @@ func TestMCPAuthenticateToolConfirm(t *testing.T) {
 		}
 		page, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if !strings.Contains(string(page), "<h1>Return to sxh</h1><p>Answer the question there now to finish signing in. It closes after 5 minutes.</p>") {
+		if !strings.Contains(string(page), "<title>sxh</title></head><body><h1>Return to sxh</h1><p>Answer the question there now to finish signing in. It closes after 5 minutes.</p>") {
 			t.Fatalf("redirect page = %s", page)
 		}
 		in := e.pendingElicitation(sid)
@@ -276,7 +282,8 @@ func TestMCPAuthenticateToolCannotAsk(t *testing.T) {
 	}})
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
-	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
+	// Claude Code 2.1.353 live with --permission-mode dontAsk.
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "dontAsk"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := e.c.MCPRestart(ctx, sid, "remote"); err != nil || st.Status != "needs_auth" {
@@ -295,5 +302,17 @@ func TestMCPAuthenticateToolCannotAsk(t *testing.T) {
 	}
 	if st := mcpServerOf(e, sid, "remote"); st.Auth == "signing_in" || st.AuthURL != "" || tokens.Load() != 0 {
 		t.Fatalf("a sign-in was started: %+v", st)
+	}
+	// Print mode (sxh -p): the sign-in tools are not offered at all
+	// (Claude Code 2.1.352 and 2.1.353, live).
+	ps := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": ps, "mcp_non_interactive": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	e.run(e.c, ps, "use remote")
+	reqs := e.d.Fake().Requests()
+	if names := toolNames(reqs[len(reqs)-1]); contains(names, "mcp__remote__authenticate") || contains(names, "mcp__remote__complete_authentication") {
+		t.Fatalf("print mode offers the sign-in tools: %v", names)
 	}
 }
