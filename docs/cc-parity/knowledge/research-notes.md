@@ -175,3 +175,11 @@ Captures (skimmed): captures/footer-parity/claude-code (98 files, 2.1.337, `.txt
   - Weak rows: 88 (retracted by its reporter), 85 (odd version "2.2553.1"), 66 (undated reconstruction).
   - Could not be fetched: claudeissues.com (DNS failure), marktechpost (403), paulund (404).
 - Pitfall for checking the bundle: use find.py slicing only. A cheap check settled the Stop cap and the cron constants; see CONTRADICTIONS.
+
+## Changed in 2.1.352 and 2.1.353 (OWN-094, recorded 2026-12-21)
+
+Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and the implementers' probes; captures under [captures/cc-2.1.353/](../captures/cc-2.1.353/).
+
+- 2.1.353 memory selector (not sent in any capture): a second prompt, `Return a list of filenames for the memories that Claude Code needs in order to handle the query correctly (up to 5).` with 12 rules and `Reply with only a JSON object of the form {"selected_memories": ["<filename>", ...]}`; the 351 prompt (`…that will clearly be useful…`) is still in the bundle.<br>bundle: `needs in order to handle the query correctly` 0/0/1<br>source: [strings-2.1.351-2.1.353.md](../strings-2.1.351-2.1.353.md) S353-10<br>sxh: not built (internal/memory/recall.go holds the 351 prompt)
+- 2.1.353's workflow journal starts `{"type":"launched","inputSha256":"<hex>"}`. The hash is of something not in the tool input: sha256 of the script, of the Workflow input JSON (three encodings), of `""`, `{}`, `null` all differ from the captured value. The field is internal to the run folder (not sent to the model, not shown); sxh keeps `{"type":"launched"}`. Needs a probe with two runs differing in one input to find the preimage.
+- 2.1.353's violation text variant `… Say that this prompt is in the terminal, since no app shows it.` (bundle string): its condition is not captured; sxh has no app surface that hides the prompt.

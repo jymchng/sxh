@@ -1,0 +1,129 @@
+package agent
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// brokenStream fails at its first event (an error event of the
+// response stream).
+type brokenStream struct{ err error }
+
+func (s brokenStream) Next(context.Context) (providers.StreamEvent, error) {
+	return providers.StreamEvent{Kind: providers.EventError, Err: s.err}, s.err
+}
+func (s brokenStream) Close() error { return nil }
+
+// streamBreaker answers streaming calls with a stream that fails with
+// streamErr (while streamFails lasts, -1: always) and calls without
+// streaming with the errors of nsErrs, then with ok's answer. It
+// records each call as "s" or "ns".
+type streamBreaker struct {
+	mu          sync.Mutex
+	calls       []string
+	streamErr   func() *providers.Error
+	streamFails int
+	nsErrs      []error
+	ok          *fake.Fake
+}
+
+func (b *streamBreaker) Name() string     { return "real" }
+func (b *streamBreaker) Models() []string { return []string{"m"} }
+func (b *streamBreaker) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	b.mu.Lock()
+	if req.NonStreaming {
+		b.calls = append(b.calls, "ns")
+		if len(b.nsErrs) > 0 {
+			err := b.nsErrs[0]
+			b.nsErrs = b.nsErrs[1:]
+			b.mu.Unlock()
+			return nil, err
+		}
+		b.mu.Unlock()
+		return b.ok.CreateResponse(ctx, req)
+	}
+	b.calls = append(b.calls, "s")
+	if b.streamFails != 0 {
+		b.streamFails--
+		b.mu.Unlock()
+		return brokenStream{err: b.streamErr()}, nil
+	}
+	b.mu.Unlock()
+	return b.ok.CreateResponse(ctx, req)
+}
+
+func (b *streamBreaker) seen() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.Join(b.calls, " ")
+}
+
+// Claude Code 2.1.353's non-streaming fallback (probes ms and ms2 of
+// 2026-12-21): a stream that fails after it was accepted is sent again
+// at once without streaming; an overloaded stream after its third
+// overload in a row (on any model, before the Repeated 529 give-up);
+// the request without streaming is retried once when its failure may
+// pass, and its failure is the call's. With the fallback off
+// (CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK: the adapter does not
+// mark the failure) the stream is retried as a stream.
+func TestStreamFailureFallsBackToNonStreaming(t *testing.T) {
+	apiErr := func(mark bool) func() *providers.Error {
+		return func() *providers.Error {
+			return &providers.Error{Provider: "real", Kind: providers.ErrServer, Retryable: true, Stream: true, Anthropic: true,
+				NonStreamingFallback: mark, Msg: "stream error: api_error"}
+		}
+	}
+	overloaded := func() *providers.Error {
+		return &providers.Error{Provider: "real", Kind: providers.ErrOverloaded, StatusCode: 529, Retryable: true, Stream: true,
+			Anthropic: true, NonStreamingFallback: true, Msg: "stream error: overloaded_error",
+			Body: `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`}
+	}
+	invalid := func() *providers.Error {
+		return &providers.Error{Provider: "real", Kind: providers.ErrBadRequest, Stream: true, Anthropic: true,
+			NonStreamingFallback: true, Msg: "stream error: invalid_request_error"}
+	}
+	server := &providers.Error{Provider: "real", Kind: providers.ErrServer, StatusCode: 500, Retryable: true, Msg: "500"}
+	bad := &providers.Error{Provider: "real", Kind: providers.ErrBadRequest, StatusCode: 400, Msg: "400 ns bad"}
+	for _, tc := range []struct {
+		name, model string
+		streamErr   func() *providers.Error
+		streamFails int
+		nsErrs      []error
+		want        string
+		fails       bool
+	}{
+		{"api-error", "claude-opus-5-5", apiErr(true), 1, nil, "s ns", false},
+		{"invalid-request", "claude-opus-5-5", invalid, 1, nil, "s ns", false},
+		{"overloaded-once", "claude-opus-5-5", overloaded, 1, nil, "s s", false},
+		{"overloaded-opus", "claude-opus-5-5", overloaded, -1, nil, "s s s ns", false},
+		{"overloaded-sonnet", "claude-sonnet-5-5", overloaded, -1, nil, "s s s ns", false},
+		{"non-streaming-retried", "claude-opus-5-5", apiErr(true), -1, []error{server}, "s ns ns", false},
+		{"non-streaming-fails", "claude-opus-5-5", apiErr(true), -1, []error{server, server}, "s ns ns", true},
+		{"non-streaming-refused", "claude-opus-5-5", apiErr(true), -1, []error{bad}, "s ns", true},
+		{"fallback-off", "claude-opus-5-5", apiErr(false), 1, nil, "s s", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newP0Env(t)
+			p := &streamBreaker{streamErr: tc.streamErr, streamFails: tc.streamFails, nsErrs: tc.nsErrs,
+				ok: fake.New("ok", fake.TextStep{Chunks: []string{"done"}})}
+			cfg := DefaultConfig()
+			cfg.Retry = fastPolicy(5)
+			loop := env.loop(p, cfg)
+			env.store.addUser(t, "trn_a", "go")
+			req := env.turn("trn_a")
+			req.Model = tc.model
+			final, err := loop.Run(context.Background(), req)
+			if got := p.seen(); got != tc.want {
+				t.Errorf("calls = %q, want %q", got, tc.want)
+			}
+			if tc.fails != (err != nil) || !tc.fails && final != "done" {
+				t.Errorf("run = %q, %v", final, err)
+			}
+		})
+	}
+}

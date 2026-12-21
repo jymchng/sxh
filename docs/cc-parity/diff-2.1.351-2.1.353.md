@@ -26,7 +26,7 @@ the changelog first, then the bundles, then live checks.
 sxh was measured on `dev` a2dbebe49 for the triage (the last column of the
 row tables). The state after the implementation is in
 [Status in sxh after OWN-094](#status-in-sxh-after-own-094-branch-worktree-agent-cc353):
-PENDING 11, adapted 2, done 80, matching 49, n.a. 11.
+adapted 2, done 88, matching 52, n.a. 11.
 
 **Not applicable as a group** (no rows; each section's Notes lists them by
 item number): VS Code, Claude Code on the web, cloud sessions, Remote
@@ -305,12 +305,12 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D352-13 | matching | triage |
 | D352-14 | done | internal/runtime/agent (UserStoppedRunning correction) |
 | D352-15 | done | internal/workflow/runtime.go (resumed agent continues) |
-| D352-16 | done | cmd/sxh -p result text |
+| D352-16 | done | -p result text; a thinking-only reply is asked again (internal/runtime/agent/loop.go) |
 | D352-17 | done | internal/workspace/worktree_mounts.go |
 | D352-18 | done | internal/cli/purge.go |
 | D352-19 | matching | triage |
 | D352-20 | matching | triage |
-| D352-21 | PENDING |  |
+| D352-21 | done | internal/runtime/agent/longcut.go, internal/history/longmessage.go, strategy.go reactiveCompact |
 | D352-22 | matching | triage |
 | D352-23 | done | model step-down of a family alias |
 | D352-24 | done | model step-down for --agent |
@@ -324,8 +324,8 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D352-32 | matching | triage |
 | D352-33 | done | /goal evaluator turns worked |
 | D352-34 | done | internal/interactions ExitPlanMode plan file |
-| D352-35 | PENDING |  |
-| D352-36 | PENDING |  |
+| D352-35 | matching after check | "clear context" starts a new session; its first request is a normal first request |
+| D352-36 | matching after check | the plan-mode notice is built at the first model call of any turn |
 | D352-37 | n.a. | triage |
 | D352-38 | matching | triage |
 | D352-39 | matching | triage |
@@ -361,7 +361,7 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D353-09 | done | doctor sandbox warnings (internal/cli/doctor_machine.go) |
 | D353-10 | done | $.mcp.call asApp |
 | D353-11 | matching | triage |
-| D353-12 | PENDING |  |
+| D353-12 | done | internal/plugins/market/delisted.go (forced removal after ApplyRedirects), redirects.go |
 | D353-13 | matching | triage |
 | D353-15 | done | internal/shellenv/findshadow.go |
 | D353-16 | matching | triage |
@@ -384,7 +384,7 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D353-33 | done | internal/permissions/modechange.go |
 | D353-34 | matching after check | no refusal after a hook change |
 | D353-35 | done | TUI permission card reason for workflow prompts |
-| D353-36 | PENDING |  |
+| D353-36 | done | internal/application/agents_handback.go (SubagentStop on a hand-back report) |
 | D353-37 | matching | triage |
 | D353-38 | matching | triage |
 | D353-39 | done | idle compaction does not repeat |
@@ -395,9 +395,9 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D353-45 | matching | triage |
 | D353-46 | matching | triage |
 | D353-47 | done | internal/plugins/market/fetch.go Git LFS |
-| D353-48 | PENDING |  |
+| D353-48 | done | Enter within ~0.7 s of the previous Enter is ignored after /plugin (TUI plugin panes) |
 | D353-49 | done | plugin install --config |
-| D353-50 | PENDING |  |
+| D353-50 | done | internal/plugins validate*.go, plugincli (2.1.353 text and --json, directory checks) |
 | D353-55 | done | internal/shellenv/snapshot.go |
 | D353-57 | matching | triage |
 | D353-58 | done | internal/web/searchdomain.go |
@@ -408,7 +408,7 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D353-63 | matching | triage |
 | D353-65 | done | internal/bundledskills/skills/run-skill-generator (2.1.353 text) |
 | D353-66 | n.a. | triage |
-| D353-67 | PENDING |  |
+| D353-67 | matching after check | no agent memory folder is made until something is written |
 | D353-68 | done | sandbox site prompt |
 | D353-69 | matching | triage |
 | D353-70 | matching | triage |
@@ -428,13 +428,13 @@ The last column of the tables above is the triage of dev a2dbebe49, before any f
 | D353-95 | done | internal/bundledskills/skills/claude-api (2.1.353 guides) |
 | D353-96 | done | x-api-key with ANTHROPIC_AUTH_TOKEN |
 | D353-97 | done | auto mode rules reminder |
-| D353-98 | PENDING |  |
+| D353-98 | done | internal/extensions/module/mcp_authtool.go, mcp_auth.go, internal/mcp/oauth.go, TUI sign-in card |
 | D353-99 | done | folder trust dialog |
 | D353-100 | done | sandbox violation line and site prompt |
 | D353-101 | done | SandboxNetworkAccess rule from Always |
 | D353-102 | adapted | /background moves nothing in sxh (daemon owns the sandbox proxy) |
-| D353-103 | PENDING |  |
-| D353-104 | PENDING |  |
+| D353-103 | done | internal/tui/transcript web-fetch row, internal/tui/hub, internal/application/agents.go web_fetch data |
+| D353-104 | done | internal/tui/prefs/motion.go, cmd/sxh/config.go, /config Reduce motion row |
 | D353-105 | n.a. | triage |
 | D353-106 | n.a. | triage |
 | D353-107 | n.a. | triage |
