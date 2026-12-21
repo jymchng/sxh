@@ -306,6 +306,13 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		return code
 	}
 	if (o.cont || o.resume.set) && !o.forkSession {
+		// The key check compares the key the session began with and the
+		// one it uses now: this shell's (OWN-100), sent first, as Claude
+		// Code compares the key of the process that resumes.
+		if !o.noShellEnv && o.role == string(daemonlink.RoleApprover) {
+			// A refusal is reported by applyLaunchEnv below.
+			_ = daemonlink.ApplySessionKeys(ctx, link, caps, sid, os.Environ())
+		}
 		if msg := keySwitchRefusal(ctx, link, caps, sid, o.allowAccountSwitch, os.LookupEnv); msg != "" {
 			fmt.Fprintln(os.Stderr, msg)
 			return exitError

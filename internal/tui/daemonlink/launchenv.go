@@ -76,8 +76,10 @@ func (e *KeysError) Unwrap() error { return e.Err }
 // ApplySessionKeys sends this shell's provider key variables to session
 // sid alone (session.keys.set), for a session the TUI resumes with
 // /resume: as in Claude Code, a resumed conversation uses the keys of
-// the terminal it is resumed in. The caller holds the approver role.
-// Nothing is sent to an older daemon or from inside a session.
+// the terminal it is resumed in, and for a print-mode resume before its
+// API-key check. It attaches as approver with this link's client id (the
+// caller must hold that role). Nothing is sent to an older daemon or
+// from inside a session.
 func ApplySessionKeys(ctx context.Context, link Link, caps Capabilities, sid string, environ []string) error {
 	if _, ok := SessionKeysParams(caps, sid, environ, nil); !ok {
 		return nil
@@ -86,6 +88,11 @@ func ApplySessionKeys(ctx context.Context, link Link, caps Capabilities, sid str
 		KeyEnv []string `json:"key_env"`
 	}
 	if err := link.Call(ctx, "shell.status", map[string]any{}, &st); err != nil {
+		return &KeysError{Err: err}
+	}
+	if err := link.Call(ctx, "session.attach", map[string]any{
+		"session_id": sid, "client_id": link.ClientID(), "role": string(RoleApprover),
+	}, nil); err != nil {
 		return &KeysError{Err: err}
 	}
 	params, _ := SessionKeysParams(caps, sid, environ, st.KeyEnv)

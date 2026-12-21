@@ -94,3 +94,56 @@ func TestLaunchEnvSkipped(t *testing.T) {
 		t.Fatalf("warning: %q", warn.String())
 	}
 }
+
+// OWN-100: with feature session_keys the launch also sends the provider
+// key variables shell.status names (key_env), and only those; never from
+// inside a session's environment; a refusal is its own warning.
+func TestLaunchSendsShellKeys(t *testing.T) {
+	o, _ := parseFlags(nil, &bytes.Buffer{})
+	keysFake := func() *daemonlink.FakeLink {
+		f := launchEnvFake()
+		f.Caps = daemonlink.CapabilitiesFrom("1", []string{"session.env.set", "shell.status", "session.keys.set"}, []string{"shell_launch_env", "session_keys"})
+		f.Handle("shell.status", func(any) (any, error) {
+			return map[string]any{"env_allow": []string{"PATH"}, "key_env": []string{"OPENAI_API_KEY", "GW_KEY"}}, nil
+		})
+		f.Handle("session.keys.set", func(any) (any, error) { return map[string]any{"keys": []string{"OPENAI_API_KEY"}}, nil })
+		return f
+	}
+	f := keysFake()
+	var warn bytes.Buffer
+	applyLaunchEnv(context.Background(), f, f.Caps, "ses-1", o, testEnviron, &warn)
+	var set struct {
+		SessionID string            `json:"session_id"`
+		Keys      map[string]string `json:"keys"`
+	}
+	c := f.CallsTo("session.keys.set")
+	if warn.Len() != 0 || len(c) != 1 || daemonlink.Params(c[0], &set) != nil {
+		t.Fatalf("calls %+v, warning %q", f.Calls(), warn.String())
+	}
+	if set.SessionID != "ses-1" || len(set.Keys) != 1 || set.Keys["OPENAI_API_KEY"] != "k" {
+		t.Fatalf("keys.set: %+v", set)
+	}
+	// Inside a session's environment: no keys.
+	f = keysFake()
+	applyLaunchEnv(context.Background(), f, f.Caps, "ses-1", o, append(append([]string(nil), testEnviron...), "SXH_SESSION_ID=ses-0"), &warn)
+	if len(f.CallsTo("session.keys.set")) != 0 || len(f.CallsTo("session.env.set")) != 1 {
+		t.Fatalf("inside a session: %+v", f.Calls())
+	}
+	// --no-shell-env: neither.
+	nse, _ := parseFlags([]string{"--no-shell-env"}, &bytes.Buffer{})
+	f = keysFake()
+	applyLaunchEnv(context.Background(), f, f.Caps, "ses-1", nse, testEnviron, &warn)
+	if len(f.Calls()) != 0 {
+		t.Fatalf("--no-shell-env: %+v", f.Calls())
+	}
+	// A refusal (a detached client) is a warning of its own.
+	f = keysFake()
+	f.Handle("session.keys.set", func(any) (any, error) {
+		return nil, &daemonlink.RPCError{Method: "session.keys.set", Code: -32004, Message: "keys are refused from a detached process"}
+	})
+	warn.Reset()
+	applyLaunchEnv(context.Background(), f, f.Caps, "ses-1", o, testEnviron, &warn)
+	if !strings.Contains(warn.String(), "this shell's API keys are not used for the session") || strings.Contains(warn.String(), "do not get this shell's environment") {
+		t.Fatalf("warning: %q", warn.String())
+	}
+}

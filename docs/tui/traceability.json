@@ -7750,9 +7750,9 @@
   },
   "AUTH-11": {
     "status": "done",
-    "impl": "internal/application/sessionkeys.go (SessionSetKeys, sessionKeyLayer, origin binding), netenv.go SessionNetEnv; internal/netx/sessionenv.go Envs.ForKeys; internal/server/routes_restart.go session.keys.set, feature session_keys; internal/application/shell.go shell.status key_env; internal/shellenv/keys.go; internal/tui/daemonlink/launchenv.go (ApplyLaunchEnv, ApplySessionKeys), client.go resendKeys; cmd/sxh/startup_open.go launchEnvSteps; internal/tui/app/cmd_resume.go; internal/application/keys.go runtime.keys session_id",
+    "impl": "internal/application/sessionkeys.go (SessionSetKeys, sessionKeyLayer, origin binding), netenv.go SessionNetEnv; internal/netx/sessionenv.go Envs.ForKeys; internal/server/routes_restart.go session.keys.set, feature session_keys; internal/application/shell.go shell.status key_env; internal/shellenv/keys.go; internal/tui/daemonlink/launchenv.go (ApplyLaunchEnv, ApplySessionKeys), client.go resendKeys; cmd/sxh/startup_open.go launchEnvSteps, headless.go (keys before the print-mode key check); internal/tui/app/cmd_resume.go; internal/application/keys.go runtime.keys session_id",
     "notes": "OWN-100. A daemon restart keeps no session keys: the clients send them again when they reconnect; a turn resumed before that uses the daemon's keys. --no-shell-env withholds the keys too. The shell's base URL variables are not sent (only key variables).",
-    "tests": "TestSessionKeysFromLaunchingShell, TestSessionKeysBoundToOrigin (internal/application), TestEnvsForKeys (internal/netx), TestSessionKeysSetRoute (internal/server), TestKeyEnvFor (internal/shellenv), TestSessionKeysFromTerminal (tests/tui)"
+    "tests": "TestSessionKeysFromLaunchingShell, TestSessionKeysBoundToOrigin (internal/application), TestEnvsForKeys (internal/netx), TestSessionKeysSetRoute (internal/server), TestKeyEnvFor (internal/shellenv), TestLaunchSendsShellKeys (cmd/sxh), TestLinkResendsSessionKeysAfterRestart (internal/tui/daemonlink), TestSessionKeysFromTerminal (tests/tui)"
   },
   "AUTH-12": {
     "status": "done",
