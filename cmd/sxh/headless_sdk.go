@@ -12,6 +12,7 @@ package main
 // existing methods: nothing here needs a new daemon method.
 
 import (
+	"bytes"
 	tea "charm.land/bubbletea/v2"
 	"context"
 	"encoding/json"
@@ -149,6 +150,10 @@ type sdkCtl struct {
 	hooks      *sdkHooks
 	mcp        *sdkMCPProxy
 	served     map[string]bool // SDK MCP servers registered with the daemon
+	// setSDK are the in-process (type sdk) servers mcp_set_servers named
+	// that the host does not serve, in order: Claude Code adds them,
+	// listed pending (2.1.353, capture cc-2.1.353/sdk-capabilities).
+	setSDK []string
 	// mcpListen are the open GET streams of the SDK servers (the
 	// daemon's MCP client), which carry the host's notifications.
 	mcpListen map[string][]chan []byte
@@ -308,6 +313,10 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 				return
 			}
 			id, _ := msg["request_id"].(string)
+			if req["subtype"] == "mcp_set_servers" {
+				// The servers' order as given (a JSON object's).
+				req[setServersOrder] = jsonKeyOrder([]byte(line), "request", "servers")
+			}
 			go c.handle(ctx, id, req)
 		case "control_response":
 			c.deliver(msg)
@@ -1577,6 +1586,12 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 		}
 		out = append(out, e)
 	}
+	c.mu.Lock()
+	setSDK := append([]string(nil), c.setSDK...)
+	c.mu.Unlock()
+	for _, name := range setSDK {
+		out = append(out, map[string]any{"name": name, "status": "pending", "transport": "sdk", "scope": "dynamic", "source": "sdk"})
+	}
 	return out
 }
 
@@ -1654,25 +1669,103 @@ func (c *sdkCtl) dynamicMCPConfig(ctx context.Context, cache *map[string]json.Ra
 	return *cache
 }
 
+// setServersOrder is the key of mcp_set_servers' request that holds the
+// servers' names in the order given (jsonKeyOrder).
+const setServersOrder = "\x00order"
+
+// jsonKeyOrder is the order of the keys of the object at path in raw.
+func jsonKeyOrder(raw []byte, path ...string) []string {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
+		return nil
+	}
+	if len(path) > 0 {
+		return jsonKeyOrder(obj[path[0]], path[1:]...)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return keys
+		}
+		k, _ := t.(string)
+		keys = append(keys, k)
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return keys
+		}
+	}
+	return keys
+}
+
+// orderedNames are the keys of m in the order given, then the others
+// sorted.
+func orderedNames[V any](m map[string]V, order []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range order {
+		if _, ok := m[k]; ok && !seen[k] {
+			out = append(out, k)
+			seen[k] = true
+		}
+	}
+	var rest []string
+	for k := range m {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+// orderedConfig writes {"mcpServers": …} with the servers in order.
+func orderedConfig(servers map[string]any, order []string) string {
+	var b strings.Builder
+	b.WriteString(`{"mcpServers":{`)
+	for i, name := range orderedNames(servers, order) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(name)
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(mustJSON(servers[name]))
+	}
+	b.WriteString(`}}`)
+	return b.String()
+}
+
 // mcpSetServers replaces the session's dynamic servers (--mcp-config's
-// scope) with the given ones: {added, removed, errors}.
+// scope) with the given ones: {added, removed, errors}. Claude Code
+// 2.1.353 lists the in-process (type sdk) servers first, then the others
+// in the order given (added) or set (removed); an sdk server the host
+// does not serve is added all the same, and stays pending.
 func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]any) {
 	servers, _ := req["servers"].(map[string]any)
 	if servers == nil {
 		servers = map[string]any{}
 	}
+	given, _ := req[setServersOrder].([]string)
+	given = orderedNames(servers, given)
 	if err := c.attach(ctx); err != nil {
 		c.fail(id, err.Error(), "")
 		return
 	}
 	before := map[string]bool{}
 	cur := map[string]any{}
+	var curOrder []string
 	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
 		var doc struct {
 			MCPServers map[string]any `json:"mcpServers"`
 		}
-		if json.Unmarshal([]byte(raw), &doc) == nil {
+		if json.Unmarshal([]byte(raw), &doc) == nil && doc.MCPServers != nil {
 			cur = doc.MCPServers
+			curOrder = jsonKeyOrder([]byte(raw), "mcpServers")
 		}
 	}
 	for name := range cur {
@@ -1688,7 +1781,30 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 	}
 	added, removed := []string{}, []string{}
 	errs := map[string]any{}
-	for name, v := range servers {
+	c.mu.Lock()
+	prevSDK := c.setSDK
+	c.mu.Unlock()
+	var nextSDK []string
+	for _, name := range given {
+		v := servers[name]
+		if m, ok := v.(map[string]any); ok && m["type"] == "sdk" {
+			if !c.isSDKServer(name) {
+				nextSDK = append(nextSDK, name)
+				if !containsString(prevSDK, name) {
+					added = append(added, name)
+				}
+			}
+			continue
+		}
+	}
+	for _, name := range prevSDK {
+		if !containsString(nextSDK, name) {
+			removed = append(removed, name)
+		}
+	}
+	var nextOrder []string
+	for _, name := range given {
+		v := servers[name]
 		if m, ok := v.(map[string]any); ok && m["type"] == "sdk" {
 			continue
 		}
@@ -1697,22 +1813,23 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 			continue
 		}
 		next[name] = v
+		nextOrder = append(nextOrder, name)
 		if !before[name] {
 			added = append(added, name)
 		}
 	}
-	for name := range before {
+	for _, name := range orderedNames(before, curOrder) {
 		if _, ok := next[name]; !ok {
 			removed = append(removed, name)
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"mcpServers": next})
-	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": string(b)}); err != nil {
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": orderedConfig(next, append(curOrder, nextOrder...))}); err != nil {
 		c.fail(id, err.Error(), "")
 		return
 	}
-	sort.Strings(added)
-	sort.Strings(removed)
+	c.mu.Lock()
+	c.setSDK = nextSDK
+	c.mu.Unlock()
 	if bg, _ := req["connect_in_background"].(bool); bg {
 		// mcp_set_servers_starts_in_v1 (Claude Code 2.1.353, probe
 		// sdk353/mcpbg): with connect_in_background true (the boolean;
@@ -1721,23 +1838,33 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 		// and any other it names that is still connecting; the key is
 		// there, also when empty, only on such a request. mcp_status
 		// tells how each ends.
-		pending := append([]string{}, added...)
+		pending := []string{}
+		for _, name := range added {
+			if !containsString(nextSDK, name) {
+				pending = append(pending, name) // never an in-process server
+			}
+		}
 		for _, sv := range c.mcpList(ctx) {
 			if _, named := servers[sv.Name]; named && !containsString(pending, sv.Name) && mcpConnecting(sv.Status) {
 				pending = append(pending, sv.Name)
 			}
 		}
-		sort.Strings(pending)
 		c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs, "pending": pending})
 		return
 	}
 	// Claude Code reports the connection errors of the added servers.
 	deadline := time.Now().Add(5 * time.Second)
-	for len(added) > 0 && time.Now().Before(deadline) {
+	waitFor := []string{}
+	for _, name := range added {
+		if !containsString(nextSDK, name) {
+			waitFor = append(waitFor, name)
+		}
+	}
+	for len(waitFor) > 0 && time.Now().Before(deadline) {
 		seen := 0
 		settled := true
 		for _, s := range c.mcpList(ctx) {
-			if !containsString(added, s.Name) {
+			if !containsString(waitFor, s.Name) {
 				continue
 			}
 			seen++
@@ -1745,7 +1872,7 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 				settled = false
 			}
 		}
-		if seen < len(added) {
+		if seen < len(waitFor) {
 			settled = false
 		}
 		if settled {

@@ -1045,6 +1045,9 @@ type Updated struct {
 	Old, New string
 	// Current: the plugin already was at the latest version.
 	Current bool
+	// LFSPointers: the new version's files came with Git LFS pointers
+	// in place of some of them (Claude Code 2.1.353 notes it).
+	LFSPointers bool
 }
 
 // Update brings an installed plugin to the version its marketplace
@@ -1118,7 +1121,7 @@ func (m *Market) Update(ctx context.Context, spec, scope string) (Updated, error
 			m.orphan(old)
 		}
 	}
-	res.New = version
+	res.New, res.LFSPointers = version, f.lfsPointers
 	return res, m.saveInstalled(installed)
 }
 

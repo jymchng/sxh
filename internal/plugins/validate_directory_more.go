@@ -12,7 +12,7 @@ import (
 )
 
 // More of the plugin directory's checks, as Claude Code 2.1.353 words
-// them (captures/cc-2.1.353/plugin-validate-directory): files it could
+// them (captures/cc-2.1.353/plugin-validate-more): files it could
 // not read, names, listing links, system files, the privacy policy, a
 // folder with no plugin.json, and the rules that could not be decided.
 

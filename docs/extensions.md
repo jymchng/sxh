@@ -746,35 +746,57 @@ The same report is available without a daemon from the command line:
 sxh plugin validate [--json] [--strict] [--profile directory] <plugin directory | path to plugin.json>
 ```
 
-It prints the errors and warnings as Claude Code words them, then
-`Provides:` (every component, as `<manifest key>: <name>`),
-`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`,
-`Notes:` (sxh's own review remarks: undeclared hosts, what runs with your
-rights, a folder name that differs from the plugin's name, no
-components), the plugin directory checks, and the verdict:
-`✔ Validation passed` (exit 0, also "with warnings") or
-`✘ Validation failed` (exit 1). `--json` prints the `plugin.validate`
-report (`warnings`, `remarks`, `directory.findings`, …).
+It prints what Claude Code 2.1.353 prints, in its words: the manifest's
+errors and warnings; a section per checked file (`Validating skill:`,
+`Validating agent:`, `Validating command:`, `Validating hooks:`,
+`Validating mcp:`, `Validating plugin: <dir>/bin` for the bin/ note);
+when there is no error, `Provides:` (`hooks: PreToolUse Bash command
+"echo hi"`, `mcpServers: w http https://…`, `skills: <plugin>:<name>`,
+…), `Runs:` (server environments, headers helpers, skill hooks, inline
+shell commands, option defaults) and the hosts lines (`Hosts:` with the
+`network.hosts` declared and the hosts of HTTP hooks and remote MCP
+servers, `Hosts not read for: hooks (1), …`, `Hosts not declared: …`);
+then the plugin directory checks, `About these checks:`, the README
+advice (`ℹ Advice (does not change the verdict):` with the
+`/plugin install <name> --marketplace <owner>/<repo>` line) and the
+verdict: `✔ Validation passed` (exit 0, also "with warnings") or
+`✘ Validation failed` (exit 1). A folder with no plugin.json is checked
+too (`Validating components in: <dir>`). `--json` prints Claude Code's
+report (`success`, `manifest`, `contents`, `provides`, `hosts`, `runs`,
+`advice`, `directory`).
 
-- Warnings (Claude Code 2.1.353): a file listed in `commands`,
-  `outputStyles` or `workflows` that does not end in lowercase `.md`
-  (`.js` for workflows) is ignored and never loads
-  (`commands[0]: Entry is ignored; a file listed in commands must end in
-  lowercase .md: ./x/cmd.txt`); unknown fields, in the file's order; no
-  `version`, `description` or `author`. A listed path that does not
-  exist is an error (`Path not found: …`).
+- Manifest errors: schema errors as Claude Code's schema words them and
+  in its order (`version: Invalid input: expected string, received
+  number`, `agents.0: Invalid string: must end with ".md"`, `homepage:
+  Invalid URL`, `name: Plugin name cannot contain spaces. …`), then
+  listed paths that do not exist (`Path not found: …`), and a manifest
+  that is not JSON (`json: Invalid JSON syntax: JSON Parse error: …`).
+- Warnings: a name that is not kebab-case (it still loads); a file
+  listed in `commands`, `outputStyles` or `workflows` that does not end
+  in lowercase `.md` (`.js` for workflows); unknown fields in the
+  file's order, with `did you mean '<field>'?` for a near miss, the kind
+  of manifest a field is commonly seen in (npm, VS Code, MCP server,
+  MCPB), Claude Code's name for another tool's spelling
+  (`user_config`); fields that belong in marketplace.json; top-level
+  `monitors`/`themes`; malformed `engines`, `network`, `experimental`;
+  no `version`, `description` or `author` (not after a schema error).
 - `--strict` fails on warnings
-  (`✘ Validation failed (--strict treats warnings as errors)`). sxh's
-  notes and the directory checks do not count.
+  (`✘ Validation failed (--strict treats warnings as errors)`). The
+  directory checks and the advice do not count.
 - The **plugin directory checks** are a subset of what the plugin
-  directory (the catalog that plugins are submitted to) runs. sxh has
-  the README checks (`README_MISSING`, `README_TRIVIAL`: under 40
-  words), `LICENSE_MISSING` (no LICENSE file and no `license` in
-  plugin.json) and the icon checks (`ICON_MISSING`, `ICON_INVALID`); a
-  README or LICENSE at the repository root counts for a plugin in a
-  sub-folder. They do not change the result unless `--profile directory`
-  is given, which fails on the problems the directory refuses a
-  submission for and, with `--strict`, on its warnings.
+  directory (the catalog that plugins are submitted to) runs: README
+  (`README_MISSING`, `README_TRIVIAL`: under 40 words), licence
+  (`LICENSE_MISSING`), icon (`ICON_MISSING`, `ICON_INVALID`, a
+  manifest `icon` that names no file), `PATH_TRAVERSAL`,
+  `LISTING_URL_SCHEME`, system files, unreadable hooks or MCP files,
+  `PRIVACY_URL_MISSING` for a plugin with a remote MCP server or HTTP
+  hook, and for a folder with no plugin.json `MANIFEST_NOT_FOUND` and
+  the name rules; rules that could not be decided are named under
+  `About these checks:`. A README or LICENSE at the repository root
+  counts for a plugin in a sub-folder. They do not change the result
+  unless `--profile directory` is given, which fails on the problems the
+  directory refuses a submission for and, with `--strict`, on its
+  warnings.
 
 - Enabling a folder plugin records the digest of its files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.

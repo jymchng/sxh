@@ -342,8 +342,8 @@ func TestL3LongMessageIsCutFromTheThirdTurn(t *testing.T) {
 	id = e.submit(t, "parity quick: two")
 	e.wait(t, id, "FAILED")
 	t2, err := e.c.TurnGet(ctx(t), e.sid, id)
-	if err != nil || t2.ErrorMessage != "Prompt is too long" {
-		t.Fatalf("turn 2 error = %q (%q), %v", t2.ErrorMessage, t2.Error, err)
+	if err != nil || t2.Metadata["error_message"] != "Prompt is too long" {
+		t.Fatalf("turn 2 error = %q (%q), %v", t2.Metadata["error_message"], t2.Error, err)
 	}
 	reqs := e.d.Fake().Requests()
 	if n := len(reqs); n != 2 || !strings.Contains(requestText(reqs[1]), huge) {

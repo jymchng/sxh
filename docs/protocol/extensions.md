@@ -1717,6 +1717,20 @@ absolute plugin directory without enabling anything. Result:
  "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...]}
 ```
 
+`errors` and `warnings` are Claude Code 2.1.353's `plugin validate`
+findings as `<path>: <message>`: the manifest's (schema errors in its
+words, missing listed paths, unknown fields with "did you mean"), then
+those of each checked file (skills, agents, commands, `hooks/hooks.json`,
+`.mcp.json`) prefixed with the file's path in the plugin
+(`hooks/hooks.json: hooks: hooks.Nope: unknown hook event; …`). A folder
+with no plugin.json is valid when its files are (Claude Code validates
+its components). `hosts` and `undeclared_hosts` are sxh's own scan of
+the plugin's files; a host counts as declared when the manifest's
+`network.hosts` (Claude Code's key) or sxh's older `hosts` lists it.
+`sxh plugin validate --json` prints Claude Code's own report instead
+(`success`, `strict`, `target`, `manifest`, `contents`, `provides`,
+`hosts`, `runs`, `advice`, `directory`), built from the same checks.
+
 ### Marketplaces
 
 Claude Code's plugin marketplaces (2.1.339). A marketplace is a catalog

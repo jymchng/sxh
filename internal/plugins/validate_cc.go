@@ -13,7 +13,7 @@ import (
 
 // The manifest checks of Claude Code 2.1.353's `plugin validate`, in
 // its words (captures/cc-2.1.353/plugin-validate, plugin-validate-
-// schema): the schema errors in its order, the unknown fields (with
+// more): the schema errors in its order, the unknown fields (with
 // "did you mean" and the manifests they are commonly seen in), the
 // listed paths, and its JSON syntax messages.
 

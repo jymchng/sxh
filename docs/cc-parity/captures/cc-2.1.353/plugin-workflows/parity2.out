@@ -1,0 +1,4 @@
+parity: 1 runs, files in /var/tmp/cc353/c2/w/runs2
+parity: pworder.stream-json                      claude-code  10.523s
+parity: pworder.stream-json                      sxh          10.801s
+parity: 105 differences, 5 not classified

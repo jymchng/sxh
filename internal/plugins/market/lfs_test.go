@@ -73,4 +73,24 @@ func TestInstallFromRepositoryWithGitLFS(t *testing.T) {
 	if got := res.Message(); strings.Contains(got, "LFS") || got != "Successfully installed plugin: lr@local-mkt (scope: user)" {
 		t.Fatalf("message without pointers: %s", got)
 	}
+
+	// An update whose new version holds a pointer says so too, after the
+	// update line (a space, and a closing period).
+	write(t, filepath.Join(plain, "assets", "late.bin"), pointer)
+	write(t, filepath.Join(plain, ".claude-plugin", "plugin.json"), `{"name":"lr","version":"1.1.0"}`)
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "two"}} {
+		cmd := exec.Command("git", append([]string{"-c", "filter.lfs.clean=", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"}, args...)...)
+		cmd.Dir = plain
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	up, err := m.Update(ctx, "lr@local-mkt", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `Plugin "lr" updated from 1.0.0 to 1.1.0 for scope user. Restart to apply changes. Note: "lr" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS.`; up.Message() != want {
+		t.Fatalf("update message:\n%s\nwant\n%s", up.Message(), want)
+	}
 }

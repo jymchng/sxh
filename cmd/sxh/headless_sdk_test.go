@@ -13,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -112,6 +113,15 @@ func isType(t, sub string) func(map[string]any) bool {
 func startSDK(t *testing.T, stdio bool, answer func(map[string]any) (map[string]any, string)) (*sdkHost, chan int, *fake.Fake, func()) {
 	t.Helper()
 	d, link, caps, sid, ws := printDaemon(t)
+	if stdio {
+		// As `--permission-prompt-tool stdio` configures the session.
+		if _, err := link.Attach(context.Background(), sid, daemonlink.RoleController); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := link.Configure(context.Background(), sid, map[string]any{"permission_prompt_tool": "stdio"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	pr, pw := io.Pipe()
 	h := &sdkHost{t: t, in: pw, answer: answer}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,

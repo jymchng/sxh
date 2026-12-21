@@ -1,0 +1,99 @@
+{
+ "name": "pwbare",
+ "description": "plugin workflows",
+ "prompt": "pwbare go",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions",
+  "--plugin-dir",
+  "plug"
+ ],
+ "files": {
+  "plug/.claude-plugin/plugin.json": "{\"name\": \"probe\", \"version\": \"1.0.0\", \"description\": \"x\", \"author\": {\"name\": \"a\"}, \"commands\": [\"./listed/one.md\", \"./listed/Two.MD\", \"./listed/three.txt\", \"./extra\", \"./listed/named.md\"], \"workflows\": [\"./wfx/alpha.js\", \"./wfx/beta.JS\", \"./wfx/gamma.mjs\", \"./wfdir\"]}",
+  "plug/commands/defcmd.md": "default cmd\n",
+  "plug/commands/sub/inner.md": "sub\n",
+  "plug/listed/one.md": "one body $ARGUMENTS\n",
+  "plug/listed/Two.MD": "two\n",
+  "plug/listed/three.txt": "three\n",
+  "plug/listed/named.md": "---\nname: renamed\ndescription: has a name\n---\nnamed body\n",
+  "plug/extra/ex.md": "x\n",
+  "plug/extra/deep/dd.md": "y\n",
+  "plug/workflows/defwf.js": "export const meta = { name: 'defwf', description: 'workflow defwf', whenToUse: 'when defwf is wanted' }\nreturn 1\n",
+  "plug/wfx/alpha.js": "export const meta = { name: 'alpha-meta', description: 'workflow alpha-meta', whenToUse: 'when alpha-meta is wanted' }\nconst a = await agent('wfsub one')\nconst c = await workflow('probe:delta')\nreturn { a, c }\n",
+  "plug/wfx/beta.JS": "export const meta = { name: 'beta', description: 'workflow beta', whenToUse: 'when beta is wanted' }\nreturn 1\n",
+  "plug/wfx/gamma.mjs": "export const meta = { name: 'gamma', description: 'workflow gamma', whenToUse: 'when gamma is wanted' }\nreturn 1\n",
+  "plug/wfdir/delta.js": "export const meta = { name: 'delta', description: 'workflow delta', whenToUse: 'when delta is wanted' }\nconst b = await agent('wfsub two')\nreturn b\n",
+  "plug/wfdir/eps.mjs": "export const meta = { name: 'eps', description: 'workflow eps', whenToUse: 'when eps is wanted' }\nreturn 1\n"
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "wfsub",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub says hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "c0",
+    "match": {
+     "prompt": "pwbare go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "alpha-meta"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c1",
+    "match": {
+     "prompt": "pwbare go",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Started."
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2",
+    "match": {
+     "prompt": "pwbare go",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "All done."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

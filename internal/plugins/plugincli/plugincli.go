@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -74,12 +75,35 @@ func validationVerdict(r plugins.Report, strict, profile bool) (string, int) {
 		return "✘ Validation failed (--strict treats warnings as errors)", 1
 	case profile && r.Directory.Blocking() > 0:
 		return "✘ Validation failed (--profile directory: the plugin directory would refuse a submission of this plugin)", 1
+	case profile && len(undecidedFileRules(r)) > 0:
+		codes := undecidedFileRules(r)
+		what := "a plugin directory rule"
+		if len(codes) > 1 {
+			what = "plugin directory rules"
+		}
+		return fmt.Sprintf("✘ Validation failed (--profile directory: %s could not be decided, because MCP or hooks files were not checked or could not be used: %s)", what, strings.Join(codes, ", ")), 1
 	case profile && strict && r.Directory.Warnings() > 0:
 		return "✘ Validation failed (--profile directory with --strict treats the plugin directory's warnings as errors)", 1
 	case warnings > 0:
 		return "✔ Validation passed with warnings", 0
 	}
 	return "✔ Validation passed", 0
+}
+
+// undecidedFileRules are the rules of the plugin directory that could
+// not be decided because a hooks or MCP file could not be used (the
+// privacy rule, which waits on them, is not named).
+func undecidedFileRules(r plugins.Report) []string {
+	var out []string
+	if r.Directory == nil {
+		return nil
+	}
+	for _, c := range r.Directory.Undecided {
+		if c != "PRIVACY_URL_MISSING" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // ccFile is one checked file of Claude Code's --json report.
@@ -224,6 +248,9 @@ func writeDirectoryChecks(w io.Writer, r plugins.Report, profile bool) {
 		fmt.Fprint(w, "\n\n")
 	}
 	fmt.Fprint(w, "The directory also runs a safety scan and a policy review that this command does not.\n\n")
+	if profile && d.Blocking() == 0 && len(undecidedFileRules(r)) > 0 {
+		fmt.Fprint(w, "--profile directory fails this run because one or more rules could not be decided. The notes under \"About these checks\" (directory.notes in --json) name the files and say what to do.\n\n")
+	}
 }
 
 // pluginTarget resolves the argument to the plugin directory and the

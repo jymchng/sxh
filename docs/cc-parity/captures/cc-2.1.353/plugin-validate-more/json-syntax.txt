@@ -8,4 +8,4 @@
                    ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
 {"a":"x            ❯ json: Invalid JSON syntax: JSON Parse error: Unterminated string
 {"a":[1,}          ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected token '}'
-x                
+x                  ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected identifier "x"

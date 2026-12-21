@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"testing"
@@ -313,6 +314,47 @@ func TestSDKInitWorkflowSource(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("initialize lists no deep-research command (%d commands)", len(cmds))
+	}
+	closeIn()
+	<-done
+}
+
+// mcp_set_servers adds an in-process (type sdk) server the host does not
+// serve, lists it first, then the others in the order given (added) or
+// set (removed), and mcp_status shows it pending (Claude Code 2.1.353,
+// capture cc-2.1.353/sdk-capabilities).
+func TestSDKMCPSetServersOrderAndSDKEntries(t *testing.T) {
+	h, done, _, closeIn := startSDK(t, false, nil)
+	set := func(id, servers string) map[string]any {
+		_, _ = h.in.Write([]byte(`{"type":"control_request","request_id":"` + id + `","request":{"subtype":"mcp_set_servers","servers":` + servers + `,"connect_in_background":true}}` + "\n"))
+		body, _ := h.response(id)["response"].(map[string]any)
+		return body
+	}
+	list := func(v any) string {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	body := set("o1", `{"zeta":{"type":"stdio","command":"sleep","args":["30"]},"bad":{"command":"/nonexistent/x"},"calc2":{"type":"sdk"}}`)
+	if got := list(body["added"]); got != `["calc2","zeta","bad"]` {
+		t.Errorf("added = %s", got)
+	}
+	if got := list(body["pending"]); got != `["zeta","bad"]` {
+		t.Errorf("pending = %s", got)
+	}
+	h.control("st", map[string]any{"subtype": "mcp_status"})
+	stBody, _ := h.response("st")["response"].(map[string]any)
+	found := false
+	for _, v := range stBody["mcpServers"].([]any) {
+		if m, _ := v.(map[string]any); m["name"] == "calc2" {
+			found = m["status"] == "pending" && m["transport"] == "sdk"
+		}
+	}
+	if !found {
+		t.Errorf("mcp_status: %v", stBody)
+	}
+	body = set("o2", `{"other":{"type":"stdio","command":"sleep","args":["30"]}}`)
+	if got := list(body["removed"]); got != `["calc2","zeta","bad"]` {
+		t.Errorf("removed = %s", got)
 	}
 	closeIn()
 	<-done

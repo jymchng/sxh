@@ -177,6 +177,31 @@ func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code in
 	return prompt, 0, false
 }
 
+// toolListPromptOf finds a prompt the command line gave as the last of
+// several values of a tool list flag (--allowedTools Bash "fix the
+// tests"): a value with white space in it. It returns the value and the
+// flag as typed.
+func toolListPromptOf(args []string) (value, flag string) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--allowedTools", "--allowed-tools", "--tools", "--disallowedTools", "--disallowed-tools":
+		case "--":
+			return "", ""
+		default:
+			continue
+		}
+		j := i + 1
+		for j < len(args) && !strings.HasPrefix(args[j], "-") {
+			j++
+		}
+		if vals := args[i+1 : j]; len(vals) >= 2 && strings.ContainsAny(vals[len(vals)-1], " \t\n") {
+			value, flag = vals[len(vals)-1], args[i]
+		}
+		i = j - 1
+	}
+	return value, flag
+}
+
 // noInputError is Claude Code's refusal of a print-mode run without a
 // prompt: no input at all, or input of nothing but white space.
 func noInputError(prompt string) string {
@@ -190,6 +215,17 @@ func noInputError(prompt string) string {
 // is reached, as Claude Code reads it before anything else, and refuses
 // a run without any (Claude Code's message, status 1).
 func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done bool) {
+	if o.toolListPrompt != "" {
+		// Claude Code 2.1.353 (live): a prompt after a tool list flag's
+		// values is one of them; a list that grants tools stops the run,
+		// even with input on stdin.
+		fmt.Fprintf(errw, "%q was read as a value of %s, not as a prompt \u00b7 put a prompt before %s, or after -- on its own\n",
+			o.toolListPrompt, o.toolListFlag, o.toolListFlag)
+		if !strings.HasPrefix(o.toolListFlag, "--disallowed") {
+			fmt.Fprintf(errw, "sxh stopped before granting tools \u00b7 for a tool list, use one value, such as %s \"Read,Grep\"\n", o.toolListFlag)
+			return exitError, true
+		}
+	}
 	prompt, code, done := printInput(o, in, errw)
 	if done {
 		return code, true

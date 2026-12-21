@@ -275,11 +275,13 @@ func TestMCPAuthenticateToolConfirm(t *testing.T) {
 func TestMCPAuthenticateToolCannotAsk(t *testing.T) {
 	t.Parallel()
 	hs, tokens := oauthCounted(t)
-	e := newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
+	// All the registered modules: the permission modes are the
+	// permissions module's.
+	e := fullEnv(t, nil, func(c *config.Config) {
 		c.MCP.ToolSearch = "false"
 		c.MCP.Servers = map[string]config.MCPServer{"remote": {URL: hs.URL + "/mcp"}}
 		allowMCP(c)
-	}})
+	})
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	// Claude Code 2.1.353 live with --permission-mode dontAsk.

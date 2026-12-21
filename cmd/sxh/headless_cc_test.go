@@ -364,6 +364,37 @@ func TestPrintWhitespaceInput(t *testing.T) {
 	}
 }
 
+// A prompt given as the last value of a tool list flag (Claude Code
+// 2.1.353, live: `claude -p --allowedTools Bash "say hi"`).
+func TestPromptReadAsToolListValue(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	for _, c := range []struct {
+		args       []string
+		want       string
+		value, flg string
+	}{
+		{[]string{"-p", "--allowedTools", "Bash", "say hi"}, "\"say hi\" was read as a value of --allowedTools, not as a prompt · put a prompt before --allowedTools, or after -- on its own\n" +
+			"sxh stopped before granting tools · for a tool list, use one value, such as --allowedTools \"Read,Grep\"\n", "say hi", "--allowedTools"},
+		{[]string{"-p", "--disallowedTools", "Bash", "say hi"}, "\"say hi\" was read as a value of --disallowedTools, not as a prompt · put a prompt before --disallowedTools, or after -- on its own\n" +
+			"Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "say hi", "--disallowedTools"},
+		{[]string{"-p", "--allowedTools", "Bash", "Read"}, "Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "", ""},
+		{[]string{"-p", "--allowedTools", "say hi"}, "Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "", ""},
+	} {
+		v, f := toolListPromptOf(c.args)
+		if v != c.value || f != c.flg {
+			t.Errorf("%q: %q %q", c.args, v, f)
+		}
+		var errw bytes.Buffer
+		if code, done := readPrintInput(&options{toolListPrompt: v, toolListFlag: f}, null, &errw); !done || code != exitError || errw.String() != c.want {
+			t.Errorf("%q: %d %v %q", c.args, code, done, errw.String())
+		}
+	}
+}
+
 // HEAD-03: --prompt-suggestions with stream-json and --verbose prints a
 // prompt_suggestion message after the result, as Claude Code.
 func TestPrintPromptSuggestion(t *testing.T) {

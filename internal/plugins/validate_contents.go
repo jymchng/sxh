@@ -14,7 +14,7 @@ import (
 )
 
 // The per-file checks of `plugin validate`, as Claude Code 2.1.353 words
-// them (captures/cc-2.1.353/plugin-validate-contents): each skill, agent
+// them (captures/cc-2.1.353/plugin-validate-more): each skill, agent
 // and command file, hooks/hooks.json and .mcp.json that has a finding
 // gets its own section, "Validating <type>: <file>".
 

@@ -55,13 +55,17 @@ func sxhWords(s string) string {
 // directory checks with "About these checks", the README advice, a
 // folder with no plugin.json, and the verdict and exit status.
 func TestPluginValidateMatchesClaudeCode353(t *testing.T) {
-	for _, name := range []string{"prov", "content", "dym", "se8", "se1", "pn", "bj", "nm", "ic9", "icmiss", "good", "kebab"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []string{"prov", "content", "dym", "se8", "se1", "pn", "bj", "nm", "ic9", "icmiss", "good", "kebab", "undecided-profile"} {
+		t.Run(tc, func(t *testing.T) {
+			name, args := tc, []string{"validate"}
+			if n, ok := strings.CutSuffix(tc, "-profile"); ok {
+				name, args = n, append(args, "--profile", "directory")
+			}
 			root := copyCase(t, name)
 			var out, errb bytes.Buffer
-			code := Run([]string{"validate", filepath.Join(root, name)}, &out, &errb)
+			code := Run(append(args, filepath.Join(root, name)), &out, &errb)
 			got := strings.ReplaceAll(out.String()+errb.String(), root, "<CASES>") + fmt.Sprintf("[exit %d]\n", code)
-			b, err := os.ReadFile(filepath.Join("testdata", "validate353", "want", name+".txt"))
+			b, err := os.ReadFile(filepath.Join("testdata", "validate353", "want", tc+".txt"))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -45,8 +45,11 @@ func TestStructuredOutputNotAskedAgainOnALaterTurn(t *testing.T) {
 		fake.ToolCallStep{CallID: "s0", Tool: application.StructuredOutputTool, Args: []byte(`{"answer":"early"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
-	if n := run(application.SubmitOptions{Input: "a job ended", Source: application.SourceSystem}); n != 3 {
-		t.Fatalf("a first turn of another source made %d requests, want 3 (it is reminded)", n)
+	// Its StructuredOutput call ends it: no request after the call
+	// (Claude Code 2.1.353, parity probe so/both: the report turn's
+	// StructuredOutput is its last request).
+	if n := run(application.SubmitOptions{Input: "a job ended", Source: application.SourceSystem}); n != 2 {
+		t.Fatalf("a first turn of another source made %d requests, want 2 (reminded, then ended by the call)", n)
 	}
 	// The run gave its output: a later report turn ends with its text.
 	f.SetSteps(fake.TextStep{Chunks: []string{"The job is done."}}, fake.TextStep{Chunks: []string{"asked again"}})

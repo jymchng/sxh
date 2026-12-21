@@ -15,7 +15,7 @@ import (
 
 // What `plugin validate` lists under "Provides:", "Runs:" and the
 // "Hosts" lines, and its README advice, as Claude Code 2.1.353 prints
-// them (captures/cc-2.1.353/plugin-validate-provides) and its --json
+// them (captures/cc-2.1.353/plugin-validate-more) and its --json
 // gives them ("provides", "runs", "hosts", "advice").
 
 // ProvidedHook is one hook the plugin's hooks file declares.
