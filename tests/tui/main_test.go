@@ -164,10 +164,12 @@ func (f *fixture) connected(term *harness.Term) {
 	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
 	defer cancel()
 	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+		f.d.DumpGoroutines("session.attach (readiness probe): " + err.Error())
 		f.t.Fatalf("session.attach (readiness probe): %v", err)
 	}
 	set := func(mode string) {
 		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": id, "permission_mode": mode}, nil); err != nil {
+			f.d.DumpGoroutines("session.configure (readiness probe): " + err.Error())
 			f.t.Fatalf("session.configure permission_mode=%q (readiness probe): %v", mode, err)
 		}
 	}
