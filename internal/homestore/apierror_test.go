@@ -32,7 +32,7 @@ func TestAPIErrorMessageRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg := application.TurnErrorMessage(got); msg != providers.TextCreditBalance {
+	if msg := application.TurnErrorMessage(got); msg != providers.TextCreditBalance+providers.TextCreditAddFunds { // api.anthropic.com: Claude Code 2.1.353 adds the link
 		t.Fatalf("error_message = %q (error %q)", msg, got.Error)
 	}
 	if !strings.Contains(got.Error, "req_011CXYZ") || got.Metadata[application.MetaErrorRequestID] != "req_011CXYZ" ||
@@ -56,7 +56,7 @@ func TestAPIErrorMessageRow(t *testing.T) {
 	msg, _ := row["message"].(map[string]any)
 	blocks, _ := msg["content"].([]any)
 	if row["type"] != "assistant" || msg["model"] != "<synthetic>" || len(blocks) != 1 ||
-		blocks[0].(map[string]any)["text"] != providers.TextCreditBalance ||
+		blocks[0].(map[string]any)["text"] != providers.TextCreditBalance+providers.TextCreditAddFunds ||
 		row["requestId"] != "req_011CXYZ" || row["apiErrorStatus"] != float64(400) || row["error"] != "billing_error" {
 		t.Errorf("API error row: %v", row)
 	}

@@ -264,7 +264,10 @@ func modelUnusable(err error) bool {
 		return true
 	}
 	pe, ok := providers.AsError(err)
-	return ok && pe.Kind == providers.ErrAuth
+	// A 404 with a bare body is no model-not-found for the fallback
+	// model since Claude Code 2.1.353 (it is retried as a last resort),
+	// but the hook still could not use its model (S348-02).
+	return ok && (pe.Kind == providers.ErrAuth || pe.StatusCode == http.StatusNotFound)
 }
 
 // runModel runs a prompt or agent hook as Claude Code 2.1.337 does: ok
