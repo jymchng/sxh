@@ -445,13 +445,14 @@ func ccUUID(parts ...string) string {
 // ccFallbackTrigger is the trigger of system/model_fallback for the
 // daemon's fallback_reason: Claude Code 2.1.353 writes model_not_found
 // for a model that is not available and last_resort for an error no
-// retry mends (probes of 2026-12-20); a switch for high demand is
-// "overloaded" there (the reason's own name).
+// retry mends (probes of 2026-12-20), overloaded after repeated
+// overloads and server_error after an HTTP 500 (probes ms3/fb-ovl and
+// ms4/fb-500 of 2026-12-21).
 func ccFallbackTrigger(reason string) string {
 	switch reason {
 	case "permission_denied":
 		return "model_not_found"
-	case "server_error", "":
+	case "":
 		return "overloaded"
 	}
 	return reason

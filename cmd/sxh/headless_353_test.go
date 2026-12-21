@@ -155,7 +155,7 @@ func TestModelFallbackLine(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("another turn's fallback was written: %s", out.String())
 	}
-	for reason, want := range map[string]string{"last_resort": "last_resort", "permission_denied": "model_not_found", "overloaded": "overloaded"} {
+	for reason, want := range map[string]string{"last_resort": "last_resort", "permission_denied": "model_not_found", "overloaded": "overloaded", "server_error": "server_error"} {
 		if got := ccFallbackTrigger(reason); got != want {
 			t.Errorf("trigger of %s = %s, want %s", reason, got, want)
 		}

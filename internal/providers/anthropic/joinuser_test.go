@@ -57,3 +57,36 @@ func TestAdjacentUserMessagesJoin(t *testing.T) {
 		t.Errorf("first message = %s", got.Messages[0].Content)
 	}
 }
+
+// No newline at a seam before a <system-reminder> block (Claude Code
+// 2.1.353's last repair request: ["parity sdk bad: two",
+// "<system-reminder>\n…", "parity sdk bad: three"], harness run
+// step5/ok-then-400).
+func TestAdjacentUserMessagesJoinBeforeAReminder(t *testing.T) {
+	var got struct {
+		Messages []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		writeJSON(w, 200, nsMessage)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, APIKey: "ak-test", Model: "claude-opus-5-5", Client: srv.Client()})
+	st, err := a.CreateResponse(context.Background(), providers.Request{NonStreaming: true, Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "bad: two"}}},
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "<system-reminder>\nnote\n</system-reminder>\n"}, providers.TextBlock{Text: "bad: three"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	var blocks []struct {
+		Text string `json:"text"`
+	}
+	if len(got.Messages) != 1 || json.Unmarshal(got.Messages[0].Content, &blocks) != nil || len(blocks) != 3 || blocks[0].Text != "bad: two" {
+		t.Fatalf("messages = %+v", got.Messages)
+	}
+}

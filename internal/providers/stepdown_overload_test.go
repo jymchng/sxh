@@ -34,3 +34,23 @@ func TestStepDownIgnoresOverloads(t *testing.T) {
 		}
 	}
 }
+
+// An HTTP 500 moves the call to a fallback model at once (Claude Code
+// 2.1.353, probe ms4/fb-500: one request, then the fallback's, trigger
+// server_error); a step down does not switch for it.
+func TestServerErrorSwitchesAtOnce(t *testing.T) {
+	srv := Classify("p", 500, nil)
+	for _, stepDown := range []bool{false, true} {
+		primary := &scripted{name: "p", errs: []error{srv, srv, srv}}
+		fb := &scripted{name: "f"}
+		var reason string
+		w := &WithFallback{Primary: primary, Fallback: fb, State: &FallbackState{}, StepDown: stepDown,
+			Rewrite: func(r *Request) { r.Model = "small" }}
+		w.OnSwitch = func(cause error) { reason = w.Reason(cause) }
+		_, err := w.CreateResponse(context.Background(), Request{Model: "big"})
+		switched := err == nil && len(fb.calls) == 1 && len(primary.calls) == 1
+		if switched == stepDown || !stepDown && reason != FallbackServerError {
+			t.Errorf("step down %v: err %v, primary %d, fallback %d, reason %q", stepDown, err, len(primary.calls), len(fb.calls), reason)
+		}
+	}
+}

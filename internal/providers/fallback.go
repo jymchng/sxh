@@ -129,7 +129,8 @@ func FallbackReason(err error) string {
 }
 
 // countsForFallback reports whether a failure counts toward the
-// threshold (high demand: overloaded or a server error).
+// threshold (high demand: overloaded) or switches at once (a server
+// error, WithFallback.unavailable).
 func countsForFallback(err error) bool {
 	r := FallbackReason(err)
 	return r == FallbackOverloaded || r == FallbackServerError
@@ -182,7 +183,12 @@ func (w *WithFallback) unavailable(err error) bool {
 		}
 		return false
 	}
-	return IsModelUnavailable(err) || FallbackReason(err) == FallbackLastResort
+	// A server error (HTTP 5xx but 503/529) switches at once too: Claude
+	// Code 2.1.353 asks the fallback model right after one HTTP 500
+	// (trigger server_error, probe ms4/fb-500 of 2026-12-21), where an
+	// overload takes three.
+	r := FallbackReason(err)
+	return IsModelUnavailable(err) || r == FallbackLastResort || r == FallbackServerError
 }
 
 // counts reports a failure that counts toward the switch after repeated
@@ -227,16 +233,16 @@ func (w *WithFallback) callFallback(ctx context.Context, req Request) (Stream, e
 	if w.Rewrite != nil {
 		w.Rewrite(&req)
 	}
-	req.MaxTokens = fallbackMaxTokens(from, req.Model, req.MaxTokens)
+	req.MaxTokens = FallbackMaxTokens(from, req.Model, req.MaxTokens)
 	return w.Fallback.CreateResponse(ctx, req)
 }
 
-// fallbackMaxTokens is the max_tokens of a request moved from model
+// FallbackMaxTokens is the max_tokens of a request moved from model
 // from to model to: a call sent with from's default output limit goes
 // with to's default (Claude Code 2.1.353 asks claude-opus-5 for 64000
 // after claude-opus-5-5 refused a request of 128000, parity run
 // errors/invalid.text), and no call asks more than to's upper limit.
-func fallbackMaxTokens(from, to string, n int) int {
+func FallbackMaxTokens(from, to string, n int) int {
 	if n <= 0 || from == to || ClaudeModelID(to) == "" {
 		return n
 	}

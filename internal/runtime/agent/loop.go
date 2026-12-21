@@ -386,6 +386,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err := hooks.beforeModel(ctx, cs); err != nil {
 			return fail(fmt.Errorf("agent: before model call: %w", err))
 		}
+		if req.Model != settings.Model && tr.MaxTokens <= 0 {
+			// A hook moved the call to another model (a family alias
+			// stepped down for the session): its own default output
+			// limit goes (Claude Code 2.1.353 asks claude-opus-5 for
+			// 64000 in the turns after the step down, harness runs
+			// step5/first-400 and first-403).
+			req.MaxTokens = providers.FallbackMaxTokens(settings.Model, req.Model, req.MaxTokens)
+		}
 		if cs.ReloadHistory {
 			// The durable history changed under the turn (compaction):
 			// rebuild the running list from storage. Injected input is

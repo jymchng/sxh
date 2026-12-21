@@ -588,15 +588,18 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// A user message after another one (the prompt of a turn
 			// that failed before any answer, then the next prompt)
 			// joins it too: Claude Code 2.1.353 never sends two user
-			// messages in a row, and the earlier message's texts then
-			// end in a newline ([{"parity sdk bad: two\n"}, {"parity
-			// sdk bad: three"}], harness runs step5/ok-then-403).
+			// messages in a row. At the seam of two texts the earlier
+			// one ends in a newline ([{"parity sdk bad: two\n"},
+			// {"parity sdk bad: three"}], harness runs step5/ok-then-403),
+			// not before a <system-reminder> block (the last repair
+			// request: ["parity sdk bad: two", "<system-reminder>\n…",
+			// "parity sdk bad: three"], step5/ok-then-400).
 			prev := &body.Messages[n-1]
-			if !holdsToolResult(*prev) {
-				for i := range prev.Content {
-					if b := &prev.Content[i]; b.Type == "text" && b.raw == nil && !strings.HasSuffix(b.Text, "\n") {
-						b.Text += "\n"
-					}
+			if k := len(prev.Content) - 1; !holdsToolResult(*prev) && k >= 0 && len(am.Content) > 0 {
+				last, first := &prev.Content[k], am.Content[0]
+				if last.Type == "text" && last.raw == nil && first.Type == "text" && !strings.HasSuffix(last.Text, "\n") &&
+					!strings.HasPrefix(first.Text, "\n") && !strings.HasPrefix(first.Text, "<system-reminder>") {
+					last.Text += "\n"
 				}
 			}
 			for i := range marked {

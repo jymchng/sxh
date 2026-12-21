@@ -211,3 +211,28 @@ func TestNonStreamingFallbackWithFallbackModel(t *testing.T) {
 		})
 	}
 }
+
+// A hook that moves the call to another model (the usage module's step
+// down remembered for the session) sends that model's own default
+// max_tokens: claude-opus-5's 64000, not claude-opus-5-5's 128000
+// (Claude Code 2.1.353, harness runs step5/first-400 and first-403).
+func TestMovedCallTakesTheModelsMaxTokens(t *testing.T) {
+	env := newP0Env(t)
+	f := fake.New("fake-1", fake.TextStep{Chunks: []string{"done"}})
+	loop := env.loop(f, Config{Hooks: &Hooks{
+		BeforeModelCall: []func(context.Context, *CallState) error{func(_ context.Context, cs *CallState) error {
+			cs.Request.Model = "claude-opus-5"
+			return nil
+		}},
+	}})
+	env.store.addUser(t, "trn_a", "go")
+	req := env.turn("trn_a")
+	req.Model = "claude-opus-5-5"
+	if _, err := loop.Run(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 1 || reqs[0].Model != "claude-opus-5" || reqs[0].MaxTokens != 64000 {
+		t.Fatalf("requests = %d, model %q, max_tokens %d", len(reqs), reqs[0].Model, reqs[0].MaxTokens)
+	}
+}

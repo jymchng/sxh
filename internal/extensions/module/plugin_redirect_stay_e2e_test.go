@@ -100,6 +100,20 @@ func TestPluginRedirectStaysWhereOnlyManagedHooksRun(t *testing.T) {
 	if got := skills(safe); got != "alpha:hello-old" {
 		t.Fatalf("a safe-mode session: %q, want the old id", got)
 	}
+	// plugin.list of that session shows what it loads.
+	var l struct {
+		Plugins []struct{ ID, Status string }
+	}
+	if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": safe}, &l); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{}
+	for _, p := range l.Plugins {
+		listed[p.ID] = p.Status
+	}
+	if listed["alpha@local-mkt"] != "enabled" || listed["alpha@vetted"] != "disabled" {
+		t.Fatalf("plugin.list of the safe-mode session: %v", listed)
+	}
 	if got := skills(sid); got != "alpha:hello-new" {
 		t.Fatalf("the ordinary session next to it: %q", got)
 	}
