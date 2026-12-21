@@ -60,7 +60,7 @@ func loadWorkflows(plugin string, entries []string) []workflow.Named {
 			if err != nil {
 				continue
 			}
-			script := strings.TrimPrefix(string(b), "﻿")
+			script := strings.TrimPrefix(string(b), "\uFEFF")
 			meta, _, err := workflow.ParseMeta(script, false)
 			if err != nil || meta.Name == "" {
 				continue

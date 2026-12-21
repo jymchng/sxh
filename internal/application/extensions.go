@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workflow"
 )
 
 // extensions holds the per-daemon extension registrations made by
@@ -60,6 +61,7 @@ type extensions struct {
 	shellEnv          []ShellEnvProvider    // shell.go
 	runners           map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 	styleProvs        []OutputStyleProvider
+	workflowProvs     []WorkflowProvider
 	agentProvs        []AgentProvider
 	agentFolders      AgentFolderReader
 	styleFolders      StyleFolderReader
@@ -303,6 +305,32 @@ func (s *Services) pluginOutputStyles(ctx context.Context, sess *session.Session
 	var out []outputstyles.PluginFile
 	for _, p := range provs {
 		out = append(out, p(ctx, sess)...)
+	}
+	return out
+}
+
+// WorkflowProvider lists the named workflows that plugins enabled for
+// a session's workspace provide ("<plugin>:<name>", Claude Code
+// 2.1.353's plugin `workflows` key).
+type WorkflowProvider func(ctx context.Context, sessionID, workspaceRoot string) []workflow.Named
+
+// RegisterWorkflowProvider adds a source of plugin workflows.
+func (s *Services) RegisterWorkflowProvider(p WorkflowProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.workflowProvs = append(s.ext.workflowProvs, p)
+}
+
+func (s *Services) pluginWorkflows(ctx context.Context, sessionID, ws string) []workflow.Named {
+	s.ext.mu.RLock()
+	provs := append([]WorkflowProvider(nil), s.ext.workflowProvs...)
+	s.ext.mu.RUnlock()
+	var out []workflow.Named
+	for _, p := range provs {
+		out = append(out, p(ctx, sessionID, ws)...)
 	}
 	return out
 }

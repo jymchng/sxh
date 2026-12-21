@@ -451,6 +451,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTaskStopper(m.stopTask)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
+	s.RegisterWorkflowProvider(m.pluginWorkflows)
 	s.RegisterAgentFolderReader(m.heldAgents)
 	s.RegisterStyleFolderReader(m.heldStyles)
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)

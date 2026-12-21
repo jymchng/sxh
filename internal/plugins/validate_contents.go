@@ -89,7 +89,7 @@ func subNames(dir string, dirs bool) []string {
 // false when the file has none. A block that is not valid YAML reads as
 // an empty one, as Claude Code takes it.
 func frontmatterOf(b []byte) (fm map[string]any, ok bool) {
-	s := strings.TrimPrefix(string(b), "﻿")
+	s := strings.TrimPrefix(string(b), "\uFEFF")
 	if !strings.HasPrefix(s, "---\n") && !strings.HasPrefix(s, "---\r\n") {
 		return nil, false
 	}

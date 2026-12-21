@@ -21,11 +21,11 @@ type DirectoryFinding struct {
 	// submission for.
 	Blocking bool `json:"blocking"`
 	// Hold is false in every finding of these checks.
-	Hold bool `json:"hold"`
-	File     string `json:"file"`
-	Field    string `json:"field"`
-	Message  string `json:"message"`
-	Fix      string `json:"fix,omitempty"`
+	Hold    bool   `json:"hold"`
+	File    string `json:"file"`
+	Field   string `json:"field"`
+	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
 }
 
 // DirectoryReport is the "directory" member of the validation report.

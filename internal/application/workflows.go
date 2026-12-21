@@ -17,6 +17,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -493,7 +494,7 @@ func (m *workflowsModule) named(ctx context.Context, sessionID, ws string) []wor
 	for _, w := range d.Warnings {
 		m.s.log.Warn("workflows: " + w)
 	}
-	return list
+	return plugins.MergeWorkflows(list, m.s.pluginWorkflows(ctx, sessionID, ws))
 }
 
 func newWorkflowRunID() string {
