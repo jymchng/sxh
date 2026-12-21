@@ -199,7 +199,7 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 			// sandbox.network.allow).
 			m.s.events.Ephemeral(context.Background(), sessionID, EventSandboxNetworkBlocked,
 				map[string]any{"host": host, "port": port, "turn_id": turnID, "call_id": callID})
-			return false, sandbox.WhyNotAllowed
+			return false, sandbox.WhyAskedAfterTurn
 		}
 		ok, _, err := m.s.perms.Check(ctx, req)
 		switch {

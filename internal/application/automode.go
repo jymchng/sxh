@@ -132,14 +132,31 @@ func (m *AutoModeModule) onBlocked(ctx context.Context, env events.Envelope) {
 	// what the card offers go with the notification.
 	p["sequence"] = env.Sequence
 	delete(p, "after_turn_card")
-	if cmd, _ := p["resource"].(string); strings.TrimSpace(cmd) != "" && blockedShell(p) {
-		if c, _ := p["classifier"].(map[string]any); c["unavailable"] != true {
-			p["after_turn_card"] = permissions.CardScopeFor(strings.TrimSpace(cmd))
-		}
+	if scope := subagentCardScope(p); scope != "" {
+		p["after_turn_card"] = scope
 	}
 	for _, anc := range ag.ancestors(ctx, env.SessionID) {
 		m.s.events.Ephemeral(ctx, anc, event.SubagentBlocked, p)
 	}
+}
+
+// subagentCardScope is what the ancestor's after-turn card offers for
+// a subagent's blocked call (permission.blocked payload p): a shell
+// command the classifier judged and gave a reason for. A block with no
+// reason gets no card (Claude Code 2.1.353, D353-90), as in the
+// session's own turn.
+func subagentCardScope(p map[string]any) string {
+	cmd, _ := p["resource"].(string)
+	if strings.TrimSpace(cmd) == "" || !blockedShell(p) {
+		return ""
+	}
+	if c, _ := p["classifier"].(map[string]any); c["unavailable"] == true {
+		return ""
+	}
+	if r, _ := p["reason"].(string); strings.TrimSpace(r) == "" || r == permissions.AutoNoReason {
+		return ""
+	}
+	return permissions.CardScopeFor(strings.TrimSpace(cmd))
 }
 
 // blockedShell reports a permission.blocked payload of a shell call.

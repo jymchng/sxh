@@ -444,7 +444,7 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	}
 	why := strings.TrimSpace(res.Reason)
 	if why == "" {
-		why = "No reason provided"
+		why = AutoNoReason
 	}
 	extra := map[string]any{
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
@@ -462,6 +462,10 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	}
 	return blocked(why, toModel, extra)
 }
+
+// AutoNoReason is the reason of a block the classifier gave no reason
+// for; such a block has no after-turn card (Claude Code 2.1.353).
+const AutoNoReason = "No reason provided"
 
 // AutoUncheckedNoCheck and AutoUncheckedNoVerdict are the values of
 // the auto_mode_unchecked field of a permission.blocked event: auto

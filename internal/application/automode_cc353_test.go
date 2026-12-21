@@ -103,3 +103,22 @@ func TestAutoModeExitNoticeByModel(t *testing.T) {
 		}
 	}
 }
+
+// D353-90: a subagent's block the classifier gave no reason for brings
+// no after-turn card to its ancestors; one with a reason does.
+func TestSubagentBlockWithoutReasonHasNoCard(t *testing.T) {
+	payload := func(reason string) map[string]any {
+		return map[string]any{
+			"resource": "rm -rf build", "effects": []any{permissions.EffectClassShell},
+			"classifier": map[string]any{"category": "x"}, "reason": reason,
+		}
+	}
+	if got := subagentCardScope(payload("[Canned] deletes")); got == "" {
+		t.Fatal("a block with a reason lost its card")
+	}
+	for _, r := range []string{permissions.AutoNoReason, "", "  "} {
+		if got := subagentCardScope(payload(r)); got != "" {
+			t.Errorf("reason %q: card %q", r, got)
+		}
+	}
+}

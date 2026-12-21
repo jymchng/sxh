@@ -20,11 +20,20 @@ func init() { transcript.RegisterSpawnRenderer(renderSpawn) }
 // agentLabel is Claude Code's name for an Agent call's type: "Agent" for
 // general-purpose, the type otherwise.
 func agentLabel(typ string) string {
-	if typ == "" || typ == "general-purpose" {
+	switch typ {
+	case "", "general-purpose":
 		return "Agent"
+	case webFetchAgentType:
+		// Claude Code 2.1.353 (D353-103): the detailed view's
+		// `● Fetch(<description>)`.
+		return "Fetch"
 	}
 	return typ
 }
+
+// webFetchAgentType is the built-in web-fetch agent's type
+// (transcript.WebFetchAgentType).
+const webFetchAgentType = transcript.WebFetchAgentType
 
 // paintType draws an agent type in its colour, as Claude Code's
 // coloured label (bold, the theme's inverse text on the colour); bold

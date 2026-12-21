@@ -73,6 +73,11 @@ func NextLinger(s *state.Session, now time.Time) time.Time {
 func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent {
 	var out []*state.Subagent
 	for _, a := range s.Agents().All() {
+		if a.Type == webFetchAgentType {
+			// Claude Code 2.1.353 (D353-103): a web fetch is one tool
+			// call in the transcript, with no agent panel row.
+			continue
+		}
 		lingers := !now.IsZero() && now.Before(lingerUntil(a))
 		if !a.Live() && !lingers && !teamIdle(a) && (keep == "" || a.ChildID != keep) {
 			continue

@@ -1,0 +1,21 @@
+{
+ "name": "mcpbgp",
+ "description": "r3m probe: a slow MCP call in -p with CLAUDE_AUTO_BACKGROUND_TASKS moves to the background: its tool result text.",
+ "prompt": "parity mcpbgp: call the slow tool",
+ "modes": ["text"],
+ "ci": false,
+ "args": ["--mcp-config", "mcp.json", "--allowedTools", "mcp__slow__ping"],
+ "env": {"CLAUDE_AUTO_BACKGROUND_TASKS": "1", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "1500", "MCP_TIMEOUT": "20000"},
+ "timeout": 90,
+ "files": {
+  "mcp.json": "{\"mcpServers\":{\"slow\":{\"type\":\"stdio\",\"command\":\"python3\",\"args\":[\"{{ws}}/slow-mcp.py\"]}}}",
+  "slow-mcp.py": "import sys,json,time\nfor line in sys.stdin:\n    m=json.loads(line)\n    if 'id' not in m: continue\n    if m['method']=='initialize': r={\"protocolVersion\":m['params']['protocolVersion'],\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"slow\",\"version\":\"1\"}}\n    elif m['method']=='tools/list': r={\"tools\":[{\"name\":\"ping\",\"description\":\"Ping slowly\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}\n    elif m['method']=='tools/call':\n        time.sleep(6); r={\"content\":[{\"type\":\"text\",\"text\":\"pong\"}]}\n    else: r={}\n    sys.stdout.write(json.dumps({\"jsonrpc\":\"2.0\",\"id\":m['id'],\"result\":r})+\"\\n\"); sys.stdout.flush()\n"
+ },
+ "script": {
+  "rules": [
+   {"name": "call", "match": {"prompt": "parity mcpbgp", "step": 0, "tools": true}, "reply": {"content": [{"type": "tool_use", "name": "mcp__slow__ping", "input": {}}]}},
+   {"name": "reply", "match": {"prompt": "parity mcpbgp", "step": 1, "tools": true}, "reply": {"content": [{"type": "text", "text": "done"}]}}
+  ],
+  "default": {"content": [{"type": "text", "text": "done"}]}
+ }
+}

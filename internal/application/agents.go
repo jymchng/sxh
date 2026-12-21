@@ -1857,6 +1857,10 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
 	m.resultTotals(ctx, childID, tr, u, known, data) // 06:146
+	webFetch := m.webFetchPages(ctx, childID, tr.ID)
+	if webFetch != nil {
+		data["web_fetch"] = webFetch
+	}
 	footer += "]" + m.isolationNote(ctx, childID)
 	if status != agents.StatusCompleted {
 		msg := tr.Error
@@ -1898,7 +1902,54 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	if strings.TrimSpace(text) == "" {
 		text = "(the subagent returned no text)"
 	}
+	if webFetch != nil {
+		webFetch["bytes"] = len(strings.TrimSpace(text))
+	}
 	return tools.Result{Output: text + "\n\n" + footer, Data: data}
+}
+
+// webFetchPages is what the transcript's Fetch row reads of a finished
+// run of the built-in web-fetch agent (Claude Code 2.1.353, D353-103:
+// `Received <size of the report>`, `K of N pages not fetched`, `Not
+// fetched`): the WebFetch calls of the run and those that failed. nil
+// for any other agent.
+func (m *AgentsModule) webFetchPages(ctx context.Context, childID, turnID string) map[string]any {
+	sess, err := m.s.SessionGet(ctx, childID)
+	if err != nil || sess.Metadata["subagent_type"] != agents.WebFetch {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	rows, err := m.s.db.SQL().QueryContext(ctx,
+		`SELECT type, content FROM conversation_items WHERE turn_id = ? AND type IN (?, ?) ORDER BY seq`,
+		turnID, string(conversation.ToolCall), string(conversation.ToolResult))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	fetches := map[string]bool{}
+	pages, failed := 0, 0
+	for rows.Next() {
+		var typ, raw string
+		if rows.Scan(&typ, &raw) != nil {
+			break
+		}
+		var c struct {
+			CallID  string `json:"call_id"`
+			Name    string `json:"name"`
+			IsError bool   `json:"is_error"`
+		}
+		if json.Unmarshal([]byte(raw), &c) != nil {
+			continue
+		}
+		switch {
+		case typ == string(conversation.ToolCall) && c.Name == "WebFetch":
+			fetches[c.CallID] = true
+			pages++
+		case typ == string(conversation.ToolResult) && fetches[c.CallID] && c.IsError:
+			failed++
+		}
+	}
+	return map[string]any{"pages": pages, "not_fetched": failed, "bytes": 0}
 }
 
 // finishRun records the end of a child run whose turn turnID is

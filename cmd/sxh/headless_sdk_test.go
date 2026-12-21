@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -254,8 +255,23 @@ func TestSDKCanUseTool(t *testing.T) {
 	if !strings.Contains(string(b), `"decision":"accept","source":"user_temporary"`) || !strings.Contains(string(b), `"decision":"reject","source":"user_reject"`) {
 		t.Errorf("tool_result_meta: %s", b)
 	}
-	if !strings.Contains(denied, "The host says no.") {
+	// The host's deny message reaches the model as it stands, nothing
+	// around it (Claude Code 2.1.353, live probe "probe says no").
+	if denied != "The host says no." {
 		t.Errorf("denied result: %q", denied)
+	}
+	var modelSaw string
+	for _, r := range fk.Requests() {
+		for _, m := range r.Messages {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.ToolResultBlock); ok && tb.CallID == "call_d" {
+					modelSaw = tb.Content
+				}
+			}
+		}
+	}
+	if modelSaw != "The host says no." {
+		t.Errorf("the model read %q", modelSaw)
 	}
 	closeIn()
 	<-done
