@@ -15,3 +15,8 @@ The cached copy keeps big.bin as the 130-byte pointer file.
 $ claude plugin update lp@lfsmk        (r3p, 2.1.353: installed 1.0.0 without pointers; then 1.1.0 committed with big.bin as an LFS pointer, `marketplace update lfsmk`)
 Checking for updates for plugin "lp@lfsmk"…
 ✔ Plugin "lp" updated from 1.0.0 to 1.1.0 for scope user. Restart to apply changes. Note: "lp" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS.
+
+TUI (r3p, 2.1.353, tmux 120x40): /plugin → Discover → lq (big.bin an LFS pointer, no .gitattributes) → Enter → "Install for you (user scope)" → Enter:
+❯ /plugin
+  ⎿  ✓ Installed lq. Note: "lq" came with Git LFS pointers in place of some files. If it doesn't work, ask its author to
+     move them out of Git LFS. Plugin is now active.

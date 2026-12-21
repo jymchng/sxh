@@ -293,6 +293,14 @@ func (m *Market) Enabled(id string) bool {
 	return mk == SkillsDir || mk == plugins.BuiltinMarketplace
 }
 
+// ProjectEnabled reports whether the project's shared settings
+// (settings.json, not settings.local.json) turn the plugin on: `plugin
+// list --json`'s "projectEnabled" (Claude Code 2.1.353, measured).
+func (m *Market) ProjectEnabled(id string) bool {
+	v, set := m.enabledIn(ScopeProject, id)
+	return set && v
+}
+
 // applies reports whether an install record counts in the project.
 func (m *Market) applies(in Install) bool {
 	if in.Scope == ScopeUser || in.Scope == ScopeManaged {

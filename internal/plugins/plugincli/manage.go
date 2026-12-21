@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -393,6 +394,23 @@ func (c *cli) update(args []string) int {
 	return c.ok("%s", res.Message())
 }
 
+// folderVersion is the version in a plugin folder's manifest, "" when
+// it has none.
+func folderVersion(dir string) string {
+	var m struct {
+		Version string `json:"version"`
+	}
+	for _, f := range []string{filepath.Join(dir, ".claude-plugin", "plugin.json"), filepath.Join(dir, "plugin.json")} {
+		if b, err := os.ReadFile(f); err == nil {
+			if json.Unmarshal(b, &m) == nil {
+				return m.Version
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
 func orDefault(s, d string) string {
 	if s == "" {
 		return d
@@ -440,7 +458,14 @@ func (c *cli) list(args []string) int {
 			}
 			if p.ReadFrom != p.InstallPath {
 				row["readFromFolder"] = p.ReadFrom
+				// The version the folder's plugin.json gives now
+				// (Claude Code 2.1.353, measured: it follows the folder,
+				// "version" stays the installed one).
+				if v := folderVersion(p.ReadFrom); v != "" {
+					row["folderVersion"] = v
+				}
 			}
+			row["projectEnabled"] = c.mk.ProjectEnabled(p.ID)
 			if p.ProjectPath != "" {
 				row["projectPath"] = p.ProjectPath
 			}

@@ -239,7 +239,9 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	}
 	v, ok := snap.Tree[settings.KeySandbox]
 	if !ok {
-		return base
+		// The rules count without a sandbox key too (a saved
+		// SandboxNetworkAccess(domain:...) "always" rule alone).
+		return sandboxWithRules(base, snap)
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
