@@ -252,7 +252,7 @@ func TestUpdateRestartNotice(t *testing.T) {
 	defer func() { sessionGetenv = old }()
 	var out bytes.Buffer
 	restartNotice(&out)
-	if got := out.String(); got != "A daemon from an older version keeps running until: sxh daemon restart\n" {
+	if got := out.String(); got != "A running sxh-daemon restarts onto the new version once no turn is running (sxh daemon restart does it now)\n" {
 		t.Fatalf("outside a session: %q", got)
 	}
 	for _, k := range []string{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID"} {

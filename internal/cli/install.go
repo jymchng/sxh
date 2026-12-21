@@ -315,15 +315,16 @@ func installRun(w io.Writer, p *cmdline.Parsed) error {
 // shell) it is Claude Code 2.1.346's notice of `claude update` in a
 // running background session (S346-28): the session runs inside
 // sxh-daemon, which keeps the older version until it is restarted, and
-// `sxh respawn <id>` does that from another terminal. Elsewhere it names
-// the daemon restart.
+// `sxh respawn <id>` does that from another terminal. Elsewhere it says
+// that the daemon restarts onto the new binary by itself.
 func restartNotice(w io.Writer) {
 	id := sessionGetenv("SXH_SESSION_ID")
 	if id == "" {
 		id = sessionGetenv("CLAUDE_CODE_SESSION_ID")
 	}
 	if id == "" {
-		fmt.Fprintln(w, "A daemon from an older version keeps running until: sxh daemon restart")
+		// sxh-daemon restarts onto its new binary by itself (OWN-101).
+		fmt.Fprintln(w, "A running sxh-daemon restarts onto the new version once no turn is running (sxh daemon restart does it now)")
 		return
 	}
 	fmt.Fprintf(w, "After updating, restart this background session from another terminal (may end running work): sxh respawn %s\n", runtimedir.SessionShort(id))
