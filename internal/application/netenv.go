@@ -72,34 +72,53 @@ func (n *netEnvs) buildKeys(layers []netx.EnvLayer, keys map[string]string) *net
 
 // SessionNetEnv returns the environment of a session's outbound requests
 // (nil without the settings module: the daemon's own environment): the
-// daemon's environment, then the key variables of the shell that
-// started or resumed the session (sessionkeys.go), then the settings
-// layers.
+// daemon's environment, then the key and base-URL variables of the
+// shell that started or resumed the session (sessionkeys.go), then the
+// settings layers.
 func (s *Services) SessionNetEnv(ctx context.Context, sess *session.Session) *netx.Env {
-	m := s.settingsMod()
-	if m == nil || sess == nil || s.netEnvs == nil {
+	layers, ok := s.sessionLayers(ctx, sess)
+	if !ok {
 		return nil
 	}
-	layers := m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).EnvLayers()
-	if len(s.sessionKeysOf(ctx, sess)) == 0 {
-		return s.netEnvs.build(layers)
-	}
 	base := s.netEnvs.build(layers)
-	keys := s.sessionKeyLayer(ctx, sess, base.Lookup())
+	if len(s.sessionKeysOf(ctx, sess)) == 0 {
+		if !s.sessKeys.anyPending() {
+			return base
+		}
+		if root := s.keyRootID(ctx, sess); s.sessKeys.isPending(root) {
+			// The daemon restarted and the session's keys are still on
+			// their way: they are read when a request needs them, after
+			// a bounded wait (sessionkeys.go).
+			e, _ := s.netEnvs.envs.ForKeySource(layers, s.pendingKeySource(sess, root, layers, base.Lookup()), "pending:"+root)
+			return e
+		}
+		return base
+	}
+	keys := s.sessionKeyLayer(ctx, sess, layers, base.Lookup())
 	if len(keys) == 0 {
 		return base
 	}
 	return s.netEnvs.buildKeys(layers, keys)
 }
 
-// sessionNetEnvNoKeys is SessionNetEnv without the launching shell's
-// keys.
-func (s *Services) sessionNetEnvNoKeys(ctx context.Context, sess *session.Session) *netx.Env {
+// sessionLayers is the settings env layers of a session (ok false
+// without the settings module).
+func (s *Services) sessionLayers(ctx context.Context, sess *session.Session) ([]netx.EnvLayer, bool) {
 	m := s.settingsMod()
 	if m == nil || sess == nil || s.netEnvs == nil {
+		return nil, false
+	}
+	return m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).EnvLayers(), true
+}
+
+// sessionNetEnvNoKeys is SessionNetEnv without the launching shell's
+// variables.
+func (s *Services) sessionNetEnvNoKeys(ctx context.Context, sess *session.Session) *netx.Env {
+	layers, ok := s.sessionLayers(ctx, sess)
+	if !ok {
 		return nil
 	}
-	return s.netEnvs.build(m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).EnvLayers())
+	return s.netEnvs.build(layers)
 }
 
 // WorkspaceNetEnv returns the environment of a workspace's outbound

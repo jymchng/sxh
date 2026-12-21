@@ -126,6 +126,11 @@ func providerKey(name string, pc config.ProviderConfig, keys *keyStore) provider
 		}
 		target := keyTarget(ctx, pc)
 		k, stored, withheld := keys.storedFor(ctx, name, target, refresh)
+		if k != "" && stored == "" && shellMovedEndpoint(ctx, name) {
+			// A key stored without an origin is not sent to an endpoint
+			// the session's launching shell named (OWN-100).
+			k, stored, withheld = "", "the provider's configured endpoint", true
+		}
 		if k != "" {
 			providers.NoteKeySource(ctx, providers.KeyStored)
 			return k, nil
@@ -269,8 +274,8 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 		if sess, err := s.SessionGet(ctx, p.SessionID); err == nil {
 			if e := s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
 				lookup = e.Lookup()
-				if bare := s.sessionNetEnvNoKeys(ctx, sess); bare != nil {
-					shell = s.sessionKeyLayer(ctx, sess, bare.Lookup())
+				if layers, ok := s.sessionLayers(ctx, sess); ok {
+					shell = s.sessionKeyLayer(ctx, sess, layers, s.netEnvs.build(layers).Lookup())
 				}
 			}
 		}
@@ -284,7 +289,7 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 			Headers: pc.HasAuthHeader() || pc.CustomHeadersHelper != ""}
 		envKey := pc.APIKeyFrom(lookup)
 		kp.EnvSet = envKey != ""
-		if v, ok := shell[pc.APIKeyEnv]; ok && pc.APIKeyEnv != "" && v == envKey {
+		if v, ok := shell[pc.APIKeyEnv]; ok && pc.APIKeyEnv != "" && v != "" && v == envKey {
 			kp.Shell = true
 		}
 		st := s.keys.Lookup(ctx, name, false)

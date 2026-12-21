@@ -71,6 +71,10 @@ type handoverManifest struct {
 	// callers' environments (never the values, which are in the
 	// successor's environment).
 	CarriedEnv []string `json:"carried_env,omitempty"`
+	// SessionKeys is the sessions' launching-shell keys
+	// (application.Services.ExportSessionKeys, OWN-100). It holds
+	// secrets: the manifest travels through a pipe only.
+	SessionKeys []byte `json:"session_keys,omitempty"`
 }
 
 type handoverSocket struct {
@@ -99,6 +103,10 @@ type SuccessorSpec struct {
 	// CarriedEnv names the variables of Env that restarts carried from
 	// their callers (runtime.keys reports them as "restart").
 	CarriedEnv []string
+	// SessionKeys is application.Services.ExportSessionKeys: the
+	// sessions' launching-shell keys, handed to the successor in the
+	// manifest (a pipe), never in Env, Args or a file.
+	SessionKeys []byte
 }
 
 // Successor is a daemon process started by StartSuccessor.
@@ -124,7 +132,7 @@ func StartSuccessor(spec SuccessorSpec) (*Successor, error) {
 	}
 	// fd 3: manifest, fd 4: status, fd 5..: sockets.
 	extra := []*os.File{manR, stW}
-	m := handoverManifest{V: 1, FromPID: os.Getpid(), StatusFD: 4, CarriedEnv: spec.CarriedEnv}
+	m := handoverManifest{V: 1, FromPID: os.Getpid(), StatusFD: 4, CarriedEnv: spec.CarriedEnv, SessionKeys: spec.SessionKeys}
 	if spec.Control != nil {
 		m.Sockets = append(m.Sockets, handoverSocket{FD: 3 + len(extra), Kind: handoverControl, Path: spec.ControlPath})
 		extra = append(extra, spec.Control)
@@ -217,10 +225,13 @@ type Inheritance struct {
 	// CarriedEnv names the variables restarts carried from their
 	// callers' environments.
 	CarriedEnv []string
-	status     *os.File
-	control    net.Listener
-	ctlPath    string
-	sessions   []InheritedSocket
+	// SessionKeys is the predecessor's ExportSessionKeys, for
+	// application.Services.ImportSessionKeys (then dropped: TakeSessionKeys).
+	SessionKeys []byte
+	status      *os.File
+	control     net.Listener
+	ctlPath     string
+	sessions    []InheritedSocket
 }
 
 // InheritFromEnv reads the handover manifest when this process was
@@ -247,7 +258,8 @@ func InheritFromEnv() (*Inheritance, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("handover: manifest: %w", err)
 	}
-	in := &Inheritance{FromPID: m.FromPID, CarriedEnv: m.CarriedEnv}
+	in := &Inheritance{FromPID: m.FromPID, CarriedEnv: m.CarriedEnv, SessionKeys: m.SessionKeys}
+	m.SessionKeys = nil
 	if m.StatusFD >= 3 {
 		syscall.CloseOnExec(m.StatusFD)
 		in.status = os.NewFile(uintptr(m.StatusFD), "handover-status")
@@ -277,6 +289,17 @@ func InheritFromEnv() (*Inheritance, error) {
 		}
 	}
 	return in, nil
+}
+
+// TakeSessionKeys hands out the predecessor's session keys once, and
+// forgets them.
+func (in *Inheritance) TakeSessionKeys() []byte {
+	if in == nil {
+		return nil
+	}
+	k := in.SessionKeys
+	in.SessionKeys = nil
+	return k
 }
 
 // Control returns the inherited control socket when it is bound at path

@@ -163,6 +163,20 @@ func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
 // setting; they enter Key, so caches keyed by it (model discovery) keep
 // one entry per key.
 func (p *Envs) ForKeys(layers []EnvLayer, keys map[string]string) (*Env, []string) {
+	if len(keys) == 0 {
+		return p.forSource(layers, nil, "")
+	}
+	return p.forSource(layers, envx.Map(keys), "+k"+fingerprint(keys))
+}
+
+// ForKeySource is ForKeys with the shell's variables read from src when
+// they are looked up (a session whose keys are still on their way after
+// a daemon restart, sessionkeys.go); tag stands for them in Key.
+func (p *Envs) ForKeySource(layers []EnvLayer, src envx.Source, tag string) (*Env, []string) {
+	return p.forSource(layers, src, "+k"+tag)
+}
+
+func (p *Envs) forSource(layers []EnvLayer, keys envx.Source, keyTag string) (*Env, []string) {
 	var warnings []string
 	srcs := make([]envx.Source, 0, len(layers)+1)
 	overlay, from := map[string]string{}, map[string]string{}
@@ -187,8 +201,8 @@ func (p *Envs) ForKeys(layers []EnvLayer, keys map[string]string) (*Env, []strin
 			}
 		}
 	}
-	if len(keys) > 0 {
-		srcs = append(srcs, envx.Map(keys))
+	if keys != nil {
+		srcs = append(srcs, keys)
 	}
 	srcs = append(srcs, envx.Source(p.base))
 	lookup := Lookup(envx.Layered(srcs...))
@@ -196,9 +210,7 @@ func (p *Envs) ForKeys(layers []EnvLayer, keys map[string]string) (*Env, []strin
 	if len(overlay) > 0 {
 		e.key = fingerprint(overlay)
 	}
-	if len(keys) > 0 {
-		e.key += "+k" + fingerprint(keys)
-	}
+	e.key += keyTag
 
 	def := p.def()
 	if len(overlay) == 0 {
