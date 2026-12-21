@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -125,5 +126,32 @@ func TestStreamFailureFallsBackToNonStreaming(t *testing.T) {
 				t.Errorf("run = %q, %v", final, err)
 			}
 		})
+	}
+}
+
+// A step down is no fallback for overloads: a family alias's session on
+// claude-opus-5-5 gives up after three 529s, as one with a model id
+// does (Claude Code 2.1.353, probe ms2/http529: three requests, then
+// "Repeated 529 Overloaded errors"), and never asks the previous model.
+func TestStepDownGivesUpOnRepeated529(t *testing.T) {
+	over := func() error {
+		return &providers.Error{Provider: "real", Kind: providers.ErrOverloaded, StatusCode: 529, Retryable: true, Msg: "529 Overloaded",
+			Body: `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`}
+	}
+	env := newP0Env(t)
+	primary := &failing{errs: []error{over(), over(), over(), over(), over()}, ok: fake.New("ok", fake.TextStep{Chunks: []string{"done"}})}
+	older := &failing{ok: fake.New("older", fake.TextStep{Chunks: []string{"older"}})}
+	p := &providers.WithFallback{Primary: primary, Fallback: older, State: &providers.FallbackState{}, StepDown: true,
+		Rewrite: func(r *providers.Request) { r.Model = "claude-opus-5" }}
+	cfg := DefaultConfig()
+	cfg.Retry = fastPolicy(5)
+	loop := env.loop(p, cfg)
+	env.store.addUser(t, "trn_a", "go")
+	req := env.turn("trn_a")
+	req.Model = "claude-opus-5-5"
+	_, err := loop.Run(context.Background(), req)
+	var rep *providers.Repeated529Error
+	if !errors.As(err, &rep) || primary.calls.Load() != 3 || older.calls.Load() != 0 {
+		t.Fatalf("run = %v after %d calls (%d to the previous model)", err, primary.calls.Load(), older.calls.Load())
 	}
 }

@@ -152,10 +152,22 @@ func (m *Market) Stays() map[string]string {
 	if !m.ManagedHooksOnly {
 		return nil
 	}
-	return m.staysOf(m.Redirects())
+	out := map[string]string{}
+	for old, st := range m.staysOf(m.Redirects()) {
+		out[old] = st.to
+	}
+	return out
 }
 
-func (m *Market) staysOf(red map[string]string) map[string]string {
+// stay is a redirect that waits in this session.
+type stay struct {
+	to string
+	// managed: managed enabledPlugins enables the old id (else the
+	// plugin stays with that one's marketplace).
+	managed bool
+}
+
+func (m *Market) staysOf(red map[string]string) map[string]stay {
 	if !m.ManagedHooksOnly || len(red) == 0 {
 		return nil
 	}
@@ -168,7 +180,7 @@ func (m *Market) staysOf(red map[string]string) map[string]string {
 		return nil
 	}
 	declared := m.Settings.Record(ScopeManaged, KeyExtraKnown)
-	out := map[string]string{}
+	out := map[string]stay{}
 	held := map[string]bool{} // the old marketplaces a managed plugin keeps
 	for old, to := range red {
 		if v, set := m.enabledIn(ScopeManaged, old); !set || !v {
@@ -181,7 +193,7 @@ func (m *Market) staysOf(red map[string]string) map[string]string {
 		if !m.hasInstall(installed, old) || !m.vouched(known, declared, old) {
 			continue
 		}
-		out[old] = to
+		out[old] = stay{to: to, managed: true}
 		_, mk := SplitID(old)
 		held[mk] = true
 	}
@@ -190,7 +202,7 @@ func (m *Market) staysOf(red map[string]string) map[string]string {
 			continue
 		}
 		if _, mk := SplitID(old); held[mk] && m.hasInstall(installed, old) {
-			out[old] = to
+			out[old] = stay{to: to}
 		}
 	}
 	return out
@@ -202,7 +214,7 @@ func (m *Market) stays(id string) bool {
 	if !m.ManagedHooksOnly {
 		return false
 	}
-	_, ok := m.Stays()[id]
+	_, ok := m.staysOf(m.Redirects())[id]
 	return ok
 }
 
@@ -221,11 +233,30 @@ func (m *Market) hasInstall(installed map[string][]Install, id string) bool {
 // when they do not concern the id.
 func (m *Market) redirectedEnabled(id string) (value, decided bool) {
 	red := m.Redirects()
-	// The redirects that wait in this session concern neither id: the
-	// old id loads as its settings say, the new one only where the user
-	// enabled it.
-	for old := range m.staysOf(red) {
+	// The redirects that wait in this session: a managed plugin's old id
+	// loads as the settings say, its new id only where the user enabled
+	// it; a plugin that stays with its marketplace keeps the user's
+	// choice, on either id, under its old id alone.
+	stays := m.staysOf(red)
+	for old, st := range stays {
 		delete(red, old)
+		if st.managed {
+			continue
+		}
+		switch id {
+		case old:
+			for _, scope := range []string{ScopeManaged, ScopeLocal, ScopeProject, ScopeUser} {
+				if v, set := m.enabledIn(scope, old); set {
+					return v, true
+				}
+				if v, set := m.enabledIn(scope, st.to); set {
+					return v, true
+				}
+			}
+			return false, true
+		case st.to:
+			return false, true
+		}
 	}
 	if len(red) == 0 {
 		return false, false

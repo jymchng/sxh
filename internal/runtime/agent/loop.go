@@ -1794,7 +1794,11 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	if cs.Request != nil {
 		model = cs.Request.Model
 	}
-	_, hasFallback := prov.(*providers.WithFallback)
+	// A step down (WithFallback.StepDown) is no fallback for overloads:
+	// Claude Code 2.1.353 gives up on claude-opus-5-5 after three 529s
+	// whether or not its alias could step down (probe ms2/http529).
+	fw, hasFallback := prov.(*providers.WithFallback)
+	hasFallback = hasFallback && !fw.StepDown
 	overloads := 0
 	// Claude Code 2.1.353's non-streaming fallback
 	// (providers.Error.NonStreamingFallback): a stream that fails after

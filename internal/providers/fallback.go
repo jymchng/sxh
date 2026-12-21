@@ -185,6 +185,15 @@ func (w *WithFallback) unavailable(err error) bool {
 	return IsModelUnavailable(err) || FallbackReason(err) == FallbackLastResort
 }
 
+// counts reports a failure that counts toward the switch after repeated
+// failures (overloaded, a server error). A step down never switches for
+// them: Claude Code 2.1.353 retries an overloaded claude-opus-5-5 three
+// times and fails, or goes on without streaming, on the same model
+// (probes ms2/http529, ms/ovl-always of 2026-12-21).
+func (w *WithFallback) counts(err error) bool {
+	return !w.StepDown && countsForFallback(err)
+}
+
 // Reason is the reason of a switch caused by err (FallbackReason, or
 // StepDownReason for a step down).
 func (w *WithFallback) Reason(err error) string {
@@ -258,7 +267,7 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 	}
 	st, err := w.Primary.CreateResponse(context.WithValue(ctx, switchKey{}, w), req)
 	if err != nil {
-		if ctx.Err() == nil && ((w.unavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
+		if ctx.Err() == nil && ((w.unavailable(err) && w.State.trip()) || (w.counts(err) && w.State.fail(w.after()))) {
 			w.tripped(err)
 			return w.callFallback(ctx, req)
 		}
@@ -332,7 +341,7 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 				}
 			}
 		}
-	case countsForFallback(cause):
+	case s.w.counts(cause):
 		s.settled = true
 		if s.w.State.fail(s.w.after()) {
 			s.w.tripped(cause)
