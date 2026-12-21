@@ -1,0 +1,293 @@
+{
+ "name": "ts3",
+ "description": "TaskStop unknown id, named and teammates",
+ "prompt": "probe ts",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "env": {
+  "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+ },
+ "settings": {
+  "enableWorkflows": true
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "bg0",
+    "match": {
+     "prompt": "BGAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 40",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "bgr",
+    "match": {
+     "prompt": "BGAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "BG DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wf0",
+    "match": {
+     "prompt": "WFAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 40",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "wfr",
+    "match": {
+     "prompt": "WFAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "WF DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "notice",
+    "match": {
+     "last": "task-notification"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "noted"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "probe ts",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:TeamCreate",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "probe ts",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TeamCreate",
+       "input": {
+        "team_name": "t1",
+        "description": "probe team"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "probe ts",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "name": "mate",
+        "team_name": "t1",
+        "description": "team one",
+        "prompt": "BGAGENT mate",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "probe ts",
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "name": "mate2",
+        "team_name": "t1",
+        "description": "team two",
+        "prompt": "BGAGENT mate2",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "probe ts",
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "bg first",
+        "prompt": "BGAGENT first",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "probe ts",
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nconst p = agent('WFAGENT one', {label: 'one'})\nreturn await p"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m6",
+    "match": {
+     "prompt": "probe ts",
+     "step": 6
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 4",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m7",
+    "match": {
+     "prompt": "probe ts",
+     "step": 7
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nosuch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m8",
+    "match": {
+     "prompt": "probe ts",
+     "step": 8
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls -R ~/.claude/teams 2>&1 | head",
+        "description": "look"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe ts"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

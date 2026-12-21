@@ -297,16 +297,20 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 // monitors of that session.
 // mon are the daemon's additions to Monitor; stoppers are tried, in
 // order, for an id that names no process or monitor of the session.
-func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo, mon MonitorHooks, stoppers ...TaskStopper) []tools.Tool {
+//
+// running lists, for the "No task found" answer, what the session has
+// running (nil: nothing is listed).
+func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo, mon MonitorHooks, running TaskStopRunning, stoppers ...TaskStopper) []tools.Tool {
 	if m == nil {
 		return nil
 	}
-	b := procTool{m: m, ws: ws, sessionID: info.SessionID, mon: mon, stoppers: stoppers}
+	b := procTool{m: m, ws: ws, sessionID: info.SessionID, mon: mon, running: running, stoppers: stoppers}
 	return []tools.Tool{&processStop{b}, &monitorTool{b}}
 }
 
 type procTool struct {
 	stoppers  []TaskStopper
+	running   TaskStopRunning
 	mon       MonitorHooks
 	m         *procs.Manager
 	ws        *workspace.Workspace
@@ -375,6 +379,25 @@ func deref(p *int) int {
 // agent) for TaskStop. ok is false when id names no such task of the
 // session.
 type TaskStopper func(ctx context.Context, sessionID, id string) (res tools.Result, ok bool)
+
+// TaskStopRunning returns the sentences that follow TaskStop's "No task
+// found with ID: <id>" (Claude Code 2.1.351 and later), each a list of
+// what the session has running, in Claude Code's order, for example
+// "Background agents running or waiting: <id> (<description>)".
+type TaskStopRunning func(ctx context.Context, sessionID string) []string
+
+// noTaskFound is TaskStop's answer for an id that names nothing of the
+// session: Claude Code's "No task found with ID: <id>", then ". " and
+// each list of what runs (captures cc-2.1.353/task-stop-unknown).
+func (b procTool) noTaskFound(ctx context.Context, id string) tools.Result {
+	text := "No task found with ID: " + id
+	if b.running != nil {
+		for _, s := range b.running(ctx, b.session(ctx)) {
+			text += ". " + s
+		}
+	}
+	return tools.Result{Output: text, IsError: true}
+}
 
 func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool) {
 	for _, f := range b.stoppers {
@@ -460,7 +483,7 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result, error) {
 	mon, err := t.m.GetMonitor(ctx, id)
 	if err != nil || mon.SessionID != t.session(ctx) {
-		return tools.Result{Output: "No task found with ID: " + id, IsError: true}, nil
+		return t.noTaskFound(ctx, id), nil
 	}
 	if mon.State != procs.MonitorActive {
 		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", mon.ID, mon.State), IsError: true,

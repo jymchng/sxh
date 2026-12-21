@@ -1,0 +1,41 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/cc353left/runs6/claude-code/ts4.tui/ws
+
+
+❯ probe ts: go
+
+● Agent(team one)
+
+● Agent(team two)
+
+● Agent(bg first)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Workflow(Probe run)
+  ⎿  Running in background · /workflows to monitor and save · medium size (/config)
+
+  Ran 1 shell command
+
+● Stop Task
+  ⎿  Error: No task found with ID: nosuch. Running teammates: mate@session-f101ddeb, mate2@session-f101ddeb. Background
+     agents running or waiting: ad8d9bf748573eccd (bg first). Workflow agents running: a5679d0c47c897b51 (one)
+
+● Lead done STOPCHECK.
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ● main
+  ◯ mate             team one                                                                       35s · ↓ 110 tokens
+  ◯ mate2            team two                                                                       34s · ↓ 110 tokens
+  ◯ general-purpose  bg first                                                                       34s · ↓ 110 tokens
+  ◯ probe            ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱  0/1 · 34s · ↓ 101 tokens
+

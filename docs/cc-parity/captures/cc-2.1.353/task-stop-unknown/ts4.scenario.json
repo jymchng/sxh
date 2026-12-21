@@ -1,0 +1,267 @@
+{
+ "name": "ts4",
+ "description": "TaskStop unknown id with teammates (TUI)",
+ "prompt": "probe ts: go",
+ "modes": [
+  "tui"
+ ],
+ "args": [
+  "--permission-mode",
+  "manual"
+ ],
+ "env": {
+  "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+ },
+ "settings": {
+  "enableWorkflows": true,
+  "permissions": {
+   "allow": [
+    "Bash",
+    "Workflow",
+    "Agent",
+    "TaskStop"
+   ]
+  }
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "Lead done STOPCHECK",
+   "timeout": 120
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "capture": "end"
+  }
+ ],
+ "timeout": 200,
+ "script": {
+  "rules": [
+   {
+    "name": "bg0",
+    "match": {
+     "prompt": "BGAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 60",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "bgr",
+    "match": {
+     "prompt": "BGAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "BG DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wf0",
+    "match": {
+     "prompt": "WFAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 60",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "wfr",
+    "match": {
+     "prompt": "WFAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "WF DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "probe ts",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "name": "mate",
+        "description": "team one",
+        "prompt": "BGAGENT mate"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "probe ts",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "name": "mate2",
+        "description": "team two",
+        "prompt": "BGAGENT mate2"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "probe ts",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "bg first",
+        "prompt": "BGAGENT first",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "probe ts",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nconst p = agent('WFAGENT one', {label: 'one'})\nreturn await p"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "probe ts",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 4",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "probe ts",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nosuch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe ts",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Lead done STOPCHECK."
+      }
+     ]
+    }
+   },
+   {
+    "name": "other",
+    "match": {
+     "prompt": "probe ts"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

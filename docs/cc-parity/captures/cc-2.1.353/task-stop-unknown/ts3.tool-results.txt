@@ -1,0 +1,9 @@
+None No matching deferred tools found
+True <tool_use_error>Error: No such tool available: TeamCreate</tool_use_error>
+None Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+None Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+None Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+False Workflow launched in background. Task ID: wjl2sbrb1
+False (Bash completed with no output)
+True <tool_use_error>No task found with ID: nosuch. Named agents running or waiting: mate, mate2. Background agents running or waiting: a5dae0a03f4240b7e (bg first). Workflow agents running: a57d0163cb6ee6e98 (one)</tool_use_error>
+False ls: cannot access '/var/tmp/cc353left/runs5/claude-code/ts3.stream-json/home/.claude/teams': No such file or directory
