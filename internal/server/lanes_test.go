@@ -184,6 +184,7 @@ var routeLanes = map[string]server.Lane{
 	"session.delete":                     laneOrdered,
 	"session.detach":                     laneOrdered,
 	"session.env.set":                    laneOrdered,
+	"session.keys.set":                   laneOrdered,
 	"session.export":                     laneRead,
 	"session.fast_mode":                  laneOrdered,
 	"session.fork":                       laneOrdered,

@@ -171,7 +171,7 @@ func TestDoctorReportsMissingKey(t *testing.T) {
 	doctorSettingsView = func(context.Context, string) (*doctorView, error) { return &doctorView{}, nil }
 	var out bytes.Buffer
 	doctor(context.Background(), &out)
-	for _, want := range []string{"API keys\n- gw (openai, default): no key", "provider gw has no API key\n  Fix: export GW_KEY=… && sxh daemon restart, or sxh auth set gw"} {
+	for _, want := range []string{"API keys\n- gw (openai, default): no key", "provider gw has no API key\n  Fix: export GW_KEY=… and start sxh from that shell, or sxh auth set gw"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor lacks %q:\n%s", want, out.String())
 		}
