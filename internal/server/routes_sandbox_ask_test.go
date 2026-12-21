@@ -148,8 +148,10 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 		t.Fatal("no turn told Claude")
 	}
 	e.waitTurn(res.TurnID, "COMPLETED")
+	// Claude Code 2.1.353 saves the answer as a SandboxNetworkAccess rule
+	// (D353-101).
 	raw, err := os.ReadFile(filepath.Join(e.ws, ".sxh", "settings.local.json"))
-	if err != nil || !strings.Contains(string(raw), `"WebFetch(domain:localhost)"`) {
+	if err != nil || !strings.Contains(string(raw), `"SandboxNetworkAccess(domain:localhost)"`) {
 		t.Fatalf("settings.local.json: %s %v", raw, err)
 	}
 	if out = curl("localhost"); !strings.Contains(out, "code=200") {

@@ -45,11 +45,20 @@ func TestDecodeProtocolExample(t *testing.T) {
 
 func TestStatusWordsGlyphsAndOutcome(t *testing.T) {
 	for status, want := range map[string]string{
-		"connected": "✔", "failed": "✘", "pending_approval": "⚠", "denied": "✘", "disabled": "◯", "idle": "◯", "connecting": "◯", "weird\x1b[1m": "◯",
+		// A project server waiting for approval, or rejected, is listed
+		// under its own heading as `s · ◯ from this project's .mcp.json`
+		// (Claude Code 2.1.352/2.1.353, D352-51): checked below.
+		"connected": "✔", "failed": "✘", "disabled": "◯", "idle": "◯", "connecting": "◯", "weird\x1b[1m": "◯",
 	} {
 		d := New(List{Servers: []Server{{Name: "s", Scope: "user", Status: status, Enabled: true}}})
 		if s := screen(d, env(term.Unicode)); !strings.Contains(s, want+" s") || strings.Contains(s, "\x1b") {
 			t.Fatalf("%s: glyph %s missing or escape leaked:\n%s", status, want, s)
+		}
+	}
+	for status, heading := range map[string]string{"pending_approval": "Pending approval", "denied": "Rejected"} {
+		s := screen(New(List{Servers: []Server{{Name: "s", Scope: "project", Status: status, Enabled: true}}}), env(term.Unicode))
+		if !strings.Contains(s, heading) || !strings.Contains(s, "s · ◯ from this project's .mcp.json") || strings.Contains(s, "\x1b") {
+			t.Fatalf("%s row:\n%s", status, s)
 		}
 	}
 	// The ASCII glyph set has no Unicode status marks.
