@@ -54,6 +54,10 @@ type Health struct {
 	Status   string `json:"status"`
 	Version  string `json:"version"`
 	UptimeMs int64  `json:"uptime_ms"`
+	// BuildID and Executable name the binary the daemon runs (OWN-101;
+	// absent from older daemons): version.BuildID and its path.
+	BuildID    string `json:"build_id,omitempty"`
+	Executable string `json:"executable,omitempty"`
 }
 
 // SessionFilter selects sessions for Sessions.

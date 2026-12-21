@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/version"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,9 +36,12 @@ type AutostartOptions struct {
 	Wait time.Duration
 	// Progress is called once when autostart begins ("Starting sxh-daemon…").
 	Progress func(msg string)
-	// Upgrade restarts a running daemon older than Version in place
-	// (runtime.restart: it re-executes its binary, which an install
-	// replaced, and keeps its sockets, so attached clients carry on).
+	// Upgrade restarts a running daemon in place when its binary was
+	// replaced since it started (runtime.restart: it re-executes its
+	// binary and keeps its sockets, so attached clients carry on): the
+	// file at the path it runs from is another build (runtime.health
+	// build_id), not of an older version. A daemon that reports no
+	// build is restarted when older than Version (staleDaemon).
 	Upgrade bool
 	Version string
 	// ProcessWrapper is the processWrapper setting (config.
@@ -91,8 +95,10 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	procwrap.Materialize(o.ProcessWrapper)
 	h, err := pingHealth(ctx, o.Socket, o.ClientID)
 	if err == nil {
-		if o.Upgrade && versionLess(h.Version, o.Version) {
-			upgrade(ctx, o, h)
+		if o.Upgrade {
+			if to, ok := staleDaemon(ctx, h, o.Version); ok {
+				upgrade(ctx, o, h, to)
+			}
 		}
 		return nil
 	}
@@ -382,11 +388,46 @@ func pingHealth(ctx context.Context, socket, clientID string) (Health, error) {
 	return h, nil
 }
 
-// upgrade asks an older daemon to restart in place and waits (bounded)
+// Seams of staleDaemon (tests replace them: no binary is run or
+// replaced).
+var (
+	fileIDOf     = version.FileID
+	probeVersion = version.ProbeVersion
+)
+
+// staleDaemon reports whether a running daemon should restart onto the
+// binary installed at its path, and the version it will then run.
+//
+// A daemon that reports its build (build_id, executable): when the file
+// at its executable's path is another build than the one it started
+// from (an install, `sxh update`, a rebuild with the same version), and
+// that file's version is not older than the daemon's: a client never
+// downgrades a daemon, whatever its own version. A restart onto the
+// same file would change nothing, so none is asked for.
+//
+// An older daemon without build_id: when its version is older than
+// this client's (the rule before OWN-101).
+func staleDaemon(ctx context.Context, h Health, clientVersion string) (string, bool) {
+	if h.BuildID == "" || h.Executable == "" {
+		return clientVersion, versionLess(h.Version, clientVersion)
+	}
+	_, running := version.SplitBuildID(h.BuildID)
+	installed, err := fileIDOf(h.Executable)
+	if err != nil || running == "" || installed == running {
+		return "", false
+	}
+	v, err := probeVersion(ctx, h.Executable)
+	if err != nil || version.Less(v, h.Version) {
+		return "", false
+	}
+	return v, true
+}
+
+// upgrade asks a stale daemon to restart in place and waits (bounded)
 // for the new process to answer. Failures are not fatal: the running
 // daemon keeps serving (an older one without runtime.restart, or one
 // whose binary was not replaced).
-func upgrade(ctx context.Context, o AutostartOptions, old Health) {
+func upgrade(ctx context.Context, o AutostartOptions, old Health, to string) {
 	dctx, cancel := context.WithTimeout(ctx, pingDial)
 	c, err := client.DialUnix(dctx, o.Socket, client.Options{ClientID: o.ClientID})
 	cancel()
@@ -401,7 +442,7 @@ func upgrade(ctx context.Context, o AutostartOptions, old Health) {
 		return
 	}
 	if o.Progress != nil {
-		o.Progress(fmt.Sprintf("Upgrading sxh-daemon %s to %s…", old.Version, o.Version))
+		o.Progress(fmt.Sprintf("Upgrading sxh-daemon %s to %s…", old.Version, to))
 	}
 	// The daemon lets running turns finish first (up to 30 s).
 	deadline := time.Now().Add(90 * time.Second)
