@@ -580,7 +580,7 @@ func (s *Services) sessionKeysMarker() string {
 	if s.cfg == nil || s.cfg.Socket.Path == "" {
 		return ""
 	}
-	return s.cfg.Socket.Path + ".keys"
+	return config.SessionKeysPath(s.cfg.Socket.Path)
 }
 
 type sessionKeysMarkerFile struct {
@@ -654,7 +654,7 @@ func (s *Services) writeSessionKeysMarker() {
 		return
 	}
 	raw, _ := json.Marshal(m)
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".keys-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return
 	}
