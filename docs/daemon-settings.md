@@ -52,6 +52,25 @@ daemon's socket or name its providers (`sandbox` is the exception: a
 session reads it from its project and local settings too). Check them with `sxh doctor`
 (`sxh --daemon-settings <file-or-json> doctor` for a flag file).
 
+**Changes while the daemon runs** (OWN-101). The daemon reads
+`providers`, the `daemon` section, `apiKeyHelper`, `customHeadersHelper`
+and `proxyAuthHelper` once, at its start, and restarts itself when one
+of them changes in these three sources: it checks the files every
+second, and once an edit has stayed the same for a second it hands over
+to a new daemon (as `sxh daemon restart` does: sockets, sessions and
+attached clients stay) as soon as no turn is running. A daemon running
+without a provider also restarts when a first key appears (`sxh auth
+set`, an `apiKeyHelper`, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`
+in a settings file's `env`), and every daemon restarts onto its own
+binary when an install or a build replaces it with one that is not
+older. An edit that does not load is not applied: the daemon keeps its
+configuration. Clients are told (`runtime.restarting`,
+[transport](protocol/transport.md#automatic-restarts)).
+`SXH_DAEMON_AUTO_RESTART=0` in the daemon's environment turns this off.
+`model` and `sandbox` apply to sessions without a restart; the
+`processWrapper` launcher and the `SXH_*` variables of the daemon's
+environment still need `sxh daemon stop` and a new start.
+
 Every section of this page except `providers`, `model` and `sandbox`
 lives under the top-level `daemon` key: `{"daemon": {"network": {…}}}`.
 A config.json section written at the top level (`network`, `web`, `mcp`,

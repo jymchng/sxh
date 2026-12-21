@@ -143,6 +143,11 @@ type Health struct {
 	Version  string `json:"version"`
 	UptimeMs int64  `json:"uptime_ms"`
 	Database bool   `json:"database"`
+	// BuildID and Executable name the binary the daemon runs (absent
+	// from older daemons): its version, "+", the file's size and
+	// modification time, and its path.
+	BuildID    string `json:"build_id,omitempty"`
+	Executable string `json:"executable,omitempty"`
 }
 
 // OutboxStats counts outbox entries by state.

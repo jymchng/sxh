@@ -205,7 +205,9 @@ sockets are served by per-session processes that outlive its daemon.
 
 **Planned restart** (`sxh daemon restart [-drain 30s]`, `runtime.restart
 {drain_ms?}`, SIGHUP to the daemon; autostart upgrades an older running
-daemon the same way): descriptor handover in the manner of tableflip.
+daemon the same way, and so does the daemon itself, see [Automatic
+restarts](#automatic-restarts)): descriptor handover in the manner of
+tableflip.
 
 1. The daemon lets running turns finish for up to `drain`; a turn still
    running then is suspended and the successor resumes it (feature
@@ -260,6 +262,54 @@ outages; the SDK does it with `OpenSessionStream{Reconnect, Dial:
 SessionSocketDialer(socket, opts)}`. Older daemons offer no
 `daemon_restart`: `sxh daemon restart` says to stop and start, and
 clients fall back to the control socket as before.
+
+### Automatic restarts
+
+Capability string: `daemon_auto_restart` (advertised with
+`daemon_restart` by a daemon that restarts itself; OWN-101). The daemon
+restarts itself with the planned restart above, drain 30 s, once no
+turn is running (an `ACTIVE` session), when:
+
+| `reason` | When |
+|---|---|
+| `settings` | a daemon-level key (`providers`, `daemon`, `apiKeyHelper`, `customHeadersHelper`, `proxyAuthHelper`) changed in the user, flag or managed settings (and drop-ins): the files are checked every second, an edit counts once it stayed the same for one check, and its values are compared as canonical JSON, so formatting and other keys do not count |
+| `provider` | the daemon runs without a provider (the `unconfigured` placeholder) and a key appeared that the next daemon detects: checked every 10 s and on a file change (a stored key, `apiKeyHelper`, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in a settings file's `env`) |
+| `binary` | the file at the daemon's executable path is another build (size or modification time changed, stable over two checks 5 s apart) and runs `-version` with a version not older than the running one |
+
+It never restarts for an edit that does not load (the configuration is
+kept), never twice for the same change (the successor gets
+`SXH_DAEMON_RESTART_TARGET`, which it removes from its environment, and
+does not restart for that change again), and never again for a change
+whose restart failed. `SXH_DAEMON_AUTO_RESTART=0` in its environment
+turns the feature off (not advertised then). A `runtime.restart` that
+arrives while an automatic restart is being handed over is refused with
+`-32005` "a restart is already under way"; `sxh daemon restart` then
+waits for that restart.
+
+Event `runtime.restarting` (ephemeral, sent to every live session):
+`{session_id, reason: settings|provider|binary, phase, keys[],
+version?, message}`. `phase` is `pending` (a turn runs; sent once),
+`restarting` (the hand-over starts), `invalid` (an edit did not load and
+is not applied; once per distinct error) or `failed` (the new daemon did
+not start; this one keeps serving). `keys` lists the daemon-level keys
+that changed (`reason` `settings`), `version` the new binary's
+(`binary`). `message` is the line the TUI shows on its notifications
+row, for example `sxh-daemon settings changed (providers) · restarting
+to apply`, `Provider key found · sxh-daemon restarting to apply`,
+`sxh-daemon 0.1.111 installed · restarting to apply`, `sxh-daemon
+settings have an error and didn't load · run sxh doctor`.
+
+**Build id.** `runtime.health` also returns `build_id` (the version, `+`,
+then the executable's size and modification time in hex:
+`0.1.110+2f3a1c0-1883b0c2d1e4f000`) and `executable` (its path, links
+resolved) when the daemon knows them. A client (the TUI, `sxh -p`,
+`sxh daemon start`) asks a running daemon to restart (`runtime.restart`)
+when the file at `executable` is another build than `build_id` names and
+`<executable> -version` reports a version not older than the daemon's:
+a rebuilt binary with the same version is restarted, a newer client
+never downgrades a daemon, and a restart onto the same file is never
+asked for. A daemon without `build_id` is restarted when its version is
+older than the client's, as before.
 
 ## Why the checks exist
 

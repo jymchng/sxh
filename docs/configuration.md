@@ -103,9 +103,11 @@ of the file, their order, and keys sxh does not know are kept.
 After a change the command says what it wrote and where, and adds what
 you need to know:
 
-- `sxh-daemon reads providers when it starts: run sxh daemon restart`,
-  when a daemon is running and the key is one it reads at its start
-  ([What the daemon reads](#what-the-daemon-reads)); `--restart` does it;
+- `sxh-daemon reads providers when it starts: it restarts itself to
+  apply it once no turn is running`, when a daemon is running and the
+  key is one it reads at its start
+  ([What the daemon reads](#what-the-daemon-reads)); `--restart`
+  restarts it at once;
 - `the local settings (.sxh/settings.local.json) set model too … and
   win`, when a higher file sets the same single value;
 - a warning when an `env` name looks like a secret (`*_API_KEY`,
@@ -132,7 +134,7 @@ step; afterwards change one member at a time:
 sxh config set providers.work '{"type":"openai","baseUrl":"https://llm.example.com/v1","apiKeyEnv":"WORK_LLM_KEY","model":"gpt-6-luna"}'
 sxh config set providers.work.baseUrl https://llm2.example.com/v1
 sxh config set model work/gpt-6-luna
-sxh daemon restart                      # providers are read when sxh-daemon starts
+# sxh-daemon restarts itself to apply providers once no turn is running
 ```
 
 Store the key with `sxh auth set work`, or export `WORK_LLM_KEY` before
@@ -256,10 +258,25 @@ and never from a project's files: a checked-in file must not point the
 daemon at another endpoint. The daemon flag settings are
 `sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`,
 `sxh --daemon-settings` or `$SXH_DAEMON_SETTINGS`; most people only use
-`~/.sxh/settings.json`. After changing these keys run
-`sxh daemon restart` (`sxh config set` reminds you when a daemon is
-running, and `--restart` does it). Everything else is picked up while
-sxh runs.
+`~/.sxh/settings.json`. Everything else is picked up while sxh runs.
+
+**The daemon restarts itself when these keys change** (OWN-101). It
+checks the user file, the flag settings file and the managed file with
+its `managed-settings.d` drop-ins every second; once an edit has stayed
+the same for a second and changes one of these keys (formatting and
+other keys do not count), it restarts with the hand-over of
+`sxh daemon restart` as soon as no turn is running: sessions stay open,
+attached clients stay connected, and they show
+`sxh-daemon settings changed (providers) · restarting to apply` (or
+`… · restarts when no turn is running` while a turn runs). An edit that
+does not load (invalid JSON, a wrong type) changes nothing: the daemon
+keeps its configuration and clients show `sxh-daemon settings have an
+error and didn't load · run sxh doctor`. A change is restarted for once:
+a restart that failed is not retried for the same change (`sxh daemon
+restart` retries it). `sxh config set … --restart` restarts at once
+instead of waiting. `SXH_DAEMON_AUTO_RESTART=0` in the daemon's
+environment turns these restarts off; then run `sxh daemon restart`
+yourself.
 
 `model` and `sandbox` are session keys: a session reads them from its
 merged settings (project and local files included), so a change applies
@@ -1025,8 +1042,12 @@ only a key in `~/.sxh/credentials.json`, if any. On Linux the secret service mus
 is after a desktop login); over SSH without one, sxh uses the file.
 
 With no provider configured, `sxh auth set anthropic` (or `openai`)
-stores a key the daemon then detects, as it detects `ANTHROPIC_API_KEY`;
-run `sxh daemon restart` once so that it selects the provider.
+stores a key the daemon then detects, as it detects `ANTHROPIC_API_KEY`:
+a daemon running without a provider looks for one every 10 seconds (a
+stored key, an `apiKeyHelper`, `ANTHROPIC_API_KEY` or
+`ANTHROPIC_AUTH_TOKEN` in a settings file's `env`) and restarts itself
+onto it once no turn is running (`Provider key found · sxh-daemon
+restarting to apply`).
 
 **Safeguards** (security review 2026-12-11):
 

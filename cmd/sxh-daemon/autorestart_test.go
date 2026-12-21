@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/version"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // fakeAuto is an autoRestarter over test seams: settings keys, files
@@ -440,6 +442,32 @@ func TestAutoRestartOnDaemonSettingsEdit(t *testing.T) {
 	}
 	waitFor(t, d, log.String, "daemon ready", func() bool { return readPID() != "" })
 	first := readPID()
+	// runtime.health names the binary; the feature is advertised.
+	{
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		c, err := client.DialUnix(ctx, e.sock, client.Options{})
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		h, err := c.Health(ctx)
+		var caps struct {
+			Features []string `json:"features"`
+		}
+		cerr := c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps)
+		_ = c.Close()
+		cancel()
+		if err != nil || cerr != nil {
+			t.Fatal(err, cerr)
+		}
+		exe, _ := version.Executable()
+		if id, _ := h["build_id"].(string); !strings.HasPrefix(id, version.String()+"+") || h["executable"] != exe {
+			t.Errorf("health: %v (executable %s)", h, exe)
+		}
+		if !slices.Contains(caps.Features, "daemon_auto_restart") {
+			t.Errorf("features: %v", caps.Features)
+		}
+	}
 	t.Cleanup(func() {
 		if pid := readPID(); pid != "" {
 			if p, err := strconv.Atoi(pid); err == nil {
