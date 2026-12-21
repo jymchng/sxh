@@ -40,6 +40,14 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 		if warn == "" {
 			warn = LargeWorkflowWarning(c)
 		}
+		// The auto-updater's line sits beside the warnings (Claude
+		// Code draws it in the same right-aligned area).
+		if u := UpdaterNotice(c); u != "" {
+			if warn != "" {
+				warn += c.Theme.Render(theme.Subtle, sep)
+			}
+			warn += u
+		}
 	}
 	if t == "" && goal == "" && warn == "" {
 		return nil

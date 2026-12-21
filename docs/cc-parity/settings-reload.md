@@ -73,9 +73,11 @@ the shell that started it.
 - **Daemon-level settings** (`providers`, `daemon.*`, top-level
   `apiKeyHelper`, `customHeadersHelper`, `proxyAuthHelper`,
   `headerEnv`, `SXH_*` variables, `processWrapper`) are read once at
-  daemon start (cmd/sxh-daemon/main.go `config.LoadRuntime`). Nothing
-  reports a later edit, except that `sxh config set` prints a reminder
-  (or restarts with `--restart`).
+  daemon start (cmd/sxh-daemon/main.go `config.LoadRuntime`). Before
+  OWN-101 nothing reported a later edit, except that `sxh config set`
+  printed a reminder (or restarted with `--restart`). Since OWN-101 the
+  daemon restarts itself when the settings keys among them change (see
+  §6).
 - **Keys**, in order: the provider's `apiKeyEnv` looked up in the
   session's environment (the daemon's process environment overlaid by
   the settings `env` layers, re-read per request); `apiKeyHelper`; the
@@ -94,11 +96,12 @@ the shell that started it.
   re-executes the binary and passes on the sockets; clients stay
   attached, running turns get up to 30 s, then are suspended and resumed
   by the new daemon; background shells are adopted.
-- **Versions:** an interactive `sxh` restarts a daemon whose version is
-  strictly older (cmd/sxh/tui.go `Upgrade`). A rebuilt binary with the
-  same version, a newer daemon, `sxh -p` and `sxh daemon start` do not
-  restart it. There is no auto-updater: `sxh install`/`sxh update`
-  replace the binaries and say to run `sxh daemon restart`.
+- **Versions:** before OWN-101, an interactive `sxh` restarted a daemon
+  whose version was strictly older (cmd/sxh/tui.go `Upgrade`); a rebuilt
+  binary with the same version, a newer daemon and `sxh daemon start`
+  did not restart it, and there was no auto-updater: `sxh install`/`sxh
+  update` replaced the binaries and said to run `sxh daemon restart`.
+  Since OWN-101 see §6.
 
 ## 3. What a user must do today
 
@@ -111,9 +114,10 @@ the shell that started it.
 | key stored with `sxh auth set` / removed with `sxh auth remove` | nothing (within 10 s) |
 | key rotated behind `apiKeyHelper` | nothing (after its TTL, or at once on a 401) |
 | key exported in the shell (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, a provider's `apiKeyEnv`) | run `sxh daemon restart` **from that shell**, or start `sxh` there and answer **Yes** to "Use this terminal's API keys?" |
-| first key with no provider configured (provider auto-detected from the key) | `sxh daemon restart` |
-| `providers.*`, `daemon.*`, top-level `apiKeyHelper`/`customHeadersHelper`/`proxyAuthHelper`, `headerEnv` values, `SXH_*` variables, `processWrapper` | `sxh daemon restart` (or `sxh config set … --restart`); sessions survive |
-| new sxh binary installed | start `sxh` once (an older daemon is upgraded), or `sxh daemon restart`; a rebuild with the same version always needs `sxh daemon restart` |
+| first key with no provider configured (provider auto-detected from the key: `sxh auth set`, an `apiKeyHelper`, `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` in a settings `env`) | nothing: sxh-daemon looks every 10 s and restarts itself once no turn runs (`Provider key found · sxh-daemon restarting to apply`) |
+| `providers.*` (`headerEnv` names included), `daemon.*`, top-level `apiKeyHelper`/`customHeadersHelper`/`proxyAuthHelper` in the user, flag or managed settings | nothing: sxh-daemon restarts itself about 2 s after the edit, once no turn runs; sessions and clients stay (`sxh-daemon settings changed (providers) · restarting to apply`). An edit that does not load is not applied. `sxh config set … --restart` restarts at once |
+| the values of the variables `headerEnv` or `apiKeyEnv` name, `SXH_*` variables, `processWrapper` | as a key exported in the shell: `sxh daemon restart` from that shell (`processWrapper`: `sxh daemon stop`, then start) |
+| new sxh binary installed (`sxh update`, `sxh install`, the auto-updater, a rebuild) | nothing for the daemon: it restarts onto the new binary once no turn runs (a rebuild with the same version too, never an older version), and every `sxh`, `sxh -p` and `sxh daemon start` restarts a daemon whose binary was replaced. The running `sxh` keeps its version: start it again (`Update installed · Restart to update`) |
 
 `/clear`, `/resume` or a new session are never needed for any of these.
 The simplest way to keep keys out of this table is `sxh auth set
@@ -203,3 +207,49 @@ Work split (no file owned twice):
   commands; every settings change clears the credential caches; a 401
   on a shell key checks the stored key and helper again and shows
   Claude Code's `Invalid API key · Fix external API key`.
+
+## 6. Rows 1, 3 and 4 as built (OWN-101, `worktree-agent-reload`)
+
+- **Row 1, daemon settings live.** sxh-daemon checks the files it reads
+  its own keys from (user, flag settings file, managed and
+  `managed-settings.d`) every second (cmd/sxh-daemon/autorestart.go).
+  An edit counts once the files stayed the same for one check (Claude
+  Code waits for 1 s of stability). The values of `providers`,
+  `daemon`, `apiKeyHelper`, `customHeadersHelper` and
+  `proxyAuthHelper` are compared as canonical JSON, so formatting and
+  session keys never restart it. The configuration is loaded as the
+  next daemon would (`config.LoadRuntime`): an edit that does not load
+  is not applied (Claude Code keeps a file's last valid settings) and
+  clients see `sxh-daemon settings have an error and didn't load · run
+  sxh doctor`. Otherwise the daemon runs its hand-over restart once no
+  turn runs and tells the clients first (`runtime.restarting`, shown on
+  the TUI's notifications row). In-place reload was not chosen: the
+  provider registry, the helpers and the `daemon` sections are captured
+  by many services at start, while the hand-over already keeps sockets,
+  sessions, turns and background shells, in about 0.2 s. No loop: the
+  successor is told which change it was started for and never restarts
+  for it again, and a failed hand-over is not retried for the same
+  change. `SXH_DAEMON_AUTO_RESTART=0` turns it off. ConfigChange hooks
+  are per session and do not gate the daemon's own restart.
+- **Row 3, first provider key.** A daemon running the `unconfigured`
+  placeholder also looks every 10 s, and on a file change, for a key the
+  next daemon would detect (a key stored with `sxh auth set`, an
+  `apiKeyHelper`, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in a
+  settings file's `env`), and restarts onto it.
+- **Row 4, updates.** The interactive `sxh` of a release build runs
+  Claude Code's auto-updater (internal/cli/autoupdate.go,
+  internal/tui/app/autoupdate.go): at start and every 30 minutes, at
+  most one check per 5 minutes per process, under a lock
+  (`~/.sxh/update.lock`), installing both binaries; the footer reads
+  `✔ Update installed · Restart to update` or `✘ Auto-update failed ·
+  Run sxh doctor`, and `Checking for updates…` during a later check; a
+  later successful check clears the failure line (Claude Code 2.1.353's
+  fix). Off with `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` (also refuses
+  `sxh update`), `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`,
+  `autoUpdates: false` for a non-native install, and for any build
+  without the release workflow's commit stamp (so no test or source
+  build ever reaches the release site). `runtime.health` reports
+  `build_id` and `executable`; every client path restarts a daemon whose
+  binary file is another build, never onto an older version; and the
+  daemon itself restarts onto a replaced binary once no turn runs.
+

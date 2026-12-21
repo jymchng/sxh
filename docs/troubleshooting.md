@@ -52,8 +52,10 @@ If no provider is configured, sxh starts but cannot answer. Describe a provider 
 `~/.sxh/settings.json` ([guide](configuration.md#providers)) or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
 in the shell that starts the daemon. A configured provider takes precedence
 over those automatic choices. Or store a key with `sxh auth set anthropic` (or `openai`). Run
-`sxh doctor` to check the settings files and keys, then
-`sxh daemon restart` after changing the providers. Sessions are kept.
+`sxh doctor` to check the settings files and keys. After an edit of the
+providers, or a key stored with `sxh auth set`, sxh-daemon restarts
+itself once no turn runs (a key exported in a shell needs `sxh daemon
+restart` from that shell). Sessions are kept.
 
 The key is read from the **daemon's** environment, not the client's:
 `CMD_API_KEY=... sxh` against a daemon already running does not change

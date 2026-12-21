@@ -54,10 +54,28 @@ Upgrade with `sxh update` (also `sxh upgrade`): it downloads the latest
 release, checks its checksum and replaces `sxh` and `sxh-daemon` side by
 side in the directory of the running `sxh`. `sxh install <version>` (or
 `stable`, `latest`) installs a given release; running the installer
-again does the same as `sxh update`. Then run `sxh daemon restart`: a
-running daemon keeps the old version until it restarts; sessions are
+again does the same as `sxh update`. A running daemon restarts onto
+the new binary by itself once no turn is running (it checks its binary
+every 5 seconds; `sxh daemon restart` does it at once); sessions are
 kept, and running turns are suspended and resumed (`sxh respawn --all`
-also restarts the background sessions on the new version).
+also restarts the background sessions on the new version). A running
+`sxh` keeps its version until you start it again. Every `sxh`, `sxh -p`
+and `sxh daemon start` also restarts a daemon whose binary was replaced
+since it started, a rebuild with the same version too, but never onto
+an older version.
+
+**Automatic updates.** Like Claude Code, an interactive `sxh` from a
+release checks for a newer release when it starts and every 30 minutes,
+and installs it in the background (under `~/.sxh/update.lock`, so two
+`sxh` do not install at once). The running `sxh` keeps its version; the
+notifications row then reads `✔ Update installed · Restart to update`,
+or `✘ Auto-update failed · Run sxh doctor`. It follows the same settings
+as `sxh update`. `DISABLE_AUTOUPDATER=1` (in the environment or a
+settings file's `env`) turns it off; so do `DISABLE_UPDATES=1`, which
+also makes `sxh update` refuse ("Updates are disabled by your
+administrator. …"), `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, and
+`"autoUpdates": false` in `~/.sxh.json` for an installation that `sxh
+install` did not make. A build from source never updates itself.
 
 `sxh update` follows `$SXH_DOWNLOAD_BASE`, the managed
 `downloadsMirrorUrl` (https only), and the settings `autoUpdatesChannel`

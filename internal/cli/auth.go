@@ -164,7 +164,9 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 	fmt.Fprintf(w, "It is sent only to %s, the provider's base URL as configured now; a session's settings env that points the provider elsewhere does not get it.\n", origin)
 	switch {
 	case cfg != nil && cfg.Providers.Detected && cfg.Providers.Registry[provider].Type == "":
-		fmt.Fprintln(w, "No provider is configured yet: run `sxh daemon restart` so that sxh-daemon selects "+provider+".")
+		// sxh-daemon looks for a first key every 10 s and restarts
+		// itself onto it once no turn runs (OWN-101).
+		fmt.Fprintln(w, "No provider is configured yet: sxh-daemon selects "+provider+" within 10 seconds (it restarts itself once no turn is running; `sxh daemon restart` does it now).")
 	default:
 		fmt.Fprintln(w, "sxh-daemon uses it within 10 seconds; no restart is needed.")
 	}

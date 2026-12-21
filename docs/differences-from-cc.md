@@ -282,6 +282,21 @@ publishes one release line, so the `stable` and `latest` channels of
 accepts any `https` URL (Claude Code accepts only Anthropic's own
 mirror).
 
+**The daemon restarts itself** (owner decision OWN-101, 2026-12-21:
+"Daemon settings live", "Updates as Claude Code"). Claude Code is one
+process that applies every setting while it runs and keeps its version
+until it is started again. sxh-daemon outlives the `sxh` that started
+it, so it restarts itself (the hand-over of `sxh daemon restart`, once
+no turn runs) when a daemon-level setting changes, when a first
+provider key appears while no provider is configured, and when its
+binary is replaced by a build that is not older; clients restart a
+daemon whose binary was replaced, never onto an older version. The
+interactive `sxh` keeps its version as Claude Code does (`Update
+installed · Restart to update`). A build without the release workflow's
+commit stamp counts as a development build and never updates itself
+([installation](installation.md#upgrade-or-uninstall),
+[transport](protocol/transport.md#automatic-restarts)).
+
 ## 8. Small behaviours
 
 - **Dynamic workflows** (the `Workflow` tool, `/workflows`;

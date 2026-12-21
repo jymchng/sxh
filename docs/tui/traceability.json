@@ -7747,5 +7747,25 @@
     "notes": "OWN-094, Claude Code 2.1.353",
     "status": "done",
     "tests": "internal/providers/anthropic: TestAdjacentUserMessagesJoin, TestAdjacentUserMessagesJoinBeforeAReminder; internal/providers: TestDescribeAPIError"
+  },
+  "CONF-187": {
+    "impl": "cmd/sxh-daemon/autorestart.go (watch of the user, flag and managed settings files, canonical comparison of the daemon-level keys, LoadRuntime check, restart when idle, envRestartTarget, no retry after a failure, SXH_DAEMON_AUTO_RESTART=0), cmd/sxh-daemon/restart.go and main.go (hand-over request with reason and target), internal/application/daemonbuild.go (runtime.restarting), internal/server (feature daemon_auto_restart), internal/tui/app/autoupdate.go (notice), internal/settings/configcli/write.go and internal/cli/main.go (config set --restart text, daemon restart waits for a restart under way); docs/protocol/transport.md#automatic-restarts",
+    "status": "done",
+    "tests": "cmd/sxh-daemon: TestAutoRestartSettingsChangeRestartsWhenIdle, TestAutoRestartIgnoresFormattingAndSessionKeys, TestAutoRestartInvalidEditKeepsConfiguration, TestAutoRestartEditedBackDropsPending, TestAutoRestartNeverLoops, TestAutoRestartRetriesWhenRestartUnderWay, TestDaemonKeyValuesCanonical, TestTakeRestartTarget, TestAutoRestartOnDaemonSettingsEdit (end to end); internal/tui/app: TestRuntimeRestartingNotice; internal/settings/configcli: TestDaemonRestartNote"
+  },
+  "CONF-188": {
+    "impl": "cmd/sxh-daemon/autorestart.go (unconfigured daemon: LoadRuntime every 10 s and on a file change, settings env ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN), internal/cli/auth.go (auth set text)",
+    "status": "done",
+    "tests": "cmd/sxh-daemon: TestAutoRestartFirstProviderKey"
+  },
+  "CONF-189": {
+    "impl": "internal/cli/autoupdate.go (AutoUpdate, AutoUpdateOff), internal/cli/install.go (sxh update under DISABLE_UPDATES), cmd/sxh-daemon/updater.go (settings env switches), internal/tui/app/autoupdate.go (checks at start and every 30 min), internal/tui/statusline/updater.go (footer line), cmd/sxh/tui.go (wiring), .github/workflows/release.yml (commit stamp)",
+    "status": "done",
+    "tests": "internal/cli: TestAutoUpdate, TestAutoUpdateOff, TestUpdateRefusedUnderDisableUpdates; cmd/sxh-daemon: TestUpdaterSettingsCommand; internal/tui/app: TestAutoUpdaterStates; internal/tui/statusline: TestUpdaterNotice"
+  },
+  "CONF-190": {
+    "impl": "internal/version/build.go (FileID, BuildID, ProbeVersion, Less), internal/application/daemon.go (runtime.health build_id, executable), internal/tui/daemonlink/autostart.go (staleDaemon), internal/cli/main.go (sxh daemon start upgrades), cmd/sxh-daemon/autorestart.go (binary watch), pkg/client Health",
+    "status": "done",
+    "tests": "internal/tui/daemonlink: TestStaleDaemon; cmd/sxh-daemon: TestAutoRestartBinaryReplaced, TestAutoRestartOnDaemonSettingsEdit (health and capabilities)"
   }
 }

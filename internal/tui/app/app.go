@@ -163,6 +163,10 @@ type Options struct {
 	// still in place and not read (tui.json, config.json); /doctor
 	// lists them.
 	FormerFiles []string
+	// AutoUpdate is one check of the auto-updater (cli.AutoUpdate; nil:
+	// none): run at start and every 30 minutes until an update is
+	// installed (autoupdate.go, OWN-101).
+	AutoUpdate func(ctx context.Context) UpdateResult
 }
 
 // Model is the root tea.Model.

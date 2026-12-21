@@ -167,6 +167,9 @@ func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
 		Socket: cfg.Socket.Path, DataDir: cfg.DataDir, ConfigPath: path,
 		ClientID: "cli", ExtraArgs: extra, Wait: 10 * time.Second,
 		ProcessWrapper: config.ProcessWrapperSetting(path),
+		// A running daemon whose binary was replaced since it started
+		// restarts onto it (never an older one; OWN-101), as from sxh.
+		Upgrade: true, Version: version.String(),
 	}, nil
 }
 
@@ -293,6 +296,15 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		}
 		cancel()
 		_ = c.Close()
+		if rpcErr := (*client.RPCError)(nil); errors.As(err, &rpcErr) && strings.Contains(rpcErr.Message, "already under way") {
+			// The daemon restarts already (it restarts itself when its
+			// own settings or binary change, OWN-101): wait for that one.
+			err = nil
+			if len(env) > 0 {
+				restartNote = "sxh-daemon was already restarting, so the provider keys of this shell were not carried: run `sxh daemon restart` again to carry them."
+			}
+			env = nil
+		}
 		if err == nil && res.PID > 0 {
 			oldPID = res.PID
 		}
@@ -385,7 +397,13 @@ func daemonCmd(ctx context.Context, args []string) {
 			fatal("config: %v", err)
 		}
 		started := false
-		opts.Progress = func(string) { started = true }
+		opts.Progress = func(msg string) {
+			if strings.HasPrefix(msg, "Upgrading ") {
+				fmt.Println(msg) // a running daemon restarts onto its new binary
+				return
+			}
+			started = true
+		}
 		if err := daemonlink.EnsureDaemon(ctx, opts); err != nil {
 			fatal("%v", err)
 		}

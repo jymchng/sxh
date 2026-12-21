@@ -116,6 +116,17 @@ func main() {
 	// applies its settings' env at start-up (docs/cc-parity/networking.md).
 	envApplied, envWarnings := netx.ApplySettingsEnv(settings.EnvSources(), os.Setenv)
 
+	// Automatic restarts (autorestart.go): what this daemon was started
+	// for, and the daemon-level keys and files as they are before the
+	// configuration is read from them.
+	restartTarget := takeRestartTarget()
+	autoOn := !autoRestartOff()
+	var startKeys map[string]string
+	var startSig string
+	if autoOn {
+		startKeys, _ = daemonKeyValues(*cfgPath)
+	}
+
 	cfg, err := config.LoadRuntime(*cfgPath, func(c *config.Config) {
 		if *dbPath != "" {
 			c.Database.Path = *dbPath
@@ -130,6 +141,17 @@ func main() {
 	if err != nil {
 		failed("config: %v", err)
 	}
+	if autoOn {
+		startSig = sourcesSignature(*cfgPath, cfg.Unconfigured())
+	}
+	// The binary this daemon runs: runtime.health reports it (build_id),
+	// so that clients restart a daemon whose binary was replaced.
+	exe, _ := version.Executable()
+	exeID := ""
+	if exe != "" {
+		exeID, _ = version.FileID(exe)
+	}
+	application.SetDaemonBuild(application.DaemonBuild{ID: version.BuildID(exeID), Executable: exe, AutoRestart: autoOn})
 	logger, err := observability.NewLogger(cfg.Log.Level, cfg.Log.Format)
 	if err != nil {
 		failed("logger: %v", err)
@@ -409,6 +431,25 @@ func main() {
 	signal.Notify(hup, syscall.SIGHUP)
 	r := &restarter{app: app, log: logger, cfg: cfg, unix: unixT, socks: sessSocks}
 
+	// The daemon restarts itself when its own settings or its binary
+	// change (autorestart.go; SXH_DAEMON_AUTO_RESTART=0 turns it off).
+	var auto *autoRestarter
+	autoCtx, autoStop := context.WithCancel(ctx)
+	defer autoStop()
+	if autoOn {
+		auto = newAutoRestarter(logger, app, cfg, *cfgPath, func(req restartRequest) bool {
+			select {
+			case restarts <- req:
+				return true
+			default:
+				return false
+			}
+		})
+		auto.startedFor = restartTarget
+		auto.start(startKeys, startSig, exe)
+		go auto.run(autoCtx)
+	}
+
 	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
 	// only flag the daemon, which then kept running).
 	// The stop is bounded (guard) from before its first log line.
@@ -430,10 +471,14 @@ wait:
 			req = restartRequest{drain: server.DefaultRestartDrain}
 		case req = <-restarts:
 		}
-		if err := r.handOver(ctx, req.drain, req.env); err != nil {
+		if err := r.handOver(ctx, req); err != nil {
 			logger.Error("restart failed; this daemon keeps serving", "err", err)
+			if auto != nil && req.target != "" {
+				auto.restartFailed(ctx, req.target, err)
+			}
 			continue
 		}
+		autoStop()
 		handedOver = true
 		guard.begin("restart")
 		// Running turns are suspended for the successor, which resumes

@@ -152,3 +152,60 @@ func TestSpawnUnderProcessWrapper(t *testing.T) {
 		t.Fatalf("missing launcher: %v", err)
 	}
 }
+
+// OWN-101: a client restarts a daemon whose binary at its path was
+// replaced by another build (the same version rebuilt, or a newer one),
+// never onto an older version, and never when the file is the one the
+// daemon runs; an older daemon without build_id follows its version.
+func TestStaleDaemon(t *testing.T) {
+	ids := map[string]string{"/bin/d": "f2"}
+	vers := map[string]string{"/bin/d": "1.0.0"}
+	oldID, oldProbe := fileIDOf, probeVersion
+	t.Cleanup(func() { fileIDOf, probeVersion = oldID, oldProbe })
+	fileIDOf = func(p string) (string, error) {
+		if id, ok := ids[p]; ok {
+			return id, nil
+		}
+		return "", errors.New("gone")
+	}
+	probeVersion = func(_ context.Context, p string) (string, error) {
+		if v, ok := vers[p]; ok {
+			return v, nil
+		}
+		return "", errors.New("does not run")
+	}
+	ctx := context.Background()
+	h := Health{Version: "1.0.0", BuildID: "1.0.0+f1", Executable: "/bin/d"}
+	if to, ok := staleDaemon(ctx, h, "0.9.0"); !ok || to != "1.0.0" {
+		t.Fatalf("rebuilt binary, older client: %q %v", to, ok)
+	}
+	vers["/bin/d"] = "1.1.0"
+	if to, ok := staleDaemon(ctx, h, "1.0.0"); !ok || to != "1.1.0" {
+		t.Fatalf("newer binary: %q %v", to, ok)
+	}
+	vers["/bin/d"] = "0.9.0"
+	if _, ok := staleDaemon(ctx, h, "2.0.0"); ok {
+		t.Fatal("downgraded a newer daemon")
+	}
+	ids["/bin/d"] = "f1"
+	vers["/bin/d"] = "1.0.0"
+	if _, ok := staleDaemon(ctx, h, "2.0.0"); ok {
+		t.Fatal("restart onto the same file (a newer client elsewhere)")
+	}
+	delete(ids, "/bin/d")
+	if _, ok := staleDaemon(ctx, h, "2.0.0"); ok {
+		t.Fatal("restart with the binary gone")
+	}
+	ids["/bin/d"] = "f3"
+	delete(vers, "/bin/d")
+	if _, ok := staleDaemon(ctx, h, "2.0.0"); ok {
+		t.Fatal("restart onto a binary that does not run")
+	}
+	// A daemon from before build_id.
+	if to, ok := staleDaemon(ctx, Health{Version: "0.9.0"}, "1.0.0"); !ok || to != "1.0.0" {
+		t.Fatalf("older daemon without build: %q %v", to, ok)
+	}
+	if _, ok := staleDaemon(ctx, Health{Version: "1.1.0"}, "1.0.0"); ok {
+		t.Fatal("newer daemon without build restarted")
+	}
+}

@@ -181,8 +181,9 @@ func (r *run) after(p *cmdline.Parsed, t target, res *settings.UpdateResult, add
 }
 
 // restartNote handles a changed key that sxh-daemon reads only when it
-// starts: with --restart the daemon is restarted, otherwise a running
-// daemon gets a line that says how.
+// starts: with --restart the daemon is restarted now, otherwise a
+// running daemon restarts itself once no turn runs (OWN-101), and the
+// line says so.
 func (r *run) restartNote(p *cmdline.Parsed, addr string, changed bool) error {
 	if !changed || !settings.ReadAtDaemonStart(addr) {
 		return nil
@@ -201,7 +202,7 @@ func (r *run) restartNote(p *cmdline.Parsed, addr string, changed bool) error {
 			return failf("sxh daemon restart: %v", err)
 		}
 	case running:
-		fmt.Fprintf(r.Stdout, "sxh-daemon reads %s when it starts: run `sxh daemon restart` to apply it (or give --restart).\n", head)
+		fmt.Fprintf(r.Stdout, "sxh-daemon reads %s when it starts: it restarts itself to apply it once no turn is running (give --restart to restart it now).\n", head)
 	}
 	return nil
 }
