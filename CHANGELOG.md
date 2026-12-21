@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.112 — 2026-12-21 — key prompt shows what you type as *
+
+- `sxh auth set <provider>` shows one `*` for each character of the key instead of hiding the input, as Claude Code's key prompts do; Backspace and Ctrl+U edit, Ctrl+C cancels.
+
 ## v0.1.111 — 2026-12-21 — settings and keys change without restarts; auto-update
 
 - A session uses the API keys (and the provider base-URL variable) of the shell that starts or resumes it, as a new `claude` does: change a key, start `sxh` again, no daemon restart. The keys stay in the daemon's memory for that session and provider only, never reach other sessions, the model's commands, hooks or MCP servers, and are carried across daemon restarts. The "Use this terminal's API keys?" offer is gone. Route `session.keys.set` (feature `session_keys`).
