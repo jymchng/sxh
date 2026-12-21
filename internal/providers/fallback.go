@@ -98,8 +98,10 @@ func StepDownReason(err error) string {
 }
 
 // FallbackReason classifies a failure for the fallback model: overloaded
-// (HTTP 503/529), server_error (another 5xx), model_not_found (404, or a
-// body naming the model as unknown), permission_denied (a body denying
+// (HTTP 503/529), server_error (another 5xx), model_not_found (a 404
+// whose body names the model, or a body naming the model as unknown: a
+// bare "Not Found" 404 is retried without streaming first and switches
+// as last_resort, Claude Code 2.1.353, probe ms2/ns404), permission_denied (a body denying
 // access to the model); "" when the failure is not one a fallback helps.
 func FallbackReason(err error) string {
 	pe, ok := AsError(err)
@@ -115,7 +117,7 @@ func FallbackReason(err error) string {
 		return FallbackOverloaded
 	case pe.Kind == ErrServer && pe.StatusCode >= 500:
 		return FallbackServerError
-	case pe.StatusCode == http.StatusNotFound,
+	case pe.StatusCode == http.StatusNotFound && aboutModel,
 		aboutModel && (strings.Contains(msg, "not found") || strings.Contains(msg, "not_found") ||
 			strings.Contains(msg, "does not exist") || strings.Contains(msg, "unknown model")):
 		return FallbackNotFound
@@ -212,10 +214,41 @@ func (w *WithFallback) tripped(cause error) {
 }
 
 func (w *WithFallback) callFallback(ctx context.Context, req Request) (Stream, error) {
+	from := req.Model
 	if w.Rewrite != nil {
 		w.Rewrite(&req)
 	}
+	req.MaxTokens = fallbackMaxTokens(from, req.Model, req.MaxTokens)
 	return w.Fallback.CreateResponse(ctx, req)
+}
+
+// fallbackMaxTokens is the max_tokens of a request moved from model
+// from to model to: a call sent with from's default output limit goes
+// with to's default (Claude Code 2.1.353 asks claude-opus-5 for 64000
+// after claude-opus-5-5 refused a request of 128000, parity run
+// errors/invalid.text), and no call asks more than to's upper limit.
+func fallbackMaxTokens(from, to string, n int) int {
+	if n <= 0 || from == to || ClaudeModelID(to) == "" {
+		return n
+	}
+	src, dst := ModelOutputLimit(from, 0), ModelOutputLimit(to, 0)
+	if !src.Assumed && n == src.Default {
+		return dst.Default
+	}
+	return min(n, dst.Upper)
+}
+
+// switchKey marks the context of a primary's call with its fallback
+// wrapper (SwitchesAt).
+type switchKey struct{}
+
+// SwitchesAt reports whether the fallback wrapper of the call of ctx,
+// if any, takes over at once on err (a model that is not found or not
+// allowed): the adapter then leaves err to it instead of recovering on
+// its own (the Anthropic adapter's non-streaming retry of a 404).
+func SwitchesAt(ctx context.Context, err error) bool {
+	w, _ := ctx.Value(switchKey{}).(*WithFallback)
+	return w != nil && !w.State.Active() && w.unavailable(err)
 }
 
 // CreateResponse implements Provider.
@@ -223,7 +256,7 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 	if w.State.Active() {
 		return w.callFallback(ctx, req)
 	}
-	st, err := w.Primary.CreateResponse(ctx, req)
+	st, err := w.Primary.CreateResponse(context.WithValue(ctx, switchKey{}, w), req)
 	if err != nil {
 		if ctx.Err() == nil && ((w.unavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
 			w.tripped(err)

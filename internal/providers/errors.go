@@ -84,7 +84,24 @@ type Error struct {
 	// unexplained 400 that the adapter's blind heals did not mend. A
 	// fallback model takes over at once (FallbackLastResort).
 	LastResort bool
+	// NonStreamingFallback marks a failure of a response stream after
+	// the request was accepted (an error event, a broken connection):
+	// Claude Code 2.1.353 sends the request again without streaming
+	// (Request.NonStreaming), at once, or after the third overloaded
+	// error in a row (probes of 2026-12-21,
+	// docs/cc-parity/captures/cc-2.1.353/nonstreaming-fallback). Not set
+	// with CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK.
+	NonStreamingFallback bool
 }
+
+// NonStreamingMaxTokens is the largest max_tokens of a request sent
+// without streaming (Claude Code 2.1.353's non-streaming fallback sends
+// 64000 where the stream asked 128000).
+const NonStreamingMaxTokens = 64000
+
+// EnvDisableNonStreamingFallback turns Claude Code's non-streaming
+// fallback off: a failed stream is retried as a stream.
+const EnvDisableNonStreamingFallback = "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK"
 
 func (e *Error) Error() string {
 	msg := fmt.Sprintf("provider %s: %s: %s", e.Provider, e.Kind, e.Msg)

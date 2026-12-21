@@ -453,7 +453,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	body := anthropicRequest{
 		Model: model, MaxTokens: maxTokens,
-		Temperature: req.Temperature, Stream: true,
+		Temperature: req.Temperature, Stream: !req.NonStreaming,
+	}
+	if req.NonStreaming {
+		// Claude Code's non-streaming fallback (providers.Error.
+		// NonStreamingFallback): the same request in one response, its
+		// max_tokens cut to 64000.
+		body.MaxTokens = min(body.MaxTokens, providers.NonStreamingMaxTokens)
 	}
 	hopts, envCfg, err := a.http.ForContext(ctx)
 	if err != nil {
@@ -468,6 +474,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	lookup := netx.LookupFor(ctx)
 	firstParty := globalScope(baseURL, lookup)
+	// nonStreamOK: a failed stream may be sent again without streaming
+	// (Claude Code 2.1.353; not with
+	// CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK).
+	nonStreamOK := !providers.EnvTruthy(lookup, providers.EnvDisableNonStreamingFallback)
+	// retried404: a 404 to the stream was sent again without streaming.
+	retried404 := false
 	msgs := req.Messages
 	// final: the last attempt of a blind heal (finalHealRequest), sent
 	// with experimental betas off.
@@ -808,15 +820,35 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			stripReplayedThinking(&body)
 			probe.at, probed = probeOut, true
-		case !final && unrecognized400(resp.StatusCode, b) && heal.next(&body):
+		case !final && unrecognized400(resp.StatusCode, b) && (body.Stream || heal.step == 0) && heal.next(&body):
 			// A 400 that names nothing: Claude Code's blind heals
-			// (blindHeal).
-		case !final && unrecognized400(resp.StatusCode, b):
+			// (blindHeal). A request sent without streaming is only
+			// sent once more as it is, and its second refusal is the
+			// error (Claude Code 2.1.353, probe ms/both-fail: two
+			// non-streaming requests, then "API Error: 400 …", no step
+			// down).
+		case !final && body.Stream && unrecognized400(resp.StatusCode, b):
 			// The last heal: the request again with experimental betas
 			// off (blindHeal); its answer, or its error, is the call's.
 			return a.CreateResponse(context.WithValue(ctx, finalHealKey{}, true), finalHealRequest(req, undoDefer != nil))
+		case body.Stream && nonStreamOK && resp.StatusCode == http.StatusNotFound && !providers.SwitchesAt(ctx, providers.ClassifyResponse(a.name, resp, b)):
+			// Claude Code 2.1.353: "Streaming endpoint returned 404,
+			// falling back to non-streaming mode": the same request once
+			// without streaming, unless a fallback takes over at once (a
+			// 404 that names the model, with a model to switch to;
+			// capture cc-2.1.353/model-step-down, probe ms2/ns404).
+			body.Stream = false
+			body.MaxTokens = min(body.MaxTokens, providers.NonStreamingMaxTokens)
+			retried404 = true
 		default:
 			var err error = providers.ClassifyResponse(a.name, resp, b)
+			if pe, ok := providers.AsError(err); ok && retried404 && resp.StatusCode == http.StatusNotFound {
+				// Refused without streaming too: an error no retry of
+				// this model mends (Claude Code: "Switched to Opus 5
+				// because Opus 5.5 returned an error that could not be
+				// retried (404 Not Found)", trigger last_resort).
+				pe.LastResort = true
+			}
 			if pe, ok := providers.AsError(err); ok && final && unrecognized400(resp.StatusCode, b) {
 				// The blind heals did not mend it: a fallback model, if
 				// any, takes over (Claude Code's "last_resort").
@@ -862,7 +894,21 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		a.thinkAccepted.Store(acceptKey, true)
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
+	if !body.Stream {
+		// One JSON message: read as the stream it would have been.
+		raw, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return nil, providers.Classify(a.name, 0, err)
+		}
+		events, err := messageEvents(raw)
+		if err != nil {
+			return nil, providers.Classify(a.name, 0, err)
+		}
+		resp.Body = io.NopCloser(bytes.NewReader(events))
+	}
 	st := newResponseStream(a.name, resp.Body)
+	st.nonStreamFallback = body.Stream && nonStreamOK
 	st.requestID = providers.RequestID(resp.Header)
 	if resp.Request != nil && resp.Request.URL != nil {
 		st.host = resp.Request.URL.Host
@@ -1586,6 +1632,9 @@ type responseStream struct {
 	messageID, requestID string
 	// startUsage is message_start's usage (providers.Message.StartUsage).
 	startUsage *providers.Usage
+	// nonStreamFallback marks the stream's failures for Claude Code's
+	// non-streaming fallback (providers.Error.NonStreamingFallback).
+	nonStreamFallback bool
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -1634,12 +1683,14 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 		if err != nil {
 			pe := providers.Classify(s.name, 0, err)
 			pe.Host, pe.Anthropic = s.host, true
+			pe.NonStreamingFallback = s.nonStreamFallback && ctx.Err() == nil
 			s.err = pe
 			continue
 		}
 		if ev.Event == "error" {
 			pe := streamError(s.name, ev.Data)
 			pe.Host = s.host
+			pe.NonStreamingFallback = s.nonStreamFallback
 			s.err = pe
 			continue
 		}

@@ -724,4 +724,7 @@ type PluginValidateResult struct {
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Errors          []string          `json:"errors"`
 	Warnings        []string          `json:"warnings"`
+	// Text is the report as Claude Code 2.1.353's `plugin validate`
+	// prints it, for clients to show as it is.
+	Text string `json:"text,omitempty"`
 }

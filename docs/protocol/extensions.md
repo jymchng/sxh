@@ -1714,7 +1714,7 @@ absolute plugin directory without enabling anything. Result:
 ```json
 {"path": "/abs/plugin", "valid": true, "name": "toolkit", "version": "1.2.0", "description": "...",
  "digest": "3f9a…", "components": [...], "counts": {...}, "executables": [...],
- "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...]}
+ "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...], "text": "Validating plugin manifest: …"}
 ```
 
 `errors` and `warnings` are Claude Code 2.1.353's `plugin validate`
@@ -1730,6 +1730,10 @@ the plugin's files; a host counts as declared when the manifest's
 `sxh plugin validate --json` prints Claude Code's own report instead
 (`success`, `strict`, `target`, `manifest`, `contents`, `provides`,
 `hosts`, `runs`, `advice`, `directory`), built from the same checks.
+`text` is the whole report as Claude Code 2.1.353's `plugin validate`
+prints it in a session (per-file sections, Provides/Runs/Hosts, the
+plugin directory checks with `•` rows, the verdict); clients show it as
+it is when present.
 
 ### Marketplaces
 

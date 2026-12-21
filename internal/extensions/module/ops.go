@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/plugins/market"
+	"github.com/sxh-io/sxh/internal/plugins/plugincli"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -1300,6 +1301,7 @@ func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
 		Path: r.Path, Valid: r.Valid, Name: r.Name, Version: r.Version, Description: r.Description,
 		Digest: r.Digest, Components: comps, Counts: r.Counts, Executables: nonNil(r.Executables),
 		Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts), Errors: nonNil(r.Errors), Warnings: nonNil(r.Warnings),
+		Text: plugincli.SessionValidationText(r),
 	}, nil
 }
 

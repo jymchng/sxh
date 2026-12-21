@@ -1796,6 +1796,14 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	}
 	_, hasFallback := prov.(*providers.WithFallback)
 	overloads := 0
+	// Claude Code 2.1.353's non-streaming fallback
+	// (providers.Error.NonStreamingFallback): a stream that fails after
+	// it was accepted is sent again at once without streaming; an
+	// overloaded stream only after its third overload in a row
+	// (streamOverloads). The request without streaming is sent at most
+	// twice (nonStreamLeft: one retry), then its failure is the call's.
+	nonStream, skipWait := false, false
+	streamOverloads, nonStreamLeft := 0, 0
 	hold := newHoldGate(cs.hold)
 	giveUp := func(err error) bool {
 		if pe, ok := providers.AsError(err); ok && pe.Model == "" {
@@ -1807,15 +1815,29 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		overloads++
 		return overloads >= providers.Repeated529Limit && providers.GivesUpOnRepeated529(model)
 	}
-	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
-		if attempt > 0 {
-			delay, ok := policy.Delay(attempt, lastErr)
+	for attempt := 0; attempt <= policy.MaxRetries || nonStreamLeft > 0; attempt++ {
+		if nonStream {
+			nonStreamLeft--
+		}
+		if attempt > 0 && skipWait {
+			skipWait = false
+		} else if attempt > 0 {
+			n := attempt
+			if nonStream {
+				n = 1 // its one retry waits as a first retry does
+			}
+			delay, ok := policy.Delay(n, lastErr)
 			if !ok {
 				return nil, fmt.Errorf("agent: provider %s asked to wait longer than %s before retrying: %w", name, policy.MaxRetryAfter, lastErr)
 			}
 			retrying := map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "attempt": attempt + 1,
 				"max_attempts": policy.MaxRetries + 1, "delay_ms": delay.Milliseconds(),
+			}
+			if nonStream {
+				// The one retry of the request without streaming (Claude
+				// Code 2.1.353: api_retry attempt 1, max_retries 1).
+				retrying["attempt"], retrying["max_attempts"] = 2, 2
 			}
 			if pe, ok := providers.AsError(lastErr); ok {
 				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
@@ -1834,7 +1856,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		}
 		start := time.Now()
 		sctx, cancelStream := context.WithCancel(ctx)
-		stream, err := prov.CreateResponse(sctx, *cs.Request)
+		call := *cs.Request
+		call.NonStreaming = nonStream
+		stream, err := prov.CreateResponse(sctx, call)
 		if err != nil {
 			cancelStream()
 			if hold.waiting() {
@@ -1846,6 +1870,18 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				}
 			}
 			lastErr = err
+			if nonStream {
+				// The request without streaming failed: retried once if
+				// the failure may pass, else it is the call's.
+				if pe, ok := providers.AsError(err); ok && pe.Retryable && nonStreamLeft > 0 {
+					l.logger.Warn("provider call without streaming failed (retrying)", "provider", name, "err", err)
+					continue
+				}
+				if pe, ok := providers.AsError(err); ok && pe.Model == "" {
+					pe.Model = model
+				}
+				return nil, fmt.Errorf("agent: provider %s: %w", name, err)
+			}
 			if giveUp(err) {
 				return nil, fmt.Errorf("agent: provider %s: %w", name, &providers.Repeated529Error{Err: err})
 			}
@@ -1983,6 +2019,21 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			res.Reasoning = reasoning.String()
 			res.StopReason = res.Message.StopReason
 			return res, nil
+		}
+		if pe, ok := providers.AsError(consumeErr); ok && pe.NonStreamingFallback && !nonStream && ctx.Err() == nil {
+			// The stream failed after it was accepted: Claude Code
+			// 2.1.353 sends the request again without streaming at once
+			// (no api_retry line), an overloaded stream after its third
+			// overload in a row (probes ms/api-once, ms/ovl-always).
+			overloaded := pe.Kind == providers.ErrOverloaded
+			if overloaded {
+				streamOverloads++
+			}
+			if !overloaded || streamOverloads >= providers.Repeated529Limit {
+				l.logger.Warn("provider stream failed (sending again without streaming)", "provider", name, "attempt", attempt+1, "err", pe)
+				lastErr, nonStream, skipWait, nonStreamLeft = pe, true, true, 2
+				continue
+			}
 		}
 		if re, ok := consumeErr.(errRetry); ok && ctx.Err() == nil {
 			lastErr = re.err

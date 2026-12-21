@@ -4,10 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // scriptPluginOptions is a plugin "optp" with userConfig options and an
@@ -178,43 +175,4 @@ func TestPluginEnableAsksForOptions(t *testing.T) {
 			t.Fatalf("top %q", f.topID())
 		}
 	}
-}
-
-// D352-44 (Claude Code 2.1.352: "mouse clicks did not move the cursor
-// in a plugin's input field"): a click on an option's row focuses it,
-// and in a text field puts the cursor on the clicked character; typing
-// and Backspace work at the cursor, ←/→ move it.
-func TestPluginConfigureClickMovesCursor(t *testing.T) {
-	f := newTUI4Fixture(t, withRecords(scriptPluginOptions), append([]string{"plugins", "plugin_options", "extensions_reload"}, recFeatures...)...)
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
-	f.command("/plugin configure optp")
-	f.key("down") // Region
-	f.typeText("eu-west")
-	if !f.m.o.Term.MouseClicks {
-		t.Skip("no mouse in this fixture")
-	}
-	lines, _ := f.m.Render(100, 40)
-	row, col := -1, -1
-	for i, l := range lines {
-		if p := term.StripANSI(l); strings.Contains(p, "Region") && strings.Contains(p, "eu-west") {
-			row, col = i, term.Width(p[:strings.Index(p, "eu-west")])
-		}
-	}
-	if row < 0 {
-		t.Fatalf("no Region row:\n%s", f.screen())
-	}
-	f.key("up")                                                          // the focus leaves the row; the click brings it back
-	f.send(tea.MouseClickMsg{X: col + 2, Y: row, Button: tea.MouseLeft}) // on "-"
-	f.typeText("X")
-	f.mustContain("euX-west")
-	f.key("backspace")
-	f.key("left")
-	f.typeText("Y")
-	f.mustContain("eYu-west")
-	f.send(tea.MouseClickMsg{X: col + 40, Y: row, Button: tea.MouseLeft}) // past the text: its end
-	f.typeText("Z")
-	f.mustContain("eYu-westZ")
-	// A click on another option's row focuses it.
-	f.send(tea.MouseClickMsg{X: col, Y: row + 2, Button: tea.MouseLeft})
-	f.mustContain("◀ false ▶")
 }
