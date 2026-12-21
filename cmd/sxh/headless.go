@@ -642,6 +642,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	if r.cc != nil {
 		r.cc.lastInterrupted = false
+		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
 		r.cc.userUUIDs = nil
 		r.warnCwdGone(s)
@@ -1060,6 +1061,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 				}
 				finish("error_during_execution", nil, t.Error)
+				if r.cc != nil {
+					r.cc.lastFailed = true
+				}
 				return exitTurnFailed
 			default:
 				// Interrupted by another client.
@@ -1274,8 +1278,14 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			r.cc.initDone = false
 		}
 		code = r.run(ctx, text, sigs)
-		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted()])
-		if code != exitOK {
+		// Claude Code 2.1.353 ends the command of a turn that failed
+		// (an API error as its result) as cancelled, with idle, and
+		// goes on with the next message; the run's status is the last
+		// turn's (probes errs and long, 2026-12-21). sxh said
+		// completed and ended the run.
+		failed := r.cc != nil && r.cc.lastFailed
+		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted() || failed])
+		if code != exitOK && !failed {
 			return code
 		}
 		ran = true

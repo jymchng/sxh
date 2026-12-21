@@ -40,6 +40,9 @@ type ccOut struct {
 	// lastInterrupted: the last turn ended interrupted (the SDK
 	// protocol's command_lifecycle "cancelled").
 	lastInterrupted bool
+	// lastFailed: the last turn failed (an API error printed as its
+	// result). A stream-json input goes on with its next message.
+	lastFailed bool
 	// userUUID is the uuid of the stream-json user message whose turn
 	// runs: Claude Code adds user_message_uuid and user_message_uuids
 	// to its assistant and result messages (probe3).

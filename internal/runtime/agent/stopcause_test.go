@@ -149,26 +149,36 @@ func TestTaskStopMarksItsCalls(t *testing.T) {
 	}
 }
 
-// D352-46: a message sent now ends the turn. The cut call and the calls
-// that had not started say so with Claude Code's markers; nothing was
-// refused.
-func TestSendNowCutMarksItsCalls(t *testing.T) {
-	stored, last, err, _ := stopDuringSleep(t, ErrSendNow)
-	if !errors.Is(err, context.Canceled) {
+// D352-46, as Claude Code 2.1.353 does live (captures
+// cc-2.1.353/tool-call-markers p7n): a message sent now with nothing to
+// move to the background cuts the turn exactly as Esc does, but the
+// interruption is not marked as a stop (no stop reminder follows).
+func TestSendNowCutIsRecordedAsTheUsersStop(t *testing.T) {
+	stored, last, err, env := stopDuringSleep(t, ErrSendNow)
+	if !errors.Is(err, ErrInterrupted) {
 		t.Fatalf("err = %v", err)
 	}
 	got := modelResults(last)
-	if got["c1"].Content != "[Tool call did not complete: the turn was ended to deliver the message that follows. Nothing refused it; re-run it if still needed.]" || !got["c1"].IsError {
+	if got["c1"].Content != tools.UserStoppedRunning || !got["c1"].IsError {
 		t.Fatalf("running call: %q", got["c1"].Content)
 	}
-	if got["c2"].Content != "[Tool call skipped: the turn ended to deliver the message that follows before this call ran. Nothing refused it; re-run it if still needed.]" {
+	if got["c2"].Content != tools.UserRejected {
 		t.Fatalf("queued call: %q", got["c2"].Content)
 	}
 	if stored["c1"]["interrupted"] != true {
 		t.Fatalf("the cut call is not marked interrupted: %v", stored["c1"])
 	}
-	if lastText(last) == tools.InterruptedForToolUse {
-		t.Fatal("a send-now cut is not the user's interruption")
+	if lastText(last) != tools.InterruptedForToolUse {
+		t.Fatalf("last text %q", lastText(last))
+	}
+	for _, it := range env.store.snapshot() {
+		var c struct {
+			Source string `json:"source"`
+			Stop   bool   `json:"stop"`
+		}
+		if it.Type == conversation.Context && json.Unmarshal(it.Content, &c) == nil && c.Source == ContextSourceInterrupt && c.Stop {
+			t.Fatal("a send-now cut is marked as the user's stop: a stop reminder would follow the message")
+		}
 	}
 }
 
@@ -188,23 +198,13 @@ func TestSystemStopMarksItsCalls(t *testing.T) {
 	}
 }
 
-// D352-46: an MCP call cut by a message sent now gets the long text
-// (it may have reached its server); a planned restart's cause keeps its
-// own text.
+// A task stop says the same to every tool; a planned restart's cause
+// keeps its own text.
 func TestStoppedRunningTextByCause(t *testing.T) {
 	cut := func(cause error) context.Context {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		cancel(cause)
 		return ctx
-	}
-	mcp := stoppedRunningText(cut(ErrSendNow), "mcp__mail__send")
-	if !strings.HasPrefix(mcp, "The tool call was interrupted before a result was received, because a new message ended the turn. Nobody refused it. It may have finished, or may still finish, even if you look and find no sign of it yet. If it sends, posts, books or buys something,") ||
-		!strings.Contains(mcp, "The exception is a message to a Claude task, session, Project or agent, or a call that stops one:") ||
-		!strings.HasSuffix(mcp, "For any other call, check what it already did before you run it again.") {
-		t.Fatalf("MCP text %q", mcp)
-	}
-	if got := stoppedRunningText(cut(ErrSendNow), "Bash"); got != SendNowRunningText {
-		t.Fatalf("Bash under send now: %q", got)
 	}
 	if got := stoppedRunningText(cut(ErrTaskStopped), "mcp__mail__send"); got != TaskStoppedRunningText {
 		t.Fatalf("MCP under a task stop: %q", got)
@@ -235,11 +235,6 @@ func TestStoppedOutputForApprovalsAndFinishedCalls(t *testing.T) {
 	stoppedOutput(cut(nil), "Bash", &out)
 	if out.Output != "[Tool call not completed: the turn was ended by the system, not by the user, while an approval request was open, so the action awaiting approval did not run. Nobody refused it, so this is not the user's decision; ask again if it is still needed.]" || out.Data["interrupted"] != true {
 		t.Fatalf("system: %+v", out)
-	}
-	out = waiting()
-	stoppedOutput(cut(ErrSendNow), "Bash", &out)
-	if out.Output != "[Tool call not completed: an approval request was still unanswered when the message that follows arrived and was closed, so the action awaiting approval did not run. Nobody refused it, so this is not the user's decision; ask again if it is still needed.]" {
-		t.Fatalf("send now: %+v", out)
 	}
 	out = waiting()
 	stoppedOutput(cut(ErrTaskStopped), "Bash", &out)

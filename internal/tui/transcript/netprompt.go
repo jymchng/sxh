@@ -40,7 +40,7 @@ type NetAllowed struct {
 type NetState struct {
 	// Asking is the site the prompt under the call asks about ("":
 	// none), with the labels of the three keys.
-	Asking                       string
+	Asking                      string
 	KeyAlways, KeyOnce, KeyDeny string
 	// Allowed are the sites allowed on that prompt, oldest first.
 	Allowed []NetAllowed

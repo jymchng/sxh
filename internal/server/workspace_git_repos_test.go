@@ -41,7 +41,7 @@ func TestWorkspaceGitRepos(t *testing.T) {
 	d, _ := startWS(t)
 	c := d.Client(t)
 	ctx := context.Background()
-	sid := newSession(t, c, main, "")
+	sid := newSession(t, c, main, "controller")
 	if _, err := c.SessionAddDir(ctx, sid, other); err != nil {
 		t.Fatal(err)
 	}

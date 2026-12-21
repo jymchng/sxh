@@ -80,14 +80,13 @@ const ContextSourceInstructionsReread = "instructions_reread"
 // 2.1.337 `ti`, CLAUDE_CODE_RESUME_PROMPT; the same text is in 2.1.351).
 const RespawnResumePrompt = "Continue from where you left off. Note: this session was automatically restarted after its process exited unexpectedly; the user has not sent a new message since the restart. Re-verify anything time-sensitive (branch state, running processes, prior partial work) before continuing."
 
-// RejectedSiblingText was Claude Code's result of a call that came after
-// a refused one in the same response (bundle rF) up to 2.1.352. From
-// 2.1.353 such a call gets SkippedAfterRefusalText (D353-29), and the
-// loop no longer sends this text. Claude Code 2.1.353 still sends it,
-// with no server flags, to a call that had not started when a message
-// sent now ended the turn (captures cc-2.1.353/tool-call-markers, p7 and
-// sj1), where sxh sends the text Claude Code has for that with its
-// flags on (SendNowSkippedText).
+// RejectedSiblingText is Claude Code 2.1.353's result of a call that had
+// not started when a message sent now moved the running call of its
+// response to the background (live, captures
+// cc-2.1.353/tool-call-markers p7 and sj1; application: sendnow.go).
+// Up to 2.1.352 it was also the result of a call that came after a
+// refused one (bundle rF), which is SkippedAfterRefusalText from
+// 2.1.353 (D353-29).
 const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
 
 // DeferredSiblingText is Claude Code 2.1.349's result of a call a

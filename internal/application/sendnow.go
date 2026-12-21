@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -96,6 +97,9 @@ type sendNowWatch struct {
 	// end (SendNowOptions.Held). With no prompt raised, the turn ends at
 	// its next tool-round boundary so that they run.
 	held bool
+	// skipRest: a call of the running tool round was moved for the
+	// message; the calls of that round not yet started do not run.
+	skipRest bool
 }
 
 // heldOnly reports a watch that only pushes the turn to its end: the
@@ -149,6 +153,10 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 		},
 		BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){
 			func(_ context.Context, c *agent.ToolCallInfo) (*tools.Result, error) {
+				if s.sendNowSkipsCall(c.TurnInfo) {
+					return &tools.Result{Output: agent.RejectedSiblingText, IsError: true, NotRun: true,
+						Data: map[string]any{agent.DataSkipped: true}}, nil
+				}
 				s.setPhase(c.TurnInfo, func(p *livePhase) { p.sampling, p.callID, p.tool = false, c.CallID, c.Name })
 				return nil, nil
 			},
@@ -371,7 +379,15 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 		if c.lastCall != ph.callID {
 			c.lastCall, c.unmovable = ph.callID, 0
 		}
-		if moved := s.moveHolder(ctx, sessionID, w.turnID, ph.callID, ph.tool); moved {
+		// From here the calls of the response that have not started do
+		// not run (sendNowSkipsCall): set before the move, or the loop
+		// could start the next call before the move is known here.
+		s.sendNowSkip(w, true)
+		moved := s.moveHolder(ctx, sessionID, w.turnID, ph.callID, ph.tool)
+		if !moved {
+			s.sendNowSkip(w, false)
+		}
+		if moved {
 			w.moved[ph.callID], c.awaiting, c.unmovable = true, 0, 0
 			s.sendNowEvent(ctx, sessionID, w.turnID, SendNowMoved, map[string]any{
 				"moved": 1, "call_ids": []string{ph.callID}, "tool": ph.tool,
@@ -409,6 +425,7 @@ const SendNowStopped = "stopped_for_commands"
 // then wait for the turn's end, as in Claude Code when prompts were
 // raised with them).
 func (s *Services) sendNowStopBoundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
+	s.sendNowRoundEnded(cs.TurnInfo)
 	st := s.sendNowState()
 	st.mu.Lock()
 	w := st.watch[cs.SessionID]
@@ -488,6 +505,41 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 	return true
 }
 
+// What Claude Code 2.1.353 does with the rest of a response once a
+// message sent now has moved its running call to the background (live,
+// docs/cc-parity/captures/cc-2.1.353/tool-call-markers p7 and sj1): the
+// calls that have not started do not run, each gets
+// agent.RejectedSiblingText ("The user doesn't want to take this action
+// right now. …"), no interruption is recorded and the turn goes on with
+// the message. skipRest holds that for the round the move was made in.
+
+// sendNowSkip sets or clears the watch's skipRest.
+func (s *Services) sendNowSkip(w *sendNowWatch, on bool) {
+	st := s.sendNowState()
+	st.mu.Lock()
+	w.skipRest = on
+	st.mu.Unlock()
+}
+
+// sendNowSkipsCall reports whether a call about to start is skipped.
+func (s *Services) sendNowSkipsCall(info agent.TurnInfo) bool {
+	st := s.sendNowState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	w := st.watch[info.SessionID]
+	return w != nil && w.turnID == info.TurnID && w.skipRest
+}
+
+// sendNowRoundEnded ends the skipping at the end of the tool round.
+func (s *Services) sendNowRoundEnded(info agent.TurnInfo) {
+	st := s.sendNowState()
+	st.mu.Lock()
+	if w := st.watch[info.SessionID]; w != nil && w.turnID == info.TurnID {
+		w.skipRest = false
+	}
+	st.mu.Unlock()
+}
+
 // moveHolder moves the running tool call callID to the background without
 // stopping it: a foreground shell becomes a managed process (BG-06), a
 // foreground subagent a background one (agent.background). A moved
@@ -500,6 +552,10 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 // send now on a foreground subagent would move it only after that wait
 // (D347-22); a subagent not started yet moves at a later check.
 func (s *Services) moveHolder(ctx context.Context, sessionID, turnID, callID, tool string) bool {
+	if strings.HasPrefix(tool, mcpToolPrefix) {
+		// An MCP call becomes an MCP task (mcp_sendnow.go).
+		return s.moveMCPHolder(ctx, sessionID, callID, tool)
+	}
 	if s.moveAgentHolder(ctx, sessionID, callID, procs.ViaSendNow) {
 		return true
 	}

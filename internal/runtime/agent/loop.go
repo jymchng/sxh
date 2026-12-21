@@ -941,8 +941,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
 			record := map[string]any{"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt}
-			if UserInterrupted(ctx) && !refused {
-				record[InterruptStopField] = true // the user's stop, not a "No"
+			if UserInterrupted(ctx) && !refused && !SentNow(ctx) {
+				record[InterruptStopField] = true // the user's stop, not a "No" or a message sent now
 			}
 			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
 			if err == nil {

@@ -20,13 +20,20 @@ import (
 //	the user's "No" to one call     (the refused call:           SkippedAfterRefusalText
 //	                                tools.UserRejected)
 //	Claude's TaskStop of a subagent TaskStoppedRunningText       TaskStoppedSkippedText
-//	a message sent now              SendNowRunningText, for an   SendNowSkippedText
-//	                                MCP tool SendNowMCPText
+//	a message sent now, with        tools.UserStoppedRunning     tools.UserRejected
+//	nothing to move (ErrSendNow)
 //	the daemon or a module          SystemStoppedRunningText     SystemSkippedText
 //	(the session's process ended)   SessionEndedText on resume   SessionEndedText
 //
 // An approval request that was open when the turn ended is answered
-// with ApprovalClosed…Text instead.
+// with ApprovalClosedBySystemText instead.
+//
+// A message sent now (Ctrl+X Ctrl+S) first moves the running call to
+// the background; the calls of the response that had not started then
+// get RejectedSiblingText and the turn goes on with the message
+// (application: sendnow.go). Only with nothing to move is the turn cut,
+// and then exactly as by Esc, with no stop reminder after it (live
+// 2.1.353, captures tool-call-markers p7, p7n, sj1).
 const (
 	// TaskStoppedRunningText: the subagent's task was stopped by Claude
 	// (TaskStop) while the call ran (2.1.352, D352-28).
@@ -41,16 +48,6 @@ const (
 	// refused one in the same response and never ran (2.1.353, D353-29;
 	// 2.1.352 and earlier: RejectedSiblingText or the refusal itself).
 	SkippedAfterRefusalText = TaskStoppedSkippedText + " " + OnlyUserContinuesText
-
-	// SendNowRunningText: the turn was ended to deliver a message
-	// (send now) while the call ran.
-	SendNowRunningText = "[Tool call did not complete: the turn was ended to deliver the message that follows. Nothing refused it; re-run it if still needed.]"
-	// SendNowSkippedText: the same, for a call that had not started.
-	SendNowSkippedText = "[Tool call skipped: the turn ended to deliver the message that follows before this call ran. Nothing refused it; re-run it if still needed.]"
-	// SendNowMCPText is SendNowRunningText for an MCP tool, whose call
-	// may have reached its server (2.1.352, D352-46; the wording of
-	// 2.1.353, which names "a Claude task, session, Project or agent").
-	SendNowMCPText = "The tool call was interrupted before a result was received, because a new message ended the turn. Nobody refused it. It may have finished, or may still finish, even if you look and find no sign of it yet. If it sends, posts, books or buys something, or changes something that other people see, don't do it again, with this tool or in another way, unless the user asks you to, and tell the user that it may have gone through. The exception is a message to a Claude task, session, Project or agent, or a call that stops one: check whether it got through, and if you see no sign of it, do it again and say in a message that it may be a repeat. If it only reads, run it again if you still need it. For any other call, check what it already did before you run it again."
 
 	// SystemStoppedRunningText: the turn was ended by something that is
 	// neither the user nor a message (the daemon, a module, a watchdog)
@@ -70,15 +67,21 @@ const (
 	// ApprovalClosedBySystemText: the turn was ended by the system
 	// while the call's approval request was open.
 	ApprovalClosedBySystemText = "[Tool call not completed: the turn was ended by the system, not by the user, while an approval request was open, so the action awaiting approval did not run. Nobody refused it, so this is not the user's decision; ask again if it is still needed.]"
-	// ApprovalClosedByMessageText: a message sent now ended the turn
-	// while the call's approval request was open.
-	ApprovalClosedByMessageText = "[Tool call not completed: an approval request was still unanswered when the message that follows arrived and was closed, so the action awaiting approval did not run. Nobody refused it, so this is not the user's decision; ask again if it is still needed.]"
 )
 
 // Markers of the same family that sxh does not send. No offline run of
 // 2.1.353 produced any of them, so when Claude Code sends each is read
 // from its words alone:
 //
+//   - `[Tool call did not complete: the turn was ended to deliver the
+//     message that follows. Nothing refused it; re-run it if still
+//     needed.]`, `[Tool call skipped: the turn ended to deliver the
+//     message that follows before this call ran. …]`, `The tool call was
+//     interrupted before a result was received, because a new message
+//     ended the turn. …` (an MCP call) and `[Tool call not completed: an
+//     approval request was still unanswered when the message that
+//     follows arrived and was closed, …]`: a turn ended for a message.
+//     Live, 2.1.353 never sends them for a message sent now (see above).
 //   - `[Tool call result not in this copy: this session was copied from
 //     another session before that session recorded this call's result. …]`:
 //     a copy of a session made while a call runs. A stored call with no
@@ -112,9 +115,11 @@ var (
 	// ErrTaskStopped is the cause of a subagent's turn that Claude
 	// stopped (TaskStop by its parent).
 	ErrTaskStopped error = &stopCause{"the task was stopped"}
-	// ErrSendNow is the cause of a turn ended to deliver a message at
-	// once (send now).
-	ErrSendNow error = &stopCause{"the turn was ended to deliver a message"}
+	// ErrSendNow is the cause of a turn cut to deliver a message at
+	// once (send now with nothing to move to the background). Claude
+	// Code 2.1.353 records it as the user's stop (UserInterrupted), but
+	// no stop reminder follows the message (live, p7n).
+	ErrSendNow error = sentNow{}
 	// ErrUserStoppedTask is the cause of a subagent's turn the user
 	// stopped (the agent list's stop, agent.cancel): the user's stop
 	// (UserInterrupted), recorded as Claude Code records it for a
@@ -122,6 +127,17 @@ var (
 	// (2.1.353, live).
 	ErrUserStoppedTask error = userStoppedTask{}
 )
+
+type sentNow struct{}
+
+func (sentNow) Error() string        { return "the turn was ended to deliver a message" }
+func (sentNow) Is(target error) bool { return target == ErrUserInterrupt }
+
+// SentNow reports whether ctx was cancelled to deliver a message at
+// once.
+func SentNow(ctx context.Context) bool {
+	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrSendNow)
+}
 
 type userStoppedTask struct{}
 
@@ -151,11 +167,6 @@ func stoppedRunningText(ctx context.Context, tool string) string {
 	switch {
 	case errors.Is(cause, ErrTaskStopped):
 		return TaskStoppedRunningText
-	case errors.Is(cause, ErrSendNow):
-		if strings.HasPrefix(tool, "mcp__") {
-			return SendNowMCPText
-		}
-		return SendNowRunningText
 	case errors.As(cause, &ti):
 		return ti.ToolInterrupted()
 	}
@@ -169,8 +180,6 @@ func skippedText(ctx context.Context) string {
 	switch {
 	case errors.Is(cause, ErrTaskStopped):
 		return TaskStoppedSkippedText
-	case errors.Is(cause, ErrSendNow):
-		return SendNowSkippedText
 	}
 	return SystemSkippedText
 }
@@ -178,12 +187,8 @@ func skippedText(ctx context.Context) string {
 // approvalClosedText is the result of a call whose approval request was
 // open when such a stop ended the turn.
 func approvalClosedText(ctx context.Context) string {
-	cause := context.Cause(ctx)
-	switch {
-	case errors.Is(cause, ErrTaskStopped):
+	if errors.Is(context.Cause(ctx), ErrTaskStopped) {
 		return TaskStoppedSkippedText
-	case errors.Is(cause, ErrSendNow):
-		return ApprovalClosedByMessageText
 	}
 	return ApprovalClosedBySystemText
 }

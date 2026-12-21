@@ -209,3 +209,34 @@ func TestSDKMCPSetServersInBackground(t *testing.T) {
 	closeIn()
 	<-done
 }
+
+// TestSDKGoesOnAfterFailedTurn: a turn that fails (an API error as its
+// result) ends its command as cancelled, with idle, and the run takes
+// the next message; its status is the last turn's. Claude Code 2.1.353
+// does so (probes errs and long, 2026-12-21); sxh said completed and
+// ended the run at the failure.
+func TestSDKGoesOnAfterFailedTurn(t *testing.T) {
+	h, done, fk, closeIn := startSDK(t, false, nil)
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "bad", Match: "^bad$", Steps: []fake.ScriptStep{{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "something is wrong"}}}},
+		{Name: "quick", Match: "^quick$", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+	}})
+	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "bad"}, "uuid": u1})
+	if res := h.wait(isType("result", "")); res["is_error"] != true {
+		t.Fatalf("failed turn's result: %v", res)
+	}
+	end := h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == u1 && m["state"] != "queued" && m["state"] != "started"
+	})
+	if end["state"] != "cancelled" || end["idle"] != true {
+		t.Errorf("failed turn's command ended %v (idle %v), want cancelled with idle", end["state"], end["idle"])
+	}
+	if res := sdkTurn(h, "quick", u2); res["subtype"] != "success" || res["is_error"] == true || res["result"] != "quick answer" {
+		t.Errorf("turn after the failure: %v", res)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d, want the last turn's 0", code)
+	}
+}
