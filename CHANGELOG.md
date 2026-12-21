@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.111 — 2026-12-21 — settings and keys change without restarts; auto-update
+
+- A session uses the API keys (and the provider base-URL variable) of the shell that starts or resumes it, as a new `claude` does: change a key, start `sxh` again, no daemon restart. The keys stay in the daemon's memory for that session and provider only, never reach other sessions, the model's commands, hooks or MCP servers, and are carried across daemon restarts. The "Use this terminal's API keys?" offer is gone. Route `session.keys.set` (feature `session_keys`).
+- sxh-daemon restarts itself, keeping sessions and clients, once no turn runs when its own settings change (`providers`, `daemon.*`, top-level `apiKeyHelper`/`customHeadersHelper`/`proxyAuthHelper`) or a first provider key appears; an edit that does not load is not applied. Event `runtime.restarting`, feature `daemon_auto_restart`; `SXH_DAEMON_AUTO_RESTART=0` turns it off.
+- Auto-update as Claude Code: release builds check at start and every 30 minutes, install in the background and show `Update installed · Restart to update` (`DISABLE_AUTOUPDATER`, `DISABLE_UPDATES`). The daemon moves to a replaced binary once idle, and every `sxh`, `sxh -p` and `sxh daemon start` restarts a daemon built from another binary (never an older one); `runtime.health` reports `build_id`. Release builds now carry their commit, so updates start from this release on.
+- Every settings change clears the cached `apiKeyHelper`, `customHeadersHelper` and stored keys. A 401 on a key from a variable tries the stored key and helper once, then reads `Invalid API key · Fix external API key`; a key or header value with a line break or other bad character is refused before sending with Claude Code's messages.
+- Claude Code 2.1.353 leftovers: EnterWorktree and ExitWorktree quote paths and branches in curly quotes; TaskStop with an unknown id lists the running teammates and agents; the workflow journal records `inputSha256`.
+- Docs: `docs/cc-parity/settings-reload.md` compares how Claude Code and sxh take settings and key changes.
+
 ## v0.1.110 — 2026-12-21 — Claude Code 2.1.353; background agents' agents in the panel
 
 - Parity with Claude Code 2.1.352 and 2.1.353: every change of both releases is triaged in `docs/cc-parity/diff-2.1.351-2.1.353.md` (153 rows: 88 done, 52 already matching, 11 not applicable, 2 adapted).
