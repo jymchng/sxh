@@ -1,7 +1,6 @@
 package transcript
 
 import (
-	"net"
 	"slices"
 	"strings"
 
@@ -75,8 +74,17 @@ type netCall struct {
 // netHost is a blocked site without its port (a result may name
 // `example.com:80`; Claude Code's rows name the site).
 func netHost(h string) string {
-	if host, port, err := net.SplitHostPort(h); err == nil && host != "" && strings.Trim(port, "0123456789") == "" {
-		return host
+	// As net.SplitHostPort (the TUI imports no net package: pkg/client
+	// boundary): "[v6]:port" or "host:port" with a single colon.
+	digits := func(p string) bool { return p != "" && strings.Trim(p, "0123456789") == "" }
+	if strings.HasPrefix(h, "[") {
+		if i := strings.Index(h, "]:"); i > 1 && digits(h[i+2:]) {
+			return h[1:i]
+		}
+		return h
+	}
+	if i := strings.LastIndexByte(h, ':'); i > 0 && strings.Count(h, ":") == 1 && digits(h[i+1:]) {
+		return h[:i]
 	}
 	return h
 }

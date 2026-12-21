@@ -306,6 +306,28 @@ func writeFindings(w io.Writer, errs, warnings []plugins.Finding) {
 // "Provides:", "Runs:", the hosts lines, the plugin directory checks
 // and the advice. The caller prints the verdict.
 func writeValidation(w io.Writer, r plugins.Report, profile bool) {
+	writeValidationAs(w, r, profile, false)
+}
+
+// SessionValidationText is `/plugin validate <path>` in a session, as
+// Claude Code 2.1.353 prints it (captures/cc-2.1.353/plugin-validate-
+// more/tui-*.txt): the command line's report without "Provides:",
+// "Runs:" and the hosts lines, "•" in place of "❯", then the verdict.
+func SessionValidationText(r plugins.Report) string {
+	var b strings.Builder
+	writeValidationAs(&b, r, false, true)
+	verdict, _ := validationVerdict(r, false, false)
+	b.WriteString(verdict)
+	lines := strings.Split(b.String(), "\n")
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "  ❯ "); ok {
+			lines[i] = "  • " + rest
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func writeValidationAs(w io.Writer, r plugins.Report, profile, session bool) {
 	switch {
 	case r.ManifestFile != "":
 		fmt.Fprintf(w, "Validating plugin manifest: %s\n\n", r.ManifestFile)
@@ -337,7 +359,7 @@ func writeValidation(w io.Writer, r plugins.Report, profile bool) {
 		head  string
 		lines []string
 	}{{"Provides:", r.Provides.Lines()}, {"Runs:", r.Runs.Lines()}} {
-		if len(sec.lines) == 0 {
+		if len(sec.lines) == 0 || session {
 			continue
 		}
 		fmt.Fprintf(w, "%s\n\n", sec.head)
@@ -346,7 +368,7 @@ func writeValidation(w io.Writer, r plugins.Report, profile bool) {
 		}
 		fmt.Fprintln(w)
 	}
-	if lines := r.HostsReport.Lines(); len(lines) > 0 {
+	if lines := r.HostsReport.Lines(); len(lines) > 0 && !session {
 		fmt.Fprintf(w, "%s\n\n", strings.Join(lines, "\n"))
 	}
 	if r.Directory != nil {
