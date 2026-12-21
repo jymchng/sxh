@@ -34,6 +34,9 @@ type restarter struct {
 type restartRequest struct {
 	drain time.Duration
 	env   map[string]string
+	// reason and target describe an automatic restart (autorestart.go):
+	// target goes to the successor as envRestartTarget.
+	reason, target string
 }
 
 // armWait bounds how long the successor may take to load its
@@ -49,7 +52,8 @@ const armWait = 30 * time.Second
 // env, filtered by the server); every other variable is this daemon's.
 // Their names, never their values, are logged and passed on in the
 // handover manifest.
-func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[string]string) error {
+func (r *restarter) handOver(ctx context.Context, req restartRequest) error {
+	drain, env := req.drain, req.env
 	bin, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("cannot find this daemon's binary: %w", err)
@@ -67,7 +71,7 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[s
 	}
 	slices.Sort(carried)
 	carried = slices.Compact(carried)
-	r.log.Info("restart requested", "binary", bin, "drain", drain.String(), "carried_env", envNames(env))
+	r.log.Info("restart requested", "binary", bin, "drain", drain.String(), "carried_env", envNames(env), "reason", req.reason)
 	r.waitIdle(ctx, drain)
 	ctl, err := r.unix.ListenerFile()
 	if err != nil {
@@ -83,8 +87,14 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[s
 			_ = h.File.Close()
 		}
 	}()
+	succEnv := server.MergeEnv(os.Environ(), env)
+	if req.target != "" {
+		// Not a credential: not in CarriedEnv. The successor removes it
+		// from its environment at start (takeRestartTarget).
+		succEnv = append(succEnv, envRestartTarget+"="+req.target)
+	}
 	succ, err := server.StartSuccessor(server.SuccessorSpec{
-		Binary: argv[0], Args: argv[1:], Env: server.MergeEnv(os.Environ(), env), CarriedEnv: carried,
+		Binary: argv[0], Args: argv[1:], Env: succEnv, CarriedEnv: carried,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 		Control: ctl, ControlPath: r.unix.Path(), Sessions: socks,
 	})

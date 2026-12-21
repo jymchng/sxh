@@ -729,12 +729,19 @@ func (s *Services) RuntimeHealth(ctx context.Context) (map[string]any, error) {
 		// answers start-up requests and holds the others.
 		status = "starting"
 	}
-	return map[string]any{
+	out := map[string]any{
 		"status":    status,
 		"version":   versionString(),
 		"uptime_ms": s.Uptime().Milliseconds(),
 		"database":  dbOK,
-	}, nil
+	}
+	// The binary it runs (OWN-101): a client restarts a daemon whose
+	// executable was replaced since it started.
+	if b := CurrentDaemonBuild(); b.ID != "" {
+		out["build_id"] = b.ID
+		out["executable"] = b.Executable
+	}
+	return out, nil
 }
 
 // RuntimeStatus reports detailed operational state.

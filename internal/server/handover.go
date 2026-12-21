@@ -55,6 +55,13 @@ const HandoverEnv = "SXH_HANDOVER_FD"
 // sockets.
 const FeatureDaemonRestart = "daemon_restart"
 
+// FeatureDaemonAutoRestart is advertised when sxh-daemon restarts itself
+// (the hand-over of runtime.restart) once no turn runs, after a
+// daemon-level setting changed or its binary was replaced, and sends
+// runtime.restarting to the live sessions first (OWN-101,
+// docs/protocol/transport.md "Automatic restarts").
+const FeatureDaemonAutoRestart = "daemon_auto_restart"
+
 // Handover socket kinds.
 const (
 	handoverControl = "control"

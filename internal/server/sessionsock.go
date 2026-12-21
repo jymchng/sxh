@@ -39,6 +39,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -780,6 +781,9 @@ func (s *Server) features() []string {
 	}
 	if s.restart != nil {
 		f = append(f, FeatureDaemonRestart)
+		if application.CurrentDaemonBuild().AutoRestart {
+			f = append(f, FeatureDaemonAutoRestart)
+		}
 	}
 	if s.app != nil && s.app.ShellAdoption() {
 		f = append(f, FeatureShellAdopt)
