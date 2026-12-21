@@ -511,9 +511,13 @@ sxh-only setting:
   offered on a custom `ANTHROPIC_BASE_URL` (first party) and fail unless
   the endpoint implements `web_search_20250305`. sxh instead hides it
   unless a backend resolves, which is already a deviation;
-- not yet checked in sxh: the 2.1.35x fix "Claude not using an MCP web
-  search or fetch tool in auto mode when settings deny the built-in
-  `WebSearch`". It concerns the auto-mode classifier; to be verified.
+- the 2.1.353 fix "Claude not using an MCP web search or fetch tool in
+  auto mode when settings deny the built-in `WebSearch`" (D353-32): sxh
+  matches (checked 2026-12-21, OWN-098): the auto-mode classifier is not
+  given a deny rule on the whole of `WebSearch` or `WebFetch`, so it does
+  not block an MCP search or fetch tool for it
+  (internal/application/automode.go `classifierDenyRule`;
+  TestClassifierDenyRulesLeaveOutWebTools; knowledge/04-permissions-and-modes.md).
 
 So the backends are a deliberate difference, listed in
 `docs/differences-from-cc.md`. Owner decision, 2026-12-21: keep them as
