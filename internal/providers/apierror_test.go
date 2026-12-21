@@ -59,6 +59,14 @@ func TestDescribeAPIError(t *testing.T) {
 		{
 			name:  "credit balance",
 			err:   refusal(t, anthropicURL, 400, anthropicBody("invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."), reqID),
+			text:  "Credit balance is too low · Add funds: clau.de/add-funds",
+			class: "billing_error", status: 400, requestID: "req_011CXYZ",
+		},
+		{
+			// A gateway's refusal keeps the plain text (Claude Code
+			// 2.1.353, parity runs errors/credit and errors/credit-api).
+			name:  "credit balance behind a gateway",
+			err:   refusal(t, "http://127.0.0.1:4000/v1/messages", 400, anthropicBody("invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."), reqID),
 			text:  "Credit balance is too low",
 			class: "billing_error", status: 400, requestID: "req_011CXYZ",
 		},

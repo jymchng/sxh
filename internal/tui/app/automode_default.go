@@ -16,7 +16,7 @@ import (
 // while auto mode is available, the first such session asks "Make auto
 // mode your default permission mode?". Yes writes permissions.defaultMode
 // "auto" to the user settings and switches the session to auto; either
-// answer records hasSeenAutoDefaultNudge (and Yes hasSeenAutoModeEntryWarning)
+// answer records hasSeenAutoDefaultNudge (and Yes hasSeenAutoDefaultNotice)
 // in ~/.sxh.json, so it is asked once. sxh-daemon marks such a session
 // with metadata auto_default_nudge (feature auto_default_nudge).
 
@@ -61,7 +61,7 @@ func (m *Model) autoDefaultAnswered(a dialogs.AutoDefaultNudgeMsg) tea.Cmd {
 	// The entry notice is not shown after this Yes (Claude Code records
 	// both flags).
 	autoNoticeState(m).done = true
-	save := m.setPrefs(prefs.Change{Pref: prefs.SeenAutoDefaultNudge, Value: true}, prefs.Change{Pref: prefs.SeenAutoEntryWarning, Value: true})
+	save := m.setPrefs(prefs.Change{Pref: prefs.SeenAutoDefaultNudge, Value: true}, prefs.Change{Pref: prefs.SeenAutoDefaultNotice, Value: true})
 	write := call(m, "settings.update", map[string]any{"session_id": m.sid(), "scope": "user", "key": "permissions.defaultMode", "op": "set", "value": ModeAuto},
 		func(m *Model, _ json.RawMessage, err error) tea.Cmd {
 			if err != nil {

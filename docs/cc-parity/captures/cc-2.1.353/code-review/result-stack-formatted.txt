@@ -1,0 +1,31 @@
+The review covers layer-a and layer-b, bottom first.
+
+1 finding:
+
+1. `zz.txt:3`: No branch. Fix: n
+
+   Failure scenario: s
+
+### Branch `layer-a`
+
+3 findings:
+
+1. `la.txt:1`: Bug one. Fix: x
+
+   Failure scenario: s
+
+2. `la.txt:9`: New bug. Fix: u
+
+   Failure scenario: s
+
+3. `la.txt:7`: Late one. Fix: q
+
+   Failure scenario: s
+
+### Branch `layer-b`
+
+1 finding:
+
+1. Security `lb.txt:1`: Sec bug. Fix: w
+
+   Failure scenario: s

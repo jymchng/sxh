@@ -1,0 +1,8 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"mcp__slow__stamp","input":{}},
+   {"type":"tool_use","name":"mcp__slow__browser_wait_for","input":{"s":3}},
+   {"type":"tool_use","name":"mcp__slow__stamp","input":{}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

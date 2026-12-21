@@ -1,0 +1,7 @@
+## agent-a69d4ce7ab2f96464.jsonl
+user STR subwork alpha
+assistant tool_use Bash
+user tool_result False "Command running in background with ID: bccwv0pqw. Output is being written to: /tmp/claude-NNNN/-var-tmp-cc353-a1-probe-proj-p14/9d6b2583-4200-4296-8b2d-5fe14e52eea3/tasks/bccwv0pqw.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go 
+assistant tool_use Bash
+user tool_result True '[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]' User rejected tool use
+user text '[Request interrupted by user for tool use]'

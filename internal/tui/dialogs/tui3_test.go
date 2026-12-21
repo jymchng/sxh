@@ -1223,15 +1223,48 @@ func TestPermissionsFocusAsClaudeCode(t *testing.T) {
 }
 
 // Claude Code 2.1.341 (live, plan mode): once auto mode is available the
-// Allow tab says its rules off in auto mode are not listed, in any mode.
+// Allow tab says its rules off in auto mode are not listed, in any mode;
+// the words are 2.1.352's (S352-09; live 2.1.353, captures
+// cc-2.1.353/permissions-allow). In auto mode those rules are left out
+// of the list: live, of `Bash(*)`, `Bash(python:*)`, `Bash(ls:*)`,
+// `Agent`, `Read`, `Bash(node *)`, `WebFetch(domain:example.org)`,
+// `PowerShell(*)` and `Bash`, only `Bash(ls:*)`, `Read` and the WebFetch
+// rule are listed (the daemon marks the others auto_off).
 func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
 	s := state.New()
 	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
 	e := env(s, "permission_rules")
 	d := NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w", AutoMode: true})
 	d.SetRules(rulesList(), 0)
-	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh won't ask for these. Rules off in auto mode aren't listed.") {
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "\n  sxh won't ask to use these tools. Rules off in auto mode are hidden.\n") {
 		t.Fatalf("allow intro:\n%s", got)
+	}
+	// The other tabs keep their sentences.
+	act(t, e, d, key("right"))
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh will always ask for confirmation before using these tools.") {
+		t.Fatalf("ask intro:\n%s", got)
+	}
+	// Without auto mode: the plain sentence.
+	d = NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w"})
+	d.SetRules(rulesList(), 0)
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh won't ask before using allowed tools.") || strings.Contains(got, "auto mode") {
+		t.Fatalf("allow intro without auto mode:\n%s", got)
+	}
+	// In auto mode a rule that is off there is not listed; in another
+	// mode it is.
+	list := rulesList()
+	list.Rules = append(list.Rules, Rule{ID: "r-off", Effect: "allow", ToolPattern: "Bash", ResourcePattern: "python:*", Scope: "workspace", AutoOff: true})
+	for _, c := range []struct {
+		mode  string
+		shown bool
+	}{{"auto", false}, {"default", true}} {
+		l := list
+		l.Mode = c.mode
+		d = NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w", AutoMode: true})
+		d.SetRules(l, 0)
+		if got := plain(d.View(e, 100, 30)); strings.Contains(got, "python") != c.shown {
+			t.Fatalf("mode %s: rule shown = %v:\n%s", c.mode, !c.shown, got)
+		}
 	}
 }
 

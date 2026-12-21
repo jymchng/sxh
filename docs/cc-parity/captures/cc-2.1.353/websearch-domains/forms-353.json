@@ -1,0 +1,418 @@
+[
+ {
+  "in": "https://a1.com",
+  "out": "a1.com"
+ },
+ {
+  "in": "https://a2.com/",
+  "out": "a2.com"
+ },
+ {
+  "in": "https://A3.com/path",
+  "out": "a3.com/path"
+ },
+ {
+  "in": "https://a4.com/path?q=1",
+  "out": "https://a4.com/path?q=1"
+ },
+ {
+  "in": "http://a5.com:8080/",
+  "out": "http://a5.com:8080/"
+ },
+ {
+  "in": "http://a6.com:8080",
+  "out": "http://a6.com:8080"
+ },
+ {
+  "in": "*.a7.org",
+  "out": "a7.org"
+ },
+ {
+  "in": "*.A8.org",
+  "out": "a8.org"
+ },
+ {
+  "in": "A9.net",
+  "out": "A9.net"
+ },
+ {
+  "in": "www.b1.com",
+  "out": "www.b1.com"
+ },
+ {
+  "in": "https://www.b2.com",
+  "out": "www.b2.com"
+ },
+ {
+  "in": "*.www.b3.com",
+  "out": "www.b3.com"
+ },
+ {
+  "in": "https://*.b4.com",
+  "out": "b4.com"
+ },
+ {
+  "in": "https://*.b5.com/p",
+  "out": "b5.com/p"
+ },
+ {
+  "in": "//b6.com",
+  "out": "b6.com"
+ },
+ {
+  "in": "b7.com/path",
+  "out": "b7.com/path"
+ },
+ {
+  "in": "B8.com/Path",
+  "out": "B8.com/Path"
+ },
+ {
+  "in": "https://b9.com/Path/Sub",
+  "out": "b9.com/Path/Sub"
+ },
+ {
+  "in": "https://c1.com/#frag",
+  "out": "c1.com"
+ },
+ {
+  "in": "https://user@c2.com/",
+  "out": "https://user@c2.com/"
+ },
+ {
+  "in": "HTTPS://C3.com",
+  "out": "c3.com"
+ },
+ {
+  "in": "ftp://c4.com",
+  "out": "ftp://c4.com"
+ },
+ {
+  "in": "https://c5.com/a b",
+  "out": "https://c5.com/a b"
+ },
+ {
+  "in": "*.c6.com/path",
+  "out": "c6.com/path"
+ },
+ {
+  "in": "https://c7.com.",
+  "out": "https://c7.com."
+ },
+ {
+  "in": " https://c8.com ",
+  "out": "c8.com"
+ },
+ {
+  "in": "https://c9.com/path/",
+  "out": "c9.com/path/"
+ },
+ {
+  "in": "https://d1.com//",
+  "out": "d1.com//"
+ },
+ {
+  "in": "https://d2.com/?",
+  "out": "https://d2.com/?"
+ },
+ {
+  "in": "https://d3.com?x=1",
+  "out": "https://d3.com?x=1"
+ },
+ {
+  "in": "http://d4.com:80/",
+  "out": "http://d4.com:80/"
+ },
+ {
+  "in": "https://d5.com:443/x",
+  "out": "https://d5.com:443/x"
+ },
+ {
+  "in": "https://münchen.de/",
+  "out": "xn--mnchen-3ya.de"
+ },
+ {
+  "in": "*.",
+  "out": "*."
+ },
+ {
+  "in": "*.*.d9.com",
+  "out": "*.*.d9.com"
+ },
+ {
+  "in": "https://e1.com/a%20b",
+  "out": "e1.com/a%20b"
+ },
+ {
+  "in": "https://e2.com/*",
+  "out": "e2.com"
+ },
+ {
+  "in": "*.e3.com.",
+  "out": "*.e3.com."
+ },
+ {
+  "in": "https://e4.com/path#frag",
+  "out": "e4.com/path"
+ },
+ {
+  "in": "http://e5.com/a/../b",
+  "out": "http://e5.com/a/../b"
+ },
+ {
+  "in": "https://e6.com/a?",
+  "out": "https://e6.com/a?"
+ },
+ {
+  "in": "e7.com:8080",
+  "out": "e7.com:8080"
+ },
+ {
+  "in": "https://e8.com/p;x",
+  "out": "e8.com/p;x"
+ },
+ {
+  "in": "  *.e9.com  ",
+  "out": "e9.com"
+ },
+ {
+  "in": "*.E10.com/Path",
+  "out": "e10.com/Path"
+ },
+ {
+  "in": "https://f1.com/a_b-c.d~e",
+  "out": "f1.com/a_b-c.d~e"
+ },
+ {
+  "in": "https://f2.com/a,b",
+  "out": "f2.com/a,b"
+ },
+ {
+  "in": "https://f3.com/a=b",
+  "out": "f3.com/a=b"
+ },
+ {
+  "in": "https://f4.com/a&b",
+  "out": "f4.com/a&b"
+ },
+ {
+  "in": "https://g1.com/a/*",
+  "out": "g1.com/a/*"
+ },
+ {
+  "in": "https://g2.com/*/b",
+  "out": "g2.com/*/b"
+ },
+ {
+  "in": "*.g3.com/*",
+  "out": "g3.com"
+ },
+ {
+  "in": "https://g4.com/a*",
+  "out": "g4.com/a*"
+ },
+ {
+  "in": "https://g5.com/a/./b",
+  "out": "g5.com/a/b"
+ },
+ {
+  "in": "https://g6.com/a..b",
+  "out": "g6.com/a..b"
+ },
+ {
+  "in": "https://g7.com/..",
+  "out": "https://g7.com/.."
+ },
+ {
+  "in": "https://g8.com/a/%2e%2e/b",
+  "out": "https://g8.com/a/%2e%2e/b"
+ },
+ {
+  "in": "https://g9.com/a\\b",
+  "out": "g9.com/a/b"
+ },
+ {
+  "in": "https://h1.com/a\"b",
+  "out": "h1.com/a%22b"
+ },
+ {
+  "in": "https://h2.com/a<b",
+  "out": "h2.com/a%3Cb"
+ },
+ {
+  "in": "https://h3.com/a|b",
+  "out": "h3.com/a|b"
+ },
+ {
+  "in": "https://h4.com/a{b",
+  "out": "h4.com/a%7Bb"
+ },
+ {
+  "in": "https://h5.com/é",
+  "out": "h5.com/%C3%A9"
+ },
+ {
+  "in": "https://h6.com/a%zz",
+  "out": "h6.com/a%zz"
+ },
+ {
+  "in": "https://h7.com:/x",
+  "out": "https://h7.com:/x"
+ },
+ {
+  "in": "https://[::1]/x",
+  "out": "https://[::1]/x"
+ },
+ {
+  "in": "https://1.2.3.4/x",
+  "out": "1.2.3.4/x"
+ },
+ {
+  "in": "https://h8/x",
+  "out": "h8/x"
+ },
+ {
+  "in": "https://h9..com/",
+  "out": "https://h9..com/"
+ },
+ {
+  "in": "https://-i1.com/",
+  "out": "-i1.com"
+ },
+ {
+  "in": "https://i2_x.com/",
+  "out": "i2_x.com"
+ },
+ {
+  "in": "*.i4.com:8080",
+  "out": "*.i4.com:8080"
+ },
+ {
+  "in": "*.i5.com?x",
+  "out": "*.i5.com?x"
+ },
+ {
+  "in": "*.i6.com#f",
+  "out": "i6.com"
+ },
+ {
+  "in": "https://i7.com#f",
+  "out": "i7.com"
+ },
+ {
+  "in": "**.i9.com",
+  "out": "**.i9.com"
+ },
+ {
+  "in": "https://www.*.j2.com",
+  "out": "https://www.*.j2.com"
+ },
+ {
+  "in": "http://j3.com/",
+  "out": "j3.com"
+ },
+ {
+  "in": "http://j3b.com/p",
+  "out": "j3b.com/p"
+ },
+ {
+  "in": "Http://J4.com",
+  "out": "j4.com"
+ },
+ {
+  "in": "https:///j5.com",
+  "out": "https:///j5.com"
+ },
+ {
+  "in": "https:/j6.com",
+  "out": "https:/j6.com"
+ },
+ {
+  "in": "https://j7.com/a//b",
+  "out": "j7.com/a//b"
+ },
+ {
+  "in": "https://j9.com/#",
+  "out": "j9.com"
+ },
+ {
+  "in": "https://k1.com/a%2Fb",
+  "out": "k1.com/a%2Fb"
+ },
+ {
+  "in": "https://k3.com/a+b",
+  "out": "k3.com/a+b"
+ },
+ {
+  "in": "https://k4.com/a:b",
+  "out": "k4.com/a:b"
+ },
+ {
+  "in": "https://k5.com/a@b",
+  "out": "k5.com/a@b"
+ },
+ {
+  "in": "https://k6.com/a!b$c'd(e)f",
+  "out": "k6.com/a!b$c'd(e)f"
+ },
+ {
+  "in": "https://k7.com/a[b]",
+  "out": "k7.com/a[b]"
+ },
+ {
+  "in": "https://k8.com/a^b",
+  "out": "k8.com/a%5Eb"
+ },
+ {
+  "in": "https://k9.com/a`b",
+  "out": "k9.com/a%60b"
+ },
+ {
+  "in": "https://l1.com/a\tb",
+  "out": "https://l1.com/a\tb"
+ },
+ {
+  "in": "*.l2.com/",
+  "out": "l2.com"
+ },
+ {
+  "in": "*.L3.com/#x",
+  "out": "l3.com"
+ },
+ {
+  "in": "//L4.com/P",
+  "out": "l4.com/P"
+ },
+ {
+  "in": "//*.l5.com",
+  "out": "l5.com"
+ },
+ {
+  "in": "*.//l6.com",
+  "out": "*.//l6.com"
+ },
+ {
+  "in": "*.https://l7.com",
+  "out": "*.https://l7.com"
+ },
+ {
+  "in": "https://l8.com/*/",
+  "out": "l8.com/*/"
+ },
+ {
+  "in": "https://l9.com/**",
+  "out": "l9.com"
+ },
+ {
+  "in": "*.m1.com/a/*",
+  "out": "m1.com/a/*"
+ },
+ {
+  "in": "https://m2.com/.",
+  "out": "m2.com"
+ },
+ {
+  "in": "https://m3.com/a/..",
+  "out": "https://m3.com/a/.."
+ }
+]

@@ -2331,6 +2331,11 @@ func (m *AgentsModule) cancelBy(ctx context.Context, childID, by string) (cancel
 	if err != nil {
 		return false, "", err
 	}
+	// The programs the subagent started in the background end with it
+	// (Claude Code 2.1.352, D352-29; live 2.1.353: a stopped subagent's
+	// `sleep` started with run_in_background is gone). A stopped
+	// process starts no turn.
+	m.stopRunShells(ctx, childID)
 	status = agents.StatusRunning
 	if turnEnded(tr.Status) {
 		status = runStatusOf(tr.Status)

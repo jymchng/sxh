@@ -1,0 +1,9 @@
+```json
+[
+{"branch": "", "file": "e1", "line": 1, "summary": "S e1", "failure_scenario": "s", "severity": "important"},
+{"branch": "zeta", "file": "z1", "line": 1, "summary": "S z1", "failure_scenario": "s", "severity": "important"},
+{"branch": "Alpha", "file": "A1", "line": 1, "summary": "S A1", "failure_scenario": "s", "severity": "important"},
+{"branch": "b`q", "file": "q1", "line": 1, "summary": "S q1", "failure_scenario": "s", "severity": "important"},
+{"branch": " zeta ", "file": "z2", "line": 1, "summary": "S z2", "failure_scenario": "s", "severity": "important"}
+]
+```

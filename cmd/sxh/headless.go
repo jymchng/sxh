@@ -1051,7 +1051,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if !structured {
 					switch {
 					case t.ErrorMessage != "":
-						fmt.Fprintln(r.out, term.Sanitize(t.ErrorMessage, term.Prose))
+						fmt.Fprintln(r.out, term.Sanitize(printModeErrorText(t.ErrorMessage), term.Prose))
 					default:
 						fmt.Fprint(r.out, "Execution error")
 						if t.Error != "" {

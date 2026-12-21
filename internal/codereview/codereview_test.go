@@ -124,7 +124,29 @@ func recipeChanged(model, args string, env Env) bool {
 // as337 takes 2.1.346's read-in-place section out of a prompt, which
 // 2.1.337 and 2.1.339 did not have.
 func as337(prompt string) string {
-	return strings.Replace(prompt, targetInPlace, "", 1)
+	return strings.Replace(before352(prompt), targetInPlace, "", 1)
+}
+
+// before352 undoes what later versions changed in a -p prompt, so that
+// the goldens of 2.1.337 to 2.1.346 still check the rest: the filter's
+// paragraphs under -p (2.1.352, D352-54), and two texts that 2.1.351
+// already had when 2.1.353 was captured (the gh sentence of a pull
+// request target, and the minimal recipe's one-line findings in a
+// reply). The captures of 2.1.353 cover all of them (TestPromptsCC353).
+func before352(prompt string) string {
+	a := Args{}
+	for _, x := range []string{
+		"\n" + categoryBoth + "\n" + besideTheList, noDiffGrade, couldNotGetDiff,
+		a.hiddenNote(), Args{IncludeNits: true}.hiddenNote(), Args{IncludePreExisting: true}.hiddenNote(),
+	} {
+		prompt = strings.Replace(prompt, x, "", 1)
+	}
+	return strings.NewReplacer(
+		"fix each one\ndirectly.\n", "fix each one\ndirectly, whatever its kind or severity.\n",
+		"command, or refuse the GraphQL request that it makes. Only if the command fails with an error that says so, run", "command. Only if gh itself says so, run",
+		"in your final reply, one line each, `file:line — severity — comment` — for each: the file path and start line, a severity, and a comment that states the issue and the concrete scenario in which the code misbehaves. Quality over quantity: include everything you genuinely believe is a real issue, and nothing you don't.\n",
+		"via the ReportFindings tool, filling its fields as defined — for each: the file path and start line, a severity, and a comment that states the issue and the concrete scenario in which the code misbehaves. Quality over quantity: include everything you genuinely believe is a real issue, and nothing you don't.\n\nAfter the tool call, also restate the findings in your final reply — one line each, `file:line — summary` — so they stay visible in sessions that do not render tool output.\n",
+	).Replace(prompt)
 }
 
 // The /code-review prompts of Claude Code 2.1.346, captured on
@@ -150,7 +172,7 @@ func TestPromptsOfClaudeCode346(t *testing.T) {
 		t.Fatalf("%d captures", len(caps))
 	}
 	for _, c := range caps {
-		got := Prompt(c.Args, Env{Model: c.Model, Agent: true, ReadDenyPaths: c.ReadDeny})
+		got := before352(Prompt(c.Args, Env{Model: c.Model, Agent: true, ReadDenyPaths: c.ReadDeny}))
 		sum := sha256.Sum256([]byte(got))
 		if hex.EncodeToString(sum[:]) != c.SHA256 || len(got) != c.Len {
 			t.Errorf("%s %q: prompt differs from the capture (%d bytes, want %d)", c.Model, c.Args, len(got), c.Len)

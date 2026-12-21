@@ -30,6 +30,10 @@ const (
 	// refusal; the TUI draws it as "Credit balance too low · Add funds:
 	// <BillingURL>".
 	TextCreditBalance = "Credit balance is too low"
+	// TextCreditAddFunds follows TextCreditBalance when Anthropic's own
+	// API (api.anthropic.com) refused the request (Claude Code 2.1.353:
+	// "Credit balance is too low · Add funds: clau.de/add-funds").
+	TextCreditAddFunds = " · Add funds: clau.de/add-funds"
 	// BillingURL is where Anthropic API credits are bought.
 	BillingURL = "https://platform.claude.com/spending/billing"
 	// TextPromptTooLong is the message of a request whose prompt does not
@@ -210,7 +214,15 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		return APIErrorMessage{Text: fmt.Sprintf("Request too large (max %s). %s", formatBytes(RequestBodyLimit), TextRequestTooLargeHint),
 			Error: "invalid_request", APIError: "request_too_large", Details: "request_too_large: " + pe.detail()}
 	case strings.Contains(lower, "credit balance is too low"):
-		return APIErrorMessage{Text: TextCreditBalance, Error: "billing_error"}
+		text := TextCreditBalance
+		if pe.Anthropic && firstPartyHost(pe.Host) {
+			// Claude Code 2.1.353 names where to add funds when the
+			// refusal is Anthropic's own API's (parity run
+			// errors/credit-api: api.anthropic.com; a gateway's,
+			// errors/credit, keeps the plain text).
+			text += TextCreditAddFunds
+		}
+		return APIErrorMessage{Text: text, Error: "billing_error"}
 	case status == 400 && strings.Contains(lower, "organization has been disabled") && envKeySet():
 		return APIErrorMessage{Text: TextDisabledOrg, Error: "invalid_request", APIError: "org_disabled_credential"}
 	case strings.HasPrefix(pe.Msg, "apiKeyHelper failed"):

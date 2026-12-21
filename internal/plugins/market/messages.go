@@ -26,6 +26,10 @@ func (r InstallResult) Message() string {
 		s = fmt.Sprintf("Plugin %q is already installed (scope: %s) — it loads in place from %s, so edits there take effect at the next session start or /reload-plugins", r.ID, r.Scope, r.ReadFrom)
 	default:
 		s = fmt.Sprintf("Successfully installed plugin: %s (scope: %s)", r.ID, r.Scope)
+		if r.LFSPointers {
+			name, _ := SplitID(r.ID)
+			s += fmt.Sprintf(". Note: %q came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS", name)
+		}
 	}
 	// The success message lists the dependencies (docs plugins/install);
 	// the wording is sxh's guess.

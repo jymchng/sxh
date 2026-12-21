@@ -107,7 +107,13 @@ func DomainMatch(host, domain string) bool {
 	if d, err := url.Parse(domain); err == nil && d.Host != "" {
 		domain = d.Hostname()
 	}
-	domain = strings.TrimPrefix(strings.TrimPrefix(domain, "*."), "www.")
+	domain = strings.TrimPrefix(domain, "*.")
+	if i := strings.IndexAny(domain, "/?#"); i >= 0 {
+		// A normalised entry can keep a path (NormalizeDomain): the
+		// local filter matches its host.
+		domain = domain[:i]
+	}
+	domain = strings.TrimPrefix(domain, "www.")
 	host = strings.TrimPrefix(host, "www.")
 	return domain != "" && (host == domain || strings.HasSuffix(host, "."+domain))
 }

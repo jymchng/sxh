@@ -91,24 +91,29 @@ func (s sandboxScopes) ports(key string, base []int, keep func(settings.Scope) b
 		return out
 	}
 	for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
-		l, ok := e.ByScope[sc].([]any)
-		if !ok || !keep(sc) {
+		v, ok := e.ByScope[sc]
+		if !ok || v == nil || !keep(sc) {
 			continue
 		}
-		for _, v := range l {
-			switch n := v.(type) {
-			case int64:
+		// The snapshot holds a list that is not of strings as JSON.
+		var raw []byte
+		switch t := v.(type) {
+		case json.RawMessage:
+			raw = t
+		case []byte:
+			raw = t
+		case string:
+			raw = []byte(t)
+		default:
+			raw, _ = json.Marshal(v)
+		}
+		var l []any
+		if json.Unmarshal(raw, &l) != nil {
+			continue
+		}
+		for _, it := range l {
+			if n, ok := it.(float64); ok && n == float64(int(n)) {
 				add(int(n))
-			case int:
-				add(n)
-			case float64:
-				if n == float64(int(n)) {
-					add(int(n))
-				}
-			case json.Number:
-				if i, err := n.Int64(); err == nil {
-					add(int(i))
-				}
 			}
 		}
 	}

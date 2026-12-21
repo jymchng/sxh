@@ -154,10 +154,18 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 			t.Fatal("wildcard declaration not honoured")
 		}
 	}
+	// Claude Code's warnings; sxh's own review remarks are not
+	// warnings, so --strict passes with them.
 	joined := strings.Join(r.Warnings, "\n")
-	for _, want := range []string{`"futureKey"`, "not declared", "run with your user's rights"} {
+	for _, want := range []string{"futureKey: Unknown field 'futureKey'. Claude Code ignores it at load time."} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("warnings lack %q: %v", want, r.Warnings)
+		}
+	}
+	remarks := strings.Join(r.Remarks, "\n")
+	for _, want := range []string{"not declared", "run with your user's rights"} {
+		if !strings.Contains(remarks, want) || strings.Contains(joined, want) {
+			t.Errorf("remarks lack %q (or the warnings have it): %v / %v", want, r.Remarks, r.Warnings)
 		}
 	}
 }
@@ -192,7 +200,7 @@ func TestValidateErrors(t *testing.T) {
 		t.Fatalf("broken plugin: %+v", r)
 	}
 	joined := strings.Join(r.Errors, "\n")
-	for _, want := range []string{"leaves the plugin directory", "must be relative", "nope does not exist", "Unknown hook event", "bad name"} {
+	for _, want := range []string{"leaves the plugin directory", "must be relative", "Path not found: nope. The runtime loader will report this as a load failure.", "Unknown hook event", "bad name"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors lack %q:\n%s", want, joined)
 		}

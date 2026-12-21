@@ -82,7 +82,7 @@ func TestAutoDefaultNudge(t *testing.T) {
 	if got := configured(f); strings.Join(got, ",") != "auto" {
 		t.Fatalf("configure = %v", got)
 	}
-	if !f.m.prefs.Bool(prefs.SeenAutoDefaultNudge, false) || !f.m.prefs.Bool(prefs.SeenAutoEntryWarning, false) {
+	if !f.m.prefs.Bool(prefs.SeenAutoDefaultNudge, false) || !f.m.prefs.Bool(prefs.SeenAutoDefaultNotice, false) {
 		t.Fatal("not recorded")
 	}
 

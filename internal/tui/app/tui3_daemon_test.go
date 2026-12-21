@@ -215,8 +215,15 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 func TestLivePlanApproval(t *testing.T) {
 	l := startLive(t, nil)
 	l.open(filepath.Join(l.d.Dir, "ws"))
+	// The plan is the plan file's (Claude Code 2.1.352: ExitPlanMode
+	// shows the file, never a plan in its input).
+	if err := l.link.Call(context.Background(), "plan.update", map[string]any{
+		"session_id": l.m.sid(), "content": "# Plan: Add mod()\n\nAdd mod(a, b) under div().\n",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
 	l.d.Fake().SetSteps(
-		toolStep("p1", "ExitPlanMode", map[string]any{"plan": "# Plan: Add mod()\n\nAdd mod(a, b) under div().\n"}),
+		toolStep("p1", "ExitPlanMode", map[string]any{}),
 		fake.TextStep{Chunks: []string{"Implementing now."}},
 	)
 	l.m.prefs = l.m.prefs.With(prefs.PlanSidebar, false) // plan mode, not a plan for review
@@ -264,9 +271,11 @@ func TestLiveWorkspaceTrust(t *testing.T) {
 	}
 	m := &trustModel{o: TrustOptions{Link: l.link, Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Keys: keymap.Default()},
 		d: dialogs.NewTrust(info, ""), w: 100, h: 40}
-	// Claude Code 2.1.341 names the settings files, not the instructions.
-	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Trusting this folder loads .sxh/settings.json (sets environment variables).") || strings.Contains(v, "AGENTS.md") {
-		t.Fatalf("loads not listed:\n%s", v)
+	// Claude Code 2.1.353 names the folder only: neither its settings
+	// files nor its instructions.
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, " Trust this folder?\n\n "+info.Path+"\n\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n") ||
+		strings.Contains(v, "settings.json") || strings.Contains(v, "AGENTS.md") {
+		t.Fatalf("the dialog:\n%s", v)
 	}
 	m.Update(keyMsg("down")) // "No, exit" has the focus
 	_, cmd := m.Update(keyMsg("enter"))

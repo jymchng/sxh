@@ -400,3 +400,73 @@ func TestCallsAfterASleepWaitForIt(t *testing.T) {
 		t.Fatalf("results recorded as %s", got)
 	}
 }
+
+// D353-21: a user_message item marked with a stop reminder is followed,
+// in the same user message, by Claude Code's reminder, and its own text
+// then ends in a newline (2.1.353, live).
+func TestStopReminderFollowsItsMessage(t *testing.T) {
+	first, _ := conversation.NewUserMessage("s", "t1", "do the work")
+	stop, _ := conversation.New("s", "t1", conversation.Context, mustJSON(map[string]any{
+		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt, InterruptStopField: true,
+	}))
+	queued, _ := conversation.New("s", "t2", conversation.UserMessage, mustJSON(map[string]any{
+		"text": "also this", "stop_reminder": StopReminderQueued,
+	}))
+	msgs := HistoryToMessages([]conversation.Item{*first, *stop, *queued})
+	last := msgs[len(msgs)-1]
+	var texts []string
+	for _, b := range last.Blocks {
+		texts = append(texts, b.(providers.TextBlock).Text)
+	}
+	want := []string{"do the work", "[Request interrupted by user]\n", "also this\n", StopReminderText(StopReminderQueued)}
+	if len(msgs) != 1 || strings.Join(texts, "|") != strings.Join(want, "|") {
+		t.Fatalf("messages %d, blocks %q", len(msgs), texts)
+	}
+	for kind, start := range map[string]string{
+		StopReminderQueued:  "<system-reminder>\nThe user sent their latest message while you were working, before they stopped you, and it waited until now.",
+		StopReminderNoUser:  "<system-reminder>\nYou were stopped before you had finished, and the user has not written since.",
+		StopReminderNoReply: "<system-reminder>\nThe user's last message was stopped before you replied, and they have not written since.",
+	} {
+		if got := StopReminderText(kind); !strings.HasPrefix(got, start) || !strings.HasSuffix(got, "\n</system-reminder>") {
+			t.Errorf("%s: %q", kind, got)
+		}
+	}
+	if StopReminderText("") != "" || StopReminderText("other") != "" {
+		t.Error("an unknown kind has a text")
+	}
+}
+
+// The interrupt record of a turn says whether the user stopped it (Esc)
+// or refused a call: only a stop is followed by a stop reminder.
+func TestInterruptRecordTellsAStopFromARefusal(t *testing.T) {
+	stopOf := func(items []conversation.Item) (found, stop bool) {
+		for _, it := range items {
+			var c struct {
+				Source string `json:"source"`
+				Stop   bool   `json:"stop"`
+			}
+			if it.Type == conversation.Context && json.Unmarshal(it.Content, &c) == nil && c.Source == ContextSourceInterrupt {
+				found, stop = true, c.Stop
+			}
+		}
+		return
+	}
+	_, _, _, env := stopDuringSleep(t, ErrUserInterrupt)
+	if found, stop := stopOf(env.store.snapshot()); !found || !stop {
+		t.Fatalf("the user's stop: found=%v stop=%v", found, stop)
+	}
+	env = newP0Env(t)
+	f := fake.New("fake-1", fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"true"}`)}, fake.TextStep{Chunks: []string{"late"}})
+	loop := env.loop(f, Config{Hooks: &Hooks{
+		BeforeToolCall: []func(context.Context, *ToolCallInfo) (*tools.Result, error){func(context.Context, *ToolCallInfo) (*tools.Result, error) {
+			return &tools.Result{Output: tools.UserRejected, IsError: true, NotRun: true}, nil
+		}},
+	}})
+	env.store.addUser(t, "trn_a", "go")
+	if _, err := loop.Run(context.Background(), env.turn("trn_a")); !errors.Is(err, ErrInterrupted) {
+		t.Fatalf("err = %v", err)
+	}
+	if found, stop := stopOf(env.store.snapshot()); !found || stop {
+		t.Fatalf("a refusal: found=%v stop=%v", found, stop)
+	}
+}

@@ -875,6 +875,16 @@ func (g *engine) CallTool(ctx context.Context, sessionID string, e host.Value) (
 
 func (g *engine) CheckTool(ctx context.Context, sessionID string, e host.Value) (host.Value, error) {
 	input, _ := jsrt.ToJSON(field(e, "input"))
+	// A tool its server keeps from the model for an app
+	// (`_meta.ui.visibility: ["app"]`) is no tool of the session:
+	// `deny` (Claude Code 2.1.353; $.mcp.call's asApp reaches it).
+	if s := servicesFor(ctx, sessionID); s != nil {
+		if m, ok := s.Module(application.ExtensionsModuleName).(interface {
+			SessionMCPToolAppOnly(ctx context.Context, sessionID, name string) bool
+		}); ok && m.SessionMCPToolAppOnly(ctx, sessionID, jsrt.StringField(e, "tool")) {
+			return jsrt.NewObject("decision", "deny"), nil
+		}
+	}
 	return peek(ctx, tools.CheckRequest{SessionID: sessionID, Tool: jsrt.StringField(e, "tool"), Operation: "execute", RequestedBy: "plugin", Input: input}), nil
 }
 

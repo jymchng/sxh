@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/netx"
@@ -253,6 +254,10 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 					"reason": providers.Sanitize(cause.Error(), 512), "error_kind": kind,
 					"fallback_reason": reason,
 					"notice":          FallbackNotice(reason, prev.info.ID, t.info.ID, providers.Sanitize(detail, 512)),
+					// The same notice with the models' names, as Claude
+					// Code words it ("Switched to Opus 5 because Opus 5.5
+					// is not available").
+					"notice_named": FallbackNotice(reason, modelLabel(prev.info), modelLabel(t.info), providers.Sanitize(detail, 512)),
 				})
 			},
 		}
@@ -260,4 +265,16 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 	if next != nil {
 		cs.Provider = next
 	}
+}
+
+// modelLabel names a model in a notice: a Claude model's name ("Opus
+// 5.5"), else the configured display name, else the id.
+func modelLabel(info providers.ModelInfo) string {
+	if cm, ok := ccprompt.LookupClaudeModel(info.ID); ok {
+		return cm.Name
+	}
+	if info.Display != "" {
+		return info.Display
+	}
+	return info.ID
 }

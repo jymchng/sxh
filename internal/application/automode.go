@@ -855,7 +855,7 @@ func (m *AutoModeModule) denyRules(ctx context.Context, sess *session.Session) [
 	var out []string
 	seen := map[string]bool{}
 	for _, r := range rs.Settings {
-		if r.Effect == permissions.Deny && r.Text != "" && !seen[r.Text] {
+		if r.Effect == permissions.Deny && r.Text != "" && !seen[r.Text] && classifierDenyRule(r.Text) {
 			seen[r.Text] = true
 			out = append(out, r.Text)
 		}
@@ -865,6 +865,21 @@ func (m *AutoModeModule) denyRules(ctx context.Context, sess *session.Session) [
 
 // actionEntry renders a tool call for the classifier: a shell command as
 // its text, any other call as its JSON input.
+// classifierDenyRule reports whether a deny rule is one the classifier
+// is told about. A rule that turns a built-in web tool off as a whole
+// (`WebSearch`, `WebFetch`) is not: the classifier took an MCP search or
+// fetch tool for a way around it and blocked it (Claude Code 2.1.353,
+// D353-32: "Claude did not use an MCP web search or fetch tool in auto
+// mode when settings deny the built-in WebSearch or WebFetch"). A rule
+// on one host (`WebFetch(domain:example.com)`) still is.
+func classifierDenyRule(text string) bool {
+	switch strings.TrimSpace(text) {
+	case "WebSearch", "WebFetch", "WebSearch(*)", "WebFetch(*)":
+		return false
+	}
+	return true
+}
+
 func actionEntry(tool, resource string, input json.RawMessage, effects []string) automode.Entry {
 	e := automode.Entry{Tool: tool, Input: resource}
 	shell := false

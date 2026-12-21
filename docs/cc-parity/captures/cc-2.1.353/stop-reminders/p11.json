@@ -1,0 +1,9 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 12; echo bgdone","description":"bg","run_in_background":true}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"echo started > started.txt; sleep 40; echo end > end.txt","description":"one"}}
+ ]}},
+ {"name":"c2","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

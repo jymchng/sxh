@@ -12,6 +12,36 @@ same, but its lines moved by up to about 50, so read the `d.ts` column as
 "near this line" and search the member's name. sxh registers all 117
 members.
 
+The shipped `d.ts` is 2.1.353's since 2026-12-21. Against 2.1.351's it
+changes these members (2.1.352's `d.ts` differs from 2.1.351's in its
+version line only); sxh's side of each is in `internal/mods`:
+
+- `$.mcp.call(server, tool, args, { asApp })`: with `asApp: true` it also
+  reaches a tool that its server keeps from the model for an app
+  (`_meta.ui.visibility: ["app"]`). Such a tool is not in the model's tool
+  list, `$.tool.list` and `$.tool.call` do not have it, and `$.tool.check`
+  says `deny`. The `mcp.call` op's argument carries `asApp` when it is true.
+  sxh: `internal/mods/nouns/mcp.go`, `internal/extensions/module/mcp.go`
+  (the model's list), `mcp_modcall.go` (the call), `internal/mods/engine/tool.go`
+  (`CheckTool`).
+- `McpToolResult`: when no hook may redact the result it is the server's,
+  whole: `structuredContent`, `serverContent` (the server's blocks without
+  their bytes, beside a structured result, whose JSON is then the last
+  `content` block in place of the server's text blocks) and `_meta` less the
+  keys addressed to the engine (`anthropic/`, `claude/`, ...). A long result
+  comes whole unless it has media. Where a hook may redact it (a hook on
+  `mcp.call`, on `session.append`, on the tool's call, or a PostToolUse hook
+  that selects the tool), for an error and while mods load, it is the
+  model's copy: `content` and `isError` only, a long one saved to a file.
+  An optional field over a million characters is left out.
+- `$.ui.toast(text, { position })`: `'top'` or `'bottom'` moves the toast
+  stack of the desktop app and the web. The terminal ignores it; sxh checks
+  the value and hands it to `ui.toast` hooks.
+- `SessionInfo.draftsDir`: absent in sxh, which has no drafts folder
+  (as `scratchpadDir`).
+- Text only: `AgentLimits.concurrent`, `vcs.diff`, `vcs.isolate`,
+  `vcs.release`, `tool.check` and `vcs.detect` examples, `ThemeColors`.
+
 "Raised as": `op` means the call crosses to the host as an op event that
 every other mod can hook by name (`fs.read`, `ui.toast`), `engine` means it
 is the same dispatch as the engine event of that name (`$.prompt.submit`

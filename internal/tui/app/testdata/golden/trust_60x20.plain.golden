@@ -1,20 +1,12 @@
- sxh'll be able to read, edit, and execute files here.
- ⚠ This folder pre-approves 3 tool permissions in
- .sxh/permissions.json:
-   Bash(go test:*), Read, and Edit(src/**)
- These will apply without asking. Only proceed if you trust
- this configuration.
- ⚠ This folder configures hooks that can run commands
- without asking, declared in .sxh/hooks.json
- Trusting this folder loads .sxh/permissions.json,
- .sxh/hooks.json (runs commands), and .mcp.json here or
- above (MCP servers).
- Files here can run code and change settings without
- asking.
- Security guide
+
+────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ /home/dev/src/calc
+
+ Files here can run code without asking. Learn more
 
  ❯ No, exit
    Yes, I trust this folder
 
  enter to confirm · esc to cancel
-

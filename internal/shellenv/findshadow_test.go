@@ -1,11 +1,13 @@
 package shellenv
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // D353-15 (Claude Code 2.1.353): the snapshot's find refuses -prune
@@ -60,5 +62,24 @@ func TestFindShadowRefusesPruneWithDelete(t *testing.T) {
 		if out, code := run("find"); !strings.Contains(out, "./keep/a.txt") || code != 0 {
 			t.Errorf("%s: bare find: %q, status %d", sh, out, code)
 		}
+	}
+}
+
+// D353-55 (Claude Code 2.1.353): a login file that replaces the shell
+// with exec leaves no capture in a login shell; the snapshot is then
+// taken from a shell that reads the rc files only, so their functions
+// (module, spack) are there for a command.
+func TestSnapshotLoginFileThatExecsAShell(t *testing.T) {
+	home := t.TempDir()
+	_ = os.WriteFile(filepath.Join(home, ".bash_profile"), []byte("exec bash\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(home, ".bashrc"), []byte("module() { echo \"module-$1\"; }\nexport FROM_RC=1\n"), 0o644)
+	s := newSnap(t, home, 30*time.Second)
+	st := s.Refresh(context.Background())
+	if st.State != StateReady || st.Mode != ModeRc {
+		t.Fatalf("status: %+v", st)
+	}
+	out, _ := run(t, s.opts.Shell.Argv(WrapOptions{Command: `module load; echo "rc=$FROM_RC"`, Snapshot: st.Path}), home, testEnv(home))
+	if out != "module-load\nrc=1\n" {
+		t.Fatalf("out=%q", out)
 	}
 }

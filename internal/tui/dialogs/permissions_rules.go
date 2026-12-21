@@ -397,7 +397,7 @@ func (d *Permissions) rows() []Rule {
 				continue
 			}
 			if r.AutoOff && d.list.Mode == "auto" {
-				continue // "Rules off in auto mode aren't listed."
+				continue // "Rules off in auto mode are hidden."
 			}
 		default:
 			continue
@@ -889,8 +889,10 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		intro := tabIntro[d.tab()]
 		if d.tab() == tabAllow && (mode == "auto" || d.o.AutoMode) {
 			// Claude Code 2.1.341 (live) says so in every mode once auto
-			// mode is available (the Auto mode tab is there).
-			intro = "sxh won't ask for these. Rules off in auto mode aren't listed."
+			// mode is available (the Auto mode tab is there); the words
+			// are 2.1.352's (2.1.351: "…won't ask for these. Rules off
+			// in auto mode aren't listed.").
+			intro = "sxh won't ask to use these tools. Rules off in auto mode are hidden."
 		}
 		body = append(body, "  "+intro, "")
 		body = append(body, d.searchBox(env, w)...)

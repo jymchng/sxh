@@ -285,7 +285,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// StopReminder: the turn started after the user's stop of the
 		// turn before it (StopReminderText).
 		StopReminder string `json:"stop_reminder"`
-		Source string `json:"source"`
+		Source       string `json:"source"`
 		// Trigger: what started an automatic input ("goal_start").
 		Trigger string       `json:"trigger"`
 		Parts   []tools.Part `json:"parts"`

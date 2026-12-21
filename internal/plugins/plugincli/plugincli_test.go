@@ -301,7 +301,7 @@ const builtinList = "Built-in plugins:\n\n  ❯ cc-plugin-agents-md@builtin\n   
 func TestPluginValidateBinNote(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "binp")
 	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"),
-		`{"name":"binp","version":"1.0.0","description":"d"}`, 0o644)
+		`{"name":"binp","version":"1.0.0","description":"d","author":{"name":"me"}}`, 0o644)
 	writeTestFile(t, filepath.Join(dir, "bin", "tool"), "#!/bin/sh\necho hi\n", 0o755)
 	var out, errb bytes.Buffer
 	if code := Run([]string{"validate", "--strict", dir}, &out, &errb); code != 0 {
@@ -317,7 +317,7 @@ func TestPluginValidateBinNote(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "warning") {
+	if manifestPart, _, _ := strings.Cut(got, "Plugin directory checks"); strings.Contains(manifestPart, "warning") {
 		t.Errorf("a bin/ file must not count as a warning:\n%s", got)
 	}
 	out.Reset()

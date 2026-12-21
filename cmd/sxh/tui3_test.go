@@ -179,12 +179,10 @@ func TestLinearTrustQuestion(t *testing.T) {
 	if !ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 1 {
 		t.Fatalf("yes: ok=%v code=%d calls=%v", ok, code, f.Calls())
 	}
-	for _, want := range []string{"Accessing workspace:", "/w/calc", "Quick safety check: Is this a project you created or one you trust?",
-		"sxh'll be able to read, edit, and execute files here.", "configures hooks that can run commands without asking",
-		"Trusting this folder loads .sxh/hooks.json (runs commands).", "Type yes to trust it, or press Enter to exit: "} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("question lacks %q:\n%s", want, out)
-		}
+	// Claude Code 2.1.353's screen reader rows; the folder's hooks are
+	// not named.
+	if want := "Permission Required: Trust this folder?\n> /w/calc\nFiles here can run code without asking.\nLearn more: https://code.claude.com/docs/en/permissions\ny. Yes, I trust this folder\nn. No, exit\nEnter y/n: "; out != want {
+		t.Fatalf("question:\n%s\nwant\n%s", out, want)
 	}
 	for _, no := range []string{"\n", "no\n", "", "yes please\n"} {
 		if f, ok, code, out := ask(no, false); ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 0 ||

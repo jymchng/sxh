@@ -439,6 +439,21 @@ func ccUUID(parts ...string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
+// ccFallbackTrigger is the trigger of system/model_fallback for the
+// daemon's fallback_reason: Claude Code 2.1.353 writes model_not_found
+// for a model that is not available and last_resort for an error no
+// retry mends (probes of 2026-12-20); a switch for high demand is
+// "overloaded" there (the reason's own name).
+func ccFallbackTrigger(reason string) string {
+	switch reason {
+	case "permission_denied":
+		return "model_not_found"
+	case "server_error", "":
+		return "overloaded"
+	}
+	return reason
+}
+
 func ccTime(t time.Time) string {
 	if t.IsZero() {
 		t = time.Now()
@@ -1036,6 +1051,38 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 				}
 			}
 		}
+	case "model.fallback":
+		// Claude Code's system/model_fallback (2.1.353 stream-json,
+		// probes of 2026-12-20): {"type":"system","subtype":
+		// "model_fallback","uuid","trigger":"model_not_found",
+		// "original_model":"claude-opus-5-5","fallback_model":
+		// "claude-opus-5","content":"Switched to Opus 5 because Opus
+		// 5.5 is not available","session_id","written_at"}; trigger is
+		// last_resort for an error no retry mends, and Claude Code's
+		// own word for the others.
+		var p struct {
+			TurnID string `json:"turn_id"`
+			From   struct {
+				Model string `json:"model"`
+			} `json:"from"`
+			To struct {
+				Model string `json:"model"`
+			} `json:"to"`
+			Reason string `json:"fallback_reason"`
+			Notice string `json:"notice"`
+			Named  string `json:"notice_named"`
+		}
+		if e.Decode(&p) != nil || p.TurnID != turnID || p.To.Model == "" {
+			return
+		}
+		content := p.Named
+		if content == "" {
+			content = p.Notice
+		}
+		r.emit(map[string]any{"type": "system", "subtype": "model_fallback",
+			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
+			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
+			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
 	case "provider.retrying":
 		if r.sdk.interrupting() {
 			return // the request the interrupt cut off: no retry follows

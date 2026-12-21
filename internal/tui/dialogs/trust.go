@@ -274,6 +274,21 @@ func TrustText(info TrustInfo, home string) []string {
 	return append(out, trustFiles, trustGuide+": "+trustGuideShown)
 }
 
+// TrustLinear is the trust question as Claude Code 2.1.353's screen
+// reader mode writes it (live, --ax-screen-reader): "Permission
+// Required: <title>", the path rows behind "> ", the sentences, the
+// warning, the link with its address, "y. <Yes>", "n. <No>"; the caller
+// then asks "Enter y/n: ".
+func TrustLinear(info TrustInfo, home string) []string {
+	title, sentences, no, yes := trustWords(info)
+	out := []string{"Permission Required: " + title, "> " + term.Sanitize(info.TrustPath(), term.Inline)}
+	if from := trustOpenedFrom(info); from != "" {
+		out = append(out, "> "+trustOpened+term.Sanitize(from, term.Inline))
+	}
+	out = append(out, sentences...)
+	return append(out, trustFiles, trustGuide+": "+trustGuideShown, "y. "+yes.Label, "n. "+no.Label)
+}
+
 // SecurityGuide is the dim link of the trust prompts in a dialog w
 // columns wide. Claude Code 2.1.353 (live, the folder trust dialog,
 // /cd, /add-dir): "Learn more: https://code.claude.com/docs/en/permissions",

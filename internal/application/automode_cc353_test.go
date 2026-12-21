@@ -66,3 +66,17 @@ func TestChangesPermissionMode(t *testing.T) {
 		}
 	}
 }
+
+// D353-32 (Claude Code 2.1.353): a deny rule on the whole of WebSearch
+// or WebFetch is not among the deny rules the classifier reads, so an
+// MCP search or fetch tool is not blocked as a way around it.
+func TestClassifierDenyRulesLeaveOutWebTools(t *testing.T) {
+	for rule, want := range map[string]bool{
+		"WebSearch": false, "WebFetch": false, "WebFetch(*)": false,
+		"WebFetch(domain:example.com)": true, "Bash(git push:*)": true, "Edit(/etc/**)": true, "mcp__search": true,
+	} {
+		if classifierDenyRule(rule) != want {
+			t.Errorf("%s: %v", rule, !want)
+		}
+	}
+}

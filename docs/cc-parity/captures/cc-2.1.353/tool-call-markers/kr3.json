@@ -1,0 +1,11 @@
+{"rules":[
+ {"name":"s0","match":{"prompt":"subwork","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"echo started > started.txt; sleep 25; echo end > end.txt","description":"one"}}
+ ]}},
+ {"name":"s1","match":{"prompt":"subwork"},"reply":{"content":[{"type":"text","text":"sub done"}]}},
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Agent","input":{"description":"sub job","prompt":"subwork alpha","subagent_type":"general-purpose"}},
+   {"type":"tool_use","name":"Write","input":{"file_path":"three.txt","content":"x"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

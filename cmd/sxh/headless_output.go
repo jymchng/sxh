@@ -183,7 +183,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// subtype success, is_error true, terminal_reason api_error, the
 		// API error text as the result and the HTTP status.
 		res.Subtype, res.Terminal = "success", "api_error"
-		msg := t.ErrorMessage
+		msg := printModeErrorText(t.ErrorMessage)
 		res.Result = &msg
 		res.APIErrorKind = t.Metadata["error_api"]
 		res.APIErrorType = t.Metadata["error_type"]
@@ -458,6 +458,20 @@ func replyText(s *state.Session, turnID string) string {
 		}
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// printModeErrorText is a turn's API error text as Claude Code's print
+// mode words it: a model that cannot be used is changed with the
+// --model flag there, not with /model ("There's an issue with the
+// selected model (claude-opus-5). It may not exist or you may not have
+// access to it. Run --model to pick a different model.", 2.1.353 -p,
+// probe of 2026-12-20).
+func printModeErrorText(text string) string {
+	const session, flag = "Run /model to pick a different model.", "Run --model to pick a different model."
+	if strings.HasPrefix(text, "There's an issue with the selected model (") && strings.HasSuffix(text, session) {
+		return strings.TrimSuffix(text, session) + flag
+	}
+	return text
 }
 
 // structuredOutput is the input of the last StructuredOutput call of the

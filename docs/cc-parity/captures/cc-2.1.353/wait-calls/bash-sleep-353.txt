@@ -1,0 +1,16 @@
+use toolu_stub0001 {"command": "head -c 1500000000 /dev/zero | wc -c; date +%s.%N", "desc
+use toolu_stub0002 {"command": "sleep 1 && date +%s.%N", "description": "w"}
+use toolu_stub0003 {"command": "date +%s.%N", "description": "after"}
+res toolu_stub0003 '1797809541.507679591'
+res toolu_stub0002 '1797809542.586875664'
+res toolu_stub0001 '1500000000\n1797809544.885578708'
+use toolu_stub0005 {"command": "head -c 1500000000 /dev/zero | wc -c; date +%s.%N", "desc
+use toolu_stub0006 {"command": "sleep 1", "description": "w"}
+use toolu_stub0007 {"command": "date +%s.%N", "description": "after"}
+use toolu_stub0008 {"command": "date +%s.%N | cat; sleep 2", "description": "after"}
+use toolu_stub0009 {"command": "date +%s.%N", "description": "after"}
+res toolu_stub0006 '(Bash completed with no output)'
+res toolu_stub0007 '1797809549.103580723'
+res toolu_stub0009 '1797809549.117117457'
+res toolu_stub0008 '1797809549.187569392'
+res toolu_stub0005 '1500000000\n1797809551.712314153'

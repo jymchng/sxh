@@ -19,7 +19,7 @@ func TestPermissionWorktreeTrust(t *testing.T) {
 	e := env(s, GateGrantScopes)
 	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
 	got := plain(p.View(e, 120, 40))
-	want := " sxh wants to use a worktree of:\n\n /w/r7/inner-wt\n\n This directory is part of the repository at /w/r7/inner. Trusting it trusts that whole repository, including its other\n worktrees and subdirectories.\n\n You haven't trusted this repository. Is this a directory you created or one you trust?\n sxh'll be able to read, edit, and execute files here. Its settings, hooks, and git config can run commands. A Yes is\n saved for later sessions.\n\n Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, don't use it\n   Yes, trust this repository"
+	want := " sxh wants to use a worktree of:\n\n /w/r7/inner-wt\n\n This directory is part of the repository at /w/r7/inner. Trusting it trusts that whole repository, including its other\n worktrees and subdirectories.\n\n You haven't trusted this repository. Is this a directory you created or one you trust?\n sxh'll be able to read, edit, and execute files here. Its settings, hooks, and git config can run commands. A Yes is\n saved for later sessions.\n\n Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, don't use it\n   Yes, trust this repository"
 	if !strings.Contains(got, want) || !strings.Contains(got, "enter to confirm · esc to cancel") || strings.Contains(got, state.WorktreeTrustTool) {
 		t.Fatalf("got\n%s", got)
 	}

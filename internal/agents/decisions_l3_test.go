@@ -83,7 +83,7 @@ func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 		{Name: "root", Match: "^top$", Steps: []fake.ScriptStep{calls(taskCall("c1", "middle", "MIDDLE", false)), text("x")}},
 		{Name: "middle", Match: "^MIDDLE$", Steps: []fake.ScriptStep{calls(taskCall("c2", "leaf", "ASK", false)), text("y")}},
 		{Name: "leaf", Match: "^ASK$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "q1", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)}),
+			calls(fake.ToolCall{ID: "q1", Name: "ExitPlanMode", Args: json.RawMessage(`{}`)}),
 			text("answered"),
 		}},
 	}})
@@ -157,7 +157,7 @@ func TestChildPlanNeedsApproverOnParent(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^plan it$", Steps: []fake.ScriptStep{calls(taskCall("c1", "planner", "PLAN", false)), text("parent done")}},
 		{Name: "child", Match: "^PLAN$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "p1", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)}),
+			calls(fake.ToolCall{ID: "p1", Name: "ExitPlanMode", Args: json.RawMessage(`{}`)}),
 			text("child done"),
 		}},
 	}})
@@ -204,7 +204,7 @@ func TestChildDecisionsDenyForkOriginAndSibling(t *testing.T) {
 			text("spawned"),
 		}},
 		{Name: "sibask", Match: "^SIBASK$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "q2", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)}),
+			calls(fake.ToolCall{ID: "q2", Name: "ExitPlanMode", Args: json.RawMessage(`{}`)}),
 			text("sibling answered"),
 		}},
 		{Name: "idle", Match: "^IDLE$", Steps: []fake.ScriptStep{text("idle")}},

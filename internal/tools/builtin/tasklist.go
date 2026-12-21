@@ -592,10 +592,32 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		data["error"] = msg
 		out += "\n\n" + msg
 	}
+	// Agent teams on (Claude Code 2.1.353; no team needs to exist): a
+	// call that starts the task or gives it an owner is warned about
+	// the unfinished tasks that blocked it before the call.
+	if t.env.Teams && ((set["status"] && change.Status == tasks.InProgress) || (set["owner"] && change.Owner != "")) {
+		var open []string
+		for _, b := range cur.BlockedBy {
+			if bt := t.env.Store.Get(list, b); bt != nil && bt.Status != tasks.Completed {
+				open = append(open, b)
+			}
+		}
+		if len(open) > 0 {
+			data["openBlockers"] = open
+			out += "\n\n" + TaskBlockedWarning(a.TaskID, open)
+		}
+	}
 	if inTeam && teammate && statusChange != nil && statusChange["to"] == tasks.Completed {
 		out += "\n\n" + TaskCompletedNext
 	}
 	return tools.Result{Output: out, Data: data}, nil
+}
+
+// TaskBlockedWarning is Claude Code 2.1.353's line for a TaskUpdate
+// that assigned or started a task whose blockers are not finished:
+// `Warning: task #3 is still blocked by #1, #2.`
+func TaskBlockedWarning(id string, open []string) string {
+	return "Warning: task #" + id + " is still blocked by " + hashList(open) + "."
 }
 
 // mergeMetadata merges keys into metadata; a null value deletes its key

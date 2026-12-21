@@ -358,7 +358,9 @@ func (t *SearchTool) Execute(ctx context.Context, input json.RawMessage) (tools.
 	}
 	var in searchInput
 	_ = json.Unmarshal(input, &in)
-	in.AllowedDomains, in.BlockedDomains = dedupe(in.AllowedDomains), dedupe(in.BlockedDomains)
+	// Claude Code 2.1.353: an entry written as a URL or with a leading
+	// `*.` is sent on as a bare host (and path); repeats go after that.
+	in.AllowedDomains, in.BlockedDomains = normalizeDomains(in.AllowedDomains), normalizeDomains(in.BlockedDomains)
 	now := time.Now
 	if t.Now != nil {
 		now = t.Now

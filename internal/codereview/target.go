@@ -178,7 +178,7 @@ func (t prTarget) section(comment, fix, fork bool) string {
 	}
 	b.WriteString("\n")
 	if t.withoutPrDiff != "" {
-		b.WriteString("\nSome sessions have a gh with no `pr diff` command. Only if gh itself says so, run this in its place, alone too:\n\n```\n" + t.withoutPrDiff + "\n```\n")
+		b.WriteString("\nSome sessions have a gh with no `pr diff` command, or refuse the GraphQL request that it makes. Only if the command fails with an error that says so, run this in its place, alone too:\n\n```\n" + t.withoutPrDiff + "\n```\n")
 	}
 	b.WriteString("\n" + y + "\n\nUse the quoted words only where you could not read the diff. Where you did read it, leave them out altogether.\n\n")
 	return b.String()

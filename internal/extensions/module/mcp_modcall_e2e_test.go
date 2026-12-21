@@ -53,6 +53,10 @@ func TestModsMCPCallWholeAndAppOnly(t *testing.T) {
 		t.Fatalf("app_only with asApp: %s handled=%v err=%v", mustJSON(out), handled, err)
 	}
 
+	if !ext.SessionMCPToolAppOnly(ctx, sid, "mcp__test__app_only") || ext.SessionMCPToolAppOnly(ctx, sid, "mcp__test__structured") {
+		t.Fatal("SessionMCPToolAppOnly: app_only is the app's, structured is not")
+	}
+
 	// No hook: the result whole.
 	out, handled, err = caller.CallSessionMCPToolWhole(ctx, sid, "test", "structured", json.RawMessage(`{}`), false, false)
 	if err != nil || !handled {

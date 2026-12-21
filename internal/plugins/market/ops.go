@@ -342,6 +342,9 @@ type fetched struct {
 	inPlace bool   // dir is the marketplace's own folder (a local one)
 	commit  string
 	cleanup func()
+	// lfsPointers: the files came from git with Git LFS pointers in
+	// place of some of them.
+	lfsPointers bool
 }
 
 // fetchPlugin brings the files of a catalog entry to a folder.
@@ -374,6 +377,7 @@ func (m *Market) fetchPluginAt(ctx context.Context, e Entry, man *Manifest, k Kn
 		if !f.inPlace {
 			if c, err := git(ctx, k.InstallLocation, "rev-parse", "HEAD"); err == nil {
 				f.commit = c
+				f.lfsPointers = hasLFSPointers(f.dir)
 			}
 		}
 	case PluginGitHub, PluginGitURL, PluginGitSubdir:
@@ -393,6 +397,7 @@ func (m *Market) fetchPluginAt(ctx context.Context, e Entry, man *Manifest, k Kn
 				return f, fmt.Errorf("Plugin source not found: %s in %s", src.Path, src.URL)
 			}
 		}
+		f.lfsPointers = hasLFSPointers(f.dir)
 	case PluginNPM:
 		f.cleanup = func() { _ = os.RemoveAll(tmp) }
 		dir, err := npmInstall(ctx, src.Package, src.Ref, tmp)
@@ -533,6 +538,9 @@ type InstallResult struct {
 	// MarkedManual: the plugin had come as a dependency and is now
 	// recorded as installed by the user.
 	MarkedManual bool
+	// LFSPointers: the plugin's repository keeps files in Git LFS, and
+	// they came as pointers (Claude Code 2.1.353 says so).
+	LFSPointers bool
 }
 
 // Install installs a plugin ("name" or "name@marketplace") in a scope
@@ -630,6 +638,7 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 		}
 	}
 	res.Version, res.ReadFrom = version, m.readFrom(id, rec)
+	res.LFSPointers = f.lfsPointers
 	return res, nil
 }
 

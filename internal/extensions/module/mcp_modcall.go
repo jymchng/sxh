@@ -205,3 +205,27 @@ func mcpWholeResult(res mcp.CallResult) map[string]any {
 	}
 	return out
 }
+
+// SessionMCPToolAppOnly reports whether name (mcp__<server>__<tool>) is
+// a tool of a connected server of the session that its server keeps
+// from the model for an app: a mod's $.tool.check says `deny` of it.
+func (m *Module) SessionMCPToolAppOnly(ctx context.Context, sessionID, name string) bool {
+	if !strings.HasPrefix(name, MCPToolPrefix) {
+		return false
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return false
+	}
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status != mcp.StatusConnected {
+			continue
+		}
+		for _, t := range st.Tools {
+			if mcpAppOnly(t) && MCPName(st.Name, t.Name) == name {
+				return true
+			}
+		}
+	}
+	return false
+}

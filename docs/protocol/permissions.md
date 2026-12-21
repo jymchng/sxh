@@ -1316,9 +1316,11 @@ stay pending (bundle `uve`, `J_`). Project settings files load without their
 `permissions.allow` entries until the folder is trusted. `sxh` with its output
 piped or redirected (not `-p`) works with user-scope configuration only until
 somebody trusts the folder in an interactive `sxh`. The linear interface on a terminal (`--linear`, a screen
-reader) is not a non-interactive run and has no dialogs: it prints the same
-text and asks on a line, `Trust this folder? Type yes to trust it, or press
-Enter to exit:`; only `y` or `yes` trusts. When nobody can answer (standard
+reader) is not a non-interactive run and has no dialogs: it prints the
+dialog's rows as Claude Code 2.1.353's screen reader mode does (`Permission
+Required: Trust this folder?`, `> <path>`, the warning, the link, `y. Yes, I
+trust this folder`, `n. No, exit`) and asks on a line, `Enter y/n:`; only `y`
+or `yes` trusts. When nobody can answer (standard
 input is not a terminal) it stops with
 `sxh: <path> is not trusted yet; run sxh there once to review and trust it`.
 

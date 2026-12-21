@@ -1,0 +1,15 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"head -c 1500000000 /dev/zero | wc -c; date +%s.%N","description":"slow"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 1 && date +%s.%N","description":"w"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"date +%s.%N","description":"after"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"head -c 1500000000 /dev/zero | wc -c; date +%s.%N","description":"slow"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 1","description":"w"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"date +%s.%N","description":"after"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"date +%s.%N | cat; sleep 2","description":"after"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"date +%s.%N","description":"after"}}
+ ]}},
+ {"name":"c2","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

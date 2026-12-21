@@ -1,0 +1,7 @@
+{"rules":[
+ {"name":"d","match":{"last":"second"},"reply":{"delay_ms":30000,"content":[{"type":"text","text":"late"}]}},
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 16; echo bgdone","description":"bg","run_in_background":true}}
+ ]}},
+ {"name":"c2","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

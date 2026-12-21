@@ -105,7 +105,7 @@ func TestCdPromptDisclosesAndTellsTheModel(t *testing.T) {
 		"This directory grants access to 3 additional directories in .sxh/settings.json: /a and /b",
 		"This directory runs commands on the session's behalf (auth / header helpers), declared in .sxh/settings.json",
 		"These will apply to this session as soon as you move. Only proceed if you trust this configuration.",
-		"Trusting it loads .sxh/settings.json and .sxh/settings.local.json.", "Security guide")
+		"Trusting it loads .sxh/settings.json and .sxh/settings.local.json.", "Learn more: https://code.claude.com/docs/en/permissions")
 	if strings.Contains(f.screen(), "1. No") {
 		t.Fatalf("numbered options:\n%s", f.screen())
 	}
@@ -184,7 +184,7 @@ func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
 		"   is trusted through a parent directory so far).\n\n" +
 		"   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)\n" +
 		"   These apply to this session only if you trust it. Only proceed if you trust this configuration.\n" +
-		"   Security guide: https://code.claude.com/docs/en/security\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
+		"   Learn more: https://code.claude.com/docs/en/permissions\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
 	for _, no := range []string{"configures hooks", "Trusting it loads", "Moved to"} {
 		if strings.Contains(f.screen(), no) {
 			t.Fatalf("%q in:\n%s", no, f.screen())

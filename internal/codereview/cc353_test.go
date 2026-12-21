@@ -76,6 +76,15 @@ func TestPromptsCC353(t *testing.T) {
 		{"print-gl-comment.prompt.txt", "--stack --comment", env353(false, stk2, "", "gitlab.com")},
 		{"print-stack-comment.prompt.txt", "--stack --comment", env353(false, stk2, "", "github.com")},
 
+		p("both", "--include-nits --include-pre-existing", nil), p("both-path", "src/a.txt --include-nits --include-pre-existing", nil),
+		p("both-fix", "--fix --include-nits --include-pre-existing", nil), p("nits-fix", "--fix --include-nits", nil),
+		p("both-stack-comment", "--stack --comment --include-nits --include-pre-existing", stk2),
+		{"print-reuse.prompt.txt", "", func() Env { e := env353(false, nil, "", ""); e.LastLevel = "high"; return e }()},
+		{"terminal-reuse-nits.prompt.txt", "--include-nits", func() Env { e := env353(true, nil, "", ""); e.LastLevel = "high"; return e }()},
+		{"terminal-reuse-stack.prompt.txt", "--stack", func() Env { e := env353(true, stk2, "", ""); e.LastLevel = "high"; return e }()},
+		{"terminal-low-all.prompt.txt", "low", func() Env { e := env353(true, nil, "", ""); e.LastMaxFindings = "all"; return e }()},
+		tm("both", "--include-nits --include-pre-existing", nil),
+
 		tm("none", "", nil), tm("low", "low", nil), tm("fixx", "--fixx", nil), tm("path", "src/a.txt", nil),
 		tm("pr", "123", nil), tm("fix", "--fix", nil), tm("comment", "medium --comment", nil),
 		tm("stk-none", "", stk2), tm("town-none", "", town),

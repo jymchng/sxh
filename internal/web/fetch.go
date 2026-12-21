@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -73,6 +75,23 @@ type Outcome struct {
 type Error struct {
 	Msg  string
 	Code string
+	// refused443: the site itself refused the connection on https's
+	// port (not a proxy on the way).
+	refused443 bool
+}
+
+// UpgradedNote ends the error of an http address that was fetched as
+// https and whose site refused the connection (Claude Code 2.1.353).
+const UpgradedNote = ". The URL was upgraded to HTTPS. The site may be down or blocked, or may serve only plain HTTP, which this tool does not fetch."
+
+// hostWithoutPort is the URL's host with no port (an IPv6 literal keeps
+// its brackets).
+func hostWithoutPort(u *url.URL) string {
+	h := u.Hostname()
+	if strings.Contains(h, ":") {
+		return "[" + h + "]"
+	}
+	return h
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -161,8 +180,15 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 		}
 	}
 	target := raw
+	// upgraded: an http address with no port of its own (or http's
+	// default, which the URL drops) is fetched on https's port.
+	upgraded := false
 	if u, err := url.Parse(raw); err == nil && u.Scheme == "http" {
 		u.Scheme = "https"
+		if p := u.Port(); p == "" || p == "80" {
+			u.Host = hostWithoutPort(u)
+			upgraded = true
+		}
 		target = u.String()
 	}
 	if f.Preflight != nil {
@@ -185,6 +211,10 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil && deadline > 0 {
 			return Outcome{}, &Error{Msg: fmt.Sprintf("Fetch did not complete within the %ds deadline", int(deadline/time.Second)), Code: "EDEADLINE"}
+		}
+		var fe *Error
+		if upgraded && errors.As(err, &fe) && fe.refused443 {
+			return Outcome{}, &Error{Msg: fe.Msg + UpgradedNote, Code: fe.Code}
 		}
 		return Outcome{}, err
 	}
@@ -229,7 +259,7 @@ func (f *Fetcher) get(ctx context.Context, target string, depth int) (Outcome, e
 		if ctx.Err() != nil {
 			return Outcome{}, ctx.Err()
 		}
-		return Outcome{}, &Error{Msg: transportMessage(err), Code: "transport"}
+		return Outcome{}, &Error{Msg: transportMessage(err), Code: "transport", refused443: refusedOn(err, "443")}
 	}
 	defer resp.Body.Close()
 	code := resp.StatusCode
@@ -308,9 +338,31 @@ func StatusText(code int) string {
 	return "Unknown Status"
 }
 
-// transportMessage turns a client error into the message the model sees
-// (the cause without Go's "Get \"url\": " prefix).
+// refusedOn reports whether err is a connection refused by the address
+// with that port.
+func refusedOn(err error, port string) bool {
+	var oe *net.OpError
+	if !errors.As(err, &oe) || oe.Op != "dial" || oe.Addr == nil || !errors.Is(err, syscall.ECONNREFUSED) {
+		return false
+	}
+	_, p, perr := net.SplitHostPort(oe.Addr.String())
+	return perr == nil && p == port
+}
+
+// transportMessage turns a client error into the message the model sees:
+// Claude Code's (Node's) words for a refused connection (`connect
+// ECONNREFUSED <ip>:<port>`) and a name that does not resolve
+// (`getaddrinfo ENOTFOUND <host>`), else the cause without Go's
+// "Get \"url\": " prefix.
 func transportMessage(err error) string {
+	var oe *net.OpError
+	if errors.As(err, &oe) && oe.Op == "dial" && oe.Addr != nil && errors.Is(err, syscall.ECONNREFUSED) {
+		return "connect ECONNREFUSED " + oe.Addr.String()
+	}
+	var de *net.DNSError
+	if errors.As(err, &de) && de.IsNotFound && de.Name != "" {
+		return "getaddrinfo ENOTFOUND " + de.Name
+	}
 	var ue *url.Error
 	if errors.As(err, &ue) && ue.Err != nil {
 		err = ue.Err

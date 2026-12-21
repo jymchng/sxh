@@ -9,10 +9,9 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// The auto-mode entry notice (Claude Code 2.1.339): the first time this
-// install sees a session in auto mode, the header carries Claude Code's
-// four-row notice behind a ▎ bar, once (hasSeenAutoDefaultNotice;
-// sxh's seenAutoEntryWarning):
+// The auto mode notice (Claude Code 2.1.339): the first time this
+// install starts a session in auto mode, the header carries Claude
+// Code's four-row notice behind a ▎ bar, once (hasSeenAutoDefaultNotice):
 //
 //	▎ Auto mode is now sxh's default permission mode.
 //	▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and
@@ -22,6 +21,12 @@ import (
 // skipAutoPermissionPrompt (managed, flag, user or the daemon's own
 // settings, never a project: the user accepted the auto mode opt-in)
 // leaves it out. The text is transcript.AutoModeNotice.
+//
+// Claude Code 2.1.353 (D353-113; live, captures cc-2.1.353/auto-notice)
+// shows nothing on a switch to auto mode during a session: its long
+// notice on the first switch is gone, with its hasSeenAutoModeEntryWarning
+// key. So the notice is decided once, when the session is first seen: a
+// session that was not in auto mode then gets none later.
 
 type autoNoticeUI struct {
 	done bool // decided for this run
@@ -56,16 +61,16 @@ func (m *Model) autoOptedIn() bool {
 
 func (m *Model) autoModeEntryNotice() tea.Cmd {
 	st := autoNoticeState(m)
-	if !autoNoticeOn || st.done || m.s.PermissionMode() != "auto" {
+	if !autoNoticeOn || st.done || m.sid() == "" {
 		return nil
 	}
 	st.done = true
-	if m.autoOptedIn() || m.prefs.Bool(prefs.SeenAutoEntryWarning, false) {
+	if m.s.PermissionMode() != "auto" || m.autoOptedIn() || m.prefs.Bool(prefs.SeenAutoDefaultNotice, false) {
 		return nil
 	}
 	st.show = true
 	m.syncHeader()
-	return m.setPref(prefs.SeenAutoEntryWarning, true)
+	return m.setPref(prefs.SeenAutoDefaultNotice, true)
 }
 
 // planBypassNotice is Claude Code 2.1.339's notice when a session that

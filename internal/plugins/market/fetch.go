@@ -46,6 +46,10 @@ const gitTimeout = 2 * time.Minute
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
+	// Claude Code 2.1.353: plugin and marketplace git commands switch
+	// the Git LFS filters off, so a repository that uses LFS clones
+	// without git-lfs (its files come as pointers; hasLFSPointers).
+	args = append([]string{"-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes")
@@ -125,6 +129,42 @@ func (gitFetcher) Tags(ctx context.Context, url string) ([]string, error) {
 		}
 	}
 	return tags, nil
+}
+
+// lfsPointerPrefix starts a Git LFS pointer file.
+const lfsPointerPrefix = "version https://git-lfs.github.com/spec/v1"
+
+// hasLFSPointers reports whether a fetched plugin folder holds a Git
+// LFS pointer in place of a file (pointers are small text files).
+func hasLFSPointers(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || found {
+			return filepath.SkipAll
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Size() < int64(len(lfsPointerPrefix)) || info.Size() > 1024 {
+			return nil
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		buf := make([]byte, len(lfsPointerPrefix))
+		if _, err := io.ReadFull(f, buf); err == nil && string(buf) == lfsPointerPrefix {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // maxDownload bounds a downloaded marketplace.json.
