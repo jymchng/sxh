@@ -837,9 +837,15 @@ func (s *Services) ToolsDefinitions() []tools.Definition {
 // --disallowedTools, its agent definition, permission deny rules), as
 // Claude Code's system/init lists them.
 func (s *Services) SessionToolsDefinitions(ctx context.Context, sessionID string) []tools.Definition {
+	return s.sessionToolsDefinitions(ctx, agent.TurnInfo{SessionID: sessionID})
+}
+
+// sessionToolsDefinitions is SessionToolsDefinitions for a turn: the
+// filters read the settings of info's workspace, the snapshot the turn's
+// call scope already holds (PERF-DMN-11).
+func (s *Services) sessionToolsDefinitions(ctx context.Context, info agent.TurnInfo) []tools.Definition {
 	defs := s.ToolsDefinitions()
 	if h := s.hooks(); h != nil {
-		info := agent.TurnInfo{SessionID: sessionID}
 		for _, f := range h.ToolFilters {
 			defs = f(ctx, info, defs)
 		}
