@@ -185,3 +185,14 @@ func TestAutoUpdateOff(t *testing.T) {
 		t.Fatalf("dev build: %q", why)
 	}
 }
+
+// Claude Code's `claude update` under DISABLE_UPDATES.
+func TestUpdateRefusedUnderDisableUpdates(t *testing.T) {
+	autoUpdateEnv(t, &UpdaterSettings{})
+	t.Setenv("DISABLE_UPDATES", "1")
+	t.Setenv("SXH_DOWNLOAD_BASE", "http://127.0.0.1:1/unused")
+	var out bytes.Buffer
+	if err := updateRun(&out, nil); err != nil || out.String() != "Updates are disabled by your administrator. Contact your IT team to get the latest version.\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}

@@ -345,6 +345,12 @@ func updateRun(w io.Writer, _ *cmdline.Parsed) error {
 	if err != nil {
 		return err
 	}
+	// Claude Code 2.1.337's update command: DISABLE_UPDATES (the
+	// environment or a settings file's env) refuses it, exit status 0.
+	if envTrue(os.Getenv("DISABLE_UPDATES")) || (u != nil && envTrue(u.Env["DISABLE_UPDATES"])) {
+		fmt.Fprintln(w, "Updates are disabled by your administrator. Contact your IT team to get the latest version.")
+		return nil
+	}
 	channel := "latest"
 	if u != nil && u.AutoUpdatesChannel == "stable" {
 		channel = "stable"
