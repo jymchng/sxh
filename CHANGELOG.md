@@ -8,6 +8,7 @@
 - Plugins: managed `pluginRedirects` keeps a managed-enabled plugin under its old id where only managed hooks run; managed plugins' hooks run under `allowManagedHooksOnly`, `--bare` and a non-managed `disableAllHooks`; safe mode loads only managed and built-in plugins; `plugin.validate` returns Claude Code's report text.
 - `/mcp` no longer approves project servers: servers waiting for approval or rejected are listed under their own headings with what to do. The MCP sign-in question is a permission card as Claude Code's.
 - Tool-call markers, stop causes and stop reminders, wait calls, `/code-review --stack`, `/doctor`'s machine checks, the 2.1.353 bundled skills, the sandbox's `Always` saving a `SandboxNetworkAccess` rule, and worktree mount handling, as Claude Code 2.1.353.
+- A session switched to safe or bare mode loads the reduced set of plugins, skills and hooks at once: under load it could keep the normal set for up to a second.
 - New features advertised: `workspace_git_repos`, `mcp_sign_in_confirm`. The preference `hasSeenAutoModeEntryWarning` is now `hasSeenAutoDefaultNotice`.
 
 ## v0.1.109 — 2026-12-20 — Claude Code 2.1.351 closed: SDK protocol, sandbox, signed-in screens, /btw as 2.1.353
