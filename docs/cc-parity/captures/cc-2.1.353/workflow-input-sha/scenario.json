@@ -1,0 +1,183 @@
+{
+ "name": "sha",
+ "description": "inputSha256",
+ "prompt": "probe sha",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "settings": {
+  "enableWorkflows": true
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "notice",
+    "match": {
+     "last": "task-notification"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "noted"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "probe sha",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 1"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "probe sha",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 1",
+        "args": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "probe sha",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 2"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "probe sha",
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 1",
+        "args": {
+         "a": 1
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "probe sha",
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 1",
+        "args": null
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "probe sha",
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nreturn 1",
+        "args": [
+         1,
+         2
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m6",
+    "match": {
+     "prompt": "probe sha",
+     "step": 6
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5; for f in $(ls -tr $(find ~/.claude -name journal.jsonl)); do head -1 $f; done",
+        "description": "look"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe sha"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

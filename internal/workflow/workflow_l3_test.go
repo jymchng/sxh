@@ -133,6 +133,17 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 			t.Fatalf("launch result lacks %q:\n%s", want, res)
 		}
 	}
+	// The journal starts with Claude Code 2.1.353's launched line.
+	if _, dir, ok := strings.Cut(res, "\nTranscript dir: "); ok {
+		dir, _, _ = strings.Cut(dir, "\n")
+		b, _ := os.ReadFile(filepath.Join(dir, workflow.JournalFile))
+		sum, _ := workflow.InputSha256(script, nil)
+		if first, _, _ := strings.Cut(string(b), "\n"); first != `{"type":"launched","inputSha256":"`+sum+`"}` {
+			t.Fatalf("journal's first line %q", first)
+		}
+	} else {
+		t.Fatalf("no transcript dir in %s", res)
+	}
 	a := h.d.Fake().RequestsFor("a")
 	if len(a) == 0 || !strings.Contains(a[0].System, "You are a subagent spawned by a workflow orchestration script.") {
 		t.Fatal("the text agent did not get the workflow subagent prompt")

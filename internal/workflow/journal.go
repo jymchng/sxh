@@ -11,6 +11,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+
+	"github.com/dop251/goja"
+
+	"github.com/sxh-io/sxh/internal/jsrt"
 )
 
 // JournalFile is the journal's name in a run's transcript directory.
@@ -20,6 +24,7 @@ const JournalFile = "journal.jsonl"
 // shape and key order.
 type JournalEntry struct {
 	Type                      string          `json:"type"`
+	InputSha256               string          `json:"inputSha256,omitempty"`
 	Key                       string          `json:"key,omitempty"`
 	AgentID                   *string         `json:"agentId,omitempty"`
 	Label                     string          `json:"label,omitempty"`
@@ -154,6 +159,30 @@ func LoadReplay(entries []JournalEntry) *Replay {
 		}
 	}
 	return r
+}
+
+// InputSha256 is the inputSha256 of Claude Code 2.1.353's "launched"
+// journal line: the hex sha256 of JSON.stringify([script, args]), args
+// being the Workflow call's args (undefined, so null, when there are
+// none). Found by a live probe (captures cc-2.1.353/workflow-input-sha):
+// six runs that differ in the script or in args only; the bundle holds
+// the field name only, its code is compiled.
+func InputSha256(script string, args json.RawMessage) (string, error) {
+	vm := goja.New()
+	a := goja.Null()
+	if len(args) > 0 {
+		v, err := jsrt.Parse(vm, string(args))
+		if err != nil {
+			return "", err
+		}
+		a = v
+	}
+	s, err := jsrt.Stringify(vm, vm.NewArray(vm.ToValue(script), a))
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // CacheKey is Claude Code's Ws: "v2:" + sha256(prev \0 prompt \0 opts).
