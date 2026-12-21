@@ -3,6 +3,8 @@ package extmodule
 import (
 	"context"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/plugins/market"
 )
 
 // The managed setting pluginRedirects (Claude Code 2.1.352, D352-03;
@@ -35,7 +37,7 @@ func (m *Module) applyRedirects(ctx context.Context, workspace string, trusted b
 	had := m.redirects[workspace]
 	m.mu.Unlock()
 	if len(red) == 0 && (had == nil || len(had.unloaded) == 0) {
-		return false
+		return m.removeDelisted(mk)
 	}
 	ctx, cancel := context.WithTimeout(ctx, redirectTimeout)
 	defer cancel()
@@ -51,6 +53,12 @@ func (m *Module) applyRedirects(ctx context.Context, workspace string, trusted b
 	m.redirects[workspace] = st
 	m.mu.Unlock()
 	changed := len(res.Moved) > 0 || len(st.unloaded) > 0 || (had != nil && len(had.unloaded) > 0)
+	// Forced removal of delisted plugins comes after the redirects, so a
+	// redirected plugin's settings move before anything is deleted
+	// (Claude Code 2.1.353, D353-12).
+	if m.removeDelisted(mk) {
+		changed = true
+	}
 	if changed {
 		// Every workspace may load the moved plugins (user installs).
 		m.invalidate("")
@@ -76,7 +84,13 @@ func (m *Module) applyRedirectsOnce(ctx context.Context, workspace string) {
 	m.redirects[workspace] = &redirectState{}
 	m.mu.Unlock()
 	trusted := m.trusted(ctx, workspace)
-	if mk := m.marketFor(workspace, trusted); mk == nil || len(mk.Redirects()) == 0 {
+	mk := m.marketFor(workspace, trusted)
+	if mk == nil {
+		return
+	}
+	if len(mk.Redirects()) == 0 {
+		// Only the delisted plugins: local files, no fetch.
+		m.removeDelisted(mk)
 		return
 	}
 	bg := context.WithoutCancel(ctx)
@@ -91,4 +105,15 @@ func (m *Module) redirectUnloaded(workspace string) map[string]bool {
 		return st.unloaded
 	}
 	return nil
+}
+
+// removeDelisted uninstalls the plugins that a marketplace with
+// forceRemoveDeletedPlugins no longer lists (market.RemoveDelisted) and
+// reports whether any went.
+func (m *Module) removeDelisted(mk *market.Market) bool {
+	if len(mk.RemoveDelisted().Removed) == 0 {
+		return false
+	}
+	m.invalidate("")
+	return true
 }

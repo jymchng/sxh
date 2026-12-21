@@ -78,3 +78,50 @@ func TestPluginRedirectAtReload(t *testing.T) {
 		t.Fatalf("user settings after the redirect: %s (%v)", b, err)
 	}
 }
+
+// TestDelistedPluginRemovedAtReload (Claude Code 2.1.353, D353-12;
+// captures/cc-2.1.353/plugin-delisted): a plugin that its marketplace
+// stops listing, with "forceRemoveDeletedPlugins": true, is uninstalled
+// at the next full plugin load, after the redirects pass.
+func TestDelistedPluginRemovedAtReload(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(sxhhome.EnvDir, filepath.Join(root, "home"))
+	t.Setenv(settings.EnvUserFile, filepath.Join(root, "home", "settings.json"))
+	t.Setenv(settings.EnvManagedFile, filepath.Join(root, "managed.json"))
+	mkt := filepath.Join(root, "mkt")
+	catalog := filepath.Join(mkt, ".claude-plugin", "marketplace.json")
+	writeFile(t, catalog, `{"name":"local-mkt","owner":{"name":"me"},"forceRemoveDeletedPlugins":true,"plugins":[{"name":"alpha","source":"./plugins/alpha"},{"name":"beta","source":"./plugins/beta"}]}`)
+	for _, n := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(mkt, "plugins", n, ".claude-plugin", "plugin.json"), `{"name":"`+n+`","version":"1.0.0"}`)
+	}
+	e := fullEnv(t, nil, nil)
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "plugin.marketplace.add", map[string]any{"session_id": sid, "source": mkt}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"alpha@local-mkt", "beta@local-mkt"} {
+		if err := e.c.Do(ctx, "plugin.install", map[string]any{"session_id": sid, "plugin": id}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, catalog, `{"name":"local-mkt","owner":{"name":"me"},"forceRemoveDeletedPlugins":true,"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}`)
+	if err := e.c.Do(ctx, "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var l struct {
+		Plugins []struct{ ID string }
+	}
+	if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": sid}, &l); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, p := range l.Plugins {
+		if strings.HasSuffix(p.ID, "@local-mkt") {
+			ids = append(ids, p.ID)
+		}
+	}
+	if len(ids) != 1 || ids[0] != "alpha@local-mkt" {
+		t.Fatalf("plugins after the reload: %v", ids)
+	}
+}
