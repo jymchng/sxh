@@ -209,8 +209,14 @@ type Agents struct {
 	// does not add them again.
 	counted   map[string]bool
 	lastMsgAt time.Time
-	Seeded    bool
-	Rev       int64
+	// nested are the agents below the children (their children and so
+	// on), from session.tree; under lists each agent's children in
+	// start order and parent the parent of each nested agent.
+	nested map[string]*Subagent
+	under  map[string][]string
+	parent map[string]string
+	Seeded bool
+	Rev    int64
 }
 
 // Agents returns the session's agents mirror (never nil).
@@ -372,38 +378,131 @@ func (s *Session) SeedTree(root TreeNode) {
 		if c == nil {
 			c = a.put(s, &Subagent{ChildID: n.SessionID, StartedAt: n.CreatedAt})
 		}
-		c.Name, c.CallID, c.TurnID = n.Name, firstNonEmpty(c.CallID, n.ParentCallID), firstNonEmpty(c.TurnID, n.ParentTurnID)
+		seedNode(s, c, n)
 		if c.CallID != "" {
 			a.byCall[c.CallID] = c.ChildID
 		}
-		c.Description = firstNonEmpty(n.Description, c.Description)
-		c.Type = firstNonEmpty(n.SubagentType, c.Type)
-		c.Model = firstNonEmpty(n.Model, c.Model)
-		c.Background = n.Background || c.Background
-		c.Depth = n.Depth
-		if n.Status != "" && n.Status != AgentIdle {
-			c.Status = n.Status
-		} else if c.Status == "" {
-			c.Status = AgentCompleted
+	}
+	// The agents below the children (the panel's tree while one of them
+	// is viewed, AGENT-41).
+	old := a.nested
+	a.nested, a.under, a.parent = map[string]*Subagent{}, map[string][]string{}, map[string]string{}
+	var walk func(n *TreeNode)
+	walk = func(n *TreeNode) {
+		for i := range n.Children {
+			k := &n.Children[i]
+			if k.Kind != "" && k.Kind != "subagent" {
+				continue
+			}
+			c := old[k.SessionID]
+			if c == nil {
+				c = &Subagent{ChildID: k.SessionID, StartedAt: k.CreatedAt}
+			}
+			seedNode(s, c, k)
+			a.nested[k.SessionID] = c
+			a.parent[k.SessionID] = n.SessionID
+			a.under[n.SessionID] = append(a.under[n.SessionID], k.SessionID)
+			walk(k)
 		}
-		if n.Activity != "" {
-			c.Activity = n.Activity
-		}
-		if n.Usage != nil {
-			c.Usage = n.Usage
-		}
-		c.Queued = n.QueuedMessages
-		c.Descendants = n.LiveDescendants()
-		if c.Live() && !n.UpdatedAt.IsZero() && c.StartedAt.IsZero() {
-			c.StartedAt = n.CreatedAt
-		}
-		if !c.Live() && c.EndedAt.IsZero() && !n.UpdatedAt.IsZero() {
-			c.EndedAt = n.UpdatedAt
-		}
-		c.Rev = s.nextRev()
+	}
+	for i := range root.Children {
+		walk(&root.Children[i])
+	}
+	for _, ids := range a.under {
+		sort.SliceStable(ids, func(i, j int) bool {
+			return a.nested[ids[i]].StartedAt.Before(a.nested[ids[j]].StartedAt)
+		})
 	}
 	a.Seeded = true
 	a.Rev = s.nextRev()
+}
+
+// Below returns the agents started by id (a child or an agent below
+// one), in start order, as the last session.tree read listed them.
+func (a *Agents) Below(id string) []*Subagent {
+	var out []*Subagent
+	for _, k := range a.under[id] {
+		out = append(out, a.nested[k])
+	}
+	return out
+}
+
+// Lookup returns a child or an agent below one (nil when unknown).
+func (a *Agents) Lookup(id string) *Subagent {
+	if c := a.byID[id]; c != nil {
+		return c
+	}
+	return a.nested[id]
+}
+
+// PathTo is the chain of agents from a child of the session down to id
+// (just id for a child; nil when id is not known in the tree).
+func (a *Agents) PathTo(id string) []string {
+	if a.byID[id] != nil {
+		return []string{id}
+	}
+	var path []string
+	seen := map[string]bool{}
+	for cur := id; !seen[cur]; {
+		seen[cur] = true
+		if a.byID[cur] != nil {
+			path = append(path, cur)
+			break
+		}
+		p, ok := a.parent[cur]
+		if !ok {
+			return nil
+		}
+		path = append(path, cur)
+		cur = p
+	}
+	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+		path[i], path[j] = path[j], path[i]
+	}
+	return path
+}
+
+// Subtree finds the node of id in a session.tree answer (nil if absent).
+func (n *TreeNode) Subtree(id string) *TreeNode {
+	if n.SessionID == id {
+		return n
+	}
+	for i := range n.Children {
+		if f := n.Children[i].Subtree(id); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// seedNode loads one session.tree node into its agent record.
+func seedNode(s *Session, c *Subagent, n *TreeNode) {
+	c.Name, c.CallID, c.TurnID = n.Name, firstNonEmpty(c.CallID, n.ParentCallID), firstNonEmpty(c.TurnID, n.ParentTurnID)
+	c.Description = firstNonEmpty(n.Description, c.Description)
+	c.Type = firstNonEmpty(n.SubagentType, c.Type)
+	c.Model = firstNonEmpty(n.Model, c.Model)
+	c.Background = n.Background || c.Background
+	c.Depth = n.Depth
+	if n.Status != "" && n.Status != AgentIdle {
+		c.Status = n.Status
+	} else if c.Status == "" {
+		c.Status = AgentCompleted
+	}
+	if n.Activity != "" {
+		c.Activity = n.Activity
+	}
+	if n.Usage != nil {
+		c.Usage = n.Usage
+	}
+	c.Queued = n.QueuedMessages
+	c.Descendants = n.LiveDescendants()
+	if c.Live() && !n.UpdatedAt.IsZero() && c.StartedAt.IsZero() {
+		c.StartedAt = n.CreatedAt
+	}
+	if !c.Live() && c.EndedAt.IsZero() && !n.UpdatedAt.IsZero() {
+		c.EndedAt = n.UpdatedAt
+	}
+	c.Rev = s.nextRev()
 }
 
 func firstNonEmpty(a, b string) string {

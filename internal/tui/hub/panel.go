@@ -73,13 +73,100 @@ func NextLinger(s *state.Session, now time.Time) time.Time {
 func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent {
 	var out []*state.Subagent
 	for _, a := range s.Agents().All() {
-		lingers := !now.IsZero() && now.Before(lingerUntil(a))
-		if !a.Live() && !lingers && !teamIdle(a) && (keep == "" || a.ChildID != keep) {
-			continue
+		if PanelListed(a, keep, now) {
+			out = append(out, a)
 		}
-		out = append(out, a)
 	}
 	return out
+}
+
+// PanelListed reports that the panel lists a at now: it runs, lingers
+// after it ended (a zero now: no linger), is an idle teammate, or is
+// keep (the viewed agent or one of its ancestors).
+func PanelListed(a *state.Subagent, keep string, now time.Time) bool {
+	lingers := !now.IsZero() && now.Before(lingerUntil(a))
+	return a.Live() || lingers || teamIdle(a) || (keep != "" && a.ChildID == keep)
+}
+
+// PanelNode places an agent row in the panel's tree.
+type PanelNode struct {
+	// Depth counts the row's listed ancestors (0: a child of main).
+	Depth int
+	// Parent is the listed parent's id ("" at depth 0).
+	Parent string
+	// Path marks the viewed agent and its ancestors: their rows carry
+	// no `(+N)`.
+	Path bool
+}
+
+// PanelTree maps the panel's rows (child id) to their place in the
+// tree; nil lists every row at depth 0.
+type PanelTree map[string]PanelNode
+
+// PanelTreeRows orders the panel's rows as Claude Code 2.1.353 does
+// while an agent is viewed (bPo, Kb, tlt; captures
+// cc-2.1.353/agent-panel-tree, AGENT-41): the agents of the viewed
+// one, those of its parent (its siblings and itself), and the chain of
+// its ancestors, each under its parent in start order. top are main's
+// children as listed (PanelRowsAt), path the agents from a child of
+// main down to the viewed one (empty: main is viewed), kids the
+// agents an agent started (all of them: the ones not listed are left
+// out here, PanelListed). The tree has one node per row.
+func PanelTreeRows(top []*state.Subagent, path []string, kids func(id string) []*state.Subagent, now time.Time) ([]*state.Subagent, PanelTree) {
+	tree := PanelTree{}
+	var rows []*state.Subagent
+	onPath := map[string]int{}
+	for i, id := range path {
+		onPath[id] = i
+	}
+	viewed, parent := "", ""
+	if n := len(path); n > 0 {
+		viewed = path[n-1]
+		if n > 1 {
+			parent = path[n-2]
+		}
+	}
+	var walk func(list []*state.Subagent, depth int, up string, all bool)
+	walk = func(list []*state.Subagent, depth int, up string, all bool) {
+		for _, a := range list {
+			i, inPath := onPath[a.ChildID]
+			// Only the path goes on where the viewed agent's parent is
+			// not this level's parent.
+			if !all && !inPath {
+				continue
+			}
+			if !inPath && !PanelListed(a, "", now) {
+				continue
+			}
+			rows = append(rows, a)
+			tree[a.ChildID] = PanelNode{Depth: depth, Parent: up, Path: inPath}
+			if !inPath || kids == nil {
+				continue
+			}
+			next := kids(a.ChildID)
+			// The viewed agent's own agents, and its parent's (the
+			// viewed one and its siblings), all show.
+			sub := a.ChildID == viewed || a.ChildID == parent
+			if !sub && i+1 < len(path) {
+				walk(pick(next, path[i+1]), depth+1, a.ChildID, false)
+				continue
+			}
+			walk(next, depth+1, a.ChildID, sub)
+		}
+	}
+	walk(top, 0, "", len(path) <= 1)
+	return rows, tree
+}
+
+// pick is the one agent of list with the id (it stays listed as a
+// member of the path).
+func pick(list []*state.Subagent, id string) []*state.Subagent {
+	for _, a := range list {
+		if a.ChildID == id {
+			return []*state.Subagent{a}
+		}
+	}
+	return nil
 }
 
 // teamIdle reports a teammate between turns: Claude Code 2.1.339 keeps
@@ -164,6 +251,20 @@ const PanelMaxRows = 5
 // ("" = main). stopAll is the bound stop-all chord ("" = unbound). ""
 // when sel selects nothing.
 func PanelHint(rows []*state.Subagent, sel int, viewing, stopAll string, w int) string {
+	running := 0
+	for _, r := range rows {
+		if r.Live() {
+			running++
+		}
+	}
+	return PanelHintRunning(rows, sel, viewing, stopAll, w, running)
+}
+
+// PanelHintRunning is PanelHint with the number of running agents
+// counted by the caller: Claude Code offers stop-all while more than one
+// agent of the whole tree runs, listed or not (2.1.353: `ctrl+x ctrl+k
+// to stop all agents` under one `general-purpose (+6)` row).
+func PanelHintRunning(rows []*state.Subagent, sel int, viewing, stopAll string, w, running int) string {
 	if sel < 0 || sel > len(rows) {
 		return ""
 	}
@@ -180,12 +281,6 @@ func PanelHint(rows []*state.Subagent, sel int, viewing, stopAll string, w int) 
 		hint = HintViewed
 	case !a.Live():
 		hint = HintChildDone
-	}
-	running := 0
-	for _, r := range rows {
-		if r.Live() {
-			running++
-		}
 	}
 	if running > 1 && stopAll != "" && w >= StopAllMinWidth {
 		hint += " · " + stopAll + " to stop all agents"
@@ -295,6 +390,28 @@ func PanelViewRows(env dialogs.Env, rows []*state.Subagent, w, maxRows int, view
 // PanelViewRowsDecorated is PanelViewRows with rows whose text a
 // subagentStatusLine command replaced (child id → content, SGR kept).
 func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows int, viewing, mainLabel string, sel int, deco map[string]string) []string {
+	return PanelViewTree(env, rows, nil, w, maxRows, viewing, mainLabel, sel, deco)
+}
+
+// PanelViewTree is PanelViewRowsDecorated with the rows placed in a tree
+// (PanelTreeRows), as Claude Code 2.1.353 draws the panel while an agent
+// is viewed (AGENT-41):
+//
+//	  ◯ main
+//	  ◯ general-purpose      Coordinate the kids              37s · ↓ 110 tokens
+//	❯ ├ ● general-purpose    Building sxh binary              36s · ↓ 110 tokens
+//	    ├ ◯ general-purpose  Grand alpha work                 34s · ↓ 110 tokens
+//	    └ ◯ general-purpose  Grand beta work                  33s · ↓ 110 tokens
+//	  ├ ◯ general-purpose    Searching auth code              35s · ↓ 110 tokens
+//
+// A row below its listed parent starts with two spaces per level past
+// the first and `├ ` (another row of the same parent follows, anywhere
+// in the list) or `└ ` (the last one); a row whose parent scrolled out
+// of the window has no connector. The connector is taken from the name
+// column, which counts two columns per level, so the activity and status
+// columns stay aligned. The viewed agent and its ancestors carry no
+// `(+N)`.
+func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, maxRows int, viewing, mainLabel string, sel int, deco map[string]string) []string {
 	if len(rows) == 0 && viewing == "" {
 		return nil
 	}
@@ -370,21 +487,45 @@ func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows 
 	// while the window scrolls.
 	names := make([]string, len(rows))
 	stats := make([]string, len(rows))
+	suffixes := make([]string, len(rows))
 	nameW, statW := 4, 0
 	for i, a := range rows {
 		names[i] = term.Sanitize(a.TypeName(), term.Inline)
 		if a.Teammate && a.Name != "" {
 			names[i] = term.Sanitize(a.Name, term.Inline) // Claude Code lists a teammate by name
 		}
-		suffix := ""
-		if a.Descendants > 0 {
-			suffix = " (+" + itoa(a.Descendants) + ")"
+		node := tree[a.ChildID]
+		if a.Descendants > 0 && !node.Path {
+			suffixes[i] = " (+" + itoa(a.Descendants) + ")"
 		}
-		nameW = max(nameW, term.Width(names[i])+term.Width(suffix))
+		nameW = max(nameW, 2*node.Depth+term.Width(names[i])+term.Width(suffixes[i]))
 		stats[i] = panelStatus(a, env.Now)
 		statW = max(statW, term.Width(stats[i]))
 	}
 	nameW = min(nameW, 28)
+	// connector is the tree's `├ ` / `└ ` of row i (Claude Code: only
+	// while the parent's row is in the window).
+	index := make(map[string]int, len(rows))
+	for i, a := range rows {
+		index[a.ChildID] = i
+	}
+	connector := func(i int) string {
+		node := tree[rows[i].ChildID]
+		if node.Depth == 0 || node.Parent == "" {
+			return ""
+		}
+		if p, ok := index[node.Parent]; !ok || p < start {
+			return ""
+		}
+		branch := g.BoxBL
+		for _, b := range rows[i+1:] {
+			if tree[b.ChildID].Parent == node.Parent {
+				branch = g.BoxL
+				break
+			}
+		}
+		return strings.Repeat("  ", node.Depth-1) + branch + " "
+	}
 	lead := 2 + glyphW + 1 // the marker column, the glyph, a space
 	for i := start; i < end; i++ {
 		a := rows[i]
@@ -399,19 +540,27 @@ func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows 
 		default:
 			glyphTok = theme.Error
 		}
+		conn := connector(i)
+		connW := term.Width(conn)
+		if conn != "" {
+			// The connector is dim unless the row is selected or viewed.
+			ctok := theme.Subtle
+			if selected || viewed {
+				ctok = theme.Text
+			}
+			conn = th.Render(ctok, conn)
+		}
 		if c := deco[a.ChildID]; c != "" {
-			line := prefix(selected) + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + c
+			line := prefix(selected) + conn + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + c
 			out = append(out, term.Truncate(line, w-rightPad))
 			continue
 		}
-		suffix := ""
-		if a.Descendants > 0 {
-			suffix = " (+" + itoa(a.Descendants) + ")"
-		}
-		name := term.TruncateWith(names[i], max(nameW-term.Width(suffix), 1), g.Ellipsis)
+		suffix := suffixes[i]
+		boxW := max(nameW-connW, 1)
+		name := term.TruncateWith(names[i], max(boxW-term.Width(suffix), 1), g.Ellipsis)
 		label := style(tok, viewed, name) + th.Render(theme.Subtle, suffix)
-		line := prefix(selected) + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + label +
-			strings.Repeat(" ", max(nameW-term.Width(name)-term.Width(suffix), 0))
+		line := prefix(selected) + conn + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + label +
+			strings.Repeat(" ", max(boxW-term.Width(name)-term.Width(suffix), 0))
 		act, actTok := panelActivity(env, a)
 		if actTok != theme.Warning || selected {
 			actTok = tok

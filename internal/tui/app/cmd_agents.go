@@ -158,11 +158,16 @@ func (m *Model) openChild(childID string, keepFocus bool) tea.Cmd {
 	if prev := childView(m); prev != nil {
 		cv.parentID, cv.parentTitle = prev.parentID, prev.parentTitle
 	}
-	// From a child's view the sibling is in the root's mirror.
-	if ps := m.panelSession(); ps.Agents().Get(childID) != nil {
-		c := ps.Agents().Get(childID)
+	// From a child's view the sibling is in the root's mirror, and an
+	// agent below a child in the root's polled tree (AGENT-41).
+	if ps := m.panelSession(); ps.Agents().Lookup(childID) != nil {
+		c := ps.Agents().Lookup(childID)
 		cv.desc, cv.typ = c.Label(), c.TypeName()
-		ps.MarkChildRead(childID)
+		if ps.Agents().Get(childID) != nil {
+			ps.MarkChildRead(childID)
+		}
+	} else if c := m.s.Agents().Get(childID); c != nil {
+		cv.desc, cv.typ = c.Label(), c.TypeName()
 	}
 	return m.switchTo(childID, func(m *Model) tea.Cmd {
 		setChildView(m, cv)
@@ -237,6 +242,11 @@ func (m *Model) pollRootTree() tea.Cmd {
 				if p := hubUI(m).parked[root]; p != nil {
 					if err == nil {
 						p.s.SeedTree(r.Root)
+						// The viewed agent's own agents, for the panel's
+						// tree (AGENT-41).
+						if sub := r.Root.Subtree(m.s.ID()); sub != nil && m.s.ID() != root {
+							m.s.SeedTree(*sub)
+						}
 					}
 					if perr == nil {
 						p.s.SeedProcesses(bg.Processes)
