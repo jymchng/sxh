@@ -155,6 +155,9 @@ func TestSessionKeysFromLaunchingShell(t *testing.T) {
 		t.Fatalf("runtime.keys for the session: %+v", st.Providers)
 	}
 	// Deleting the session drops its keys.
+	if _, err := s.SessionArchive(ctx, a); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SessionDelete(ctx, a); err != nil {
 		t.Fatal(err)
 	}

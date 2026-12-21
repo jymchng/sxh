@@ -153,11 +153,11 @@ func TestAuthStatusAndDoctorWithDaemon(t *testing.T) {
 	no := false
 	r := rows[0]
 	r.SameAsShell = &no
-	if l := keyLine(r); !strings.Contains(l, "(this shell has another value: sxh daemon restart carries it)") {
+	if l := keyLine(r); !strings.Contains(l, "(this shell has another value: sessions started from this shell use it)") {
 		t.Fatalf("keyLine = %s", l)
 	}
 	r = keyRow{Name: "gw", Type: "openai", Source: "stored", Env: "GW_KEY", InShell: true, Daemon: true, Stored: true, StoredIn: credstore.NameFile}
-	if l := keyLine(r); !strings.Contains(l, "this shell has $GW_KEY, sxh-daemon does not: sxh daemon restart carries it") {
+	if l := keyLine(r); !strings.Contains(l, "this shell has $GW_KEY: sessions started from this shell use it instead") {
 		t.Fatalf("keyLine = %s", l)
 	}
 }
