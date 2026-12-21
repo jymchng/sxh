@@ -152,6 +152,17 @@ func NewEnvs(cfg Config, base Lookup, def func() *Network) *Envs {
 // copies its settings' env over process.env. warnings report unreadable
 // settings files and configuration problems.
 func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
+	return p.ForKeys(layers, nil)
+}
+
+// ForKeys is For with the credential variables of a session's launching
+// shell (OWN-100): keys sit between the process environment and the
+// settings layers, as a new Claude Code reads its shell and then copies
+// its settings' env over it. They are not part of the overlay (never
+// exported to a command or named in diagnostics) and change no network
+// setting; they enter Key, so caches keyed by it (model discovery) keep
+// one entry per key.
+func (p *Envs) ForKeys(layers []EnvLayer, keys map[string]string) (*Env, []string) {
 	var warnings []string
 	srcs := make([]envx.Source, 0, len(layers)+1)
 	overlay, from := map[string]string{}, map[string]string{}
@@ -176,11 +187,17 @@ func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
 			}
 		}
 	}
+	if len(keys) > 0 {
+		srcs = append(srcs, envx.Map(keys))
+	}
 	srcs = append(srcs, envx.Source(p.base))
 	lookup := Lookup(envx.Layered(srcs...))
 	e := &Env{lookup: lookup, overlay: overlay, from: from}
 	if len(overlay) > 0 {
 		e.key = fingerprint(overlay)
+	}
+	if len(keys) > 0 {
+		e.key += "+k" + fingerprint(keys)
 	}
 
 	def := p.def()

@@ -62,7 +62,11 @@ type Client struct {
 	redialMu sync.Mutex // one redial at a time
 	c        *client.Client
 	attached map[string]Role // session -> role, re-sent after reconnect
-	closed   bool
+	// keys are the key variables of this shell each session was given
+	// (session.keys.set, OWN-100), sent again after a reconnect: a
+	// restarted daemon keeps no session keys.
+	keys   map[string]map[string]string
+	closed bool
 	// sess holds the session sockets in use (feature session_sockets):
 	// the attached session's stream, snapshot and turn calls ride its own
 	// connection, so another session's traffic never delays them and
@@ -1035,6 +1039,7 @@ func (l *Client) redialControl(ctx context.Context, reopen bool) error {
 			l.markDown(c)
 			return fmt.Errorf("re-attach %s: %w", sid, err)
 		}
+		l.resendKeys(ctx, c, sid, role)
 		if !reopen {
 			continue
 		}
@@ -1101,4 +1106,30 @@ func DefaultBackoff(attempt int) time.Duration {
 	}
 	jitter := time.Duration(float64(base) * 0.2 * (2*randFloat() - 1))
 	return base + jitter
+}
+
+// rememberKeys keeps the key variables sent to a session, to send them
+// again after a reconnect.
+func (l *Client) rememberKeys(sid string, keys map[string]string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.keys == nil {
+		l.keys = map[string]map[string]string{}
+	}
+	l.keys[sid] = keys
+}
+
+// resendKeys sends a session's key variables again on a new connection
+// (the daemon may have restarted: it kept none). Only an approver
+// attachment may; a failure leaves the daemon's keys.
+func (l *Client) resendKeys(ctx context.Context, c *client.Client, sid string, role Role) {
+	l.mu.Lock()
+	keys, ok := l.keys[sid]
+	l.mu.Unlock()
+	if !ok || role != RoleApprover {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	defer cancel()
+	_ = c.Do(rctx, "session.keys.set", map[string]any{"session_id": sid, "keys": keys}, nil)
 }

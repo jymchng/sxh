@@ -203,10 +203,17 @@ func (m *Model) resumeFromPicker(id string) tea.Cmd {
 // closing the picker; failed reports an error.
 func (m *Model) resumeAttach(id string, failed func(m *Model, err error) tea.Cmd) tea.Cmd {
 	link, ctx, role, old := m.o.Link, m.ctx, m.o.Role, m.s.ID()
+	caps, environ := m.o.Caps, m.launchEnviron()
 	return async(func() func(*Model) tea.Cmd {
 		snap, err := daemonlink.AttachTail(daemonlink.LoadMods(ctx), link, id, role, 0)
 		if err == nil && old != id {
 			_ = link.Detach(ctx, old)
+		}
+		if err == nil && environ != nil && old != id {
+			// The resumed session uses this terminal's keys (OWN-100),
+			// as Claude Code's /resume uses its process's; a refusal
+			// leaves the daemon's.
+			_ = daemonlink.ApplySessionKeys(ctx, link, caps, id, environ)
 		}
 		return func(m *Model) tea.Cmd {
 			if err != nil {

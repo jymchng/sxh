@@ -99,7 +99,7 @@ func TestAuthSetStatusRemove(t *testing.T) {
 		t.Fatalf("remove: %v %s", err, out.String())
 	}
 	out.Reset()
-	if err := authStatus(ctx, &out, nil, cfg, true); err == nil || !strings.Contains(out.String(), "no key · fix: export GW_KEY=… && sxh daemon restart, or sxh auth set gw") {
+	if err := authStatus(ctx, &out, nil, cfg, true); err == nil || !strings.Contains(out.String(), "no key · fix: export GW_KEY=… and start sxh from that shell, or sxh auth set gw") {
 		t.Fatalf("status without a key: %v\n%s", err, out.String())
 	}
 }

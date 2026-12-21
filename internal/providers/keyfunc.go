@@ -51,8 +51,11 @@ func NoteKeySource(ctx context.Context, s KeySource) {
 // SendWithKey sends the request build makes for a key. A key from the
 // environment (static) is used when there is one, as Claude Code prefers
 // ANTHROPIC_API_KEY to apiKeyHelper; otherwise the key comes from the
-// KeyFunc, and a 401 answer is retried once with a refreshed key when
-// that key is another one.
+// KeyFunc. A 401 answer is retried once with the KeyFunc's refreshed key
+// when that key is another one: for a key from the environment too
+// (OWN-101 row 6), whose refusal then checks the helper and the stored
+// key again before it fails (Claude Code's "Invalid API key · Fix
+// external API key").
 func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
 	if hopts.HeaderHelper != nil {
 		inner := build
@@ -101,11 +104,20 @@ func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 
 func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
 	k := static
+	// fallback is the KeyFunc a refused environment key falls back to.
+	var fallback KeyFunc
 	if k != "" {
-		key = nil
+		fallback, key = key, nil
 	}
 	hopts.Client = sameOriginClient(ctx, hopts.Client)
 	var noKey *NoKeyError
+	if fallback != nil {
+		probe, err := build("")
+		if err != nil {
+			return nil, err
+		}
+		ctx = WithKeyTarget(ctx, probe.URL.String())
+	}
 	if key != nil {
 		// The key function sees where the request goes: a stored key is
 		// bound to the origin it was stored for (security review
@@ -140,6 +152,23 @@ func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 		e := *noKey
 		e.Status = resp.StatusCode
 		return nil, &e
+	}
+	if err == nil && fallback != nil && resp.StatusCode == http.StatusUnauthorized {
+		// The environment's key was refused: the helper or the stored
+		// key, read again, is tried once when it is another key.
+		fresh, kerr := fallback(ctx, true)
+		if kerr != nil || fresh == "" || fresh == k {
+			NoteKeySource(ctx, KeyFromEnv)
+			return resp, nil
+		}
+		req, err = build(fresh)
+		if err != nil {
+			NoteKeySource(ctx, KeyFromEnv)
+			return resp, nil
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
+		resp.Body.Close()
+		return hopts.Send(req)
 	}
 	if err != nil || key == nil || resp.StatusCode != http.StatusUnauthorized {
 		return resp, err

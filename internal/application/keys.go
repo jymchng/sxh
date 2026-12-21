@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/credstore"
@@ -34,9 +35,10 @@ import (
 // daemon whose providers all have their key in the environment never
 // runs security or secret-tool).
 type keyStore struct {
-	once  sync.Once
-	open  func() *credstore.Store
-	cache *credstore.Cached
+	once   sync.Once
+	open   func() *credstore.Store
+	cache  *credstore.Cached
+	opened atomic.Bool // cache is set
 }
 
 func newKeyStore(open func() *credstore.Store) *keyStore {
@@ -50,7 +52,10 @@ func (k *keyStore) get() *credstore.Cached {
 	if k == nil {
 		return nil
 	}
-	k.once.Do(func() { k.cache = credstore.NewCached(k.open()) })
+	k.once.Do(func() {
+		k.cache = credstore.NewCached(k.open())
+		k.opened.Store(true)
+	})
 	return k.cache
 }
 
@@ -62,6 +67,15 @@ func (k *keyStore) Key(ctx context.Context, provider string, fresh bool) (string
 // Lookup is provider's stored key with the host it was stored for.
 func (k *keyStore) Lookup(ctx context.Context, provider string, fresh bool) credstore.Stored {
 	return k.get().Lookup(ctx, provider, fresh)
+}
+
+// reset drops the stored keys read so far (nothing when the store was
+// never opened).
+func (k *keyStore) reset() {
+	if k == nil || !k.opened.Load() {
+		return
+	}
+	k.cache.Reset()
 }
 
 // KeyID is the salted id of a key (credstore.KeyID).
@@ -247,6 +261,20 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	// lookup is the session's environment (nil: the daemon's), shell
+	// its launching shell's key layer.
+	var lookup func(string) (string, bool)
+	shell := map[string]string{}
+	if p.SessionID != "" {
+		if sess, err := s.SessionGet(ctx, p.SessionID); err == nil {
+			if e := s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
+				lookup = e.Lookup()
+				if bare := s.sessionNetEnvNoKeys(ctx, sess); bare != nil {
+					shell = s.sessionKeyLayer(ctx, sess, bare.Lookup())
+				}
+			}
+		}
+	}
 	for _, name := range names {
 		pc := s.cfg.Providers.Registry[name]
 		if pc.Type != "openai" && pc.Type != "anthropic" {
@@ -254,16 +282,19 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 		}
 		kp := KeyProvider{Name: name, Type: pc.Type, Env: pc.APIKeyEnv, Helper: pc.APIKeyHelper != "",
 			Headers: pc.HasAuthHeader() || pc.CustomHeadersHelper != ""}
-		envKey := pc.APIKeyFrom(nil)
+		envKey := pc.APIKeyFrom(lookup)
 		kp.EnvSet = envKey != ""
+		if v, ok := shell[pc.APIKeyEnv]; ok && pc.APIKeyEnv != "" && v == envKey {
+			kp.Shell = true
+		}
 		st := s.keys.Lookup(ctx, name, false)
 		kp.Stored, kp.StoredIn, kp.StoredOrigin = st.Key != "", st.Backend, st.Origin
-		kp.Origin, _ = pc.KeyOrigin(nil)
+		kp.Origin, _ = pc.KeyOrigin(lookup)
 		stored, _, withheld := s.keys.storedFor(ctx, name, kp.Origin, false)
 		kp.OriginMismatch = withheld
 		kp.Unbound = kp.Stored && st.Origin == ""
 		switch {
-		case authHeaderSet(pc, nil):
+		case authHeaderSet(pc, lookup):
 			kp.Source = "headers"
 		case kp.EnvSet:
 			kp.Source, kp.KeyID = "env", s.keys.KeyID(envKey)
@@ -335,4 +366,14 @@ func (s *Services) DiscoveryKey(name string) func(context.Context, http.Header) 
 		return nil
 	}
 	return discoveryKey(s.cfg.Providers.Registry[name].Type, f)
+}
+
+// clearCredentialCaches is the settings.changed observer of OWN-101 row
+// 5: as Claude Code clears its apiKeyHelper, AWS and GCP credential
+// caches on every settings change (2.1.337 onChangeAppState), the next
+// request runs the apiKeyHelper and customHeadersHelper again and reads
+// the stored key again. sxh has no AWS or GCP credential cache.
+func (s *Services) clearCredentialCaches(_ context.Context, _ ConfigChange) {
+	config.ResetHelperCaches()
+	s.keys.reset()
 }

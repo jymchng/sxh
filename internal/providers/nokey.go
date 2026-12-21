@@ -46,13 +46,13 @@ func (e *NoKeyError) Error() string {
 		return b.String()
 	}
 	if e.Env != "" {
-		fmt.Fprintf(&b, "$%s is not set in sxh-daemon's environment or the session's settings env, and no key is stored. ", e.Env)
+		fmt.Fprintf(&b, "$%s is not set in the shell that started the session, sxh-daemon's environment or the session's settings env, and no key is stored. ", e.Env)
 	} else {
 		b.WriteString("no key is stored and the provider names no apiKeyEnv, apiKeyHelper or authorization header. ")
 	}
 	fmt.Fprintf(&b, "The user can fix this in their own terminal, outside sxh: `sxh auth set %s`", e.Provider)
 	if e.Env != "" {
-		fmt.Fprintf(&b, ", or export %s there and run `sxh daemon restart`", e.Env)
+		fmt.Fprintf(&b, ", or export %s there and start sxh (or resume the session) from that shell", e.Env)
 	}
 	b.WriteString(" (these commands do not take keys from inside a session).")
 	if e.Status != 0 {

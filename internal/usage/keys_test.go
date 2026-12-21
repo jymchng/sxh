@@ -37,7 +37,7 @@ func TestModelListKeyProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p := providerEntry(t, l, "missing"); p.KeyProblem != "missing" ||
-		p.KeyHint != "no API key · export SXH_TEST_UNSET_KEY and run `sxh daemon restart`, or run `sxh auth set missing`" {
+		p.KeyHint != "no API key · export SXH_TEST_UNSET_KEY and start sxh from that shell, or run `sxh auth set missing`" {
 		t.Errorf("missing = %+v", p)
 	}
 	if p := providerEntry(t, l, "wrong"); p.KeyProblem != "rejected" || !strings.HasPrefix(p.KeyHint, "the API key was refused (401) · ") {

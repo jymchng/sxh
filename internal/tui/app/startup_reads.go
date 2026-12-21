@@ -57,9 +57,6 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 	add(gate(daemonlink.GateSchedules), "schedule.list", bySession)
 	add(gate(daemonlink.GateGoals), "session.goal.get", bySession)
 	add(gate(daemonlink.GateSessionTree), "session.tree", bySession)
-	// daemon_keys.go: the API-key check, skipped inside another agent's
-	// session.
-	add(caps.HasMethod("runtime.keys") && role.CanSubmit() && !insideSessionEnv(), "runtime.keys", map[string]any{})
 	// The durable rows read back on every attach (model_fallback.go,
 	// cmd_skills.go).
 	replay := func(types ...string) map[string]any {
