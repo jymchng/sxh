@@ -154,7 +154,7 @@ The summary replaces the items with `from_seq <= seq <= through_seq` in
 the model context (a later compaction covering an earlier one replaces
 it too). `tokens_estimated` is false when `tokens_before` is the
 provider-reported input of the last model call; `tokens_after` is always
-an estimate (4 bytes per token) of the messages after the compaction (the
+an estimate (Claude Code 2.1.353's rule by kind of text, `history.EstimateText`) of the messages after the compaction (the
 summary and what is announced again after it, without the system prompt
 and the tools: Claude Code 2.1.351's `postTokens`).
 
@@ -396,7 +396,7 @@ Automatic compaction runs at the raised window's threshold;
 environment, an agent, or project, local, flag or managed settings.
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
-request (4 bytes per token) and are labelled so (`estimated: true`).
+request (the same estimate) and are labelled so (`estimated: true`).
 `last_input_tokens` is real: the input + cache read + cache write tokens
 the provider reported for the session's last model call (absent when
 none was reported). It describes that call: after a later compaction or

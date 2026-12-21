@@ -1,0 +1,7 @@
+## agent-ad349564d48edbed6.jsonl
+user STR subwork alpha
+assistant tool_use mcp__slow__act
+assistant tool_use Bash
+user tool_result None [{'type': 'text', 'text': 'act at 1797819468.412717'}] [{'type': 'text', 'text': 'act at 1797819468.412717'}]
+user tool_result False '(Bash completed with no output)' 
+assistant text 'sub done'

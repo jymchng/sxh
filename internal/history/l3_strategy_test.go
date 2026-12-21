@@ -60,10 +60,10 @@ func knownWindow(window int) func(*config.Config) {
 // result) stays verbatim (COMPACT-08, COMPACT-09).
 func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.History.DefaultContextWindow = 50000
+		c.History.DefaultContextWindow = 80000
 	}})
-	if rep := e.strategy(t); !rep.Enforced || rep.ThresholdSource != "unknown-model" || rep.Threshold != 17000 ||
-		rep.WarnAt != -3000 || rep.BlockingLimit != 27000 {
+	if rep := e.strategy(t); !rep.Enforced || rep.ThresholdSource != "unknown-model" || rep.Threshold != 47000 ||
+		rep.WarnAt != 27000 || rep.BlockingLimit != 57000 {
 		t.Fatalf("session.context = %+v", rep)
 	}
 	if err := os.WriteFile(filepath.Join(e.ws, "notes.txt"), []byte("NOTES-CONTENT\n"), 0o644); err != nil {
@@ -72,7 +72,7 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},
-		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: providers.Usage{InputTokens: 20000}},
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: providers.Usage{InputTokens: 50000}},
 		fake.TextStep{Chunks: []string{"<summary>MID-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
@@ -441,7 +441,7 @@ func TestL3RestoredFiles(t *testing.T) {
 // blocking limit the turn goes on uncompacted.
 func TestL3CompactionFailureBreaker(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.History.DefaultContextWindow = 50000
+		c.History.DefaultContextWindow = 80000
 		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
 	}})
 	if err := os.WriteFile(filepath.Join(e.ws, "a.txt"), []byte("A\n"), 0o644); err != nil {
@@ -450,7 +450,7 @@ func TestL3CompactionFailureBreaker(t *testing.T) {
 	f := e.d.Fake()
 	fail := fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400, Msg: "summary refused"}}
 	read := func(id string) fake.ToolCallStep {
-		return fake.ToolCallStep{CallID: id, Tool: "Read", Args: json.RawMessage(`{"file_path":"a.txt"}`), Usage: providers.Usage{InputTokens: 20000}}
+		return fake.ToolCallStep{CallID: id, Tool: "Read", Args: json.RawMessage(`{"file_path":"a.txt"}`), Usage: providers.Usage{InputTokens: 50000}}
 	}
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},

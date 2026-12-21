@@ -577,6 +577,12 @@ The figures come from this daemon's own records: nothing is fetched.
   pinned with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, does not step down, and
   a refusal of the previous model fails the turn. A fallback chain
   replaces the step down.
+  A `last_resort` step down needs a newest model that has not answered
+  in the session yet: once it answered, a 403 or an unrecognized 400 is
+  the turn's error. And it is remembered while the daemon runs: the
+  session's later turns go to the previous model without asking the
+  newest, each with its own `model.fallback` event (the same notice). A
+  404 steps down in every turn, and each turn asks the newest first.
   The event is durable and stays in the session's log: a client that
   attaches later (a resume, a reconnect) reads the notices back with
   `events.replay {session_id, types: ["model.fallback"]}` and shows them

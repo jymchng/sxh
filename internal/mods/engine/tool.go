@@ -868,9 +868,18 @@ func (g *engine) CallTool(ctx context.Context, sessionID string, e host.Value) (
 		return nil, err
 	}
 	if res.NotRun && strings.HasPrefix(res.Output, tools.NoSuchTool) {
-		return nil, fmt.Errorf("no tool is named %s in this session", tool)
+		// Claude Code 2.1.353 (live): `$.tool.call: no tool named "<tool>" in this session`.
+		return nil, fmt.Errorf("no tool named %q in this session", tool)
 	}
 	return resultValue(res, 0), nil
+}
+
+// appOnlyDeny is $.tool.check's verdict on a tool its server keeps
+// from the model for an app (Claude Code 2.1.353, live:
+// `{"decision":"deny","reason":"mcp__probe__app_only is for its
+// server's app, not for the model."}`).
+func appOnlyDeny(tool string) host.Value {
+	return jsrt.NewObject("decision", "deny", "reason", tool+" is for its server's app, not for the model.")
 }
 
 func (g *engine) CheckTool(ctx context.Context, sessionID string, e host.Value) (host.Value, error) {
@@ -882,7 +891,7 @@ func (g *engine) CheckTool(ctx context.Context, sessionID string, e host.Value) 
 		if m, ok := s.Module(application.ExtensionsModuleName).(interface {
 			SessionMCPToolAppOnly(ctx context.Context, sessionID, name string) bool
 		}); ok && m.SessionMCPToolAppOnly(ctx, sessionID, jsrt.StringField(e, "tool")) {
-			return jsrt.NewObject("decision", "deny"), nil
+			return appOnlyDeny(jsrt.StringField(e, "tool")), nil
 		}
 	}
 	return peek(ctx, tools.CheckRequest{SessionID: sessionID, Tool: jsrt.StringField(e, "tool"), Operation: "execute", RequestedBy: "plugin", Input: input}), nil

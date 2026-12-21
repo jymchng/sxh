@@ -42,18 +42,20 @@ func mcpAppOnly(t mcp.Tool) bool {
 const mcpWholeFieldMax = 1_000_000
 
 // engineMetaKey reports whether a result's _meta key is addressed to
-// the engine (`anthropic/…`, `claude/…`, `claudecode/…`): a mod is not
-// given those.
+// the engine: a mod is not given those. Claude Code 2.1.353 withholds
+// the keys that start with `anthropic/`, `claude/`, `claudecode/` or
+// `com.anthropic/`, in that exact spelling, and no other (live probe
+// of 60 keys, docs/cc-parity/captures/cc-2.1.353/mods-mcp-call):
+// `anthropic.com/x`, `claude.ai/x`, `api.anthropic.com/x`,
+// `claude-code/x`, `Anthropic/x`, `com.anthropic.claude/x` and a bare
+// `anthropic` are all given.
 func engineMetaKey(k string) bool {
-	prefix, _, ok := strings.Cut(k, "/")
-	if !ok {
-		return false
+	for _, p := range []string{"anthropic/", "claude/", "claudecode/", "com.anthropic/"} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
 	}
-	switch prefix {
-	case "anthropic", "claude", "claudecode", "anthropic.com", "claude.ai", "claude.com":
-		return true
-	}
-	return strings.HasSuffix(prefix, ".anthropic.com") || strings.HasSuffix(prefix, ".claude.ai") || strings.HasSuffix(prefix, ".claude.com")
+	return false
 }
 
 // CallSessionMCPToolWhole answers a mod's $.mcp.call
@@ -89,7 +91,8 @@ func (m *Module) CallSessionMCPToolWhole(ctx context.Context, sessionID, server,
 		return nil, false, nil
 	}
 	if mcpAppOnly(mt.tool) && !asApp {
-		return nil, true, fmt.Errorf("no tool %q on a connected MCP server %q", tool, server)
+		// The wording of a tool that is not there (Claude Code 2.1.353, live).
+		return nil, true, fmt.Errorf("no connected MCP tool %q on a server named %q", tool, server)
 	}
 	if len(hooks.Select(snap.hooks, hooks.PostToolUse, mt.name)) > 0 {
 		hooked = true

@@ -1,0 +1,203 @@
+{
+ "name": "wf",
+ "description": "resume a workflow whose agent was cut off",
+ "prompt": "probe wf",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "settings": {
+  "enableWorkflows": true,
+  "hooks": {
+   "PostToolUse": [
+    {
+     "matcher": "Workflow|Bash",
+     "hooks": [
+      {
+       "type": "command",
+       "command": "python3 -I /var/tmp/cc353/f2/wfhook.py"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "timeout": 150,
+ "script": {
+  "rules": [
+   {
+    "name": "ag0",
+    "match": {
+     "prompt": "WFAGENT",
+     "step": 0
+    },
+    "times": 1,
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo AGENT-STEP-ONE",
+        "description": "first"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ag1",
+    "match": {
+     "prompt": "WFAGENT",
+     "step": 1
+    },
+    "times": 1,
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 200",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "agrest",
+    "match": {
+     "prompt": "WFAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "AGENT FINAL"
+      }
+     ]
+    }
+   },
+   {
+    "name": "ot0",
+    "match": {
+     "prompt": "WFOTHER",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 8",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ot1",
+    "match": {
+     "prompt": "WFOTHER"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "FAIL"
+      }
+     ]
+    }
+   },
+   {
+    "name": "notice",
+    "match": {
+     "last": "task-notification"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "noted"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "probe wf",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nconst p = agent('WFAGENT do the thing', {label: 'one'})\nconst b = await agent('WFOTHER quick', {label: 'two'})\nif (String(b).includes('FAIL')) throw new Error('boom')\nreturn await p"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "probe wf",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 20",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "probe wf",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nconst p = agent('WFAGENT do the thing', {label: 'one'})\nconst b = await agent('WFOTHER quick', {label: 'two'})\nreturn await p",
+        "resumeFromRunId": "wf_00000000-000"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "probe wf"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Waiting."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

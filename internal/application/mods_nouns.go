@@ -413,7 +413,10 @@ func (s *Services) ModsMCPCall(ctx context.Context, sessionID, server, tool stri
 	}
 	t, err := reg.Get(name)
 	if err != nil {
-		return nil, fmt.Errorf("no tool %q on a connected MCP server %q", tool, server)
+		// Claude Code 2.1.353 (live): `<plugin>: $.mcp.call: no connected
+		// MCP tool "<tool>" on a server named "<server>"`, for an unknown
+		// server, an unknown tool and an app's tool without asApp alike.
+		return nil, fmt.Errorf("no connected MCP tool %q on a server named %q", tool, server)
 	}
 	res, err := t.Execute(cctx, raw)
 	if err != nil {

@@ -490,11 +490,13 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		}
 		images()
 		if r := StopReminderText(content.StopReminder); r != "" {
-			// After the message, whose text then ends in a newline
-			// (Claude Code 2.1.353, live).
+			// After the message. Every text of that user message then
+			// ends in a newline: the stopped prompt, the interrupt
+			// record and each queued prompt (Claude Code 2.1.353, live:
+			// captures cc-2.1.353/stop-reminders p13a and p20).
 			if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleUser {
 				bl := append([]providers.ContentBlock(nil), m.out[last].Blocks...)
-				if n := len(bl) - 1; n >= 0 {
+				for n := range bl {
 					if tb, ok := bl[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
 						tb.Text += "\n"
 						bl[n] = tb

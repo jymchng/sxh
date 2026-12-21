@@ -1,0 +1,6 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"mcp__slow__act","input":{"s":14}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

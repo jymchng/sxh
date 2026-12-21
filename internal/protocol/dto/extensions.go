@@ -177,7 +177,7 @@ type SkillInfo struct {
 	ModelInvocable bool `json:"model_invocable"`
 	UserInvocable  bool `json:"user_invocable"`
 	// EstimatedTokens approximates the cost of loading the body
-	// (bytes/4).
+	// (history.EstimateText).
 	EstimatedTokens int `json:"estimated_tokens"`
 	// UsageCount is how often the skill ran on this machine and
 	// LastUsedAt when it last did (unix milliseconds; 0: never), from

@@ -19,7 +19,9 @@ type DirectoryFinding struct {
 	Severity string `json:"severity"` // error, warning
 	// Blocking is true for a problem the directory refuses a
 	// submission for.
-	Blocking bool   `json:"blocking"`
+	Blocking bool `json:"blocking"`
+	// Hold is false in every finding of these checks.
+	Hold bool `json:"hold"`
 	File     string `json:"file"`
 	Field    string `json:"field"`
 	Message  string `json:"message"`
@@ -29,6 +31,12 @@ type DirectoryFinding struct {
 // DirectoryReport is the "directory" member of the validation report.
 type DirectoryReport struct {
 	Findings []DirectoryFinding `json:"findings"`
+	// Undecided are the codes of rules that could not be decided,
+	// because a file of the plugin could not be used; Incomplete is
+	// then true and --profile directory fails. Notes say which files.
+	Undecided  []string `json:"undecided"`
+	Incomplete bool     `json:"incomplete"`
+	Notes      []string `json:"notes"`
 }
 
 // Blocking counts the findings the directory refuses a submission for.
@@ -61,7 +69,12 @@ const readmeMinWords = 40
 // SVG). A README or LICENSE at the repository root also counts for a
 // plugin in a sub-folder.
 func directoryChecks(p *Plugin, keys map[string]json.RawMessage) *DirectoryReport {
-	d := &DirectoryReport{Findings: []DirectoryFinding{}}
+	d := &DirectoryReport{Findings: []DirectoryFinding{}, Undecided: []string{}, Notes: []string{}}
+	manifestRel := ManifestName
+	if rel, err := filepath.Rel(p.Dir, p.ManifestPath); err == nil {
+		manifestRel = filepath.ToSlash(rel)
+	}
+	d.Findings = append(d.Findings, directoryEarly(p, keys, manifestRel)...)
 	folders := []string{p.Dir}
 	if root := repositoryRoot(p.Dir); root != "" && root != p.Dir {
 		folders = append(folders, root)
@@ -127,10 +140,6 @@ func directoryChecks(p *Plugin, keys map[string]json.RawMessage) *DirectoryRepor
 			}
 		}
 	}
-	manifestRel := ManifestName
-	if rel, err := filepath.Rel(p.Dir, p.ManifestPath); err == nil {
-		manifestRel = filepath.ToSlash(rel)
-	}
 	switch {
 	case icon == "":
 		d.Findings = append(d.Findings, DirectoryFinding{
@@ -144,6 +153,7 @@ func directoryChecks(p *Plugin, keys map[string]json.RawMessage) *DirectoryRepor
 			Message: "Icon file is not a usable SVG/PNG (unrecognised format, or an SVG with script, event handlers, foreignObject, animation, style or non-fragment references).",
 		})
 	}
+	directoryLate(d, p, keys, manifestRel)
 	return d
 }
 

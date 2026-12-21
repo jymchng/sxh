@@ -413,7 +413,7 @@ func TestStopReminderFollowsItsMessage(t *testing.T) {
 	for _, b := range last.Blocks {
 		texts = append(texts, b.(providers.TextBlock).Text)
 	}
-	want := []string{"do the work", "[Request interrupted by user]\n", "also this\n", StopReminderText(StopReminderQueued)}
+	want := []string{"do the work\n", "[Request interrupted by user]\n", "also this\n", StopReminderText(StopReminderQueued)}
 	if len(msgs) != 1 || strings.Join(texts, "|") != strings.Join(want, "|") {
 		t.Fatalf("messages %d, blocks %q", len(msgs), texts)
 	}

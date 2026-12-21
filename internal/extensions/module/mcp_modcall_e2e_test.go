@@ -45,7 +45,7 @@ func TestModsMCPCallWholeAndAppOnly(t *testing.T) {
 	var caller application.ModsMCPCaller = ext
 
 	// The app-only tool: not found without asApp, called with it.
-	if _, handled, err := caller.CallSessionMCPToolWhole(ctx, sid, "test", "app_only", json.RawMessage(`{}`), false, false); !handled || err == nil || !strings.Contains(err.Error(), `no tool "app_only"`) {
+	if _, handled, err := caller.CallSessionMCPToolWhole(ctx, sid, "test", "app_only", json.RawMessage(`{}`), false, false); !handled || err == nil || err.Error() != `no connected MCP tool "app_only" on a server named "test"` {
 		t.Fatalf("app_only without asApp: handled=%v err=%v", handled, err)
 	}
 	out, handled, err := caller.CallSessionMCPToolWhole(ctx, sid, "test", "app_only", json.RawMessage(`{}`), true, false)

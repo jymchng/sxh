@@ -452,9 +452,11 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	// Claude Code names the tool in the closing sentence ("… a
 	// permission rule for Bash to their settings.").
 	toModel := AutoDenialMessage(req.Tool, why)
-	if scope := s.cardScope(ctx, req, q); scope != "" {
+	if scope := s.cardScope(ctx, req, q); scope != "" && strings.TrimSpace(res.Reason) != "" {
 		// The after-turn card will ask the user about this command:
 		// the model is told to end its turn on it (Claude Code 2.1.351).
+		// No card for a block the classifier gave no reason for
+		// (Claude Code 2.1.353, D353-90).
 		extra["after_turn_card"] = scope
 		toModel = tools.AutoDenialCardMessage(why)
 	}

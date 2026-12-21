@@ -242,6 +242,9 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// A model's tool call: the model reads the reason.
 		byUser := strings.HasPrefix(reason, "decided by ") && !strings.HasPrefix(reason, "decided by tool:")
 		reason = s.modelDenial(ctx, req, reason)
+		if _, bare := tools.CutBare(reason); bare {
+			byUser = false // an SDK host's own words: no note is added
+		}
 		if byUser && warning != "" && s.warningNote != nil && s.warningNote(ctx, req.SessionID) {
 			// Claude Code 2.1.352: the warning the refused prompt
 			// showed, after the user's words (warningnote.go).
@@ -280,30 +283,22 @@ func DontAskDenied(tool string) string {
 // user's refusal of a prompt, a settings deny rule, dontAsk mode. Other
 // reasons are kept.
 func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reason string) string {
-	if by, ok := strings.CutPrefix(reason, "decided by "); ok {
-		note := ""
-		who, n, ok := strings.Cut(by, ": ")
-		if ok {
-			note = strings.TrimSpace(n)
+	if strings.HasPrefix(reason, "decided by ") {
+		sub, sdkHost := false, false
+		seen := map[string]bool{}
+		for id := req.SessionID; id != "" && !seen[id]; {
+			seen[id] = true
+			sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), id)
+			if err != nil {
+				break
+			}
+			if id == req.SessionID {
+				sub = sess.ParentSessionID != ""
+			}
+			sdkHost = sdkHost || sess.Config[ConfigPermissionPromptTool] == PromptToolStdio
+			id = sess.ParentSessionID
 		}
-		if strings.HasPrefix(who, "tool:") && note != "" {
-			// A --permission-prompt-tool's answer: Claude Code gives the
-			// model the tool's message as it stands.
-			return tools.Bare(note)
-		}
-		sub := false
-		if sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), req.SessionID); err == nil && sess.ParentSessionID != "" {
-			sub = true
-		}
-		switch {
-		case sub && note != "":
-			return SubagentDeniedSaid + note
-		case sub:
-			return SubagentDenied
-		case note != "":
-			return UserRejectedSaid + note
-		}
-		return UserRejected
+		return modelDenialBy(reason, sdkHost, sub)
 	}
 	if strings.HasPrefix(reason, dontAskReason) {
 		return tools.Bare(DontAskDenied(req.Tool))
@@ -316,6 +311,42 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 		return "Permission to use " + rule + " has been denied."
 	}
 	return reason
+}
+
+// ConfigPermissionPromptTool is the session config key of
+// --permission-prompt-tool; PromptToolStdio is its value when the SDK
+// host answers the prompts itself (can_use_tool).
+const (
+	ConfigPermissionPromptTool = "permission_prompt_tool"
+	PromptToolStdio            = "stdio"
+)
+
+// modelDenialBy is what the model reads of a refusal somebody decided
+// (reason "decided by <who>[: <note>]"). sdkHost: the session's prompts
+// are answered by an SDK host (--permission-prompt-tool stdio); sub: a
+// subagent's call.
+func modelDenialBy(reason string, sdkHost, sub bool) string {
+	by := strings.TrimPrefix(reason, "decided by ")
+	who, n, _ := strings.Cut(by, ": ")
+	note := strings.TrimSpace(n)
+	switch {
+	case strings.HasPrefix(who, "tool:") && note != "":
+		// A --permission-prompt-tool's answer: Claude Code gives the
+		// model the tool's message as it stands.
+		return tools.Bare(note)
+	case sdkHost && !strings.HasPrefix(who, "tool:"):
+		// The SDK host's deny (can_use_tool): its message as it stands,
+		// an empty one included, and the turn goes on (Claude Code
+		// 2.1.353, live: captures cc-2.1.353/sdk-deny-message).
+		return tools.Bare(note)
+	case sub && note != "":
+		return SubagentDeniedSaid + note
+	case sub:
+		return SubagentDenied
+	case note != "":
+		return UserRejectedSaid + note
+	}
+	return UserRejected
 }
 
 // Peek evaluates a request without deciding it: nobody is asked and

@@ -11,27 +11,27 @@ import (
 func init() {
 	host.RegisterNoun(host.NounFunc{N: "mcp", M: []host.Method{
 		{Name: "call", Event: host.EventSame, Input: func(c *host.Call) (host.Value, error) {
+			// Claude Code 2.1.353 (live, captures mods-mcp-call): a
+			// server or a tool that is no string, or args that are no
+			// object, is refused by the host's check, worded in full;
+			// an empty name goes on to "no connected MCP tool".
 			server, sok := arg(c, 0).(string)
 			tool, tok := arg(c, 1).(string)
-			if !sok || !tok || server == "" || tool == "" {
-				return nil, fmt.Errorf("takes (server, tool, args?)")
-			}
 			args := arg(c, 2)
 			if isUndef(args) {
 				args = jsrt.NewObject()
 			}
+			if _, aok := args.(*jsrt.Object); !sok || !tok || !aok {
+				return nil, &host.Failed{Text: c.Mod.Name + ": mcp.call: takes { server, tool, args? } (host check)"}
+			}
 			e := jsrt.NewObject("server", server, "tool", tool, "args", args)
 			// { asApp: true } (Claude Code 2.1.353) also reaches a tool
-			// its server keeps from the model for an app.
+			// its server keeps from the model for an app. Only the
+			// boolean true does: any other value ("yes", 1, null) is
+			// read as left out, with no refusal (live).
 			if o := arg(c, 3); !isUndef(o) {
-				if a := field(o, "asApp"); !isUndef(a) {
-					on, ok := a.(bool)
-					if !ok {
-						return nil, fmt.Errorf("asApp is true, false or left out")
-					}
-					if on {
-						e.Set("asApp", true)
-					}
+				if on, ok := field(o, "asApp").(bool); ok && on {
+					e.Set("asApp", true)
 				}
 			}
 			return e, nil

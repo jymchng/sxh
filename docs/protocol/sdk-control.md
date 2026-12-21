@@ -244,6 +244,11 @@ the request started, and any other it names that is still connecting;
 the key is there, also when empty, only on such a request. `mcp_status`
 tells how each ends (`mcp_set_servers_starts_in_v1`).
 
+`mcp_status` lists a server the host set with its `config` as given,
+`transport`, and `scope` and `source` `dynamic`. With
+`--include-partial-messages` every `result` has `begun_message_ids`,
+empty when the turn was stopped before a response began.
+
 `initialize`'s `commands` entry of a bundled workflow has `source:
 "workflow"` beside its `descriptionEnding`.
 

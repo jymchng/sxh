@@ -123,7 +123,9 @@ func TestMapCompaction(t *testing.T) {
 }
 
 func TestEstimates(t *testing.T) {
-	if EstimateText("") != 0 || EstimateText("abcd") != 1 || EstimateText("abcde") != 2 {
+	// Claude Code 2.1.353's estimate (tokens_estimate.go), no longer
+	// four bytes a token.
+	if EstimateText("") != 0 || EstimateText("abcd") != 1 || EstimateText("abcde") != 1 || EstimateText("hello world") != 3 {
 		t.Fatal("EstimateText")
 	}
 	msgs := []providers.Message{
@@ -131,7 +133,7 @@ func TestEstimates(t *testing.T) {
 		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{Name: "Read", Input: json.RawMessage(`{"path":"a"}`)}}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: strings.Repeat("y", 40)}}},
 	}
-	if n := EstimateMessages(msgs); n < 110 || n > 150 {
+	if n := EstimateMessages(msgs); n < 300 || n > 350 {
 		t.Fatalf("EstimateMessages = %d", n)
 	}
 	if EstimateTools([]providers.ToolDef{{Name: "t", Description: "dddd", InputSchema: json.RawMessage(`{}`)}}) <= 0 {

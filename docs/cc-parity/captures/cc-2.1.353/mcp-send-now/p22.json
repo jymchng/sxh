@@ -1,0 +1,5 @@
+{"rules": [
+ {"name": "s0", "match": {"prompt": "subwork", "step": 0, "tools": true}, "reply": {"content": [{"type": "tool_use", "name": "mcp__slow__act", "input": {"s": 30}}, {"type": "tool_use", "name": "Bash", "input": {"command": "touch sub-two.txt", "description": "two"}}]}},
+ {"name": "s1", "match": {"prompt": "subwork"}, "reply": {"content": [{"type": "text", "text": "sub done"}]}},
+ {"name": "c0", "match": {"prompt": "probe", "step": 0, "tools": true}, "reply": {"content": [{"type": "tool_use", "name": "Agent", "input": {"description": "sub job", "prompt": "subwork alpha", "subagent_type": "general-purpose", "run_in_background": false}}]}},
+ {"name": "c1", "match": {"prompt": "probe"}, "reply": {"content": [{"type": "text", "text": "parent done"}]}}]}

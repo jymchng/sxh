@@ -166,7 +166,7 @@ func (s *Services) autoMode() *AutoModeModule {
 // auto mode, the environment system message ends, after the skills and
 // before the date, with AutoModeNotice; the models without
 // mid-conversation system messages get AutoModeLegacyNotice as a
-// reminder instead. Leaving auto mode sends AutoModeExitNotice.
+// reminder instead. Leaving auto mode sends AutoModeExitNoticeFor.
 const NoticeAutoMode = "auto_mode"
 
 // AutoModeNotice is Claude Code 2.1.351's text (parity harness
@@ -219,10 +219,36 @@ const AutoModeLegacyNotice = "## Auto Mode Active\n\n" +
 	"Before any command that could discard uncommitted work — `git checkout`/`restore`/`reset`/`clean`, `rm -rf` in the repo, restoring from a snapshot — run `git status` first and stash (with `-u` for untracked) or commit anything that's there. When staging or committing, review what's included (`git status` after a broad `git add`), and if you see anything suspicious that might reveal secrets — even if the filename looks innocuous — double-check the file's contents before pushing.\n\n" +
 	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
 
-// AutoModeExitNotice is Claude Code's notice when auto mode ends (one
-// literal of the 2.1.351 bundle).
-const AutoModeExitNotice = "## Exited Auto Mode\n\n" +
-	"You have exited auto mode. The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions. Resume using the dedicated tools for file reads, searches, and edits. The auto-mode guidance to fix what the task exposed and not end the turn on an offer no longer applies."
+// AutoModeExitNotice is the head of Claude Code's notice when auto mode
+// ends; AutoModeExitNoticeFor is the whole notice.
+const AutoModeExitNotice = "## Exited Auto Mode\n\n" + "You have exited auto mode."
+
+const (
+	autoModeExitAsk   = " The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions."
+	autoModeExitTools = " Resume using the dedicated tools for file reads, searches, and edits."
+)
+
+// AutoModeExitNoticeFor is the exit notice for model. Claude Code
+// 2.1.353 takes back only what the entry notice said (live, SDK runs on
+// eight models and a terminal run: captures
+// cc-2.1.353/auto-mode-exit-notice): the sentence on clarifying
+// questions follows AutoModeLegacyNotice (legacy), the sentence on the
+// dedicated tools follows the Bash paragraph
+// (ccprompt.AutoModeBashParagraph), and a model with neither gets the
+// head alone. The bundle's literal ends with a fourth sentence ("The
+// auto-mode guidance to fix what the task exposed and not end the turn
+// on an offer no longer applies."), which no measured model got: it
+// answers an entry paragraph that none of them is sent.
+func AutoModeExitNoticeFor(model string, legacy bool) string {
+	n := AutoModeExitNotice
+	if legacy {
+		return n + autoModeExitAsk
+	}
+	if ccprompt.AutoModeBashParagraph(model) != "" {
+		n += autoModeExitTools
+	}
+	return n
+}
 
 // autoModeNoticeOrder places the notice after the skills and before the
 // total-tokens and date notices (Claude Code 2.1.351).
@@ -238,7 +264,7 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	if mode != permissions.ModeAuto {
 		if announced == "auto" {
-			return AutoModeExitNotice, "exited", nil
+			return AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info)), "exited", nil
 		}
 		return "", announced, nil
 	}

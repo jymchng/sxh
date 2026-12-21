@@ -77,3 +77,29 @@ func TestClassifierDenyRulesLeaveOutWebTools(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.353's exit notice takes back what the entry notice
+// of the model said (captures cc-2.1.353/auto-mode-exit-notice).
+func TestAutoModeExitNoticeByModel(t *testing.T) {
+	const head = "## Exited Auto Mode\n\nYou have exited auto mode."
+	const ask = " The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions."
+	const dedicated = " Resume using the dedicated tools for file reads, searches, and edits."
+	for _, c := range []struct {
+		model  string
+		legacy bool
+		want   string
+	}{
+		{"claude-opus-5-5", false, head + dedicated},
+		{"claude-fable-5-1", false, head + dedicated},
+		{"claude-mythos-5-1", false, head + dedicated},
+		{"claude-mythos-5-2", false, head},
+		{"", false, head},
+		{"claude-sonnet-4-6", true, head + ask},
+		{"claude-sonnet-5", true, head + ask},
+		{"claude-opus-4-6", true, head + ask},
+	} {
+		if got := AutoModeExitNoticeFor(c.model, c.legacy); got != c.want {
+			t.Errorf("%s legacy=%v: %q", c.model, c.legacy, got)
+		}
+	}
+}

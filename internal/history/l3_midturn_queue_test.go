@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -51,8 +52,16 @@ func TestL3QueuedPromptsStartTogether(t *testing.T) {
 		t.Fatalf("requests = %d, want 2 (both queued prompts in one turn)", len(reqs))
 	}
 	text := requestText(reqs[1])
-	if !strings.Contains(text, "queued one: say C") || !strings.Contains(text, "queued two: say D") || strings.Contains(text, "while you were working") {
+	if !strings.Contains(text, "queued one: say C") || !strings.Contains(text, "queued two: say D") || strings.Contains(text, "sent a new message while you were working") {
 		t.Fatalf("second request:\n%s", text)
+	}
+	// The prompts waited through the user's stop: one stop reminder
+	// follows the last of them, and each text ends in a newline (Claude
+	// Code 2.1.353, live: captures cc-2.1.353/stop-reminders p20).
+	texts := lastUserTexts(reqs[1])
+	if n := len(texts); n < 3 || texts[n-3] != "queued one: say C\n" || texts[n-2] != "queued two: say D\n" ||
+		texts[n-1] != agent.StopReminderText(agent.StopReminderQueued) || strings.Count(text, "before they stopped you") != 1 {
+		t.Fatalf("the last user message = %q", texts)
 	}
 	got, err := e.c.TurnGet(ctx(t), e.sid, q2.ID)
 	if err != nil {

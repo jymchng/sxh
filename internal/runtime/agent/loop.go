@@ -1669,10 +1669,20 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		}
 		out := append([]providers.Message(nil), msgs...)
 		blocks := make([]providers.ContentBlock, 0, len(dynamic)+len(m.Blocks))
+		rest := m.Blocks
+		// The auto mode rules reminder stays first, before the user
+		// context (Claude Code 2.1.353, D353-97); its closing line end
+		// is there only when the prompt's text follows it directly.
+		if len(rest) > 0 {
+			if tb, ok := rest[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, ccprompt.AutoModeRulesOpen) {
+				tb.Text = strings.TrimSuffix(tb.Text, "\n")
+				blocks, rest = append(blocks, tb), rest[1:]
+			}
+		}
 		for _, d := range dynamic {
 			blocks = append(blocks, providers.TextBlock{Text: d})
 		}
-		m.Blocks = append(blocks, m.Blocks...)
+		m.Blocks = append(blocks, rest...)
 		out[i] = m
 		return out
 	}
@@ -1736,11 +1746,9 @@ func (l *Loop) recordUserStop(ctx context.Context, tr TurnRequest, err error) {
 			}
 		}
 	}
-	record := map[string]any{"text": tools.InterruptedByUser, "source": ContextSourceInterrupt}
-	if !SentNow(ctx) {
-		record[InterruptStopField] = true // the user's stop, not a message sent now
-	}
-	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
+	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt, InterruptStopField: true,
+	}))
 	if ierr == nil {
 		if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {
 			l.logger.Warn("agent: record the interruption", "session", tr.SessionID, "err", cerr)
