@@ -201,8 +201,9 @@ var defaultBindings = []defaultBinding{
 	// The keyboard cursor (Claude Code 2.1.348; live 2.1.351, captures
 	// cc-2.1.351/tui/sel-*): Shift+Left at an empty prompt starts it,
 	// arrows move it, Shift+arrows select from it.
-	{ctx: AfterCard, action: AfterCardAllowOnce, keys: []string{"ctrl+x o"}, desc: "Allow what the card asks about once (a host: for this session)"},
-	{ctx: AfterCard, action: AfterCardAllowAlways, keys: []string{"ctrl+x y"}, desc: "Always allow what the card asks about in this project"},
+	{ctx: AfterCard, action: AfterCardAllowAlways, keys: []string{"ctrl+x y"}, desc: "Always allow the blocked command or site in this project"},
+	{ctx: AfterCard, action: AfterCardAllowOnce, keys: []string{"ctrl+x o"}, desc: "Allow the blocked command once (a site: for this session)"},
+	{ctx: AfterCard, action: AfterCardDeny, keys: []string{"ctrl+x d"}, desc: "Deny the blocked command or site and go on to the next prompt"},
 	{ctx: Selection, action: SelectionOpenLink, keys: []string{"ctrl+]"}, desc: "Open the link at the cursor",
 		help: "to open the link at the cursor", order: 150},
 	{ctx: Selection, action: SelectionClear, keys: []string{"backspace", "esc"}, desc: "Leave the keyboard cursor"},

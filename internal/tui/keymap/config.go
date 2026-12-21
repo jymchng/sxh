@@ -73,7 +73,9 @@ var contextAliases = map[string]Context{
 	"chat": Composer, "scroll": Global, "confirmation": Confirm,
 	"config": Settings, "task": Global, "pane": Agents,
 	"diffdialog": Diff, "abovepromptselect": Question,
-	"permissionprompt": Confirm,
+	// sxh's name, before Claude Code 2.1.353's keybindings-help named
+	// the context PermissionPrompt.
+	"aftercard": AfterCard,
 }
 
 // inertContexts are Claude Code's contexts of surfaces sxh does not have
@@ -113,6 +115,8 @@ var actionAliases = map[Action]Action{
 	"diff:dismiss": SelectCancel, "diff:previousFile": SelectPrev, "diff:nextFile": SelectNext,
 	"diff:previousSource": TabsPrev, "diff:nextSource": TabsNext,
 	"scroll:pageUp": ScrollHalfPageUp, "scroll:pageDown": ScrollHalfPageDown,
+	// sxh's names before Claude Code's were known (2.1.352, 2.1.353).
+	"afterCard:allowOnce": AfterCardAllowOnce, "afterCard:allowAlways": AfterCardAllowAlways,
 }
 
 // contextActionAliases are the aliases that hold in one context only:

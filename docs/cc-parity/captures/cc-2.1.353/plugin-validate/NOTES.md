@@ -32,5 +32,6 @@ on the last line:
 - marketplace-mk2.txt: a marketplace whose entry's plugin.json has a listed
   `.txt` command: the entry's warnings come as `plugins[0] plugin.json → …`.
 
-2.1.351 and 2.1.352 print only the author warning for pv, and pass
-`--strict` output otherwise the same.
+For pv, 2.1.351 prints only the author warning (2.1.352 too, by the
+triage capture); with `--strict` 2.1.351 already ends with
+`✘ Validation failed (--strict treats warnings as errors)` and exit 1.

@@ -33,13 +33,13 @@ type Printer struct {
 	// choices (the daemon advertises permission_grants).
 	Grants bool
 
-	ask   *asking // the prompt being answered
-	diff  *Diff   // the open /diff list (diff.go)
+	ask  *asking // the prompt being answered
+	diff *Diff   // the open /diff list (diff.go)
 	// DiffRepo reads another repository of the session into the /diff
 	// list (set by the caller; diff.go).
 	DiffRepo func(path string)
-	mode  string  // last announced permission mode
-	typed string  // the line being answered (quoted when it is refused)
+	mode     string // last announced permission mode
+	typed    string // the line being answered (quoted when it is refused)
 
 	// Marks writes OSC 133 semantic prompt marks around each turn
 	// (A11Y-03): C when a turn starts its output, D;<status> when it

@@ -1,0 +1,221 @@
+{
+ "name": "bg",
+ "description": "bg session in a repository with no commits",
+ "prompt": "probe bg",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [],
+ "env": {
+  "CLAUDE_CODE_SESSION_KIND": "bg"
+ },
+ "before": [
+  {
+   "prompt": "probe init",
+   "args": []
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "init0",
+    "match": {
+     "prompt": "probe init",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "git init -q . && echo ok",
+        "description": "init"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "initend",
+    "match": {
+     "prompt": "probe init",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    }
+   },
+   {
+    "name": "c0",
+    "match": {
+     "prompt": "probe bg",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "{{ws}}/one.txt",
+        "content": "one\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c1",
+    "match": {
+     "prompt": "probe bg",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "wt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2",
+    "match": {
+     "prompt": "probe bg",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "{{ws}}/two.txt",
+        "content": "two\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c3",
+    "match": {
+     "prompt": "probe bg",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd; git worktree list; git status --short; git -c user.email=none -c user.name=x add -A . && git -c user.email=none -c user.name=x commit -q -m first && echo committed",
+        "description": "commit"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c4",
+    "match": {
+     "prompt": "probe bg",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "{{ws}}/three.txt",
+        "content": "three\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c5",
+    "match": {
+     "prompt": "probe bg",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "wt2"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c6",
+    "match": {
+     "prompt": "probe bg",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd; git worktree list",
+        "description": "look"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe bg",
+     "step": 7
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "settings": {
+  "permissions": {
+   "allow": [
+    "Bash",
+    "Write",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree"
+   ]
+  }
+ }
+}

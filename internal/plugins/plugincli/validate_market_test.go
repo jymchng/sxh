@@ -38,8 +38,9 @@ func TestPluginValidateMarketplaceHooks(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
 	}
-	if code := Run([]string{"validate", "--strict", mf}, &out, &errb); code != 1 {
-		t.Fatalf("--strict with warnings: exit %d", code)
+	out.Reset()
+	if code := Run([]string{"validate", "--strict", mf}, &out, &errb); code != 1 || !strings.HasSuffix(out.String(), "✘ Validation failed (--strict treats warnings as errors)\n") {
+		t.Fatalf("--strict with warnings: exit %d\n%s", code, out.String())
 	}
 	out.Reset()
 	Run([]string{"validate", "--json", mf}, &out, &errb)

@@ -86,27 +86,33 @@ func withoutDefaults(list []string) []string {
 //     from the flag settings (`--settings`).
 func autoModeDenyShown(rules []permissions.PolicyRule) []string {
 	type shown struct {
-		text string
-		rank int
+		text  string
+		whole bool
+		scope settings.Scope
 	}
 	var list []shown
-	seen := map[string]bool{}
 	for _, r := range rules {
 		if r.Effect != permissions.Deny || r.NotInEffect {
 			continue
 		}
-		text, whole := autoModeDenyText(r.Text)
-		if text == "" || seen[text] {
-			continue
+		if text, whole := autoModeDenyText(r.Text); text != "" {
+			list = append(list, shown{text, whole, settings.Scope(r.Scope)})
 		}
-		sc := settings.Scope(r.Scope)
-		if whole && (!classifierDenyRule(text) || sc == settings.ScopeFlag || sc == settings.ScopeProfile) {
-			continue
-		}
-		seen[text] = true
-		list = append(list, shown{text, denyScopeRank(sc)})
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].rank < list[j].rank })
+	sort.SliceStable(list, func(i, j int) bool { return denyScopeRank(list[i].scope) < denyScopeRank(list[j].scope) })
+	seen := map[string]bool{}
+	kept := list[:0]
+	for _, e := range list {
+		if seen[e.text] {
+			continue
+		}
+		seen[e.text] = true
+		if e.whole && (!classifierDenyRule(e.text) || e.scope == settings.ScopeFlag || e.scope == settings.ScopeProfile) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	list = kept
 	out := make([]string, 0, len(list))
 	for _, e := range list {
 		out = append(out, e.text)

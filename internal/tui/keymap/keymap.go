@@ -72,11 +72,15 @@ const (
 	// Selection: the keyboard cursor of the fullscreen view (Claude Code
 	// 2.1.348: Shift+Left at an empty prompt).
 	Selection Context = "selection"
-	// AfterCard: the card above the prompt after a turn that ended
-	// without a call auto mode blocked or a host the sandbox refused
-	// (Claude Code 2.1.347/2.1.349: Ctrl+X O, Ctrl+X Y). The context and
-	// action names are sxh's: Claude Code's are not in its string table.
-	AfterCard Context = "afterCard"
+	// AfterCard: while a blocked command or site can be allowed or
+	// denied (the prompt under a call the sandbox blocked a site of,
+	// the card after a turn that ended on a command auto mode blocked).
+	// It is Claude Code's PermissionPrompt context ("When you can report
+	// a permission prompt as unwanted, or allow or deny a blocked
+	// command or site", 2.1.353's keybindings-help); keybindings.json
+	// names it so, in any case. sxh's name before 2.1.353, `afterCard`,
+	// is still read.
+	AfterCard Context = "permissionPrompt"
 )
 
 // Action is a "<namespace>:<action>" name, or "command:<name>" to run a
@@ -124,8 +128,12 @@ const (
 
 	// The keyboard cursor (Selection context, Claude Code 2.1.348).
 	SelectionOpenLink        Action = "selection:openLink"        // ctrl+]
-	AfterCardAllowOnce       Action = "afterCard:allowOnce"       // ctrl+x o (once; a host: for the session)
-	AfterCardAllowAlways     Action = "afterCard:allowAlways"     // ctrl+x y (a rule in the project's local settings)
+	// Claude Code's names (2.1.352: allowBlocked, allowBlockedOnce;
+	// 2.1.353: denyBlocked). sxh's names before, afterCard:allowAlways
+	// and afterCard:allowOnce, are still read (config.go).
+	AfterCardAllowOnce       Action = "permissionPrompt:allowBlockedOnce" // ctrl+x o (once; a site: for the session)
+	AfterCardAllowAlways     Action = "permissionPrompt:allowBlocked"     // ctrl+x y (a rule in the project's local settings)
+	AfterCardDeny            Action = "permissionPrompt:denyBlocked"      // ctrl+x d (deny, and go on to the next prompt)
 	SelectionClear           Action = "selection:clear"           // backspace, esc
 	SelectionExtendLeft      Action = "selection:extendLeft"      // shift+left
 	SelectionExtendRight     Action = "selection:extendRight"     // shift+right

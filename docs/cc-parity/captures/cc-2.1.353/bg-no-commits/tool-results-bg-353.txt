@@ -1,0 +1,14 @@
+  {"file_path": "/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/one.txt", "content": "one\n"}
+     -> True "<tool_use_error>This background session hasn't isolated its changes yet. Call EnterWorktree first so edits land in a worktree instead of the shared checkout, then retry this edit using the worktree path (a path inside a linked git worktree is accepted; enter one that you made yourself with EnterWorktree and its `path`). (To disable this guard for this repo, set `\"worktree\": {\"bgIsolation\": \"none\"}` in .claude/settings.json.)</tool_use_error>"
+  {"name": "wt"}
+     -> True "No worktree was made because this repository has no commits yet. Until its first commit, you can edit files in place, so retry any edit that was refused for lack of a worktree. If an edit is refused that way later, call EnterWorktree again. If it is still refused, the file is probably in a nested git repository: cd there, then call it."
+  {"file_path": "/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/two.txt", "content": "two\n"}
+     -> None "File created successfully at: /var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/two.txt (file state is current in your context — no need to Read it back)"
+  {"command": "pwd; git worktree list; git status --short; git -c user.email=none -c user.name=x add -A . && git -c user.email=none -c user.name=x commit -q -m first && echo committed", "description": "
+     -> False "/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws\n/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws 0000000 [master]\n?? two.txt\ncommitted"
+  {"file_path": "/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/three.txt", "content": "three\n"}
+     -> True "<tool_use_error>This background session hasn't isolated its changes yet. Call EnterWorktree first so edits land in a worktree instead of the shared checkout, then retry this edit using the worktree path (a path inside a linked git worktree is accepted; enter one that you made yourself with EnterWorktree and its `path`). (To disable this guard for this repo, set `\"worktree\": {\"bgIsolation\": \"none\"}` in .claude/settings.json.)</tool_use_error>"
+  {"name": "wt2"}
+     -> None "Created worktree at “/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/.claude/worktrees/wt2” on branch “worktree-wt2”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted."
+  {"command": "pwd; git worktree list", "description": "look"}
+     -> False "/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/.claude/worktrees/wt2\n/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws                       e767640 [master]\n/var/tmp/cc353/f2/runs/claude-code/bg.stream-json/ws/.claude/worktrees/wt2 e767640 [worktree-wt2] locked"

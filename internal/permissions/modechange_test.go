@@ -61,6 +61,7 @@ func TestModeChangeAnswersWaitingCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur.Config = map[string]string{SessionConfigKey: string(ModeAuto)}
+	cur.Touch()
 	if err := (sqlite.SessionRepo{}).UpdateTx(ctx, db.SQL(), cur); err != nil {
 		t.Fatal(err)
 	}

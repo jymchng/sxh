@@ -36,6 +36,10 @@ type Row struct {
 	Tight bool
 	// Spacer: a row that is only one blank line (Key and Text unused).
 	Spacer bool
+	// Note: a row without a Key that is an entry under its heading and
+	// cannot be chosen (Claude Code's /mcp rows of servers waiting for
+	// approval): Text at the heading's place, Detail dim right after it.
+	Note bool
 }
 
 // Doc is a Browser detail view: pre-styled Head lines, numbered Actions,
@@ -496,7 +500,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	nKeys, groups, textW := 0, 0, 0
 	for _, r := range rows {
 		if r.Key == "" {
-			if !r.Spacer && !r.Tight {
+			if !r.Spacer && !r.Tight && !r.Note {
 				groups++
 			}
 			continue
@@ -529,6 +533,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	}
 
 	render := func(i int, r Row, focused bool) string {
+		if r.Note {
+			return term.Truncate(strings.Repeat(" ", 2+b.GroupIndent)+r.Text+Dim(env, r.Detail), w)
+		}
 		if r.Key == "" {
 			l := strings.Repeat(" ", 2+b.GroupIndent) + th.Render(theme.TextStrong, r.Text)
 			if b.GroupBold {
@@ -631,7 +638,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			}
 			continue
 		}
-		if r.Key == "" && !tight && !r.Tight && len(list) > 0 {
+		if r.Key == "" && !tight && !r.Tight && !r.Note && len(list) > 0 {
 			list = append(list, "")
 		}
 		if r.Key == "" && r.Text == "" {

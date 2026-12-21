@@ -42,9 +42,6 @@ type dockState struct {
 
 func dockUI(m *Model) *dockState { return feature[dockState](m, "diff_dock") }
 
-// codeInvalidParams is JSON-RPC's code for refused params.
-const codeInvalidParams = -32602
-
 // dockRefresh is the least time between two reads that events cause.
 const dockRefresh = time.Second
 

@@ -740,14 +740,38 @@ network host, with the undeclared ones flagged.
 The same report is available without a daemon from the command line:
 
 ```
-sxh plugin validate [--json] <plugin directory | path to plugin.json>
+sxh plugin validate [--json] [--strict] [--profile directory] <plugin directory | path to plugin.json>
 ```
 
-It prints `Provides:` (every component, as `<manifest key>: <name>`),
-`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`, the
-errors and warnings, and `✔ Validation passed` (exit 0, also "with
-warnings") or `✘ Validation failed` (exit 1). `--json` prints the
-`plugin.validate` report.
+It prints the errors and warnings as Claude Code words them, then
+`Provides:` (every component, as `<manifest key>: <name>`),
+`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`,
+`Notes:` (sxh's own review remarks: undeclared hosts, what runs with your
+rights, a folder name that differs from the plugin's name, no
+components), the plugin directory checks, and the verdict:
+`✔ Validation passed` (exit 0, also "with warnings") or
+`✘ Validation failed` (exit 1). `--json` prints the `plugin.validate`
+report (`warnings`, `remarks`, `directory.findings`, …).
+
+- Warnings (Claude Code 2.1.353): a file listed in `commands`,
+  `outputStyles` or `workflows` that does not end in lowercase `.md`
+  (`.js` for workflows) is ignored and never loads
+  (`commands[0]: Entry is ignored; a file listed in commands must end in
+  lowercase .md: ./x/cmd.txt`); unknown fields, in the file's order; no
+  `version`, `description` or `author`. A listed path that does not
+  exist is an error (`Path not found: …`).
+- `--strict` fails on warnings
+  (`✘ Validation failed (--strict treats warnings as errors)`). sxh's
+  notes and the directory checks do not count.
+- The **plugin directory checks** are a subset of what the plugin
+  directory (the catalog that plugins are submitted to) runs. sxh has
+  the README checks (`README_MISSING`, `README_TRIVIAL`: under 40
+  words), `LICENSE_MISSING` (no LICENSE file and no `license` in
+  plugin.json) and the icon checks (`ICON_MISSING`, `ICON_INVALID`); a
+  README or LICENSE at the repository root counts for a plugin in a
+  sub-folder. They do not change the result unless `--profile directory`
+  is given, which fails on the problems the directory refuses a
+  submission for and, with `--strict`, on its warnings.
 
 - Enabling a folder plugin records the digest of its files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
@@ -766,6 +790,43 @@ the sources you add (with `git` or an HTTP GET) and nothing from
 Anthropic; Claude Code's built-in plugins and its official directory are
 not offered. Plugins can run code on your computer: install only from
 sources you trust.
+
+A repository that keeps files in **Git LFS** installs without git-lfs:
+the plugin and marketplace git commands switch the LFS filters off, the
+files arrive as pointers, and the install line ends with `. Note:
+"<plugin>" came with Git LFS pointers in place of some files. If it
+doesn't work, ask its author to move them out of Git LFS`.
+
+`sxh plugin disable --all` turns off every enabled plugin except the
+built-in plugins that are on by default; its line (and `--json`'s
+`builtinsLeftOn`) says how many stay on. `sxh plugin install --config
+KEY=VALUE` prints `Configuration saved.` when it stored the values.
+`sxh plugin list --json` shows each plugin's `mcpServers` as declared:
+`${user_config.KEY}` stays a placeholder, for an `.mcpb` or `.dxt`
+server too, so saved values and secrets are never printed.
+
+`/reload-plugins` also starts again a plugin's local MCP server that
+had failed to start, without waiting for its retry delay.
+
+**Redirects.** The managed setting `pluginRedirects`
+(`{"<plugin>@<old-marketplace>": "<plugin>@<new-marketplace>"}`) moves
+users from one plugin id to another. The new marketplace must be
+registered from the source that managed `extraKnownMarketplaces`
+declares under that name, be allowed by `strictKnownMarketplaces` and
+`blockedMarketplaces`, and list the plugin; until then the entry does
+nothing. A user who has the old id enabled or turned off counts as
+having done so to the new id (where both are set, the higher scope
+decides; a managed `false` on the old id stays a block). Where the
+user's own or managed settings enabled the old id, the new id is
+fetched at the next session start or `/reload-plugins`; once it is on
+the machine the old copy no longer loads and the `enabledPlugins` entry
+and `pluginConfigs` options in the user's own settings files move to
+the new id (a repository's files are left alone). A load whose fetch
+fails loads neither id that time. Secrets and the plugin's data folder
+stay under the old id; `$.store` data is copied unless the new id has
+some. Chains are ignored, and so are ids listed in managed
+`prependPlugins` or `appendPlugins`. Not in sxh: the stay of a managed
+plugin under its old id in a session where only managed hooks may run.
 
 `sxh plugin` manages them from the shell: `install`, `uninstall`,
 `enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`,

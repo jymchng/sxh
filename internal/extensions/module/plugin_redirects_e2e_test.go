@@ -44,7 +44,9 @@ func TestPluginRedirectAtReload(t *testing.T) {
 	}
 	statuses := func() map[string]string {
 		t.Helper()
-		var l struct{ Plugins []struct{ ID, Status, Version string } }
+		var l struct {
+			Plugins []struct{ ID, Status, Version string }
+		}
 		if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": sid}, &l); err != nil {
 			t.Fatal(err)
 		}
