@@ -290,7 +290,9 @@ func checkRequestHeaders(ctx context.Context, req *http.Request, key, keyEnv str
 	}
 	// Claude Code checks the key first, then the other headers, then
 	// the auth token.
-	sort.Slice(bad, func(i, j int) bool { return headerRank(bad[i]) < headerRank(bad[j]) || headerRank(bad[i]) == headerRank(bad[j]) && bad[i] < bad[j] })
+	sort.Slice(bad, func(i, j int) bool {
+		return headerRank(bad[i]) < headerRank(bad[j]) || headerRank(bad[i]) == headerRank(bad[j]) && bad[i] < bad[j]
+	})
 	n := bad[0]
 	v := req.Header.Get(n)
 	keySource := func() string {
