@@ -30,6 +30,10 @@ const stuckCloseEnv = "SXH_TEST_STUCK_CLOSE"
 
 func TestMain(m *testing.M) {
 	entered, stuck := os.Getenv(readyGateEnv), os.Getenv(stuckCloseEnv) != ""
+	if os.Getenv(plainDaemonEnv) != "" {
+		main()
+		os.Exit(0)
+	}
 	if entered != "" || stuck {
 		if entered != "" {
 			application.RegisterModule("test_ready_gate", func() application.Module { return &readyGateModule{entered: entered} })
