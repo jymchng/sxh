@@ -48,7 +48,7 @@ func TestEnterNestedWorktreeAsksForTrust(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.waitTurn(sid, tid, "COMPLETED")
-			if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Entered worktree at "+wt+" on branch inner-wt.") {
+			if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Entered worktree at \u201c"+wt+"\u201d on branch \u201cinner-wt\u201d.") {
 				t.Fatalf("tool results:\n%s", res)
 			}
 		} else {

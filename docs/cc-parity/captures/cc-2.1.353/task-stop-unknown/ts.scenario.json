@@ -1,0 +1,240 @@
+{
+ "name": "ts",
+ "description": "TaskStop unknown id",
+ "prompt": "probe ts",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "settings": {
+  "enableWorkflows": true
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "bg0",
+    "match": {
+     "prompt": "BGAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 40",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "bgr",
+    "match": {
+     "prompt": "BGAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "BG DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wf0",
+    "match": {
+     "prompt": "WFAGENT",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 40",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "wfr",
+    "match": {
+     "prompt": "WFAGENT"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "WF DONE"
+      }
+     ]
+    }
+   },
+   {
+    "name": "notice",
+    "match": {
+     "last": "task-notification"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "noted"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "probe ts",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "bg first",
+        "prompt": "BGAGENT first",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "probe ts",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "bg second",
+        "prompt": "BGAGENT second",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "probe ts",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name: 'probe', description: 'Probe run'}\nconst p = agent('WFAGENT one', {label: 'one'})\nconst q = agent('WFAGENT two', {label: 'two'})\nreturn [await p, await q]"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "probe ts",
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 4",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "probe ts",
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nosuch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "probe ts",
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls -R ~/.claude/projects 2>/dev/null | head -50; find ~/.claude -name journal.jsonl -exec head -2 {} \\;",
+        "description": "look"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe ts"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "plain"
+  },
+  {
+   "name": "teams",
+   "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+   }
+  }
+ ]
+}

@@ -58,7 +58,7 @@ func sxhWords(s string) string {
 // directory checks with "About these checks", the README advice, a
 // folder with no plugin.json, and the verdict and exit status.
 func TestPluginValidateMatchesClaudeCode353(t *testing.T) {
-	for _, tc := range []string{"prov", "content", "dym", "se8", "se1", "pn", "bj", "nm", "ic9", "icmiss", "good", "kebab", "undecided-profile"} {
+	for _, tc := range []string{"prov", "content", "dym", "se8", "se1", "pn", "bj", "nm", "ic9", "icmiss", "good", "kebab", "undecided-profile", "wfl"} {
 		t.Run(tc, func(t *testing.T) {
 			name, args := tc, []string{"validate"}
 			if n, ok := strings.CutSuffix(tc, "-profile"); ok {
@@ -81,7 +81,7 @@ func TestPluginValidateMatchesClaudeCode353(t *testing.T) {
 
 // The --json report has Claude Code's shape and values.
 func TestPluginValidateJSONMatchesClaudeCode353(t *testing.T) {
-	for _, name := range []string{"prov", "content", "nm", "dym", "se8", "good"} {
+	for _, name := range []string{"prov", "content", "nm", "dym", "se8", "good", "wfl"} {
 		t.Run(name, func(t *testing.T) {
 			root := copyCase(t, name)
 			var out, errb bytes.Buffer

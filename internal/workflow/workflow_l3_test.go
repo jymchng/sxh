@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,17 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 		if !strings.Contains(res, want) {
 			t.Fatalf("launch result lacks %q:\n%s", want, res)
 		}
+	}
+	// The journal starts with Claude Code 2.1.353's launched line.
+	if _, dir, ok := strings.Cut(res, "\nTranscript dir: "); ok {
+		dir, _, _ = strings.Cut(dir, "\n")
+		b, _ := os.ReadFile(filepath.Join(dir, workflow.JournalFile))
+		sum, _ := workflow.InputSha256(script, nil)
+		if first, _, _ := strings.Cut(string(b), "\n"); first != `{"type":"launched","inputSha256":"`+sum+`"}` {
+			t.Fatalf("journal's first line %q", first)
+		}
+	} else {
+		t.Fatalf("no transcript dir in %s", res)
 	}
 	a := h.d.Fake().RequestsFor("a")
 	if len(a) == 0 || !strings.Contains(a[0].System, "You are a subagent spawned by a workflow orchestration script.") {
@@ -580,4 +592,41 @@ func TestUltracodeOffHoldsAfterCompaction(t *testing.T) {
 	if got := turn("sixth task"); !strings.Contains(got, workflow.UltracodeOn) {
 		t.Fatalf("ultracode on again: no notice:\n%s", got)
 	}
+}
+
+// Claude Code 2.1.351 to 2.1.353 (captures cc-2.1.353/task-stop-unknown):
+// TaskStop with an id that names nothing while a workflow runs ends with
+// "Workflow agents running: <agent id> (<label>)".
+func TestTaskStopUnknownIDListsWorkflowAgents(t *testing.T) {
+	h := startWF(t)
+	script := "export const meta = {name: 'held', description: 'Held run'}\n" +
+		"return await agent('WFHELD wait', {label: 'one'})"
+	stop, _ := json.Marshal(map[string]any{"task_id": "nosuch"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "launch", Match: "^go$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w1", map[string]any{"script": script})}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "stop", Match: "^stop$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "TaskStop", Args: stop}}},
+			{Text: []string{"stopped"}},
+		}},
+		{Name: "agent", Match: "(?s)computed task.*WFHELD", Steps: []fake.ScriptStep{{Text: []string{"ok"}, Hold: "wfheld"}}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the workflow agent", func() bool { return len(h.d.Fake().RequestsFor("agent")) > 0 })
+	h.eventually("the launch turn's end", func() bool { return len(h.d.Fake().RequestsFor("launch")) >= 2 })
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "stop", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the TaskStop result", func() bool { return len(h.d.Fake().RequestsFor("stop")) >= 2 })
+	res := toolResults(h.d.Fake().RequestsFor("stop"))
+	if !regexp.MustCompile(`No task found with ID: nosuch\. Workflow agents running: \S+ \(one\)`).MatchString(res) {
+		t.Fatalf("TaskStop result:\n%s", res)
+	}
+	h.d.Fake().Release("wfheld")
 }

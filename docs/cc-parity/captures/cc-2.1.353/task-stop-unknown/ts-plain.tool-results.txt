@@ -1,0 +1,6 @@
+None Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+None Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+False Workflow launched in background. Task ID: we2i8u1yl
+False (Bash completed with no output)
+True <tool_use_error>No task found with ID: nosuch. Background agents running or waiting: a329197342a9407b5 (bg first), a2dc12b9ba47e5722 (bg second). Workflow agents running: a47138a5bf861b6ce (one), ab1530ed6b674040d (two)</tool_use_error>
+False /var/tmp/cc353left/runs2/claude-code/ts_plain.stream-json/home/.claude/projects:

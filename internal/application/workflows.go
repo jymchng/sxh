@@ -414,7 +414,12 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 		}
 	}
 	if in.ResumeFromRunID == "" {
-		if err := journal.Append(workflow.JournalEntry{Type: "launched"}); err != nil {
+		// Claude Code 2.1.353: {"type":"launched","inputSha256":…}.
+		sum, err := workflow.InputSha256(script, in.Args)
+		if err != nil {
+			m.s.log.Warn("workflows: input hash", "err", err)
+		}
+		if err := journal.Append(workflow.JournalEntry{Type: "launched", InputSha256: sum}); err != nil {
 			m.s.log.Warn("workflows: journal", "err", err)
 		}
 	}
