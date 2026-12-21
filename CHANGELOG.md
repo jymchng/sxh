@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.110 — 2026-12-21 — Claude Code 2.1.353; background agents' agents in the panel
+
+- Parity with Claude Code 2.1.352 and 2.1.353: every change of both releases is triaged in `docs/cc-parity/diff-2.1.351-2.1.353.md` (153 rows: 88 done, 52 already matching, 11 not applicable, 2 adapted).
+- The agent panel as Claude Code 2.1.353: viewing a background agent lists its own agents under it as a `├`/`└` tree (with its siblings and ancestors); the viewed row and its ancestors drop `(+N)`; every tree row opens with ↑/↓ and Enter; the viewed agent and its ancestors stay listed after they finish; the main view's `(+N)` follows agents started by agents; stop-all counts the whole tree. Inside an agent's view: `waiting on N subagents · <description> · since <time>`, the description at the end of the composer rule, `› From main` / `› From another agent` above its first prompt, and `N background agents launched (↓ to manage)`.
+- Model requests as Claude Code 2.1.353: a failed stream is sent once more without streaming (max_tokens at most 64000; `SXH_DISABLE_NONSTREAMING_FALLBACK` or `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK` turns it off); with a fallback model an HTTP 500 switches at once; a request moved to another model asks for that model's max_tokens; a failed turn's prompt joins the next prompt's user message; a gateway's 403 reads `api_error: request_forbidden`.
+- Plugins: managed `pluginRedirects` keeps a managed-enabled plugin under its old id where only managed hooks run; managed plugins' hooks run under `allowManagedHooksOnly`, `--bare` and a non-managed `disableAllHooks`; safe mode loads only managed and built-in plugins; `plugin.validate` returns Claude Code's report text.
+- `/mcp` no longer approves project servers: servers waiting for approval or rejected are listed under their own headings with what to do. The MCP sign-in question is a permission card as Claude Code's.
+- Tool-call markers, stop causes and stop reminders, wait calls, `/code-review --stack`, `/doctor`'s machine checks, the 2.1.353 bundled skills, the sandbox's `Always` saving a `SandboxNetworkAccess` rule, and worktree mount handling, as Claude Code 2.1.353.
+- New features advertised: `workspace_git_repos`, `mcp_sign_in_confirm`. The preference `hasSeenAutoModeEntryWarning` is now `hasSeenAutoDefaultNotice`.
+
 ## v0.1.109 — 2026-12-20 — Claude Code 2.1.351 closed: SDK protocol, sandbox, signed-in screens, /btw as 2.1.353
 
 - `/btw` as Claude Code 2.1.353: the answer is drawn with the conversation's full Markdown and shown only when complete (`Answering…` until then); an API error, a tool-call reply ("Side questions can't run tools. …") and an empty reply (`✘ No response received`) read as Claude Code's; the request carries Claude Code's side-question block and betas; `f` names the fork from the question's first three words, records `/btw <question>` (only a notice when asked during a turn) and works from a session that holds only a local command's record. A pane's `▔` rule sits right under the conversation's last row. Daemon: `session.side_query` result `synthetic` (feature `side_query_synthetic`).
