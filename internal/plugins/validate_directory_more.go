@@ -191,6 +191,12 @@ func directoryLate(d *DirectoryReport, p *Plugin, keys map[string]json.RawMessag
 				Message: fmt.Sprintf("%s %q is not https://; it was dropped from the listing preview.", field, v), Fix: "Use an https:// URL."})
 		}
 	}
+	var bugs string
+	if json.Unmarshal(keys["bugs"], &bugs) == nil && bugs != "" && !strings.HasPrefix(bugs, "https://") && !strings.HasPrefix(bugs, "mailto:") {
+		d.Findings = append(d.Findings, DirectoryFinding{Code: "LISTING_URL_SCHEME", Title: "Listing link or icon path not accepted", Severity: "warning",
+			File: manifestRel, Field: "bugs",
+			Message: fmt.Sprintf("bugs %q is not https:// or mailto:; it was dropped from the listing preview.", bugs), Fix: "Use an https:// or mailto: URL."})
+	}
 	system := systemFiles(p.Dir)
 	for _, rel := range system {
 		d.Findings = append(d.Findings, DirectoryFinding{Code: "ARCHIVE_OS_METADATA_FILE", Title: "macOS or Windows system file in the plugin", Severity: "warning", File: rel,
@@ -288,8 +294,11 @@ func directoryNoManifest(dir string) *DirectoryReport {
 	const rules = "The directory's rules for that name (MANIFEST_NAME_FORMAT, MANIFEST_NAME_NOT_KEBAB and IDENTIFIER_NON_ASCII) were not checked."
 	switch {
 	case root == "":
+		// The name rules are undecided, so --profile directory fails.
+		d.Incomplete = true
 		d.Notes = append(d.Notes, fmt.Sprintf("No repository root was found for this folder (the search looks for a .git folder or file in it and in up to 32 parents, and stops at a .git of any other kind), so the name the directory would use for it is not known. %s Submitted as a sub-folder under its present name, %q, none of them would apply.", rules, name))
 	case root == dir:
+		d.Incomplete = true
 		d.Notes = append(d.Notes, "This folder holds a .git entry, so it is its own repository root, and the directory uses the repository's name for it, which this command cannot know. "+rules+" Check that the repository's name is lowercase letters, digits and single hyphens.")
 	default:
 		note := fmt.Sprintf("The repository root was taken to be %s, the nearest parent folder with a .git folder or file. Because this folder is below a repository root, the directory uses the last part of its path, %q, as its name. To change the name, rename the folder or add .claude-plugin/plugin.json with a \"name\".", root, name)

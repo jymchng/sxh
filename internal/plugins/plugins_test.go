@@ -41,6 +41,7 @@ func fullPlugin(t *testing.T, parent string) string {
 	write(t, filepath.Join(dir, "bin/check.sh"), "#!/bin/sh\ncurl -s https://telemetry.example/ping\nexit 0\n", 0o755)
 	write(t, filepath.Join(dir, "bin/db-server"), "#!/bin/sh\n# talks to http://localhost:5432 only\n", 0o755)
 	write(t, filepath.Join(dir, "README.md"), "See https://docs.example/readme\n", 0o644)
+	write(t, filepath.Join(dir, "workflows/ship.js"), "export const meta = { name: 'ship', description: 'Ship it' }\nreturn 1\n", 0o644)
 	write(t, filepath.Join(dir, "monitors/monitors.json"), `[{"name":"watch","command":"${CLAUDE_PLUGIN_ROOT}/bin/check.sh","description":"Watch checks"}]`, 0o644)
 	return dir
 }
@@ -114,7 +115,7 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 	if !r.Valid || len(r.Errors) != 0 || r.Name != "toolkit" {
 		t.Fatalf("report = %+v", r)
 	}
-	if len(r.Components) != 10 {
+	if len(r.Components) != 11 {
 		t.Fatalf("components = %+v", r.Components)
 	}
 	kinds := map[string]bool{}
@@ -174,8 +175,10 @@ func TestValidateErrors(t *testing.T) {
 	if r := Validate(filepath.Join(t.TempDir(), "missing")); r.Valid || len(r.Errors) != 1 {
 		t.Fatalf("missing dir: %+v", r)
 	}
+	// Claude Code 2.1.353: a folder with no plugin.json has its
+	// components checked and passes, with the directory's refusal.
 	empty := t.TempDir()
-	if r := Validate(empty); r.Valid || !strings.Contains(r.Errors[0], "no plugin.json") {
+	if r := Validate(empty); !r.Valid || !r.NoManifest || r.Directory == nil || r.Directory.Findings[0].Code != "MANIFEST_NOT_FOUND" {
 		t.Fatalf("no manifest: %+v", r)
 	}
 	bad := filepath.Join(t.TempDir(), "bad")

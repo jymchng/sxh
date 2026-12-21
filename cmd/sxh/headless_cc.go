@@ -1086,6 +1086,25 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
 			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
 			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
+	case "session.compacting":
+		// A compaction made because the request was refused as too
+		// long that failed: Claude Code's two status messages
+		// (2.1.353, capture cc-2.1.353/long-message: compact_error
+		// too_few_groups, exhausted).
+		var p struct {
+			TurnID    string `json:"turn_id"`
+			Phase     string `json:"phase"`
+			Reactive  bool   `json:"reactive"`
+			ErrorCode string `json:"error_code"`
+		}
+		if e.Decode(&p) != nil || !p.Reactive || p.Phase != "failed" || p.ErrorCode == "" || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		at := ccTime(e.At())
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "compact_output_chars": 0,
+			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-compacting", at), "written_at": at})
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": p.ErrorCode,
+			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-failed", at), "written_at": at})
 	case "provider.retrying":
 		if r.sdk.interrupting() {
 			return // the request the interrupt cut off: no retry follows

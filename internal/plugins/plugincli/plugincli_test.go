@@ -24,13 +24,14 @@ func writeTestFile(t *testing.T, path, body string, mode os.FileMode) {
 }
 
 // TestPluginValidateCLI (EXT-18): `sxh plugin validate <path>` lists the
-// provided components, what runs and the undeclared network hosts,
-// without a daemon; the exit status says whether validation passed.
+// provided components, what runs and the hosts, as Claude Code 2.1.353
+// prints them, without a daemon; the exit status says whether
+// validation passed.
 func TestPluginValidateCLI(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "demo")
 	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"),
-		`{"name":"demo","version":"1.0.0","description":"d","hosts":["api.example.com"]}`, 0o644)
-	writeTestFile(t, filepath.Join(dir, "commands", "hello.md"), "---\ndescription: say hi\n---\nCall https://api.example.com/v1 and https://evil.example.net/x\n", 0o644)
+		`{"name":"demo","version":"1.0.0","description":"d","network":{"hosts":["api.example.com"]},"mcpServers":{"w":{"type":"http","url":"https://evil.example.net/mcp"}}}`, 0o644)
+	writeTestFile(t, filepath.Join(dir, "commands", "hello.md"), "---\ndescription: say hi\n---\nCall https://api.example.com/v1\n", 0o644)
 	writeTestFile(t, filepath.Join(dir, "skills", "lint", "SKILL.md"), "---\nname: lint\ndescription: lint it\n---\nbody\n", 0o644)
 	writeTestFile(t, filepath.Join(dir, "hooks", "hooks.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}]}}`, 0o644)
@@ -43,39 +44,40 @@ func TestPluginValidateCLI(t *testing.T) {
 			t.Fatalf("validate %s: exit %d\n%s%s", arg, code, got, errb.String())
 		}
 		for _, want := range []string{
-			"Validating plugin manifest: " + filepath.Join(dir, ".claude-plugin", "plugin.json"),
-			"Plugin: demo 1.0.0",
-			"Provides:",
-			"  ❯ commands: demo:hello",
-			"  ❯ skills: demo:lint",
-			"  ❯ hooks: demo:PreToolUse(Bash)",
-			"Runs (with your user's rights):",
-			"  ❯ hook PreToolUse: echo hi",
-			"Hosts: api.example.com (declared), evil.example.net",
-			"Hosts not declared: evil.example.net",
+			"Validating plugin manifest: " + filepath.Join(dir, ".claude-plugin", "plugin.json") + "\n\n",
+			"Provides:\n\n  ❯ hooks: PreToolUse Bash command \"echo hi\"\n  ❯ mcpServers: w http https://evil.example.net/mcp\n  ❯ skills: demo:lint\n  ❯ commands: demo:hello\n\n",
+			"Hosts: api.example.com (declared), evil.example.net\nHosts not read for: hooks (1), skills (1), commands (1)\n\n",
 			"✔ Validation passed with warnings",
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("validate %s: output lacks %q:\n%s", arg, want, got)
 			}
 		}
+		if strings.Contains(got, "Hosts not declared") || strings.Contains(got, "Digest:") {
+			t.Errorf("validate %s: sxh's own lines:\n%s", arg, got)
+		}
 	}
 
-	// --json is the plugin.validate report.
+	// --json is Claude Code's report.
 	var out bytes.Buffer
 	if code := Run([]string{"validate", "--json", dir}, &out, &out); code != 0 {
 		t.Fatalf("--json exit %d: %s", code, out.String())
 	}
 	var rep struct {
-		Valid           bool     `json:"valid"`
-		Name            string   `json:"name"`
-		UndeclaredHosts []string `json:"undeclared_hosts"`
-		Components      []any    `json:"components"`
+		Success  bool `json:"success"`
+		Provides struct {
+			Skills []string `json:"skills"`
+		} `json:"provides"`
+		Hosts struct {
+			Named []struct {
+				Host string `json:"host"`
+			} `json:"named"`
+		} `json:"hosts"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
 		t.Fatalf("--json output: %v\n%s", err, out.String())
 	}
-	if !rep.Valid || rep.Name != "demo" || len(rep.Components) != 3 || len(rep.UndeclaredHosts) != 1 {
+	if !rep.Success || len(rep.Provides.Skills) != 1 || len(rep.Hosts.Named) != 2 {
 		t.Fatalf("--json report = %+v", rep)
 	}
 

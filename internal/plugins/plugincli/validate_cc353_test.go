@@ -65,7 +65,10 @@ func TestPluginValidateCC353(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"), `{"name":"pv","version":"1.0.0","description":"d","author":{"name":"me"},"license":"MIT"}`, 0o644)
 	writeTestFile(t, filepath.Join(dir, "README.md"), strings.Repeat("word ", 45), 0o644)
 	var out bytes.Buffer
-	if code := Run([]string{"validate", "--profile", "directory", dir}, &out, &out); code != 0 || !strings.HasSuffix(out.String(), scan+"✔ Validation passed\n") {
+	// The README advice comes after the directory checks, before the
+	// verdict (capture profile_directory_d2.txt).
+	advice := "ℹ Advice (does not change the verdict):\n\n  ❯ " + filepath.Join(dir, "README.md") + `: This README has no line that installs "pv" from a marketplace.`
+	if code := Run([]string{"validate", "--profile", "directory", dir}, &out, &out); code != 0 || !strings.Contains(out.String(), scan+advice) || !strings.HasSuffix(out.String(), "/plugin install pv --marketplace <owner>/<repo>\n\n✔ Validation passed\n") {
 		t.Errorf("--profile directory: exit %d\n%s", code, out.String())
 	}
 	out.Reset()

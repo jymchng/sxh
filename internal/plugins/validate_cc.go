@@ -439,9 +439,15 @@ func eofMessage(b []byte) string {
 			stack = stack[:len(stack)-1]
 		}
 	}
+	last := byte(0)
+	if len(b) > 0 {
+		last = b[len(b)-1]
+	}
 	switch {
 	case inString:
 		return "Unterminated string"
+	case last == ':' || last == ',' || last == '{' || last == '[':
+		return "Unexpected EOF"
 	case len(stack) > 0 && stack[len(stack)-1] == '{':
 		return "Expected '}'"
 	}

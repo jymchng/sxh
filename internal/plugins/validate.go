@@ -140,8 +140,8 @@ var knownManifestKeys = map[string]bool{
 // reports every component, executable and referenced network host, with
 // Claude Code 2.1.353's checks (validate_cc.go, validate_contents.go,
 // validate_provides.go, validate_directory*.go).
-func Validate(dir string) Report {
-	r := Report{Path: dir, Components: []Component{}, Counts: map[string]int{}, Executables: []string{},
+func Validate(dir string) (r Report) {
+	r = Report{Path: dir, Components: []Component{}, Counts: map[string]int{}, Executables: []string{},
 		Hosts: []HostRef{}, UndeclaredHosts: []string{}, Errors: []string{}, Warnings: []string{}, Notes: []string{}, Remarks: []string{},
 		ManifestErrors: []Finding{}, ManifestWarnings: []Finding{}, Contents: []FileReport{}, Advice: []Advice{}}
 	for _, k := range Kinds {
@@ -431,7 +431,7 @@ func (r *Report) finish() {
 
 // marketplaceOnlyKeys are fields of a marketplace entry that Claude
 // Code names when plugin.json has them.
-var marketplaceOnlyKeys = map[string]bool{"category": true, "tags": true, "strict": true, "source": true}
+var marketplaceOnlyKeys = map[string]bool{"category": true, "tags": true, "strict": true, "source": true, "id": true}
 
 // manifestKeys returns the manifest's top-level members and their
 // names in the file's order.

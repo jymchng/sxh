@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -163,6 +164,24 @@ func TestNormalizeDomain(t *testing.T) {
 	} {
 		if got := NormalizeDomain(tc.in); got != tc.want {
 			t.Errorf("NormalizeDomain(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Every form of the capture, read from the file itself, so that the
+// test and the measurement cannot drift apart (D353-58).
+func TestNormalizeDomainCaptureForms(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/cc-parity/captures/cc-2.1.353/websearch-domains/forms-353.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forms []struct{ In, Out string }
+	if err := json.Unmarshal(raw, &forms); err != nil || len(forms) < 100 {
+		t.Fatalf("forms: %d, %v", len(forms), err)
+	}
+	for _, f := range forms {
+		if got := NormalizeDomain(f.In); got != f.Out {
+			t.Errorf("NormalizeDomain(%q) = %q, Claude Code 2.1.353 sent %q", f.In, got, f.Out)
 		}
 	}
 }

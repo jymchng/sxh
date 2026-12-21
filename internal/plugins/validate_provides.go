@@ -399,7 +399,7 @@ func buildProvides(r *Report, p *Plugin, keys map[string]json.RawMessage) {
 		}
 	}
 
-	pv.Hooks = rawHooks(p.Dir, keys)
+	pv.Hooks = append(pv.Hooks, rawHooks(p.Dir, keys)...)
 	lastEvent := ""
 	for _, h := range pv.Hooks {
 		if h.Type == "http" {
