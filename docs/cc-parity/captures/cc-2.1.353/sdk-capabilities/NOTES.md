@@ -82,3 +82,12 @@ Every refusal is a success response `{"rewound":false,"prefillText":null,
 of the session, which a plain `-p` run does not have); its answer's
 `error` text in sxh ("open elsewhere") follows the pattern of the other
 refusals and is not captured.
+
+## Also seen in these runs
+
+- `mcp_status` lists a server set by `mcp_set_servers` with its `config`
+  as given (`{"type":"stdio","command":"python3","args":["slow-mcp.py"]}`),
+  `transport: stdio`, `scope` and `source` `dynamic`.
+- With `--include-partial-messages` the result of a turn stopped before
+  any response began has `"begun_message_ids":[]`; without the flag the
+  key is absent.

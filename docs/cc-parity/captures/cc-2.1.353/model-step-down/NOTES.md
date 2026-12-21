@@ -38,3 +38,28 @@ What the runs show (rows D352-23, D352-24; the harness difference
 - stream-json writes `{"type":"system","subtype":"model_fallback",
   "uuid","trigger","original_model","fallback_model","content",
   "session_id","written_at"}` before the assistant message.
+
+## After an answered turn (2026-12-21)
+
+`after-an-answered-turn.txt`: harness `sdk` mode runs
+(`--permission-prompt-tool stdio`, stream-json in and out) with two or
+three user messages; the stub refuses claude-opus-5-5 only for the
+messages that say "parity sdk bad" (`first-*`: from the first message;
+`ok-then-*`: after a first message it answered; `fb-*`: with
+`--fallback-model sonnet`).
+
+- A last-resort step down (403, unrecognized 400) happens only while
+  the newest model has not answered in the session. After it answered,
+  a 403 is the turn's error after one request (`API Error: 403 nope`)
+  and an unrecognized 400 after its four requests; no step down.
+- A last-resort step down is remembered: the later turns go to the
+  previous model without a request to the newest, and each writes the
+  same `system/model_fallback` line again (same `content`).
+- A 404 steps down in every turn, answered before or not, and each turn
+  asks the newest model first.
+- `--fallback-model`: the unrecognized 400 switches to the fallback also
+  after the model answered, and every turn asks the primary first.
+- In a later turn, the fourth repair request's note
+  (`<system-reminder>\nToolSearch is no longer available. …\n</system-reminder>\n`)
+  is the block before that turn's prompt in the last user message
+  (harness run `sdk353/failed`).
