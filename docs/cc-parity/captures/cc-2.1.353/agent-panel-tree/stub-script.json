@@ -1,0 +1,31 @@
+{
+ "rules": [
+  {"name":"gk-0","match":{"last":"GRANDKID","step":0,"tools":true},
+   "reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"sleep 400","description":"Sleeping in the grandkid","timeout":600000}}]}},
+  {"name":"gk-1","match":{"prompt":"GRANDKID","step":1,"tools":true},
+   "reply":{"content":[{"type":"text","text":"grandkid done"}]}},
+  {"name":"kid1-0","match":{"last":"KIDAGENT-1","step":0,"tools":true},
+   "reply":{"content":[
+     {"type":"tool_use","name":"Agent","input":{"description":"Grand alpha work","prompt":"GRANDKID alpha","subagent_type":"general-purpose","run_in_background":true}},
+     {"type":"tool_use","name":"Agent","input":{"description":"Grand beta work","prompt":"GRANDKID beta","subagent_type":"general-purpose","run_in_background":true}}]}},
+  {"name":"kid1-1","match":{"prompt":"KIDAGENT-1","step":1,"tools":true},
+   "reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"sleep 380","description":"Waiting for the grandkids","timeout":600000}}]}},
+  {"name":"kid-0","match":{"last":"KIDAGENT","step":0,"tools":true},
+   "reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"sleep 360","description":"Sleeping in the kid","timeout":600000}}]}},
+  {"name":"kid-1","match":{"prompt":"KIDAGENT","step":1,"tools":true},
+   "reply":{"content":[{"type":"text","text":"kid done"}]}},
+  {"name":"parent-0","match":{"last":"PARENTAGENT","step":0,"tools":true},
+   "reply":{"content":[
+     {"type":"tool_use","name":"Agent","input":{"description":"Building sxh binary","prompt":"KIDAGENT-1 build","subagent_type":"general-purpose","run_in_background":true}},
+     {"type":"tool_use","name":"Agent","input":{"description":"Searching auth code","prompt":"KIDAGENT-2 search","subagent_type":"general-purpose","run_in_background":true}},
+     {"type":"tool_use","name":"Agent","input":{"description":"Editing agent panel","prompt":"KIDAGENT-3 edit","subagent_type":"general-purpose","run_in_background":true}},
+     {"type":"tool_use","name":"Agent","input":{"description":"Running keybinding tests","prompt":"KIDAGENT-4 run","subagent_type":"general-purpose","run_in_background":true}}]}},
+  {"name":"parent-1","match":{"prompt":"PARENTAGENT","step":1,"tools":true},
+   "reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"sleep 420","description":"Waiting, then reporting","timeout":600000}}]}},
+  {"name":"main-0","match":{"last":"spawnparent","step":0,"tools":true},
+   "reply":{"content":[{"type":"tool_use","name":"Agent","input":{"description":"Coordinate the kids","prompt":"PARENTAGENT coordinate","subagent_type":"general-purpose","run_in_background":true}}]}},
+  {"name":"main-1","match":{"prompt":"spawnparent","step":1,"tools":true},
+   "reply":{"content":[{"type":"text","text":"Started the coordinator."}]}}
+ ],
+ "default":{"content":[{"type":"text","text":"Working on it"}]}
+}

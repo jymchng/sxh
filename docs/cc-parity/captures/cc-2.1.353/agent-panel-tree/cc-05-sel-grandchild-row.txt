@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/bgt/cc/ws
+
+
+› From main
+❯ PARENTAGENT coordinate
+
+● 4 background agents launched (↓ to manage)
+   ├ Building sxh binary
+   ├ Searching auth code
+   ├ Editing agent panel
+   └ Running keybinding tests
+
+● Running 1 shell command · 33s…
+  ⎿  $ sleep 420 (31s)
+
+
+
+
+
+
+
+
+
+✶ Brewing… (35s · ↓ 110 tokens)
+  ⎿  Tip: Start small, ask Claude for a plan, and check its edits
+
+────────────────────────────────────────────────────────────────────────────────────────────────── Coordinate the kids ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+
+  ◯ main
+  ● general-purpose         Working on it                                                           34s · ↓ 110 tokens
+❯ ├ ◯ general-purpose (+2)  Working on it                                                           32s · ↓ 110 tokens
+  ├ ◯ general-purpose       Working on it                                                           32s · ↓ 110 tokens
+  ├ ◯ general-purpose       Working on it                                                           32s · ↓ 110 tokens
+  └ ◯ general-purpose       Working on it                                                           32s · ↓ 110 tokens

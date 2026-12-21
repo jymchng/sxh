@@ -7603,5 +7603,11 @@
     "notes": "Claude Code 2.1.351 follow-up (worktree-agent-follow351, merge 180cfb78d); OWN-092",
     "status": "done",
     "tests": "internal/runtime/agent: TestLoopRunsReadOnlyBashCallsSideBySide; internal/tools/builtin: TestShellConcurrencySafeCall"
+  },
+  "AGENT-37": {
+    "impl": "internal/tui/hub/panel.go (PanelTreeRows, PanelViewTree, PanelListed, PanelHintRunning, panelActivity waiting row); internal/tui/app/cmd_footer.go (panelTree, runningAgents); internal/tui/app/cmd_agents.go (pollMainTree, pollRootTree seeds the viewed agent, openChild Lookup); internal/tui/state/agents.go (SeedTree nested records, Below, Lookup, PathTo, TreeNode.Subtree, waiting.since); internal/agents/overview.go (Waiting.Text, Monitors); internal/application/agents_waiting.go; pkg/client AgentWaiting.Monitors; internal/tui/hub/rows.go (renderNotice task_prompt); internal/tui/app/view.go (FromLabel another agent)",
+    "notes": "OWN-096: Claude Code 2.1.353's agent panel lists a viewed agent's own background agents as a tree (docs/cc-parity/captures/cc-2.1.353/agent-panel-tree; knowledge/14-tui.md 'Agent panel tree')",
+    "status": "done",
+    "tests": "internal/tui/hub/panel_tree_test.go: TestPanelTreeMainView, TestPanelTreeViewChild, TestPanelTreeViewGrandchildParent, TestPanelTreeViewGrandchild, TestPanelTreeFinishedPath, TestPanelTreeStopAllCountsTheTree; internal/tui/hub/hub_test.go: TestPanelWaitingOnShell; internal/tui/state/tui5_test.go: TestSeedTreeNested; internal/agents/waiting_l3_test.go: TestChildWaitsOnItsShellThenFinishesOnce; internal/agents/waiting_text_test.go: TestWaitingText; tests/tui/agents_tree_test.go: TestAgentPanelTree; internal/tui/app/tui5_test.go: TestTUI5GoldenChildView, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected"
   }
 }

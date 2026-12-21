@@ -68,7 +68,9 @@ type AgentNode struct {
 
 // AgentWaiting is the background work a child waits on.
 type AgentWaiting struct {
-	Shells       int       `json:"shells"`
+	Shells int `json:"shells"`
+	// Monitors counts the monitors among Shells.
+	Monitors     int       `json:"monitors,omitempty"`
 	Agents       int       `json:"agents"`
 	Descriptions []string  `json:"descriptions,omitempty"`
 	Since        time.Time `json:"since"`

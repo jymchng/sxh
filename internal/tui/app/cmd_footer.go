@@ -1,6 +1,7 @@
 package app
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -163,7 +164,7 @@ func init() {
 		if ks := m.keys.KeysFor(keymap.Global, keymap.AgentsStopAll); len(ks) > 0 {
 			stopAll = ks[0]
 		}
-		h := hub.PanelHint(m.panelRows(), f.Row, m.viewing(), stopAll, m.w)
+		h := hub.PanelHintRunning(m.panelRows(), f.Row, m.viewing(), stopAll, m.w, m.runningAgents())
 		// Claude Code cuts the hint with an ellipsis inside the row's
 		// two-column margins.
 		return term.TruncateWith(h, max(m.w-4, 1), m.g.Ellipsis)
@@ -204,7 +205,8 @@ func init() {
 		}
 		// A child view keeps the panel of its root (AGENT-08). A blank
 		// row separates the panel from the footer (Claude Code).
-		rows := hub.PanelViewRowsDecorated(m.env(), m.panelRows(), w, m.panelMaxRows(), m.viewing(), "main", sel, subStatus(m).deco)
+		list, tree := m.panelTree()
+		rows := hub.PanelViewTree(m.env(), list, tree, w, m.panelMaxRows(), m.viewing(), "main", sel, subStatus(m).deco)
 		if len(rows) == 0 {
 			return nil
 		}
@@ -258,21 +260,103 @@ func (m *Model) viewing() string {
 	return ""
 }
 
-// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main):
-// the ones the session lists, less the finished rows the user cleared.
+// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main);
+// see panelTree.
 func (m *Model) panelRows() []*state.Subagent {
-	rows := hub.PanelRowsAt(m.panelSession(), m.viewing(), m.now)
-	cleared := foot(m).cleared
-	if len(cleared) == 0 {
-		return rows
+	rows, _ := m.panelTree()
+	return rows
+}
+
+// panelTree is the panel's rows in their tree: main's children, and
+// while an agent is viewed, as in Claude Code 2.1.353 (AGENT-37), the
+// agents the viewed one started, its siblings and its ancestors, less
+// the finished rows the user cleared. The agents below main's children
+// come from the root's session.tree (polled while a child is viewed),
+// the viewed agent's own ones from its mirror when it has them.
+func (m *Model) panelTree() ([]*state.Subagent, hub.PanelTree) {
+	ps, viewing := m.panelSession(), m.viewing()
+	var path []string
+	if viewing != "" {
+		if path = ps.Agents().PathTo(viewing); path == nil {
+			path = []string{viewing}
+		}
 	}
-	out := rows[:0:0]
-	for _, a := range rows {
-		if !cleared[a.ChildID] || a.Live() || a.ChildID == m.viewing() {
+	onPath := map[string]bool{}
+	for _, id := range path {
+		onPath[id] = true
+	}
+	cleared := foot(m).cleared
+	filter := func(list []*state.Subagent) []*state.Subagent {
+		if len(cleared) == 0 {
+			return list
+		}
+		out := list[:0:0]
+		for _, a := range list {
+			if !cleared[a.ChildID] || a.Live() || onPath[a.ChildID] {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	keep := ""
+	if len(path) > 0 {
+		keep = path[0]
+	}
+	top := filter(hub.PanelRowsAt(ps, keep, m.now))
+	if len(path) == 0 {
+		return top, nil
+	}
+	kids := func(id string) []*state.Subagent {
+		list := ps.Agents().Below(id)
+		if id == viewing && m.s.ID() == viewing && len(m.s.Agents().All()) > 0 {
+			list = mergeAgents(list, m.s.Agents().All())
+		}
+		return filter(list)
+	}
+	return hub.PanelTreeRows(top, path, kids, m.now)
+}
+
+// mergeAgents is tree, with the records of live that are also there
+// replacing them (the viewed session's own mirror is fresher than the
+// polled tree) and the ones it lacks added, in start order.
+func mergeAgents(tree, live []*state.Subagent) []*state.Subagent {
+	byID := map[string]*state.Subagent{}
+	for _, a := range live {
+		byID[a.ChildID] = a
+	}
+	out := make([]*state.Subagent, 0, len(tree)+len(live))
+	seen := map[string]bool{}
+	for _, a := range tree {
+		if l := byID[a.ChildID]; l != nil {
+			a = l
+		}
+		seen[a.ChildID] = true
+		out = append(out, a)
+	}
+	for _, a := range live {
+		if !seen[a.ChildID] {
 			out = append(out, a)
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		x, y := out[i].StartedAt, out[j].StartedAt
+		return !x.IsZero() && !y.IsZero() && x.Before(y)
+	})
 	return out
+}
+
+// runningAgents counts the agents of the whole tree that run (main's
+// children and every agent below them): Claude Code offers stop-all
+// while more than one runs.
+func (m *Model) runningAgents() int {
+	n := 0
+	for _, a := range m.panelSession().Agents().All() {
+		if a.Live() {
+			n++
+		}
+		n += a.Descendants
+	}
+	return n
 }
 
 // panelShown reports that the screen has room for the agent panel.

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/bgt/cc/ws
+
+
+❯ spawnparent please
+
+● Agent(Coordinate the kids)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Started the coordinator.
+
+✻ Waiting for 1 background agent to finish
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+
+  ● main
+❯ ◯ general-purpose (+6)  Coordinate the kids                                                       24s · ↓ 110 tokens

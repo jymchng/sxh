@@ -97,21 +97,35 @@ func init() {
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		slot := feature[childSlot](m, "tui5.child")
-		if slot.cv == nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+		if (slot.cv == nil && m.s.Agents().Running() == 0) || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
 			return time.Time{}
 		}
 		return slot.pollAt
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd {
 		slot := feature[childSlot](m, "tui5.child")
-		if slot.cv == nil || slot.polling || m.now.Before(slot.pollAt) {
+		if slot.polling || m.now.Before(slot.pollAt) {
 			return nil
+		}
+		if slot.cv == nil {
+			if m.s.Agents().Running() == 0 {
+				return nil
+			}
+			return m.pollMainTree()
 		}
 		return m.pollRootTree()
 	})
 	// Claude Code draws no line for the child view: the rule carries the
-	// child's description and the placeholder its type (AGENT-08). While
-	// the child runs, the footer's Esc hint reads `esc to stop`.
+	// child's description and the placeholder its type (AGENT-08; live
+	// 2.1.353 `──── Coordinate the kids ─`, captures
+	// cc-2.1.353/agent-panel-tree). While the child runs, the footer's
+	// Esc hint reads `esc to stop`.
+	RegisterRuleText(func(m *Model) string {
+		if cv := childView(m); cv != nil && cv.childID == m.s.ID() {
+			return term.Sanitize(cv.desc, term.Inline)
+		}
+		return ""
+	})
 	RegisterStatusValue(statusline.ValInterruptVerb, func(m *Model) string {
 		if childView(m) != nil {
 			return "stop"
@@ -158,11 +172,16 @@ func (m *Model) openChild(childID string, keepFocus bool) tea.Cmd {
 	if prev := childView(m); prev != nil {
 		cv.parentID, cv.parentTitle = prev.parentID, prev.parentTitle
 	}
-	// From a child's view the sibling is in the root's mirror.
-	if ps := m.panelSession(); ps.Agents().Get(childID) != nil {
-		c := ps.Agents().Get(childID)
+	// From a child's view the sibling is in the root's mirror, and an
+	// agent below a child in the root's polled tree (AGENT-37).
+	if ps := m.panelSession(); ps.Agents().Lookup(childID) != nil {
+		c := ps.Agents().Lookup(childID)
 		cv.desc, cv.typ = c.Label(), c.TypeName()
-		ps.MarkChildRead(childID)
+		if ps.Agents().Get(childID) != nil {
+			ps.MarkChildRead(childID)
+		}
+	} else if c := m.s.Agents().Get(childID); c != nil {
+		cv.desc, cv.typ = c.Label(), c.TypeName()
 	}
 	return m.switchTo(childID, func(m *Model) tea.Cmd {
 		setChildView(m, cv)
@@ -237,6 +256,11 @@ func (m *Model) pollRootTree() tea.Cmd {
 				if p := hubUI(m).parked[root]; p != nil {
 					if err == nil {
 						p.s.SeedTree(r.Root)
+						// The viewed agent's own agents, for the panel's
+						// tree (AGENT-37).
+						if sub := r.Root.Subtree(m.s.ID()); sub != nil && m.s.ID() != root {
+							m.s.SeedTree(*sub)
+						}
 					}
 					if perr == nil {
 						p.s.SeedProcesses(bg.Processes)
@@ -245,6 +269,35 @@ func (m *Model) pollRootTree() tea.Cmd {
 						p.s.SeedMonitors(bg.Monitors)
 					}
 				}
+			}
+			return m.arm()
+		}
+	})
+}
+
+// pollMainTree re-reads the viewed session's session.tree every
+// treePollEvery while its children run: no event reaches it when they
+// start agents of their own, and Claude Code's `(+N)` counts those at
+// once (2.1.353, AGENT-37). A read that crossed an agent event is
+// dropped (the next one is fresher).
+func (m *Model) pollMainTree() tea.Cmd {
+	slot := feature[childSlot](m, "tui5.child")
+	if slot.cv != nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+		return nil
+	}
+	slot.polling = true
+	link, ctx, sid, seen := m.o.Link, m.ctx, m.s.ID(), m.s.LiveGen(state.LiveTree)
+	return async(func() func(*Model) tea.Cmd {
+		var r struct {
+			Root state.TreeNode `json:"root"`
+		}
+		err := callInto(link, ctx, "session.tree", map[string]any{"session_id": sid}, &r)
+		return func(m *Model) tea.Cmd {
+			slot := feature[childSlot](m, "tui5.child")
+			slot.polling = false
+			slot.pollAt = m.now.Add(treePollEvery)
+			if err == nil && slot.cv == nil && m.s.ID() == sid && m.s.LiveGen(state.LiveTree) == seen {
+				m.s.SeedTree(r.Root)
 			}
 			return m.arm()
 		}

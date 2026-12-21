@@ -72,6 +72,11 @@ func (m *Model) trOptions() transcript.Options {
 		// A fork's session starts with the copied conversation, whose
 		// first prompt is the user's, not main's.
 		from = "main"
+		if len(m.panelSession().Agents().PathTo(cv.childID)) > 1 {
+			// An agent started by another agent (Claude Code 2.1.353,
+			// live: `› From another agent`, AGENT-37).
+			from = "another agent"
+		}
 	}
 	return transcript.Options{
 		FromLabel: from,
