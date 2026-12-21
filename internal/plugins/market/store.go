@@ -113,6 +113,12 @@ type Market struct {
 	// say: both ids of a redirect whose new id could not be fetched
 	// (redirects.go).
 	Unloaded map[string]bool
+	// ManagedHooksOnly is set for a session where only managed plugins'
+	// hooks may run (allowManagedHooksOnly, safe mode, bare mode, a
+	// disableAllHooks set outside the managed settings): there a
+	// redirected plugin that managed enabledPlugins enables keeps its
+	// old id (redirects.go, Stays).
+	ManagedHooksOnly bool
 }
 
 // Options is the store of the plugins' saved options (nil without
@@ -277,7 +283,7 @@ const SkillsDir = "skills-dir"
 // Code's precedence). A plugin no settings name is off, except one of
 // a skills directory.
 func (m *Market) Enabled(id string) bool {
-	if m.Unloaded[id] {
+	if m.Unloaded[id] && !m.stays(id) {
 		return false
 	}
 	// A redirected id follows the managed pluginRedirects (redirects.go).

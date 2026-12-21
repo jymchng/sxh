@@ -89,6 +89,10 @@ type mcpSel struct {
 	// worktree does not fall back to the main checkout's skills,
 	// commands and agents (Claude Code's gr() !== null).
 	configRoot bool
+	// managedHooks: only managed plugins' hooks may run in the session
+	// and managed pluginRedirects is set, so a redirected managed
+	// plugin may keep its old id there (plugin_redirects.go).
+	managedHooks bool
 }
 
 // variant names the selection ("" = the workspace's own server set).
@@ -96,7 +100,7 @@ func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced + "\x00" + boolText(s.configRoot)))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced + "\x00" + boolText(s.configRoot) + managedHooksText(s.managedHooks)))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -173,6 +177,7 @@ func (m *Module) selection(ctx context.Context, sessionID string, cfg map[string
 	sel := m.inheritedSelection(ctx, sessionID, cfg)
 	// A subagent's own servers (its definition's mcpServers).
 	sel.dynamic = withAgentServers(sel.dynamic, cfg[application.ConfigAgentMCPServers])
+	sel.managedHooks = m.redirectHookPolicy(ctx, sessionID, sel) // plugin_redirects.go
 	return sel
 }
 

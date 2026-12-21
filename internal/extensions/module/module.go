@@ -601,6 +601,10 @@ type snapshot struct {
 	// reduced is the session's reduced mode (application.ReducedBare:
 	// user and project skills and commands are not listed).
 	reduced string
+	// managedHooks: only managed plugins' hooks may run in the
+	// snapshot's sessions, with managed pluginRedirects set
+	// (mcpSel.managedHooks, plugin_redirects.go snapMarket).
+	managedHooks bool
 	// noSlash is true with slash_commands "off": no skill, bundled ones
 	// included (Claude Code's --disable-slash-commands).
 	noSlash bool
@@ -873,6 +877,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	// installed plugin and no hook, and keeps skills and commands out of
 	// the lists (they still run as /name).
 	snap.reduced = sel.reduced
+	snap.managedHooks = sel.managedHooks
 	safe, bare := sel.reduced == application.ReducedSafe, sel.reduced == application.ReducedBare
 	fromUser := !sel.noUserSettings && !safe
 	fromProject := snap.trusted && !sel.noProjectSettings && !safe

@@ -97,7 +97,12 @@ type marketPlugin struct {
 // marketPlugins loads the marketplace plugins installed for a
 // workspace: every install that counts there, on or off.
 func (m *Module) marketPlugins(workspace string, trusted bool) []marketPlugin {
-	mk := m.marketFor(workspace, trusted)
+	return m.marketPluginsOf(m.marketFor(workspace, trusted))
+}
+
+// marketPluginsOf is marketPlugins for a store (snapMarket: a
+// session's own view of the redirects).
+func (m *Module) marketPluginsOf(mk *market.Market) []marketPlugin {
 	if mk == nil {
 		return nil
 	}
@@ -142,7 +147,7 @@ func (m *Module) marketPlugins(workspace string, trusted bool) []marketPlugin {
 // snapshot being built and returns the enabled ones.
 func (m *Module) loadMarketPlugins(snap *snapshot, workspace string, policy plugins.Policy, seen map[string]bool, problem func(path, msg string)) []*plugins.Plugin {
 	var enabled []*plugins.Plugin
-	for _, mp := range m.marketPlugins(workspace, snap.trusted) {
+	for _, mp := range m.marketPluginsOf(m.snapMarket(workspace, snap)) {
 		e := pluginEntry{p: mp.p, status: "disabled"}
 		switch {
 		case mp.problem != "":

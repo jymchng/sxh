@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/plugins/market"
 )
 
@@ -116,4 +117,45 @@ func (m *Module) removeDelisted(mk *market.Market) bool {
 	}
 	m.invalidate("")
 	return true
+}
+
+// redirectHookPolicy reports whether a session runs only managed
+// plugins' hooks while managed pluginRedirects is set: then a plugin
+// that managed enabledPlugins enables may keep its old id in it (Claude
+// Code 2.1.352; market.Market.Stays). Such sessions get a snapshot of
+// their own (mcpSel.managedHooks is part of the selection's key). The
+// sessions are those of safe mode, bare mode, allowManagedHooksOnly and
+// a disableAllHooks set outside the managed settings; a managed
+// disableAllHooks runs no hook at all, so nothing stays there.
+func (m *Module) redirectHookPolicy(ctx context.Context, sessionID string, sel mcpSel) bool {
+	if m.userDir == "" {
+		return false
+	}
+	if len(market.NewFileSettings("").Record(market.ScopeManaged, market.KeyPluginRedirects)) == 0 {
+		return false
+	}
+	if sel.reduced == application.ReducedSafe || sel.reduced == application.ReducedBare {
+		return true
+	}
+	return hookPolicy(m.sessionSettings(ctx, sessionID)) == hooksManagedOnly
+}
+
+// managedHooksText is mcpSel.managedHooks in the selection's key: no
+// text when it is off, so other keys do not change.
+func managedHooksText(on bool) string {
+	if on {
+		return "\x00managed-hooks"
+	}
+	return ""
+}
+
+// snapMarket is the marketplace store a snapshot loads its plugins
+// from: in a snapshot of sessions that run only managed plugins'
+// hooks, the redirects of managed plugins wait (market.Market.Stays).
+func (m *Module) snapMarket(workspace string, snap *snapshot) *market.Market {
+	mk := m.marketFor(workspace, snap.trusted)
+	if mk != nil {
+		mk.ManagedHooksOnly = snap.managedHooks
+	}
+	return mk
 }

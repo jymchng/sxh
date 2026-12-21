@@ -2020,7 +2020,11 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			res.StopReason = res.Message.StopReason
 			return res, nil
 		}
-		if pe, ok := providers.AsError(consumeErr); ok && pe.NonStreamingFallback && !nonStream && ctx.Err() == nil {
+		failed := consumeErr
+		if re, ok := consumeErr.(errRetry); ok {
+			failed = re.err
+		}
+		if pe, ok := providers.AsError(failed); ok && pe.NonStreamingFallback && !nonStream && ctx.Err() == nil {
 			// The stream failed after it was accepted: Claude Code
 			// 2.1.353 sends the request again without streaming at once
 			// (no api_retry line), an overloaded stream after its third

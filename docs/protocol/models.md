@@ -545,7 +545,8 @@ The figures come from this daemon's own records: nothing is fetched.
   provider's `fallback_model`. A model switches when it answers
   overloaded or with a server error (HTTP 503/529, other 5xx) on two
   consecutive attempts of a call, or at once when it is not available
-  (HTTP 404, or an error naming the model as unknown or not allowed). A
+  (an HTTP 404 naming the model, or an error naming the model as unknown
+  or not allowed). A
   call that fails before streaming anything continues on the fallback in
   the same attempt. The rest of the turn uses the fallback; the next turn
   tries the primary again. `error_kind` is the provider error kind,
@@ -588,6 +589,43 @@ The figures come from this daemon's own records: nothing is fetched.
   `events.replay {session_id, types: ["model.fallback"]}` and shows them
   at their place in the conversation, as Claude Code keeps the warning
   in its transcript.
+- A 404 counts as `model_not_found` only when its body names the model
+  (Anthropic's `model: <id>`). A bare 404 ("Not Found") is sent again
+  once without streaming; when that is refused with a 404 too, the
+  failure is a `last_resort` (`… returned an error that could not be
+  retried (404 Not Found)`). A 404 naming the model is also sent again
+  without streaming when no fallback takes over (a model id, the
+  previous model of a step down, a pinned family) before it fails the
+  turn (Claude Code 2.1.353).
+
+### Non-streaming fallback (Anthropic Messages API)
+
+Claude Code 2.1.353 sends a model call again without streaming when its
+response stream fails after the request was accepted, and the daemon
+does the same for Anthropic providers:
+
+- An error event in the stream, or a stream cut off: the same request
+  goes again at once with `"stream": false` and `max_tokens` at most
+  64000, with no `provider.retrying` event; its JSON answer is the
+  call's answer (the same `message.started`, deltas and
+  `usage.recorded` as a streamed one).
+- An `overloaded_error` in the stream is retried as a stream first
+  (`provider.retrying`, `kind: overloaded`); the third overloaded stream
+  in a row goes without streaming instead, whatever the model (no
+  "Repeated 529" failure, no `model.fallback` without a fallback chain).
+- An HTTP 404 to the stream that no fallback takes over at once is sent
+  again without streaming (above).
+- The request without streaming is retried once when its failure may
+  pass (`provider.retrying` with `attempt: 2, max_attempts: 2`; `sxh -p`
+  writes `api_retry` with `attempt: 1, max_retries: 1`); an HTTP 400 the
+  adapter does not recognize is sent once more as it is. Its next failure
+  is the turn's (`API Error: 400 …`), with no step down.
+- The environment variable `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK`
+  turns it off: a failed stream is retried as a stream.
+- A call moved to another model (fallback, step down) whose `max_tokens`
+  was the first model's default output limit is sent with the second
+  model's default (`claude-opus-5-5`'s 128000 becomes `claude-opus-5`'s
+  64000).
 
 ## Configuration
 

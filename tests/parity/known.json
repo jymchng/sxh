@@ -204,7 +204,7 @@
   "id": "b-attribution-heal",
   "class": "b",
   "run": "^errors/invalid\\.",
-  "where": "error#4$",
+  "where": "error#[48]$",
   "field": "^body\\.messages\\[0\\]\\.content\\(len\\)$",
   "title": "Final blind-heal attempt: no attribution reminder block (owner decision)",
   "note": "Claude Code 2.1.351's last heal attempt (legacy reminders, tools inlined) puts its attribution reminder among the <system-reminder> blocks of the first message; sxh adds none (b-attribution), so the message has one block less. The other blocks match (blind heal rewritten 2026-12-17, TestBlindHeal400).",
@@ -294,12 +294,12 @@
   "field": "^body\\.messages\\[0\\]\\.content\\[[67]\\]\\.text$",
   "class": "b",
   "run": "^errors/invalid\\.",
-  "where": "error#4$",
+  "where": "error#[48]$",
   "title": "Final blind-heal attempt: the blocks after the missing attribution reminder (owner decision, see b-attribution-heal)",
   "note": "Claude Code's last heal attempt has its attribution reminder as content[6]; sxh adds none (b-attribution), so sxh's content[6] is Claude Code's content[7] (the ToolSearch reminder) and sxh's content[7] Claude Code's content[8] (the prompt). Checked on the 2026-12-18 run: content[0..5] are the same blocks on both sides and the shifted blocks are identical. The entry takes only the lines of those blocks.",
   "location": "internal/application (blind heal)",
   "cc_only": "^(<system-reminder>|</system-reminder>|Attribution for git commits and pull requests you create from here on .*|- End git commit messages with:|Co-Authored-By: Claude .* <noreply@anthropic\\.com>|- End pull request descriptions with:|🤖 Generated with \\[<product>\\]\\(https://claude\\.com/claude-code\\)|ToolSearch is no longer available\\. .*|)$",
-  "sxh_only": "^(ToolSearch is no longer available\\. .*|parity error: trigger the error)$"
+  "sxh_only": "^(ToolSearch is no longer available\\. .*|parity error: trigger the error|)$"
  },
  {
   "id": "b-guide-setup",

@@ -38,10 +38,17 @@ import (
 //     plugin's hooks saved with $.store is copied to the new id unless
 //     the new id already has saved data.
 //
-// Not here: the stay of a managed plugin under its old id in a session
-// where only managed plugins' hooks may run (the store does not know
-// the session's hook policy), and Anthropic's official marketplaces
-// (sxh offers none).
+//   - until managed enabledPlugins sets the new id too, in a session
+//     where only managed plugins' hooks may run (Market.ManagedHooksOnly:
+//     allowManagedHooksOnly, safe mode, bare mode, a disableAllHooks set
+//     outside the managed settings), a plugin that managed enabledPlugins
+//     enables keeps its old id while its old copy is on this machine and
+//     its old marketplace is one the managed settings declare, allow and
+//     that still lists it; the other redirects out of that marketplace
+//     whose old copies are here stay with it; the new id loads there
+//     only where the user enabled it (Stays).
+//
+// Not here: Anthropic's official marketplaces (sxh offers none).
 
 // KeyPluginRedirects is the managed setting.
 const KeyPluginRedirects = "pluginRedirects"
@@ -94,30 +101,109 @@ func (m *Market) Redirects() map[string]string {
 		if _, chained := all[to]; chained || pinned[old] {
 			continue
 		}
-		name, mk := SplitID(to)
-		k, ok := known[mk]
-		if !ok {
-			continue
-		}
-		var decl struct {
-			Source Source `json:"source"`
-		}
-		if json.Unmarshal(declared[mk], &decl) != nil || !decl.Source.Same(k.Source) {
-			continue
-		}
-		if m.CheckPolicy(k.Source) != nil {
-			continue
-		}
-		man, err := m.catalog(k)
-		if err != nil {
-			continue
-		}
-		if _, listed := man.Find(name); !listed {
+		if !m.vouched(known, declared, to) {
 			continue
 		}
 		out[old] = to
 	}
 	return out
+}
+
+// vouched reports whether an id's marketplace is registered from the
+// source the managed settings declare under its name in
+// extraKnownMarketplaces, is allowed by strictKnownMarketplaces and
+// blockedMarketplaces, and lists the plugin.
+func (m *Market) vouched(known map[string]Known, declared map[string]json.RawMessage, id string) bool {
+	name, mk := SplitID(id)
+	k, ok := known[mk]
+	if !ok {
+		return false
+	}
+	var decl struct {
+		Source Source `json:"source"`
+	}
+	if json.Unmarshal(declared[mk], &decl) != nil || !decl.Source.Same(k.Source) {
+		return false
+	}
+	if m.CheckPolicy(k.Source) != nil {
+		return false
+	}
+	man, err := m.catalog(k)
+	if err != nil {
+		return false
+	}
+	_, listed := man.Find(name)
+	return listed
+}
+
+// Stays returns the redirects that wait in this session (old id → new
+// id): none unless ManagedHooksOnly is set. Claude Code 2.1.352's rule
+// (schema description of pluginRedirects): "Until then, in a session
+// where only managed plugins' hooks may run […], a plugin that managed
+// enabledPlugins enables keeps its old id, loading and updating from
+// its old marketplace as before with its hooks running, while its old
+// copy is on this machine and that marketplace is one managed settings
+// declare, allow and that still lists it. Other plugins redirected out
+// of that marketplace whose old copies are on this machine stay with
+// it, and where a user also enabled the new id both ids load […]. If
+// any of these is not so, the plugin is moved […]. Blocking the old
+// marketplace makes it move."
+func (m *Market) Stays() map[string]string {
+	if !m.ManagedHooksOnly {
+		return nil
+	}
+	return m.staysOf(m.Redirects())
+}
+
+func (m *Market) staysOf(red map[string]string) map[string]string {
+	if !m.ManagedHooksOnly || len(red) == 0 {
+		return nil
+	}
+	installed, err := m.Installed()
+	if err != nil {
+		return nil
+	}
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return nil
+	}
+	declared := m.Settings.Record(ScopeManaged, KeyExtraKnown)
+	out := map[string]string{}
+	held := map[string]bool{} // the old marketplaces a managed plugin keeps
+	for old, to := range red {
+		if v, set := m.enabledIn(ScopeManaged, old); !set || !v {
+			continue
+		}
+		// "Set the new id in managed enabledPlugins too. Until then …"
+		if _, set := m.enabledIn(ScopeManaged, to); set {
+			continue
+		}
+		if !m.hasInstall(installed, old) || !m.vouched(known, declared, old) {
+			continue
+		}
+		out[old] = to
+		_, mk := SplitID(old)
+		held[mk] = true
+	}
+	for old, to := range red {
+		if _, ok := out[old]; ok {
+			continue
+		}
+		if _, mk := SplitID(old); held[mk] && m.hasInstall(installed, old) {
+			out[old] = to
+		}
+	}
+	return out
+}
+
+// stays reports whether an old id keeps loading in this session
+// (Stays).
+func (m *Market) stays(id string) bool {
+	if !m.ManagedHooksOnly {
+		return false
+	}
+	_, ok := m.Stays()[id]
+	return ok
 }
 
 // hasInstall reports whether an id has an install that counts in the
@@ -135,6 +221,12 @@ func (m *Market) hasInstall(installed map[string][]Install, id string) bool {
 // when they do not concern the id.
 func (m *Market) redirectedEnabled(id string) (value, decided bool) {
 	red := m.Redirects()
+	// The redirects that wait in this session concern neither id: the
+	// old id loads as its settings say, the new one only where the user
+	// enabled it.
+	for old := range m.staysOf(red) {
+		delete(red, old)
+	}
 	if len(red) == 0 {
 		return false, false
 	}
@@ -215,6 +307,7 @@ func (m *Market) ApplyRedirects(ctx context.Context) Redirected {
 			newIsSet bool
 		}
 		var entries []entry
+		_, userSetBefore := m.Settings.Record(ScopeUser, KeyEnabledPlugins)[to]
 		for _, scope := range own {
 			rec := m.Settings.Record(scope, KeyEnabledPlugins)
 			if raw, ok := rec[old]; ok {
@@ -223,7 +316,7 @@ func (m *Market) ApplyRedirects(ctx context.Context) Redirected {
 			}
 		}
 		if !m.hasInstall(installed, to) {
-			scope := ""
+			scope, byManaged := "", false
 			for _, sc := range []string{ScopeManaged, ScopeUser, ScopeLocal} {
 				if v, set := m.enabledIn(sc, old); set && v {
 					scope = sc
@@ -232,7 +325,7 @@ func (m *Market) ApplyRedirects(ctx context.Context) Redirected {
 			}
 			switch scope {
 			case ScopeManaged:
-				scope = ScopeUser
+				scope, byManaged = ScopeUser, true
 			case "":
 				// Only a repository's settings turn the old id on:
 				// it stays until the user installs the new one,
@@ -246,6 +339,15 @@ func (m *Market) ApplyRedirects(ctx context.Context) Redirected {
 			if _, err := m.Install(ctx, to, scope); err != nil {
 				res.Failed[old] = err
 				continue
+			}
+			if byManaged && len(entries) == 0 {
+				// Fetched for the managed settings, not enabled by the
+				// user: the managed true on the old id turns the new id
+				// on (redirectedEnabled), and a session where the old id
+				// stays does not load the new one too (Stays).
+				if _, set := m.enabledIn(ScopeUser, to); set && !userSetBefore {
+					_ = m.Settings.SetEntry(ScopeUser, KeyEnabledPlugins, to, nil)
+				}
 			}
 		}
 		for _, e := range entries {
