@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -299,7 +300,7 @@ func TestSDKInitWorkflowSource(t *testing.T) {
 	h.control("i1", map[string]any{"subtype": "initialize"})
 	body, _ := h.response("i1")["response"].(map[string]any)
 	cmds, _ := body["commands"].([]any)
-	found := false
+	found, review := false, false
 	for _, c := range cmds {
 		m, _ := c.(map[string]any)
 		switch {
@@ -308,12 +309,20 @@ func TestSDKInitWorkflowSource(t *testing.T) {
 			if m["source"] != "workflow" || m["descriptionEnding"] != " (dynamic workflow)" {
 				t.Errorf("deep-research = %v, want source workflow", m)
 			}
-		case m["source"] != nil:
+		case m["name"] == "code-review":
+			review = true
+			// The description carries the nits filter's sentence, as
+			// Claude Code 2.1.353's initialize does (golden sdk_control).
+			if d, _ := m["description"].(string); !strings.HasSuffix(d, " The choice stays until you pass --max-findings default. On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing.") {
+				t.Errorf("code-review description = %q", d)
+			}
+		}
+		if m["name"] != "deep-research" && m["source"] != nil {
 			t.Errorf("%v has a source: %v", m["name"], m["source"])
 		}
 	}
-	if !found {
-		t.Errorf("initialize lists no deep-research command (%d commands)", len(cmds))
+	if !found || !review {
+		t.Errorf("initialize lists no deep-research or code-review command (%d commands)", len(cmds))
 	}
 	closeIn()
 	<-done

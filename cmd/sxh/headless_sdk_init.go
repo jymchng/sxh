@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -264,6 +265,13 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 			}
 			if x.Scope == "bundled" {
 				e["builtin"] = true
+				if x.Name == codereview.Name {
+					// The skill's description with the sentence on the
+					// nits filter, as its skill listing has it: Claude
+					// Code 2.1.353's initialize lists it so (golden
+					// sdk_control, commands[code-review]).
+					e["description"] = codereview.ListingDescription(false)
+				}
 			}
 			if x.MenuDescription != "" {
 				e["menuDescription"] = x.MenuDescription
