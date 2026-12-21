@@ -155,6 +155,11 @@ In order of value for effort:
    said a settings `env` key is read by each new session (it is read for
    every request).
 
+Owner decision, 2026-12-21 (OWN-100), on 4: **yes, per session**. A new
+session takes the provider key variables of the shell that started it;
+they apply to that session's requests to that provider only, never to
+other sessions or to the model's shell commands.
+
 Recommended next step: 1 and 2 together (one agent: daemon self-restart
 on daemon-level settings change and on binary change), then 3; 4 after an
 owner decision on its security model.
