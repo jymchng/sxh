@@ -319,12 +319,10 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	_ = ws.Rebase(st.WorktreePath)
 	builtin.ForgetFileReads(sess.ID)
-	onBranch := ""
-	if st.Branch != "" {
-		onBranch = " on branch " + st.Branch
-	}
+	// Claude Code 2.1.351 to 2.1.353 (captures cc-2.1.353/worktree-quotes):
+	// the path and the branch in curly quotes.
 	return tools.Result{
-		Output: fmt.Sprintf("%s worktree at %s%s.%s The session is now working in the worktree. %s", verb, st.WorktreePath, onBranch, note, wtLeaveHint),
+		Output: fmt.Sprintf("%s worktree at %s%s.%s The session is now working in the worktree. %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, wtLeaveHint),
 		Data: map[string]any{
 			"worktree_path": st.WorktreePath, "worktree_branch": st.Branch, "original_cwd": st.OriginalPath,
 			"entered_existing": st.EnteredExisting,
@@ -401,7 +399,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 			return wtError("The session stays in the worktree: the original directory %s no longer exists, nor does %s. Go on working here.", st.OriginalPath, st.RepoRoot)
 		}
 		back = alt
-		backNote = fmt.Sprintf("The original directory %s no longer exists, so the session is now in %s.", st.OriginalPath, back)
+		backNote = fmt.Sprintf("The original directory %s no longer exists, so the session is now in %s.", curlyQuote(st.OriginalPath), curlyQuote(back))
 	}
 	cwd := st.OriginalCwd
 	if cwd != "" {
@@ -416,7 +414,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	_ = ws.Rebase(back)
 	builtin.ForgetFileReads(sess.ID)
 	if backNote == "" {
-		backNote = "Session is now back in " + back + "."
+		backNote = "Session is now back in " + curlyQuote(back) + "."
 	}
 	data := map[string]any{
 		"action": req.Action, "original_cwd": st.OriginalPath, "restored_cwd": back,
@@ -428,16 +426,12 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		_, _ = s.askActor(context.WithoutCancel(ctx), sess.ID, msgUpdateSession{Merge: map[string]string{MetaTmuxSession: ""}})
 	}
 	if !remove {
-		onBranch := ""
-		if st.Branch != "" {
-			onBranch = " on branch " + st.Branch
-		}
 		// Claude Code: the tmux session is left running and named.
 		tmuxNote := ""
 		if tmuxName != "" {
 			tmuxNote = " Tmux session " + tmuxName + " is still running; reattach with `tmux attach -t` and that name."
 		}
-		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", st.WorktreePath, onBranch, backNote, tmuxNote), Data: data}, nil
+		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", curlyQuote(st.WorktreePath), onBranchText(st.Branch), backNote, tmuxNote), Data: data}, nil
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
@@ -449,12 +443,12 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if errors.Is(err, workspace.ErrWorktreeMount) {
 		// Claude Code 2.1.353 (captures cc-2.1.353/worktree-mount): no
 		// reason, the paths in curly quotes.
-		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at \u201c%s\u201d. Session is now back in \u201c%s\u201d.",
-			st.WorktreePath, back), Data: data}, nil
+		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s. Session is now back in %s.",
+			curlyQuote(st.WorktreePath), curlyQuote(back)), Data: data}, nil
 	}
 	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",
-			st.WorktreePath, strings.TrimSpace(err.Error()), backNote), Data: data}, nil
+			curlyQuote(st.WorktreePath), strings.TrimSpace(err.Error()), backNote), Data: data}, nil
 	}
 	discarded := ""
 	if changesErr == nil && (files > 0 || commits > 0) {
@@ -473,7 +467,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		kept = " " + BranchNotDeletedText(branch)
 		data["branch_kept"] = true
 	}
-	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", st.WorktreePath, discarded, backNote, kept), Data: data}, nil
+	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", curlyQuote(st.WorktreePath), discarded, backNote, kept), Data: data}, nil
 }
 
 // BranchNotDeletedText is what ExitWorktree says when git kept the
@@ -685,4 +679,17 @@ func (m *workspaceModule) runningTaskIn(ctx context.Context, sessionID, dir stri
 		}
 	}
 	return ""
+}
+
+// curlyQuote puts s in the curly quotes Claude Code's worktree results
+// put paths and branches in (“…”).
+func curlyQuote(s string) string { return "\u201c" + s + "\u201d" }
+
+// onBranchText is the ` on branch “<branch>”` of a worktree result, empty
+// with no branch (a hook-made worktree).
+func onBranchText(branch string) string {
+	if branch == "" {
+		return ""
+	}
+	return " on branch " + curlyQuote(branch)
 }

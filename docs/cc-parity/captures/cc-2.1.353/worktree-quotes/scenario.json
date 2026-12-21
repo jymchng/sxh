@@ -1,0 +1,188 @@
+{
+ "name": "wtq",
+ "description": "worktree result texts",
+ "prompt": "probe wt",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "c0",
+    "match": {
+     "prompt": "probe init",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "git init -q . && git -c user.email=none -c user.name=x commit -q --allow-empty -m init && echo ok",
+        "description": "init"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "initend",
+    "match": {
+     "prompt": "probe init",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "probe wt",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "wt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "prompt": "probe wt",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "keep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "prompt": "probe wt",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "path": ".claude/worktrees/wt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s3",
+    "match": {
+     "prompt": "probe wt",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "keep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s4",
+    "match": {
+     "prompt": "probe wt",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "wt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s5",
+    "match": {
+     "prompt": "probe wt",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove",
+        "discard_changes": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "end",
+    "match": {
+     "prompt": "probe wt",
+     "step": 6
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "before": [
+  {
+   "prompt": "probe init",
+   "args": [
+    "--dangerously-skip-permissions"
+   ]
+  }
+ ]
+}

@@ -126,7 +126,7 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 	}
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
-		"Created worktree at " + wt + " on branch worktree-feat. The session is now working in the worktree.",
+		"Created worktree at \u201c" + wt + "\u201d on branch \u201cworktree-feat\u201d. The session is now working in the worktree.",
 		wt + "\n", // pwd in the same turn
 		"Already in a worktree session. Pass `path` to switch into another existing worktree",
 	} {
@@ -151,7 +151,7 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 	res = allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"Worktree has 1 uncommitted file. Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true",
-		"Exited and removed worktree at " + wt + ". Discarded 1 uncommitted file. Session is now back in " + root + ".",
+		"Exited and removed worktree at \u201c" + wt + "\u201d. Discarded 1 uncommitted file. Session is now back in \u201c" + root + "\u201d.",
 		root + "\n",
 		"No-op: there is no active EnterWorktree session to exit.",
 	} {
@@ -204,9 +204,9 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 		"Provide at most one of `name` or `path`, not both.",
 		`Invalid worktree name "bad/../x": must not contain "." or ".." path segments`,
 		"is not a registered worktree of " + root,
-		"Entered worktree at " + other + " on branch side.",
+		"Entered worktree at \u201c" + other + "\u201d on branch \u201cside\u201d.",
 		"This session is not the owner of the worktree at " + other,
-		"Exited worktree. Your work is preserved at " + other + " on branch side. Session is now back in " + root + ".",
+		"Exited worktree. Your work is preserved at \u201c" + other + "\u201d on branch \u201cside\u201d. Session is now back in \u201c" + root + "\u201d.",
 	} {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
@@ -417,7 +417,7 @@ func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
 	for _, want := range []string{
 		"Nothing was removed: task ",
 		"is still running and may be working in this worktree",
-		"Exited and removed worktree at " + wt,
+		"Exited and removed worktree at \u201c" + wt,
 	} {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
@@ -500,7 +500,7 @@ func TestExitWorktreeAndTmuxSession(t *testing.T) {
 	sid, wt := open("one")
 	h.waitTurn(sid, h.submit(sid, "keep"), "COMPLETED")
 	res := allToolResults(h.d.Fake())
-	if want := "Exited worktree. Your work is preserved at " + wt + " on branch sxh/one. Session is now back in " + realPath(t, h.ws) + ". Tmux session repo_worktree-one is still running; reattach with `tmux attach -t` and that name."; !strings.Contains(res, want) {
+	if want := "Exited worktree. Your work is preserved at \u201c" + wt + "\u201d on branch \u201csxh/one\u201d. Session is now back in \u201c" + realPath(t, h.ws) + "\u201d. Tmux session repo_worktree-one is still running; reattach with `tmux attach -t` and that name."; !strings.Contains(res, want) {
 		t.Fatalf("missing %q in:\n%s", want, res)
 	}
 	if _, err := os.Stat(wt); err != nil {
@@ -523,7 +523,7 @@ func TestExitWorktreeAndTmuxSession(t *testing.T) {
 	}
 	h.waitTurn(sid, h.submit(sid, "remove"), "COMPLETED")
 	_ = os.Remove(lock)
-	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at "+wt+".") || !strings.Contains(res, application.BranchNotDeletedText("sxh/two")) {
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at \u201c"+wt+"\u201d.") || !strings.Contains(res, application.BranchNotDeletedText("sxh/two")) {
 		t.Fatalf("remove: %s", res)
 	}
 	if _, err := os.Stat(wt); err == nil {
