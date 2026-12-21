@@ -163,3 +163,43 @@ other sessions or to the model's shell commands.
 Recommended next step: 1 and 2 together (one agent: daemon self-restart
 on daemon-level settings change and on binary change), then 3; 4 after an
 owner decision on its security model.
+
+## 5. Differences from Claude Code and the owner's decision (OWN-101)
+
+Compared 2026-12-21 (Claude Code code read in 2.1.337, strings checked
+in 2.1.353; sxh at `dev` 20185d561):
+
+| # | Area | Claude Code | sxh before OWN-101 |
+|---|---|---|---|
+| 1 | Settings that configure the program (`providers`, top-level `apiKeyHelper` and the other helpers, `headerEnv`, `daemon.*`) | one process: every setting applies live | read once at daemon start; an edit needs `sxh daemon restart`, silently |
+| 2 | Key exported in the shell | each `claude` is a new process and reads its shell | the daemon outlives the shell: `sxh daemon restart` from it, or Yes to "Use this terminal's API keys?" at start |
+| 3 | First key with no provider configured | picked up by the next `claude` | `sxh daemon restart` |
+| 4 | Updates | check at start and every 30 min, install in the background, footer `Update installed · Restart to update` | no update check; `sxh update` replaces binaries; only an interactive `sxh` restarts a strictly older daemon |
+| 5 | Credentials after a settings edit | every settings change clears the credential caches (apiKeyHelper, AWS, GCP) | no reset found; caches expire by TTL or on a 401 |
+| 6 | A shell key refused with 401 | `Invalid API key · Fix external API key` (or `· Please run /login`) | a plain authentication error; stored key and helper not checked again |
+| 7 | How edits are noticed | file events (chokidar), 1 s stable, own writes of the last 5 s ignored, 2 s poll fallback | 1 s poll; same visible result |
+
+Matching already: permissions, mode, hooks, `model`, effort, output
+style, sandbox and `env` blocks apply live; `ConfigChange` runs first
+and can block; `apiKeyHelper` TTL, background refresh and 401 re-run;
+`keybindings.json` reloads live. sxh does more: `.mcp.json` edits reload
+while running, and an invalid file keeps its last valid version.
+
+Owner decision, 2026-12-21: **align rows 1 to 6** ("Daemon settings
+live, Per-session shell keys, Updates as Claude Code, Credentials and
+errors, Record everything down"). Row 7 has no visible effect and stays.
+Work split (no file owned twice):
+
+- `worktree-agent-reload` (rows 1, 3, 4): the daemon restarts itself
+  (existing hand-over) once no turn runs when a daemon-level setting or
+  a first provider key changes, with a notice; Claude Code's updater
+  (check at start and every 30 min, background install, `Update
+  installed · Restart to update`, `DISABLE_AUTOUPDATER`,
+  `autoUpdatesChannel`); a daemon running another binary than the
+  installed one is restarted from every client path, never downgraded.
+- `worktree-agent-keys` (rows 2, 5, 6): a new session takes the
+  provider key variables of the shell that started it (OWN-100), for that
+  session and provider only, never other sessions or the model's shell
+  commands; every settings change clears the credential caches; a 401
+  on a shell key checks the stored key and helper again and shows
+  Claude Code's `Invalid API key · Fix external API key`.
