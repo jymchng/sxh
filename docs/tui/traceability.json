@@ -7707,10 +7707,10 @@
     "tests": "internal/tui/app: TestWheelAccelerationDefaultByTerminal, TestConfigReduceMotionFollowsSystem; internal/tui/prefs: TestSystemReducedMotion; internal/tui/dialogs: TestTrustDialogWidthsAsClaudeCode"
   },
   "EXT-34": {
-    "impl": "internal/plugins/market (redirects.go, delisted.go, fetch.go); internal/plugins/workflows.go, plugins.go; internal/extensions/commands.go; internal/extensions/module (plugin_redirects.go, plugin_mcp_restart.go, skills.go pluginWorkflows); internal/application/workflows.go",
+    "impl": "internal/plugins/market (redirects.go, delisted.go, fetch.go); internal/plugins/workflows.go, plugins.go; internal/extensions/commands.go; internal/extensions/module (plugin_redirects.go, plugin_mcp_restart.go, skills.go pluginWorkflows); internal/application/workflows.go; internal/plugins/market/store.go (Stays, ManagedEnabled); internal/extensions/module/settings_policy.go (managedPluginHook), market_ops.go",
     "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
     "status": "done",
-    "tests": "internal/plugins/market: TestPluginRedirectMovesTheUser, TestPluginRedirectConditions, TestInstallFromRepositoryWithGitLFS; internal/extensions/module: TestPluginRedirectAtReload, TestReloadRestartsFailedPluginServer; internal/plugins: plugin workflow and single-file command tests (done-r3p)"
+    "tests": "internal/plugins/market: TestPluginRedirectMovesTheUser, TestPluginRedirectConditions, TestInstallFromRepositoryWithGitLFS; internal/extensions/module: TestPluginRedirectAtReload, TestReloadRestartsFailedPluginServer; internal/plugins: plugin workflow and single-file command tests (done-r3p); internal/plugins/market: TestPluginRedirectStaysWhereOnlyManagedHooksRun, TestPluginRedirectStayNeedsTheOldCopy; internal/extensions/module: TestPluginRedirectStaysWhereOnlyManagedHooksRun, TestManagedPluginsWhereOnlyManagedHooksRun"
   },
   "EXT-35": {
     "impl": "internal/plugins/validate*.go; internal/plugins/plugincli (plugincli.go, manage.go, options.go); internal/extensions/module/ops.go PluginValidate",
