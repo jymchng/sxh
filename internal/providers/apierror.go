@@ -239,7 +239,11 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		// said "Failed to authenticate. API Error: 403 …" (probe
 		// 2026-12-13, captures/cc-2.1.346/api-refusals).
 		m := APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
-		if pe.Anthropic && pe.bodyErrorType() != "permission_error" {
+		if pe.Anthropic && (pe.bodyErrorType() != "permission_error" || !firstPartyHost(pe.Host)) {
+			// Behind a gateway a permission_error says so too (Claude
+			// Code 2.1.353, harness runs step5/ok-then-403 of
+			// 2026-12-21: api_error request_forbidden, api_error_type
+			// permission_error on the result and the message).
 			// Claude Code 2.1.347 and later (D347-14; probe of 2.1.351,
 			// 2026-12-17): a plain-text 403 (a firewall's or proxy's
 			// page) or a body of another type gets no sign-in advice

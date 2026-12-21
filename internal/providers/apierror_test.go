@@ -97,6 +97,14 @@ func TestDescribeAPIError(t *testing.T) {
 			class: "unknown", status: 403, requestID: "req_011CXYZ",
 		},
 		{
+			// Claude Code 2.1.353 behind a gateway (harness runs
+			// step5/ok-then-403, 2026-12-21).
+			name:  "permission denied by a Messages API gateway (403)",
+			err:   refusal(t, "https://gateway.example/v1/messages", 403, anthropicBody("permission_error", "nope"), reqID),
+			text:  "API Error: 403 nope",
+			class: "authentication_failed", apiError: "request_forbidden", status: 403, requestID: "req_011CXYZ",
+		},
+		{
 			name:  "authentication refused with 403",
 			err:   refusal(t, anthropicURL, 403, anthropicBody("authentication_error", "This credential is not allowed here"), reqID),
 			text:  "Fix external API key · API Error: 403 This credential is not allowed here",
