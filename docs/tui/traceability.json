@@ -7750,9 +7750,9 @@
   },
   "AUTH-11": {
     "status": "done",
-    "impl": "internal/application/sessionkeys.go (SessionSetKeys, sessionKeyLayer, origin binding), netenv.go SessionNetEnv; internal/netx/sessionenv.go Envs.ForKeys; internal/server/routes_restart.go session.keys.set, feature session_keys; internal/application/shell.go shell.status key_env; internal/shellenv/keys.go; internal/tui/daemonlink/launchenv.go (ApplyLaunchEnv, ApplySessionKeys), client.go resendKeys; cmd/sxh/startup_open.go launchEnvSteps, headless.go (keys before the print-mode key check); internal/tui/app/cmd_resume.go; internal/application/keys.go runtime.keys session_id",
-    "notes": "OWN-100. A daemon restart keeps no session keys: the clients send them again when they reconnect; a turn resumed before that uses the daemon's keys. --no-shell-env withholds the keys too. The shell's base URL variables are not sent (only key variables).",
-    "tests": "TestSessionKeysFromLaunchingShell, TestSessionKeysBoundToOrigin (internal/application), TestEnvsForKeys (internal/netx), TestSessionKeysSetRoute (internal/server), TestKeyEnvFor (internal/shellenv), TestLaunchSendsShellKeys (cmd/sxh), TestLinkResendsSessionKeysAfterRestart (internal/tui/daemonlink), TestSessionKeysFromTerminal (tests/tui)"
+    "impl": "internal/application/sessionkeys.go (SessionSetKeys, sessionKeyLayer, origin binding), netenv.go SessionNetEnv; internal/netx/sessionenv.go Envs.ForKeys; internal/server/routes_restart.go session.keys.set, feature session_keys; internal/application/shell.go shell.status key_env; internal/shellenv/keys.go; internal/tui/daemonlink/launchenv.go (ApplyLaunchEnv, ApplySessionKeys), client.go resendKeys; cmd/sxh/startup_open.go launchEnvSteps, headless.go (keys before the print-mode key check); internal/tui/app/cmd_resume.go; internal/application/keys.go runtime.keys session_id; internal/server/handover.go (manifest session_keys); internal/config/runtime.go SessionKeysPath; internal/runtimedir/config.go (protected path)",
+    "notes": "OWN-100. The shell's base-URL variable is taken too; an endpoint the shell names gets no credential the shell did not send (daemon key and header variables masked, unbound or elsewhere-bound stored key withheld). A planned restart hands the keys over in the hand-over manifest (ExportSessionKeys/ImportSessionKeys; the cmd/sxh-daemon wiring is the reload branch's); after a crash the names in <socket>.keys make a session's requests wait for its client, at most 10 s after the start. --no-shell-env withholds the keys too.",
+    "tests": "TestSessionKeysFromLaunchingShell, TestSessionKeysBoundToOrigin (internal/application), TestEnvsForKeys (internal/netx), TestSessionKeysSetRoute (internal/server), TestKeyEnvFor (internal/shellenv), TestLaunchSendsShellKeys (cmd/sxh), TestLinkResendsSessionKeysAfterRestart (internal/tui/daemonlink), TestSessionKeysFromTerminal (tests/tui), TestSessionShellBaseURL, TestSessionKeysAcrossRestart (internal/application), TestHandoverCarriesSessionKeys (internal/server)"
   },
   "AUTH-12": {
     "status": "done",
@@ -7765,5 +7765,11 @@
     "impl": "internal/providers/keyfunc.go sendWithKey (fallback KeyFunc on a 401 of the static key); apierror.go TextInvalidAPIKey",
     "notes": "OWN-101 row 6. Claude Code shows `Not logged in · Please run /login` for a refused /login key; sxh has no /login and its stored key is set outside, so it shows the external-key text for every source.",
     "tests": "TestSendWithKeyEnvKeyRefusedFallsBack, TestSendWithKeyRetriesOnceAfter401 (internal/providers)"
+  },
+  "AUTH-14": {
+    "status": "done",
+    "impl": "internal/netx/headervalue.go (HeaderValueError, HeaderValueProblem); internal/providers/keyfunc.go checkRequestHeaders; internal/providers/errors.go, apierror.go; internal/config/headers.go (CheckCustomHeaders, header_env values)",
+    "notes": "OWN-101 (coordinator item 6). Claude Code's InvalidRequestHeaderValueError messages. sxh names its own sources; Go refuses every control character but tab, which then reads with Claude Code's own fallback wording.",
+    "tests": "TestHeaderValueProblem (internal/netx), TestSendWithKeyRefusesInvalidHeaderValues (internal/providers), TestRequestHeaderValueErrors (internal/config)"
   }
 }

@@ -83,8 +83,12 @@ the shell that started it.
   key stored by `sxh auth set` (keychain, secret service or
   `~/.sxh/credentials.json`, 10 s cache). Since OWN-100 (below, §5 row
   2) the client sends its shell's provider key variables per session
-  (`session.keys.set`, internal/application/sessionkeys.go); before, only
-  a toolchain/locale allow-list was sent (internal/shellenv/env.go).
+  (`session.keys.set`, internal/application/sessionkeys.go), with the
+  shell's base-URL variable (`ANTHROPIC_BASE_URL`); an endpoint the
+  shell names gets no credential the shell did not send. A planned
+  restart hands them to the next daemon; after a crash a session waits
+  for them at most 10 s. Before, only a toolchain/locale allow-list was
+  sent (internal/shellenv/env.go).
 - **On a 401:** a helper or stored key is fetched again and the request
   retried once if it changed (internal/providers/keyfunc.go). Since
   OWN-101 row 6 a key from an environment variable does the same

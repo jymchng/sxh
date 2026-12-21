@@ -47,6 +47,10 @@ is the daemon's). When it is still missing:
 - the session's settings `env` may set the variable (it wins over the
   shell), or point the provider at another endpoint (the shell key is
   then withheld);
+- your shell may set `ANTHROPIC_BASE_URL` to another endpoint than the
+  daemon's: the session then goes there, and sends only the credentials
+  your shell has (the daemon's key and a key stored for another endpoint
+  are not sent there). Export the key too, or unset the base URL;
 - for sessions without a terminal of yours (schedules, a remote
   client), run `sxh daemon restart` in the shell that has the key: it
   carries the provider key variables of that shell (and only those) to
@@ -59,6 +63,11 @@ is the daemon's). When it is still missing:
 When the endpoint refuses a key from a variable (`Invalid API key · Fix
 external API key`), sxh first asks `apiKeyHelper` and the store again
 and retries once with a different key; fix or unset the variable.
+A message such as `Invalid API key · Fix external API key · Invalid
+X-Api-Key header value from GATEWAY_API_KEY: it contains a line break
+at character 41 (…)` means the value itself cannot be sent (a line
+break, a NUL, a typographic quote or another character pasted with it):
+the request was not sent; export the value again without it.
 See [API keys and the daemon](configuration.md#api-keys-and-the-daemon).
 
 ## The agent cannot answer a prompt

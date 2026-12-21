@@ -1004,6 +1004,22 @@ of them gives another key. Otherwise the answer is Claude Code's
 `invalid x-api-key`; another endpoint's 401 reads `Fix external API key
 · API Error: 401 …`).
 
+**A header value that cannot be sent** (a line break or NUL inside a
+key, a typographic quote pasted into it, a control character) fails
+before the request leaves, with Claude Code's message: the advice, then
+which header, where its value came from and what is wrong, never the
+value. For example `Invalid API key · Fix external API key · Invalid
+X-Api-Key header value from ANTHROPIC_API_KEY: it contains a line break
+at character 41 (52 characters on 2 lines).`, `Invalid auth token · Fix
+external auth token · Invalid Authorization header value from
+ANTHROPIC_AUTH_TOKEN: …`, `Invalid ANTHROPIC_CUSTOM_HEADERS · Fix the
+environment variable · Invalid value for distinct header 2 of 3 parsed
+from ANTHROPIC_CUSTOM_HEADERS: …` (sxh names the provider's
+`customHeadersEnv`), `Invalid request header from the environment · Fix
+the environment variable · Invalid X-Team header value from GW_TEAM: …`.
+Spaces, tabs and line breaks around a value are dropped first, as in
+Claude Code. It is not retried.
+
 **After a settings change** (any settings file, as Claude Code clears its
 credential caches on every settings change), the next request runs
 `apiKeyHelper` and `customHeadersHelper` again and reads the stored key
@@ -1113,13 +1129,23 @@ started it** (owner decision OWN-100, 2026-12-21).
   model requests and model discovery, and its subagents'. They never
   reach other sessions, the commands the model runs, hooks or MCP
   servers.
+- **The shell's endpoint too.** As Claude Code reads
+  `ANTHROPIC_BASE_URL` from the shell it starts in, `sxh` also sends the
+  base-URL variable of each provider that reads one
+  (`ANTHROPIC_BASE_URL` for an Anthropic provider without a configured
+  `baseUrl`, and its `SXH_` alias). A value that is not an `http(s)` URL
+  is ignored.
 - **Bound to the endpoint.** A shell key is sent only to the origins the
-  provider pointed to when the session took it. A settings `env` that
-  later points the provider elsewhere (`ANTHROPIC_BASE_URL`, the
-  provider's `baseUrlEnv`) gets the daemon's key or the stored key
-  instead, as for a stored key. The shell's base URL variables are not
-  sent: the settings and the daemon's environment decide where requests
-  go.
+  provider pointed to (with the shell's base URL) when the session took
+  it. A settings `env` that later points the provider elsewhere gets
+  the daemon's key or the stored key instead, as for a stored key. The
+  other way round, when the shell points a provider at another endpoint
+  than the daemon's, no credential the shell did not send goes there:
+  sxh-daemon's own key and header variables are withheld from that
+  session's requests to it, and a stored key is sent only to the
+  endpoint it was stored for (one stored before endpoints were recorded
+  is withheld too). `apiKeyHelper` still runs: it is your
+  configuration, as in Claude Code.
 - **Below the settings `env`, above the daemon's.** A key in the
   session's settings `env` wins over the shell's, as Claude Code copies
   its settings' `env` over its environment; the shell's wins over
@@ -1136,9 +1162,14 @@ started it** (owner decision OWN-100, 2026-12-21).
   is refused too: it warns `this shell's API keys are not used for the
   session` and the session uses the daemon's keys.
   `--no-shell-env` sends neither the launch environment nor the keys.
-- **Across a daemon restart** the daemon keeps no session keys: each
-  connected `sxh` sends its keys again when it reconnects. A turn that
-  resumes before that uses the daemon's keys.
+- **Across a daemon restart** the keys are handed to the new daemon
+  with its sockets (a pipe between the two, never a file), and each
+  connected `sxh` sends its keys again when it reconnects. After a
+  crash the new daemon has no values, only the names of the variables
+  each session held (`sxh.sock.keys` next to the socket, names only):
+  a request of such a session, a resumed turn for one, waits for its
+  client to send the keys again, at most 10 seconds after the daemon
+  started, and only then falls back to the daemon's keys.
 
 **The daemon's own environment** is the fallback, fixed when it starts:
 the environment of `sxh daemon start`, or of the first `sxh` that found

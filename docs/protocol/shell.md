@@ -514,7 +514,7 @@ Result:
   },
   default_timeout_ms, max_timeout_ms, output_limit,
   env_allow: [string],
-  key_env: [string],   // feature session_keys: the names session.keys.set takes
+  key_env: [string],   // feature session_keys: the names session.keys.set takes (key, header and base-URL variables)
   // with session_id:
   session_id, cwd, primary, env: {NAME: value}
 }

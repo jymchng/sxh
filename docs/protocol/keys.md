@@ -187,8 +187,11 @@ keys (a shell without the variable).
   each provider's `apiKeyEnv`, `headerEnv` values and
   `customHeadersEnv`; `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
   and `ANTHROPIC_AUTH_TOKEN` for an Anthropic provider that reads them;
-  the `SXH_` alias of each. Others, empty values and values with a NUL
-  or a line break are dropped and named in `ignored`. Web-search keys
+  the `SXH_` alias of each; and the base-URL variable of each provider
+  that reads one (`ANTHROPIC_BASE_URL` for an Anthropic provider without
+  a configured `baseUrl`, as Claude Code reads it from its shell). Others,
+  empty values, values with a NUL or a line break and base URLs that are
+  not `http(s)` URLs are dropped and named in `ignored`. Web-search keys
   are not taken.
 - **Where they apply.** The values stay in the daemon's memory, never
   in the session database, an event or the log; the answer names the
@@ -198,11 +201,18 @@ keys (a shell without the variable).
   the session and of its subagents. They are not part of the settings
   overlay, so they never reach the session's shell commands, hooks, MCP
   servers or another session.
-- **Bound to origins.** Each variable is bound to the origins (scheme,
-  host, port) of the providers that read it, under the session's
-  environment when it is set. When a settings `env` later moves one of
-  those providers elsewhere, the variable is withheld from the session's
-  requests (the daemon's value, the helper or the stored key apply).
+- **Bound to origins.** Each key variable is bound to the origins
+  (scheme, host, port) of the providers that read it, under the
+  session's environment with the shell's base URLs when it is set. When
+  a settings `env` later moves one of those providers elsewhere, the
+  variable is withheld from the session's requests (the daemon's value,
+  the helper or the stored key apply).
+- **The shell's endpoint gets no other credential.** When the shell's
+  base URL moves a provider to another origin than the daemon's, the
+  key and header variables of that provider the shell did not send are
+  masked for the session (the daemon's own values are not sent there),
+  and a stored key not stored for that origin, or stored without one,
+  is withheld. `apiKeyHelper` still runs.
 - **Who may send it.** Keys (a non-empty `keys`) are accepted only over
   the control Unix socket, from a client that passed the same check as
   `runtime.restart {env}` at accept (not a session's process, not
@@ -210,9 +220,14 @@ keys (a shell without the variable).
   Clients inside a session's environment (`SXH_SESSION_ID`, `SXHCODE`
   or `CLAUDECODE` set) send nothing. A subagent session is refused
   (`-32602`): its keys are its main session's.
-- **Lifetime.** Until the next `session.keys.set`, the session's
-  deletion, or the daemon's restart (the daemon keeps none across a
-  restart; clients send them again when they reconnect).
+- **Lifetime.** Until the next `session.keys.set` or the session's
+  deletion. A planned restart hands them to the next daemon in the
+  hand-over manifest (`session_keys`, a pipe; `ExportSessionKeys`,
+  `ImportSessionKeys`), and clients send them again when they reconnect.
+  After a crash the next daemon has only the names (the file
+  `<socket>.keys`, names only, a protected path): a request of such a
+  session waits for its keys at most 10 seconds after the daemon
+  started.
 
 Errors: `-32602` for params that do not decode (the message never quotes
 them), `-32004` for a role below approver or a refused client, the usual
