@@ -1,0 +1,20 @@
+{
+ "name": "ms3",
+ "description": "probe: mid-stream overload with a fallback model",
+ "prompt": "parity ms: answer",
+ "modes": ["stream-json"],
+ "timeout": 150,
+ "args": ["--fallback-model", "claude-sonnet-5-5"],
+ "script": {"rules": [
+  {"name": "ovl", "match": {"prompt": "parity ms", "stream": true, "model": "opus"}, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}},
+  {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+ ]},
+ "variants": [
+  {"name": "fb-ovl"},
+  {"name": "fb-api", "script": {"rules": [
+    {"name": "apierr", "match": {"prompt": "parity ms", "stream": true, "model": "opus"}, "reply": {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}},
+    {"name": "nsfail", "match": {"prompt": "parity ms", "stream": false, "model": "opus"}, "reply": {"status": 500, "error_type": "api_error", "message": "ns internal"}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}}
+ ]
+}

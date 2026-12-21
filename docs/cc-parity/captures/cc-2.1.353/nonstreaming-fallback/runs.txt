@@ -1,0 +1,98 @@
+## ms2_http529  exit 1
+   args: null env: null
+   rules: [["h529", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: h529:claude-opus-5-5:529 max_tokens=128000 timeout=600 | h529:claude-opus-5-5:529 max_tokens=128000 timeout=600 | h529:claude-opus-5-5:529 max_tokens=128000 timeout=600
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   assistant API error: 'API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34855).' api_error_type=overloaded_error
+   result: subtype=success is_error=True api_error_status=529 api_error_type=overloaded_error result='API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34855).'
+## ms2_nofallback  exit 0
+   args: null env: {"CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": "1"}
+   rules: [["apierr", {"prompt": "parity ms", "stream": true}, 1, {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: apierr:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200 max_tokens=128000 timeout=600
+   api_retry attempt=1 max_retries=2 error_status=None error=unknown
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms2_ns404  exit 0
+   args: null env: null
+   rules: [["nf", {"prompt": "parity ms", "model": "opus-5-5"}, null, {"status": 404, "error_type": "not_found_error", "message": "Not Found"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: nf:claude-opus-5-5:404 max_tokens=128000 timeout=600 | nf:claude-opus-5-5:404:nostream max_tokens=64000 timeout=300 | ok:claude-opus-5:200 max_tokens=64000 timeout=600
+   model_fallback trigger=last_resort content='Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (404 Not Found)'
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms2_ns500  exit 1
+   args: null env: {"CLAUDE_CODE_MAX_RETRIES": "2"}
+   rules: [["apierr", {"prompt": "parity ms", "stream": true}, null, {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}], ["ns500", {"prompt": "parity ms", "stream": false}, null, {"status": 500, "error_type": "api_error", "message": "ns internal"}]]
+   requests: apierr:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ns500:claude-opus-5-5:500:nostream max_tokens=64000 timeout=300 | ns500:claude-opus-5-5:500:nostream max_tokens=64000 timeout=300
+   api_retry attempt=1 max_retries=1 error_status=500 error=server_error
+   assistant API error: 'API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:46661).' api_error_type=api_error
+   result: subtype=success is_error=True api_error_status=500 api_error_type=api_error result='API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:46661).'
+## ms2_nsfail-once  exit 0
+   args: null env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["nsfail", {"prompt": "parity ms", "stream": false}, 1, {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | nsfail:claude-opus-5-5:400:nostream max_tokens=64000 timeout=300 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms2_rate-once  exit 0
+   args: null env: null
+   rules: [["rl", {"prompt": "parity ms", "stream": true}, 1, {"status": 429, "error_type": "rate_limit_error", "message": "Rate", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: rl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms2_sonnet-ovl  exit 0
+   args: ["--model", "claude-sonnet-5-5"] env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["nsfail", {"prompt": "parity ms", "stream": false}, 1, {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: ovl:claude-sonnet-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-sonnet-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-sonnet-5-5:200 max_tokens=128000 timeout=600 | nsfail:claude-sonnet-5-5:400:nostream max_tokens=64000 timeout=300 | ok:claude-sonnet-5-5:200:nostream max_tokens=64000 timeout=300
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms3_fb-api  exit 0
+   args: ["--fallback-model", "claude-sonnet-5-5"] env: null
+   rules: [["apierr", {"prompt": "parity ms", "stream": true, "model": "opus"}, null, {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}], ["nsfail", {"prompt": "parity ms", "stream": false, "model": "opus"}, null, {"status": 500, "error_type": "api_error", "message": "ns internal"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: apierr:claude-opus-5-5:200 max_tokens=128000 timeout=600 | nsfail:claude-opus-5-5:500:nostream max_tokens=64000 timeout=300 | ok:claude-sonnet-5-5:200 max_tokens=128000 timeout=600
+   model_fallback trigger=server_error content='Switched to Sonnet 5.5 due to high demand for Opus 5.5'
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms3_fb-ovl  exit 0
+   args: ["--fallback-model", "claude-sonnet-5-5"] env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true, "model": "opus"}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-sonnet-5-5:200 max_tokens=128000 timeout=600
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   model_fallback trigger=overloaded content='Switched to Sonnet 5.5 due to high demand for Opus 5.5'
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms_api-once  exit 0
+   args: null env: null
+   rules: [["apierr", {"prompt": "parity ms", "stream": true}, 1, {"status": 500, "error_type": "api_error", "message": "Internal server error", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: apierr:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms_both-fail  exit 1
+   args: null env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["nsfail", {"prompt": "parity ms", "stream": false}, null, {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}]]
+   requests: ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | nsfail:claude-opus-5-5:400:nostream max_tokens=64000 timeout=300 | nsfail:claude-opus-5-5:400:nostream max_tokens=64000 timeout=300
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   assistant API error: 'API Error: 400 ns bad' api_error_type=invalid_request_error
+   result: subtype=success is_error=True api_error_status=400 api_error_type=invalid_request_error result='API Error: 400 ns bad'
+## ms_invalid-once  exit 0
+   args: null env: null
+   rules: [["inv", {"prompt": "parity ms", "stream": true}, 1, {"status": 400, "error_type": "invalid_request_error", "message": "bad thing", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: inv:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms_ovl-always  exit 0
+   args: ["--allowedTools", "Bash"] env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["tool", {"prompt": "parity ms", "step": 0}, null, {}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | tool:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms_ovl-once  exit 0
+   args: null env: null
+   rules: [["ovl", {"prompt": "parity ms", "stream": true}, 1, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: ovl:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200 max_tokens=128000 timeout=600
+   api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms_s404  exit 0
+   args: null env: null
+   rules: [["nf", {"prompt": "parity ms", "stream": true}, 1, {"status": 404, "error_type": "not_found_error", "message": "Not Found"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: nf:claude-opus-5-5:404 max_tokens=128000 timeout=600 | ok:claude-opus-5-5:200:nostream max_tokens=64000 timeout=300
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'

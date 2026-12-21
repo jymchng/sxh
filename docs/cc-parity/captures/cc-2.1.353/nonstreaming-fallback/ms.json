@@ -1,0 +1,35 @@
+{
+ "name": "ms",
+ "description": "probe: mid-stream errors",
+ "prompt": "parity ms: answer",
+ "modes": ["stream-json"],
+ "timeout": 120,
+ "script": {"rules": [
+  {"name": "ovl", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}},
+  {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+ ]},
+ "variants": [
+  {"name": "ovl-once"},
+  {"name": "ovl-always", "script": {"rules": [
+    {"name": "ovl", "match": {"prompt": "parity ms", "stream": true}, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}},
+    {"name": "tool", "match": {"prompt": "parity ms", "step": 0}, "reply": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "echo hi", "description": "Say hi"}}]}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}, "args": ["--allowedTools", "Bash"]},
+  {"name": "api-once", "script": {"rules": [
+    {"name": "apierr", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 500, "error_type": "api_error", "message": "Internal server error", "stream_error": true}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}},
+  {"name": "invalid-once", "script": {"rules": [
+    {"name": "inv", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 400, "error_type": "invalid_request_error", "message": "bad thing", "stream_error": true}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}},
+  {"name": "both-fail", "script": {"rules": [
+    {"name": "ovl", "match": {"prompt": "parity ms", "stream": true}, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}},
+    {"name": "nsfail", "match": {"prompt": "parity ms", "stream": false}, "reply": {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}}
+   ]}},
+  {"name": "s404", "script": {"rules": [
+    {"name": "nf", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 404, "error_type": "not_found_error", "message": "Not Found"}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}}
+ ]
+}

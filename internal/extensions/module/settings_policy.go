@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
@@ -71,9 +72,10 @@ func (m *Module) withViewSettings(ctx context.Context, sessionID string) context
 //
 //   - disableAllHooks set to true by the managed settings: no hook runs;
 //   - allowManagedHooksOnly (managed settings only): only the hooks of
-//     the managed settings run (and those of plugins the managed
-//     settings enable; sxh has none, its plugins are all enabled by the
-//     user);
+//     the managed settings run, and those of plugins that managed
+//     enabledPlugins enables (filterHooks, Claude Code 2.1.353: "only
+//     hooks from managed settings and from plugins that managed settings
+//     enable run");
 //   - disableAllHooks true in any other settings (user, project, local,
 //     --settings): the user's hooks are off and only managed hooks run.
 //     Since 2.1.353 true in the user settings is not undone by false in
@@ -126,21 +128,39 @@ func hooksOffBy(s *settings.Snapshot) string {
 	return ""
 }
 
-// filterHooks keeps the hooks a policy lets run.
+// filterHooks keeps the hooks a policy lets run: under
+// hooksManagedOnly those of the managed settings and of managed plugins
+// (managedPluginHook).
 func filterHooks(list []hooks.Hook, policy string) []hooks.Hook {
 	switch policy {
 	case hooksNone:
 		return nil
 	case hooksManagedOnly:
 		var out []hooks.Hook
+		var mk *market.Market
 		for _, h := range list {
 			if h.Scope == string(settings.ScopeManaged) {
 				out = append(out, h)
+				continue
+			}
+			if h.Scope == "plugin" && h.PluginMarketplace != "" {
+				if mk == nil {
+					mk = &market.Market{Settings: market.NewFileSettings("")}
+				}
+				if managedPluginHook(mk, h) {
+					out = append(out, h)
+				}
 			}
 		}
 		return out
 	}
 	return list
+}
+
+// managedPluginHook reports whether a hook comes from a plugin that
+// managed enabledPlugins enables ("<plugin>@<marketplace>": true).
+func managedPluginHook(mk *market.Market, h hooks.Hook) bool {
+	return h.Scope == "plugin" && h.Plugin != "" && h.PluginMarketplace != "" && mk.ManagedEnabled(h.Plugin+"@"+h.PluginMarketplace)
 }
 
 // skillOverrides returns the skillOverrides record of the settings.

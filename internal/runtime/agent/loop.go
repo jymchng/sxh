@@ -1862,6 +1862,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		sctx, cancelStream := context.WithCancel(ctx)
 		call := *cs.Request
 		call.NonStreaming = nonStream
+		// fellBack: the fallback model had taken over before this
+		// attempt.
+		fellBack := hasFallback && fw.State.Active()
 		stream, err := prov.CreateResponse(sctx, call)
 		if err != nil {
 			cancelStream()
@@ -1874,6 +1877,14 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				}
 			}
 			lastErr = err
+			if nonStream && hasFallback && fw.SwitchNow(err) {
+				// With a fallback model, an overloaded or server error of
+				// the request without streaming moves the call to it at
+				// once, streaming (Claude Code 2.1.353, probe
+				// ms3/fb-api).
+				nonStream, nonStreamLeft, skipWait = false, 0, true
+				continue
+			}
 			if nonStream {
 				// The request without streaming failed: retried once if
 				// the failure may pass, else it is the call's.
@@ -2036,6 +2047,14 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			overloaded := pe.Kind == providers.ErrOverloaded
 			if overloaded {
 				streamOverloads++
+			}
+			if hasFallback && !fellBack && fw.State.Active() {
+				// This failure moved the call to the fallback model: it
+				// goes there at once, streaming (Claude Code 2.1.353,
+				// probe ms3/fb-ovl: the third overload, then the
+				// fallback's stream).
+				lastErr, skipWait = pe, true
+				continue
 			}
 			if !overloaded || streamOverloads >= providers.Repeated529Limit {
 				l.logger.Warn("provider stream failed (sending again without streaming)", "provider", name, "attempt", attempt+1, "err", pe)

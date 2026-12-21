@@ -581,11 +581,24 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if len(am.Content) == 0 {
 			continue
 		}
-		if n := len(body.Messages); am.Role == "user" && n > 0 && holdsToolResult(body.Messages[n-1]) {
+		if n := len(body.Messages); am.Role == "user" && n > 0 && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
 			// Input taken at a tool round (a prompt or a command sent
 			// mid-turn, a hook's context) joins the user message of
 			// the tool results, as Claude Code sends it.
+			// A user message after another one (the prompt of a turn
+			// that failed before any answer, then the next prompt)
+			// joins it too: Claude Code 2.1.353 never sends two user
+			// messages in a row, and the earlier message's texts then
+			// end in a newline ([{"parity sdk bad: two\n"}, {"parity
+			// sdk bad: three"}], harness runs step5/ok-then-403).
 			prev := &body.Messages[n-1]
+			if !holdsToolResult(*prev) {
+				for i := range prev.Content {
+					if b := &prev.Content[i]; b.Type == "text" && b.raw == nil && !strings.HasSuffix(b.Text, "\n") {
+						b.Text += "\n"
+					}
+				}
+			}
 			for i := range marked {
 				if marked[i][0] == n {
 					marked[i] = [2]int{n - 1, marked[i][1] + len(prev.Content)}

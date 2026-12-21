@@ -247,6 +247,20 @@ func fallbackMaxTokens(from, to string, n int) int {
 	return min(n, dst.Upper)
 }
 
+// SwitchNow makes the fallback take over at once after cause, an
+// overloaded or server error of the request sent again without
+// streaming (Claude Code 2.1.353 switches to --fallback-model after
+// that one failure, trigger server_error or overloaded; probe
+// ms3/fb-api of 2026-12-21). It reports whether it switched; a step
+// down never does.
+func (w *WithFallback) SwitchNow(cause error) bool {
+	if !w.counts(cause) || !w.State.trip() {
+		return false
+	}
+	w.tripped(cause)
+	return true
+}
+
 // switchKey marks the context of a primary's call with its fallback
 // wrapper (SwitchesAt).
 type switchKey struct{}

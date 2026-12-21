@@ -1052,12 +1052,18 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}
+	// Bare mode runs the hooks of managed plugins alone (Claude Code
+	// 2.1.353 --bare: "the hooks of your organization's managed plugins
+	// are unaffected").
+	managedPlugin := func(p *plugins.Plugin) bool {
+		return p.Marketplace != "" && (&market.Market{Settings: market.NewFileSettings("")}).ManagedEnabled(p.ID())
+	}
 	var pluginConfigs map[string]any
-	if len(enabled) > 0 && !bare {
+	if len(enabled) > 0 {
 		pluginConfigs = m.pluginConfigs(ctx, workspace)
 	}
 	for _, p := range enabled {
-		if !bare {
+		if !bare || managedPlugin(p) {
 			var options map[string]string
 			if len(p.Hooks) > 0 {
 				options = plugins.HookOptions(p, pluginConfigs)

@@ -11,14 +11,21 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
-// brokenStream fails at its first event (an error event of the
-// response stream).
-type brokenStream struct{ err error }
+// brokenStream starts a message and fails (an error event of the
+// response stream after message_start, as Anthropic sends an overload).
+type brokenStream struct {
+	err     error
+	started bool
+}
 
-func (s brokenStream) Next(context.Context) (providers.StreamEvent, error) {
+func (s *brokenStream) Next(context.Context) (providers.StreamEvent, error) {
+	if !s.started {
+		s.started = true
+		return providers.StreamEvent{Kind: providers.EventMessageStart, Message: &providers.Message{Role: providers.RoleAssistant, ID: "msg_1"}}, nil
+	}
 	return providers.StreamEvent{Kind: providers.EventError, Err: s.err}, s.err
 }
-func (s brokenStream) Close() error { return nil }
+func (s *brokenStream) Close() error { return nil }
 
 // streamBreaker answers streaming calls with a stream that fails with
 // streamErr (while streamFails lasts, -1: always) and calls without
@@ -52,7 +59,7 @@ func (b *streamBreaker) CreateResponse(ctx context.Context, req providers.Reques
 	if b.streamFails != 0 {
 		b.streamFails--
 		b.mu.Unlock()
-		return brokenStream{err: b.streamErr()}, nil
+		return &brokenStream{err: b.streamErr()}, nil
 	}
 	b.mu.Unlock()
 	return b.ok.CreateResponse(ctx, req)
@@ -153,5 +160,54 @@ func TestStepDownGivesUpOnRepeated529(t *testing.T) {
 	var rep *providers.Repeated529Error
 	if !errors.As(err, &rep) || primary.calls.Load() != 3 || older.calls.Load() != 0 {
 		t.Fatalf("run = %v after %d calls (%d to the previous model)", err, primary.calls.Load(), older.calls.Load())
+	}
+}
+
+// With a fallback model (--fallback-model), the call moves to it, as a
+// stream, when the third overloaded stream switches it, and when the
+// request without streaming fails with an overloaded or server error
+// (Claude Code 2.1.353, probes ms3/fb-ovl: three streams then the
+// fallback's stream; ms3/fb-api: a stream, one request without
+// streaming, then the fallback's stream).
+func TestNonStreamingFallbackWithFallbackModel(t *testing.T) {
+	overloaded := func() *providers.Error {
+		return &providers.Error{Provider: "real", Kind: providers.ErrOverloaded, StatusCode: 529, Retryable: true, Stream: true,
+			Anthropic: true, NonStreamingFallback: true, Msg: "stream error: overloaded_error"}
+	}
+	apiErr := func() *providers.Error {
+		return &providers.Error{Provider: "real", Kind: providers.ErrServer, Retryable: true, Stream: true, Anthropic: true,
+			NonStreamingFallback: true, Msg: "stream error: api_error"}
+	}
+	server := &providers.Error{Provider: "real", Kind: providers.ErrServer, StatusCode: 500, Retryable: true, Msg: "500"}
+	for _, tc := range []struct {
+		name                  string
+		streamErr             func() *providers.Error
+		nsErrs                []error
+		wantPrimary, wantBack string
+	}{
+		{"overloaded", overloaded, nil, "s s s", "s"},
+		{"server-error-without-streaming", apiErr, []error{server, server}, "s ns", "s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newP0Env(t)
+			primary := &streamBreaker{streamErr: tc.streamErr, streamFails: -1, nsErrs: tc.nsErrs, ok: fake.New("ok", fake.TextStep{Chunks: []string{"primary"}})}
+			back := &streamBreaker{ok: fake.New("ok", fake.TextStep{Chunks: []string{"fallback"}})}
+			switched := 0
+			p := &providers.WithFallback{Primary: primary, Fallback: back, State: &providers.FallbackState{},
+				Rewrite: func(r *providers.Request) { r.Model = "claude-sonnet-5-5" }, OnSwitch: func(error) { switched++ }}
+			cfg := DefaultConfig()
+			cfg.Retry = fastPolicy(5)
+			loop := env.loop(p, cfg)
+			env.store.addUser(t, "trn_a", "go")
+			req := env.turn("trn_a")
+			req.Model = "claude-opus-5-5"
+			final, err := loop.Run(context.Background(), req)
+			if err != nil || final != "fallback" || switched != 1 {
+				t.Fatalf("run = %q, %v (switched %d)", final, err, switched)
+			}
+			if primary.seen() != tc.wantPrimary || back.seen() != tc.wantBack {
+				t.Errorf("primary %q, fallback %q; want %q, %q", primary.seen(), back.seen(), tc.wantPrimary, tc.wantBack)
+			}
+		})
 	}
 }

@@ -1113,11 +1113,15 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	type scope struct{ parent, name, key string }
 	var scopes []scope
 	var sessionDirs []string
+	managedHooks := false
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return res, err
 		}
+		// A session that runs only managed plugins' hooks sees the
+		// redirects that wait there (plugin_redirects.go).
+		managedHooks = m.selection(ctx, sessionID, sess.Config).managedHooks
 		// The session's own plugins (--plugin-dir), enabled for it only.
 		sessionDirs = append(splitDirs(sess.Config[ConfigPluginDirs]), splitDirs(sess.Config[ConfigPluginDirsNoMCP])...)
 		res.Workspace = sess.WorkspacePath
@@ -1158,7 +1162,11 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, store.PluginState{Enabled: true, Digest: p.Digest}, true))
 		}
 	}
-	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
+	mk := m.marketFor(res.Workspace, res.Trusted)
+	if mk != nil {
+		mk.ManagedHooksOnly = managedHooks
+	}
+	for _, mp := range m.marketPluginsOf(mk) {
 		res.Plugins = append(res.Plugins, m.marketInfo(mp))
 	}
 	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)

@@ -299,6 +299,19 @@ func (m *Market) Enabled(id string) bool {
 	return mk == SkillsDir || mk == plugins.BuiltinMarketplace
 }
 
+// ManagedEnabled reports whether managed enabledPlugins sets an id to
+// true: a managed plugin, whose hooks run where only managed hooks may
+// (allowManagedHooksOnly, a disableAllHooks set outside the managed
+// settings, --bare) and which loads in safe mode (Claude Code 2.1.353:
+// "only hooks from managed settings and from plugins that managed
+// settings enable run"; "Safe mode: a person's installed plugins are
+// disabled […]; built-in plugins and the organization's managed plugins
+// load regardless").
+func (m *Market) ManagedEnabled(id string) bool {
+	v, set := m.enabledIn(ScopeManaged, id)
+	return set && v
+}
+
 // ProjectEnabled reports whether the project's shared settings
 // (settings.json, not settings.local.json) turn the plugin on: `plugin
 // list --json`'s "projectEnabled" (Claude Code 2.1.353, measured).

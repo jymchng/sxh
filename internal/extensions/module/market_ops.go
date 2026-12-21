@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/plugins/market"
@@ -147,9 +148,16 @@ func (m *Module) marketPluginsOf(mk *market.Market) []marketPlugin {
 // snapshot being built and returns the enabled ones.
 func (m *Module) loadMarketPlugins(snap *snapshot, workspace string, policy plugins.Policy, seen map[string]bool, problem func(path, msg string)) []*plugins.Plugin {
 	var enabled []*plugins.Plugin
-	for _, mp := range m.marketPluginsOf(m.snapMarket(workspace, snap)) {
+	mk := m.snapMarket(workspace, snap)
+	for _, mp := range m.marketPluginsOf(mk) {
 		e := pluginEntry{p: mp.p, status: "disabled"}
+		// Safe mode loads the managed plugins alone (Claude Code
+		// 2.1.353: "a person's installed plugins are disabled […];
+		// built-in plugins and the organization's managed plugins load
+		// regardless").
+		safeOff := snap.reduced == application.ReducedSafe && mp.listed.Marketplace != plugins.BuiltinMarketplace && !mk.ManagedEnabled(mp.listed.ID)
 		switch {
+		case mp.listed.Enabled && safeOff:
 		case mp.problem != "":
 			if mp.listed.Enabled {
 				problem(mp.p.Dir, mp.problem)
