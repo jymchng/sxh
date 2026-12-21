@@ -292,7 +292,15 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
    | `FAILED.output` | the last 64 KiB the TUI wrote, escape sequences included |
 
    The daemon's log of a failed test is in
-   `tests/tui/artifacts/daemon/<test name>/sxh-daemon.log`.
+   `tests/tui/artifacts/daemon/<test name>/sxh-daemon.log`, and its
+   goroutine stacks in `goroutines.txt` next to it. The harness starts
+   every daemon with `SXH_PPROF_SOCKET=<daemon dir>/p.sock` and
+   `GOTRACEBACK=all`, and reads `goroutine?debug=2` on that socket
+   (`Daemon.DumpGoroutines`, the daemon keeps running): at the first
+   harness RPC that times out (`Daemon.Do`, the readiness probe's
+   `session.attach` and `session.configure`), or else when the test
+   ends failed, before the daemon is stopped. A hung call shows where
+   the daemon waits; ci uploads the directory with the other artifacts.
 3. **Run it alone, verbosely**, on the backend that failed:
 
    ```sh

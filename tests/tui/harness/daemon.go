@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,6 +160,12 @@ type Daemon struct {
 	LogPath    string
 	GateDir    string
 	scriptPath string
+	// pprofSocket is the daemon's profiling socket (SXH_PPROF_SOCKET):
+	// the harness reads the daemon's goroutine stacks there when a
+	// scenario fails (DumpGoroutines).
+	pprofSocket string
+	// dumped is set once the goroutines were written for this test.
+	dumped bool
 
 	cmd    *exec.Cmd
 	exited chan struct{}
@@ -195,6 +204,8 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		LogPath:    filepath.Join(dir, "sxh-daemon.log"),
 		GateDir:    filepath.Join(dir, "gates"),
 		scriptPath: filepath.Join(dir, "script.json"),
+		// p.sock: the socket path stays short (sun_path limit).
+		pprofSocket: filepath.Join(dir, "p.sock"),
 	}
 	home := filepath.Join(dir, "home")
 	for _, p := range []string{d.DataDir, d.GateDir, home} {
@@ -275,7 +286,12 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		tb.Fatal(err)
 	}
 	// Wakeups fire within seconds (Claude Code clamps them to 60 s).
-	env := []string{"SXH_FAKE_GATE_DIR=" + d.GateDir, "SXH_TEST_WAKEUP_MIN_SECONDS=1"}
+	// SXH_PPROF_SOCKET: the daemon serves its profiles on a private
+	// socket, so a failed scenario can attach the goroutine stacks of
+	// a daemon that hung (DumpGoroutines). GOTRACEBACK=all: a daemon
+	// that panics logs every goroutine.
+	env := []string{"SXH_FAKE_GATE_DIR=" + d.GateDir, "SXH_TEST_WAKEUP_MIN_SECONDS=1",
+		"SXH_PPROF_SOCKET=" + d.pprofSocket, "GOTRACEBACK=all"}
 	if prov.script != "" {
 		d.SetScript(prov.script)
 		// The environment variable works on every daemon version that
@@ -286,6 +302,11 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 	d.env = MergeEnv(baseEnv(home), env, prov.env, o.Env)
 
 	tb.Cleanup(func() {
+		if tb.Failed() {
+			// Before the stop: the stacks of the daemon as the
+			// scenario left it (a hang shows where it waits).
+			d.DumpGoroutines("test failed")
+		}
 		d.Stop()
 		if tb.Failed() {
 			d.attachLog()
@@ -416,9 +437,66 @@ func (d *Daemon) Logs() string {
 	return string(b)
 }
 
+// artifactDir is the daemon's failure artifact directory,
+// <root>/daemon/<test name>.
+func (d *Daemon) artifactDir() string {
+	return filepath.Join(ArtifactRoot(), "daemon", safeName(strings.ReplaceAll(d.tb.Name(), "/", "__")))
+}
+
+// DumpGoroutines writes the running daemon's goroutine stacks
+// (pprof goroutine?debug=2, read on its profiling socket) to
+// goroutines.txt in the daemon's failure artifact directory, with why
+// on the first line. It does not stop the daemon. Only the first dump
+// of a test is written: call it where a hang is first seen (an RPC that
+// timed out), before the test fails; the test's cleanup dumps a failed
+// test that did not.
+func (d *Daemon) DumpGoroutines(why string) {
+	if d.dumped || !d.Running() {
+		return
+	}
+	d.dumped = true
+	dir := d.artifactDir()
+	path := filepath.Join(dir, "goroutines.txt")
+	body, err := d.goroutines()
+	if err != nil {
+		body = []byte("harness: goroutine dump failed: " + err.Error() + "\n")
+	}
+	head := fmt.Sprintf("# sxh-daemon goroutines at %s: %s\n\n", time.Now().UTC().Format(time.RFC3339Nano), why)
+	if err := os.MkdirAll(dir, 0o755); err == nil {
+		_ = os.WriteFile(path, append([]byte(head), body...), 0o644)
+	}
+	d.tb.Logf("sxh-daemon goroutines (%s): %s", why, path)
+}
+
+// goroutines reads the daemon's goroutine stacks on its profiling
+// socket.
+func (d *Daemon) goroutines() ([]byte, error) {
+	hc := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var dl net.Dialer
+			return dl.DialContext(ctx, "unix", d.pprofSocket)
+		}},
+	}
+	defer hc.CloseIdleConnections()
+	resp, err := hc.Get("http://sxh-daemon/debug/pprof/goroutine?debug=2")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", resp.Status, b)
+	}
+	return b, nil
+}
+
 func (d *Daemon) attachLog() {
 	logs := d.Logs()
-	dir := filepath.Join(ArtifactRoot(), "daemon", safeName(strings.ReplaceAll(d.tb.Name(), "/", "__")))
+	dir := d.artifactDir()
 	path := filepath.Join(dir, "sxh-daemon.log")
 	if err := os.MkdirAll(dir, 0o755); err == nil {
 		_ = os.WriteFile(path, []byte(logs), 0o644)
@@ -505,6 +583,9 @@ func (d *Daemon) Do(method string, params any) (map[string]any, error) {
 	defer c.Close()
 	var out map[string]any
 	if err := c.Do(ctx, method, params, &out); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			d.DumpGoroutines(method + ": " + err.Error())
+		}
 		return nil, err
 	}
 	return out, nil
