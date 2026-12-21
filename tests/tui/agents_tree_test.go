@@ -37,7 +37,9 @@ func TestAgentPanelTree(t *testing.T) {
 	// The rule carries the viewed agent's description (Claude Code).
 	term.WaitFor("Coordinate the kids ─")
 	// Its opening prompt under `› From main`.
-	term.WaitFor(func(s harness.Screen) bool { return hasLine(s, "› From main") && hasLine(s, "❯ e2e tree-parent go") })
+	term.WaitFor(func(s harness.Screen) bool {
+		return hasLine(s, "› From main") && hasLine(s, "❯ e2e tree-parent go")
+	})
 	s := term.WaitFor(func(s harness.Screen) bool {
 		rows := agentTree(s)
 		return len(rows) == 5 &&
@@ -61,7 +63,9 @@ func TestAgentPanelTree(t *testing.T) {
 	// Its transcript knows from the tree that its agents run in the
 	// background.
 	term.WaitFor("2 background agents launched")
-	term.WaitFor(func(s harness.Screen) bool { return hasLine(s, "› From another agent") && hasLine(s, "❯ e2e tree-kid one") })
+	term.WaitFor(func(s harness.Screen) bool {
+		return hasLine(s, "› From another agent") && hasLine(s, "❯ e2e tree-kid one")
+	})
 	term.WaitFor(func(s harness.Screen) bool {
 		rows := agentTree(s)
 		return len(rows) == 7 && rows[6] == "  ↓ 1 more" &&

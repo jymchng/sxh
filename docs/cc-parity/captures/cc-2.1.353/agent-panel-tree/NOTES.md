@@ -26,6 +26,7 @@ default text `Working on it`, which is why most activities read so.
 
 | File | Keys | What |
 |---|---|---|
+| cc-04-view-child, cc-06-view-kid1 (top) | | the viewed agent's transcript: `› From main` (`› From another agent` for K1) above `❯ <its prompt>`, then `● 4 background agents launched (↓ to manage)` with `├`/`└` rows of the descriptions; the composer rule ends in the agent's description (`──── Coordinate the kids ─`) |
 | cc-01-main | (after the prompt) | main view: `● main`, one row `◯ general-purpose (+6)  Coordinate the kids …  14s · ↓ 110 tokens`: `(+6)` counts every agent below P (4 + 2) |
 | cc-02-focus-main | ↓ | `❯ ● main`, hint `↑/↓ to select` |
 | cc-03-sel-child | ↓ | P selected: hint `enter to view · x to stop · ctrl+x ctrl+k to stop all agents`: stop-all with one row, because seven agents run (the count is over every agent, not the rows) |
