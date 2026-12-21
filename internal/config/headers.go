@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // Custom request headers of a provider. Claude Code reads extra headers
@@ -143,13 +144,22 @@ func (p ProviderConfig) RequestHeadersFrom(lookup func(string) (string, bool)) (
 	for n, v := range p.Headers {
 		h.Set(n, v)
 	}
-	for n, env := range p.HeaderEnv {
-		if v := get(env); v != "" {
+	for _, n := range sortedKeys(p.HeaderEnv) {
+		env := p.HeaderEnv[n]
+		raw := get(env)
+		if v := netx.TrimHeaderValue(raw); v != "" {
+			if err := headerEnvValueError(n, env, raw); err != nil {
+				return nil, err
+			}
 			h.Set(n, v)
 		}
 	}
 	if env := p.CustomHeadersEnv; env != "" {
-		extra, err := ParseCustomHeaders(get(env))
+		raw := get(env)
+		if err := CheckCustomHeaders(env, raw); err != nil {
+			return nil, err
+		}
+		extra, err := ParseCustomHeaders(raw)
 		if err != nil {
 			return nil, fmt.Errorf("invalid custom headers in $%s: %w", env, err)
 		}
@@ -188,4 +198,102 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// headerEnvValueError is the refusal of a header_env value the HTTP
+// runtime does not accept (Claude Code's message for a header from an
+// environment variable: "Invalid <Name> header value from <VAR>: …").
+func headerEnvValueError(name, env, v string) error {
+	problem := netx.HeaderValueProblem(v)
+	if problem == "" {
+		return nil
+	}
+	e := &netx.HeaderValueError{Header: credentialHeader(name), Source: env}
+	e.Msg = fmt.Sprintf("Invalid %s header value from %s: %s.", headerLabel(name), env, problem)
+	return e
+}
+
+// CheckCustomHeaders checks the values of a custom headers variable
+// ("Name: Value" lines) before a request is sent, with Claude Code's
+// messages for ANTHROPIC_CUSTOM_HEADERS: "Invalid name for distinct
+// header 2 of 3 parsed from ANTHROPIC_CUSTOM_HEADERS: the HTTP runtime
+// does not accept it (4 characters).", "Invalid value for distinct
+// header 1 of 3 parsed from …: it contains …." and, for an
+// Authorization header, "Invalid Authorization header value from
+// ANTHROPIC_CUSTOM_HEADERS: …". A *netx.HeaderValueError, or nil (a
+// malformed line is ParseCustomHeaders's error).
+func CheckCustomHeaders(env, raw string) error {
+	var names []string
+	values := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		name, value, ok := strings.Cut(line, ":")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if _, seen := values[key]; !seen {
+			names = append(names, name)
+		}
+		values[key] = strings.TrimSpace(value)
+	}
+	for i, name := range names {
+		where := fmt.Sprintf("distinct header %d of %d parsed from %s", i+1, len(names), env)
+		if !validHeaderName(name) {
+			return &netx.HeaderValueError{Header: "other", Source: env, Custom: true,
+				Msg: fmt.Sprintf("Invalid name for %s: the HTTP runtime does not accept it (%s).", where, charCount(name))}
+		}
+		problem := netx.HeaderValueProblem(values[strings.ToLower(name)])
+		if problem == "" {
+			continue
+		}
+		if strings.EqualFold(name, "Authorization") {
+			return &netx.HeaderValueError{Header: "Authorization", Source: env, Custom: true,
+				Msg: fmt.Sprintf("Invalid Authorization header value from %s: %s.", env, problem)}
+		}
+		return &netx.HeaderValueError{Header: credentialHeader(name), Source: env, Custom: true,
+			Msg: fmt.Sprintf("Invalid value for %s: %s.", where, problem)}
+	}
+	return nil
+}
+
+// credentialHeader is the kind of header Claude Code's messages tell
+// apart: "X-Api-Key", "Authorization" or "other".
+func credentialHeader(name string) string {
+	switch strings.ToLower(name) {
+	case "x-api-key":
+		return "X-Api-Key"
+	case "authorization":
+		return "Authorization"
+	}
+	return "other"
+}
+
+// headerLabel names a header as Claude Code's messages do.
+func headerLabel(name string) string {
+	switch strings.ToLower(name) {
+	case "x-api-key":
+		return "X-Api-Key"
+	case "authorization":
+		return "Authorization"
+	}
+	return name
+}
+
+// validHeaderName reports whether name is an HTTP token.
+func validHeaderName(name string) bool {
+	for _, r := range name {
+		if r <= ' ' || r >= 0x7f || strings.ContainsRune("()<>@,;:\\\"/[]?={}", r) {
+			return false
+		}
+	}
+	return name != ""
+}
+
+func charCount(s string) string {
+	n := len([]rune(s))
+	if n == 1 {
+		return "1 character"
+	}
+	return fmt.Sprintf("%d characters", n)
 }

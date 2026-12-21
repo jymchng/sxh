@@ -152,6 +152,31 @@ func NewEnvs(cfg Config, base Lookup, def func() *Network) *Envs {
 // copies its settings' env over process.env. warnings report unreadable
 // settings files and configuration problems.
 func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
+	return p.ForKeys(layers, nil)
+}
+
+// ForKeys is For with the credential variables of a session's launching
+// shell (OWN-100): keys sit between the process environment and the
+// settings layers, as a new Claude Code reads its shell and then copies
+// its settings' env over it. They are not part of the overlay (never
+// exported to a command or named in diagnostics) and change no network
+// setting; they enter Key, so caches keyed by it (model discovery) keep
+// one entry per key.
+func (p *Envs) ForKeys(layers []EnvLayer, keys map[string]string) (*Env, []string) {
+	if len(keys) == 0 {
+		return p.forSource(layers, nil, "")
+	}
+	return p.forSource(layers, envx.Map(keys), "+k"+fingerprint(keys))
+}
+
+// ForKeySource is ForKeys with the shell's variables read from src when
+// they are looked up (a session whose keys are still on their way after
+// a daemon restart, sessionkeys.go); tag stands for them in Key.
+func (p *Envs) ForKeySource(layers []EnvLayer, src envx.Source, tag string) (*Env, []string) {
+	return p.forSource(layers, src, "+k"+tag)
+}
+
+func (p *Envs) forSource(layers []EnvLayer, keys envx.Source, keyTag string) (*Env, []string) {
 	var warnings []string
 	srcs := make([]envx.Source, 0, len(layers)+1)
 	overlay, from := map[string]string{}, map[string]string{}
@@ -176,12 +201,16 @@ func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
 			}
 		}
 	}
+	if keys != nil {
+		srcs = append(srcs, keys)
+	}
 	srcs = append(srcs, envx.Source(p.base))
 	lookup := Lookup(envx.Layered(srcs...))
 	e := &Env{lookup: lookup, overlay: overlay, from: from}
 	if len(overlay) > 0 {
 		e.key = fingerprint(overlay)
 	}
+	e.key += keyTag
 
 	def := p.def()
 	if len(overlay) == 0 {

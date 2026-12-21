@@ -52,7 +52,10 @@ type Services struct {
 	keys          *keyStore
 	keyEnvMu      sync.Mutex
 	carriedKeyEnv map[string]bool
-	reloadConfig  func() (Config, error)
+	// sessKeys holds the launching shells' key variables per session
+	// (sessionkeys.go, OWN-100), in memory only.
+	sessKeys     sessionKeyStore
+	reloadConfig func() (Config, error)
 
 	log      LoggerX
 	metrics  MetricsX

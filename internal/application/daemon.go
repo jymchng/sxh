@@ -240,6 +240,11 @@ func Open(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opt
 	}
 	s.registerCoreValidators()
 	s.RegisterShellEnvProvider(s.childShellEnv)
+	// Every settings change clears the credential caches (OWN-101 row 5).
+	s.RegisterConfigChangeObserver(s.clearCredentialCaches)
+	// Sessions that held keys from their shells before a restart wait
+	// briefly for them (sessionkeys.go, OWN-100).
+	s.loadSessionKeysMarker()
 
 	permSvc.SetTurnHook(func(sessionID, turnID string, to turn.Status) error {
 		return s.transitionTurnForApproval(sessionID, turnID, to)

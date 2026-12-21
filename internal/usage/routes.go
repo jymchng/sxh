@@ -296,7 +296,9 @@ func (m *Module) keyProblem(ctx context.Context, mp *dto.ModelProvider, pc confi
 	}
 	fix := "run `sxh auth set " + mp.Name + "`"
 	if pc.APIKeyEnv != "" {
-		fix = "export " + pc.APIKeyEnv + " and run `sxh daemon restart`, or " + fix
+		// A session takes the keys of the shell that starts or resumes
+		// it (OWN-100).
+		fix = "export " + pc.APIKeyEnv + " and start sxh from that shell, or " + fix
 	}
 	if m.app.ProviderKeyMissing(ctx, mp.Name, lookup) {
 		mp.KeyProblem = "missing"

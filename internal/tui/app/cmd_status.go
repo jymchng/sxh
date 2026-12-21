@@ -110,7 +110,9 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 		if x.provider == "" || !m.o.Caps.HasMethod("runtime.keys") || !m.o.Role.CanSubmit() {
 			return afterKeys(m)
 		}
-		return call(m, "runtime.keys", map[string]any{}, func(m *Model, st daemonlink.KeyStatus, err error) tea.Cmd {
+		// session_id: the session's own sources (its settings env, the
+		// keys of the shell that started it); older daemons ignore it.
+		return call(m, "runtime.keys", map[string]any{"session_id": m.sid()}, func(m *Model, st daemonlink.KeyStatus, err error) tea.Cmd {
 			if err == nil {
 				x.keys = keyRows(st, x.provider)
 			}

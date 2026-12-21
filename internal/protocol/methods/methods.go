@@ -99,6 +99,10 @@ const (
 	// variables of the daemon's environment, never a value (feature
 	// restart_env; docs/protocol/keys.md).
 	RuntimeKeys = "runtime.keys"
+	// SessionKeysSet replaces the provider key variables of the shell
+	// that started or resumed a session (feature session_keys, approver;
+	// docs/protocol/keys.md). Values stay in the daemon's memory.
+	SessionKeysSet = "session.keys.set"
 )
 
 // Notification methods pushed by the daemon.

@@ -314,6 +314,17 @@ func (c *Cached) Lookup(ctx context.Context, provider string, fresh bool) Stored
 	return st
 }
 
+// Reset drops every key kept in memory: the next Lookup reads the store
+// (a settings change, OWN-101 row 5).
+func (c *Cached) Reset() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.entries = nil
+	c.mu.Unlock()
+}
+
 // KeyID is the store's KeyID ("" without a store).
 func (c *Cached) KeyID(key string) string {
 	if c == nil || c.Store == nil {

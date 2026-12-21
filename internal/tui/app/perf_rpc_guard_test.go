@@ -144,9 +144,9 @@ func (g *guardSender) stop() map[string]int {
 }
 
 func TestTUIRPCCountGuard(t *testing.T) {
-	// Count what a person's terminal asks: the start-up API-key check
-	// (runtime.keys) is skipped inside another agent's session, so
-	// those variables are cleared here (CI and agents differ).
+	// Count what a person's terminal asks: a client inside another
+	// agent's session sends no keys (session.keys.set), so those
+	// variables are cleared here (CI and agents differ).
 	for _, k := range []string{"SXH_SESSION_ID", "SXHCODE", "CLAUDECODE"} {
 		t.Setenv(k, "")
 	}

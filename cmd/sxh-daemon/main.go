@@ -248,6 +248,11 @@ func main() {
 	app.SetConfigReloader(func() (*config.Config, error) { return config.LoadRuntime(*cfgPath, nil) })
 	if inh != nil {
 		app.SetCarriedKeyEnv(inh.CarriedEnv)
+		// Before Start and Recover, so resumed turns have their sessions'
+		// keys. The values are never logged.
+		if err := app.ImportSessionKeys(inh.TakeSessionKeys()); err != nil {
+			logger.Warn("session keys from the previous daemon", "err", err)
+		}
 	}
 
 	srv := server.New(app, cfg)

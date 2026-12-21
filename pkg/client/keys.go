@@ -37,6 +37,9 @@ type KeyProvider struct {
 	// Unbound: the stored key has no recorded origin (stored before
 	// keys were bound to one) and goes wherever the provider points.
 	Unbound bool `json:"unbound,omitempty"`
+	// Shell: asked with a session, the key in use is the variable of
+	// the shell that started the session (session.keys.set).
+	Shell bool `json:"shell,omitempty"`
 }
 
 // KeyVariable is a credential variable of the daemon's configuration.

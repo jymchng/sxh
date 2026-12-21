@@ -328,9 +328,10 @@ A provider authenticates with `apiKeyEnv`, `apiKeyHelper`, an
 with `sxh auth set <provider>`; none of them is required at start, so a
 provider can rely on a key stored later. A request that finds no key
 fails with the fix (`No API key for provider "gw": $GW_KEY is not set in
-sxh-daemon's environment or the session's settings env, and no key is
-stored. Run sxh auth set gw, or export GW_KEY and run sxh daemon
-restart.`), not retried; a provider whose `apiKeyEnv` is unset is still
+the shell that started the session, sxh-daemon's environment or the
+session's settings env, and no key is stored. … sxh auth set gw, or
+export GW_KEY there and start sxh (or resume the session) from that
+shell`), not retried; a provider whose `apiKeyEnv` is unset is still
 sent the request without a key (for keyless local endpoints), and a 401
 or 403 then gets the same message. Keys are never written in a settings
 file. The order of the sources, the stored keys and how a key reaches a
@@ -406,10 +407,18 @@ output (only the key). It behaves as Claude Code's:
   `apiKeyHelper failed: ` and `exited <code>: <standard error>`,
   `timed out`, `did not return a value` or `returned output that cannot
   be used as an API key: ...`.
-- A key in the provider's `apiKeyEnv` variable wins over the helper, as
-  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code; the
-  helper wins over a key stored with `sxh auth set`, as it wins over the
-  key of Claude Code's `/login`.
+- A key in the provider's `apiKeyEnv` variable (the session's settings
+  `env`, the shell that started the session, or the daemon's
+  environment) wins over the helper, as `ANTHROPIC_API_KEY` wins over
+  `apiKeyHelper` in Claude Code; the helper wins over a key stored with
+  `sxh auth set`, as it wins over the key of Claude Code's `/login`.
+  When the endpoint refuses the variable's key (401), the helper runs
+  again and the request is sent once more with its key when that is
+  another one.
+- Every settings change (any settings file) drops the kept key, as
+  Claude Code clears its credential caches on a settings change: the
+  next request runs the command again. The same holds for
+  `customHeadersHelper` and for the stored key's 10-second cache.
 - The key is never written to disk or to the log.
 
 The top-level `apiKeyHelper` key of a settings file (where Claude Code

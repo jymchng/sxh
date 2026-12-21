@@ -998,16 +998,49 @@ the default provider when that provider names no helper of its own.
    `anthropic`) from `headerEnv` or `customHeadersEnv` replaces the key
    header, whatever the other sources hold.
 2. The `apiKeyEnv` variable in the session's settings `env`.
-3. The `apiKeyEnv` variable in sxh-daemon's environment.
-4. `apiKeyHelper`.
-5. The key stored with `sxh auth set`.
+3. The `apiKeyEnv` variable of the shell that started or resumed the
+   session ([API keys and the daemon](#api-keys-and-the-daemon)).
+4. The `apiKeyEnv` variable in sxh-daemon's environment.
+5. `apiKeyHelper`.
+6. The key stored with `sxh auth set`.
 
 This is Claude Code's order: `ANTHROPIC_API_KEY` wins over
-`apiKeyHelper`, which wins over the key its `/login` stores. A stored
-key is the fallback you set once; a variable you export wins over it
-wherever it is set, as it does in Claude Code. A provider with none of
-these fails its first request with the fix, and `/model`, `sxh doctor`
-and the welcome screen say so beforehand.
+`apiKeyHelper`, which wins over the key its `/login` stores, and the
+settings `env` is copied over the environment Claude Code was started
+with. A stored key is the fallback you set once; a variable you export
+wins over it wherever it is set, as it does in Claude Code. A provider
+with none of these fails its first request with the fix, and `/model`,
+`sxh doctor` and the welcome screen say so beforehand.
+
+**When the endpoint refuses a key** (401): a key from a helper or the
+store is fetched again and the request retried once when it changed. A
+key from a variable (2 to 4) is refused as Claude Code refuses it, but
+first sxh asks the helper and the store again and retries once when one
+of them gives another key. Otherwise the answer is Claude Code's
+`Invalid API key · Fix external API key` (for an Anthropic endpoint's
+`invalid x-api-key`; another endpoint's 401 reads `Fix external API key
+· API Error: 401 …`).
+
+**A header value that cannot be sent** (a line break or NUL inside a
+key, a typographic quote pasted into it, a control character) fails
+before the request leaves, with Claude Code's message: the advice, then
+which header, where its value came from and what is wrong, never the
+value. For example `Invalid API key · Fix external API key · Invalid
+X-Api-Key header value from ANTHROPIC_API_KEY: it contains a line break
+at character 41 (52 characters on 2 lines).`, `Invalid auth token · Fix
+external auth token · Invalid Authorization header value from
+ANTHROPIC_AUTH_TOKEN: …`, `Invalid ANTHROPIC_CUSTOM_HEADERS · Fix the
+environment variable · Invalid value for distinct header 2 of 3 parsed
+from ANTHROPIC_CUSTOM_HEADERS: …` (sxh names the provider's
+`customHeadersEnv`), `Invalid request header from the environment · Fix
+the environment variable · Invalid X-Team header value from GW_TEAM: …`.
+Spaces, tabs and line breaks around a value are dropped first, as in
+Claude Code. It is not retried.
+
+**After a settings change** (any settings file, as Claude Code clears its
+credential caches on every settings change), the next request runs
+`apiKeyHelper` and `customHeadersHelper` again and reads the stored key
+again, instead of waiting for their caches to expire.
 
 ### Storing a key: `sxh auth`
 
@@ -1094,13 +1127,74 @@ restarting to apply`).
 
 ### API keys and the daemon
 
-Keys are read by `sxh-daemon`, the long-running process that serves
-every session. They are not read by the terminal where you type `sxh`.
+Keys are used by `sxh-daemon`, the long-running process that serves
+every session. Claude Code is one process per terminal and reads
+`ANTHROPIC_API_KEY` from the shell that started it; sxh gives each
+session the same: **a session uses the key variables of the shell that
+started it** (owner decision OWN-100, 2026-12-21).
 
-**The daemon's environment is fixed when it starts.** It is the
-environment of the command that started it: `sxh daemon start`, or the
-first `sxh` that found no daemon and started one. A key you export in
-another terminal afterwards does not reach it, except in these ways:
+- **A new session takes your shell's keys.** When `sxh` (the terminal
+  UI or `sxh -p`) starts or resumes a session, it sends sxh-daemon the
+  provider key variables of its shell, and only those: each provider's
+  `apiKeyEnv`, `headerEnv` values and `customHeadersEnv`,
+  `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` for an Anthropic
+  provider, and the `SXH_` alias of each (`sxh daemon env` lists them).
+  So after `export GATEWAY_API_KEY=...`, the next `sxh` from that shell
+  uses the new key, with no restart; sessions started from other
+  terminals keep theirs. Resuming a session (`sxh --resume`, `sxh -c`,
+  `/resume`) gives it the keys of the shell that resumes it; a shell
+  without the variable takes it away again.
+- **For that session only.** The values go over the daemon's control
+  socket (owner only) and stay in its memory: never on disk, in the
+  session's database, an event or a log. They apply to that session's
+  model requests and model discovery, and its subagents'. They never
+  reach other sessions, the commands the model runs, hooks or MCP
+  servers.
+- **The shell's endpoint too.** As Claude Code reads
+  `ANTHROPIC_BASE_URL` from the shell it starts in, `sxh` also sends the
+  base-URL variable of each provider that reads one
+  (`ANTHROPIC_BASE_URL` for an Anthropic provider without a configured
+  `baseUrl`, and its `SXH_` alias). A value that is not an `http(s)` URL
+  is ignored.
+- **Bound to the endpoint.** A shell key is sent only to the origins the
+  provider pointed to (with the shell's base URL) when the session took
+  it. A settings `env` that later points the provider elsewhere gets
+  the daemon's key or the stored key instead, as for a stored key. The
+  other way round, when the shell points a provider at another endpoint
+  than the daemon's, no credential the shell did not send goes there:
+  sxh-daemon's own key and header variables are withheld from that
+  session's requests to it, and a stored key is sent only to the
+  endpoint it was stored for (one stored before endpoints were recorded
+  is withheld too). `apiKeyHelper` still runs: it is your
+  configuration, as in Claude Code.
+- **Below the settings `env`, above the daemon's.** A key in the
+  session's settings `env` wins over the shell's, as Claude Code copies
+  its settings' `env` over its environment; the shell's wins over
+  sxh-daemon's own environment, which is the fallback for sessions
+  started from a shell without the variable (and for a client older
+  than this feature).
+- **Not from inside a session.** An `sxh` started inside an sxh session
+  (a command the model runs, or a shell a session started:
+  `SXH_SESSION_ID`, `SXHCODE` or `CLAUDECODE` is set) sends no keys,
+  and sxh-daemon refuses keys from a client it cannot place outside its
+  sessions (the same check as `sxh daemon restart` below): a session's
+  environment may hold a project's key from its settings `env`. A
+  detached `sxh -p` (no terminal, under `nohup`, `setsid` or a reaper)
+  is refused too: it warns `this shell's API keys are not used for the
+  session` and the session uses the daemon's keys.
+  `--no-shell-env` sends neither the launch environment nor the keys.
+- **Across a daemon restart** the keys are handed to the new daemon
+  with its sockets (a pipe between the two, never a file), and each
+  connected `sxh` sends its keys again when it reconnects. After a
+  crash the new daemon has no values, only the names of the variables
+  each session held (`sxh.sock.keys` next to the socket, names only):
+  a request of such a session, a resumed turn for one, waits for its
+  client to send the keys again, at most 10 seconds after the daemon
+  started, and only then falls back to the daemon's keys.
+
+**The daemon's own environment** is the fallback, fixed when it starts:
+the environment of `sxh daemon start`, or of the first `sxh` that found
+no daemon and started one. It changes only this way:
 
 - **`sxh daemon restart` takes the keys of your shell.** It sends the
   new daemon the provider key variables of the shell that runs it, and
@@ -1111,7 +1205,11 @@ another terminal afterwards does not reach it, except in these ways:
   is kept from the old daemon. A variable your shell does not set keeps
   the old daemon's value: restarting from a shell without the key does
   not remove it. The values go over the daemon's control socket (owner
-  only), never on a command line or into a file.
+  only), never on a command line or into a file. You need it for the
+  key of a provider detected from `ANTHROPIC_API_KEY` or
+  `OPENAI_API_KEY` when no provider is configured, for sessions that
+  run without a terminal of yours (schedules, a remote client), and
+  for the web-search key.
 
   Inside an sxh session (a command the model runs, or a shell a
   session started) the restart takes no key: a session's environment
@@ -1140,29 +1238,18 @@ another terminal afterwards does not reach it, except in these ways:
 
   Sessions stay open across the restart and a running turn resumes.
   A restart by `SIGHUP` (no shell) keeps the old environment.
-- **The terminal UI offers it.** When `sxh` starts in a terminal whose
-  provider key variable is missing from the daemon, or holds another
-  value, it asks once per launch:
-
-  ```text
-  Use this terminal's API keys?
-  This terminal has a provider key variable that sxh-daemon does not have
-  or has with another value: GATEWAY_API_KEY. …
-  ❯ Yes, restart sxh-daemon with this terminal's keys
-    No, keep the daemon's keys
-  ```
-
-  The comparison sends salted hashes, never the keys; the values are
-  sent only after **Yes**. `sxh -p` never asks, and neither does an
-  `sxh` started inside a session's shell.
 - **A stored key** (`sxh auth set`) is read at each request: no restart.
 - **A session's settings `env`** is read again for every request: no restart.
+
+The terminal UI no longer asks "Use this terminal's API keys?" at start:
+the session it starts uses this terminal's keys anyway.
 
 **Checking.**
 
 | Command | Tells |
 |---|---|
-| `sxh auth status` | each provider, where its key comes from (stored, environment variable, helper, headers) and whether it is present, with a short hash of the key in use; whether your shell's value is the daemon's |
+| `sxh auth status` | each provider, where its key comes from (stored, environment variable, helper, headers) and whether it is present, with a short hash of the key in use; whether your shell's value is the daemon's (sessions started from your shell use your shell's) |
+| `/status` | the key the current session uses: the variable's name (also when it came from the shell that started the session), `apiKeyHelper` or the stored key |
 | `sxh daemon env` | the key variables the daemon has, by name, and whether each came with its start or a restart; never values |
 | `sxh doctor` | the same per provider, with a warning and the command that fixes each problem |
 | `/model` | a line under a provider whose models cannot be listed for lack of a key, or whose listing was refused (401/403) |
@@ -1172,7 +1259,7 @@ another terminal afterwards does not reach it, except in these ways:
 | Way | Survives restart | A new key without stopping | Note |
 |---|---|---|---|
 | `sxh auth set <provider>` | yes | yes: read within 10 seconds | the simplest; the Keychain or secret service when there is one |
-| Export the variable in your shell profile before the daemon starts | yes | `sxh daemon restart` from a shell with the new value | |
+| Export the variable in the shell you start `sxh` from | for the sessions started from it | yes: start `sxh` (or resume the session) from a shell with the new value | as Claude Code; the daemon's own copy changes only with `sxh daemon restart` |
 | `apiKeyHelper` printing the key from a secret store (`pass`, `secret-tool lookup`, macOS `security find-generic-password -w`, a vault CLI) | yes | yes: re-run after `apiKeyHelperTtl` and on a 401 | for keys that rotate |
 | `env` in `~/.sxh/settings.json` | yes | yes: read again for every request | the key is then in a file in plain text: keep it private (`chmod 600`) and out of any repository |
 | A service manager (systemd `Environment=`/`EnvironmentFile=`, launchd `EnvironmentVariables`) | yes | no: restart the service | for a daemon started at login |

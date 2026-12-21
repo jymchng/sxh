@@ -6819,10 +6819,10 @@
     "tests": "TestDoctorReportsMissingKey (internal/cli), TestFirstRunDetection (cmd/sxh), TestModelListKeyProblems (internal/usage), TestKeyHintLines (internal/tui/dialogs/modelpick)"
   },
   "AUTH-06": {
-    "status": "done",
-    "impl": "internal/tui/app/daemon_keys.go; internal/tui/dialogs/daemon_keys.go; internal/tui/daemonlink/keys.go",
-    "notes": "",
-    "tests": "TestDaemonKeysOffer, TestDaemonKeysOfferDeclined (tests/tui)"
+    "status": "n.a.",
+    "impl": "removed (OWN-100, 2026-12-21)",
+    "notes": "Superseded by AUTH-11: a session now takes the key variables of the shell that starts it, as a new Claude Code reads its shell, so the start-up offer to restart sxh-daemon with this terminal's keys is gone. `sxh daemon restart` still carries the caller's key variables into the daemon's own environment (AUTH-04).",
+    "tests": "TestSessionKeysFromTerminal (tests/tui) checks that no offer is shown"
   },
   "AUTH-07": {
     "status": "done",
@@ -6838,9 +6838,9 @@
   },
   "AUTH-09": {
     "status": "done",
-    "impl": "internal/cli/auth.go insideSession, main.go restartDaemon; internal/server/peer*.go judgePeer (at accept, fail closed), routes_restart.go envRefusal; internal/tui/app/daemon_keys.go insideSessionEnv; internal/providers/nokey.go",
+    "impl": "internal/cli/auth.go insideSession, main.go restartDaemon; internal/server/peer*.go judgePeer (at accept, fail closed), routes_restart.go envRefusal; internal/shellenv/keys.go InsideSessionEnv (no session.keys.set from a session's environment); routes_restart.go session.keys.set refusal; internal/providers/nokey.go",
     "notes": "Accident prevention, not a boundary: same-user code can leave the daemon's tree (setsid, systemd-run, tmux, at). Session markers in /proc on Linux only; HTTP/WS never carry env. Reaper or pid-1 parents count only without a controlling terminal (WSL /init, containers).",
-    "tests": "TestAuthRefusedInsideSession (internal/cli), TestEnvRefusal (internal/server), TestDaemonRestartCarriesKeys (cmd/sxh), TestDaemonKeysOfferSkipsSessionShells (internal/tui/app), TestNoKeyErrorWording (internal/providers), TestJudgePeerChains (internal/server)"
+    "tests": "TestAuthRefusedInsideSession (internal/cli), TestEnvRefusal (internal/server), TestDaemonRestartCarriesKeys (cmd/sxh), TestKeyEnvFor (internal/shellenv), TestNoKeyErrorWording (internal/providers), TestJudgePeerChains (internal/server)"
   },
   "AUTH-10": {
     "status": "done",
@@ -7767,5 +7767,29 @@
     "impl": "internal/version/build.go (FileID, BuildID, ProbeVersion, Less), internal/application/daemon.go (runtime.health build_id, executable), internal/tui/daemonlink/autostart.go (staleDaemon), internal/cli/main.go (sxh daemon start upgrades), cmd/sxh-daemon/autorestart.go (binary watch), pkg/client Health",
     "status": "done",
     "tests": "internal/tui/daemonlink: TestStaleDaemon; cmd/sxh-daemon: TestAutoRestartBinaryReplaced, TestAutoRestartOnDaemonSettingsEdit (health and capabilities)"
+  },
+  "AUTH-11": {
+    "status": "done",
+    "impl": "internal/application/sessionkeys.go (SessionSetKeys, sessionKeyLayer, origin binding), netenv.go SessionNetEnv; internal/netx/sessionenv.go Envs.ForKeys; internal/server/routes_restart.go session.keys.set, feature session_keys; internal/application/shell.go shell.status key_env; internal/shellenv/keys.go; internal/tui/daemonlink/launchenv.go (ApplyLaunchEnv, ApplySessionKeys), client.go resendKeys; cmd/sxh/startup_open.go launchEnvSteps, headless.go (keys before the print-mode key check); internal/tui/app/cmd_resume.go; internal/application/keys.go runtime.keys session_id; internal/server/handover.go (manifest session_keys); internal/config/runtime.go SessionKeysPath; internal/runtimedir/config.go (protected path)",
+    "notes": "OWN-100. The shell's base-URL variable is taken too; an endpoint the shell names gets no credential the shell did not send (daemon key and header variables masked, unbound or elsewhere-bound stored key withheld). A planned restart hands the keys over in the hand-over manifest (ExportSessionKeys/ImportSessionKeys; the cmd/sxh-daemon wiring is the reload branch's); after a crash the names in <socket>.keys make a session's requests wait for its client, at most 10 s after the start. --no-shell-env withholds the keys too.",
+    "tests": "TestSessionKeysFromLaunchingShell, TestSessionKeysBoundToOrigin (internal/application), TestEnvsForKeys (internal/netx), TestSessionKeysSetRoute (internal/server), TestKeyEnvFor (internal/shellenv), TestLaunchSendsShellKeys (cmd/sxh), TestLinkResendsSessionKeysAfterRestart (internal/tui/daemonlink), TestSessionKeysFromTerminal (tests/tui), TestSessionShellBaseURL, TestSessionKeysAcrossRestart (internal/application), TestHandoverCarriesSessionKeys (internal/server)"
+  },
+  "AUTH-12": {
+    "status": "done",
+    "impl": "internal/application/keys.go clearCredentialCaches (a ConfigChangeObserver of settings.changed); internal/config/keyhelper.go ResetHelperCaches (epoch drops runs started before); internal/credstore/credstore.go Cached.Reset",
+    "notes": "OWN-101 row 5. sxh has no AWS or GCP credential cache.",
+    "tests": "TestSettingsChangeClearsCredentialCaches (internal/application), TestResetHelperCaches (internal/config)"
+  },
+  "AUTH-13": {
+    "status": "done",
+    "impl": "internal/providers/keyfunc.go sendWithKey (fallback KeyFunc on a 401 of the static key); apierror.go TextInvalidAPIKey",
+    "notes": "OWN-101 row 6. Claude Code shows `Not logged in · Please run /login` for a refused /login key; sxh has no /login and its stored key is set outside, so it shows the external-key text for every source.",
+    "tests": "TestSendWithKeyEnvKeyRefusedFallsBack, TestSendWithKeyRetriesOnceAfter401 (internal/providers)"
+  },
+  "AUTH-14": {
+    "status": "done",
+    "impl": "internal/netx/headervalue.go (HeaderValueError, HeaderValueProblem); internal/providers/keyfunc.go checkRequestHeaders; internal/providers/errors.go, apierror.go; internal/config/headers.go (CheckCustomHeaders, header_env values)",
+    "notes": "OWN-101 (coordinator item 6). Claude Code's InvalidRequestHeaderValueError messages. sxh names its own sources; Go refuses every control character but tab, which then reads with Claude Code's own fallback wording.",
+    "tests": "TestHeaderValueProblem (internal/netx), TestSendWithKeyRefusesInvalidHeaderValues (internal/providers), TestRequestHeaderValueErrors (internal/config)"
   }
 }

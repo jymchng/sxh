@@ -95,7 +95,10 @@ func (r *restarter) handOver(ctx context.Context, req restartRequest) error {
 	}
 	succ, err := server.StartSuccessor(server.SuccessorSpec{
 		Binary: argv[0], Args: argv[1:], Env: succEnv, CarriedEnv: carried,
-		Stdout: os.Stdout, Stderr: os.Stderr,
+		// The sessions' launching-shell keys, taken after waitIdle; they go
+		// over the successor's manifest pipe only, never env, args or disk.
+		SessionKeys: r.app.ExportSessionKeys(),
+		Stdout:      os.Stdout, Stderr: os.Stderr,
 		Control: ctl, ControlPath: r.unix.Path(), Sessions: socks,
 	})
 	if err != nil {

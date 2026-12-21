@@ -921,6 +921,9 @@ type ShellStatus struct {
 	MaxTimeoutMS     int64                   `json:"max_timeout_ms"`
 	OutputLimit      int                     `json:"output_limit"`
 	EnvAllow         []string                `json:"env_allow"`
+	// KeyEnv names the provider key variables a client sends with
+	// session.keys.set (feature session_keys, OWN-100): never values.
+	KeyEnv []string `json:"key_env"`
 	// Session fields, present when a session is named.
 	SessionID string            `json:"session_id,omitempty"`
 	Cwd       string            `json:"cwd,omitempty"`
@@ -934,6 +937,7 @@ func (s *Services) shellStatus(m *shellModule) ShellStatus {
 		Shell: m.shell, Snapshot: m.snap.Status(),
 		DefaultTimeoutMS: t.ShellTimeout.D().Milliseconds(), MaxTimeoutMS: t.MaxTimeout().Milliseconds(),
 		OutputLimit: t.OutputLimit(), EnvAllow: shellenv.AllowedNames(t.ShellEnvAllow),
+		KeyEnv: s.SessionKeyVars(),
 	}
 }
 

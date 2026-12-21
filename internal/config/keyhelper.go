@@ -37,6 +37,9 @@ type helperKey struct {
 	key        string
 	at         time.Time
 	refreshing bool
+	// epoch counts ResetHelperCaches: a background run started before a
+	// reset does not store its key.
+	epoch uint64
 }
 
 var (
@@ -117,14 +120,16 @@ func (p ProviderConfig) HelperKey(ctx context.Context, refresh bool) (string, er
 		if now.Sub(h.at) >= ttl && !h.refreshing {
 			// Stale: serve it and replace it in the background.
 			h.refreshing = true
-			command := p.APIKeyHelper
+			command, epoch := p.APIKeyHelper, h.epoch
 			go func() {
 				key, err := helperRun(context.WithoutCancel(ctx), command)
 				h.mu.Lock()
-				if err == nil {
-					h.key = key
+				if h.epoch == epoch {
+					if err == nil {
+						h.key = key
+					}
+					h.at, h.refreshing = helperClock(), false
 				}
-				h.at, h.refreshing = helperClock(), false
 				h.mu.Unlock()
 			}()
 		}
@@ -139,4 +144,36 @@ func (p ProviderConfig) HelperKey(ctx context.Context, refresh bool) (string, er
 	}
 	h.key, h.at = key, now
 	return key, nil
+}
+
+// ResetHelperCaches drops the keys of every apiKeyHelper and the headers
+// of every customHeadersHelper kept in memory, so the next request runs
+// the command again. Claude Code clears its credential caches on every
+// settings change (2.1.337 onChangeAppState: T5t, N8e, vgn, eVn; OWN-101
+// row 5); sxh-daemon calls this when settings.changed is published.
+func ResetHelperCaches() {
+	helperMu.Lock()
+	keys := make([]*helperKey, 0, len(helperKeys))
+	for _, h := range helperKeys {
+		keys = append(keys, h)
+	}
+	helperMu.Unlock()
+	for _, h := range keys {
+		h.mu.Lock()
+		h.key, h.at, h.refreshing = "", time.Time{}, false
+		h.epoch++
+		h.mu.Unlock()
+	}
+	headersMu.Lock()
+	hdrs := make([]*helperHeaders, 0, len(headersHelpers))
+	for _, h := range headersHelpers {
+		hdrs = append(hdrs, h)
+	}
+	headersMu.Unlock()
+	for _, h := range hdrs {
+		h.mu.Lock()
+		h.header, h.ok, h.at, h.refreshing = nil, false, time.Time{}, false
+		h.epoch++
+		h.mu.Unlock()
+	}
 }

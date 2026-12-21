@@ -147,7 +147,7 @@ func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	}
 	files = []string{
 		cfg.Socket.Path, config.LegacySocketPath(data),
-		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
+		config.PIDPath(cfg.Socket.Path), config.SessionKeysPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
 		config.HTTPTokenPath(data), filepath.Join(data, sxhhome.CredentialsFile),
 	}
 	// The API keys of `sxh auth set` and the salt of their ids (AUTH-01):

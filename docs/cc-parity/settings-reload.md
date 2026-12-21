@@ -79,19 +79,31 @@ the shell that started it.
   daemon restarts itself when the settings keys among them change (see
   §6).
 - **Keys**, in order: the provider's `apiKeyEnv` looked up in the
-  session's environment (the daemon's process environment overlaid by
+  session's environment (the daemon's process environment, then the
+  key variables of the shell that started or resumed the session, then
   the settings `env` layers, re-read per request); `apiKeyHelper`; the
   key stored by `sxh auth set` (keychain, secret service or
-  `~/.sxh/credentials.json`, 10 s cache). The client's shell environment
-  is **not** sent per session; only a toolchain/locale allow-list is
-  (internal/shellenv/env.go).
+  `~/.sxh/credentials.json`, 10 s cache). Since OWN-100 (below, §5 row
+  2) the client sends its shell's provider key variables per session
+  (`session.keys.set`, internal/application/sessionkeys.go), with the
+  shell's base-URL variable (`ANTHROPIC_BASE_URL`); an endpoint the
+  shell names gets no credential the shell did not send. A planned
+  restart hands them to the next daemon; after a crash a session waits
+  for them at most 10 s. Before, only a toolchain/locale allow-list was
+  sent (internal/shellenv/env.go).
 - **On a 401:** a helper or stored key is fetched again and the request
-  retried once if it changed (internal/providers/keyfunc.go); a key from
-  an environment variable fails at once.
-- **Shell key vs daemon key:** at each interactive start the TUI
-  compares salted hashes of its key variables with the daemon's and
-  offers "Use this terminal's API keys?" (a daemon restart with them).
-  `sxh -p` never asks.
+  retried once if it changed (internal/providers/keyfunc.go). Since
+  OWN-101 row 6 a key from an environment variable does the same
+  (helper and store asked again, one retry with a different key) before
+  failing with `Invalid API key · Fix external API key`.
+- **Settings change:** since OWN-101 row 5 every published
+  `settings.changed` clears the apiKeyHelper, customHeadersHelper and
+  stored-key caches (internal/application/keys.go
+  `clearCredentialCaches`).
+- **Shell key vs daemon key:** before OWN-100, at each interactive start
+  the TUI compared salted hashes of its key variables with the daemon's
+  and offered "Use this terminal's API keys?" (a daemon restart with
+  them). The offer is gone: the session uses the shell's keys.
 - **Daemon restart is a hand-over:** `sxh daemon restart` (or SIGHUP)
   re-executes the binary and passes on the sockets; clients stay
   attached, running turns get up to 30 s, then are suspended and resumed
@@ -111,12 +123,12 @@ the shell that started it.
 | `env` block in any settings file, including a provider key variable or base URL | nothing: next request or turn |
 | MCP servers (`.mcp.json`, `~/.sxh.json`, managed) | nothing (about 2 s) |
 | skills, commands, agents | nothing; `/reload-skills` only if a hook blocked the reload |
-| key stored with `sxh auth set` / removed with `sxh auth remove` | nothing (within 10 s) |
-| key rotated behind `apiKeyHelper` | nothing (after its TTL, or at once on a 401) |
-| key exported in the shell (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, a provider's `apiKeyEnv`) | run `sxh daemon restart` **from that shell**, or start `sxh` there and answer **Yes** to "Use this terminal's API keys?" |
+| key stored with `sxh auth set` / removed with `sxh auth remove` | nothing (within 10 s, at once after any settings change) |
+| key rotated behind `apiKeyHelper` | nothing (after its TTL, at once on a 401 or after any settings change) |
+| key exported in the shell (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, a provider's `apiKeyEnv`) | start `sxh` (or resume the session) **from that shell**, as with a new `claude`: the session uses that shell's keys (OWN-100). Sessions without a terminal of yours (schedules) use the daemon's: `sxh daemon restart` from that shell |
 | first key with no provider configured (provider auto-detected from the key: `sxh auth set`, an `apiKeyHelper`, `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` in a settings `env`) | nothing: sxh-daemon looks every 10 s and restarts itself once no turn runs (`Provider key found · sxh-daemon restarting to apply`) |
 | `providers.*` (`headerEnv` names included), `daemon.*`, top-level `apiKeyHelper`/`customHeadersHelper`/`proxyAuthHelper` in the user, flag or managed settings | nothing: sxh-daemon restarts itself about 2 s after the edit, once no turn runs; sessions and clients stay (`sxh-daemon settings changed (providers) · restarting to apply`). An edit that does not load is not applied. `sxh config set … --restart` restarts at once |
-| the values of the variables `headerEnv` or `apiKeyEnv` name, `SXH_*` variables, `processWrapper` | as a key exported in the shell: `sxh daemon restart` from that shell (`processWrapper`: `sxh daemon stop`, then start) |
+| the values of the variables `headerEnv` names, `SXH_*` variables, `processWrapper` | `sxh daemon restart` from a shell that has them (`processWrapper`: `sxh daemon stop`, then start). The variable a provider's `apiKeyEnv` names is a key: see "key exported in the shell" |
 | new sxh binary installed (`sxh update`, `sxh install`, the auto-updater, a rebuild) | nothing for the daemon: it restarts onto the new binary once no turn runs (a rebuild with the same version too, never an older version), and every `sxh`, `sxh -p` and `sxh daemon start` restarts a daemon whose binary was replaced. The running `sxh` keeps its version: start it again (`Update installed · Restart to update`) |
 
 `/clear`, `/resume` or a new session are never needed for any of these.
@@ -158,6 +170,9 @@ In order of value for effort:
    its settings once at start (it watches them); docs/configuration.md
    said a settings `env` key is read by each new session (it is read for
    every request).
+
+Done for OWN-101 rows 2, 5 and 6 (branch `worktree-agent-keys`): 3
+and 4 above as described in §2 and §3, plus the settings-change reset.
 
 Owner decision, 2026-12-21 (OWN-100), on 4: **yes, per session**. A new
 session takes the provider key variables of the shell that started it;

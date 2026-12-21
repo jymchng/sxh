@@ -15,6 +15,10 @@ type RuntimeKeysParams struct {
 	// caller's value. Each variable of the result then has Match.
 	Salt   string            `json:"salt,omitempty"`
 	Hashes map[string]string `json:"hashes,omitempty"`
+	// SessionID, when set, reports the providers' sources for that
+	// session's requests: its settings env and the key variables of the
+	// shell that started it (session.keys.set) count too.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // RuntimeKeysResult is the result of runtime.keys.
@@ -60,6 +64,9 @@ type KeyProvider struct {
 	// Unbound: the stored key was stored before keys were bound to an
 	// origin; it is sent wherever the provider points.
 	Unbound bool `json:"unbound,omitempty"`
+	// Shell: with session_id, the key in use is the launching shell's
+	// (session.keys.set, OWN-100); Source is then "env".
+	Shell bool `json:"shell,omitempty"`
 	// Headers: the header settings may carry the credentials.
 	Headers bool `json:"headers,omitempty"`
 	// KeyID is 8 hex digits of a hash of the key in use (env or

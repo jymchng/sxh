@@ -99,7 +99,7 @@ func TestAuthSetStatusRemove(t *testing.T) {
 		t.Fatalf("remove: %v %s", err, out.String())
 	}
 	out.Reset()
-	if err := authStatus(ctx, &out, nil, cfg, true); err == nil || !strings.Contains(out.String(), "no key · fix: export GW_KEY=… && sxh daemon restart, or sxh auth set gw") {
+	if err := authStatus(ctx, &out, nil, cfg, true); err == nil || !strings.Contains(out.String(), "no key · fix: export GW_KEY=… and start sxh from that shell, or sxh auth set gw") {
 		t.Fatalf("status without a key: %v\n%s", err, out.String())
 	}
 }
@@ -153,11 +153,11 @@ func TestAuthStatusAndDoctorWithDaemon(t *testing.T) {
 	no := false
 	r := rows[0]
 	r.SameAsShell = &no
-	if l := keyLine(r); !strings.Contains(l, "(this shell has another value: sxh daemon restart carries it)") {
+	if l := keyLine(r); !strings.Contains(l, "(this shell has another value: sessions started from this shell use it)") {
 		t.Fatalf("keyLine = %s", l)
 	}
 	r = keyRow{Name: "gw", Type: "openai", Source: "stored", Env: "GW_KEY", InShell: true, Daemon: true, Stored: true, StoredIn: credstore.NameFile}
-	if l := keyLine(r); !strings.Contains(l, "this shell has $GW_KEY, sxh-daemon does not: sxh daemon restart carries it") {
+	if l := keyLine(r); !strings.Contains(l, "this shell has $GW_KEY: sessions started from this shell use it instead") {
 		t.Fatalf("keyLine = %s", l)
 	}
 }

@@ -14,6 +14,12 @@ func LegacySocketPath(dataDir string) string { return filepath.Join(dataDir, "sx
 // never share a pid file.
 func PIDPath(socket string) string { return socket + ".pid" }
 
+// SessionKeysPath is where sxh-daemon keeps the names (never the
+// values) of the variables each session took from its launching shell,
+// so that after a crash a session waits briefly for its client to send
+// them again (application/sessionkeys.go).
+func SessionKeysPath(socket string) string { return socket + ".keys" }
+
 // LegacyPIDPath is where sxh-daemon wrote its process ID before PIDPath:
 // <data_dir>/sxh.pid. It is no longer written or read; it stays among
 // the paths the model's tools may not write.

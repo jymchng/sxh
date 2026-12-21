@@ -331,7 +331,9 @@ func keyRows(ctx context.Context, c *client.Client, cfg *config.Config) ([]keyRo
 func keyFix(r keyRow) string {
 	fix := "sxh auth set " + r.Name
 	if r.Env != "" {
-		fix = "export " + r.Env + "=… && sxh daemon restart, or " + fix
+		// A session takes the key variables of the shell that starts it
+		// (OWN-100): a new sxh from that shell needs no daemon restart.
+		fix = "export " + r.Env + "=… and start sxh from that shell, or " + fix
 	}
 	return fix
 }
@@ -357,7 +359,7 @@ func keyLine(r keyRow) string {
 			case r.SameAsShell != nil && *r.SameAsShell:
 				b.WriteString(" (same value as this shell)")
 			case r.SameAsShell != nil:
-				b.WriteString(" (this shell has another value: sxh daemon restart carries it)")
+				b.WriteString(" (this shell has another value: sessions started from this shell use it)")
 			}
 		} else {
 			b.WriteString(" (this shell; no daemon running)")
@@ -367,7 +369,7 @@ func keyLine(r keyRow) string {
 	case "stored":
 		b.WriteString("stored key (" + storeLabel(r.StoredIn) + ")")
 		if r.Daemon && r.InShell {
-			b.WriteString("; this shell has $" + r.Env + ", sxh-daemon does not: sxh daemon restart carries it")
+			b.WriteString("; this shell has $" + r.Env + ": sessions started from this shell use it instead")
 		}
 	default:
 		b.WriteString("no key · fix: " + keyFix(r))

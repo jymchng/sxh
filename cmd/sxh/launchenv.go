@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,8 +18,10 @@ import (
 // VIRTUAL_ENV, CONDA_PREFIX, NVM_BIN, LANG, ...) to the session it starts
 // or resumes, with session.env.set. The daemon vets it again, stores it in
 // the session (shell.env, values redacted in session records) and exports
-// it in the session's shell commands. --no-shell-env leaves the session's
-// environment as it was.
+// it in the session's shell commands. The provider key variables of the
+// shell go with it (session.keys.set, OWN-100): the session's model
+// requests use them, in memory only. --no-shell-env leaves the session's
+// environment and keys as they were.
 
 // applyLaunchEnv sends environ's allow-listed variables to session sid.
 // It needs the approver role (a PATH chosen by a weaker client would
@@ -29,6 +32,11 @@ func applyLaunchEnv(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		return
 	}
 	if _, err := daemonlink.ApplyLaunchEnv(ctx, link, caps, sid, environ); err != nil {
+		var ke *daemonlink.KeysError
+		if errors.As(err, &ke) {
+			fmt.Fprintln(warn, "sxh: warning:", err)
+			return
+		}
 		fmt.Fprintln(warn, "sxh: warning: the session's commands do not get this shell's environment:", err)
 	}
 }

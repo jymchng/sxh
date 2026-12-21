@@ -50,6 +50,7 @@ type helperHeaders struct {
 	ok         bool
 	at         time.Time
 	refreshing bool
+	epoch      uint64 // ResetHelperCaches
 }
 
 var (
@@ -148,14 +149,16 @@ func (p ProviderConfig) HelperHeaders(ctx context.Context, refresh bool) (http.H
 			// Stale: serve them and run the command in the background; a
 			// failed background run keeps them.
 			h.refreshing = true
-			command := p.CustomHeadersHelper
+			command, epoch := p.CustomHeadersHelper, h.epoch
 			go func() {
 				hdr, err := headersRun(context.WithoutCancel(ctx), command)
 				h.mu.Lock()
-				if err == nil {
-					h.header = hdr
+				if h.epoch == epoch {
+					if err == nil {
+						h.header = hdr
+					}
+					h.at, h.refreshing = helperClock(), false
 				}
-				h.at, h.refreshing = helperClock(), false
 				h.mu.Unlock()
 			}()
 		}

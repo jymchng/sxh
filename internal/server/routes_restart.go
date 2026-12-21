@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -26,9 +27,14 @@ const DefaultRestartDrain = 30 * time.Second
 // caller's credential variables) and runtime.keys answers.
 const FeatureRestartEnv = "restart_env"
 
+// FeatureSessionKeys is advertised when session.keys.set takes the key
+// variables of a client's shell for its session (OWN-100), and
+// shell.status names them (key_env).
+const FeatureSessionKeys = "session_keys"
+
 func init() {
 	RegisterRoutes("restart", restartRoutes)
-	RegisterFeatures(FeatureRestartEnv)
+	RegisterFeatures(FeatureRestartEnv, FeatureSessionKeys)
 }
 
 func restartRoutes(s *Server) []RouteSpec {
@@ -71,6 +77,30 @@ func restartRoutes(s *Server) []RouteSpec {
 			}
 			return map[string]any{"restarting": true, "pid": os.Getpid(), "drain_ms": drain.Milliseconds(),
 				"carried_env": carried, "ignored_env": ignored}, nil
+		}},
+		// The keys of the shell that started or resumed the session
+		// (OWN-100): approver, as session.env.set, and only from a
+		// process outside every session, over the Unix socket, as
+		// runtime.restart's env.
+		{Method: methods.SessionKeysSet, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string            `json:"session_id"`
+				Keys      map[string]string `json:"keys"`
+			}
+			if len(params) == 0 || json.Unmarshal(params, &p) != nil || p.SessionID == "" {
+				// The message never quotes the params: they hold keys.
+				return nil, jsonrpc.InvalidParams("params must be an object {session_id, keys: {NAME: value}}")
+			}
+			if len(p.Keys) > 0 {
+				if why := envRefusal(connFrom(ctx)); why != "" {
+					return nil, jsonrpc.Denied(strings.Replace(why, "env is", "keys are", 1))
+				}
+			}
+			res, err := s.app.SessionSetKeys(ctx, p.SessionID, p.Keys)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"session_id": p.SessionID, "keys": res.Keys, "ignored": res.Ignored}, nil
 		}},
 		{Method: methods.RuntimeKeys, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p application.RuntimeKeysParams

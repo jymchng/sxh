@@ -52,6 +52,30 @@ func (c *Client) SessionEnvSet(ctx context.Context, sessionID string, env map[st
 	return &out, nil
 }
 
+// SessionKeys is the result of session.keys.set: the variables kept and
+// those ignored, names only.
+type SessionKeys struct {
+	SessionID string   `json:"session_id"`
+	Keys      []string `json:"keys"`
+	Ignored   []string `json:"ignored"`
+}
+
+// SessionKeysSet replaces the provider key variables of the shell that
+// started or resumed the session (approver, feature session_keys;
+// docs/protocol/keys.md). The daemon keeps them in memory for that
+// session's model requests only; an empty keys drops them. A client
+// running inside a session's shell is refused.
+func (c *Client) SessionKeysSet(ctx context.Context, sessionID string, keys map[string]string) (*SessionKeys, error) {
+	if keys == nil {
+		keys = map[string]string{}
+	}
+	var out SessionKeys
+	if err := c.Do(ctx, "session.keys.set", map[string]any{"session_id": sessionID, "keys": keys}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // Places of SessionChildEnv.
 const (
 	ChildEnvBash       = "bash"
@@ -129,6 +153,9 @@ type ShellStatus struct {
 	MaxTimeoutMS     int64         `json:"max_timeout_ms"`
 	OutputLimit      int           `json:"output_limit"`
 	EnvAllow         []string      `json:"env_allow"`
+	// KeyEnv names the provider key variables session.keys.set takes
+	// (feature session_keys).
+	KeyEnv []string `json:"key_env,omitempty"`
 	// Session fields (shell.status with a session id).
 	SessionID string            `json:"session_id,omitempty"`
 	Cwd       string            `json:"cwd,omitempty"`

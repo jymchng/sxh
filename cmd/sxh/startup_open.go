@@ -136,15 +136,22 @@ func launchEnvSteps(ctx context.Context, link *daemonlink.Client, caps daemonlin
 	}
 	var st struct {
 		EnvAllow []string `json:"env_allow"`
+		KeyEnv   []string `json:"key_env"`
 	}
 	if !link.PeekRead(ctx, "shell.status", map[string]any{}, &st) {
 		return nil, false
 	}
-	env := shellenv.LaunchEnvFor(os.Environ(), st.EnvAllow)
-	return []daemonlink.OpenCall{
+	environ := os.Environ()
+	env := shellenv.LaunchEnvFor(environ, st.EnvAllow)
+	steps := []daemonlink.OpenCall{
 		{Method: "session.attach", Params: map[string]any{"session_id": sid, "client_id": link.ClientID(), "role": string(daemonlink.RoleApprover)}},
 		{Method: "session.env.set", Params: map[string]any{"session_id": sid, "env": env}},
-	}, true
+	}
+	if params, ok := daemonlink.SessionKeysParams(caps, sid, environ, st.KeyEnv); ok {
+		// A refusal (a detached client) does not end the launch's steps.
+		steps = append(steps, daemonlink.OpenCall{Method: "session.keys.set", Params: params, Optional: true})
+	}
+	return steps, true
 }
 
 // configSteps are the calls the configuration steps of a launch send
