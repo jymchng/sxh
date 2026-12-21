@@ -116,8 +116,16 @@ func init() {
 		return m.pollRootTree()
 	})
 	// Claude Code draws no line for the child view: the rule carries the
-	// child's description and the placeholder its type (AGENT-08). While
-	// the child runs, the footer's Esc hint reads `esc to stop`.
+	// child's description and the placeholder its type (AGENT-08; live
+	// 2.1.353 `──── Coordinate the kids ─`, captures
+	// cc-2.1.353/agent-panel-tree). While the child runs, the footer's
+	// Esc hint reads `esc to stop`.
+	RegisterRuleText(func(m *Model) string {
+		if cv := childView(m); cv != nil && cv.childID == m.s.ID() {
+			return term.Sanitize(cv.desc, term.Inline)
+		}
+		return ""
+	})
 	RegisterStatusValue(statusline.ValInterruptVerb, func(m *Model) string {
 		if childView(m) != nil {
 			return "stop"

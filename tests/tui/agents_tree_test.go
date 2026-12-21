@@ -34,6 +34,10 @@ func TestAgentPanelTree(t *testing.T) {
 	term.WaitFor("enter to view · x to stop")
 	term.Send(harness.KeyEnter)
 	term.WaitFor("Message @general-purpose")
+	// The rule carries the viewed agent's description (Claude Code).
+	term.WaitFor("Coordinate the kids ─")
+	// Its opening prompt under `› From main`.
+	term.WaitFor(func(s harness.Screen) bool { return hasLine(s, "› From main") && hasLine(s, "❯ e2e tree-parent go") })
 	s := term.WaitFor(func(s harness.Screen) bool {
 		rows := agentTree(s)
 		return len(rows) == 5 &&
@@ -49,14 +53,18 @@ func TestAgentPanelTree(t *testing.T) {
 	term.Checkpoint("agent-tree-child")
 
 	// View K1: the coordinator, K1 and its two agents two levels in, then
-	// K1's siblings.
+	// K1's siblings; six rows, five shown, then `↓ 1 more`.
 	term.Send(harness.KeyDown)
 	term.WaitFor(func(s harness.Screen) bool { return strings.HasPrefix(treeRow(s, 2), "❯ ├ ◯") })
 	term.Send(harness.KeyEnter)
 	term.WaitFor("Building sxh binary ─")
+	// Its transcript knows from the tree that its agents run in the
+	// background.
+	term.WaitFor("2 background agents launched")
+	term.WaitFor(func(s harness.Screen) bool { return hasLine(s, "› From another agent") && hasLine(s, "❯ e2e tree-kid one") })
 	term.WaitFor(func(s harness.Screen) bool {
 		rows := agentTree(s)
-		return len(rows) == 6 &&
+		return len(rows) == 7 && rows[6] == "  ↓ 1 more" &&
 			strings.HasPrefix(rows[1], "  ◯ general-purpose      waiting on 3 subagents · Coordinate the kids") &&
 			strings.HasPrefix(rows[2], "❯ ├ ● general-purpose    waiting on 2 subagents · Building sxh binary") &&
 			strings.HasPrefix(rows[3], "    ├ ◯ general-purpose  ") &&

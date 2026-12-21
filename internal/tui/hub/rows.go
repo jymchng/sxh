@@ -455,6 +455,13 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 			return nil, true
 		}
 	}
+	if kind == "task_prompt" {
+		// An agent's opening prompt reads as a prompt under `› From main`
+		// (`› From another agent` for an agent's agent), as Claude Code
+		// 2.1.353 shows it (live, captures cc-2.1.353/agent-panel-tree
+		// cc-04, cc-06; AGENT-37): renderUser draws it.
+		return nil, false
+	}
 	if !t.FromUser() {
 		// Any other input the daemon delivered by itself is never a user
 		// prompt: one dim line.

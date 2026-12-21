@@ -484,6 +484,19 @@ func (n *TreeNode) Subtree(id string) *TreeNode {
 // is the only source of a nested agent (below a child): its waiting
 // state follows the node; a child's also comes from subagent.waiting.
 func seedNode(s *Session, c *Subagent, n *TreeNode, nested bool) {
+	// A record the tree creates or changes re-renders its Agent call (a
+	// viewed agent's transcript learns from the tree that its agents run
+	// in the background).
+	type shown struct {
+		status, call string
+		bg           bool
+	}
+	before := shown{c.Status, c.CallID, c.Background}
+	defer func() {
+		if before != (shown{c.Status, c.CallID, c.Background}) {
+			s.touchCall(c.CallID)
+		}
+	}()
 	switch {
 	case n.Waiting != nil && !n.Waiting.Since.IsZero():
 		c.WaitingSince = n.Waiting.Since
