@@ -65,6 +65,15 @@ func SystemReducedMotion() bool {
 	return systemMotionOn
 }
 
+// PinSystemReducedMotion fixes what SystemReducedMotion reports, without
+// asking the system: tests whose screens must not depend on the
+// machine's Reduce Motion setting (a macOS ci runner has it on) call it
+// before they run.
+func PinSystemReducedMotion(on bool) {
+	systemMotionOnce.Do(func() {})
+	systemMotionOn = on
+}
+
 // ReducedMotionOn is the "Reduce motion" setting in force: the value of
 // prefersReducedMotion when it is set (false brings the animations back
 // on a Mac whose Reduce Motion is on), else the system's setting.

@@ -3,6 +3,7 @@ package app
 import (
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"os"
 	"strings"
 	"testing"
@@ -19,6 +20,10 @@ func TestMain(m *testing.M) {
 	autoNoticeOn = false  // fixtures start in auto mode; one test turns it on
 	agentsHintFor = 0     // the first ten seconds' `← for agents`; one test turns it on
 	soloGap = 0           // a ← opens the hub at once; TestLeftSoloGesture turns the wait on
+	// Screens do not depend on the machine's Reduce Motion setting
+	// (macOS ci runners have it on); cmd_config_motion_test.go sets it.
+	prefs.PinSystemReducedMotion(false)
+	systemReducedMotion = func() bool { return false }
 	flag.Parse()
 	// Every cached frame is checked against a fresh View (PERF-TUI-14),
 	// except when benchmarking (BenchmarkPerfAppView measures the cache).
