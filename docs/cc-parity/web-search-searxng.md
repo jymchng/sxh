@@ -515,6 +515,6 @@ sxh-only setting:
   search or fetch tool in auto mode when settings deny the built-in
   `WebSearch`". It concerns the auto-mode classifier; to be verified.
 
-So the backends are a deliberate difference, now listed in
-`docs/differences-from-cc.md`. Whether to keep them as an owner-approved
-deviation, or to remove them for strict parity, is an owner decision.
+So the backends are a deliberate difference, listed in
+`docs/differences-from-cc.md`. Owner decision, 2026-12-21: keep them as
+a deliberate difference (not removed for strict parity).
