@@ -191,35 +191,44 @@ func serverOrigin(raw string) string {
 
 // toolSignIns is the confirmation state of the sign-ins the tools
 // started: the sessions that answered No for a server, and the
-// questions that are open.
+// questions that are open (Module.signIns).
 type toolSignIns struct {
 	mu       sync.Mutex
 	declined map[string]bool
 	asking   map[string]bool
 }
 
-// toolSignInsOf holds each module's state (the Module type is not this
-// file's).
-var toolSignInsOf sync.Map // *Module → *toolSignIns
+// toolSignInsSet picks one of the two sets.
+type toolSignInsSet bool
 
-func (m *Module) toolSignIns() *toolSignIns {
-	v, _ := toolSignInsOf.LoadOrStore(m, &toolSignIns{declined: map[string]bool{}, asking: map[string]bool{}})
-	return v.(*toolSignIns)
+const (
+	signInsDeclined toolSignInsSet = false
+	signInsAsking   toolSignInsSet = true
+)
+
+func (s *toolSignIns) of(which toolSignInsSet) map[string]bool {
+	if s.declined == nil {
+		s.declined, s.asking = map[string]bool{}, map[string]bool{}
+	}
+	if which == signInsAsking {
+		return s.asking
+	}
+	return s.declined
 }
 
-func (s *toolSignIns) get(set map[string]bool, sessionID, name string) bool {
+func (s *toolSignIns) get(which toolSignInsSet, sessionID, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return set[sessionID+"\x00"+name]
+	return s.of(which)[sessionID+"\x00"+name]
 }
 
-func (s *toolSignIns) set(set map[string]bool, sessionID, name string, on bool) {
+func (s *toolSignIns) set(which toolSignInsSet, sessionID, name string, on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if on {
-		set[sessionID+"\x00"+name] = true
+		s.of(which)[sessionID+"\x00"+name] = true
 	} else {
-		delete(set, sessionID+"\x00"+name)
+		delete(s.of(which), sessionID+"\x00"+name)
 	}
 }
 
@@ -239,22 +248,22 @@ func (m *Module) canConfirmSignIn(ctx context.Context, sessionID string) bool {
 // to name whose browser step just ended. nil is a Yes; a No and a
 // cancelled question (Escape) are kept for the session.
 func (m *Module) confirmSignIn(ctx context.Context, sessionID, name, serverURL string) error {
-	st := m.toolSignIns()
+	st := &m.signIns
 	if !m.canConfirmSignIn(ctx, sessionID) {
 		return errSignInDeclined
 	}
-	st.set(st.asking, sessionID, name, true)
-	defer st.set(st.asking, sessionID, name, false)
+	st.set(signInsAsking, sessionID, name, true)
+	defer st.set(signInsAsking, sessionID, name, false)
 	actx, cancel := context.WithTimeout(ctx, signInAnswerTime)
 	defer cancel()
-	// The request belongs to the authenticate tool: clients that know
-	// it draw Claude Code's card (Yes / No, No selected); the others
-	// the usual form with Accept and Decline. The schema's title
+	// Purpose sign_in_confirm, on the authenticate tool: clients that
+	// know it draw Claude Code's card (Yes / No, No selected); the
+	// others the usual form with Accept and Decline. The schema's title
 	// carries the server's origin, the card's "server:" row.
 	schema, _ := json.Marshal(map[string]any{"type": "object", "properties": map[string]any{}, "title": serverOrigin(serverURL)})
 	out, err := m.interactionsModule().Elicit(actx, interactions.ElicitRequest{
 		SessionID: sessionID, Server: name, Tool: MCPName(name, authToolName),
-		Message: SignInQuestion(name), RequestedSchema: schema,
+		Message: SignInQuestion(name), RequestedSchema: schema, Purpose: interactions.PurposeSignInConfirm,
 	})
 	switch {
 	case err == nil && out["action"] == interactions.ActionAccept:
@@ -262,70 +271,8 @@ func (m *Module) confirmSignIn(ctx context.Context, sessionID, name, serverURL s
 	case actx.Err() != nil && ctx.Err() == nil:
 		return errSignInUnanswered
 	}
-	st.set(st.declined, sessionID, name, true)
+	st.set(signInsDeclined, sessionID, name, true)
 	return errSignInDeclined
-}
-
-// startToolSignIn is startSignIn for a sign-in the authenticate tool
-// starts in a session: the code is exchanged, the grant saved and the
-// server connected only once the person confirmed the sign-in
-// (confirmSignIn). A sign-in in progress that started less than
-// signInReuse ago is returned as is.
-func (m *Module) startToolSignIn(ctx context.Context, sessionID, ws, name, serverURL string) (*signIn, bool, error) {
-	k := authKey(ws, name)
-	m.auth.mu.Lock()
-	old := m.auth.pending[k]
-	m.auth.mu.Unlock()
-	if old != nil && time.Since(old.started) < signInReuse {
-		return old, true, nil
-	}
-	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	flow, err := m.pool.Authenticate(sctx, ws, name)
-	cancel()
-	if err != nil {
-		return nil, false, err
-	}
-	flow.Confirm = func(ctx context.Context) error { return m.confirmSignIn(ctx, sessionID, name, serverURL) }
-	wctx, wcancel := context.WithTimeout(context.Background(), signInTimeout)
-	si := &signIn{flow: flow, cancel: wcancel, done: make(chan struct{}), started: time.Now()}
-	m.auth.mu.Lock()
-	if m.auth.pending == nil {
-		m.auth.pending, m.auth.failed = map[string]*signIn{}, map[string]string{}
-	}
-	if old := m.auth.pending[k]; old != nil {
-		old.cancel()
-	}
-	m.auth.pending[k] = si
-	delete(m.auth.failed, k)
-	m.auth.mu.Unlock()
-
-	go func() {
-		defer close(si.done)
-		defer wcancel()
-		tok, err := flow.Wait(wctx) // asks flow.Confirm before the exchange
-		if err == nil {
-			_, err = m.pool.SaveGrant(wctx, ws, name, tok)
-			if mcp.IsAuthRequired(err) {
-				err = nil // stored; the server's own refusal shows in its state
-			}
-		}
-		si.err = err
-		m.auth.mu.Lock()
-		if m.auth.pending[k] == si {
-			delete(m.auth.pending, k)
-			if err != nil {
-				m.auth.failed[k] = err.Error()
-			}
-		}
-		m.auth.mu.Unlock()
-		if st, ok := m.pool.State(ws, name); ok {
-			m.onMCPChange(st)
-		}
-	}()
-	if st, ok := m.pool.State(ws, name); ok {
-		m.onMCPChange(st)
-	}
-	return si, false, nil
 }
 
 // mcpAuthTool is mcp__<server>__authenticate.
@@ -380,18 +327,25 @@ func (t *mcpAuthTool) Execute(ctx context.Context, _ json.RawMessage) (tools.Res
 	}
 	// Claude Code 2.1.353: a No to the question that confirms a sign-in
 	// holds for the session, and an open question is the one to answer.
-	st := t.m.toolSignIns()
+	st := &t.m.signIns
 	switch {
-	case st.get(st.declined, sessionID, name):
+	case st.get(signInsDeclined, sessionID, name):
 		return text("error", SignInDeclinedText(name))
-	case st.get(st.asking, sessionID, name):
+	case st.get(signInsAsking, sessionID, name):
 		return text("error", SignInWaitingText(name))
 	}
 	if !t.m.canConfirmSignIn(ctx, sessionID) {
 		return text("error", SignInCannotAskText(name))
 	}
 	t.m.pool.Register(snap.key, e.cfg)
-	si, reused, err := t.m.startToolSignIn(ctx, sessionID, snap.key, name, e.cfg.URL)
+	// The code is exchanged, the grant saved and the server connected
+	// only once the person confirmed the sign-in (confirmSignIn). A
+	// sign-in in progress that started less than signInReuse ago is
+	// handed out again.
+	serverURL := e.cfg.URL
+	si, reused, err := t.m.startSignIn(ctx, snap.key, name, signInReuse, func(ctx context.Context) error {
+		return t.m.confirmSignIn(ctx, sessionID, name, serverURL)
+	})
 	if err != nil {
 		return text("error", "Failed to start OAuth flow for "+display+": "+err.Error()+". Ask the user to run /mcp and authenticate manually.")
 	}

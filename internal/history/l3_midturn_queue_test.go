@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -59,6 +60,7 @@ func TestL3QueuedPromptsStartTogether(t *testing.T) {
 	// follows the last of them, and each text ends in a newline (Claude
 	// Code 2.1.353, live: captures cc-2.1.353/stop-reminders p20).
 	texts := lastUserTexts(reqs[1])
+	for _, m := range reqs[1].Messages { var x []string; for _, b := range m.Blocks { if tb, ok := b.(providers.TextBlock); ok { x = append(x, tb.Text) } }; t.Logf("DBG %s %q", m.Role, x) }
 	if n := len(texts); n < 3 || texts[n-3] != "queued one: say C\n" || texts[n-2] != "queued two: say D\n" ||
 		texts[n-1] != agent.StopReminderText(agent.StopReminderQueued) || strings.Count(text, "before they stopped you") != 1 {
 		t.Fatalf("the last user message = %q", texts)

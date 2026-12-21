@@ -374,7 +374,9 @@ func sandboxViolationIgnored(line, command string, ignore map[string][]string) b
 // sandboxWithRules adds what the permission rules of the settings files
 // say to the sandbox's lists, as Claude Code 2.1.337 merges them:
 // WebFetch(domain:...) allow rules with network.allowedDomains and deny
-// rules with deniedDomains, Edit(...) allow rules with
+// rules with deniedDomains (and SandboxNetworkAccess(domain:...) rules,
+// which "always" on the sandbox's site prompt saves since 2.1.353,
+// D353-100/D353-101), Edit(...) allow rules with
 // filesystem.allowWrite and deny rules with denyWrite, Read(...) deny
 // rules with denyRead. The allowing rules of the project's files are
 // left out where the project's own lists are (applySandboxScopes), and
@@ -389,7 +391,7 @@ func sandboxWithRules(cfg config.Sandbox, snap *settings.Snapshot) config.Sandbo
 		scope := settings.Scope(r.Scope)
 		allow := r.Effect == permissions.Allow
 		switch {
-		case r.Match == permissions.MatchDomain && r.ToolPattern == "WebFetch":
+		case r.Match == permissions.MatchDomain && (r.ToolPattern == "WebFetch" || r.ToolPattern == permissions.SandboxNetworkTool):
 			switch {
 			case !allow:
 				cfg.Network.DeniedDomains = add(cfg.Network.DeniedDomains, r.ResourcePattern)
