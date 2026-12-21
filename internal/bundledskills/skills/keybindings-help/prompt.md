@@ -164,7 +164,7 @@ These may still follow a chord prefix (`ctrl+x ctrl+d` is fine).
 
 ## Available Contexts
 
-Context names are matched case-insensitively. Claude Code's names are accepted too: `Chat` is `composer`, `Confirmation` and `PermissionPrompt` are `confirm`, `Config` is `settings`, `Scroll` and `Task` are `global`, `Pane` is `agents`, `DiffDialog` is `diff`, `AbovePromptSelect` is `question`. A block for one of Claude Code's contexts sxh has no surface for (`HeldMessage`, `FeedbackSurvey`, `AbovePrompt`, `AbovePromptInput`, `PaneField`, `SessionTabs`, `ProactivityMenu`, `Plugin`) is read and ignored.
+Context names are matched case-insensitively. Claude Code's names are accepted too: `Chat` is `composer`, `Confirmation` is `confirm`, `Config` is `settings`, `Scroll` and `Task` are `global`, `Pane` is `agents`, `DiffDialog` is `diff`, `AbovePromptSelect` is `question`. A block for one of Claude Code's contexts sxh has no surface for (`HeldMessage`, `FeedbackSurvey`, `AbovePrompt`, `AbovePromptInput`, `PaneField`, `SessionTabs`, `ProactivityMenu`, `Plugin`) is read and ignored.
 
 A key not bound in a context falls back to its parent context.
 
@@ -197,7 +197,7 @@ A key not bound in a context falls back to its parent context.
 | `diffPanel` | `global` | When the diff sidebar panel is open |
 | `attachments` | `global` | When navigating image attachments in a select dialog |
 | `selection` | `global` | While the keyboard cursor is shown (Shift+Left at an empty prompt) |
-| `afterCard` | `global` | While the card above the prompt asks about a blocked call or host |
+| `permissionPrompt` | `global` | When you can report a permission prompt as unwanted, or allow or deny a blocked command or site |
 | `permissions` | `tabs` | When the permission rules dialog (/permissions) is open |
 | `btw` | `global` | When the side question panel (/btw) is open |
 | `tui4Input` | `global` | When a one-line input dialog is open |
@@ -355,8 +355,9 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `selection:extendDown` | `shift+down` | `selection` | Select a row down |
 | `selection:extendLineStart` | `shift+home` | `selection` | Select to the start of the row |
 | `selection:extendLineEnd` | `shift+end` | `selection` | Select to the end of the row |
-| `afterCard:allowOnce` | `ctrl+x o` | `afterCard` | Allow what the card asks about once (a host: for this session) |
-| `afterCard:allowAlways` | `ctrl+x y` | `afterCard` | Always allow what the card asks about in this project |
+| `permissionPrompt:allowBlocked` | `ctrl+x y` | `permissionPrompt` | Always allow the blocked command or site in this project |
+| `permissionPrompt:allowBlockedOnce` | `ctrl+x o` | `permissionPrompt` | Allow the blocked command once (a site: for this session) |
+| `permissionPrompt:denyBlocked` | `ctrl+x d` | `permissionPrompt` | Deny the blocked command or site and go on to the next prompt |
 | `permissions:search` | `/` | `permissions` | Search permission rules |
 | `btw:copy` | `c` | `btw` | Copy the side answer |
 | `btw:fork` | `f` | `btw` | Fork the session with the side question |

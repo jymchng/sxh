@@ -230,7 +230,7 @@ func agentsCommand() *cmdline.Command {
 			opt("--setting-sources <sources>", "Comma-separated list of setting sources to load (user, project, local)."),
 			opt("--settings <file-or-json>", "Settings file or JSON string to apply to the agent view and dispatched sessions"),
 			hidden("--managed-settings <json>"),
-			opt("--strict-mcp-config", "Only use MCP servers from --mcp-config in dispatched sessions"),
+			opt("--strict-mcp-config", "Only use built-in MCP servers and those from --mcp-config in dispatched sessions"),
 		},
 		Run: func(p *cmdline.Parsed) int {
 			if p.Has("json") {

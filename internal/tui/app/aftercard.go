@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // The after-turn card (Claude Code 2.1.347, D347-02, and 2.1.349,
@@ -50,12 +52,40 @@ import (
 // subagent has finished; the answer names the subagent's session
 // (child_session_id) and this session runs the command.
 //
-// INFERRED, NOT CAPTURED: the network card (the sandbox does not start
-// on the probe machine); its words are 2.1.351's string table's.
+// Ctrl+X D (Claude Code 2.1.353, permissionPrompt:denyBlocked, D353-03)
+// denies what is asked about and goes on to the next question. The
+// command card closes and nothing is sent. INFERRED, NOT CAPTURED: the
+// words of the third key on the command card (auto mode does not run
+// signed out); the site question's `ctrl+x d deny` is captured.
+//
+// 2.1.353 (D353-90) shows Claude's description of the command on the
+// card and shows the card only when auto mode gave a reason. INFERRED,
+// NOT CAPTURED: where the description stands (the row above the
+// command, dim).
+//
+// The sites the sandbox blocked are asked about one at a time, the
+// newest first, in two rows under the call (netRows in the transcript
+// package, captured live: captures/cc-2.1.353/sandbox-site-prompt):
+//
+//	⎿  Blocked example.org, example.net
+//	╭ Allow example.com in the sandbox?
+//	╰ ctrl+x y always · ctrl+x o this session · ctrl+x d deny · <docs link>
+//
+// Ctrl+X O and Ctrl+X Y allow the site (sandbox.network.allow), leave
+// `⎿  ✔ Allowed example.net for this session` or `⎿  ✔ Always allowed
+// example.org in this project` under the call, and Claude is told in a
+// turn of its own; the next site is asked about when that turn has
+// ended. Ctrl+X D leaves the site in the `Blocked` row and asks about
+// the next at once. The question is hidden while a turn runs and comes
+// back after it, also after a message that was queued during the turn
+// (D353-68). A message sent while a question is open closes that
+// question (its site stays blocked); the other sites are then asked
+// about after that message's turn, above the prompt input and not under
+// the call, and an answer there shows as a notice (`allowed example.org
+// for this session`, `always allowed example.org in this project`).
 // afterCard is one card's subject.
 type afterCard struct {
-	network bool
-	turnID  string
+	turnID string
 	// A command auto mode blocked: its permission.blocked sequence.
 	seq             int64
 	command, reason string
@@ -65,11 +95,49 @@ type afterCard struct {
 	// child is the subagent's session whose call was blocked ("" for a
 	// call of this session).
 	child string
-	// A host the sandbox refused.
+}
+
+// Site states of a blocked call.
+const (
+	netPending = iota // not asked about yet, or the question is open
+	netDenied         // ctrl+x d
+	netClosed         // a message closed its question
+	netAllowed        // allowed, here or above the prompt
+)
+
+type netSite struct {
 	host string
+	st   int
+}
+
+// netCallState is one call the sandbox blocked sites of.
+type netCallState struct {
+	callID, turnID string
+	sites          []*netSite
+	// allowed are the sites allowed on the question under the call.
+	allowed []transcript.NetAllowed
+	// done: the call's turn has ended. stale: a message was sent after
+	// that, so the question is drawn above the prompt input.
+	done, stale bool
+}
+
+// floats reports that the call's question is drawn above the prompt
+// input: a later message moved the conversation on, or the call is not
+// known (an event without a call id).
+func (c *netCallState) floats() bool { return c.stale || c.callID == "" }
+
+// netAsk is the open question about a site.
+type netAsk struct {
+	c    *netCallState
+	site *netSite
 }
 
 type afterCardState struct {
+	// net are the calls the sandbox blocked sites of, oldest first, and
+	// netAsk the open question (nil: none).
+	net    []*netCallState
+	netAsk *netAsk
+
 	// pending are the candidates of the running turns, newest last.
 	pending []afterCard
 	// subPending are the commands subagents were blocked on, newest
@@ -91,7 +159,63 @@ func afterCardOf(m *Model) *afterCardState {
 // stack); the one-row card of a call that is not a shell command has
 // none.
 func (m *Model) afterCardOn() bool {
-	return m.afterCard != nil && m.afterCard.shown != nil && m.afterCard.shown.scope != "review"
+	return m.afterCard != nil && (m.afterCard.netAsk != nil || (m.afterCard.shown != nil && m.afterCard.shown.scope != "review"))
+}
+
+// noReason reports a block auto mode gave no reason for: Claude Code
+// 2.1.353 shows no card then (D353-90).
+func noReason(reason string) bool {
+	r := strings.TrimSpace(reason)
+	return r == "" || strings.EqualFold(strings.TrimSuffix(r, "."), "No reason provided")
+}
+
+// netSync gives the transcript the state of a call's sites.
+func (m *Model) netSync(c *netCallState) {
+	if c.callID == "" {
+		return
+	}
+	st := transcript.NetState{Allowed: c.allowed}
+	if a := m.afterCard.netAsk; a != nil && a.c == c && !c.floats() {
+		st.Asking = a.site.host
+		st.KeyAlways = m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y")
+		st.KeyOnce = m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o")
+		st.KeyDeny = m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d")
+	}
+	m.autoRows.SetNet(c.callID, st)
+}
+
+// netHide takes the open question off the screen (the site stays to be
+// asked about, unless st says otherwise).
+func (m *Model) netHide(st int) {
+	a := m.afterCard.netAsk
+	if a == nil {
+		return
+	}
+	a.site.st = st
+	m.afterCard.netAsk = nil
+	m.netSync(a.c)
+}
+
+// netAskNext opens the question about the newest site not asked about
+// yet, if there is one and no question is open.
+func (m *Model) netAskNext() {
+	st := m.afterCard
+	if st.netAsk != nil {
+		return
+	}
+	for i := len(st.net) - 1; i >= 0; i-- {
+		c := st.net[i]
+		if !c.done {
+			continue
+		}
+		for j := len(c.sites) - 1; j >= 0; j-- {
+			if c.sites[j].st == netPending {
+				st.netAsk = &netAsk{c: c, site: c.sites[j]}
+				m.netSync(c)
+				return
+			}
+		}
+	}
 }
 
 func init() {
@@ -128,6 +252,9 @@ func init() {
 			if p.Card != "review" && (!shell || cmd == "") {
 				return nil
 			}
+			if noReason(p.Reason) {
+				return nil // 2.1.353: the card comes up only with a reason
+			}
 			st.pending = append(st.pending, afterCard{turnID: p.TurnID, seq: ev.Sequence, command: cmd, reason: p.Reason,
 				scope: p.Card, callID: p.CallID})
 		case "subagent.blocked":
@@ -144,7 +271,7 @@ func init() {
 				cmd = strings.TrimSpace(p.Resource)
 			}
 			if p.Source != "classifier" || p.Child == "" || p.Sequence == 0 || cmd == "" || (p.Card != "always" && p.Card != "session") ||
-				!m.gate(string(daemonlink.GatePermissionBlockedCard)) {
+				noReason(p.Reason) || !m.gate(string(daemonlink.GatePermissionBlockedCard)) {
 				return nil
 			}
 			st.subPending = append(st.subPending, afterCard{seq: p.Sequence, command: cmd, reason: p.Reason, scope: p.Card, child: p.Child})
@@ -170,7 +297,7 @@ func init() {
 			}
 			keep := st.pending[:0]
 			for _, c := range st.pending {
-				if c.network || c.turnID != p.TurnID || c.callID == "" || c.callID == p.CallID {
+				if c.turnID != p.TurnID || c.callID == "" || c.callID == p.CallID {
 					keep = append(keep, c)
 				}
 			}
@@ -179,20 +306,33 @@ func init() {
 			var p struct {
 				Host   string `json:"host"`
 				TurnID string `json:"turn_id"`
+				CallID string `json:"call_id"`
 			}
 			if ev.Decode(&p) != nil || p.Host == "" {
 				return nil
 			}
-			for _, c := range st.pending {
-				if c.network && c.host == p.Host && c.turnID == p.TurnID {
-					return nil // one card per host and turn
+			var c *netCallState
+			for _, o := range st.net {
+				if o.turnID == p.TurnID && o.callID == p.CallID && !o.done {
+					c = o
 				}
 			}
-			st.pending = append(st.pending, afterCard{network: true, turnID: p.TurnID, host: p.Host})
+			if c == nil {
+				c = &netCallState{callID: p.CallID, turnID: p.TurnID}
+				st.net = append(st.net, c)
+			}
+			for _, site := range c.sites {
+				if site.host == p.Host {
+					return nil // one question per site and call
+				}
+			}
+			c.sites = append(c.sites, &netSite{host: p.Host})
 		case "turn.started":
 			// A new turn takes the card away; Claude asks again if it
-			// still needs the call.
+			// still needs the call. The question about a site is only
+			// hidden: it comes back when the turn has ended.
 			st.shown = nil
+			m.netHide(netPending)
 		case "turn.completed", "turn.interrupted", "turn.cancelled":
 			var p struct {
 				TurnID string `json:"turn_id"`
@@ -211,9 +351,15 @@ func init() {
 				keep = append(keep, c)
 			}
 			st.pending = keep
+			for _, c := range st.net {
+				if p.TurnID == "" || c.turnID == p.TurnID {
+					c.done = true
+				}
+			}
 			if ev.Type != "turn.completed" {
 				return nil
 			}
+			m.netAskNext()
 			if last == nil {
 				// No call of this session to ask about: the newest
 				// command a finished subagent was blocked on.
@@ -242,8 +388,18 @@ func init() {
 	RegisterKeyHook(afterCardKey)
 	RegisterSubmitHook(func(m *Model, _ composer.Submission) (tea.Cmd, bool) {
 		// A message of the person's own answers the card: it goes away.
-		if m.afterCard != nil {
-			m.afterCard.shown = nil
+		// It closes the open question about a site too (the site stays
+		// blocked); the sites of turns that have ended are from then on
+		// asked about above the prompt input.
+		if st := m.afterCard; st != nil {
+			st.shown = nil
+			m.netHide(netClosed)
+			for _, c := range st.net {
+				if c.done && !c.stale {
+					c.stale = true
+					m.netSync(c)
+				}
+			}
 		}
 		return nil, false
 	})
@@ -257,12 +413,6 @@ func (m *Model) afterCardKey(a keymap.Action, def string) string {
 	return def
 }
 
-// afterCardKeys are the network card's key labels.
-func (m *Model) afterCardKeys(once string) string {
-	return m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o") + " " + once + " · " +
-		m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y") + " always allow in this project"
-}
-
 // blockedCardKeys is the command card's key row (Claude Code 2.1.351):
 // the lasting answer first.
 func (m *Model) blockedCardKeys(scope string) string {
@@ -271,29 +421,55 @@ func (m *Model) blockedCardKeys(scope string) string {
 		lasting = "to allow for this session and retry"
 	}
 	return m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y") + " " + lasting + " · " +
-		m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o") + " to allow once"
+		m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o") + " to allow once · " +
+		m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d") + " to deny"
+}
+
+// description is Claude's description of a blocked command: the
+// `description` of the Bash call ("" when the call is not known or has
+// none).
+func (m *Model) blockedDescription(callID string) string {
+	if callID == "" || m.s == nil {
+		return ""
+	}
+	for _, it := range m.s.Items() {
+		if it.Type != state.ItemToolCall {
+			continue
+		}
+		if cid, _, args := it.ToolCall(); cid == callID {
+			var a struct {
+				Description string `json:"description"`
+			}
+			_ = json.Unmarshal(args, &a)
+			return strings.TrimSpace(term.Sanitize(a.Description, term.Inline))
+		}
+	}
+	return ""
 }
 
 // afterCardRows draws the card: a blank row, the question in bold, what
 // was blocked, and the keys, dim.
 func (m *Model) afterCardRows(w int) []string {
-	if m.afterCard == nil || m.afterCard.shown == nil {
+	if m.afterCard == nil {
 		return nil
+	}
+	var float []string
+	if a := m.afterCard.netAsk; a != nil && a.c.floats() {
+		// The question about a site of an earlier turn: above the
+		// prompt input, not indented, a blank row on each side.
+		rc := transcript.RenderCtx{W: w, O: transcript.Options{Theme: m.th, Glyphs: m.g, Hyperlinks: m.o.Term.Hyperlinks}}
+		float = append([]string{""}, transcript.NetPromptLines(term.Sanitize(a.site.host, term.Inline),
+			m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y"), m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o"),
+			m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d"), rc)...)
+		float = append(float, "")
+	}
+	if m.afterCard.shown == nil {
+		return float
 	}
 	c := m.afterCard.shown
 	tw := max(w-2, 10)
-	bold := m.th.Spec(theme.Text)
-	bold.Bold = true
 	line := func(s string) string { return "  " + term.Truncate(s, tw) }
-	out := []string{""}
-	if c.network {
-		out = append(out,
-			line(bold.Render("Allow network request")),
-			line("Host: "+term.Sanitize(c.host, term.Inline)),
-			line("Do you want to allow this connection?"),
-			line(m.th.Render(theme.Subtle, m.afterCardKeys("allow for this session"))))
-		return out
-	}
+	out := append(float, "")
 	head := "• Blocked by auto mode"
 	if r := strings.TrimSpace(term.Sanitize(c.reason, term.Inline)); r != "" {
 		// Claude Code's reason is the category in brackets, shown
@@ -308,6 +484,9 @@ func (m *Model) afterCardRows(w int) []string {
 		return append(out, term.Truncate(m.th.Render(theme.Warning, head+" ")+m.th.Render(theme.Subtle, m.g.Sep+" /permissions to review"), w))
 	}
 	out = append(out, term.Truncate(m.th.Render(theme.Warning, head), w))
+	if d := m.blockedDescription(c.callID); d != "" {
+		out = append(out, line(m.th.Render(theme.Subtle, d)))
+	}
 	cmd := term.Sanitize(c.command, term.Inline)
 	if term.Width(cmd) <= tw {
 		out = append(out, "  "+cmd)
@@ -324,29 +503,21 @@ func (m *Model) afterCardRows(w int) []string {
 }
 
 func afterCardKey(m *Model, _ tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
-	if !m.afterCardOn() || (a != keymap.AfterCardAllowOnce && a != keymap.AfterCardAllowAlways) {
+	if !m.afterCardOn() || (a != keymap.AfterCardAllowOnce && a != keymap.AfterCardAllowAlways && a != keymap.AfterCardDeny) {
 		return nil, false
 	}
-	c := *m.afterCard.shown
-	m.afterCard.shown = nil
+	st := m.afterCard
 	always := a == keymap.AfterCardAllowAlways
-	if c.network {
-		scope := "session"
-		if always {
-			scope = "local"
-		}
-		return call(m, "sandbox.network.allow", map[string]any{"session_id": m.sid(), "host": c.host, "scope": scope, "retry": true},
-			func(m *Model, _ json.RawMessage, err error) tea.Cmd {
-				if err != nil {
-					return m.failed("sandbox.network.allow", err)
-				}
-				if always {
-					m.toast("Saved a rule for this project.", 4*time.Second)
-				} else {
-					m.toast("Allowed for this session.", 4*time.Second)
-				}
-				return nil
-			}), true
+	if st.shown == nil || st.shown.scope == "review" {
+		return m.netAnswer(a), true
+	}
+	c := *st.shown
+	st.shown = nil
+	if a == keymap.AfterCardDeny {
+		// Denied: the card closes, nothing is retried, and the next
+		// question (a site the sandbox blocked) is already open.
+		m.blockedAnswered(c.callID)
+		return nil, true
 	}
 	// The command card: the daemon writes the notice row ("Told sxh it
 	// may retry …", "Allowed for this session.", "Saved a rule for this
@@ -390,6 +561,64 @@ func afterCardKey(m *Model, _ tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) 
 		}
 		return retry(m)
 	}), true
+}
+
+// netAnswer answers the open question about a site.
+func (m *Model) netAnswer(a keymap.Action) tea.Cmd {
+	st := m.afterCard
+	ask := st.netAsk
+	if ask == nil {
+		return nil
+	}
+	if a == keymap.AfterCardDeny {
+		// The site stays blocked; the next one is asked about at once.
+		m.netHide(netDenied)
+		m.netAskNext()
+		return nil
+	}
+	always, host, float := a == keymap.AfterCardAllowAlways, ask.site.host, ask.c.floats()
+	if !float {
+		ask.c.allowed = append(ask.c.allowed, transcript.NetAllowed{Host: host, Always: always})
+	}
+	m.netHide(netAllowed)
+	scope := "session"
+	if always {
+		scope = "local"
+	}
+	return call(m, "sandbox.network.allow", map[string]any{"session_id": m.sid(), "host": host, "scope": scope, "retry": true},
+		func(m *Model, raw json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				// Not allowed after all: the row goes and the site is
+				// asked about again.
+				ask.site.st = netPending
+				ask.c.allowed = slices.DeleteFunc(ask.c.allowed, func(n transcript.NetAllowed) bool { return n.Host == host })
+				m.netSync(ask.c)
+				if !m.busy() {
+					m.netAskNext()
+				}
+				return m.failed("sandbox.network.allow", err)
+			}
+			if float {
+				// Claude Code's notice for an answer given above the
+				// prompt input.
+				text := "allowed " + host + " for this session"
+				if always {
+					text = "always allowed " + host + " in this project"
+				}
+				m.toast(text, 4*time.Second)
+			}
+			var res struct {
+				TurnID string `json:"turn_id"`
+			}
+			if json.Unmarshal(raw, &res) != nil || res.TurnID == "" {
+				// No turn tells Claude (an older daemon): the next site
+				// is asked about now, not at that turn's end.
+				if !m.busy() {
+					m.netAskNext()
+				}
+			}
+			return nil
+		})
 }
 
 // blockedAnswered drops "· /permissions to review" from the transcript

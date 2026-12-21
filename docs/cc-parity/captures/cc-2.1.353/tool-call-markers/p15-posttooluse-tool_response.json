@@ -1,0 +1,11 @@
+{
+ "stdout": "",
+ "stderr": "",
+ "interrupted": false,
+ "isImage": false,
+ "noOutputExpected": false,
+ "backgroundTaskId": "bhxkqkw8h",
+ "backgroundOutputPath": "/tmp/claude-NNNN/-var-tmp-cc353-a1-probe-proj-p15/a65f178f-fa24-46ae-b975-112d93f9b51f/tasks/bhxkqkw8h.output",
+ "backgroundedToDeliverMessage": true,
+ "backgroundedForAgentReport": true
+}

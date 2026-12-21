@@ -206,3 +206,27 @@ func TestAPIErrorMessageRequestID(t *testing.T) {
 		t.Fatalf("message %s", out.String())
 	}
 }
+
+// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a single
+// exchange too long for the model says so in api_error_params; another
+// too long request has api_error prompt_too_long.
+func TestAPIErrorMessagePromptTooLong(t *testing.T) {
+	for _, c := range []struct {
+		text, key string
+	}{
+		{"Prompt is too long · the request is ~250000 tokens (limit 200000) and this conversation's own content is most of it. A single-exchange conversation cannot be compacted; start with less content (smaller files or pasted text).", "api_error_params"},
+		{"Prompt is too long", "api_error"},
+	} {
+		var out bytes.Buffer
+		r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+		r.cc.initDone = true
+		r.ccAPIErrorMessage(&state.Turn{ID: "t1", Metadata: map[string]string{"error_api": "prompt_too_long"}}, c.text, json.RawMessage(`400`), "invalid_request_error")
+		m := ndjson(t, out.String())
+		if len(m) != 1 || m[0][c.key] == nil {
+			t.Fatalf("%q: message %s", c.text, out.String())
+		}
+		if c.key == "api_error" && m[0]["api_error"] != "prompt_too_long" || c.key == "api_error_params" && m[0]["api_error"] != nil {
+			t.Fatalf("%q: message %s", c.text, out.String())
+		}
+	}
+}

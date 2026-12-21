@@ -1652,7 +1652,12 @@ event: the frames travel as mailbox entries and are read as
   nothing; `TaskCreate` sends nothing. A teammate's `TaskUpdate` that
   completes a task ends its result with `Task completed. Call TaskList
   now to find your next available task or see if your work unblocked
-  others.`
+  others.` With teams on, a `TaskUpdate` that changes the status to
+  `in_progress` or sets another owner on a task whose blockers (those
+  from before the call) are not all completed or deleted still makes
+  the change; its result data gains `openBlockers` (the ids of the open
+  blockers) and its text ends with `Warning: task #<id> is still
+  blocked by #<a>, #<b>.` (Claude Code 2.1.353).
 - `teammate_terminated`. When a teammate's approving `shutdown_response`
   is accepted, its open tasks go back to the list (owner cleared, status
   `pending`; `tasks.updated` follows) and the lead's mailbox gets, from

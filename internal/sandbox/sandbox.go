@@ -117,6 +117,10 @@ type Spec struct {
 	// AllowLocalBinding lets the command bind and reach localhost ports
 	// (macOS; a Linux sandbox has its own loopback).
 	AllowLocalBinding bool
+	// AllowLocalPorts are the localhost TCP ports the command may
+	// connect to (macOS, sandbox.network.allowLocalPorts): no binding
+	// and no accepting.
+	AllowLocalPorts []int
 	// AllowMachLookup are more Mach service names the command may look
 	// up (macOS; a trailing * matches a prefix). WeakerNetwork adds
 	// com.apple.trustd.agent, AppleEvents the Apple Events services.

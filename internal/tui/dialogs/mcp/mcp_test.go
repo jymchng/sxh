@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -67,29 +68,74 @@ func TestStatusWordsGlyphsAndOutcome(t *testing.T) {
 	}
 }
 
-func TestDeniedServerCanStillBeApproved(t *testing.T) {
-	d := New(List{Servers: []Server{{Name: "db", Scope: "project", Status: "denied", Approval: "denied", Enabled: true}}})
+// D352-51, Claude Code 2.1.353 (live, captures cc-2.1.353/mcp-pending):
+// the project's .mcp.json servers that wait for approval or were
+// rejected stand under their own headings below the loaded servers,
+// with what to do; they are not counted and cannot be opened.
+func TestUnapprovedServersAsClaudeCode(t *testing.T) {
 	e := env(term.Unicode)
-	d.View(e, 100, 40)
+	d := New(List{State: kit.State{Trusted: true}, Servers: []Server{
+		{Name: "gamma", Scope: "project", Status: "pending_approval", Approval: "pending", Enabled: true},
+		{Name: "beta", Scope: "project", Status: "denied", Approval: "denied", Enabled: true},
+		{Name: "alpha", Scope: "project", Status: "denied", Approval: "denied", Enabled: true},
+	}})
+	raw := strings.Join(d.View(e, 120, 40), "\n")
+	got := strings.Split(term.StripANSI(raw), "\n")
+	for i := range got {
+		got[i] = strings.TrimRight(got[i], " ")
+	}
+	want := []string{
+		"  MCP servers",
+		"  0 servers",
+		"",
+		"    Pending approval (restart sxh and approve when asked)",
+		"    gamma · ◯ from this project's .mcp.json",
+		"",
+		"    Rejected (run `sxh mcp reset-project-choices`, restart, and approve)",
+		"    alpha · ◯ from this project's .mcp.json",
+		"    beta · ◯ from this project's .mcp.json",
+		"",
+		"  Learn more: " + Docs,
+		"",
+		"  esc to close",
+	}
+	if len(got) < len(want)+1 || strings.Join(got[1:1+len(want)], "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// The headings' first words are bold, the rest dim; a row's name is
+	// plain and the rest dim.
+	dim := e.Theme.Render(theme.Subtle, " · ◯ from this project's .mcp.json")
+	for _, part := range []string{theme.Spec{Bold: true}.Render("  Pending approval"), theme.Spec{Bold: true}.Render("  Rejected"),
+		e.Theme.Render(theme.Subtle, "(restart sxh and approve when asked)"), "  gamma" + dim} {
+		if !strings.Contains(raw, part) {
+			t.Fatalf("missing %q in:\n%q", part, raw)
+		}
+	}
+	// Nothing opens.
+	d.HandleAction(e, keymap.SelectNext, "down")
 	d.HandleAction(e, keymap.SelectAccept, "enter")
+	if s := screen(d, e); strings.Contains(s, "Status:") || strings.Contains(s, "Use this MCP server") || !strings.Contains(s, "0 servers") {
+		t.Fatalf("an unapproved server opened:\n%s", s)
+	}
+
+	// With a loaded server: counted alone, first and focused; the two
+	// groups follow the scope groups.
+	d = New(List{State: kit.State{Trusted: true}, Servers: []Server{
+		{Name: "gamma", Scope: "project", Status: "pending_approval", Approval: "pending", Enabled: true},
+		{Name: "usrv", Scope: "user", Source: "/h/.sxh.json", Status: "failed", Enabled: true},
+		{Name: "alpha", Scope: "project", Approval: "denied", Status: "denied", Enabled: true},
+	}})
 	s := screen(d, e)
-	if !strings.Contains(s, "Use this MCP server") || strings.Contains(s, "Continue without") || strings.Contains(s, "Restart") {
-		t.Fatalf("denied detail:\n%s", s)
+	for _, part := range []string{"  1 server\n", "    User MCPs (/h/.sxh.json)\n  ❯ ✘ usrv\n\n    Pending approval (", "    gamma · ◯ from this project's .mcp.json\n\n    Rejected (",
+		"  enter to view · esc to close"} {
+		if !strings.Contains(s, part) {
+			t.Fatalf("missing %q in:\n%s", part, s)
+		}
 	}
 	d.HandleAction(e, keymap.SelectNext, "down")
-	_, cmd := d.HandleAction(e, keymap.SelectAccept, "enter")
-	if cmd == nil {
-		t.Fatal("no intent")
-	}
-	if a, ok := cmd().(Approve); !ok || !a.Approved || !a.All || a.Name != "db" {
-		t.Fatalf("intent %#v", cmd())
-	}
-	// A server that vanished from the list closes its detail.
-	d.HandleAction(e, keymap.SelectCancel, "esc")
 	d.HandleAction(e, keymap.SelectAccept, "enter")
-	d.Set(List{})
-	if s := screen(d, e); !strings.Contains(s, "0 servers") {
-		t.Fatalf("stale detail:\n%s", s)
+	if s := screen(d, e); !strings.Contains(s, "usrv") || !strings.Contains(s, "Status:") {
+		t.Fatalf("the loaded server did not open:\n%s", s)
 	}
 }
 

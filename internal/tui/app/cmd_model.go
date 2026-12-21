@@ -228,13 +228,86 @@ func init() {
 	// will apply (a prompt, and ultrathinkApplies), as in Claude Code.
 	RegisterSetupHook(func(m *Model) tea.Cmd {
 		m.comp.AddMarker(func(buf []rune) []composer.Mark {
-			if len(buf) == 0 || buf[0] == '/' || buf[0] == '!' || !m.ultrathinkApplies() {
+			if len(buf) == 0 || buf[0] == '!' || !ultrathinkText(string(buf)) || !m.ultrathinkApplies() {
 				return nil
 			}
 			return ultrathinkMarks(buf)
 		})
 		return nil
 	})
+	RegisterSubmitHook(pathPrompt)
+}
+
+// slashPathRe is the first word of a text that starts with "/" and is a
+// file path, not a slash command, for the ultrathink keyword (Claude
+// Code 2.1.353, D353-62, measured live on the composer's rainbow mark):
+// two or more path segments, the last with an extension, then an
+// optional line and column and one "," or ":". `/src/x.go`,
+// `/a/.env`, `/a/b.c:12:3` and `/a/b.c,` are paths; `/a/b`, `/x.go`,
+// `/a/b.c/`, `/a//b.c`, `/a/b.c-d` and `/a/b.c;` are not.
+var slashPathRe = regexp.MustCompile(`^(?:/[^/\s]+)+/[^/\s]*\.\w+(?::\d+){0,2}[,:]?$`)
+
+// ultrathinkText reports whether the ultrathink keyword counts in text:
+// any prompt that does not start with "/", and one whose first word is
+// a file path (slashPathRe). A slash command gets neither the mark nor
+// the effort, and nor does any other text that starts with "/", even
+// when it is sent as a prompt (`/a/b ultrathink` goes out at the
+// session's effort in Claude Code 2.1.353).
+func ultrathinkText(text string) bool {
+	if !strings.HasPrefix(text, "/") {
+		return true
+	}
+	first := text
+	if i := strings.IndexFunc(text, unicode.IsSpace); i >= 0 {
+		first = text[:i]
+	}
+	return slashPathRe.MatchString(first)
+}
+
+// commandNameRe is Claude Code's test of a typed name that is no
+// command: a name of these characters only is reported as unknown; any
+// other is taken for a file path and the text is sent as a prompt.
+var commandNameRe = regexp.MustCompile(`^[a-zA-Z0-9:_-]+$`)
+
+// pathPrompt sends a text that starts with "/" as a prompt when its
+// first word is no command and is a file path: it has a character no
+// command name has (`/src/x.go fix this`, `/a/b`), or the path exists
+// (`/tmp is full`). Claude Code 2.1.353, live: `/a/b hello`,
+// `/x.go hello` and `/a/b.c hello` are sent as typed, while `/foo hello`
+// and `/Tmp hello` give `Unknown command`.
+func pathPrompt(m *Model, sub composer.Submission) (tea.Cmd, bool) {
+	text := strings.TrimRight(sub.Text, "\n")
+	if sub.Command == "" || sub.Shell || sub.Builtin || !strings.HasPrefix(text, "/") {
+		return nil, false
+	}
+	name := sub.Command
+	if _, ok := commands.Lookup(name); ok {
+		return nil, false
+	}
+	st := feature[customCmds](m, "custom")
+	if _, ok := st.kinds[name]; ok {
+		return nil, false
+	}
+	if _, ok := st.aliases[name]; ok {
+		return nil, false
+	}
+	if m.modelOnlyText(name) != "" || m.serviceCommandText(name) != "" {
+		return nil, false
+	}
+	// The name as typed (sub.Command is in lower case).
+	typed := text[1:]
+	if i := strings.IndexFunc(typed, unicode.IsSpace); i >= 0 {
+		typed = typed[:i]
+	}
+	if commandNameRe.MatchString(typed) {
+		if _, err := os.Stat("/" + typed); err != nil {
+			return nil, false
+		}
+	}
+	m.comp.CloseMenu()
+	m.rememberPastes(text, sub.Parts)
+	m.rememberImages(text, sub.Images)
+	return m.sendPrompt(text, sub.Queue), true
 }
 
 // helpWords and listWords are Claude Code's argument words that ask for
@@ -1293,7 +1366,7 @@ const ultrathinkEffort = "xhigh"
 // ultrathink maps the keyword to turn.submit{effort: "xhigh"} for this
 // turn only (HEAD-14), when ultrathinkApplies.
 func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
-	if o.Effort != "" || !ultrathinkRe.MatchString(text) || !m.ultrathinkApplies() {
+	if o.Effort != "" || !ultrathinkRe.MatchString(text) || !ultrathinkText(text) || !m.ultrathinkApplies() {
 		return
 	}
 	o.Effort = ultrathinkEffort

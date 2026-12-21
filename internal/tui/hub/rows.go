@@ -872,6 +872,11 @@ func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 		}
 		return out
 	}
+	if m.Relation == "child" && m.FromLabel == webFetchAgentType {
+		// Claude Code 2.1.353 (D353-103): the web-fetch agent's report
+		// is the Fetch call's result, not a message row.
+		return nil
+	}
 	rel := ""
 	switch m.Relation {
 	case "parent":

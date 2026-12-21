@@ -382,6 +382,10 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		}
 	}
 	res, cerr := ModsJudgeOf(ctx, creq, classify) // mods: tool.judge
+	if v.blockOnly && cerr != nil && ctx.Err() == nil {
+		// An ask rule's prompt follows: nothing is blocked unchecked.
+		return false, false, "", nil
+	}
 	if errors.Is(cerr, ErrNoClassifier) {
 		// No classifier runs for this session: Claude Code's words.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
@@ -440,7 +444,7 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	}
 	why := strings.TrimSpace(res.Reason)
 	if why == "" {
-		why = "No reason provided"
+		why = AutoNoReason
 	}
 	extra := map[string]any{
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
@@ -448,14 +452,20 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	// Claude Code names the tool in the closing sentence ("… a
 	// permission rule for Bash to their settings.").
 	toModel := AutoDenialMessage(req.Tool, why)
-	if scope := s.cardScope(ctx, req, q); scope != "" {
+	if scope := s.cardScope(ctx, req, q); scope != "" && strings.TrimSpace(res.Reason) != "" {
 		// The after-turn card will ask the user about this command:
 		// the model is told to end its turn on it (Claude Code 2.1.351).
+		// No card for a block the classifier gave no reason for
+		// (Claude Code 2.1.353, D353-90).
 		extra["after_turn_card"] = scope
 		toModel = tools.AutoDenialCardMessage(why)
 	}
 	return blocked(why, toModel, extra)
 }
+
+// AutoNoReason is the reason of a block the classifier gave no reason
+// for; such a block has no after-turn card (Claude Code 2.1.353).
+const AutoNoReason = "No reason provided"
 
 // AutoUncheckedNoCheck and AutoUncheckedNoVerdict are the values of
 // the auto_mode_unchecked field of a permission.blocked event: auto

@@ -210,7 +210,8 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 	}
 	// A plugin's waiting user rows ($.session.append) go first.
 	// The unknown slash command note goes first (Claude Code 2.1.351).
-	return s.unknownCommandAttachment(ctx, sess, tr, withModNotes(sess.ID, s.ideAttachments(ctx, sess, tr, s.mentionReads(ctx, sess, tr))))
+	// The auto mode rules reminder opens the message (Claude Code 2.1.353, D353-97).
+	return s.autoModeRulesAttachment(ctx, sess, tr, s.unknownCommandAttachment(ctx, sess, tr, withModNotes(sess.ID, s.ideAttachments(ctx, sess, tr, s.mentionReads(ctx, sess, tr)))))
 }
 
 func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {

@@ -40,6 +40,27 @@ type Diff struct {
 	Diff      string     `json:"diff"`
 	Files     []DiffFile `json:"files"`
 	Truncated bool       `json:"truncated"`
+	// Repo and Repos (feature workspace_git_repos): the repository
+	// read ("": the start folder's) and the session's repositories.
+	Repo  string     `json:"repo"`
+	Repos []DiffRepo `json:"repos"`
+}
+
+// DiffRepo is one repository of the session (Claude Code 2.1.352's
+// /diff tabs).
+type DiffRepo struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+}
+
+// shown is the index of the repository d was read from.
+func (d Diff) shown() int {
+	for i, r := range d.Repos {
+		if r.Path == d.Repo {
+			return i
+		}
+	}
+	return 0
 }
 
 // diffMaxLines caps the lines read for one file; a screen reader reads
@@ -76,12 +97,29 @@ func (f DiffFile) summary() string {
 // numbers choose a file.
 func (p *Printer) ShowDiff(d Diff) {
 	p.diff = nil
+	// Claude Code 2.1.352 has a tab for each repository of the session:
+	// here the repositories are a numbered line, and "r" with a number
+	// reads another one.
+	repos := func() {
+		if len(d.Repos) < 2 {
+			return
+		}
+		var names []string
+		for i, r := range d.Repos {
+			names = append(names, fmt.Sprintf("r%d %s", i+1, term.Sanitize(r.Name, term.Inline)))
+		}
+		k := d.shown()
+		p.line("", fmt.Sprintf("Repository %d of %d, %s. Type r and a number, then Enter, for another: %s.",
+			k+1, len(d.Repos), term.Sanitize(d.Repos[k].Name, term.Inline), strings.Join(names, ", ")))
+		p.diff = &d
+	}
 	switch {
 	case !d.IsRepo:
 		p.line("diff:", "the current directory isn't in a git repository")
 		return
 	case len(d.Files) == 0:
 		p.line("diff:", "no uncommitted changes")
+		repos()
 		return
 	}
 	add, rem := 0, 0
@@ -97,6 +135,7 @@ func (p *Printer) ShowDiff(d Diff) {
 		p.line("", fmt.Sprintf("  %d. %s", i+1, f.summary()))
 	}
 	p.line("", "Type a number and Enter to read a file's changes. Enter alone closes the list.")
+	repos()
 	p.diff = &d
 }
 
@@ -138,7 +177,19 @@ func (p *Printer) inputDiff(line string) bool {
 		p.line("diff:", "closed")
 		return true
 	}
-	if !isNumeric(line) {
+	if len(d.Repos) > 1 && len(line) > 1 && (line[0] == 'r' || line[0] == 'R') && isNumeric(line[1:]) {
+		k, err := strconv.Atoi(line[1:])
+		if err != nil || k < 1 || k > len(d.Repos) {
+			p.invalid(len(d.Repos))
+			return true
+		}
+		p.line("Selected:", fmt.Sprintf("%s, repository %d of %d", term.Sanitize(d.Repos[k-1].Name, term.Inline), k, len(d.Repos)))
+		if p.DiffRepo != nil {
+			p.DiffRepo(d.Repos[k-1].Path)
+		}
+		return true
+	}
+	if !isNumeric(line) || len(d.Files) == 0 {
 		p.diff = nil // a prompt or a command: the list is done
 		return false
 	}

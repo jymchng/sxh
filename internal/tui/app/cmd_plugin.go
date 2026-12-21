@@ -134,6 +134,7 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 func (m *Model) pluginOpen(args string, l plugdlg.List, rev any, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
+	d.OpenedBy(m.now)              // Enter held after /plugin does nothing (D353-48)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
 	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
 	d.SetModsOff(m.modsOffState())
@@ -323,6 +324,15 @@ func pluginListText(l plugdlg.List, filter string) string {
 // what the plugin provides and runs, then "✓ Validation passed" (" with
 // warnings") or "✗ Validation failed".
 func pluginValidateText(v plugdlg.Validation) string {
+	if v.Text != "" {
+		// Claude Code 2.1.353's session report, made by the daemon
+		// (plugincli.SessionValidationText).
+		lines := strings.Split(v.Text, "\n")
+		for i, l := range lines {
+			lines[i] = kit.Clean(l)
+		}
+		return strings.Join(lines, "\n")
+	}
 	item := func(s string) string { return "  ❯ " + kit.Clean(s) }
 	lines := []string{"Validating plugin manifest: " + filepath.Join(kit.Clean(v.Path), "plugin.json"), ""}
 	for _, sec := range []struct {
@@ -489,16 +499,25 @@ func (m *Model) pluginInstall(ids []string, scope string) tea.Cmd {
 	if len(ids) == 0 {
 		return nil
 	}
-	var done []string
+	var done, notes []string
 	var step func(i int) tea.Cmd
 	step = func(i int) tea.Cmd {
 		if i == len(ids) {
 			// Claude Code 2.1.339 (captured) closes the dialog with the
 			// record "❯ /plugin" / "⎿  ✓ Installed alpha. Plugin is now
-			// active.".
-			text := "✓ Installed " + strings.Join(done, ", ") + ". Plugin is now active."
+			// active."; 2.1.353 puts the install's note before the last
+			// sentence (captures/cc-2.1.353/plugin-lfs: "✓ Installed lq.
+			// Note: "lq" came with Git LFS pointers in place of some
+			// files. If it doesn't work, ask its author to move them out
+			// of Git LFS. Plugin is now active.").
+			text := "✓ Installed " + strings.Join(done, ", ") + ". "
+			for _, n := range notes {
+				text += strings.TrimSuffix(n, ".") + ". "
+			}
 			if len(done) > 1 {
-				text = "✓ Installed " + strings.Join(done, ", ") + ". Plugins are now active."
+				text += "Plugins are now active."
+			} else {
+				text += "Plugin is now active."
 			}
 			opener := m.takeOpener(plugdlg.ID)
 			closeCmd := dialogs.Close(plugdlg.ID, "")
@@ -507,12 +526,20 @@ func (m *Model) pluginInstall(ids []string, scope string) tea.Cmd {
 			}
 			return tea.Batch(closeCmd, m.record(opener.command, opener.args, text, recUser, noticeFallback(text)))
 		}
-		return call(m, "plugin.install", map[string]any{"session_id": m.sid(), "plugin": ids[i], "scope": scope}, func(m *Model, _ map[string]any, err error) tea.Cmd {
+		return call(m, "plugin.install", map[string]any{"session_id": m.sid(), "plugin": ids[i], "scope": scope}, func(m *Model, res struct {
+			Message string `json:"message"`
+		}, err error) tea.Cmd {
 			if err != nil {
 				return m.pluginReload(rpcText(err), theme.Error)
 			}
 			name, _, _ := strings.Cut(ids[i], "@")
 			done = append(done, kit.Clean(name))
+			// The install line's note (Git LFS pointers) follows
+			// ". Note: " on its first line.
+			first, _, _ := strings.Cut(res.Message, "\n")
+			if _, note, ok := strings.Cut(first, ". Note: "); ok {
+				notes = append(notes, kit.Clean("Note: "+note))
+			}
 			return step(i + 1)
 		})
 	}

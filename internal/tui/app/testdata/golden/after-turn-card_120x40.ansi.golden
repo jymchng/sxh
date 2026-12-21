@@ -32,7 +32,7 @@
 
 [38;5;220m• Blocked by auto mode: Destructive or Unwanted Actions[m
   rm -rf prod
-  [38;5;248mctrl+x y to always allow and retry · ctrl+x o to allow once[m
+  [38;5;248mctrl+x y to always allow and retry · ctrl+x o to allow once · ctrl+x d to deny[m
                                    [38;5;211mbash blocked by auto mode[m[38;5;248m · /permissions · Auto mode: [Destructive or Unwanted Act…[m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
 ❯ [7m [m

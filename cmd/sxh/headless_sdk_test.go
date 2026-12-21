@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -111,6 +113,15 @@ func isType(t, sub string) func(map[string]any) bool {
 func startSDK(t *testing.T, stdio bool, answer func(map[string]any) (map[string]any, string)) (*sdkHost, chan int, *fake.Fake, func()) {
 	t.Helper()
 	d, link, caps, sid, ws := printDaemon(t)
+	if stdio {
+		// As `--permission-prompt-tool stdio` configures the session.
+		if _, err := link.Attach(context.Background(), sid, daemonlink.RoleController); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := link.Configure(context.Background(), sid, map[string]any{"permission_prompt_tool": "stdio"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	pr, pw := io.Pipe()
 	h := &sdkHost{t: t, in: pw, answer: answer}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
@@ -254,8 +265,23 @@ func TestSDKCanUseTool(t *testing.T) {
 	if !strings.Contains(string(b), `"decision":"accept","source":"user_temporary"`) || !strings.Contains(string(b), `"decision":"reject","source":"user_reject"`) {
 		t.Errorf("tool_result_meta: %s", b)
 	}
-	if !strings.Contains(denied, "The host says no.") {
+	// The host's deny message reaches the model as it stands, nothing
+	// around it (Claude Code 2.1.353, live probe "probe says no").
+	if denied != "The host says no." {
 		t.Errorf("denied result: %q", denied)
+	}
+	var modelSaw string
+	for _, r := range fk.Requests() {
+		for _, m := range r.Messages {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.ToolResultBlock); ok && tb.CallID == "call_d" {
+					modelSaw = tb.Content
+				}
+			}
+		}
+	}
+	if modelSaw != "The host says no." {
+		t.Errorf("the model read %q", modelSaw)
 	}
 	closeIn()
 	<-done
@@ -268,7 +294,9 @@ func TestSDKInterruptQueued(t *testing.T) {
 	h, done, fk, closeIn := startSDK(t, false, nil)
 	fk.SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "slow", Match: "^slow$", Steps: []fake.ScriptStep{{Text: []string{"never"}, FirstTokenDelayMS: 20000}}},
-		{Name: "quick", Match: "^quick$", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+		// The message that waited goes out after the stop's line, with
+		// a new line at its end (2.1.353's stop reminders).
+		{Name: "quick", Match: `^quick\n?$`, Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
 	}})
 	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "slow"}, "uuid": u1})

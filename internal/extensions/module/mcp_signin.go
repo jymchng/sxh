@@ -59,7 +59,7 @@ func (m *Module) askSignIn(ctx context.Context, t *mcpTool, cc tools.CallContext
 		return false
 	}
 	// A sign-in already under way (from /mcp) is the one to finish.
-	si, reused, err := m.startSignIn(ctx, t.workspace, t.server, signInTimeout)
+	si, reused, err := m.startSignIn(ctx, t.workspace, t.server, signInTimeout, nil)
 	if err != nil {
 		return false // not a server that signs in (stdio, no OAuth)
 	}

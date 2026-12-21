@@ -1,0 +1,1 @@
+{"name": "pn", "workflows": ["./w.js"], "outputStyles": ["./o.md"], "skills": ["./s"], "agents": ["./a.md"], "commands": ["./c.md"], "hooks": "./h.json", "mcpServers": "./m.json", "types": "./t.d.ts", "lspServers": "./l.json", "experimental": {"themes": "./th", "monitors": "./mo.json"}}

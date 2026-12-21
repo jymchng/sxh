@@ -233,6 +233,11 @@ type Request struct {
 	// prompt as an array of blocks and an empty tools list (parity
 	// harness plain.tui, 2026-12-17).
 	Helper bool
+	// NonStreaming asks for the answer in one JSON response instead of a
+	// stream (stream:false, max_tokens at most NonStreamingMaxTokens):
+	// Claude Code's non-streaming fallback after a stream that failed
+	// (Error.NonStreamingFallback). Adapters without it ignore it.
+	NonStreaming bool
 	// AutoMode: the session is in auto permission mode. Claude Code sends
 	// dangerous-tool-use-2026-09-03 only then (parity harness, 2026-12-10).
 	AutoMode bool

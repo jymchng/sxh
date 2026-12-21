@@ -148,6 +148,10 @@ Figure out what you're authoring for:
   **ask which one.** List candidates, let them pick, `cd` there.
 - Genuinely ambiguous -> ask.
 
+If the unit isn't the directory where you ran step 0, **repeat step 0
+from inside the unit** - that probe only looks upward. Prefer a match in
+the unit to one above it.
+
 Survey the usual places: `README.md`, `package.json` scripts,
 `Dockerfile`, `Makefile`, `.github/workflows/`, `CONTRIBUTING.md`. CI
 configs are often more accurate than READMEs.

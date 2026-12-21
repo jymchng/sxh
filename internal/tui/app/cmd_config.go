@@ -132,6 +132,10 @@ type configRow struct {
 	confirm bool
 }
 
+// systemReducedMotion is the system's Reduce Motion setting (a seam of
+// the tests).
+var systemReducedMotion = prefs.SystemReducedMotion
+
 func boolRow(id, label string, p prefs.Pref, def bool) configRow {
 	return configRow{id: id, label: label, kind: cfgdlg.Bool, pref: p, def: cfgdlg.OnOff(def)}
 }
@@ -264,7 +268,10 @@ func configRows() []configRow {
 			}},
 		boolRow("idleCompaction", "Idle compaction", prefs.IdleCompaction, true),
 		boolRow("tips", "Show tips", prefs.SpinnerTips, true),
-		{id: "reduceMotion", label: "Reduce motion", kind: cfgdlg.Bool, pref: prefs.ReducedMotion, def: cfgdlg.Off,
+		// Unset, the row follows the system's Reduce Motion (macOS,
+		// Claude Code 2.1.353, D353-104), so that turning it off writes
+		// false and brings the animations back.
+		{id: "reduceMotion", label: "Reduce motion", kind: cfgdlg.Bool, pref: prefs.ReducedMotion, def: cfgdlg.OnOff(systemReducedMotion()),
 			apply: func(m *Model, v string) tea.Cmd {
 				if !m.prefs.IsSet(prefs.Motion) {
 					m.o.Motion = anim.MotionFull

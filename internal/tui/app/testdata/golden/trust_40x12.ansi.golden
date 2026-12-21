@@ -1,12 +1,10 @@
- .sxh/permissions.json, .sxh/hooks.json
- (runs commands), and .mcp.json here or
- above (MCP servers).
- Files here can run code and change
- settings without asking.
- [38;5;248mSecurity guide[m
 
+[38;5;220m────────────────────────────────────────[m
+ [1;38;5;220mTrust this folder?[m
+ [1m/home/dev/src/calc[m
+ Files here can run code without
+ asking.
+ [38;5;248mLearn more[m
  [38;5;153m❯[m [38;5;153mNo, exit[m
    Yes, I trust this folder
-
  [38;5;248menter to confirm · esc to cancel[m
-

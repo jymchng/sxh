@@ -376,3 +376,32 @@ func TestListSearchByTitle(t *testing.T) {
 		t.Fatal("schema lacks search")
 	}
 }
+
+// Claude Code 2.1.352 (changelog: "Changed the Artifact tool to publish
+// pages and files of up to 32 MiB, up from 23 MiB"): a page or a file
+// of 32 MiB is published, text or not; one byte more is refused.
+func TestPublishLimit32MiB(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 32 << 20
+	big := make([]byte, limit)
+	for i := range big {
+		big[i] = 'a'
+	}
+	pg, err := s.Publish(PublishRequest{Title: "t", Page: big[:24<<20], Files: map[string][]byte{"data.bin": big}})
+	if err != nil {
+		t.Fatalf("a 24 MiB page with a 32 MiB binary file: %v", err)
+	}
+	over := append(big, 'a')
+	if _, err := s.Publish(PublishRequest{ID: pg.ID, BaseVersion: pg.Version, Files: map[string][]byte{"data.bin": over}}); err == nil || !strings.Contains(err.Error(), "the limit is 32MB") {
+		t.Fatalf("a binary file over 32 MiB: %v", err)
+	}
+	if _, err := s.Publish(PublishRequest{Title: "u", Page: over}); err == nil || !strings.Contains(err.Error(), "the limit is 32MB") {
+		t.Fatalf("a page over 32 MiB: %v", err)
+	}
+	if d := (&Tool{}).Definition().Description; !strings.Contains(d, "Limits: 32MB for the page and each file, and standard web media types only;") || !strings.Contains(d, "the rendered page must be 32MB or smaller") {
+		t.Error("the tool's description names another limit")
+	}
+}

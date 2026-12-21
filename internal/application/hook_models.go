@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -96,12 +97,34 @@ func (s *Services) HookPrompt(ctx context.Context, sessionID, event, model, prom
 		}
 		msgs = stopHookTranscript(transcript, held, window, hookTranscriptShare)
 	}
+	// Claude Code 2.1.353 sends the evaluator's request as its other side
+	// queries (parity probe r3hook, 2026-12-21): the identity line, a
+	// block of its own, before the evaluator's prompt; metadata, the
+	// model's default effort, an empty tools list, no claude-code beta.
+	identity := ccprompt.IdentityInteractive
+	var meta *providers.Metadata
+	interactive := false
+	if sess != nil {
+		if ms, err := s.modelSettingsNoCache(sess); err == nil {
+			interactive = !ms.Headless
+			if ms.Headless {
+				identity = ccprompt.IdentityAgent
+			}
+		}
+		meta = s.RequestMetadata(sess)
+	}
+	blocks := []providers.SystemBlock{{Text: identity, Kind: providers.SystemIdentity}, {Text: "\n", Kind: providers.SystemGap}, {Text: system}}
 	ask := func(msgs []providers.Message) (string, error) {
 		msgs = append(msgs[:len(msgs):len(msgs)], providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
-		return completeText(ctx, prov, providers.Request{
-			Model: m, System: system, Messages: msgs,
+		req := providers.Request{
+			Model: m, System: providers.JoinSystem(blocks), SystemBlocks: blocks, Messages: msgs,
 			OutputSchema: json.RawMessage(hookVerdictSchema), Thinking: providers.ThinkingDisabled,
-		})
+			Helper: true, Interactive: interactive, Metadata: meta,
+		}
+		if strings.HasPrefix(providers.CanonicalClaude(m), "claude-") {
+			req.Effort = providers.DefaultEffortFor(m)
+		}
+		return completeText(ctx, prov, req)
 	}
 	answer, err := ask(msgs)
 	if err != nil && len(transcript) > 0 && promptTooLong(err) {

@@ -1,0 +1,3 @@
+❯ /sandbox exclude "foo bar"
+  ⎿  Nothing excluded. --settings sets allowUnsandboxedCommands to false, so project exclusions are ignored.
+     Add the pattern to sandbox.excludedCommands in --settings, then restart Claude Code.

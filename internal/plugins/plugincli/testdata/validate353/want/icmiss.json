@@ -1,0 +1,75 @@
+{
+  "success": true,
+  "strict": false,
+  "target": "<CASES>/icmiss/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/icmiss/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [
+      {
+        "path": "name2",
+        "message": "Unknown field 'name2' — did you mean 'name'? Claude Code ignores unrecognized fields at load time, so this field has no effect.",
+        "code": null
+      }
+    ],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": {
+    "modules": [],
+    "hooks": [],
+    "mcpServers": [],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [],
+    "commands": [],
+    "agents": [],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [],
+    "unread": [],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "ICON_INVALID",
+        "title": "Icon can’t be used",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "manifest `icon` points at \"./i.png\", which is not a file in the plugin.",
+        "fix": null
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

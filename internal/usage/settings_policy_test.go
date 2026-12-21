@@ -59,7 +59,7 @@ func TestFallbackModelSettingChain(t *testing.T) {
 	if fbs[0]["notice"] != "Switched to fake-plain due to high demand for sxh-fake-1" || fbs[0]["fallback_reason"] != "overloaded" {
 		t.Fatalf("first switch %v", fbs[0])
 	}
-	if fbs[1]["notice"] != "Switched to fake-think because fake-plain is not available (model fake-plain not found)" || fbs[1]["fallback_reason"] != "model_not_found" {
+	if fbs[1]["notice"] != "Switched to fake-think because fake-plain is not available" || fbs[1]["fallback_reason"] != "model_not_found" {
 		t.Fatalf("second switch %v", fbs[1])
 	}
 	// The primary itself in the list is skipped; usage goes to the model

@@ -432,6 +432,8 @@ type PluginReport struct {
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Errors          []string          `json:"errors"`
 	Warnings        []string          `json:"warnings"`
+	// Text is the report as Claude Code's `plugin validate` prints it.
+	Text string `json:"text,omitempty"`
 }
 
 // PluginEnableOptions selects the plugin to enable. Scope is "user" or

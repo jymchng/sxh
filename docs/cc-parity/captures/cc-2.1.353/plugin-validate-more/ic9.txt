@@ -1,0 +1,18 @@
+Validating plugin manifest: /var/tmp/cc353/r3p/p/ic9/.claude-plugin/plugin.json
+
+Plugin directory checks for /var/tmp/cc353/r3p/p/ic9. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ .claude-plugin/plugin.json icon: Path climbs out of the plugin (PATH_TRAVERSAL). Path contains ".." which could be a path traversal attempt: ../i.png
+    Fix: Reference the file by its plain plugin-relative path (./servers.json).
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: Icon can’t be used (ICON_INVALID). manifest `icon` points at "../i.png", which is not a file in the plugin.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed

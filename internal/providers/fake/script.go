@@ -72,6 +72,8 @@ type ScriptStep struct {
 	Reasoning []string `json:"reasoning,omitempty"` // EventReasoningDelta chunks (first)
 	// Text chunks (EventDelta). Templates: {{input}} (turn input),
 	// {{model}} (request model), {{n}} (1-based model call in the turn).
+	// In the arguments of ToolCalls: {{plan_file}} (the session's plan
+	// file, as plan mode's reminder in the request names it).
 	Text       []string   `json:"text,omitempty"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"` // parallel tool calls
 	Usage      *UsageSpec `json:"usage,omitempty"`      // nil: no usage reported
@@ -624,7 +626,7 @@ func (f *Fake) scriptActions(st ScriptStep, sel selection, attempt int, req prov
 	if text.Len() > 0 {
 		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: text.String()})
 	}
-	msg.Blocks = append(msg.Blocks, toolUses(st.ToolCalls, sel.index)...)
+	msg.Blocks = append(msg.Blocks, toolUses(withPlanFile(st.ToolCalls, req), sel.index)...)
 	msg.StopReason = st.StopReason
 	if msg.StopReason == "" {
 		msg.StopReason = providers.StopEndTurn
@@ -642,6 +644,34 @@ func (f *Fake) scriptActions(st ScriptStep, sel selection, attempt int, req prov
 	return append(acts, action{kind: actEmit, ev: providers.StreamEvent{
 		Kind: providers.EventMessageComplete, Message: msg, Usage: usage,
 	}})
+}
+
+// planFileRE finds the session's plan file in a request: plan mode's
+// reminder names it ("You should create your plan at <path> using the
+// Write tool").
+var planFileRE = regexp.MustCompile(`/[A-Za-z0-9_./~-]*/plans/[A-Za-z0-9_.-]+\.md`)
+
+// withPlanFile replaces {{plan_file}} in the arguments of scripted tool
+// calls with the plan file the request names, so that a script can
+// write the plan before it calls ExitPlanMode. Calls without the
+// template are returned as they are.
+func withPlanFile(calls []ToolCall, req providers.Request) []ToolCall {
+	const tmpl = "{{plan_file}}"
+	uses := false
+	for _, c := range calls {
+		uses = uses || bytes.Contains(c.Args, []byte(tmpl))
+	}
+	if !uses {
+		return calls
+	}
+	raw, _ := json.Marshal(req.Messages)
+	path := planFileRE.FindString(req.System + " " + string(raw))
+	quoted, _ := json.Marshal(path)
+	out := append([]ToolCall(nil), calls...)
+	for i := range out {
+		out[i].Args = bytes.ReplaceAll(out[i].Args, []byte(tmpl), quoted[1:len(quoted)-1])
+	}
+	return out
 }
 
 func toolUses(calls []ToolCall, index int) []providers.ContentBlock {

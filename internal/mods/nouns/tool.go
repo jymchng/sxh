@@ -291,7 +291,7 @@ func toolCall(c *host.Call) (host.Value, error) {
 			if _, mine := ModTool(h, tool); mine {
 				return RunModTool(ctx, h, e, c.Origin)
 			}
-			return nil, fmt.Errorf("no tool is named %s in this session", tool)
+			return nil, fmt.Errorf("no tool named %q in this session", tool)
 		}
 		return eng.CallTool(ctx, sessionOf(c), e)
 	}})

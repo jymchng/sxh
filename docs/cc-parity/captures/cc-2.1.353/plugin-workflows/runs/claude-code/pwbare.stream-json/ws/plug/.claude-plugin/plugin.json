@@ -1,0 +1,1 @@
+{"name": "probe", "version": "1.0.0", "description": "x", "author": {"name": "a"}, "commands": ["./listed/one.md", "./listed/Two.MD", "./listed/three.txt", "./extra", "./listed/named.md"], "workflows": ["./wfx/alpha.js", "./wfx/beta.JS", "./wfx/gamma.mjs", "./wfdir"]}

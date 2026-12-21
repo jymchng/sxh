@@ -228,6 +228,45 @@
    "body": {
     "messages": [
      {
+      "content": "CronCreate\nCronDelete\nCronList\nEnterWorktree\nExitWorktree\nMonitor\nNotebookEdit\nSendMessage\nTaskStop\nWebFetch\nWebSearch\nclaude\nCatch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed.\nExplore\nRead-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: \"medium\" for moderate exploration, \"very thorough\" for multiple locations and naming conventions.\ngeneral-purpose\nGeneral-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you.\nPlan\nSoftware architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns step-by-step plans, identifies critical files, and considers architectural trade-offs.\nstatusline-setup\nUse this agent to configure the user's \u003cproduct\u003e status line setting.",
+      "role": "user"
+     }
+    ],
+    "model": "claude-opus-5-5",
+    "tools": []
+   }
+  },
+  {
+   "kind": "POST /v1/messages/count_tokens",
+   "method": "POST",
+   "path": "/v1/messages/count_tokens",
+   "query": {
+    "beta": "true"
+   },
+   "status": 200,
+   "headers": {
+    "accept": "application/json",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "anthropic-beta": "claude-code-20250219,context-management-2025-06-27,interleaved-thinking-2025-05-14,token-counting-2024-11-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "\u003cdate\u003e",
+    "content-type": "application/json",
+    "user-agent": "\u003cproduct\u003e/\u003cversion\u003e (external, sdk-cli)",
+    "x-api-key": "\u003cmasked\u003e",
+    "x-app": "cli",
+    "x-claude-code-session-id": "\u003cuuid\u003e",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "20"
+   },
+   "body": {
+    "messages": [
+     {
       "content": "Do build original games, games in a genre or with similar mechanics, and games from the user's own designs and assets. Don't build a recreation of a specific existing game (its name, characters, art, music, levels or look), even if it is renamed or called original.",
       "role": "user"
      }
@@ -661,7 +700,7 @@
       "name": "ListAgents"
      },
      {
-      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- Reads up to 2000 lines by default.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
+      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- By default, returns up to 25,000 tokens a call, however many lines that is. A longer file comes as its first page, or as an error that says how to read it.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
       "input_schema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "additionalProperties": false,
@@ -709,6 +748,10 @@
          "items": {
           "additionalProperties": false,
           "properties": {
+           "branch": {
+            "description": "Set ONLY when the review instructions ask for it",
+            "type": "string"
+           },
            "category": {
             "description": "Short kebab-case slug of the finding type, e.g. \"correctness\", \"simplification\", \"efficiency\", \"test-coverage\"",
             "maxLength": 40,
@@ -808,7 +851,7 @@
          "type": "boolean"
         },
         "prompt": {
-         "description": "The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `\u003c\u003cautonomous-loop-dynamic\u003e\u003e` instead (the dynamic-pacing variant, not the CronCreate-mode `\u003c\u003cautonomous-loop\u003e\u003e`). Required unless `stop` is true.",
+         "description": "The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true.",
          "type": "string"
         },
         "reason": {
@@ -1798,13 +1841,16 @@
     "reload_plugins_refuse_if_busy_v1",
     "get_usage_detached_v1",
     "ask_remote_control_permission_v1",
+    "mcp_set_servers_starts_in_v1",
     "rewind_replaces_restart_v1",
     "rewind_replaces_restart_v2",
+    "rewind_refuse_if_open_elsewhere_v1",
     "draft_activity_no_model_request_v1",
     "lifecycle_idle_v1",
-    "comment_images_v1"
+    "comment_images_v1",
+    "rewind_if_unanswered_v1"
    ],
-   "claude_code_version": "2.1.351",
+   "claude_code_version": "2.1.353",
    "cwd": "\u003cws\u003e",
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
@@ -1812,7 +1858,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2978656.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/3286838.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -1961,45 +2007,52 @@
     "agents": [],
     "categories": [
      {
+      "id": "system_prompt",
       "kind": "used",
       "name": "System prompt",
-      "tokens": 12003
+      "tokens": 11992
      },
      {
+      "id": "system_tools",
       "kind": "used",
       "name": "System tools",
-      "tokens": 6615
+      "tokens": 8685
      },
      {
+      "id": "system_tools_deferred",
       "kind": "deferred",
       "name": "System tools (deferred)",
       "tokens": 13434
      },
      {
+      "id": "skills",
       "kind": "used",
       "name": "Skills",
-      "tokens": 2071
+      "tokens": 2147
      },
      {
+      "id": "messages",
       "kind": "used",
       "name": "Messages",
-      "tokens": 1020
+      "tokens": 2361
      },
      {
+      "id": "autocompact_buffer",
       "kind": "buffer",
       "name": "Autocompact buffer",
       "tokens": 33000
      },
      {
+      "id": "free_space",
       "kind": "free",
       "name": "Free space",
-      "tokens": 345291
+      "tokens": 341815
      }
     ],
     "mcp_tools": [],
     "memory_files": [],
     "model": "claude-opus-5-5",
-    "percentage": 5,
+    "percentage": 6,
     "raw_max_tokens": 400000,
     "skills": [
      {
@@ -2020,7 +2073,7 @@
      {
       "name": "code-review",
       "source": "built-in",
-      "tokens": 282
+      "tokens": 358
      },
      {
       "name": "simplify",
@@ -2068,18 +2121,18 @@
       "tokens": 30
      }
     ],
-    "total_tokens": 21709
+    "total_tokens": 25185
    },
    "local_command_run": {
     "args": "",
     "command": "context"
    },
-   "local_command_source": "\u003clocal-command-stdout\u003e## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 21.7k / 400k (5%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 6.6k | 1.7% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 1k | 0.3% |\n| Free space | 345.3k | 86.3% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~280 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |\n\n\u003c/local-command-stdout\u003e",
+   "local_command_source": "\u003clocal-command-stdout\u003e## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 25.2k / 400k (6%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 8.7k | 2.2% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 2.4k | 0.6% |\n| Free space | 341.8k | 85.5% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~360 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |\n\n\u003c/local-command-stdout\u003e",
    "message": {
     "container": null,
     "content": [
      {
-      "text": "## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 21.7k / 400k (5%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 6.6k | 1.7% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 1k | 0.3% |\n| Free space | 345.3k | 86.3% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~280 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |",
+      "text": "## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 25.2k / 400k (6%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 8.7k | 2.2% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 2.4k | 0.6% |\n| Free space | 341.8k | 85.5% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~360 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |",
       "type": "text"
      }
     ],
@@ -2121,7 +2174,7 @@
   },
   {
    "duration_api_ms": 0,
-   "duration_ms": 328,
+   "duration_ms": 256,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
    "is_error": false,
@@ -2131,7 +2184,7 @@
    "num_turns": 0,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "result": "## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 21.7k / 400k (5%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 6.6k | 1.7% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 1k | 0.3% |\n| Free space | 345.3k | 86.3% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~280 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |\n\n",
+   "result": "## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 25.2k / 400k (6%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 12k | 3.0% |\n| System tools | 8.7k | 2.2% |\n| System tools (deferred) | 13.4k | 3.4% |\n| Skills | 2.1k | 0.5% |\n| Messages | 2.4k | 0.6% |\n| Free space | 341.8k | 85.5% |\n| Autocompact buffer | 33k | 8.3% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| dataviz | Built-in | ~480 |\n| update-config | Built-in | ~240 |\n| keybindings-help | Built-in | ~80 |\n| code-review | Built-in | ~360 |\n| simplify | Built-in | ~60 |\n| fewer-permission-prompts | Built-in | ~60 |\n| loop | Built-in | ~120 |\n| claude-api | Built-in | ~400 |\n| workflow-authoring | Built-in | ~80 |\n| run | Built-in | ~120 |\n| plugin-authoring | Built-in | ~90 |\n| init | Built-in | ~20 |\n| security-review | Built-in | ~30 |\n\n",
    "result_index": 0,
    "safety_stops": 0,
    "session_id": "\u003cuuid\u003e",

@@ -1,0 +1,11 @@
+Validating marketplace manifest: /var/tmp/cc353/c2/v/mk2/.claude-plugin/marketplace.json
+
+⚠ Found 5 warnings:
+
+  ❯ description: No marketplace description provided. Adding a description helps users understand what this marketplace offers
+  ❯ plugins[0] plugin.json → commands[0]: Entry is ignored; a file listed in commands must end in lowercase .md: ./c.txt
+  ❯ plugins[0] plugin.json → zz: Unknown field 'zz'. Claude Code ignores it at load time.
+  ❯ plugins[0] plugin.json → version: No version specified. Consider adding a version following semver (e.g., "1.0.0")
+  ❯ plugins[0] plugin.json → author: No author information provided. Consider adding author details for plugin attribution
+
+✔ Validation passed with warnings

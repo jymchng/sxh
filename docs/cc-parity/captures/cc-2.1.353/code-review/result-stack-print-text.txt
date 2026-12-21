@@ -1,0 +1,46 @@
+The review covers layer-a and layer-b, bottom first.
+
+```json
+[
+  {
+    "branch": "layer-a",
+    "file": "la.txt",
+    "line": 1,
+    "summary": "Bug one. Fix: x",
+    "failure_scenario": "s",
+    "severity": "important"
+  },
+  {
+    "branch": "layer-b",
+    "file": "lb.txt",
+    "line": 1,
+    "summary": "Sec bug. Fix: w",
+    "failure_scenario": "s",
+    "severity": "important",
+    "category": "security"
+  },
+  {
+    "branch": "layer-a",
+    "file": "la.txt",
+    "line": 9,
+    "summary": "New bug. Fix: u",
+    "failure_scenario": "s",
+    "severity": "important"
+  },
+  {
+    "branch": "layer-a",
+    "file": "la.txt",
+    "line": 7,
+    "summary": "Late one. Fix: q",
+    "failure_scenario": "s",
+    "severity": "important"
+  },
+  {
+    "file": "zz.txt",
+    "line": 3,
+    "summary": "No branch. Fix: n",
+    "failure_scenario": "s",
+    "severity": "important"
+  }
+]
+```

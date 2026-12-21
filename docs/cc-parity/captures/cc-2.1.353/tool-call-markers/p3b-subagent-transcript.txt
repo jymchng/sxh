@@ -1,0 +1,7 @@
+## agent-a0167b3e955da2a42.jsonl
+user STR subwork alpha
+assistant tool_use Bash
+assistant tool_use Write
+user tool_result True '[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]' User rejected tool use
+user tool_result True '[Tool call skipped: your task was stopped before this call ran. Run it only if a later message tells you to continue.]' User rejected tool use
+user text '[Request interrupted by user for tool use]'

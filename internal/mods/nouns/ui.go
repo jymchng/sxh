@@ -346,6 +346,16 @@ func toastInput(c *host.Call) (host.Value, error) {
 		}
 		e.Set("priority", ps)
 	}
+	// position (Claude Code 2.1.353) moves the toast stack of the
+	// desktop app and the web; the terminal ignores it, and a ui.toast
+	// hook reads it.
+	if p := field(o, "position"); !isUndef(p) {
+		ps, _ := p.(string)
+		if ps != "top" && ps != "bottom" {
+			return nil, fmt.Errorf(`position is "top" or "bottom"`)
+		}
+		e.Set("position", ps)
+	}
 	if _, has := e.Get("text"); !has {
 		if _, k := e.Get("key"); !k {
 			return nil, fmt.Errorf("undefined removes a line by its key: give { place: \"bar\", key }")

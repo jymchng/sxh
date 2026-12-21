@@ -426,7 +426,8 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	const plan = "# Plan\n1. Write notes.txt"
 	d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"notes.txt","content":"x"}`)},
-		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)},
+		fake.TextStep{Chunks: []string{"planning"}},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
 		fake.TextStep{Chunks: []string{"implementing"}},
 	)
 	ctl := d.Client(t)
@@ -436,7 +437,18 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
 		t.Fatal(err)
 	}
-	tr, err := ctl.TurnSubmitWith(ctx, sid, "plan the notes", client.SubmitOptions{})
+	// The user is shown the plan file (Claude Code 2.1.352, D352-34):
+	// the first turn plans, the plan file is written, the next turn
+	// asks for the approval.
+	first, err := ctl.TurnSubmitWith(ctx, sid, "plan the notes", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, first.ID, "COMPLETED")
+	if _, err := ctl.PlanUpdate(ctx, sid, plan); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := ctl.TurnSubmitWith(ctx, sid, "show it", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +519,7 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	if ch, _ := last.Payload["changed"].(map[string]any); ch["permission_mode"] != client.ModeAcceptEdits || last.Payload["by"] != apr.ClientID() {
 		t.Fatalf("config_changed = %+v", last)
 	}
-	if n := len(replay(t, ctl, sid, "plan.updated")); n != 1 {
+	if n := len(replay(t, ctl, sid, "plan.updated")); n != 2 {
 		t.Fatalf("plan.updated = %d", n)
 	}
 }
@@ -516,12 +528,15 @@ func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
 		fake.TextStep{Chunks: []string{"revising"}},
 	)
 	c := d.Client(t)
 	sid := session(t, d, c, "approver")
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PlanUpdate(ctx, sid, "# Plan"); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
@@ -877,12 +892,15 @@ func TestL3PlanApprovalIntoAutoMode(t *testing.T) {
 		}})
 		ctx := context.Background()
 		d.Fake().SetSteps(
-			fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+			fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
 			fake.TextStep{Chunks: []string{"implementing"}},
 		)
 		c := d.Client(t)
 		sid := session(t, d, c, "approver")
 		if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.PlanUpdate(ctx, sid, "# Plan"); err != nil {
 			t.Fatal(err)
 		}
 		tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
@@ -993,13 +1011,16 @@ func TestL3PlanApprovalNamesSession(t *testing.T) {
 		{MatchSystem: "kebab-case name", Steps: []fake.ScriptStep{{Text: []string{`{"name":"fix-calc-add"}`}}}, Then: "repeat_last"},
 		{MatchSystem: "You are naming a coding session", Steps: []fake.ScriptStep{{Text: []string{`{"title":"Calc add bug"}`}}}, Then: "repeat_last"},
 		{Match: "plan the calc fix", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "p1", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"Context: add returns a - b.\nPlan: return a + b."}`)}}},
+			{ToolCalls: []fake.ToolCall{{ID: "p1", Name: "ExitPlanMode", Args: json.RawMessage(`{}`)}}},
 			{Text: []string{"implementing"}},
 		}},
 	}})
 	c := d.Client(t)
 	sid := session(t, d, c, "approver")
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PlanUpdate(ctx, sid, "Context: add returns a - b.\nPlan: return a + b."); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := c.TurnSubmitWith(ctx, sid, "plan the calc fix please", client.SubmitOptions{})
@@ -1084,4 +1105,109 @@ func tinyPNG(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return b.Bytes()
+}
+
+// D352-34 (Claude Code 2.1.352; live on 2.1.353): ExitPlanMode with a
+// plan in its input and no plan file is refused with Claude Code's
+// text and opens no approval; with no input it opens the approval.
+func TestL3ExitPlanModeWithoutPlanFile(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. do it"}`)},
+		fake.ToolCallStep{CallID: "p2", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan it", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first interaction is the second call's: the first call asked
+	// nobody.
+	in := pending(t, c, sid)
+	pp, err := in.Plan()
+	if err != nil || pp.Plan != "" {
+		t.Fatalf("plan payload = %+v %v", pp, err)
+	}
+	pf, err := c.PlanGet(ctx, sid)
+	if err != nil || pf.Exists {
+		t.Fatalf("the plan of the input was saved: %+v %v", pf, err)
+	}
+	res := toolResult(t, d.Fake(), "p1")
+	want := "<tool_use_error>The user was not shown your plan: this tool shows them the plan file, not a plan in its input, and there is no file at " + pf.Path +
+		". Write the whole plan to that file, then call this tool again. If you can't write files, give the plan in your reply, then call this tool with no input.</tool_use_error>"
+	if !res.IsError || res.Content != want {
+		t.Fatalf("result:\n got %q\nwant %q", res.Content, want)
+	}
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: false, Feedback: "write it to the file"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+}
+
+func manyQuestions(n int) string {
+	var qs []string
+	for i := 0; i < n; i++ {
+		qs = append(qs, fmt.Sprintf(`{"question":"Question %d?","header":"Q%d","multiSelect":false,"options":[{"label":"A","description":"a"},{"label":"B","description":"b"}]}`, i, i))
+	}
+	return `{"questions":[` + strings.Join(qs, ",") + `]}`
+}
+
+// S353-08: a text over a limit is refused before the user is asked,
+// with Claude Code's error; S352-10: the extended form takes up to 8
+// questions, the terminal form 4.
+func TestL3AskUserQuestionLimits(t *testing.T) {
+	ctx := context.Background()
+	long := `{"questions":[{"question":"Which one?","header":"` + strings.Repeat("x", 49) + `","multiSelect":false,"options":[{"label":"A","description":"a"},{"label":"B","description":"b"}]}]}`
+	run := func(extended bool, args string) (*daemontest.Daemon, *client.Client, string, *client.Turn) {
+		t.Helper()
+		d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Tools.AskUserQuestion.Extended = extended }})
+		d.Fake().SetSteps(
+			fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(args)},
+			fake.TextStep{Chunks: []string{"done"}},
+		)
+		c := d.Client(t)
+		sid := session(t, d, c, "controller")
+		tr, err := c.TurnSubmitWith(ctx, sid, "ask", client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d, c, sid, tr
+	}
+	d, c, sid, tr := run(false, long)
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || res.Content != "<tool_use_error>"+interactions.QuestionTooLong+"</tool_use_error>" {
+		t.Fatalf("too long: %+v", res)
+	}
+	if list, err := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid}); err != nil || len(list) != 0 {
+		t.Fatalf("the user was asked: %v %+v", err, list)
+	}
+
+	d, _, sid, tr = run(false, manyQuestions(5))
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "between 1 and 4 questions") {
+		t.Fatalf("5 questions in the terminal form: %+v", res)
+	}
+
+	d, c, sid, tr = run(true, manyQuestions(8))
+	in := pending(t, c, sid)
+	qp, err := in.Questions()
+	if err != nil || len(qp) != 8 {
+		t.Fatalf("8 questions in the extended form: %v %+v", err, qp)
+	}
+	if _, err := c.InteractionCancel(ctx, in.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	_ = tr
+
+	d, _, sid, tr = run(true, manyQuestions(9))
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "between 1 and 8 questions") {
+		t.Fatalf("9 questions in the extended form: %+v", res)
+	}
 }

@@ -1,0 +1,9 @@
+{"rules":[
+{"name":"s0","match":{"prompt":"probe tasks","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskCreate","input":{"subject":"First","description":"do first"}},{"type":"tool_use","name":"TaskCreate","input":{"subject":"Second","description":"do second"}},{"type":"tool_use","name":"TaskCreate","input":{"subject":"Third","description":"do third"}}]}},
+{"name":"s1","match":{"prompt":"probe tasks","step":1,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"3","addBlockedBy":["1","2"]}}]}},
+{"name":"s2","match":{"prompt":"probe tasks","step":2,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"3","status":"in_progress"}}]}},
+{"name":"s3","match":{"prompt":"probe tasks","step":3,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"3","owner":"team-lead"}}]}},
+{"name":"s4","match":{"prompt":"probe tasks","step":4,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"1","status":"completed"}}]}},
+{"name":"s5","match":{"prompt":"probe tasks","step":5,"tools":true},"reply":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"3","owner":"someone"}}]}},
+{"name":"s6","match":{"prompt":"probe tasks","step":6,"tools":true},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

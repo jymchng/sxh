@@ -7609,5 +7609,143 @@
     "notes": "OWN-096: Claude Code 2.1.353's agent panel lists a viewed agent's own background agents as a tree (docs/cc-parity/captures/cc-2.1.353/agent-panel-tree; knowledge/14-tui.md 'Agent panel tree')",
     "status": "done",
     "tests": "internal/tui/hub/panel_tree_test.go: TestPanelTreeMainView, TestPanelTreeViewChild, TestPanelTreeViewGrandchildParent, TestPanelTreeViewGrandchild, TestPanelTreeFinishedPath, TestPanelTreeStopAllCountsTheTree; internal/tui/hub/hub_test.go: TestPanelWaitingOnShell; internal/tui/state/tui5_test.go: TestSeedTreeNested; internal/agents/waiting_l3_test.go: TestChildWaitsOnItsShellThenFinishesOnce; internal/agents/waiting_text_test.go: TestWaitingText; tests/tui/agents_tree_test.go: TestAgentPanelTree; internal/tui/app/tui5_test.go: TestTUI5GoldenChildView, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected"
+  },
+  "TOOL-129": {
+    "impl": "internal/runtime/agent/stopcause.go, loop.go; internal/application/sendnow.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestUserStopCorrectsOnlyTheRunningCall, TestRefusedCallSkipsTheCallsAfterIt, TestTaskStopMarksItsCalls, TestSendNowCutMarksItsCalls, TestCallsAfterASleepWaitForIt, TestStoppedRunningTextByCause; internal/history: TestL3RefusalTextsAsClaudeCode, TestL3SendNow"
+  },
+  "TOOL-130": {
+    "impl": "internal/application/sendnow.go; internal/extensions/module/hooks_posttool.go; cmd/sxh/headless.go (bgWait)",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestSendNowMovesARunningMCPCallToTheBackground, TestSendNowCutsAnMCPCallWhenNothingCanMove; internal/extensions/module: TestMCPAutoBackground, TestMCPTaskStop, TestToolResponseOfABackgroundedCommand; cmd/sxh: TestBackgroundWaitCountsMCPTasks"
+  },
+  "TOOL-131": {
+    "impl": "internal/tools/builtin (TaskUpdate); internal/tui/transcript/tool_webfetch_agent.go; internal/tui/hub; internal/application/agents.go; internal/web/searchdomain.go, fetch.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestWebFetchAgentIsOneToolCall; internal/tui/hub: TestWebFetchAgentHasNoPanelRowOrMessage; internal/application: TestCountWebFetchPages; internal/web: TestNormalizeDomainCaptureForms"
+  },
+  "TOOL-132": {
+    "impl": "internal/workspace/worktree_mounts.go; internal/application/worktree_session.go, bg_isolation.go; internal/workflow/runtime.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/agents: TestExitWorktreeKeepsAMountedWorktree; internal/application/settingskeys: TestSettingsWorktreeBgNoCommits; internal/workspace: TestMountedInside; internal/workflow: resume_continue_test.go"
+  },
+  "PERM-42": {
+    "impl": "internal/permissions/mcpparam.go, warningnote.go, gittrust.go, rules.go, modechange.go; internal/tui/dialogs/permission_rm.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/permissions: TestMCPParamRuleMatching, TestMCPParamRuleEvaluate, TestRefusalCarriesThePromptWarning, TestCheckAskRuleRecursiveDelete, TestModeChangeAnswersWaitingCalls; internal/tui/dialogs: TestRmRunsIn, TestPermissionGitTopUntrustedNote"
+  },
+  "PERM-43": {
+    "impl": "internal/application/automode.go, mentions.go; internal/tui/app/aftercard.go; internal/tui/keymap",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/application: TestSubagentBlockWithoutReasonHasNoCard; internal/tui/app: TestAfterCardDescriptionReasonAndDeny; internal/tui/keymap: TestBlockedPromptActionsAndRebinding; internal/runtime/agent: TestWithDynamicKeepsAutoModeRulesFirst"
+  },
+  "PERM-44": {
+    "impl": "internal/application/sandbox*.go; internal/sandbox/proxy.go; internal/shellenv/findshadow.go; internal/tui/transcript/netprompt.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/server: TestSandboxNetworkAllow; internal/tui/transcript: TestSandboxSitePrompt, TestNetHostDropsThePort; tests/tui: TestSandboxHostPrompt; internal/application: TestNodeProxyHint, TestSandboxExcludeUnderFlagSettings; internal/shellenv: TestFindShadowRefusesPruneWithDelete"
+  },
+  "CMD-131": {
+    "impl": "internal/codereview; internal/bundledskills; internal/goals",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/codereview: TestPromptsCC353, TestDetectLayers, TestReviewResultCC353, TestSecondLookCC351; internal/tui/transcript: TestReportFindingsGroupsByFileAndBranch"
+  },
+  "CMD-132": {
+    "impl": "internal/workspace/repos.go; internal/tui/dialogs (diff dock, mcp)",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/tui/app: TestDiffDockRepositoryTabs, TestDiffDockFolderOfRepositories, TestGoldenDiffDockTabs, TestMCPPendingServerDoesNotOpen; internal/workspace: TestSessionRepos"
+  },
+  "EXT-32": {
+    "impl": "internal/extensions/module/mcp_authtool.go, mcp_auth.go, mcp.go; internal/mcp/oauth.go; internal/interactions (PurposeSignInConfirm)",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPAuthenticateToolConfirm, TestMCPAuthenticateToolCannotAsk, TestAuthToolTexts; internal/interactions: TestElicitationSignInConfirmPurpose; internal/tui/dialogs: TestSignInConfirmPayload"
+  },
+  "EXT-33": {
+    "impl": "internal/mcp/pool.go, http.go; internal/extensions/module/mcp_modcall.go; internal/application/mods_nouns.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/mcp: TestPoolSkillsOff; internal/extensions/module: TestDisableDirectMcpSkillsManaged, TestModsMCPCallWholeAndAppOnly"
+  },
+  "HEAD-25": {
+    "impl": "cmd/sxh/headless*.go; internal/providers; internal/runtime/agent/loop.go; internal/cli",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "cmd/sxh: TestEarlierResultsAndRunStructuredOutput, TestPromptReadAsToolListValue, TestSDKMCPSetServersOrderAndSDKEntries; internal/providers: TestFamilyAliasStepsDown, TestToolInputCarriedByContentBlockStart, TestClaudeExtraBodyThinking, TestWhitespaceSystemBlockIsNotSent, TestAuthHeaders; internal/runtime/agent: TestThinkingOnlyReplyIsAskedAgain"
+  },
+  "HEAD-26": {
+    "impl": "internal/runtime/agent/longcut.go; internal/history/longmessage.go, strategy.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestLongCutMessage, TestTooLongSingleExchangeError; internal/history: TestL3LongMessageIsCutFromTheThirdTurn; internal/tui/transcript: TestAPIErrorMessagePromptTooLong"
+  },
+  "AGENT-38": {
+    "impl": "internal/runtime/agent/history.go; internal/application/agents_handback.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/history: TestL3QueuedPromptAfterAStopCarriesTheReminder, TestL3BackgroundReportAfterAStopCarriesTheReminder; internal/runtime/agent: TestTaskStopByClaudeIsNotARefusal, TestTaskStopEndsTheSubagentsBackgroundCommands; internal/extensions/module: TestSubagentStopBlocksAHandback"
+  },
+  "CFG-24": {
+    "impl": "internal/cli/doctor_machine.go, purge.go; internal/sxhhome; internal/settings; internal/history",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/cli: TestDoctorMachineSection, TestPurgeSharedFolder, TestPurgeSubfolderBehindSimilarName; internal/sxhhome: TestTildeNotice; internal/history: TestEstimates"
+  },
+  "COMP-42": {
+    "impl": "internal/tui/composer; internal/tui/app (kcursor, opener, suggest)",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/tui/composer: TestVimWordMotionsSplitCJKScripts, TestUltrathinkAfterLeadingPath; internal/tui/app: TestLinkBeforeCJKText, TestCodeReviewFlagSuggestions, TestUltrathinkTextPathRule"
+  },
+  "TERM-27": {
+    "impl": "internal/tui/app/wheel.go, cmd_config.go; internal/tui/prefs/motion.go; internal/tui/dialogs/trust.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/tui/app: TestWheelAccelerationDefaultByTerminal, TestConfigReduceMotionFollowsSystem; internal/tui/prefs: TestSystemReducedMotion; internal/tui/dialogs: TestTrustDialogWidthsAsClaudeCode"
+  },
+  "EXT-34": {
+    "impl": "internal/plugins/market (redirects.go, delisted.go, fetch.go); internal/plugins/workflows.go, plugins.go; internal/extensions/commands.go; internal/extensions/module (plugin_redirects.go, plugin_mcp_restart.go, skills.go pluginWorkflows); internal/application/workflows.go; internal/plugins/market/store.go (Stays, ManagedEnabled); internal/extensions/module/settings_policy.go (managedPluginHook), market_ops.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/plugins/market: TestPluginRedirectMovesTheUser, TestPluginRedirectConditions, TestInstallFromRepositoryWithGitLFS; internal/extensions/module: TestPluginRedirectAtReload, TestReloadRestartsFailedPluginServer; internal/plugins: plugin workflow and single-file command tests (done-r3p); internal/plugins/market: TestPluginRedirectStaysWhereOnlyManagedHooksRun, TestPluginRedirectStayNeedsTheOldCopy; internal/extensions/module: TestPluginRedirectStaysWhereOnlyManagedHooksRun, TestManagedPluginsWhereOnlyManagedHooksRun"
+  },
+  "EXT-35": {
+    "impl": "internal/plugins/validate*.go; internal/plugins/plugincli (plugincli.go, manage.go, options.go); internal/extensions/module/ops.go PluginValidate",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "status": "done",
+    "tests": "internal/plugins/plugincli: TestPluginValidateCC353, validate_golden_test.go, TestPluginManageCLI, TestPluginOptionsCLI; internal/plugins: TestValidateListedFilesThatNeverLoad, TestValidateDirectoryChecks; internal/extensions/module: TestPlugins"
+  },
+  "NET-32": {
+    "impl": "internal/providers/provider.go, errors.go; internal/providers/anthropic/anthropic.go, nonstream.go; internal/runtime/agent/loop.go callProvider; internal/envx/envx.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestNonStreamingRequest, TestStreamErrorMarksNonStreamingFallback, TestStream404RetriedWithoutStreaming, TestNonStreamingUnrecognized400; internal/runtime/agent: TestStreamFailureFallsBackToNonStreaming; internal/usage: TestNoStepDown"
+  },
+  "NET-33": {
+    "impl": "internal/providers/fallback.go (SwitchesAt, SwitchNow); internal/runtime/agent/loop.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers: TestServerErrorSwitchesAtOnce, TestStepDownIgnoresOverloads, TestWithFallbackUnavailableModel; internal/runtime/agent: TestNonStreamingFallbackWithFallbackModel, TestStepDownGivesUpOnRepeated529; internal/providers/anthropic: TestStream404NamingTheModel"
+  },
+  "NET-34": {
+    "impl": "internal/providers/fallback.go FallbackMaxTokens; internal/runtime/agent/loop.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestMovedCallTakesTheModelsMaxTokens; tests/parity: TestRequestShapes (errors/invalid, step5)"
+  },
+  "NET-35": {
+    "impl": "internal/providers/anthropic message builder; internal/providers/apierror.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestAdjacentUserMessagesJoin, TestAdjacentUserMessagesJoinBeforeAReminder; internal/providers: TestDescribeAPIError"
   }
 }

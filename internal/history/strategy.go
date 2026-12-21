@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -299,18 +300,37 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	if err != nil {
 		return false
 	}
+	view := m.tooLongView(ctx, cs.SessionID)
+	// The refusal counts against a very long user message, which the
+	// later requests then send cut (D352-21).
+	m.noteTooLongMessage(ctx, view)
 	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
 	if !pol.Enabled {
 		return false
 	}
-	rounds, err := m.viewRounds(ctx, cs.SessionID)
-	if err != nil || len(rounds) < 2 {
-		// A single exchange cannot be compacted (Claude Code 2.1.346's
-		// own error text for it).
-		cs.TooLongSingleExchange = err == nil
+	ev := m.svc.Events()
+	rounds := Rounds(view)
+	var plan compactPlan
+	switch prompts := userPrompts(view); {
+	case len(rounds) >= 2:
+		plan = m.reactivePlan(cs, rounds, tl)
+	case prompts <= 1:
+		// A single exchange cannot be compacted (Claude Code 2.1.353's
+		// own error text for it, by how much of the request the
+		// conversation is).
+		cs.TooLongSingleExchange = view != nil
+		cs.ConversationTokens = EstimateMessages(cs.Request.Messages)
 		return false
+	case prompts == 2:
+		// Two prompts and no answer: Claude Code tries to compact and
+		// fails with too_few_groups; the turn ends "Prompt is too long"
+		// (2.1.353, capture cc-2.1.353/long-message).
+		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups)
+		return false
+	default:
+		// More prompts and no answer: all but the last are summarized.
+		plan = lastPromptPlan(view)
 	}
-	plan := m.reactivePlan(cs, rounds, tl)
 	pre := m.takePrecompute(ctx, cs.SessionID)
 	if pre != nil && pre.through <= plan.through {
 		// A background summary ready now covers the oldest rounds: it is
@@ -323,7 +343,6 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	if !substantive(plan.items) || !worthSummarizing(plan.items, rounds) {
 		return false
 	}
-	ev := m.svc.Events()
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
 		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
 		"tokens": tl.Actual, "reactive": true,
@@ -337,9 +356,14 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, nil, pre); err != nil {
 		if ctx.Err() == nil {
-			ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+			p := map[string]any{
 				"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-			})
+				"reactive": true,
+			}
+			if _, tooLong := providers.PromptTooLong(err); tooLong {
+				p["error_code"] = CompactErrorExhausted
+			}
+			ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, p)
 			m.svc.Logger().Warn("reactive compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err, "cause", cause)
 		}
 		return false
@@ -347,6 +371,19 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	tr := m.trackFor(cs.TurnID)
 	tr.compacted, tr.calls, tr.failures = true, 0, 0
 	return true
+}
+
+// reactiveFailed reports a reactive compaction that could not start:
+// the started and failed phases of session.compacting, the failed one
+// with Claude Code's error code (code).
+func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string) {
+	base := func(phase string) map[string]any {
+		return map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase, "reactive": true}
+	}
+	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, base("started"))
+	failed := base("failed")
+	failed["error"], failed["error_code"] = code, code
+	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, failed)
 }
 
 // TriggerReactive is the trigger of a compaction made because the

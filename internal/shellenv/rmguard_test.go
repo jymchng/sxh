@@ -74,7 +74,17 @@ func TestRmGuard(t *testing.T) {
 // The guard is not installed with a data directory in the temporary
 // directory (Claude Code: not with a temporary config folder).
 func TestInstallRmGuardSkipsTemp(t *testing.T) {
-	if dir, err := InstallRmGuard(filepath.Join(t.TempDir(), RmGuardDir)); err != nil || dir != "" {
+	// A folder under os.TempDir() itself: t.TempDir() may be elsewhere
+	// (go test puts it under GOTMPDIR when that is set).
+	base, err := os.MkdirTemp(os.TempDir(), "rmguard-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	if dir, err := InstallRmGuard(filepath.Join(base, RmGuardDir)); err != nil || dir != "" {
 		t.Fatalf("installed in the temporary directory: %q %v", dir, err)
+	}
+	if dir, err := InstallRmGuard(filepath.Join("/tmp", "sxh-rmguard-test", RmGuardDir)); err != nil || dir != "" {
+		t.Fatalf("installed under /tmp: %q %v", dir, err)
 	}
 }

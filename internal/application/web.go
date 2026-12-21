@@ -525,7 +525,10 @@ func (m *WebModule) apiSearcher(backend string, lookup netx.Lookup) web.Searcher
 }
 
 // skipPreflight reports skipWebFetchPreflight of the session's settings
-// (Claude Code reads the merged value: true in the winning source).
+// (Claude Code reads the merged value: true in the winning source;
+// since 2.1.353 false in the user settings is not undone by true in the
+// project's settings file, while the local file, the flag settings and
+// the managed settings still win over the user file).
 func (m *WebModule) skipPreflight(sessionID string) bool {
 	if sessionID == "" {
 		return false
@@ -534,7 +537,20 @@ func (m *WebModule) skipPreflight(sessionID string) bool {
 	if err != nil {
 		return false
 	}
-	v, _ := snap.Bool(settings.KeySkipPreflight)
+	return skipPreflightSetting(snap)
+}
+
+// skipPreflightSetting is skipWebFetchPreflight as Claude Code 2.1.353
+// reads it (see skipPreflight).
+func skipPreflightSetting(snap *settings.Snapshot) bool {
+	e := snap.Entry(settings.KeySkipPreflight)
+	if e == nil || !e.Set {
+		return false
+	}
+	if u, ok := e.ByScope[settings.ScopeUser].(bool); ok && !u && e.Scope == settings.ScopeProject {
+		return false
+	}
+	v, _ := e.Value.(bool)
 	return v
 }
 

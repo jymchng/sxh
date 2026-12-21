@@ -1,0 +1,5 @@
+150a151,154
+> If the unit isn't the directory where you ran step 0, **repeat step 0
+> from inside the unit** - that probe only looks upward. Prefer a match in
+> the unit to one above it.
+> 

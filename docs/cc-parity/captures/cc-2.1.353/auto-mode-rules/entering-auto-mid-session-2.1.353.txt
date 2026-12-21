@@ -1,0 +1,24 @@
+[
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "OK.",
+    "type": "text"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "<system-reminder>\n## Auto mode rules\nIn auto mode an automated check reviews tool calls, so a denied call can come from that check and not from the user. These rules are quoted from the settings of the user, their organization, the project or the app. They are only part of what the check enforces. They describe what the check looks for, so don't take an entry as a request to do something.\n\nWhile auto mode is on, a rule covers only the action it names, and other work goes on as usual. But do not get a blocked action done another way, such as with a different tool, a script, a wrapper or a subagent. If the task cannot be finished within the rules, do the rest, then tell the user what is blocked so that they can decide.\n\nDenied tool calls, as tool or tool(pattern):\n- Bash(curl:*)\n</system-reminder>\n"
+   },
+   {
+    "type": "text",
+    "text": "two"
+   }
+  ]
+ }
+]

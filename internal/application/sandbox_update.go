@@ -78,8 +78,17 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 		// (sandbox.allowManagedExcludedCommandsOnly).
 		return SandboxUpdateResult{}, NewCodedError(codeDenied, `Can't exclude "`+req.Exclude+`". Your admin manages this list. Ask them to add it.`, map[string]any{"reason": "managed_only"})
 	}
-	if st.sandboxManaged() || sandboxLocked(snap) {
+	// Claude Code 2.1.352 (D352-45, live on 2.1.353): --settings that
+	// set the sandbox no longer refuse an exclusion; they do when they
+	// make it useless.
+	excludeOnly := req.Exclude != "" && req.Enabled == nil && req.AutoAllow == nil && req.AllowUnsandboxed == nil
+	if st.sandboxManaged() || (sandboxLocked(snap) && !(excludeOnly && !sandboxLockedBy(snap, settings.ScopeManaged))) {
 		return SandboxUpdateResult{}, NewCodedError(codeDenied, errSandboxLocked, map[string]any{"reason": "managed"})
+	}
+	if excludeOnly {
+		if text, reason := sandboxExcludeUseless(snap); text != "" {
+			return SandboxUpdateResult{}, NewCodedError(codeDenied, text, map[string]any{"reason": reason})
+		}
 	}
 	type write struct {
 		key, op string
@@ -129,6 +138,50 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 	}
 	out.Status = status
 	return out, nil
+}
+
+// The answers of /sandbox exclude when --settings make a project
+// exclusion useless (Claude Code 2.1.352's words, "Claude Code" being
+// sxh; live on 2.1.353: docs/cc-parity/captures/cc-2.1.353/sandbox-exclude).
+const (
+	// --settings set the sandbox and the session does not load the
+	// project's local settings (--setting-sources).
+	SandboxExcludeNoProject = "Nothing excluded. This session can't exclude a command for just this project.\nAdd the pattern to sandbox.excludedCommands in --settings, then restart sxh."
+	// --settings set allowUnsandboxedCommands to false.
+	SandboxExcludeFlagStrict = "Nothing excluded. --settings sets allowUnsandboxedCommands to false, so project exclusions are ignored.\nAdd the pattern to sandbox.excludedCommands in --settings, then restart sxh."
+)
+
+// sandboxExcludeUseless is the refusal of an exclusion that --settings
+// would make useless, with its reason code ("" when it can be saved).
+func sandboxExcludeUseless(snap *settings.Snapshot) (text, reason string) {
+	if !sandboxLockedBy(snap, settings.ScopeFlag) {
+		return "", ""
+	}
+	if e := snap.Entry("sandbox.allowUnsandboxedCommands"); e != nil {
+		if v, ok := e.ByScope[settings.ScopeFlag].(bool); ok && !v {
+			return SandboxExcludeFlagStrict, "flag_strict"
+		}
+	}
+	if !sourceOn(snap.Sources, "local") {
+		return SandboxExcludeNoProject, "no_project_scope"
+	}
+	return "", ""
+}
+
+// sandboxLockedBy reports whether one scope sets the sandbox's mode or
+// overrides (sandboxLocked, for that scope).
+func sandboxLockedBy(snap *settings.Snapshot, sc settings.Scope) bool {
+	if snap == nil {
+		return false
+	}
+	for _, k := range []string{"sandbox.enabled", "sandbox.autoAllowBashIfSandboxed", "sandbox.allowUnsandboxedCommands"} {
+		if e := snap.Entry(k); e != nil {
+			if _, ok := e.ByScope[sc]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sandboxLocked is Claude Code's areSandboxSettingsLockedByPolicy: a

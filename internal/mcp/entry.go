@@ -431,7 +431,8 @@ func (r *entryReader) oauth(e *Entry) {
 		}
 		oa.Scope = s
 	}
-	sub.boolean("xaa")
+	// oauth.xaa went with Claude Code 2.1.352's XAA sign-in: it is an
+	// unknown key now, dropped like the others, whatever its type.
 	if sub.err != nil {
 		r.fail(entryErr("oauth.%s", EntryMessage(sub.err)))
 		return

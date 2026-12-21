@@ -659,13 +659,13 @@ export const register = (on) => {
 	if v := offer("upsell", "toast", "stash-hint"); v != false {
 		t.Fatalf("toast offer: %v", v)
 	}
-	if v := offer("hint", "prompt", "prompt-suggestion"); v != true {
+	if v := offer("suggestion", "prompt", "prompt-suggestion"); v != true {
 		t.Fatalf("suggestion before: %v", v)
 	}
 	if _, err := h.Dispatch(ctx, host.Event{Name: "command.run", Input: jsrt.NewObject("command", "quiet", "args", "")}); err != nil {
 		t.Fatal(err)
 	}
-	if v := offer("hint", "prompt", "prompt-suggestion"); v != false {
+	if v := offer("suggestion", "prompt", "prompt-suggestion"); v != false {
 		t.Fatalf("suggestion declined: %v", v)
 	}
 }

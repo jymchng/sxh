@@ -1,0 +1,23 @@
+Validating plugin manifest: <CASES>/good/.claude-plugin/plugin.json
+
+Provides:
+
+  ❯ hooks: PreToolUse Bash command "echo hi"
+  ❯ mcpServers: l stdio node ["x.js"]
+  ❯ mcpServers: w http https://a.example.com/mcp
+  ❯ skills: good:a
+  ❯ commands: good:a
+  ❯ agents: good:a
+
+Hosts: a.example.com
+Hosts not read for: hooks (1), mcpServers (1), skills (1), commands (1)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+
+Plugin directory checks for <CASES>/good. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✔ These checks found nothing to report
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed
+[exit 0]

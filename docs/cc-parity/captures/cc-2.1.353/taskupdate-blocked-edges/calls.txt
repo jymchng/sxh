@@ -1,0 +1,66 @@
+== tu.jsonl request 3
+tool_result: "Task #3 created successfully: Third"
+tool_result: "Task #4 created successfully: Fourth\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 4
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"addBlockedBy\": [\"1\", \"2\"]}"
+tool_result: "Updated task #3 blockedBy\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 5
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"in_progress\"}"
+tool_result: "Updated task #3 status\n\nWarning: task #3 is still blocked by #1, #2.\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 6
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"in_progress\"}"
+tool_result: "Updated task #3\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 7
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"owner\": \"team-lead\"}"
+tool_result: "Updated task #3 owner\n\nWarning: task #3 is still blocked by #1, #2.\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 8
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"owner\": \"team-lead\"}"
+tool_result: "Updated task #3\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 9
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"owner\": \"team-lead\", \"subject\": \"Third b\"}"
+tool_result: "Updated task #3 subject\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 10
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"owner\": \"\"}"
+tool_result: "Updated task #3 owner\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 11
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"subject\": \"Third c\"}"
+tool_result: "Updated task #3 subject\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 12
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"pending\"}"
+tool_result: "Updated task #3 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 13
+tool_use: "TaskUpdate {\"taskId\": \"4\", \"status\": \"in_progress\", \"addBlockedBy\": [\"1\", \"9\"]}"
+tool_result: "Updated task #4 status, blockedBy\n\nNo dependency added between #4 and #9: one of the tasks is missing or could not be read\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 14
+tool_use: "TaskUpdate {\"taskId\": \"4\", \"status\": \"completed\"}"
+tool_result: "Updated task #4 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 15
+tool_use: "TaskUpdate {\"taskId\": \"2\", \"status\": \"deleted\"}"
+tool_result: "Updated task #2 deleted\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 16
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"in_progress\", \"owner\": \"x\"}"
+tool_result: "Updated task #3 owner, status\n\nWarning: task #3 is still blocked by #1.\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 17
+tool_use: "TaskUpdate {\"taskId\": \"1\", \"status\": \"completed\"}"
+tool_result: "Updated task #1 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 18
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"owner\": \"y\"}"
+tool_result: "Updated task #3 owner\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu.jsonl request 19
+tool_use: "TaskGet {\"taskId\": \"3\"}"
+tool_result: "Task #3: Third c\nStatus: in_progress\nDescription: do third\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu2.jsonl request 3
+tool_result: "Task #2 created successfully: Second"
+tool_result: "Task #3 created successfully: Third\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu2.jsonl request 4
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"addBlockedBy\": [\"1\"]}"
+tool_result: "Updated task #3 blockedBy\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu2.jsonl request 5
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"in_progress\", \"addBlockedBy\": [\"2\", \"9\"]}"
+tool_result: "Updated task #3 status, blockedBy\n\nNo dependency added between #3 and #9: one of the tasks is missing or could not be read\n\nWarning: task #3 is still blocked by #1.\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu2.jsonl request 6
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"pending\"}"
+tool_result: "Updated task #3 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"
+== tu2.jsonl request 7
+tool_use: "TaskUpdate {\"taskId\": \"3\", \"status\": \"in_progress\", \"metadata\": {\"a\": 1}}"
+tool_result: "Updated task #3 metadata, status\n\nWarning: task #3 is still blocked by #1, #2.\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>"

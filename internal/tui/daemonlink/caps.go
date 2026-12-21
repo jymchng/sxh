@@ -62,16 +62,19 @@ const (
 	GateShell            Gate = "user_shell"        // feature user_shell | method session.shell
 	GateFileList         Gate = "workspace_files"   // feature workspace_files | method workspace.files
 	GateGit              Gate = "workspace_git"     // feature workspace_git | method workspace.git_diff
-	GateInstructions     Gate = "instructions"      // feature instructions | method instructions.list
-	GateMemory           Gate = "memory"            // feature memory | method memory.list
-	GateCommands         Gate = "commands"          // feature commands | method commands.list
-	GateMCP              Gate = "mcp"               // feature mcp | method mcp.list
-	GateHooks            Gate = "hooks"             // feature hooks | method hooks.list
-	GateSnapshot         Gate = "session_snapshot"  // feature session_snapshot | method session.snapshot
-	GateToolOutput       Gate = "tool_output"       // feature tool_output (live tool.output events)
-	GateThinking         Gate = "thinking"          // feature thinking (reasoning deltas)
-	GateSchedules        Gate = "schedules"         // feature schedules | method schedule.list
-	GateMessaging        Gate = "messaging"         // feature messaging | method session.send_message
+	// GateGitRepos: workspace.git_diff takes `repo` and lists `repos`
+	// (the /diff panel's tabs).
+	GateGitRepos     Gate = "workspace_git_repos" // feature workspace_git_repos
+	GateInstructions Gate = "instructions"        // feature instructions | method instructions.list
+	GateMemory       Gate = "memory"              // feature memory | method memory.list
+	GateCommands     Gate = "commands"            // feature commands | method commands.list
+	GateMCP          Gate = "mcp"                 // feature mcp | method mcp.list
+	GateHooks        Gate = "hooks"               // feature hooks | method hooks.list
+	GateSnapshot     Gate = "session_snapshot"    // feature session_snapshot | method session.snapshot
+	GateToolOutput   Gate = "tool_output"         // feature tool_output (live tool.output events)
+	GateThinking     Gate = "thinking"            // feature thinking (reasoning deltas)
+	GateSchedules    Gate = "schedules"           // feature schedules | method schedule.list
+	GateMessaging    Gate = "messaging"           // feature messaging | method session.send_message
 )
 
 // gateMethods maps gates to the method whose presence also opens them.

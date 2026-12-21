@@ -26,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workflow"
 )
 
 // Skill frontmatter beyond the listing (EXT-04):
@@ -150,6 +151,34 @@ func (m *Module) readPluginAgents(ctx context.Context, workspaceRoot string) []a
 	for _, e := range snap.plugins {
 		if e.status == "enabled" {
 			out = append(out, pluginAgentDefs(e.p, plugins.ContentOptions(e.p, m.pluginConfigs(ctx, workspaceRoot)))...)
+		}
+	}
+	return out
+}
+
+// pluginWorkflows lists the named workflows of the plugins enabled for
+// a workspace ("<plugin>:<name>", Claude Code 2.1.353's `workflows`
+// manifest key), in the order the plugins load.
+func (m *Module) pluginWorkflows(ctx context.Context, sessionID, workspaceRoot string) []workflow.Named {
+	if workspaceRoot == "" {
+		return nil
+	}
+	// The plugin snapshot alone: viewFor's later steps list the
+	// session's workflows (withWorkflows), which call back here.
+	if m.extensionsOff(nil) {
+		return nil
+	}
+	workspace := m.app.ConfigRoot(ctx, sessionID, workspaceRoot)
+	sel := m.selection(ctx, sessionID, nil)
+	sel.configRoot = workspace != workspaceRoot
+	snap := m.snapshotFor(ctx, workspace, sel, false)
+	if snap == nil || snap.off {
+		return nil
+	}
+	var out []workflow.Named
+	for _, e := range snap.plugins {
+		if e.status == "enabled" {
+			out = append(out, e.p.Workflows...)
 		}
 	}
 	return out

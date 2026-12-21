@@ -100,6 +100,9 @@ func (m *Model) SlashMenuView(w int) []string {
 		}
 	}
 	start, end := slashWindow(heights, sel)
+	if t.kind == menuArg && m.argList().AllRows {
+		start, end = 0, len(rows)
+	}
 	out := []string{""}
 	for i := start; i < end; i++ {
 		out = append(out, m.slashRow(rows[i], i == sel, query, F, descW, w)...)

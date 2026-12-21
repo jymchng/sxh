@@ -177,7 +177,7 @@ type SkillInfo struct {
 	ModelInvocable bool `json:"model_invocable"`
 	UserInvocable  bool `json:"user_invocable"`
 	// EstimatedTokens approximates the cost of loading the body
-	// (bytes/4).
+	// (history.EstimateText).
 	EstimatedTokens int `json:"estimated_tokens"`
 	// UsageCount is how often the skill ran on this machine and
 	// LastUsedAt when it last did (unix milliseconds; 0: never), from
@@ -724,4 +724,7 @@ type PluginValidateResult struct {
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Errors          []string          `json:"errors"`
 	Warnings        []string          `json:"warnings"`
+	// Text is the report as Claude Code 2.1.353's `plugin validate`
+	// prints it, for clients to show as it is.
+	Text string `json:"text,omitempty"`
 }

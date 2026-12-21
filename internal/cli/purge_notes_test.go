@@ -126,3 +126,108 @@ func TestPurgeWorktreeAndMemoryNotes(t *testing.T) {
 		}
 	}
 }
+
+// D352-18, D353-19: a project folder shared with a similarly named
+// project (my-app, my_app) loses only the purged project's sessions;
+// the other's sessions, the memory and other files stay and are named
+// (Claude Code 2.1.353, docs/cc-parity/captures/cc-2.1.353/purge-shared/).
+func TestPurgeSharedFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(sxhhome.EnvDir, home)
+	purgeDial = func(context.Context) (*client.Client, error) { return nil, errors.New("no daemon") }
+	t.Cleanup(func() { purgeDial = func(ctx context.Context) (*client.Client, error) { return connect(ctx) } })
+	l := sxhhome.Default()
+	base := realOrSelf(t.TempDir())
+	mine, other := filepath.Join(base, "my-app"), filepath.Join(base, "my_app")
+	dir := l.Project(mine)
+	if dir != l.Project(other) {
+		t.Fatalf("the two projects do not share a folder: %s, %s", dir, l.Project(other))
+	}
+	write := func(rel, text string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("1111.jsonl", fmt.Sprintf(`{"type":"user","cwd":%q}`+"\n", mine))
+	write("1111/subagents/a.jsonl", "{}\n")
+	write("2222.jsonl", fmt.Sprintf(`{"type":"user","cwd":%q}`+"\n", other))
+	write("2222/tool-results/a.txt", "x")
+	write("memory/MEMORY.md", "notes")
+	// The other project's task list is not this project's to delete.
+	for _, id := range []string{"1111", "2222"} {
+		if err := os.MkdirAll(l.Tasks(id), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var out bytes.Buffer
+	p, _ := run(t, purgeCommand(), mine, "--yes")
+	if err := purge(context.Background(), p, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"  dir:    " + dir + "\n           project transcripts (.jsonl)\n",
+		worktreesMayStay + "\nSessions stay for a folder with a similar name: " + other +
+			"\n  If that's this project's old path, run `sxh purge <path>` for it too.\n" +
+			"These stay, because they may belong to " + other + ":\n  " + filepath.Join(dir, "memory") +
+			"\n  If no other project needs them, delete them by hand.\nDeleted:\n",
+		"  project transcripts (.jsonl)\nPurged 2 items for " + mine + ".\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "and memory/") {
+		t.Errorf("the plan names memory/:\n%s", got)
+	}
+	for _, gone := range []string{filepath.Join(dir, "1111.jsonl"), filepath.Join(dir, "1111"), l.Tasks("1111")} {
+		if exists(gone) {
+			t.Errorf("%s was left", gone)
+		}
+	}
+	for _, kept := range []string{filepath.Join(dir, "2222.jsonl"), filepath.Join(dir, "2222", "tool-results", "a.txt"), filepath.Join(dir, "memory", "MEMORY.md"), l.Tasks("2222")} {
+		if !exists(kept) {
+			t.Errorf("%s was deleted", kept)
+		}
+	}
+}
+
+// D353-19: a subfolder's sessions are purged with the project even when
+// the first transcript of its folder is another folder's.
+func TestPurgeSubfolderBehindSimilarName(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(sxhhome.EnvDir, home)
+	purgeDial = func(context.Context) (*client.Client, error) { return nil, errors.New("no daemon") }
+	t.Cleanup(func() { purgeDial = func(ctx context.Context) (*client.Client, error) { return connect(ctx) } })
+	l := sxhhome.Default()
+	base := realOrSelf(t.TempDir())
+	proj := filepath.Join(base, "proj")
+	sub, alike := filepath.Join(proj, "sub"), filepath.Join(base, "proj-sub")
+	dir := l.Project(sub)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, cwd := range map[string]string{"aaaa": alike, "bbbb": sub} {
+		rec := fmt.Sprintf(`{"type":"user","cwd":%q}`+"\n", cwd)
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(rec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	p, _ := run(t, purgeCommand(), proj, "--yes")
+	if err := purge(context.Background(), p, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(dir, "bbbb.jsonl")) || !exists(filepath.Join(dir, "aaaa.jsonl")) {
+		t.Errorf("want bbbb gone and aaaa kept:\n%s", out.String())
+	}
+	if want := "Sessions stay for a folder with a similar name: " + alike + "\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+}

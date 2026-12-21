@@ -27,7 +27,7 @@ type Backend interface {
 	ModsComplete(ctx context.Context, sessionID string, req events.CompleteRequest, onText func(string)) (events.CompleteResult, error)
 	ModsAgents(ctx context.Context, sessionID string) ([]events.AgentInfo, error)
 	ModsAgentLimits(ctx context.Context, sessionID string) (concurrent, depth int, background bool)
-	ModsMCPCall(ctx context.Context, sessionID, server, tool string, args any) (any, error)
+	ModsMCPCall(ctx context.Context, sessionID, server, tool string, args any, opts events.MCPCallOptions) (any, error)
 	ModsMCPConnect(ctx context.Context, sessionID, server string) (any, error)
 	ModsCompact(ctx context.Context, sessionID, instructions string) error
 	ModsSend(ctx context.Context, sessionID, to, text string) (delivered bool, reason string, err error)

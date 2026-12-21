@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // gitRepo makes dir a git repository with one commit.
@@ -421,6 +422,33 @@ func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
 		}
+	}
+}
+
+// D352-17: ExitWorktree remove keeps a worktree that has a disk or
+// folder mounted inside it, with Claude Code 2.1.353's text (captures
+// cc-2.1.353/worktree-mount): no reason, the paths in curly quotes.
+func TestExitWorktreeKeepsAMountedWorktree(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "mnt")
+	t.Cleanup(workspace.SetMountPointsForTest("/", filepath.Join(wt, "m")))
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "go", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "mnt"})),
+			calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
+			text("done"),
+		}},
+	}})
+	sid := h.session("mnt", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	want := "Exited worktree but could not remove it. It is kept at \u201c" + wt + "\u201d. Session is now back in \u201c" + root + "\u201d."
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, want) {
+		t.Fatalf("missing %q in tool results:\n%s", want, res)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("the worktree was removed: %v", err)
 	}
 }
 

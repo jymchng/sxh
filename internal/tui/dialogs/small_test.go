@@ -49,17 +49,68 @@ func TestPermissionShortScreen(t *testing.T) {
 	}
 }
 
-// TERM-11, Claude Code 2.1.341 (live, cc-2.1.341/small): the trust
-// dialog on a short screen shows its end, the empty rows between its
-// blocks gone, the options shrunk to the rows past eight, an empty row
-// under the key row. 2.1.351 adds "Files here can run code…" before the
-// guide (live at 60 columns: the guide alone, no address).
+// TERM-11, Claude Code 2.1.353 (live, captures cc-2.1.353/trust/short-*;
+// h is the screen's height, the caller adds the empty first row): the
+// trust dialog is whole when two rows more than it needs are there;
+// below that its empty rows go; the options shrink to the rows past
+// eight; when three rows are not left free a bold "Trusting: <path>"
+// row follows the key row and the dialog shows its end with an empty
+// row under it. Path rows too wide are cut in the middle.
 func TestTrustDialogShortScreen(t *testing.T) {
 	e := env(nil)
-	d := NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev")
-	got := strings.Split(plain(d.View(e, 60, 8)), "\n")
-	want := []string{" asking.", " Security guide", "", " ❯ No, exit", "", " enter to confirm · esc to cancel", ""}
-	if len(got) != 8 || strings.Join(got[1:], "|") != strings.Join(want, "|") {
-		t.Fatalf("60x8:\n%s", strings.Join(got, "\n"))
+	view := func(info TrustInfo, w, h int) string {
+		t.Helper()
+		rows := NewTrust(info, "/home/dev").View(e, w, h)
+		if len(rows) > h {
+			t.Fatalf("%dx%d: %d rows", w, h, len(rows))
+		}
+		checkWidth(t, rows, w)
+		return strings.Join(strings.Split(plain(rows), "\n"), "|")
+	}
+	rule := strings.Repeat("─", 60)
+	folder := TrustInfo{Path: "/var/tmp/cc353/d1/p/plainproj", Required: true}
+	const full = "| Trust this folder?|| /var/tmp/cc353/d1/p/plainproj|| Files here can run code without asking. Learn more|| ❯ No, exit|   Yes, I trust this folder|| enter to confirm · esc to cancel"
+	const packed = "| Trust this folder?| /var/tmp/cc353/d1/p/plainproj| Files here can run code without asking. Learn more| ❯ No, exit|   Yes, I trust this folder| enter to confirm · esc to cancel"
+	const one = "| Trust this folder?| /var/tmp/cc353/d1/p/plainproj| Files here can run code without asking. Learn more| ❯ No, exit| enter to confirm · esc to cancel"
+	for _, c := range []struct {
+		h    int
+		want string
+	}{
+		{13, rule + full}, {12, rule + packed}, {10, rule + packed}, {9, rule + one},
+		{8, rule + one + "| Trusting: /var/tmp/cc353/d1/p/plainproj|"},
+		{7, strings.TrimPrefix(one, "|") + "| Trusting: /var/tmp/cc353/d1/p/plainproj|"},
+		{5, " Files here can run code without asking. Learn more| ❯ No, exit| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/plainproj|"},
+	} {
+		if got := view(folder, 60, c.h); got != c.want {
+			t.Errorf("60x%d:\n%s\nwant\n%s", c.h, got, c.want)
+		}
+	}
+	wt := TrustInfo{Path: "/var/tmp/cc353/d1/p/w2-with-a-long-name", RepoRoot: "/var/tmp/cc353/d1/p/r", Required: true}
+	const wtHead = "| Trust this repository?| /var/tmp/cc353/d1/p/r| Opened from /var/tmp/cc353/d1/p/w2-with-a-long-name| Files here can run code without asking. Learn more| ❯ No, exit"
+	for _, c := range []struct {
+		w, h int
+		want string
+	}{
+		{60, 12, rule + wtHead + "|   Yes, I trust this repository| enter to confirm · esc to cancel"},
+		{60, 11, rule + wtHead + "|   Yes, I trust this repository| enter to confirm · esc to cancel"},
+		{60, 10, rule + wtHead + "|   Yes, I trust this repository| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{60, 9, rule + wtHead + "| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{52, 8, " Trust this repository?| /var/tmp/cc353/d1/p/r| Opened from /var/tmp/… [+21 chars] …long-name| Files here can run code without asking. Learn more| ❯ No, exit| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{48, 8, " /var/tmp/cc353/d1/p/r| Opened from /var/tm… [+25 chars] …ng-name| Files here can run code without asking.| Learn more| ❯ No, exit| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{40, 14, strings.Repeat("─", 40) + "| Trust this repository?| /var/tmp/cc353/d1/p/r| Opened from /var… [+31 chars] …name| Files here can run code without| asking.| Learn more| ❯ No, exit|   Yes, I trust this repository| enter to confirm · esc to cancel"},
+		{40, 11, " Trust this repository?| /var/tmp/cc353/d1/p/r| Opened from /var… [+31 chars] …name| Files here can run code without| asking.| Learn more| ❯ No, exit|   Yes, I trust this repository| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{36, 8, " Opened from /var……+31 chars] …name| Files here can run code without| asking.| Learn more| ❯ No, exit| enter to confirm · esc to cancel| Trusting: /var/tmp/cc353/d1/p/r|"},
+		{34, 8, " Opened from /var…31 chars] …name| Files here can run code without| asking.| Learn more| ❯ No, exit| enter to confirm · esc to cancel| Trusting: /var… …13 chars] …/p/r|"},
+		{30, 8, " Files here can run code| without asking.| Learn more| ❯ No, exit| enter to confirm · esc to| cancel| Trusting: /var… chars] …/p/r|"},
+		{24, 9, " Opened from…ars] …name| Files here can run| code without asking.| Learn more| ❯ No, exit| enter to confirm · esc| to cancel| Trusting: /…ars] …/p/r|"},
+		{20, 9, " Files here can run| code without| asking.| Learn more| ❯ No, exit| enter to confirm ·| esc to cancel| Trusting:…s] …/p/r|"},
+	} {
+		if got := view(wt, c.w, c.h); got != c.want {
+			t.Errorf("%dx%d:\n%s\nwant\n%s", c.w, c.h, got, c.want)
+		}
+	}
+	// The last row is bold.
+	if raw := strings.Join(NewTrust(wt, "/home/dev").View(e, 60, 9), "\n"); !strings.Contains(raw, TitleSpec.Render("Trusting: /var/tmp/cc353/d1/p/r")) {
+		t.Fatalf("Trusting row:\n%q", raw)
 	}
 }

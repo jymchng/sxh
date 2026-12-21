@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -124,12 +123,17 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 			return "", false, fmt.Errorf("agent: before tool call: %w", err)
 		}
 		keep := context.WithoutCancel(ctx)
-		if out.IsError && ctx.Err() != nil {
-			if out.Data == nil {
-				out.Data = map[string]any{}
+		expiredApproval(&out)
+		if ctx.Err() != nil {
+			if UserInterrupted(ctx) {
+				text := userStoppedRunningText(ctx)
+				if out.NotRun {
+					text = tools.UserRejected
+				}
+				out = tools.Result{Output: text, IsError: true, NotRun: out.NotRun, Data: map[string]any{"interrupted": true}}
+			} else {
+				stoppedOutput(ctx, use.Name, &out)
 			}
-			out.Data["interrupted"] = true
-			interruptedOutput(ctx, &out)
 		}
 		output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 		if item, _ := toolResultItem(tr, use.CallID, output, out, artifact); item != nil {
@@ -171,16 +175,9 @@ func (l *Loop) commitResumePrompt(ctx context.Context, tr TurnRequest) error {
 
 // ToolInterruption is implemented by the cancellation cause of a turn
 // cut off by something other than its user (a planned daemon restart):
-// a tool call it interrupted gets ToolInterrupted as its result instead
-// of the bare context error.
+// a tool call it cut while the call ran gets ToolInterrupted as its
+// result (stoppedRunningText).
 type ToolInterruption interface {
 	error
 	ToolInterrupted() string
-}
-
-func interruptedOutput(ctx context.Context, out *tools.Result) {
-	var ti ToolInterruption
-	if errors.As(context.Cause(ctx), &ti) {
-		out.Output = ti.ToolInterrupted()
-	}
 }

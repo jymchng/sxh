@@ -395,15 +395,12 @@ func (c cmdResumeTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 }
 
 // InterruptedCallText is the result the model gets for a tool call
-// that was running when the daemon went away (Claude Code tells the
-// model a tool use was interrupted the same way: an error result).
-func InterruptedCallText(reason string) string {
-	why := "sxh-daemon restarted"
-	if reason == ResumeCrash {
-		why = "sxh-daemon stopped unexpectedly"
-	}
-	return "Interrupted: " + why + " while this tool call was running. It may have completed, partly completed or not run at all, and its output is lost. Check the current state before running it again."
-}
+// that was running when the daemon went away: Claude Code's text for a
+// call whose result was never recorded because the process running the
+// conversation ended (agent.SessionEndedText; 2.1.353 live, a session
+// killed during a call and continued). The reason is in the
+// turn.resumed event, not in the text.
+func InterruptedCallText(string) string { return agent.SessionEndedText }
 
 // errHandover cancels the executions of a daemon handing over to its
 // successor; the agent loop gives a tool call it cut off the

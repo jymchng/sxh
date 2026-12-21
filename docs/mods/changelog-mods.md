@@ -2,7 +2,13 @@
 
 Extracted 2026-12-10 from https://code.claude.com/docs/en/changelog (generated from CHANGELOG.md in github.com/anthropics/claude-code) by a keyword filter (mod, hooks module, $., ui.render, plugin test/validate, sec-default, AbovePrompt, pane, ...). Lines that mention panes unrelated to mods are kept for completeness; lines about mods that use none of the keywords may be missing.
 
-## 2.1.341
+## 2.1.353
+- Mods: Added an `{ asApp: true }` option to `$.mcp.call`, to call MCP tools marked app-only (`_meta.ui.visibility: ["app"]`), which stay hidden from the model
+- Fixed `claude plugin validate --strict` passing a `commands`, `outputStyles` or `workflows` file in `plugin.json` that never loads because of its extension (anthropics/claude-code#114158)
+- Mods: Fixed a theme set with `$.config.set` not applying until restart, and not showing in the next `$.config.list()` (anthropics/claude-code#102379)
+- Mods: Fixed `$.mcp.call` losing `structuredContent`, `_meta` and long results when no hook may redact them (anthropics/claude-code#115958)
+## 2.1.352
+- No mod entry. (Entries of 2.1.342 to 2.1.351 are not extracted here; see `docs/cc-parity/changelog/`.)
 - \[Remote Control] Added "Compare against" to a session's Changes pane at claude.ai/code, to compare its pushed commits with another GitHub branch
 ## 2.1.339
 - Mods: Added messages, tools and a `from` option to `$.model.complete` and `$.model.stream`; `from` continues a conversation from its cached prefix

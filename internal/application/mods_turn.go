@@ -71,6 +71,9 @@ func (m *modsModule) beforeModelCall(ctx context.Context, cs *agent.CallState) e
 	if err := m.composeSystem(ctx, r, cs, agentID); err != nil {
 		return err
 	}
+	if agentID != "" { // an agent in a folder a mod made: its label (mods_isolate_note.go)
+		addIsolationNote(cs.Request, isolationNote(cs.WorkspacePath))
+	}
 	if agentID == "" && cs.Request != nil {
 		r.mu.Lock()
 		r.lastModel, r.lastSystem = cs.Request.Model, cs.Request.System

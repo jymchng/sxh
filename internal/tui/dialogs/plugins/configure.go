@@ -75,6 +75,44 @@ type Configure struct {
 	sel   int
 	text  []string
 	typed []bool // a secret was typed over
+	// cur is the cursor of each text field, in runes from its start
+	// (←/→, Home/End and a mouse click move it: Claude Code 2.1.352
+	// fixed clicks that did not, D352-44).
+	cur []int
+	// rows and cols are where the last view drew each option: its row
+	// in the body and the column of its value (mouse).
+	rows, cols []int
+}
+
+// at returns the cursor of field i, within its text.
+func (c *Configure) at(i int) int {
+	return min(max(c.cur[i], 0), len([]rune(c.text[i])))
+}
+
+// Click moves the focus to the option drawn at row y of the pane, and
+// in a text field the cursor to column x (past the text: its end).
+func (c *Configure) Click(x, y int) tea.Cmd {
+	c.setup()
+	for i := range c.Opts.Fields {
+		if i >= len(c.rows) || c.rows[i]+1 != y { // the pane's rule is row 0
+			continue
+		}
+		c.sel = i
+		if len(c.picker(i)) > 0 || c.keeps(i) {
+			return nil
+		}
+		col, n := c.cols[i], 0
+		for _, r := range []rune(kit.Clean(c.text[i])) {
+			w := term.Width(string(r))
+			if x < col+w {
+				break
+			}
+			col, n = col+w, n+1
+		}
+		c.cur[i] = n
+		return nil
+	}
+	return nil
 }
 
 func (c *Configure) setup() {
@@ -84,6 +122,12 @@ func (c *Configure) setup() {
 	c.init = true
 	c.text = make([]string, len(c.Opts.Fields))
 	c.typed = make([]bool, len(c.Opts.Fields))
+	c.cur = make([]int, len(c.Opts.Fields))
+	defer func() {
+		for i := range c.cur {
+			c.cur[i] = len([]rune(c.text[i])) // at the end of a saved value
+		}
+	}()
 	for i, f := range c.Opts.Fields {
 		switch {
 		case f.Sensitive:
@@ -236,12 +280,25 @@ func (c *Configure) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.C
 		return true, nil
 	}
 	switch {
+	case msg.Code == tea.KeyLeft, ctrl && msg.Code == 'b':
+		c.cur[c.sel] = max(c.at(c.sel)-1, 0)
+		return true, nil
+	case msg.Code == tea.KeyRight, ctrl && msg.Code == 'f':
+		c.cur[c.sel] = c.at(c.sel) + 1
+		return true, nil
+	case msg.Code == tea.KeyHome, ctrl && msg.Code == 'a':
+		c.cur[c.sel] = 0
+		return true, nil
+	case msg.Code == tea.KeyEnd, ctrl && msg.Code == 'e':
+		c.cur[c.sel] = len([]rune(c.text[c.sel]))
+		return true, nil
 	case msg.Code == tea.KeyBackspace:
 		if c.keeps(c.sel) {
 			return true, nil
 		}
-		if r := []rune(c.text[c.sel]); len(r) > 0 {
-			c.text[c.sel] = string(r[:len(r)-1])
+		if r, at := []rune(c.text[c.sel]), c.at(c.sel); at > 0 {
+			c.text[c.sel] = string(r[:at-1]) + string(r[at:])
+			c.cur[c.sel] = at - 1
 		}
 	case msg.Code == tea.KeySpace:
 		c.typeText(" ")
@@ -258,7 +315,9 @@ func (c *Configure) typeText(s string) {
 	if c.keeps(c.sel) {
 		c.text[c.sel], c.typed[c.sel] = "", true
 	}
-	c.text[c.sel] += s
+	r, at := []rune(c.text[c.sel]), c.at(c.sel)
+	c.text[c.sel] = string(r[:at]) + s + string(r[at:])
+	c.cur[c.sel] = at + len([]rune(s))
 	if c.Opts.Fields[c.sel].Sensitive {
 		c.typed[c.sel] = true
 	}
@@ -297,6 +356,7 @@ func (c *Configure) body(env dialogs.Env, w int) []string {
 	for _, f := range c.Opts.Fields {
 		width = max(width, term.Width(kit.Clean(f.Title)))
 	}
+	c.rows, c.cols = make([]int, len(c.Opts.Fields)), make([]int, len(c.Opts.Fields))
 	caret := theme.Spec{Reverse: true}
 	pointer := th.Render(theme.Suggestion, env.Glyphs.Prompt+" ")
 	for i, f := range c.Opts.Fields {
@@ -318,7 +378,15 @@ func (c *Configure) body(env dialogs.Env, w int) []string {
 		case f.Sensitive && !focus:
 			value = strings.Repeat("*", len([]rune(c.text[i])))
 		case focus:
-			value = kit.Clean(c.text[i]) + caret.Render(" ")
+			// The caret stands on the cursor's character, or past the
+			// text at its end.
+			r, at := []rune(kit.Clean(c.text[i])), 0
+			at = min(c.at(i), len(r))
+			if at == len(r) {
+				value = string(r) + caret.Render(" ")
+			} else {
+				value = string(r[:at]) + caret.Render(string(r[at])) + string(r[at+1:])
+			}
 		default:
 			value = kit.Clean(c.text[i])
 		}
@@ -331,6 +399,7 @@ func (c *Configure) body(env dialogs.Env, w int) []string {
 		default:
 			row = "    " + kit.Dim(env, label) + star + kit.Dim(env, pad) + value
 		}
+		c.rows[i], c.cols[i] = len(out), 4+term.Width(label)+term.Width(term.StripANSI(star))+len(pad)
 		out = append(out, term.Truncate(row, w))
 	}
 	out = append(out, "")

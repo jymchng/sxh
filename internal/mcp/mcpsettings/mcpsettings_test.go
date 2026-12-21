@@ -40,3 +40,30 @@ func TestStrictPluginOnlyCustomization(t *testing.T) {
 		}
 	}
 }
+
+// D353-01: disableDirectMcpSkills counts in the managed settings only.
+func TestDisableDirectMcpSkills(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "managed-settings.json")
+	user := filepath.Join(dir, "settings.json")
+	for _, c := range []struct {
+		managed, user string
+		want          bool
+	}{
+		{`{}`, `{}`, false},
+		{`{"disableDirectMcpSkills":true}`, `{}`, true},
+		{`{"disableDirectMcpSkills":false}`, `{"disableDirectMcpSkills":true}`, false},
+		{`{}`, `{"disableDirectMcpSkills":true}`, false},
+	} {
+		if err := os.WriteFile(managed, []byte(c.managed), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(user, []byte(c.user), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		st := settings.NewStore(settings.Paths{User: user, Managed: managed}, nil, dir)
+		if got := Read(st.Snapshot("", false)).DirectSkillsOff; got != c.want {
+			t.Errorf("managed %s, user %s: DirectSkillsOff = %v, want %v", c.managed, c.user, got, c.want)
+		}
+	}
+}

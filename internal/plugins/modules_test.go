@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -77,7 +78,7 @@ func TestHooksModuleRefusals(t *testing.T) {
 
 func TestValidateModuleLines(t *testing.T) {
 	r := Validate(filepath.Join(samplesDir(), "probe"))
-	if !r.Valid || r.Module == nil || len(r.Module.Notes) != 9 || len(r.Warnings) != 0 {
+	if !r.Valid || r.Module == nil || len(r.Module.Notes) != 9 || len(r.Warnings) != 1 || !strings.HasPrefix(r.Warnings[0], "author: ") {
 		t.Fatalf("%+v %+v", r, r.Module)
 	}
 	if r.Module.Notes[2] != "./register.tsx gating hook without .catch: tool.run{tool=mcp__probe__echo}" {

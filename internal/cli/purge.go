@@ -75,8 +75,14 @@ func plural(n int, word string) string {
 // purgeDial connects to the daemon (replaced in tests).
 var purgeDial = func(ctx context.Context) (*client.Client, error) { return connect(ctx) }
 
-// transcriptsGroup names the project folders in purge's lists.
-const transcriptsGroup = "project transcripts (.jsonl) and memory/"
+// transcriptsGroup names the project folders in purge's lists;
+// transcriptsOnly names a folder that another project with a similar
+// name shares, where only this project's sessions go (Claude Code
+// 2.1.353).
+const (
+	transcriptsGroup = "project transcripts (.jsonl) and memory/"
+	transcriptsOnly  = "project transcripts (.jsonl)"
+)
 
 // purgeFailure is one thing purge could not delete: the group it
 // belongs to and why.
@@ -110,12 +116,33 @@ func isLink(path string) bool {
 // exits with status 1 and lists what to delete by hand"): another
 // project may use what lies behind it, and removing the link alone
 // would report success while the transcripts stay.
-func transcriptsItem(dir string, all bool) purgeItem {
+//
+// mine is nil for a folder that is the project's alone, which goes as a
+// whole. In a folder shared with a similarly named project (`my-app`
+// and `my_app` have one folder) it lists this project's sessions: only
+// their transcripts and session folders go, and the other project's
+// sessions, the memory and every other file stay (Claude Code 2.1.352
+// and 2.1.353).
+func transcriptsItem(dir string, all bool, mine []string) purgeItem {
 	it := purgeItem{kind: "dir", path: dir, desc: transcriptsGroup, group: transcriptsGroup}
 	if all {
 		it.group = "all " + transcriptsGroup
 	}
+	if mine != nil {
+		it.desc, it.group = transcriptsOnly, transcriptsOnly
+	}
 	it.del = func() error {
+		if mine != nil && !isLink(dir) {
+			var first error
+			for _, id := range mine {
+				for _, path := range []string{filepath.Join(dir, id+".jsonl"), filepath.Join(dir, id)} {
+					if err := os.RemoveAll(path); err != nil && first == nil {
+						first = err
+					}
+				}
+			}
+			return first
+		}
 		if isLink(dir) {
 			if all {
 				return plainf("%s is a link, so it was left. Delete what sxh saved behind it, then remove the link if this message stays.", dir)
@@ -242,18 +269,37 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 		projectDirs = append(projectDirs, subDirs...)
 	}
 	var transcripts []purgeItem
+	// similar lists what stays in the folders this project shares with
+	// a similarly named one.
+	var similar []sharedFolder
 	for _, dir := range projectDirs {
 		files, err := os.ReadDir(dir)
 		if err != nil {
 			unreadable(dir, err)
 			continue
 		}
-		for _, f := range files {
-			if id, ok := strings.CutSuffix(f.Name(), ".jsonl"); ok {
-				sessions[id] = true
+		var mine []string
+		if !all {
+			var shared sharedFolder
+			if mine, shared = splitSharedFolder(dir, project, files); mine != nil {
+				similar = append(similar, shared)
 			}
 		}
-		it := transcriptsItem(dir, all)
+		if mine == nil {
+			for _, f := range files {
+				if id, ok := strings.CutSuffix(f.Name(), ".jsonl"); ok {
+					sessions[id] = true
+				}
+			}
+		}
+		for _, id := range mine {
+			sessions[id] = true
+		}
+		if mine != nil && len(mine) == 0 {
+			// Nothing of this project in the shared folder.
+			continue
+		}
+		it := transcriptsItem(dir, all, mine)
 		if memElsewhere && !all && dir == layout.Project(project) {
 			it.desc += "; any memory kept elsewhere stays"
 		}
@@ -350,6 +396,9 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 	fmt.Fprintln(w, "\nPurging deletes data only on this computer.")
 	if !all {
 		for _, l := range worktreeLines(ctx, layout, project) {
+			fmt.Fprintln(w, l)
+		}
+		for _, l := range similarLines(similar) {
 			fmt.Fprintln(w, l)
 		}
 	}

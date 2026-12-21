@@ -1,0 +1,8 @@
+{
+ "program": "sxh",
+ "run": "pwcmd.stream-json",
+ "requests": null,
+ "exit_code": 1,
+ "stdout": null,
+ "stderr": "Starting \u003cproduct\u003e-daemon…\n\u003cproduct\u003e: cannot start in bypassPermissions mode: denied\n\u003cproduct\u003e: hint: set \"daemon\": {\"permissions\": {\"allowBypass\": true}} in ~/.\u003cproduct\u003e/settings.json and restart \u003cproduct\u003e-daemon"
+}

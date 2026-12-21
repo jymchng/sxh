@@ -1,0 +1,6 @@
+21c21
+< B metadata={"user_id": "{\"device_id\":\"49bd6f23dab45c02beaf557fa5eaf6faa8660c63f277dd4864038dba662eccb3\",\"account_uuid\":\"\",\"session_id\":\"UUID\",\"cc_entrypoint\":\"sdk-cli\"}"}
+---
+> B metadata={"user_id": "{\"device_id\":\"1298c70f01277ca53cc5e0f51f69b2d556aa7bcb229ad9c3b6699aad47b12a51\",\"account_uuid\":\"\",\"session_id\":\"UUID\",\"cc_entrypoint\":\"sdk-cli\"}"}
+93a94
+> M1.0 system  - You have no tools that can run commands or read or write files. The only exception is a tool that your instructions describe together with the text to write to call it.

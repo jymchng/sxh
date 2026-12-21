@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -83,6 +84,10 @@ type callRef struct {
 	tool                      string
 	elicits                   int           // elicitations waiting for a person
 	done                      chan struct{} // closed when the call ends
+	// move asks the call to go to the background now, for a message
+	// sent now (mcp_sendnow.go); forMessage records that it did.
+	move       chan struct{}
+	forMessage bool
 }
 
 // MCPTask is an MCP tool call moved to the background.
@@ -141,7 +146,7 @@ func (c *mcpCalls) begin(workspace, server, tool string, cc tools.CallContext) *
 	defer c.mu.Unlock()
 	c.init()
 	c.seq++
-	ref := &callRef{key: callKey(workspace, server), seq: c.seq, sessionID: cc.SessionID, turnID: cc.TurnID, callID: cc.CallID, tool: tool, done: make(chan struct{})}
+	ref := &callRef{key: callKey(workspace, server), seq: c.seq, sessionID: cc.SessionID, turnID: cc.TurnID, callID: cc.CallID, tool: tool, done: make(chan struct{}), move: make(chan struct{}, 1)}
 	c.inflight[ref.key] = append(c.inflight[ref.key], ref)
 	if cc.SessionID != "" {
 		c.last[ref.key] = *ref
@@ -445,7 +450,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	m.noteServerUsed(ctx, cc.SessionID, t.workspace, t.server)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
 	delay := m.backgroundDelayFor(ctx, cc.SessionID)
-	if delay <= 0 {
+	if delay <= 0 && !m.movableForMessage(ctx, cc.SessionID) {
 		defer m.calls.end(ref)
 		res, err := m.callSignedIn(ctx, t, cc, ref, t.spec(cc, input, 0))
 		if err != nil && ctx.Err() != nil {
@@ -463,10 +468,19 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 		r, err := m.callSignedIn(callCtx, t, cc, ref, t.spec(cc, input, m.backgroundTimeout()))
 		done <- callOutcome{r, err}
 	}()
-	timer := time.NewTimer(delay)
+	timer := time.NewTimer(max(delay, time.Second))
 	defer timer.Stop()
+	if delay <= 0 {
+		timer.Stop() // no auto-background: only a message sent now moves it
+	}
 	for {
 		select {
+		case <-ref.move:
+			if m.calls.held(ref) {
+				continue
+			}
+			ref.forMessage = true
+			return m.moveToBackground(ctx, t, ref, cc, started, cancel, done), nil
 		case r := <-done:
 			cancel()
 			m.calls.end(ref)
@@ -511,6 +525,9 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		m.calls.end(ref)
 		m.endTask(task.ID, r, t.tool)
 	}()
+	if ref.forMessage {
+		return movedForMessageResult(t, task)
+	}
 	secs := int(now.Sub(started).Round(time.Second) / time.Second)
 	text := fmt.Sprintf("MCP tool %q is still running after %ds. It was moved to the background as task %s and keeps running; "+
 		"you'll receive a notification with the result when it completes. You can keep working in the meantime. "+
@@ -557,6 +574,14 @@ func (m *Module) endTask(id string, r callOutcome, tool mcp.Tool) {
 	if task.stopper == "agent" {
 		return // the model stopped it and already knows
 	}
+	if task.Status == TaskStopped {
+		// The user stopped it: no turn starts; the model reads the
+		// notice with the user's next message (Claude Code 2.1.353).
+		if pm := application.ProcsOf(m.app); pm != nil {
+			pm.AddNotice(ctx, task.SessionID, procs.NoticeStopped, stoppedTaskNotification(task).XML())
+		}
+		return
+	}
 	output := res.Output
 	if !res.IsError && r.err == nil {
 		output = limitMCPTaskResult(output, tool, task.Server, m.app.ToolResultsDir(task.SessionID))
@@ -571,27 +596,10 @@ func (m *Module) endTask(id string, r callOutcome, tool mcp.Tool) {
 	}
 }
 
-// taskNotice is the automatic input that reports a task's end.
+// taskNotice is the automatic input that reports a task's end: Claude
+// Code's <task-notification> (mcp_sendnow.go).
 func taskNotice(t MCPTask, output string, callErr error) string {
-	var b strings.Builder
-	dur := t.EndedAt.Sub(t.StartedAt).Round(time.Second)
-	switch t.Status {
-	case TaskStopped:
-		fmt.Fprintf(&b, "MCP task %s (%s) was stopped by the user after %s; its result is lost.", t.ID, t.Description, dur)
-	case TaskFailed:
-		fmt.Fprintf(&b, "MCP task %s (%s) failed after %s.", t.ID, t.Description, dur)
-		if callErr != nil {
-			fmt.Fprintf(&b, "\nError: %s", oneLineText(callErr.Error(), 2000))
-		}
-	default:
-		fmt.Fprintf(&b, "MCP task %s (%s) completed after %s.", t.ID, t.Description, dur)
-	}
-	if t.Status != TaskStopped && output != "" {
-		b.WriteString("\nResult:\n")
-		b.WriteString(output)
-	}
-	b.WriteString("\n(This is an automatic notice from sxh, not a message from the user.)")
-	return b.String()
+	return taskNotification(t, output, callErr).XML()
 }
 
 func oneLineText(s string, max int) string {
@@ -649,7 +657,7 @@ func (m *Module) stopTask(_ context.Context, sessionID, id string) (tools.Result
 		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", task.ID, task.Status), IsError: true,
 			Data: map[string]any{"mcp_task_id": task.ID, "status": task.Status}}, true
 	}
-	return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", task.ID, task.Description),
+	return tools.Result{Output: taskStoppedText(task),
 		Data: map[string]any{"mcp_task_id": task.ID, "status": TaskStopped}}, true
 }
 

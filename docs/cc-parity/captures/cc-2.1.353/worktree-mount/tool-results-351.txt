@@ -1,0 +1,8 @@
+  {"name": "wt"}
+     -> None "Created worktree at \u201c/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws/.claude/worktrees/wt\u201d on branch \u201cworktree-wt\u201d. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted."
+  {"command": "mkdir m && ntfs-3g /var/tmp/cc353/f2/img/351.ntfs \"$PWD/m\" && echo keep > m/inside.txt && echo plain > plain.txt && pwd && ls m", "description": "mount"}
+     -> False "/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws/.claude/worktrees/wt\ninside.txt"
+  {"action": "remove", "discard_changes": true}
+     -> None "Exited worktree but could not remove it. It is kept at \u201c/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws/.claude/worktrees/wt\u201d. Session is now back in \u201c/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws\u201d."
+  {"command": "pwd; ls -la .claude/worktrees .sxh/worktrees 2>&1; grep -c img /proc/self/mountinfo; git worktree list; git branch -a", "description": "look"}
+     -> False "/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws\nls: cannot access '.sxh/worktrees': No such file or directory\n.claude/worktrees:\ntotal 12\ndrwxrwxr-x 3 user00001 user00001 4096 Dec 21 00:25 .\ndrwxrwxr-x 3 user00001 user00001 4096 Dec 21 00:25 ..\ndrwxrwxr-x 3 user00001 user00001 4096 Dec 21 00:25 wt\n1\n/var/tmp/cc353/f2/runs/claude-code/wt351.stream-json/ws deb3e93 [master]\n* master\n  worktree-wt"

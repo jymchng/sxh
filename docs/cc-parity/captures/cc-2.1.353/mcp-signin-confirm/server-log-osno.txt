@@ -1,0 +1,12 @@
+POST /mcp None b'{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-0
+GET /.well-known/oauth-protected-resource
+POST /mcp None b'{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{"el
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+POST /register None b'{"client_name":"Claude Code (osrv)","redirect_uris":["http://localhost:59062/callback"],"grant_types":["authorization_code","refresh_token
+GET /authorize?response_type=code&client_id=client-1&code_challenge=a8MvVhVytGg3LRslPh_NLFZwppWra1AMebCQns0214U&code_challenge_method=S256&redirect_uri=http%3A%

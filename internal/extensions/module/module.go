@@ -170,6 +170,9 @@ type Module struct {
 	// autoUpdate is the start-up plugin auto-update pass per workspace
 	// (plugin_autoupdate.go).
 	autoUpdate map[string]*autoUpdateState
+	// redirects is the last pluginRedirects pass per workspace
+	// (plugin_redirects.go).
+	redirects map[string]*redirectState
 	// toolHolds are, per session, the running hooks that hold its
 	// tools (plugin_holds_tools.go).
 	toolHolds map[string][]chan struct{}
@@ -221,8 +224,11 @@ type Module struct {
 	seenEvents map[string]bool
 	seenOrder  []string
 	closed     bool
-	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go).
-	auth authFlows
+	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go);
+	// signIns the answers to the question that confirms a sign-in the
+	// authenticate tool started (mcp_authtool.go).
+	auth    authFlows
+	signIns toolSignIns
 	// calls tracks MCP tool calls in flight and MCP tasks (EXT-10,
 	// mcp_calls.go); search the deferred-tool state (mcp_toolsearch.go).
 	calls  mcpCalls
@@ -326,6 +332,11 @@ func (m *Module) Init(s *application.Services) error {
 		OnRequest:      m.onMCPRequest,
 		OnNotification: m.onMCPNotification,
 		LogDir:         m.mcpLogDir(),
+		// disableDirectMcpSkills of the managed settings (2.1.353).
+		SkillsOff: func(ws string) bool {
+			v, _ := m.mcpSettings(context.Background(), mcp.WorkspaceDir(ws))
+			return v.DirectSkillsOff
+		},
 		// Each session's stdio servers run with its variables.
 		SessionEnv: func(sessionID string) []string {
 			if sessionID != "" {
@@ -443,6 +454,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTaskStopper(m.stopTask)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
+	s.RegisterWorkflowProvider(m.pluginWorkflows)
 	s.RegisterAgentFolderReader(m.heldAgents)
 	s.RegisterStyleFolderReader(m.heldStyles)
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
@@ -589,6 +601,10 @@ type snapshot struct {
 	// reduced is the session's reduced mode (application.ReducedBare:
 	// user and project skills and commands are not listed).
 	reduced string
+	// managedHooks: only managed plugins' hooks may run in the
+	// snapshot's sessions, with managed pluginRedirects set
+	// (mcpSel.managedHooks, plugin_redirects.go snapMarket).
+	managedHooks bool
 	// noSlash is true with slash_commands "off": no skill, bundled ones
 	// included (Claude Code's --disable-slash-commands).
 	noSlash bool
@@ -710,6 +726,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
 		m.ensureSkillWatch(workspace, sessionID, sel.configRoot) // skills_watch.go
+		m.applyRedirectsOnce(ctx, workspace)                     // plugin_redirects.go
 		m.autoUpdateOnce(ctx, sessionID, workspace)              // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.
@@ -860,6 +877,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	// installed plugin and no hook, and keeps skills and commands out of
 	// the lists (they still run as /name).
 	snap.reduced = sel.reduced
+	snap.managedHooks = sel.managedHooks
 	safe, bare := sel.reduced == application.ReducedSafe, sel.reduced == application.ReducedBare
 	fromUser := !sel.noUserSettings && !safe
 	fromProject := snap.trusted && !sel.noProjectSettings && !safe
@@ -1034,12 +1052,18 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}
+	// Bare mode runs the hooks of managed plugins alone (Claude Code
+	// 2.1.353 --bare: "the hooks of your organization's managed plugins
+	// are unaffected").
+	managedPlugin := func(p *plugins.Plugin) bool {
+		return p.Marketplace != "" && (&market.Market{Settings: market.NewFileSettings("")}).ManagedEnabled(p.ID())
+	}
 	var pluginConfigs map[string]any
-	if len(enabled) > 0 && !bare {
+	if len(enabled) > 0 {
 		pluginConfigs = m.pluginConfigs(ctx, workspace)
 	}
 	for _, p := range enabled {
-		if !bare {
+		if !bare || managedPlugin(p) {
 			var options map[string]string
 			if len(p.Hooks) > 0 {
 				options = plugins.HookOptions(p, pluginConfigs)

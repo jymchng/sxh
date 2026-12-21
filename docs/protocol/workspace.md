@@ -29,6 +29,7 @@ Conventions used below:
 | `workspace_files_mention` | `workspace.files` accepts `mode` (`mention`, `path`): Claude Code's `@` listings |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_git_base` | `workspace.git_diff` accepts `base: "branch"` |
+| `workspace_git_repos` | `workspace.git_status` and `workspace.git_diff` accept `repo` and `repos` (the session's repositories) |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
 | `add_dir_extensions` | `session.add_dir` of a folder inside the working directory loads its skills, commands and agents (`inside`, `loads`, `included`; session config key `extension_dirs`); the skills, commands and agents of additional directories load too; events `agents.announced` and `skills.announced` count the new entries |
@@ -182,9 +183,42 @@ of trusting a `safe.directory` setting. When the workspace is a subdirectory
 of a repository, status and diff cover that subdirectory only and paths are
 relative to it.
 
+### The session's repositories (`repo`, `repos`)
+
+Feature `workspace_git_repos`. Claude Code 2.1.352's `/diff` has a tab for
+each git repository of the session. Both git methods take two more params:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `repos` | bool | add `repos` to the result: the session's repositories, in tab order |
+| `repo` | string | read this repository in place of the start folder's: the `path` (or the `root`) of an entry of `repos`. The result then carries `repo` (that entry's `path`) |
+
+```json
+"repos": [
+  {"path": "/work/main", "root": "/work/main", "name": "main"},
+  {"path": "/work/other/pkg", "root": "/work/other", "name": "other"}
+]
+```
+
+- The repositories are: the start folder's (`workspace_path`); when the
+  start folder is not in a repository, each repository directly inside it
+  (a folder with a `.git` entry), by name, at most 50; then each additional
+  root's (`/add-dir`). A repository is listed once, under the first of
+  these folders that is in it.
+- `path` is the session's folder in the repository; git runs there, so
+  status and diff cover that folder as they do for the start folder.
+  `root` is the repository's top folder and `name` that folder's name (the
+  tab's label).
+- Without `repo` both methods read the start folder as before, also when
+  it is not in a repository but holds some: the result is then
+  `is_repo: false` with `repos`, and a client reads one of them with `repo`.
+- A `repo` that is not one of the session's repositories is refused with
+  `-32602` (`repo is not a git repository of this session`).
+- Without either param the results have neither field.
+
 ### `workspace.git_status`
 
-Role: observer. Params: `{session_id}`.
+Role: observer. Params: `{session_id, repo?, repos?}`.
 
 ```json
 {
@@ -228,6 +262,7 @@ Role: observer.
 | `stat_only` | bool | return `files` without the patch text |
 | `max_bytes` | int | cap of the patch text, default 1 MiB, at most 8 MiB |
 | `base` | string | `"branch"`: diff the work tree against the merge base of HEAD and the remote's default branch (`origin/HEAD`, else `origin/main`, else `origin/master`), so the result holds the branch's changes, committed or not; the result's `base` is then that branch (`origin/main`). Without such a branch the diff is against HEAD and `base` stays `HEAD`. Feature `workspace_git_base` |
+| `repo`, `repos` | string, bool | one of the session's repositories and their list (see above). Feature `workspace_git_repos` |
 
 ```json
 {
@@ -267,7 +302,9 @@ tools (`Read`, `Write`, `Edit`, `NotebookEdit`) accept an
 absolute path inside an additional root exactly like a path under the
 primary root, including the symbolic-link escape check. `workspace.files`
 lists additional roots, and instruction files may import from them. The
-search tools and the git methods cover the primary root only. A change
+search tools cover the primary root only; the git methods read the primary
+root unless `repo` names the repository of an additional root (feature
+`workspace_git_repos`). A change
 applies from the next turn of a running session.
 
 ### `workspace.roots`

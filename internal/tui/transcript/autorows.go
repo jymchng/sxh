@@ -19,6 +19,9 @@ type AutoRows struct {
 	// their row drops "· /permissions to review" (Claude Code 2.1.351).
 	answered map[string]bool
 	nAnswer  int
+	// net: the sites the sandbox blocked for a call, as the client has
+	// them (netprompt.go).
+	net map[string]NetState
 }
 
 // NewAutoRows returns an empty tracker.

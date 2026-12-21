@@ -154,7 +154,7 @@ The summary replaces the items with `from_seq <= seq <= through_seq` in
 the model context (a later compaction covering an earlier one replaces
 it too). `tokens_estimated` is false when `tokens_before` is the
 provider-reported input of the last model call; `tokens_after` is always
-an estimate (4 bytes per token) of the messages after the compaction (the
+an estimate (Claude Code 2.1.353's rule by kind of text, `history.EstimateText`) of the messages after the compaction (the
 summary and what is announced again after it, without the system prompt
 and the tools: Claude Code 2.1.351's `postTokens`).
 
@@ -232,6 +232,27 @@ inline, inside the running turn, at most once per model call:
 - the turn's next model call is built from the compacted history;
 - on failure `session.compacting {phase: "failed", error}` and the turn
   continues uncompacted.
+
+When the provider refuses a request as too long (reactive compaction,
+Claude Code 2.1.353, capture `cc-2.1.353/long-message`):
+
+- with one prompt and no answer yet, the turn fails with `Prompt is too
+  long · the request is ~N tokens (limit L) …`: "and this conversation's
+  own content is most of it" when the conversation is at least half the
+  request, else "but this conversation is only ~C tokens — the rest is
+  system prompt, tool definitions, and attachment content";
+- with two prompts and no complete round to summarize,
+  `session.compacting {phase: "failed", reactive: true, error_code:
+  "too_few_groups"}`; when the summary request itself is refused as too
+  long, `error_code: "exhausted"`;
+- each such refusal counts `too_long_refusals` on the longest user
+  prompt (more than 4000 UTF-16 units, not a command, at least half the
+  conversation's estimate); at the second, the item gets `long_cut:
+  true`. From then on the model gets Claude Code's reminder ("A message
+  from the user stood here. Requests that held its text (N characters)
+  were too long …") and the message's first and last 2000 characters
+  around `[N characters left out, which may hold instructions or
+  limits]`. The item keeps its whole text; clients show it as written.
 
 Breakers, as Claude Code's: after 3 failed automatic compactions in a
 row a turn stops trying; when the context reaches the threshold again
@@ -315,7 +336,8 @@ Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq,
 (`trigger`: `"idle"` or `"reactive"`; `memories_changed`: the memory
 files the compacted part wrote with Write or Edit, `"saved <path>"` or
 `"updated <path>"`, also kept in the compaction item).
-Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
+Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?, reactive?, error_code?}`
+(`error_code`: `too_few_groups` or `exhausted`, after a too long request).
 
 ## 2. Context accounting
 
@@ -396,7 +418,7 @@ Automatic compaction runs at the raised window's threshold;
 environment, an agent, or project, local, flag or managed settings.
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
-request (4 bytes per token) and are labelled so (`estimated: true`).
+request (the same estimate) and are labelled so (`estimated: true`).
 `last_input_tokens` is real: the input + cache read + cache write tokens
 the provider reported for the session's last model call (absent when
 none was reported). It describes that call: after a later compaction or

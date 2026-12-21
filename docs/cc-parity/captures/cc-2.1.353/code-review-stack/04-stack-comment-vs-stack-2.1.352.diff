@@ -1,0 +1,22 @@
+--- 
++++ 
+@@ -184,0 +185,17 @@
++
++
++## Posting to GitHub (--comment)
++
++The `--comment` flag was passed, so posting is part of this review. Once you have the findings, and before your final reply, post each one as an inline comment on its own branch's pull request, and on no other. To find a layer's pull request, run this with the layer's last commit:
++
++```
++gh api 'repos/{owner}/{repo}/commits/<commit>/pulls' --jq '.[] | {number, state, branch: .head.ref, commit: .head.sha}'
++```
++
++Take the open one whose branch and commit are both the layer's. If the command lists none of the layer's branch but one that fits the next layer up, as with a backup branch, count the two as one layer, and post no finding that the upper one already fixes. Otherwise, unless exactly one fits, post nothing for that layer.
++
++A pull request from a long-lived branch is a release pull request, not part of the stack: post nothing on it, or on any layer beneath it. A branch is long-lived if its name says so, as with `develop` or `release/1.2`, or if it is protected and the top layer's is not. Check that for the lowest layer that has a pull request: `gh api 'repos/{owner}/{repo}/commits/<commit>/branches-where-head' --jq '.[] | {name, protected}'`.
++
++Post with `gh api` (repos/{owner}/{repo}/pulls/<number>/comments), never with a tool that can't be given the number. Pass the layer's last commit as `commit_id`, and take `path` and `line` from the layer's own diff, not from this checkout. Include a suggestion block only when it fully fixes the issue. Open each finding's text with its severity in words, never with an emoji:
++"Important:", "Pre-existing (not from this change, not blocking):" or "Nit (optional):". Put no branch's name in posted text: say "a higher branch of this stack". Do not post a finding on uncommitted changes. Tell the user which findings were not posted, and why.
++The user is not shown the findings graded `nit` or `pre_existing`, other than those whose category is `security` or `review-md`. Act only on the findings that are shown. Do not post, fix, count or mention the others beside the list, not even as skipped. After the list, say briefly what you posted or fixed.
+@@ -230,0 +248 @@
++

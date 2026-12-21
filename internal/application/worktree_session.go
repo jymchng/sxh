@@ -281,6 +281,19 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			wt, err := workspace.CreateSessionWorktree(s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath), s.worktreeSpecFor(ctx, s.sessionSettings(ctx, sess.ID, sess.WorkspacePath), workspace.WorktreeSpec{
 				Repo: top, Name: worktreeLabel(name), Branch: branch, Path: path,
 			}))
+			if errors.Is(err, workspace.ErrNoCommits) {
+				// Claude Code 2.1.353 (D353-61, captures
+				// cc-2.1.353/bg-no-commits): a background session
+				// edits in place until the first commit; another
+				// session gets the plain reason.
+				if root := s.bgRoot(ctx, sess); root.Config[ConfigBackground] == "true" {
+					if _, err := s.askActor(context.WithoutCancel(ctx), root.ID, msgUpdateSession{Merge: map[string]string{MetaBgInPlace: "true"}}); err != nil {
+						return wtError("No worktree was made: %v", err)
+					}
+					return wtError("%s", workspace.NoCommitsInPlaceText)
+				}
+				return wtError("%s", err.Error())
+			}
 			if err != nil {
 				return wtError("No worktree was made: %s", strings.TrimPrefix(err.Error(), "workspace: "))
 			}
@@ -433,6 +446,12 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		branch = ""
 	}
 	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
+	if errors.Is(err, workspace.ErrWorktreeMount) {
+		// Claude Code 2.1.353 (captures cc-2.1.353/worktree-mount): no
+		// reason, the paths in curly quotes.
+		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at \u201c%s\u201d. Session is now back in \u201c%s\u201d.",
+			st.WorktreePath, back), Data: data}, nil
+	}
 	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",
 			st.WorktreePath, strings.TrimSpace(err.Error()), backNote), Data: data}, nil

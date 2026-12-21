@@ -104,6 +104,11 @@ type PoolOptions struct {
 	// OnNotification, when set, receives every server notification
 	// (channels use it). It must not block.
 	OnNotification func(workspace, server, method string, params json.RawMessage)
+	// OnStderr receives each line a local (stdio) server prints on its
+	// standard error, the last one without its line end included, for
+	// the session's debug log: Claude Code 2.1.353 writes it there as
+	// `MCP server "<name>" Server stderr: <line>` (DebugStderrLine).
+	OnStderr func(workspace, server, line string)
 	// Roots, when set, lists the root folders of a workspace for the
 	// servers' roots/list requests (and makes every connection declare
 	// the roots capability). nil declares the workspace folder.
@@ -120,6 +125,29 @@ type PoolOptions struct {
 	// CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS, ... (envx.SessionEnv). It is
 	// asked with "" for a process of a set's own key (no session).
 	SessionEnv func(sessionID string) []string
+	// SkillsOff, when set, reports that the workspace's settings turn
+	// off the skills of MCP servers (the managed setting
+	// disableDirectMcpSkills): no server's skills are listed at its
+	// next connection, the states carry none, and ReadSkill refuses.
+	// It is asked at every use, so a settings change applies at once.
+	SkillsOff func(workspace string) bool
+}
+
+// ErrSkillsOff is ReadSkill's error while the settings turn off the
+// skills of MCP servers.
+var ErrSkillsOff = errors.New("mcp: skills from MCP servers are turned off by the managed setting disableDirectMcpSkills")
+
+func (p *Pool) skillsOff(workspace string) bool {
+	return p.opts.SkillsOff != nil && p.opts.SkillsOff(workspace)
+}
+
+// withoutSkills is the state as the callers see it: without the
+// server's skills while the settings turn them off.
+func (p *Pool) withoutSkills(st State) State {
+	if len(st.Skills) > 0 && p.skillsOff(st.Workspace) {
+		st.Skills, st.SkillsDeclined = nil, nil
+	}
+	return st
 }
 
 // httpClient is the client of a workspace's remote servers (nil = the
@@ -203,6 +231,33 @@ func KeySession(key string) string {
 	return sid
 }
 
+// ctxMutex is a mutex whose Lock gives up with the caller's context.
+// The zero value is unlocked.
+type ctxMutex struct {
+	once sync.Once
+	ch   chan struct{}
+}
+
+func (m *ctxMutex) init() { m.once.Do(func() { m.ch = make(chan struct{}, 1) }) }
+
+// Lock waits for the mutex or for ctx, whose error it returns.
+func (m *ctxMutex) Lock(ctx context.Context) error {
+	m.init()
+	select {
+	case m.ch <- struct{}{}:
+		return nil
+	default:
+	}
+	select {
+	case m.ch <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (m *ctxMutex) Unlock() { m.init(); <-m.ch }
+
 type entry struct {
 	key poolKey
 	// session is the session of a per-session stdio process (an
@@ -211,21 +266,29 @@ type entry struct {
 	session string
 
 	// connMu serializes connection attempts for this server.
-	connMu sync.Mutex
+	connMu ctxMutex
 
 	mu     sync.Mutex
 	cfg    ServerConfig
 	client *Client
 	// loading: connect is loading the first lists; early holds the
 	// list_changed notifications that came meanwhile.
-	loading  bool
-	early    map[string]bool
-	state    State
-	failures int
-	timer    *time.Timer
-	gen      int // bumped on every (re)connect/stop; stale watchers exit
-	removed  bool
-	log      *serverLog
+	loading bool
+	early   map[string]bool
+	// authClosed is the connection the pool closed last after a
+	// request on it was refused for its credentials (checkAuth): it
+	// was not lost.
+	authClosed *Client
+	// relistSeq numbers the lists asked for after a list_changed, by
+	// notification; relistDone is the number of the one in the state.
+	// A list that was asked for earlier and arrives later is dropped.
+	relistSeq, relistDone map[string]uint64
+	state                 State
+	failures              int
+	timer                 *time.Timer
+	gen                   int // bumped on every (re)connect/stop; stale watchers exit
+	removed               bool
+	log                   *serverLog
 }
 
 // Pool keeps one MCP connection per (workspace, server name). Servers
@@ -276,7 +339,7 @@ func (e *entry) snapshot() State {
 func (p *Pool) changed(e *entry) {
 	p.bump()
 	if p.opts.OnChange != nil {
-		p.opts.OnChange(e.snapshot())
+		p.opts.OnChange(p.withoutSkills(e.snapshot()))
 	}
 }
 
@@ -388,7 +451,7 @@ func (p *Pool) DropSession(sessionID string) {
 func (p *Pool) SessionStates(sessionID string) []State {
 	var out []State
 	for _, e := range p.instances("", "", sessionID) {
-		out = append(out, e.snapshot())
+		out = append(out, p.withoutSkills(e.snapshot()))
 	}
 	return out
 }
@@ -491,7 +554,7 @@ func (p *Pool) State(workspace, name string) (State, bool) {
 	if e == nil {
 		return State{}, false
 	}
-	return e.snapshot(), true
+	return p.withoutSkills(e.snapshot()), true
 }
 
 // States lists the servers registered for a workspace, sorted by name.
@@ -518,7 +581,7 @@ func (p *Pool) States(workspace string) []State {
 	}
 	out := make([]State, 0, len(list))
 	for _, e := range list {
-		out = append(out, e.snapshot())
+		out = append(out, p.withoutSkills(e.snapshot()))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -609,7 +672,12 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	if e == nil {
 		return nil, State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
 	}
-	e.connMu.Lock()
+	// A call that waits here for a connection attempt in progress (its
+	// server is restarting) ends with its turn: Stop cancels ctx (Claude
+	// Code 2.1.353).
+	if err := e.connMu.Lock(ctx); err != nil {
+		return nil, e.snapshot(), err
+	}
 	defer e.connMu.Unlock()
 
 	e.mu.Lock()
@@ -668,8 +736,13 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			p.opts.OnNotification(workspace, name, method, params)
 		}
 	}}
-	if log != nil {
-		handlers.Stderr = func(line string) { log.debug("Server stderr: " + line) }
+	if log != nil || p.opts.OnStderr != nil {
+		handlers.Stderr = func(line string) {
+			log.debug("Server stderr: " + line)
+			if p.opts.OnStderr != nil {
+				p.opts.OnStderr(workspace, name, line)
+			}
+		}
 	}
 	if p.opts.OnRequest != nil {
 		handlers.Request = func(ctx context.Context, method string, params json.RawMessage) (any, error) {
@@ -714,10 +787,13 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		// A list_changed that came while the lists were loading: that
 		// kind is listed once more, and the newer list is the one kept
 		// (Claude Code 2.1.347, D347-16).
+		// loading stays set until the client is the entry's: a
+		// notification that comes after this point is kept too, and
+		// its list asked for once the server is connected.
 		e.mu.Lock()
 		early := e.early
 		if e.gen == gen {
-			e.loading, e.early = false, nil
+			e.early = nil
 		}
 		e.mu.Unlock()
 		if err == nil && client.Info().HasTools && early["notifications/tools/list_changed"] {
@@ -739,7 +815,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		}
 		if err != nil {
 			_ = client.Close()
-		} else if info := client.Info(); info.Modern && info.HasSkills {
+		} else if info := client.Info(); info.Modern && info.HasSkills && !p.skillsOff(workspace) {
 			// A failed skills/list skips the server's skills only
 			// (Claude Code: "skipping skill discovery").
 			skills, _ = client.ListSkills(startCtx)
@@ -747,6 +823,11 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	}
 
 	e.mu.Lock()
+	var late map[string]bool
+	if e.gen == gen {
+		late = e.early
+		e.loading, e.early = false, nil
+	}
 	if e.gen != gen || e.removed {
 		// Replaced, stopped or removed while connecting.
 		e.mu.Unlock()
@@ -797,6 +878,11 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	p.changed(e)
 
 	go p.watch(e, gen, client)
+	for _, method := range []string{"notifications/tools/list_changed", "notifications/prompts/list_changed", "notifications/resources/list_changed"} {
+		if late[method] {
+			p.onNotification(e, gen, method)
+		}
+	}
 	return client, e.snapshot(), nil
 }
 
@@ -1033,6 +1119,16 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 		e.mu.Unlock()
 		return
 	}
+	// The lists are numbered in the order of their notifications: the
+	// answer to an earlier request that arrives after a later one's is
+	// not the server's newest list and must not replace it (Claude Code
+	// 2.1.353: "new tools disappearing when an older tool list arrived
+	// late").
+	if e.relistSeq == nil {
+		e.relistSeq, e.relistDone = map[string]uint64{}, map[string]uint64{}
+	}
+	e.relistSeq[method]++
+	seq := e.relistSeq[method]
 	e.mu.Unlock()
 	go func() {
 		e.mu.Lock()
@@ -1067,10 +1163,11 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 			return
 		}
 		e.mu.Lock()
-		if e.gen != gen || e.client != c {
+		if e.gen != gen || e.client != c || seq < e.relistDone[method] {
 			e.mu.Unlock()
 			return
 		}
+		e.relistDone[method] = seq
 		switch method {
 		case "notifications/tools/list_changed":
 			e.state.Tools, e.state.ToolsError, e.state.LeftOut = tools, toolsErr, leftOut
@@ -1134,25 +1231,34 @@ type CallSpec struct {
 // Call runs a tool call: Claude Code's _meta, the idle limit, the
 // per-server timeout and the retry of CallSpec.
 func (p *Pool) Call(ctx context.Context, s CallSpec) (CallResult, error) {
-	res, err := p.callOnce(ctx, s)
+	res, c, err := p.callOnce(ctx, s)
 	if err == nil || !s.Retry || ctx.Err() != nil || !errors.Is(err, ErrClosed) {
 		return res, err
 	}
 	if e := p.entry(s.Workspace, s.Server); e != nil {
 		e.mu.Lock()
 		remote := e.cfg.IsHTTP() || e.cfg.Transport() != "stdio"
+		// The connection did not fail: the pool closed it because the
+		// server refused another request's credentials. The server may
+		// well have this call and be running it, so it is not sent
+		// again (Claude Code 2.1.353: "an MCP tool call could run twice
+		// after an HTTP server rejected another request's credentials").
+		refused := c != nil && e.authClosed == c
 		e.mu.Unlock()
-		if !remote {
+		if !remote || refused {
 			return res, err
 		}
 	}
-	return p.callOnce(ctx, s)
+	res, _, err = p.callOnce(ctx, s)
+	return res, err
 }
 
-func (p *Pool) callOnce(ctx context.Context, s CallSpec) (CallResult, error) {
-	c, err := p.Client(ctx, s.Workspace, s.Server)
+// callOnce sends the call once; c is the connection it went on (nil
+// when there was none).
+func (p *Pool) callOnce(ctx context.Context, s CallSpec) (res CallResult, c *Client, err error) {
+	c, err = p.Client(ctx, s.Workspace, s.Server)
 	if err != nil {
-		return CallResult{}, err
+		return CallResult{}, nil, err
 	}
 	timeout, idle := s.Timeout, time.Duration(0)
 	if e := p.entry(s.Workspace, s.Server); e != nil {
@@ -1172,7 +1278,7 @@ func (p *Pool) callOnce(ctx context.Context, s CallSpec) (CallResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	r, err := c.CallToolWith(ctx, s.Tool, s.Arguments, CallOptions{ToolUseID: s.ToolUseID, Idle: idle, Server: s.Server})
-	return r, p.checkAuth(s.Workspace, s.Server, c, err)
+	return r, c, p.checkAuth(s.Workspace, s.Server, c, err)
 }
 
 // CallTimeout is the configured bound of one call.
@@ -1229,6 +1335,9 @@ func (p *Pool) GetPrompt(ctx context.Context, workspace, server, prompt string, 
 // ReadSkill reads and checks the SKILL.md of one of a server's skills
 // (ReadSkillMD). The entry must be one the server listed.
 func (p *Pool) ReadSkill(ctx context.Context, workspace, server string, e SkillEntry) (string, error) {
+	if p.skillsOff(workspace) {
+		return "", ErrSkillsOff
+	}
 	c, err := p.Client(ctx, workspace, server)
 	if err != nil {
 		return "", err
@@ -1268,6 +1377,7 @@ func (p *Pool) checkAuth(workspace, name string, c *Client, err error) error {
 		return err
 	}
 	e.gen++
+	e.authClosed = c
 	p.failLocked(e, e.gen, err)
 	e.mu.Unlock()
 	p.changed(e)

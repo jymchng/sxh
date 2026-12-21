@@ -530,7 +530,7 @@ The figures come from this daemon's own records: nothing is fetched.
 | Type | Kind | Payload |
 |---|---|---|
 | `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`), `web_search_requests?` (the web searches the provider ran for the request, on the `purpose: "web_search"` record of a WebSearch side request; feature `usage_web_search`) plus `priced`, `cost_micro_usd` (priced calls only), `session_totals` (`UsageTotals` of the session including this call; children excluded), `prompt_cache` (feature `prompt_cache_state`) and `rate_limits` (feature `rate_limits`) |
-| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
+| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice, notice_named}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
   The usage row is written in the same transaction as the event, so
@@ -545,20 +545,98 @@ The figures come from this daemon's own records: nothing is fetched.
   provider's `fallback_model`. A model switches when it answers
   overloaded or with a server error (HTTP 503/529, other 5xx) on two
   consecutive attempts of a call, or at once when it is not available
-  (HTTP 404, or an error naming the model as unknown or not allowed). A
+  (an HTTP 404 naming the model, or an error naming the model as unknown
+  or not allowed). A
   call that fails before streaming anything continues on the fallback in
   the same attempt. The rest of the turn uses the fallback; the next turn
   tries the primary again. `error_kind` is the provider error kind,
   `fallback_reason` Claude Code's (`overloaded`, `server_error`,
-  `model_not_found`, `permission_denied`) and `notice` Claude Code's
-  text for clients to show: `Switched to <to> due to high demand for
-  <from>`, or `Switched to <to> because <from> is not available` (with
-  ` (<error>)` for an unknown model).
+  `model_not_found`, `permission_denied`, `last_resort`) and `notice`
+  Claude Code's text for clients to show: `Switched to <to> due to high
+  demand for <from>`, `Switched to <to> because <from> is not available`,
+  or, for `last_resort`, `Switched to <to> because <from> returned an
+  error that could not be retried (<status> <message>)`. `notice` names
+  the models by id; `notice_named` is the same text with their names
+  ("Switched to Opus 5 because Opus 5.5 is not available"), which
+  `sxh -p --output-format stream-json` writes as `system/model_fallback`.
+- `last_resort` (Claude Code 2.1.352): an HTTP 400 the adapter does not
+  recognize, once its own repairs of the request are used up (four
+  requests), also moves the turn to a configured fallback model. An
+  HTTP 403 does so only for a step down (below).
+- The step down of a family alias (Claude Code 2.1.352): a session whose
+  model is a family alias (the default model, `opus`, `best`,
+  `opus[1m]`, `sonnet`, `opusplan`, `fable`; the same for an agent
+  definition's `model:` and a subagent's `model` argument, recorded in
+  the child's `model_alias` setting) and that has no fallback chain
+  steps down once to the family's previous model when the provider
+  refuses the newest: `claude-opus-5-5` to `claude-opus-5`,
+  `claude-sonnet-5-5` to `claude-sonnet-5`, `claude-fable-5-2` to
+  `claude-fable-5-1` (`haiku` has none). It applies on HTTP 404
+  (`model_not_found`), on any HTTP 403 and on an unrecognized HTTP 400
+  after the repairs (both `last_resort`); not on 401, 413, 5xx, a credit
+  balance or a too-long prompt. A model named by its id, or a family
+  pinned with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, does not step down, and
+  a refusal of the previous model fails the turn. A fallback chain
+  replaces the step down.
+  A `last_resort` step down needs a newest model that has not answered
+  in the session yet: once it answered, a 403 or an unrecognized 400 is
+  the turn's error. And it is remembered while the daemon runs: the
+  session's later turns go to the previous model without asking the
+  newest, each with its own `model.fallback` event (the same notice). A
+  404 steps down in every turn, and each turn asks the newest first.
   The event is durable and stays in the session's log: a client that
   attaches later (a resume, a reconnect) reads the notices back with
   `events.replay {session_id, types: ["model.fallback"]}` and shows them
   at their place in the conversation, as Claude Code keeps the warning
   in its transcript.
+- A 404 counts as `model_not_found` only when its body names the model
+  (Anthropic's `model: <id>`). A bare 404 ("Not Found") is sent again
+  once without streaming; when that is refused with a 404 too, the
+  failure is a `last_resort` (`… returned an error that could not be
+  retried (404 Not Found)`). A 404 naming the model is also sent again
+  without streaming when no fallback takes over (a model id, the
+  previous model of a step down, a pinned family) before it fails the
+  turn (Claude Code 2.1.353).
+
+### Non-streaming fallback (Anthropic Messages API)
+
+Claude Code 2.1.353 sends a model call again without streaming when its
+response stream fails after the request was accepted, and the daemon
+does the same for Anthropic providers:
+
+- An error event in the stream, or a stream cut off: the same request
+  goes again at once with `"stream": false` and `max_tokens` at most
+  64000, with no `provider.retrying` event; its JSON answer is the
+  call's answer (the same `message.started`, deltas and
+  `usage.recorded` as a streamed one).
+- An `overloaded_error` in the stream is retried as a stream first
+  (`provider.retrying`, `kind: overloaded`); the third overloaded stream
+  in a row goes without streaming instead, whatever the model (no
+  "Repeated 529" failure, no `model.fallback` without a fallback chain).
+- An HTTP 404 to the stream that no fallback takes over at once is sent
+  again without streaming (above).
+- The request without streaming is retried once when its failure may
+  pass (`provider.retrying` with `attempt: 2, max_attempts: 2`; `sxh -p`
+  writes `api_retry` with `attempt: 1, max_retries: 1`); an HTTP 400 the
+  adapter does not recognize is sent once more as it is. Its next failure
+  is the turn's (`API Error: 400 …`), with no step down.
+- The environment variable `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK`
+  turns it off: a failed stream is retried as a stream.
+- A call moved to another model (fallback, step down) whose `max_tokens`
+  was the first model's default output limit is sent with the second
+  model's default (`claude-opus-5-5`'s 128000 becomes `claude-opus-5`'s
+  64000). A step down the session remembers does the same in its later
+  turns.
+- With a fallback model (`--fallback-model`, `model_fallback`): the
+  third overloaded stream switches to it, and an HTTP 500 (of a stream
+  or of the request without streaming) switches at once, with no
+  retry. The fallback model's request streams, with its own default
+  `max_tokens`; `sxh -p` writes `system/model_fallback` with `trigger`
+  `overloaded` or `server_error`. A step down never switches for an
+  overload or a server error.
+- Two user messages in a row (the prompt of a turn that failed before
+  any answer, then the next prompt) go as one, the earlier text ending
+  in a newline unless a `<system-reminder>` block follows.
 
 ## Configuration
 

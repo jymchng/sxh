@@ -32,6 +32,13 @@ const (
 const (
 	ModeInteractive = "interactive" // login + interactive: profile and rc files
 	ModeLogin       = "login"       // login only: the fallback when the interactive shell fails
+	// ModeRc is interactive and not a login shell: the rc files only.
+	// It is the last fallback, for a login file that replaces the shell
+	// (`exec bash`, `exec zsh` in ~/.bash_profile): the capture script
+	// of a login shell never runs then, and the functions of the rc
+	// files (module, spack) were "command not found" (Claude Code
+	// 2.1.353, D353-55).
+	ModeRc = "rc"
 )
 
 // SnapshotOptions configures a [Snapshotter].
@@ -40,8 +47,8 @@ type SnapshotOptions struct {
 	// Dir holds the snapshot file (created 0700).
 	Dir string
 	// Timeout bounds one start of the user's shell (default 10s). A
-	// capture tries the interactive mode, then the login mode, so it
-	// takes at most twice this.
+	// capture tries the interactive mode, then the login mode, then
+	// the rc mode, so it takes at most three times this.
 	Timeout time.Duration
 	// TTL is the age after which the snapshot is captured again
 	// (default 24h). It is also refreshed when an rc file is newer.
@@ -429,7 +436,12 @@ func (s *Snapshotter) capture() (SnapshotStatus, error) {
 	}
 	start := time.Now()
 	var firstErr error
-	for _, mode := range []string{ModeInteractive, ModeLogin} {
+	modes := []string{ModeInteractive, ModeLogin, ModeRc}
+	if s.opts.Shell.Kind == Bash && !s.bashProfileExists() {
+		// The interactive mode is the rc mode already (runShell).
+		modes = modes[:2]
+	}
+	for _, mode := range modes {
 		body, env, err := s.runShell(mode)
 		if err == nil {
 			var st SnapshotStatus
@@ -470,6 +482,9 @@ func (s *Snapshotter) runShell(mode string) (body string, env map[string]string,
 			// them, ~/.bashrc is reached by a plain interactive shell.
 			args = []string{"-i", "-c", captureScripts[Bash]}
 		}
+	}
+	if mode == ModeRc {
+		args = []string{"-i", "-c", captureScripts[s.opts.Shell.Kind]}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.opts.Timeout)
 	defer cancel()
@@ -593,6 +608,7 @@ func (s *Snapshotter) install(mode, body string, env map[string]string) (Snapsho
 	}
 	b.WriteString("# aliases\n" + al.String())
 	b.WriteString(procShadows(selfExecutables()))
+	b.WriteString(findShadow)
 	b.WriteString("# environment set by the rc files\n" + strings.Join(exports, "\n") + "\n:\n")
 
 	tmp := s.file + ".tmp"

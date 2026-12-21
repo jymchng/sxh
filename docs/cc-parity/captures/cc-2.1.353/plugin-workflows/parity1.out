@@ -1,0 +1,8 @@
+parity: 3 runs, files in /var/tmp/cc353/c2/w/runs
+parity: pwbare.stream-json                       claude-code  4.909s
+parity: pwslash.stream-json                      sxh          9.408s
+parity: pwbare.stream-json                       sxh          9.188s
+parity: pwcmd.stream-json                        sxh          6.893s
+parity: pwcmd.stream-json                        claude-code  8.097s
+parity: pwslash.stream-json                      claude-code  8.698s
+parity: 17 differences, 14 not classified

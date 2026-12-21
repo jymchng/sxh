@@ -104,6 +104,10 @@ var Features = []string{
 	// person to sign in (an elicitation of mode "url" and purpose
 	// "sign_in") and runs again once signed in (Claude Code 2.1.349).
 	"mcp_sign_in_prompt",
+	// A sign-in Claude started with a server's authenticate tool is
+	// confirmed by the person before the code is exchanged (an
+	// elicitation of purpose "sign_in_confirm"; Claude Code 2.1.353).
+	"mcp_sign_in_confirm",
 	// hook_handler_types: http, prompt, agent and mcp_tool hooks, async
 	// and asyncRewake hooks, onFailure, if, once (HookInfo.type).
 	// hook_rows: the system items about hooks (subtype

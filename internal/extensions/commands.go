@@ -73,6 +73,10 @@ type Root struct {
 	// and commands load without allowed-tools and hooks, and their shell
 	// expansions become UntrustedShellText.
 	Untrusted string
+	// File, when set instead of Dir, is one command file (a plugin's
+	// "commands" entry naming a .md file, Claude Code 2.1.353): the
+	// command is named after the file, under Namespace.
+	File string
 }
 
 // Command is a custom slash command template.
@@ -221,14 +225,19 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 	var problems []Problem
 	seen := map[string]string{}
 	for _, root := range roots {
-		if root.Dir == "" {
-			continue
-		}
-		if st, err := os.Stat(root.Dir); err != nil || !st.IsDir() {
-			continue
-		}
 		var files []string
-		_ = filepath.WalkDir(root.Dir, func(p string, d fs.DirEntry, err error) error {
+		if root.Dir == "" && root.File != "" {
+			if st, err := os.Stat(root.File); err != nil || st.IsDir() || !strings.HasSuffix(root.File, ".md") {
+				continue
+			}
+			root.Dir = filepath.Dir(root.File)
+			files = []string{root.File}
+		} else if root.Dir == "" {
+			continue
+		} else if st, err := os.Stat(root.Dir); err != nil || !st.IsDir() {
+			continue
+		}
+		walk := func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
@@ -242,7 +251,10 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				files = append(files, p)
 			}
 			return nil
-		})
+		}
+		if files == nil {
+			_ = filepath.WalkDir(root.Dir, walk)
+		}
 		sort.Strings(files)
 		for _, p := range files {
 			rel, err := filepath.Rel(root.Dir, p)

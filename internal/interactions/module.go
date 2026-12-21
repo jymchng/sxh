@@ -277,7 +277,16 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	if !ask.Extended && p.extended() {
 		return errResult("invalid AskUserQuestion input: title, kind and the text and number question fields are not available here"), nil
 	}
+	if n := len(p.Questions); n > MaxQuestions && !ask.Extended {
+		// The terminal form takes 1-4 questions; the extended form 1-8
+		// (Claude Code 2.1.352).
+		return errResult("invalid AskUserQuestion input: between 1 and %d questions are required", MaxQuestions), nil
+	}
 	if err := p.Validate(); err != nil {
+		if errors.Is(err, ErrTooLong) {
+			// Claude Code 2.1.353: the user is not asked.
+			return tools.Result{Output: "<tool_use_error>" + QuestionTooLong + "</tool_use_error>", IsError: true}, nil
+		}
 		return errResult("invalid AskUserQuestion input: %v", trimErr(err)), nil
 	}
 	payload, err := json.Marshal(p)
@@ -325,6 +334,14 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	return m.questionDeclined(ctx, call.SessionID, p, out, data), nil
 }
 
+// ReasonNotAnswered is the cancel reason of a question dialog whose
+// call was allowed although nobody could answer it; QuestionsNotAnswered
+// is what the model is told then (Claude Code's words).
+const (
+	ReasonNotAnswered    = "not answered"
+	QuestionsNotAnswered = "The user did not answer the questions."
+)
+
 // ReasonChatAboutThis is the interaction.cancel reason of a question
 // dialog's "Chat about this" row: the model is told the user wants to
 // clarify the questions, and the turn goes on.
@@ -339,6 +356,13 @@ const ReasonChatAboutThis = "chat about this"
 // subagent's turn goes on with Claude Code's subagent wording, and a
 // hook's or a permission prompt tool's refusal keeps its reason.
 func (m *Module) questionDeclined(ctx context.Context, sessionID string, p QuestionPayload, out Outcome, data map[string]any) tools.Result {
+	if out.Note == ReasonNotAnswered {
+		// The call was allowed where nobody can be shown the questions
+		// (-p with a --permission-prompt-tool that allows it without
+		// answers): Claude Code 2.1.351 and 2.1.353's result, not an
+		// error.
+		return tools.Result{Output: QuestionsNotAnswered, Data: data}
+	}
 	if strings.HasPrefix(out.By, "hook:") || strings.HasPrefix(out.By, "tool:") {
 		text := "The user declined to answer the questions. Do not ask them again right away; continue with what you know or ask what they want instead."
 		if note := strings.TrimSpace(out.Note); note != "" && note != ReasonDeclined {
@@ -382,6 +406,14 @@ func ClarifyText(p QuestionPayload) string {
 	return b.String()
 }
 
+// PlanNotShown is the error result of an ExitPlanMode call that gives a
+// plan in its input while the session has no plan file at path (Claude
+// Code 2.1.352's words, with the tags of its input errors).
+func PlanNotShown(path string) string {
+	return "<tool_use_error>The user was not shown your plan: this tool shows them the plan file, not a plan in its input, and there is no file at " + path +
+		". Write the whole plan to that file, then call this tool again. If you can't write files, give the plan in your reply, then call this tool with no input.</tool_use_error>"
+}
+
 // exitPlanMode implements ExitPlanMode.
 func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	call, ok := tools.CallFrom(ctx)
@@ -403,35 +435,41 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 	}
 	// Claude Code's input: allowedPrompts (deprecated, ignored). The plan
 	// is the session's plan file, which the model wrote with Write and
-	// Edit. sxh 0.1.34 passed it as plan; a call from an older
-	// conversation still may, and it is saved to the plan file.
+	// Edit; the user is shown that file, never a plan given in the
+	// input. A call that carries a plan while there is no plan file is
+	// refused with Claude Code 2.1.352's text (D352-34; live, 2.1.353):
+	// it used to open the approval of a blank plan there (and sxh
+	// 0.1.34's form saved the input as the file). A call with no plan
+	// in its input and no file opens the approval: the plan is in the
+	// reply above it.
 	var in struct {
 		Plan string `json:"plan"`
 	}
 	_ = json.Unmarshal(input, &in)
+	given := strings.TrimSpace(in.Plan) != ""
+	in.Plan = ""
 	plans := m.svc.Plans()
-	if in.Plan == "" && plans != nil {
-		if cur, err := plans.Read(call.SessionID); err == nil && cur.Exists {
-			in.Plan = cur.Content
-		} else if err != nil {
+	payload := PlanPayload{}
+	if plans != nil {
+		cur, err := plans.Read(call.SessionID)
+		if err != nil {
 			return errResult("could not read the plan file: %v", err), nil
+		}
+		if cur.Exists {
+			in.Plan = cur.Content
+			if strings.TrimSpace(cur.Content) != "" {
+				payload.PlanPath = cur.Path
+			}
+		} else if given {
+			return tools.Result{Output: PlanNotShown(cur.Path), IsError: true}, nil
 		}
 	}
 	if len(in.Plan) > MaxPlanBytes {
 		return errResult("The plan is %d bytes, over the %d that the user's approval card can carry. Shorten the plan and call this tool again.", len(in.Plan), MaxPlanBytes), nil
 	}
-	payload := PlanPayload{Plan: in.Plan}
+	payload.Plan = in.Plan
 	if sess, err := m.app.SessionGet(ctx, call.SessionID); err == nil {
 		payload.AutoMode, _ = m.app.AutoModeAvailable(ctx, sess)
-	}
-	if plans != nil {
-		if strings.TrimSpace(in.Plan) != "" {
-			written, err := plans.Write(call.SessionID, in.Plan)
-			if err != nil {
-				return errResult("could not save the plan: %v", err), nil
-			}
-			payload.PlanPath = written.Path
-		}
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -506,7 +544,8 @@ type ElicitRequest struct {
 	// Mode "url" asks the user to open URL (ElicitationID names the
 	// request in the server's completion notification).
 	Mode, URL, ElicitationID string
-	// Purpose: PurposeSignIn for sxh's sign-in request (url mode).
+	// Purpose: PurposeSignIn for sxh's sign-in request (url mode),
+	// PurposeSignInConfirm for the question after the browser (form mode).
 	Purpose string
 }
 
@@ -524,10 +563,9 @@ func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any,
 	if m.app != nil && m.app.DenyInsteadOfPrompting(ctx, req.SessionID) {
 		return map[string]any{"action": ActionCancel}, nil
 	}
-	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool}
+	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool, Purpose: req.Purpose}
 	if req.Mode == "url" {
 		payload.Mode, payload.URL, payload.ElicitationID, payload.RequestedSchema = "url", req.URL, req.ElicitationID, nil // no form
-		payload.Purpose = req.Purpose
 	}
 	if len(payload.RequestedSchema) == 0 || string(payload.RequestedSchema) == "null" {
 		payload.RequestedSchema = json.RawMessage(`{"type":"object","properties":{}}`)

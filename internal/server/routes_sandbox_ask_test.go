@@ -98,7 +98,7 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	// Refused at once: 403, the violation in the result, nobody asked,
 	// and the event the card is drawn from.
 	out := curl("127.0.0.1")
-	line := "deny network-outbound 127.0.0.1:" + port + " (" + sandbox.WhyNotAllowed + ")"
+	line := "deny network-outbound 127.0.0.1:" + port + " (" + sandbox.WhyAskedAfterTurn + ")"
 	if !strings.Contains(out, "code=403") || !strings.Contains(out, "<sandbox_violations>\n"+line+"\n</sandbox_violations>") {
 		t.Fatalf("unlisted host: %q", out)
 	}

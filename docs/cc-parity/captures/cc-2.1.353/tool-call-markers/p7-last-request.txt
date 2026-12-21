@@ -1,0 +1,7 @@
+  tool_use mcp__slow__act {"s": 40}
+  tool_use Write {"file_path": "three.txt", "content": "x"}
+  tool_use Bash {"command": "touch two.txt", "description": "two"}
+  tool_result err=None: 'MCP tool "slow/act" was moved to the background as task k598qbl8i so that a message that arrived while it was running can reach you; it was not interrupted and keeps running; you\'ll receive a notification with the result when it completes. You can keep working in the meantime. To stop it, use TaskStop with task_id "k598qbl8i". Note: it does not survive exiting this session.'
+  tool_result err=None: 'File created successfully at: three.txt (file state is current in your context — no need to Read it back)'
+  tool_result err=True: "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
+  user text: 'hello now'

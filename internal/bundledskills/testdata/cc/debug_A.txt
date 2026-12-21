@@ -14,7 +14,7 @@ The debug log for the current session is at: `{{HOME}}/debug/{{SID}}.txt`
 
 No log file exists yet.
 
-For additional context, grep for [ERROR] and [WARN] lines across the full file.
+For additional context, grep for [ERROR] and [WARN] lines across the full file. For what a local MCP server printed, grep for "Server stderr:" and read those lines.
 
 ## Daemon
 

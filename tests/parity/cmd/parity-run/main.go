@@ -2,7 +2,7 @@
 // sxh, compares what they did and writes the report. scripts/parity/run.sh
 // is the usual way to call it.
 //
-//	parity-run -cc ~/.local/share/claude/versions/2.1.351 -sxh ./bin/sxh -out /tmp/parity \
+//	parity-run -cc ~/.local/share/claude/versions/2.1.353 -sxh ./bin/sxh -out /tmp/parity \
 //	    -report docs/cc-parity/harness-report.md -golden tests/parity/testdata/golden
 //
 // -compare-only rebuilds the report from the results of an earlier
@@ -197,7 +197,7 @@ func check(err error) {
 }
 
 // ccTarget is the Claude Code version sxh follows.
-const ccTarget = "2.1.351"
+const ccTarget = "2.1.353"
 
 // defaultCC is the first Claude Code binary of the target version found
 // where the auto-updater keeps it, or where it was installed beside the

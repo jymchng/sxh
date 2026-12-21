@@ -1,0 +1,87 @@
+Validating plugin manifest: /var/tmp/cc353/r3p/p/dym6/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ defaultEnabled: Invalid input: expected boolean, received string
+
+⚠ Found 51 warnings:
+
+  ❯ id: Field 'id' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.
+  ❯ slug: Unknown field 'slug'. Claude Code ignores it at load time.
+  ❯ url: Unknown field 'url'. Claude Code ignores it at load time.
+  ❯ website: Unknown field 'website'. Claude Code ignores it at load time.
+  ❯ email: Unknown field 'email'. Claude Code ignores it at load time.
+  ❯ tags_: Unknown field 'tags_'. Claude Code ignores it at load time.
+  ❯ logo: Unknown field 'logo' (commonly seen in manifests across many tools). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ banner: Unknown field 'banner'. Claude Code ignores it at load time.
+  ❯ color: Unknown field 'color'. Claude Code ignores it at load time.
+  ❯ theme: Unknown field 'theme' — did you mean 'themes'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ enabled: Unknown field 'enabled'. Claude Code ignores it at load time.
+  ❯ disabled: Unknown field 'disabled'. Claude Code ignores it at load time.
+  ❯ requirements: Unknown field 'requirements'. Claude Code ignores it at load time.
+  ❯ minVersion: Unknown field 'minVersion'. Claude Code ignores it at load time.
+  ❯ claudeCode: Unknown field 'claudeCode'. Claude Code ignores it at load time.
+  ❯ claude-code: Unknown field 'claude-code'. Claude Code ignores it at load time.
+  ❯ permissions: Unknown field 'permissions'. Claude Code ignores it at load time.
+  ❯ allowedTools: Unknown field 'allowedTools'. Claude Code ignores it at load time.
+  ❯ tools_: Unknown field 'tools_'. Claude Code ignores it at load time.
+  ❯ env: Unknown field 'env'. Claude Code ignores it at load time.
+  ❯ environment: Unknown field 'environment'. Claude Code ignores it at load time.
+  ❯ readme: Unknown field 'readme' (commonly seen in manifests across many tools). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ changelog: Unknown field 'changelog' (commonly seen in manifests across many tools). Claude Code ignores unrecognized fields at load time, so it's safe to keep.
+  ❯ lastUpdated: Unknown field 'lastUpdated'. Claude Code ignores it at load time.
+  ❯ updatedAt: Unknown field 'updatedAt'. Claude Code ignores it at load time.
+  ❯ createdAt: Unknown field 'createdAt'. Claude Code ignores it at load time.
+  ❯ stars: Unknown field 'stars'. Claude Code ignores it at load time.
+  ❯ downloads: Unknown field 'downloads'. Claude Code ignores it at load time.
+  ❯ verified: Unknown field 'verified'. Claude Code ignores it at load time.
+  ❯ official: Unknown field 'official'. Claude Code ignores it at load time.
+  ❯ featured: Unknown field 'featured'. Claude Code ignores it at load time.
+  ❯ sponsors: Unknown field 'sponsors'. Claude Code ignores it at load time.
+  ❯ funding_: Unknown field 'funding_'. Claude Code ignores it at load time.
+  ❯ maintainers: Unknown field 'maintainers'. Claude Code ignores it at load time.
+  ❯ owner: Unknown field 'owner'. Claude Code ignores it at load time.
+  ❯ organization: Unknown field 'organization'. Claude Code ignores it at load time.
+  ❯ team: Unknown field 'team'. Claude Code ignores it at load time.
+  ❯ termsUrl: Unknown field 'termsUrl'. Claude Code ignores it at load time.
+  ❯ privacyUrl: Unknown field 'privacyUrl'. Claude Code ignores it at load time.
+  ❯ marketplace: Unknown field 'marketplace'. Claude Code ignores it at load time.
+  ❯ source_: Unknown field 'source_'. Claude Code ignores it at load time.
+  ❯ entry: Unknown field 'entry'. Claude Code ignores it at load time.
+  ❯ entrypoint: Unknown field 'entrypoint'. Claude Code ignores it at load time.
+  ❯ commandsDir: Unknown field 'commandsDir'. Claude Code ignores it at load time.
+  ❯ agentsDir: Unknown field 'agentsDir'. Claude Code ignores it at load time.
+  ❯ skillsDir: Unknown field 'skillsDir'. Claude Code ignores it at load time.
+  ❯ hookss: Unknown field 'hookss' — did you mean 'hooks'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ outputStyle: Unknown field 'outputStyle' — did you mean 'outputStyles'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ lsp: Unknown field 'lsp'. Claude Code ignores it at load time.
+  ❯ channels_: Unknown field 'channels_' — did you mean 'channels'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ workflowsDir: Unknown field 'workflowsDir'. Claude Code ignores it at load time.
+
+Plugin directory checks for /var/tmp/cc353/r3p/p/dym6. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 5 plugin directory warnings:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+  ❯ .claude-plugin/plugin.json privacyPolicy: Listing link or icon path not accepted (LISTING_URL_SCHEME). privacyPolicy "x" is not https://; it was dropped from the listing preview.
+    Fix: Use an https:// URL.
+  ❯ .claude-plugin/plugin.json supportUrl: Listing link or icon path not accepted (LISTING_URL_SCHEME). supportUrl "x" is not https:// or mailto:; it was dropped from the listing preview.
+    Fix: Use an https:// or mailto: URL.
+  ❯ .claude-plugin/plugin.json termsOfServiceUrl: Listing link or icon path not accepted (LISTING_URL_SCHEME). termsOfServiceUrl "x" is not https://; it was dropped from the listing preview.
+    Fix: Use an https:// URL.
+  ❯ .claude-plugin/plugin.json documentationUrl: Listing link or icon path not accepted (LISTING_URL_SCHEME). documentationUrl "x" is not https://; it was dropped from the listing preview.
+    Fix: Use an https:// URL.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed

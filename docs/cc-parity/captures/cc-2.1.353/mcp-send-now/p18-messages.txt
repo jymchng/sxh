@@ -1,0 +1,8 @@
+user text: "probe"
+tool_use mcp__slow__act {"s": 60}
+tool_result is_error=None: "MCP tool \"slow/act\" was moved to the background as task k5fghjpz1 so that a message that arrived while it was running can reach you; it was not interrupted and keeps running; you'll receive a notification with the result when it completes. You can keep working in the meantime. To stop it, use TaskStop with task_id \"k5fghjpz1\". Note: it does not survive exiting this session."
+user text: "The user sent a new message while you were working:\nhello now\n\nThis is how Claude Code surfaces messages the user sends mid-turn \u2014 within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn."
+user text: "stopit"
+tool_use TaskStop {"task_id": "k5fghjpz1"}
+tool_result is_error=None: "{\"message\":\"Task k5fghjpz1 (\u201cslow/act\u201d) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks.\",\"task_id\":\"k5fghjpz1\",\"task_type\":\"mcp_task\",\"command\":\"slow/act\"}"
+user text: "what now"

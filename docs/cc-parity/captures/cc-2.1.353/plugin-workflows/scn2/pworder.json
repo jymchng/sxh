@@ -1,0 +1,98 @@
+{
+ "name": "pworder",
+ "description": "plugin workflows order",
+ "prompt": "pworder go",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions",
+  "--plugin-dir",
+  "plug",
+  "--plugin-dir",
+  "plug2"
+ ],
+ "files": {
+  "plug/.claude-plugin/plugin.json": "{\"name\": \"pa\", \"version\": \"1.0.0\", \"description\": \"x\", \"author\": {\"name\": \"a\"}}",
+  "plug/workflows/dup1.js": "export const meta = { name: 'same', description: 'first file' }\nreturn 1\n",
+  "plug/workflows/dup2.js": "export const meta = { name: 'same', description: 'second file' }\nreturn 1\n",
+  "plug/workflows/space.js": "export const meta = { name: 'has space', description: 'spaced' }\nreturn 1\n",
+  "plug/workflows/colon.js": "export const meta = { name: 'a:b', description: 'colon' }\nreturn 1\n",
+  "plug/workflows/zeta.js": "export const meta = { name: 'mm', description: 'm one' }\nreturn 1\n",
+  "plug/workflows/aaa.js": "export const meta = { name: 'zz-last-name', description: 'first file by name' }\nreturn 1\n",
+  "plug/workflows/bad.js": "not a workflow\n",
+  "plug/workflows/syntax.js": "export const meta = { name: 'broken', description: 'syntax error body' }\nconst = ;\n",
+  "plug2/.claude-plugin/plugin.json": "{\"name\": \"ab\", \"version\": \"1.0.0\", \"description\": \"x\", \"author\": {\"name\": \"a\"}, \"workflows\": \"./one.js\", \"commands\": \"./solo.md\"}",
+  "plug2/one.js": "export const meta = { name: 'single', description: 'single string path' }\nreturn 1\n",
+  "plug2/solo.md": "solo body\n",
+  "plug2/commands/ignored.md": "x\n",
+  "plug2/workflows/ignored.js": "export const meta = { name: 'ignored', description: 'x' }\nreturn 1\n",
+  ".claude/workflows/aa.js": "export const meta = { name: 'aa-proj', description: 'project aa' }\nreturn 1\n",
+  ".claude/workflows/zz.js": "export const meta = { name: 'zz-proj', description: 'project zz' }\nreturn 1\n",
+  ".claude/workflows/clash.js": "export const meta = { name: 'pa:mm', description: 'project clash' }\nreturn 1\n"
+ },
+ "timeout": 120,
+ "settings": {
+  "daemon": {
+   "permissions": {
+    "allowBypass": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "c0",
+    "match": {
+     "prompt": "pworder go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "nosuch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c1",
+    "match": {
+     "prompt": "pworder go",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "pa:has space"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2",
+    "match": {
+     "prompt": "pworder go",
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

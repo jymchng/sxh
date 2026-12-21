@@ -1,0 +1,19 @@
+$ claude plugin install pc@localmk --config endpoint=b   (2.1.353, plugin already installed)
+Installing plugin "pc@localmk"...✔ Plugin "pc@localmk" is already installed (scope: user) — it loads in place from <dir>/mk/plugins/pc, so edits there take effect at the next session start or /reload-plugins
+Configuration saved.
+
+2.1.352 prints the first line only. 2.1.353 also prints "Configuration saved." after "✔ Successfully installed plugin: pc@localmk (scope: user)" on a first install with --config.
+
+More runs (2.1.353, implementer c2, plugin pc with options endpoint and region, region required):
+
+$ claude plugin install pc@localmk --config endpoint=b      (first install)
+Installing plugin "pc@localmk"...✔ Successfully installed plugin: pc@localmk (scope: user)
+Configuration saved.
+1 userConfig option not yet set (1 required) — run /plugin configure pc@localmk in Claude Code, or pass --config KEY=VALUE.
+
+$ claude plugin install pc@localmk --config region=x --json
+{"command":"install","outcome":"ok","plugin":"pc@localmk","pluginId":"pc@localmk","scope":"user","message":"Plugin \"pc@localmk\" is already installed (scope: user) — it loads in place from <dir>/mk/plugins/pc, so edits there take effect at the next session start or /reload-plugins\nConfiguration saved.","configApplied":true,"installedVersion":"1.0.0","availableVersion":"1.0.0"}
+(2.1.351: the same line without "\nConfiguration saved.")
+
+$ claude plugin install pc@localmk --config bogus=1 --json
+{…,"message":"Plugin \"pc@localmk\" is already installed (scope: user) — …\n⚠ Installed, but --config not applied: --config key \"bogus\" isn't declared in this plugin's userConfig. Known keys: endpoint, region.","configApplied":false,"installedVersion":"1.0.0","availableVersion":"1.0.0"}

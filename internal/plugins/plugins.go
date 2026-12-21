@@ -1,6 +1,6 @@
 // Package plugins loads sxh plugins: directories with a plugin.json
 // manifest bundling commands, skills, agents, hooks, MCP servers, output
-// styles and themes. Plugins are local directories only; nothing here
+// styles, themes and workflows. Plugins are local directories only; nothing here
 // installs from the network.
 //
 // Supply-chain stance: a plugin is inert until enabled, enabling is
@@ -28,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/workflow"
 )
 
 // ManifestName is the manifest file at the plugin root (a manifest at
@@ -52,7 +53,7 @@ const (
 )
 
 // Kinds lists every component kind in display order.
-var Kinds = []string{KindCommand, KindSkill, KindAgent, KindHook, KindMCPServer, KindOutputStyle, KindTheme, KindMonitor}
+var Kinds = []string{KindCommand, KindSkill, KindAgent, KindHook, KindMCPServer, KindOutputStyle, KindTheme, KindWorkflow, KindMonitor}
 
 // Limits of a plugin directory.
 const (
@@ -85,13 +86,15 @@ type Manifest struct {
 	Description string `json:"description"`
 
 	// Component locations relative to the plugin directory. Defaults:
-	// commands/, skills/, agents/, output-styles/, themes/,
-	// hooks/hooks.json and .mcp.json.
+	// commands/, skills/, agents/, output-styles/, themes/, workflows/,
+	// hooks/hooks.json and .mcp.json. An entry of commands, outputStyles
+	// or workflows is a folder or one file (.md, .md, .js).
 	Commands     PathList `json:"commands,omitempty"`
 	Skills       PathList `json:"skills,omitempty"`
 	Agents       PathList `json:"agents,omitempty"`
 	OutputStyles PathList `json:"outputStyles,omitempty"`
 	Themes       PathList `json:"themes,omitempty"`
+	Workflows    PathList `json:"workflows,omitempty"`
 	// Hooks and MCPServers are a path or an inline object.
 	Hooks      json.RawMessage `json:"hooks,omitempty"`
 	MCPServers json.RawMessage `json:"mcpServers,omitempty"`
@@ -113,6 +116,9 @@ type Manifest struct {
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
 	Hosts []string `json:"hosts,omitempty"`
+	// Network is Claude Code's declaration of the hosts the plugin
+	// reaches: {"hosts": [...]} (NetworkHosts).
+	Network json.RawMessage `json:"network,omitempty"`
 
 	// Dependencies are the plugins this one needs (deps.go).
 	Dependencies []Dependency `json:"dependencies,omitempty"`
@@ -123,6 +129,15 @@ type Manifest struct {
 	Repository json.RawMessage `json:"repository,omitempty"`
 	License    string          `json:"license,omitempty"`
 	Keywords   []string        `json:"keywords,omitempty"`
+}
+
+// NetworkHosts are the hosts of the manifest's "network" member.
+func (m Manifest) NetworkHosts() []string {
+	var n struct {
+		Hosts []string `json:"hosts"`
+	}
+	_ = json.Unmarshal(m.Network, &n)
+	return n.Hosts
 }
 
 // Component is one thing a plugin provides.
@@ -162,6 +177,9 @@ type Plugin struct {
 	HoldsTools []HeldHook
 	MCPServers []mcp.ServerConfig
 	Monitors   []MonitorDecl
+	// Workflows are the plugin's named workflows, each
+	// "<plugin>:<meta name>" (workflows.go).
+	Workflows []workflow.Named
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
@@ -202,6 +220,14 @@ var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 // ValidName reports whether s is a valid plugin name: lowercase
 // letters, digits, "-" and "_".
 func ValidName(s string) bool { return nameRE.MatchString(s) && !strings.Contains(s, "__") }
+
+// loadNameRE is the plugin names the loader takes: Claude Code 2.1.353
+// loads a name that is not kebab-case ("Kebab_X"; `plugin validate`
+// only warns), as each part of a plugin id may use the letters a-z and
+// A-Z, digits, ".", "_" and "-", and must start with a letter or digit.
+var loadNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func loadableName(s string) bool { return loadNameRE.MatchString(s) && !strings.Contains(s, "__") }
 
 // MCPServerName is the pooled name of a plugin's MCP server.
 func MCPServerName(plugin, server string) string {
@@ -281,8 +307,8 @@ func Load(dir, scope string) (*Plugin, error) {
 	if len(m.Experimental.Monitors) > 0 {
 		m.Monitors = m.Experimental.Monitors
 	}
-	if !ValidName(m.Name) {
-		return nil, fmt.Errorf("%s: plugin name %q is invalid (lowercase letters, digits, '-' and '_')", mp, m.Name)
+	if !loadableName(m.Name) {
+		return nil, fmt.Errorf("%s: plugin name %q is invalid (letters, digits, '.', '-' and '_')", mp, m.Name)
 	}
 	p := &Plugin{
 		Name: m.Name, Version: m.Version, Description: m.Description,
@@ -321,8 +347,22 @@ func Load(dir, scope string) (*Plugin, error) {
 	}
 
 	var cmdRoots, skillRoots []extensions.Root
+	// Claude Code 2.1.353: an entry of commands is a folder, or one
+	// command file that ends in lowercase .md, named after the file
+	// ("./x/one.md" is "<plugin>:one"); a listed file with another
+	// ending never loads (`plugin validate`: "Entry is ignored; …").
+	// The entries are read in the manifest's order, and the first one
+	// to give a name keeps it. The listed paths replace the default
+	// commands/ folder.
 	for _, d := range paths("commands", m.Commands, "commands") {
-		cmdRoots = append(cmdRoots, extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name})
+		root := extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name}
+		if st, err := os.Stat(d); err == nil && !st.IsDir() {
+			if !strings.HasSuffix(d, ".md") {
+				continue
+			}
+			root.Dir, root.File = "", d
+		}
+		cmdRoots = append(cmdRoots, root)
 	}
 	// Claude Code: the listed skills paths come with the default skills
 	// folder, and a listed folder that holds SKILL.md is one skill (the
@@ -378,6 +418,10 @@ func Load(dir, scope string) (*Plugin, error) {
 						found = append(found, filepath.Join(root, e.Name()))
 					}
 				}
+			case kind == KindOutputStyle && !strings.HasSuffix(root, ext):
+				// Claude Code 2.1.353: a listed file loads only with
+				// the lowercase extension (`plugin validate` warns
+				// "Entry is ignored; …").
 			default:
 				found = []string{root}
 			}
@@ -416,6 +460,7 @@ func Load(dir, scope string) (*Plugin, error) {
 	p.Agents = files(KindAgent, "agents", m.Agents, "agents", ".md")
 	p.OutputStyles = files(KindOutputStyle, "outputStyles", m.OutputStyles, "output-styles", ".md")
 	p.Themes = files(KindTheme, "themes", m.Themes, "themes", ".json")
+	p.Workflows = loadWorkflows(m.Name, paths("workflows", m.Workflows, "workflows"))
 
 	// inlineOrFile returns the JSON of a "path or inline object" field
 	// and the file it came from.
@@ -677,6 +722,9 @@ func (p *Plugin) Components() []Component {
 	}
 	out = append(out, p.OutputStyles...)
 	out = append(out, p.Themes...)
+	for _, w := range p.Workflows {
+		out = append(out, Component{Kind: KindWorkflow, Name: w.Name, Path: w.FilePath, Detail: w.Description})
+	}
 	for _, d := range p.Monitors {
 		out = append(out, Component{Kind: KindMonitor, Name: p.Name + ":" + d.Name, Path: p.monitorSource(), Detail: d.Description})
 	}

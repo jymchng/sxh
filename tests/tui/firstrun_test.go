@@ -82,15 +82,16 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	})
 	// The shipped configuration asks before it works in a folder nobody
 	// trusted (TOOL-82): "No, exit" has the focus, Yes is below it.
-	trust := term.WaitFor(harness.All("Accessing workspace:", "Yes, I trust this folder", "enter to confirm"))
+	trust := term.WaitFor(harness.All("Trust this folder?", "Yes, I trust this folder", "enter to confirm"))
 	if !trust.Contains("❯ No, exit") {
 		t.Errorf("trust dialog: \"No, exit\" is not the focused first option:\n%s", trust)
 	}
-	// Claude Code 2.1.351 (D348-49, captures cc-2.1.351/tui/trust-hooks-120):
-	// the warning line and the security guide's address.
-	if !trust.Contains("Files here can run code and change settings without asking.") ||
-		!trust.Contains("Security guide: https://code.claude.com/docs/en/security") {
-		t.Errorf("trust dialog: the 2.1.351 warning line is missing:\n%s", trust)
+	// Claude Code 2.1.353 (D353-99, captures cc-2.1.353/trust): one
+	// warning and the link's address; nothing of the 2.1.351 dialog.
+	if !trust.Contains("Files here can run code without asking.") ||
+		!trust.Contains("Learn more: https://code.claude.com/docs/en/permissions") ||
+		trust.Contains("Accessing workspace:") || trust.Contains("Quick safety check") || trust.Contains("Security guide") {
+		t.Errorf("trust dialog: not the 2.1.353 dialog:\n%s", trust)
 	}
 	term.Send(harness.KeyDown, harness.KeyEnter)
 	term.WaitFor(harness.All(promptGlyph, "No model provider is configured"))

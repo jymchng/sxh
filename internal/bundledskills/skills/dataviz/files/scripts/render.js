@@ -1,5 +1,5 @@
-// Usage: node render.js [--chat] chart.html|chart.svg [out.png]: a 400px-wide PNG at 2.5x,
-// with warnings. --chat adds a page shell and prints a data URI when nothing is wrong.
+// Usage: node render.js --chat chart.html [out.png]. Draws a chart on a 400x300 page and
+// saves it at 2.5x. Prints what to fix, or the picture as a data URI when nothing is wrong.
 const CHAT_HEAD = `<style>
 body{margin:0;box-sizing:border-box;height:300px;padding:12px 14px;display:flex;flex-direction:column;
   background:#fff;color:#666;font:11px/1.3 system-ui,sans-serif;text-wrap:balance}
@@ -19,14 +19,22 @@ svg.append(...svg.querySelectorAll(":scope>text"));
 const b=svg.getBBox(), x=Math.min(0,b.x), y=Math.min(0,b.y);
 svg.setAttribute("viewBox",[x,y,Math.max(W,b.x+b.width)-x,Math.max(H,b.y+b.height)-y]);
 </script>`;
+// Charts can quote other people's text, so they get no network. Playwright's offline mode has gaps.
+// The first flag blocks every host. The others block WebRTC's UDP, one in the headless shell and one in full Chrome.
+const NO_NETWORK = [
+  "--host-resolver-rules=MAP * ^NOTFOUND",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+];
 (async () => {
-  const { existsSync, readFileSync, writeFileSync } = await import("node:fs");
+  const { existsSync, readFileSync } = await import("node:fs");
   const { createRequire } = await import("node:module");
   const { delimiter, resolve } = await import("node:path");
-  const chat = process.argv[2] === "--chat";
-  const [file, out = `${file}.png`] = process.argv.slice(chat ? 3 : 2);
-  let html = readFileSync(file, "utf8");
-  if (chat) html = CHAT_HEAD + html + CHAT_TAIL;
+  // --chat does nothing here. The skill still passes it because a resumed session can run
+  // an older copy of this script, which has full network without it.
+  const args = process.argv.slice(2).filter((arg) => arg !== "--chat");
+  const [file, out = `${file}.png`] = args;
+  const html = CHAT_HEAD + readFileSync(file, "utf8") + CHAT_TAIL;
   let browser;
   try {
     // Only NODE_PATH: a project or temp folder could hold a planted Playwright.
@@ -35,31 +43,25 @@ svg.setAttribute("viewBox",[x,y,Math.max(W,b.x+b.width)-x,Math.max(H,b.y+b.heigh
       .map((dir) => dir && resolve(dir, "playwright"))
       .find((dir) => dir && existsSync(dir));
     if (!found) throw new Error("Playwright is not on NODE_PATH");
-    browser = await createRequire(found)(found).chromium.launch();
+    browser = await createRequire(found)(found).chromium.launch({
+      args: NO_NETWORK,
+    });
   } catch (e) {
     const why = String(e.message).split("\n")[0];
-    const whole = chat ? `${out}.html` : file;
-    if (chat)
-      writeFileSync(whole, `<!doctype html><meta charset="utf-8">${html}`);
     console.error(
-      `render: could not start a browser (${why}). Render ${whole} with any other tool, 400 CSS px wide at 2.5x.`,
+      `render: could not start a browser (${why}). Draw the chart with a plotting library instead (in matplotlib, 4x3 inches at 250 dpi, with text of 7 pt or more). Don't open ${file} in another browser, because text in its data could run as a script and reach the network.`,
     );
     process.exit(1);
   }
   const page = await browser.newPage({
     viewport: { width: 400, height: 300 },
     deviceScaleFactor: 2.5,
-    // Chat charts can quote other people's text, so they get no network.
-    offline: chat,
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
-  const style = /\.svg$/i.test(file)
-    ? "<style>body{margin:0}body>svg{display:block;width:100%;height:auto}</style>"
-    : "";
   // Not page.goto: a file:// page could draw other local files into the image.
-  await page.setContent(`<!doctype html><meta charset="utf-8">${style}${html}`);
-  const { height, notes } = await page.evaluate((chat) => {
+  await page.setContent(`<!doctype html><meta charset="utf-8">${html}`);
+  const { height, notes } = await page.evaluate(() => {
     const root = document.documentElement;
     let bottom = root.getBoundingClientRect().height;
     let min = Infinity;
@@ -90,15 +92,16 @@ svg.setAttribute("viewBox",[x,y,Math.max(W,b.x+b.width)-x,Math.max(H,b.y+b.heigh
       .map((e) => e.getAttribute("src") ?? e.getAttribute("href"))
       .filter((url) => !/^(https?:|data:|blob:|#)/i.test(url));
     const notes = [];
-    const fix = chat ? ", so shorten labels or keep marks inside W x H" : "";
-    if (min < (chat ? 9 : Infinity))
-      notes.push(`smallest text ${min.toFixed(1)}px${fix}`);
+    if (min < 9)
+      notes.push(
+        `smallest text ${min.toFixed(1)}px, so shorten labels or keep marks inside W x H`,
+      );
     if (cut.length) notes.push(`off the canvas: ${JSON.stringify(cut)}`);
     if (root.scrollWidth > 400)
       notes.push(
         `the page is ${root.scrollWidth}px wide, so its right side is cut`,
       );
-    if (chat && height > 320)
+    if (height > 320)
       notes.push(
         `it is ${height}px tall and chat will crop it, so fit it in 300px: trim the text or show fewer rows`,
       );
@@ -107,7 +110,7 @@ svg.setAttribute("viewBox",[x,y,Math.max(W,b.x+b.width)-x,Math.max(H,b.y+b.heigh
         `local files don't load (${lost.join(", ")}), so put the chart's own CSS and JS in the file`,
       );
     return { height, notes };
-  }, chat);
+  });
   const clip = { x: 0, y: 0, width: 400, height };
   const png = await page.screenshot({
     path: out,
@@ -118,8 +121,6 @@ svg.setAttribute("viewBox",[x,y,Math.max(W,b.x+b.width)-x,Math.max(H,b.y+b.heigh
   await browser.close();
   const said = [...errors, ...notes].join("; ");
   console.log(
-    chat && !said
-      ? `data:image/png;base64,${png.toString("base64")}`
-      : `${out}: ${said}`,
+    said ? `${out}: ${said}` : `data:image/png;base64,${png.toString("base64")}`,
   );
 })();

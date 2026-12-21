@@ -2649,3 +2649,25 @@ golden); `internal/tui/transcript` `TestHeaderLines`, `TestGolden`;
 `TestPermissionShortScreen`, `TestTrustDialogShortScreen`;
 `internal/tui/hub` `TestHubLayoutByHeight`; E2E `TestSmallTerminal`,
 `TestResizeMidStream`.
+
+## 15. Changed in Claude Code 2.1.352 and 2.1.353 (OWN-094, 2026-12-21)
+
+Rows: [diff-2.1.351-2.1.353.md](diff-2.1.351-2.1.353.md); captures under
+[captures/cc-2.1.353/](captures/cc-2.1.353/).
+
+| Command | Claude Code 2.1.352 / 2.1.353 | sxh |
+|---|---|---|
+| `/code-review` | 2.1.352: `--stack` reviews the checked-out branch and the branches it is stacked on in one run, findings grouped by branch; with `--comment` each finding goes to its own branch's pull or merge request. Under `-p`, on Opus 5.5 and later and Fable below max effort, a second look and the nit/pre-existing filter. 2.1.353: listing text, argument hint and flag list (D352-01, D352-54, S352-04) | done (internal/codereview; TestPromptsCC353, TestDetectLayers, TestReviewResultCC353, TestSecondLookCC351); the ReportFindings row names a finding's branch in its file heading, the composer suggests the flags |
+| `/doctor` | 2.1.352: a `## Machine checks` section before the checks (shell start without startup files; on macOS the memory of fseventsd), step 3 starts with them (D352-08, S352-11) | done (internal/bundledskills machine.go; `sxh doctor` "This machine", internal/cli/doctor_machine.go) |
+| `/context` | 2.1.353 counts the deferred tool names and agent types of an empty conversation with one more `count_tokens` request | matching (internal/history/context_count.go) |
+| `/sandbox exclude "<pattern>"` | 2.1.352: under `--settings` that turn the sandbox on, the pattern is saved to `.claude/settings.local.json`; refused with `Nothing excluded. This session can't exclude a command for just this project.` when no local settings are loaded, and with `Nothing excluded. --settings sets allowUnsandboxedCommands to false, so project exclusions are ignored.` (D352-45) | done (internal/application/sandbox_update.go; TestSandboxExcludeUnderFlagSettings) |
+| `/reload-plugins` | 2.1.352: applies managed `pluginRedirects` and starts failed plugin stdio MCP servers again (D352-03, D352-44) | done (internal/extensions/module/ops.go `ReloadWith`; TestPluginRedirectAtReload, TestReloadRestartsFailedPluginServer) |
+| `/diff` | 2.1.352: one tab per repository of the session (`/add-dir` ones too), `Pick another repository`, opens in a folder that holds several repositories; 2.1.353 wraps long tab names and counts no extra blank line for a created file (D352-04, D353-75) | done (internal/workspace/repos.go, TUI diff dialog) |
+| `/mcp` | 2.1.352: a project's `.mcp.json` servers that are pending approval or were rejected are listed under their own headings with what to do, not counted and not selectable (D352-51) | done |
+| `/permissions` | 2.1.352: the Allow tab's intro names the hidden rules | done |
+| `/cd`, `/add-dir` | 2.1.353: the trust prompt's `Learn more: …/permissions` link | done |
+| `/goal` | 2.1.352: the evaluator is told the turns worked since the goal was set (`Turns worked since the goal was …`) (D352-33) | done (TestGoalEvaluatorTurns…; see 12-compaction/06-agents knowledge) |
+| `/background` | 2.1.353: asks first when a running sandboxed command would lose its network access (D353-102) | adapted: an sxh session and its sandbox proxy live in sxh-daemon; `/background` moves nothing and the command keeps its access |
+| `/claude-api`, `/update-config`, `/debug`, `/run-skill-generator` | 2.1.352/2.1.353 skill texts and files (Rust, guides, auto mode section, `Server stderr:` hint, repeat step 0 in a monorepo unit) (S352-06, S352-07, S352-12, S353-01, S353-06, S353-07) | done (internal/bundledskills, 2.1.353 texts) |
+| `/plugin` | 2.1.353: an Enter that comes less than about 0.7 s after the previous Enter (the one that ran `/plugin` included) is ignored, each ignored Enter restarts the wait, any other key ends it (D353-48); `/plugin validate` in a session prints the CLI report with `•` rows (D353-50) | done (TUI plugin panes, 680 ms; captures plugin-held-enter; plugin.validate `text`) |
+| `/mcp` sign-in | 2.1.353: a sign-in started from the authenticate tool is confirmed in a permission card after the browser step (D353-98) | done (internal/extensions/module/mcp_authtool.go; TUI card) |

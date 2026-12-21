@@ -1,11 +1,12 @@
-// Package mcp is the /mcp dialog (requirements CMD-39, EXT-09; capture
-// claude-code/02 for the approval choices): the MCP servers of the
+// Package mcp is the /mcp dialog (requirements CMD-39, EXT-09): the MCP servers of the
 // session grouped by scope with their source file, each with its status
 // and tool count, and a detail view with the server's tools, prompts,
-// resources and error and the actions restart, enable/disable and (for
-// project servers) approve/deny. Data: mcp.list (docs/protocol/extensions.md).
-// The dialog returns intents; the app calls mcp.restart, mcp.set_enabled
-// and mcp.approve.
+// resources and error and the actions restart and enable/disable. The
+// servers of the project's .mcp.json that wait for approval or were
+// rejected are listed under their own headings and do not open (Claude
+// Code 2.1.352): the approval is asked when sxh starts. Data: mcp.list
+// (docs/protocol/extensions.md). The dialog returns intents; the app
+// calls mcp.restart and mcp.set_enabled.
 package mcp
 
 import (
@@ -119,12 +120,6 @@ type (
 	SetEnabled struct {
 		Name    string
 		Enabled bool
-	}
-	// Approve asks for mcp.approve (All: this and all future servers of
-	// the project).
-	Approve struct {
-		Name          string
-		Approved, All bool
 	}
 	// Refresh asks the app to read mcp.list again.
 	Refresh struct{}
@@ -348,7 +343,7 @@ func New(l List) *Dialog {
 	d.Browser = &kit.Browser{
 		PaneID:   ID,
 		Heading:  func() string { return "MCP servers" },
-		Subtitle: func() string { return kit.Plural(len(d.list.Servers), "server") },
+		Subtitle: func() string { return kit.Plural(d.loaded(), "server") },
 		Rows:     d.rows,
 		Notes:    d.notes,
 		Detail:   d.detail,
@@ -387,8 +382,12 @@ func (d *Dialog) hint(w int, detail bool) string {
 		return "↑/↓ to navigate · enter to view · esc to go back"
 	case detail:
 		return "↑/↓ to navigate · enter to select · esc to go back"
-	case len(d.list.Servers) > 1:
+	case d.loaded() > 1:
 		return "↑/↓ to navigate · enter to view · esc to close"
+	case d.loaded() == 0 && len(d.list.Problems) == 0:
+		// Claude Code 2.1.352: only servers that wait for approval or
+		// were rejected, none of which opens.
+		return "esc to close"
 	}
 	return "enter to view · esc to close"
 }
@@ -404,11 +403,74 @@ func (d *Dialog) parent(key string) string {
 	return ""
 }
 
+// Unapproved returns "pending" or "rejected" for a server of the
+// project's .mcp.json that waits for its approval question or was
+// declined, and "" for every other server. Claude Code 2.1.352 lists
+// these under their own headings, outside the count, and they cannot be
+// opened: the question is asked when sxh starts.
+func (s Server) Unapproved() string {
+	switch {
+	case s.Status == "pending_approval" || s.Approval == "pending":
+		return "pending"
+	case s.Status == "denied" || s.Approval == "denied":
+		return "rejected"
+	}
+	return ""
+}
+
+// loaded counts the servers that are not waiting for approval or
+// rejected (Claude Code's "N servers").
+func (d *Dialog) loaded() int {
+	n := 0
+	for _, s := range d.list.Servers {
+		if s.Unapproved() == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Claude Code 2.1.353 (live, captures cc-2.1.353/mcp-pending): the two
+// groups under the loaded servers, "Pending approval" first, each with
+// what to do in dim parentheses and one row per server, "<name> · ◯
+// from this project's .mcp.json" ("claude" and "Claude Code" read
+// "sxh").
+const (
+	pendingHeading  = "Pending approval"
+	pendingDo       = "(restart sxh and approve when asked)"
+	rejectedHeading = "Rejected"
+	rejectedDo      = "(run `sxh mcp reset-project-choices`, restart, and approve)"
+	unapprovedFrom  = "from this project's .mcp.json"
+)
+
+// unapprovedRows are the rows of the servers in state ("pending" or
+// "rejected").
+func (d *Dialog) unapprovedRows(env dialogs.Env, state, heading, do string) []kit.Row {
+	var names []string
+	for _, s := range d.list.Servers {
+		if s.Unapproved() == state {
+			names = append(names, kit.Clean(s.Name))
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	out := []kit.Row{{Text: "  " + heading, Detail: do}}
+	for _, n := range names {
+		out = append(out, kit.Row{Note: true, Text: "  " + n, Detail: " · " + env.Glyphs.RadioOff + " " + unapprovedFrom})
+	}
+	return out
+}
+
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	var out []kit.Row
 	for _, g := range groupOrder {
 		var group []Server
 		for _, s := range d.list.Servers {
+			if s.Unapproved() != "" {
+				continue
+			}
 			if groupKey(s) == g {
 				group = append(group, s)
 			}
@@ -428,6 +490,8 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 			out = append(out, kit.Row{Key: s.Name, Glyph: gl, Tok: tok, Text: kit.Clean(s.Name), Detail: meta(s)})
 		}
 	}
+	out = append(out, d.unapprovedRows(env, "pending", pendingHeading, pendingDo)...)
+	out = append(out, d.unapprovedRows(env, "rejected", rejectedHeading, rejectedDo)...)
 	return append(out, kit.ProblemsRow(env, d.list.Problems)...)
 }
 
@@ -523,21 +587,11 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	}
 
 	doc := kit.Doc{Title: s.Name, Subtitle: "MCP server", Head: head, HideIndexes: true}
-	pending := s.Status == "pending_approval" || s.Approval == "pending"
-	denied := s.Status == "denied" || s.Approval == "denied"
 	switch {
-	case pending || denied:
-		// sxh asks for project servers here (Claude Code's startup
-		// approval dialog, same choices).
-		doc.Head = append(doc.Head, "")
-		doc.Head = append(doc.Head, kit.Para(env, "MCP servers may execute code or access system resources. This project server runs only after you approve it.", w, 2, theme.Subtle)...)
-		doc.Actions = []dialogs.Option{
-			{Label: "Use this MCP server", Value: "approve"},
-			{Label: "Use this and all future MCP servers in this project", Value: "approve_all"},
-		}
-		if pending {
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Continue without using this MCP server", Value: "deny"})
-		}
+	case s.Unapproved() != "":
+		// Not opened from the list (Claude Code 2.1.352); a server
+		// whose approval changed while its view was open has no action
+		// but Back.
 	case s.Status == "disabled" || !s.Enabled:
 		doc.Actions = append(doc.Actions, dialogs.Option{Label: "Enable", Value: "enable"})
 	default:
@@ -715,12 +769,6 @@ func (d *Dialog) choose(key string, o dialogs.Option) tea.Cmd {
 		msg = SetEnabled{Name: key, Enabled: true}
 	case "disable":
 		msg = SetEnabled{Name: key}
-	case "approve":
-		msg = Approve{Name: key, Approved: true}
-	case "approve_all":
-		msg = Approve{Name: key, Approved: true, All: true}
-	case "deny":
-		msg = Approve{Name: key}
 	case "authenticate":
 		msg = Authenticate{Name: key}
 	case "clear_auth":

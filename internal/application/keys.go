@@ -107,11 +107,13 @@ func keyTarget(ctx context.Context, pc config.ProviderConfig) string {
 func providerKey(name string, pc config.ProviderConfig, keys *keyStore) providers.KeyFunc {
 	return func(ctx context.Context, refresh bool) (string, error) {
 		if pc.APIKeyHelper != "" {
+			providers.NoteKeySource(ctx, providers.KeyFromHelper)
 			return pc.HelperKey(ctx, refresh)
 		}
 		target := keyTarget(ctx, pc)
 		k, stored, withheld := keys.storedFor(ctx, name, target, refresh)
 		if k != "" {
+			providers.NoteKeySource(ctx, providers.KeyStored)
 			return k, nil
 		}
 		if pc.HasAuthHeader() || pc.CustomHeadersHelper != "" {

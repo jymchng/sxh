@@ -1,0 +1,20 @@
+sleep 4
+text probe
+sleep 1
+key Enter
+sleep 7
+text hello now
+sleep 1
+key Enter
+sleep 2
+key C-x
+key C-s
+sleep 6
+cap s3
+sleep 14
+cap s4
+text what now
+sleep 1
+key Enter
+sleep 5
+cap s5

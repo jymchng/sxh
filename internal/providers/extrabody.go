@@ -201,6 +201,26 @@ func extraBodyObject(lookup netx.Lookup) (object, bool) {
 //
 // Anything but a JSON object leaves the body as it is.
 func WithExtraBody(payload []byte, lookup netx.Lookup) []byte {
+	return withExtraBody(payload, lookup, false)
+}
+
+// WithClaudeExtraBody is WithExtraBody for a Messages API request, with
+// what Claude Code 2.1.352 changed ("CLAUDE_CODE_EXTRA_BODY failed all
+// prompts when it turns thinking off on a model that allows it, and
+// WebFetch and prompt hooks on a model that refuses its thinking";
+// probes of 2026-12-21, capture cc-2.1.353/extra-body-thinking):
+//
+//   - a request that has no "thinking" of its own (a side request: a
+//     prompt hook, WebFetch's summary) does not take the extra body's;
+//   - when the extra body turns thinking off ({"type":"disabled"}), the
+//     clear_thinking edit of "context_management" is not sent (the
+//     member goes when that was its only edit), since the API refuses
+//     the edit without thinking.
+func WithClaudeExtraBody(payload []byte, lookup netx.Lookup) []byte {
+	return withExtraBody(payload, lookup, true)
+}
+
+func withExtraBody(payload []byte, lookup netx.Lookup, claude bool) []byte {
 	extra, ok := extraBodyObject(lookup)
 	if !ok {
 		return payload
@@ -208,6 +228,19 @@ func WithExtraBody(payload []byte, lookup netx.Lookup) []byte {
 	body, ok := parseObject(payload)
 	if !ok {
 		return payload
+	}
+	if claude {
+		if raw, has := extra.get("thinking"); has {
+			var th struct {
+				Type string `json:"type"`
+			}
+			switch _ = json.Unmarshal(raw, &th); {
+			case body.index("thinking") < 0:
+				extra.remove("thinking")
+			case th.Type == "disabled":
+				dropClearThinking(&body)
+			}
+		}
 	}
 	if ExtraBodySpeed(lookup) != "" {
 		extra.remove("speed")
@@ -231,6 +264,41 @@ func WithExtraBody(payload []byte, lookup netx.Lookup) []byte {
 		body.insert(insertPoint(body, m.key), m.key, m.val)
 	}
 	return body.encode()
+}
+
+// dropClearThinking takes the clear_thinking edits out of the body's
+// context_management, and the member with them when none is left.
+func dropClearThinking(body *object) {
+	raw, ok := body.get("context_management")
+	if !ok {
+		return
+	}
+	cm, ok := parseObject(raw)
+	if !ok {
+		return
+	}
+	edits, _ := cm.get("edits")
+	var list []json.RawMessage
+	if json.Unmarshal(edits, &list) != nil {
+		return
+	}
+	kept := list[:0]
+	for _, e := range list {
+		var t struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(e, &t) == nil && strings.HasPrefix(t.Type, "clear_thinking") {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	if len(kept) == 0 {
+		body.remove("context_management")
+		return
+	}
+	b, _ := json.Marshal(kept)
+	cm.set("edits", b)
+	body.set("context_management", cm.encode())
 }
 
 // insertPoint is where a member the body lacks goes.

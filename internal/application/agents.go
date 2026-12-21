@@ -116,7 +116,7 @@ const ConfigMessagePeers = "message_peers"
 // Stop origins recorded on a subagent run (subagent_runs.stopped_by).
 const (
 	StoppedByClient = "client" // a human client cancelled the child (agent.cancel, turn.cancel)
-	StoppedByParent = "parent" // the parent turn was cancelled (cascade)
+	StoppedByParent = "parent" // the parent turn was cancelled (cascade), or Claude stopped the child (TaskStop)
 )
 
 // NewAgentsModule builds the module. It is registered by the area package
@@ -826,6 +826,24 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	return text, state, nil
 }
 
+// ListedAgentTypes are the agent types the session's agent listing
+// names ("Available agent types for the Agent tool"), in its order;
+// nil for a session that gets no listing (no Agent tool, the depth
+// limit). session.context counts them (history.ContextCounted).
+func (m *AgentsModule) ListedAgentTypes(ctx context.Context, sessionID string) []agents.Definition {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || sess == nil {
+		return nil
+	}
+	if m.depthOf(ctx, sessionID) >= m.s.cfg.Agents.Depth() {
+		return nil
+	}
+	if f := m.toolFilterOf(ctx, sessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return nil
+	}
+	return m.s.modsOfferFilter(ctx, sessionID, m.SessionDefinitions(ctx, sessionID, sess.WorkspacePath).Definitions)
+}
+
 // agentListingFor is the agent types listing as model gets it: Claude
 // Code 2.1.351's listing for claude-opus-5 ends with its last agent
 // type, without "When you launch multiple agents …" (live, 2026-12-20;
@@ -1354,8 +1372,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	// Model (AGENT-30..33, agents_model.go): the call's, else the
 	// definition's, else agents.subagent_model, else the parent's
 	// (inherited above); an alias maps onto the session's provider.
-	if id := m.s.agentModel(ctx, parent, cfg, m.subagentModelChoice(req.Model, def.Model)); id != "" {
-		cfg[ConfigModel] = id
+	if choice := m.subagentModelChoice(req.Model, def.Model); choice != "" {
+		if id := m.s.agentModel(ctx, parent, cfg, choice); id != "" {
+			cfg[ConfigModel] = id
+			if isAgentModelAlias(choice) {
+				// The family alias that chose it (its step down).
+				cfg[ConfigModelAlias] = strings.ToLower(strings.TrimSpace(choice))
+			}
+		}
 	}
 	// agents.subagent_no_small_models (AGENT-34): a fork may run small.
 	if !fork {
@@ -1833,6 +1857,10 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
 	m.resultTotals(ctx, childID, tr, u, known, data) // 06:146
+	webFetch := m.webFetchPages(ctx, childID, tr.ID)
+	if webFetch != nil {
+		data["web_fetch"] = webFetch
+	}
 	footer += "]" + m.isolationNote(ctx, childID)
 	if status != agents.StatusCompleted {
 		msg := tr.Error
@@ -1874,7 +1902,70 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	if strings.TrimSpace(text) == "" {
 		text = "(the subagent returned no text)"
 	}
+	if webFetch != nil {
+		webFetch["bytes"] = len(strings.TrimSpace(text))
+	}
 	return tools.Result{Output: text + "\n\n" + footer, Data: data}
+}
+
+// webFetchPages is what the transcript's Fetch row reads of a finished
+// run of the built-in web-fetch agent (Claude Code 2.1.353, D353-103:
+// `Received <size of the report>`, `K of N pages not fetched`, `Not
+// fetched`): the WebFetch calls of the run and those that failed. nil
+// for any other agent. The agent loop copies it into the Agent call's
+// tool_result as web_fetch.
+func (m *AgentsModule) webFetchPages(ctx context.Context, childID, turnID string) map[string]any {
+	sess, err := m.s.SessionGet(ctx, childID)
+	if err != nil || sess.Metadata["subagent_type"] != agents.WebFetch {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	rows, err := m.s.db.SQL().QueryContext(ctx,
+		`SELECT type, content FROM conversation_items WHERE turn_id = ? AND type IN (?, ?) ORDER BY seq`,
+		turnID, string(conversation.ToolCall), string(conversation.ToolResult))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var items [][2]string
+	for rows.Next() {
+		var typ, raw string
+		if rows.Scan(&typ, &raw) != nil {
+			break
+		}
+		items = append(items, [2]string{typ, raw})
+	}
+	pages, failed := countWebFetchPages(items)
+	return map[string]any{"pages": pages, "not_fetched": failed, "bytes": 0}
+}
+
+// countWebFetchPages counts the WebFetch calls among a turn's tool_call
+// and tool_result items ({type, content}, in order) and those that
+// failed: refused or in error, or an HTTP error page (Claude Code
+// counts a 404 as not fetched: captures web-fetch-agent wf-two-end).
+func countWebFetchPages(items [][2]string) (pages, failed int) {
+	fetches := map[string]bool{}
+	for _, it := range items {
+		var c struct {
+			CallID  string `json:"call_id"`
+			Name    string `json:"name"`
+			IsError bool   `json:"is_error"`
+			Web     struct {
+				Code int `json:"code"`
+			} `json:"web"`
+		}
+		if json.Unmarshal([]byte(it[1]), &c) != nil {
+			continue
+		}
+		switch {
+		case it[0] == string(conversation.ToolCall) && c.Name == "WebFetch":
+			fetches[c.CallID] = true
+			pages++
+		case it[0] == string(conversation.ToolResult) && fetches[c.CallID] && (c.IsError || c.Web.Code >= 400):
+			failed++
+		}
+	}
+	return pages, failed
 }
 
 // finishRun records the end of a child run whose turn turnID is
@@ -2252,6 +2343,15 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 // are refused until a human sends the child input (or a sender passes
 // wake explicitly).
 func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bool, status string, err error) {
+	return m.cancelBy(ctx, childID, StoppedByClient)
+}
+
+// cancelBy is Cancel for the given stop origin. StoppedByParent is
+// Claude's own stop of its subagent (TaskStop): the child's cut-short
+// calls say that its task was stopped, not that the user refused them,
+// the notice reads "was stopped by Claude", and the child still takes
+// agents' messages (Claude Code 2.1.352, D352-28).
+func (m *AgentsModule) cancelBy(ctx context.Context, childID, by string) (cancelled bool, status string, err error) {
 	sess, err := m.s.SessionGet(ctx, childID)
 	if err != nil {
 		return false, "", err
@@ -2284,15 +2384,25 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 		return false, status, nil
 	}
 	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
-		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByClient)
+		return m.runs.SetRunStoppedByTx(ctx, tx, childID, by)
 	}); err != nil {
 		return false, "", err
 	}
 	// A human stopped the child: its pending wake-ups go with the turn.
-	tr, err := m.s.TurnInterrupt(ctx, childID, active.ID)
+	// Claude's stop ends them too.
+	stop := m.s.TurnInterrupt
+	if by == StoppedByParent {
+		stop = m.s.turnStopTask
+	}
+	tr, err := stop(ctx, childID, active.ID)
 	if err != nil {
 		return false, "", err
 	}
+	// The programs the subagent started in the background end with it
+	// (Claude Code 2.1.352, D352-29; live 2.1.353: a stopped subagent's
+	// `sleep` started with run_in_background is gone). A stopped
+	// process starts no turn.
+	m.stopRunShells(ctx, childID)
 	status = agents.StatusRunning
 	if turnEnded(tr.Status) {
 		status = runStatusOf(tr.Status)
@@ -2619,7 +2729,8 @@ func (m *AgentsModule) liveActivity(sessionID string) string {
 // stopFromTool is TaskStop for a subagent child of the calling session,
 // named by its session id, name or handle (Claude Code: "To stop a
 // background agent spawned with a name, pass that name as task_id").
-// The child's active turn is interrupted as agent.cancel does.
+// The child's active turn is stopped as Claude's stop (cancelBy with
+// StoppedByParent), not as the user's.
 func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (tools.Result, bool) {
 	from, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {
@@ -2638,7 +2749,7 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		if name == "" {
 			name = c.SessionID
 		}
-		cancelled, status, err := m.Cancel(ctx, c.SessionID)
+		cancelled, status, err := m.cancelBy(ctx, c.SessionID, StoppedByParent)
 		if err != nil {
 			return tools.Result{Output: "stop: " + err.Error(), IsError: true}, true
 		}

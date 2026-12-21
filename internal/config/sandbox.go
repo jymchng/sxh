@@ -167,6 +167,10 @@ type SandboxNetwork struct {
 	// AllowLocalBinding (macOS) lets sandboxed commands bind and reach
 	// localhost ports.
 	AllowLocalBinding bool `json:"allow_local_binding,omitempty"`
+	// AllowLocalPorts (macOS) are the localhost ports sandboxed commands
+	// may connect to (Claude Code 2.1.352,
+	// sandbox.network.allowLocalPorts).
+	AllowLocalPorts []int `json:"allow_local_ports,omitempty"`
 	// AllowMachLookup (macOS) are more XPC/Mach service names sandboxed
 	// commands may look up ("com.example.*" matches a prefix).
 	AllowMachLookup []string `json:"allow_mach_lookup,omitempty"`

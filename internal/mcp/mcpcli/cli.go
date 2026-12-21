@@ -243,9 +243,9 @@ func run(ctx context.Context, name string, p parsed, e *Env) error {
 }
 
 // Help texts: Claude Code's, with sxh's names. Claude Code's --web
-// (claude.ai connectors) and --xaa (hidden unless
-// CLAUDE_CODE_ENABLE_XAA=1) are not offered: sxh has no claude.ai
-// account and no XAA identity provider.
+// (claude.ai connectors) is not offered: sxh has no claude.ai account.
+// The experimental --xaa is gone from Claude Code 2.1.352 (`error:
+// unknown option '--xaa'`), as it is here.
 const helpMCP = `Usage: sxh mcp [options] [command]
 
 Configure and manage MCP servers

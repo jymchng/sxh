@@ -148,12 +148,31 @@ func lowerMaxTokens(err error, s ModelSettings, sent int) (int, bool) {
 // The whole text of the plain refusal is "Prompt is too long"
 // (providers.TextPromptTooLong).
 const (
-	// TooLongSingleExchangeText: nothing to compact.
+	// TooLongSingleExchangeText: nothing to compact, and the refusal
+	// named no sizes (TooLongSingleExchangeError).
 	TooLongSingleExchangeText = providers.TextPromptTooLong + " \u00b7 this conversation is a single exchange and cannot be compacted \u2014 the request size comes mostly from system prompt, tool definitions, or attachments."
 	// tooLongCompactedNoNumbers: the refusal named no sizes (bundle
 	// fragment "not by enough").
 	tooLongCompactedNoNumbers = providers.TextPromptTooLong + " \u00b7 compacted, but not by enough"
 )
+
+// TooLongSingleExchangeError is the error of a single exchange the
+// provider refused as too long (Claude Code 2.1.353; capture
+// cc-2.1.353/long-message): with the refusal's sizes it says whether
+// the conversation's own content (conv, an estimate of the request's
+// messages) is most of the request; without them it is
+// TooLongSingleExchangeText.
+func TooLongSingleExchangeError(tl providers.TooLong, conv int64) string {
+	if tl.Actual <= 0 || tl.Limit <= 0 {
+		return TooLongSingleExchangeText
+	}
+	if conv*2 >= tl.Actual {
+		return fmt.Sprintf("%s \u00b7 the request is ~%d tokens (limit %d) and this conversation's own content is most of it. A single-exchange conversation cannot be compacted; start with less content (smaller files or pasted text).",
+			providers.TextPromptTooLong, tl.Actual, tl.Limit)
+	}
+	return fmt.Sprintf("%s \u00b7 the request is ~%d tokens (limit %d) but this conversation is only ~%d tokens \u2014 the rest is system prompt, tool definitions, and attachment content. A single-exchange conversation cannot be compacted; reduce attached files/tools or start with less context.",
+		providers.TextPromptTooLong, tl.Actual, tl.Limit, conv)
+}
 
 // TooLongAfterCompactionText is the error of a request the provider
 // still refuses as too long after the conversation was compacted for it:

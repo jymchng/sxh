@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -57,7 +58,9 @@ func (m *AutoModeModule) Init(s *Services) error {
 	m.s = s
 	s.perms.SetClassifier(m.classify)
 	s.perms.SetAutoSettings(m.settings)
+	s.perms.SetWarningNote(m.warningNote)
 	s.OnEvent(event.PermissionBlocked, m.onBlocked)
+	s.OnEvent(event.SessionConfigChanged, m.onModeChanged)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
 	s.AddHooks(&agent.Hooks{
 		Notices:          []agent.Notice{{Kind: NoticeAutoMode, Order: autoModeNoticeOrder, Build: m.notice}},
@@ -69,6 +72,46 @@ func (m *AutoModeModule) Init(s *Services) error {
 	})
 	return nil
 }
+
+// onModeChanged has the calls of a session that wait at a prompt
+// checked again when its permission mode changes (Claude Code 2.1.353,
+// D353-33; permissions.ModeChanged).
+func (m *AutoModeModule) onModeChanged(ctx context.Context, env events.Envelope) {
+	if !changesPermissionMode(env.Payload) {
+		return
+	}
+	// Only the rules are read here; a call the classifier now answers
+	// is sent to it by the call's own goroutine.
+	m.s.perms.ModeChanged(ctx, env.SessionID)
+}
+
+// changesPermissionMode reports a session.config_changed payload that
+// changes permission_mode.
+func changesPermissionMode(payload json.RawMessage) bool {
+	var p struct {
+		Changed map[string]json.RawMessage `json:"changed"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return false
+	}
+	_, ok := p.Changed[ConfigPermissionMode]
+	return ok
+}
+
+// warningNote reports whether a session's model is told the warning of
+// a prompt the user refused (Claude Code 2.1.352, D352-48: Opus 5.5
+// and later, and Fable).
+func (m *AutoModeModule) warningNote(ctx context.Context, sessionID string) bool {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	ms, err := m.s.modelSettings(sess)
+	return err == nil && warningNoteModel(ms.Model)
+}
+
+// warningNoteModel: the models that get the note.
+func warningNoteModel(model string) bool { return codereview.FiltersModel(model) }
 
 // onBlocked tells the ancestors of a child session that the classifier
 // blocked one of its calls (subagent.blocked): a client attached to the
@@ -89,14 +132,31 @@ func (m *AutoModeModule) onBlocked(ctx context.Context, env events.Envelope) {
 	// what the card offers go with the notification.
 	p["sequence"] = env.Sequence
 	delete(p, "after_turn_card")
-	if cmd, _ := p["resource"].(string); strings.TrimSpace(cmd) != "" && blockedShell(p) {
-		if c, _ := p["classifier"].(map[string]any); c["unavailable"] != true {
-			p["after_turn_card"] = permissions.CardScopeFor(strings.TrimSpace(cmd))
-		}
+	if scope := subagentCardScope(p); scope != "" {
+		p["after_turn_card"] = scope
 	}
 	for _, anc := range ag.ancestors(ctx, env.SessionID) {
 		m.s.events.Ephemeral(ctx, anc, event.SubagentBlocked, p)
 	}
+}
+
+// subagentCardScope is what the ancestor's after-turn card offers for
+// a subagent's blocked call (permission.blocked payload p): a shell
+// command the classifier judged and gave a reason for. A block with no
+// reason gets no card (Claude Code 2.1.353, D353-90), as in the
+// session's own turn.
+func subagentCardScope(p map[string]any) string {
+	cmd, _ := p["resource"].(string)
+	if strings.TrimSpace(cmd) == "" || !blockedShell(p) {
+		return ""
+	}
+	if c, _ := p["classifier"].(map[string]any); c["unavailable"] == true {
+		return ""
+	}
+	if r, _ := p["reason"].(string); strings.TrimSpace(r) == "" || r == permissions.AutoNoReason {
+		return ""
+	}
+	return permissions.CardScopeFor(strings.TrimSpace(cmd))
 }
 
 // blockedShell reports a permission.blocked payload of a shell call.
@@ -123,23 +183,49 @@ func (s *Services) autoMode() *AutoModeModule {
 // auto mode, the environment system message ends, after the skills and
 // before the date, with AutoModeNotice; the models without
 // mid-conversation system messages get AutoModeLegacyNotice as a
-// reminder instead. Leaving auto mode sends AutoModeExitNotice.
+// reminder instead. Leaving auto mode sends AutoModeExitNoticeFor.
 const NoticeAutoMode = "auto_mode"
 
 // AutoModeNotice is Claude Code 2.1.351's text (parity harness
-// plain.tui, 2026-12-17); AutoModeNoticeFor adds the model's Bash
-// paragraph.
-const AutoModeNotice = "While auto mode is active:\n\n" +
-	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+// plain.tui, 2026-12-17); AutoModeNoticeFor adds the paragraph on
+// approval questions and the model's Bash paragraph.
+const AutoModeNotice = autoModeNoticeHead + autoModeNoticeStop
+
+const (
+	autoModeNoticeHead = "While auto mode is active:\n\n"
+	autoModeNoticeStop = "Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+)
+
+// AutoModeApprovalParagraph is the paragraph Claude Code 2.1.353 adds
+// to the auto-mode notice of a session somebody watches (parity
+// harness plain.tui and model/id-tui.tui, 2026-12-20; a -p session's
+// notice, bash/auto.stream-json, does not have it): in both notices it
+// stands before the "Stop only the programs" sentence.
+const AutoModeApprovalParagraph = "If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often."
 
 // AutoModeNoticeFor is the auto-mode notice for model: Claude Code
-// 2.1.351 follows AutoModeNotice with a paragraph on working through
-// Bash for some models only (ccprompt.AutoModeBashParagraph).
-func AutoModeNoticeFor(model string) string {
-	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
-		return AutoModeNotice + "\n\n" + p
+// follows the "Stop only" sentence with a paragraph on working through
+// Bash for some models only (ccprompt.AutoModeBashParagraph), and an
+// interactive session's notice has AutoModeApprovalParagraph before it.
+func AutoModeNoticeFor(model string, interactive bool) string {
+	n := AutoModeNotice
+	if interactive {
+		n = autoModeNoticeHead + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
 	}
-	return AutoModeNotice
+	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
+		return n + "\n\n" + p
+	}
+	return n
+}
+
+// AutoModeLegacyNoticeFor is AutoModeLegacyNotice, with
+// AutoModeApprovalParagraph before its last paragraph in an interactive
+// session (Claude Code 2.1.353, parity harness model/id-tui.tui).
+func AutoModeLegacyNoticeFor(interactive bool) string {
+	if !interactive {
+		return AutoModeLegacyNotice
+	}
+	return strings.TrimSuffix(AutoModeLegacyNotice, autoModeNoticeStop) + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
 }
 
 // AutoModeLegacyNotice is the reminder Claude Code 2.1.351 sends the
@@ -150,10 +236,36 @@ const AutoModeLegacyNotice = "## Auto Mode Active\n\n" +
 	"Before any command that could discard uncommitted work — `git checkout`/`restore`/`reset`/`clean`, `rm -rf` in the repo, restoring from a snapshot — run `git status` first and stash (with `-u` for untracked) or commit anything that's there. When staging or committing, review what's included (`git status` after a broad `git add`), and if you see anything suspicious that might reveal secrets — even if the filename looks innocuous — double-check the file's contents before pushing.\n\n" +
 	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
 
-// AutoModeExitNotice is Claude Code's notice when auto mode ends (one
-// literal of the 2.1.351 bundle).
-const AutoModeExitNotice = "## Exited Auto Mode\n\n" +
-	"You have exited auto mode. The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions. Resume using the dedicated tools for file reads, searches, and edits. The auto-mode guidance to fix what the task exposed and not end the turn on an offer no longer applies."
+// AutoModeExitNotice is the head of Claude Code's notice when auto mode
+// ends; AutoModeExitNoticeFor is the whole notice.
+const AutoModeExitNotice = "## Exited Auto Mode\n\n" + "You have exited auto mode."
+
+const (
+	autoModeExitAsk   = " The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions."
+	autoModeExitTools = " Resume using the dedicated tools for file reads, searches, and edits."
+)
+
+// AutoModeExitNoticeFor is the exit notice for model. Claude Code
+// 2.1.353 takes back only what the entry notice said (live, SDK runs on
+// eight models and a terminal run: captures
+// cc-2.1.353/auto-mode-exit-notice): the sentence on clarifying
+// questions follows AutoModeLegacyNotice (legacy), the sentence on the
+// dedicated tools follows the Bash paragraph
+// (ccprompt.AutoModeBashParagraph), and a model with neither gets the
+// head alone. The bundle's literal ends with a fourth sentence ("The
+// auto-mode guidance to fix what the task exposed and not end the turn
+// on an offer no longer applies."), which no measured model got: it
+// answers an entry paragraph that none of them is sent.
+func AutoModeExitNoticeFor(model string, legacy bool) string {
+	n := AutoModeExitNotice
+	if legacy {
+		return n + autoModeExitAsk
+	}
+	if ccprompt.AutoModeBashParagraph(model) != "" {
+		n += autoModeExitTools
+	}
+	return n
+}
 
 // autoModeNoticeOrder places the notice after the skills and before the
 // total-tokens and date notices (Claude Code 2.1.351).
@@ -169,17 +281,19 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	if mode != permissions.ModeAuto {
 		if announced == "auto" {
-			return AutoModeExitNotice, "exited", nil
+			return AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info)), "exited", nil
 		}
 		return "", announced, nil
 	}
 	if announced == "auto" {
 		return "", announced, nil
 	}
+	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
+	interactive := !unattended
 	if m.s.legacyModel(ctx, info) {
-		return AutoModeLegacyNotice, "auto", nil
+		return AutoModeLegacyNoticeFor(interactive), "auto", nil
 	}
-	return AutoModeNoticeFor(info.Model), "auto", nil
+	return AutoModeNoticeFor(info.Model, interactive), "auto", nil
 }
 
 // bashAvoidLine is the Bash text's bullet that sends the model to the
@@ -586,6 +700,9 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	if err != nil {
 		return permissions.ClassifyResult{}, fmt.Errorf("auto mode: transcript: %w", err)
 	}
+	// A subagent's action is judged with what the user asked for in
+	// front of it (Claude Code 2.1.352, D352-52).
+	history = append(m.ancestorUserMessages(cctx, sess), history...)
 	extra := automode.Extra{ToolsBeforeSummary: toolsBefore, ClaudeMd: classifierClaudeMd(sess.ID)}
 	for _, fx := range req.Query.Effects {
 		if fx == permissions.EffectClassShell {
@@ -781,7 +898,7 @@ func (m *AutoModeModule) denyRules(ctx context.Context, sess *session.Session) [
 	var out []string
 	seen := map[string]bool{}
 	for _, r := range rs.Settings {
-		if r.Effect == permissions.Deny && r.Text != "" && !seen[r.Text] {
+		if r.Effect == permissions.Deny && r.Text != "" && !seen[r.Text] && classifierDenyRule(r.Text) {
 			seen[r.Text] = true
 			out = append(out, r.Text)
 		}
@@ -791,6 +908,21 @@ func (m *AutoModeModule) denyRules(ctx context.Context, sess *session.Session) [
 
 // actionEntry renders a tool call for the classifier: a shell command as
 // its text, any other call as its JSON input.
+// classifierDenyRule reports whether a deny rule is one the classifier
+// is told about. A rule that turns a built-in web tool off as a whole
+// (`WebSearch`, `WebFetch`) is not: the classifier took an MCP search or
+// fetch tool for a way around it and blocked it (Claude Code 2.1.353,
+// D353-32: "Claude did not use an MCP web search or fetch tool in auto
+// mode when settings deny the built-in WebSearch or WebFetch"). A rule
+// on one host (`WebFetch(domain:example.com)`) still is.
+func classifierDenyRule(text string) bool {
+	switch strings.TrimSpace(text) {
+	case "WebSearch", "WebFetch", "WebSearch(*)", "WebFetch(*)":
+		return false
+	}
+	return true
+}
+
 func actionEntry(tool, resource string, input json.RawMessage, effects []string) automode.Entry {
 	e := automode.Entry{Tool: tool, Input: resource}
 	shell := false
@@ -949,6 +1081,46 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 	return out, toolsBefore, nil
 }
 
+// ancestorUserMessages returns, for a subagent's session, the user's
+// recent messages in the conversations that launched it, oldest first
+// (Claude Code 2.1.352, D352-52: "the safety check of a subagent's
+// actions now reads your recent messages"); nil for a main session.
+// "Recent" is the window a check of the launching conversation itself
+// reads (autoTranscriptItems): Claude Code's own number is not
+// measurable offline, where its check of an action runs on the server
+// (captures/cc-2.1.353/subagent-check/NOTES.md).
+func (m *AutoModeModule) ancestorUserMessages(ctx context.Context, sess *session.Session) []automode.Entry {
+	var chains [][]automode.Entry
+	seen := map[string]bool{sess.ID: true}
+	for cur := sess; cur.ParentSessionID != "" && cur.Kind == session.KindSubagent && !seen[cur.ParentSessionID]; {
+		parent, err := m.s.SessionGet(ctx, cur.ParentSessionID)
+		if err != nil {
+			break
+		}
+		seen[parent.ID] = true
+		if entries, _, err := m.transcript(ctx, parent, ""); err == nil {
+			chains = append(chains, entries)
+		}
+		cur = parent
+	}
+	return userMessagesOf(chains)
+}
+
+// userMessagesOf keeps the user's own lines of the launching
+// conversations (nearest first in chains), oldest first: no tool call,
+// no delegated task and no input nobody typed.
+func userMessagesOf(chains [][]automode.Entry) []automode.Entry {
+	var out []automode.Entry
+	for i := len(chains) - 1; i >= 0; i-- {
+		for _, e := range chains[i] {
+			if e.Role == automode.RoleUser && strings.TrimSpace(e.Text) != "" {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
 // resultText is the text of a stored tool result: a JSON string, or
 // the "text" or "output" member of an object.
 func resultText(raw json.RawMessage) string {
@@ -971,7 +1143,9 @@ func resultText(raw json.RawMessage) string {
 func userAnswer(tool, text string, isError bool) string {
 	switch {
 	case strings.HasPrefix(text, permissions.UserRejectedSaid):
-		return "(declining the call) " + strings.TrimPrefix(text, permissions.UserRejectedSaid)
+		// Without the note about the prompt's warning (D352-48): it is
+		// not the user's word.
+		return "(declining the call) " + strings.TrimSpace(permissions.WithoutWarningNote(strings.TrimPrefix(text, permissions.UserRejectedSaid)))
 	case tool == toolnames.AskUserQuestion && !isError && text != "":
 		return text
 	case tool == toolnames.ExitPlanMode && !isError && strings.HasPrefix(text, "User has approved"):

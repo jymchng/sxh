@@ -204,7 +204,7 @@ func (m *AgentsModule) handbackEnforceNext(ctx context.Context, info agent.TurnI
 	st := m.handbackState(ctx, info.SessionID)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if st.sent || st.enforced >= maxHandbackEnforce {
+	if st.sent || st.report != "" || st.enforced >= maxHandbackEnforce {
 		return ""
 	}
 	st.enforced++
@@ -223,10 +223,35 @@ func (m *AgentsModule) handbackResult(ctx context.Context, childID string) (stri
 	m.mu.Lock()
 	sent, report, refused := st.sent, st.report, st.refused
 	m.mu.Unlock()
-	if !sent {
+	if !sent && report == "" {
 		return handbackNoReport + fmt.Sprintf(handbackAskReport, childID), true
 	}
 	return HandbackText(report, refused), true
+}
+
+// HandbackReport is the report the current run of childID delivered
+// through SubagentHandback (ok false when none): a SubagentStop hook's
+// last_assistant_message (Claude Code 2.1.353, D353-36).
+func (m *AgentsModule) HandbackReport(ctx context.Context, childID string) (string, bool) {
+	if _, ok := m.handbackSession(ctx, childID); !ok {
+		return "", false
+	}
+	st := m.handbackState(ctx, childID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return st.report, st.report != ""
+}
+
+// handbackReopen lets a subagent that a blocking SubagentStop hook
+// keeps going report again (Claude Code 2.1.353, D353-36).
+func (m *AgentsModule) handbackReopen(ctx context.Context, childID string) {
+	if _, ok := m.handbackSession(ctx, childID); !ok {
+		return
+	}
+	st := m.handbackState(ctx, childID)
+	m.mu.Lock()
+	st.sent, st.refused = false, false
+	m.mu.Unlock()
 }
 
 // HandbackText frames a report as Claude Code hands it to the agent

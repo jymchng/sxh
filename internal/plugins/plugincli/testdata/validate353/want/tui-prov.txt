@@ -1,0 +1,37 @@
+❯ /plugin validate <CASES>/prov
+  ⎿  Validating plugin manifest: <CASES>/prov/.claude-plugin/plugin.json
+
+     Validating plugin: <CASES>/prov/bin
+
+       • Claude Code loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files
+     elsewhere and run them by path.
+
+     Plugin directory checks for <CASES>/prov. The plugin directory is the catalog that plugins are
+     submitted to; this is a subset of what it runs.
+
+     ⚠ Found 2 plugin directory warnings:
+
+       • .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for
+     `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar
+     path.
+         Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at
+     .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP
+     are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted
+     in the developer portal. Adding or changing it later does not change the icon.
+       • .claude-plugin/plugin.json privacyPolicyUrl: No privacy policy URL (PRIVACY_URL_MISSING). This plugin connects
+     to a remote MCP server or HTTP hook but declares no privacy policy URL (plugin.json `privacyPolicyUrl`, or a
+     'Privacy' link in README).
+         Fix: Set `privacyPolicyUrl` in plugin.json.
+
+     These plugin directory checks do not change the result below.
+
+     The directory also runs a safety scan and a policy review that this command does not.
+
+     ℹ Advice (does not change the verdict):
+
+       • <CASES>/prov/README.md: This README has no line that installs "prov" from a marketplace. Add
+     the install line, which works in one step on Claude Code 2.1.275 or later. Validate the folder that holds its
+     marketplace.json to have <owner>/<repo> filled in, and the name its marketplace lists it under.
+           /plugin install prov --marketplace <owner>/<repo>
+
+     ✔ Validation passed

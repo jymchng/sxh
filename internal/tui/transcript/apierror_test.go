@@ -26,6 +26,8 @@ func TestAPIErrorRows(t *testing.T) {
 	}{
 		{"credit balance", providers.TextCreditBalance,
 			[]string{"  ⎿ \u00a0Credit balance too low · Add funds: https://platform.claude.com/spending/billing"}},
+		{"credit balance on api.anthropic.com", providers.TextCreditBalance + " · Add funds: clau.de/add-funds",
+			[]string{"  ⎿ \u00a0Credit balance too low · Add funds: https://platform.claude.com/spending/billing"}},
 		{"prompt too long", providers.TextPromptTooLong,
 			[]string{"  ⎿ \u00a0Context limit reached · /compact or /clear to continue"}},
 		{"request timed out", providers.TextRequestTimedOut,

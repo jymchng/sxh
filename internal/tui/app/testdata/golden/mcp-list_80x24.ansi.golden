@@ -5,18 +5,18 @@
 
 
 
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mMCP servers[m
-  [38;5;248m5 servers[m
+  [38;5;248m4 servers[m
   [1m  Project MCPs[m [38;5;248m(/home/dev/src/calc/.mcp.json)[m
-    [38;5;220m⚠[m db   [38;5;248mneeds approval[m
-  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mtest[m   [38;5;248m2 tools[m
+    [38;5;114m✔[m test   [38;5;248m2 tools[m
   [1m  User MCPs[m [38;5;248m(config:mcp.servers)[m
-    [38;5;211m✘[m github
+  [38;5;153m❯[m [38;5;211m✘[m [38;5;153mgithub[m
     [38;5;248m◯[m notes
   [1m  Plugin MCPs[m [38;5;248m(/plugin to manage)[m
     [38;5;248m◯[m plugin_toolkit_db   [38;5;248mnot started[m
+  [1m  Pending approval[m [38;5;248m(restart sxh and approve when asked)[m
+    db[38;5;248m · ◯ from this project's .mcp.json[m
   [1mProblems[m
     [38;5;220m⚠[m 1 problem   [38;5;248mfiles sxh-daemon could not load[m
   [38;5;248mLearn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-se[m

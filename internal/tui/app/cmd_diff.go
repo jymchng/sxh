@@ -44,11 +44,21 @@ type gitDiff struct {
 		Truncated bool   `json:"truncated"`
 	} `json:"files"`
 	Truncated bool `json:"truncated"`
+	// Repo and Repos: feature workspace_git_repos (the panel's tabs).
+	Repo  string `json:"repo"`
+	Repos []struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+	} `json:"repos"`
 }
 
 // Claude Code's fullscreen /diff texts (sxh is fullscreen only, owner
 // decision): the command toggles the side diff panel (diffdock.go) and
-// keeps the outcome as a system record.
+// keeps the outcome as a system record. Claude Code 2.1.352: the panel
+// has a tab for each repository of the session (the start folder's,
+// each added directory's and, in a start folder that is not in a
+// repository, each one directly inside it), so diffNoGit is for a
+// session without any.
 const (
 	diffShown  = "Diff panel shown"
 	diffHidden = "Diff panel hidden"

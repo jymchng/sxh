@@ -139,7 +139,7 @@ func TestAddDirAsksForTrust(t *testing.T) {
 	// the folder's settings are not named (they do not apply to an added
 	// directory), and the guide follows the paragraph after a blank line.
 	f.mustContain("Adding a new directory:", "/opt/lib", "This directory is part of the repository at /opt.",
-		"Your answer holds for this session.", "everything below it.\n\n   Security guide: https://code.claude.com/docs/en/security\n\n   ❯ No, leave it out", "Yes, add it")
+		"Your answer holds for this session.", "everything below it.\n\n   Learn more: https://code.claude.com/docs/en/permissions\n\n   ❯ No, leave it out", "Yes, add it")
 	for _, no := range []string{"1. No", "pre-approves", "configures hooks", "These will apply", "Trusting it loads"} {
 		if strings.Contains(f.screen(), no) {
 			t.Fatalf("%q in:\n%s", no, f.screen())

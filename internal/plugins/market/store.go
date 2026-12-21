@@ -109,6 +109,16 @@ type Market struct {
 	// (nil: the saved secrets are left alone). Uninstalling a plugin and
 	// removing its marketplace delete its saved options and secrets.
 	Secrets plugins.SecretStore
+	// Unloaded are the ids this load serves as off whatever settings
+	// say: both ids of a redirect whose new id could not be fetched
+	// (redirects.go).
+	Unloaded map[string]bool
+	// ManagedHooksOnly is set for a session where only managed plugins'
+	// hooks may run (allowManagedHooksOnly, safe mode, bare mode, a
+	// disableAllHooks set outside the managed settings): there a
+	// redirected plugin that managed enabledPlugins enables keeps its
+	// old id (redirects.go, Stays).
+	ManagedHooksOnly bool
 }
 
 // Options is the store of the plugins' saved options (nil without
@@ -273,6 +283,13 @@ const SkillsDir = "skills-dir"
 // Code's precedence). A plugin no settings name is off, except one of
 // a skills directory.
 func (m *Market) Enabled(id string) bool {
+	if m.Unloaded[id] && !m.stays(id) {
+		return false
+	}
+	// A redirected id follows the managed pluginRedirects (redirects.go).
+	if v, decided := m.redirectedEnabled(id); decided {
+		return v
+	}
 	for _, scope := range []string{ScopeManaged, ScopeLocal, ScopeProject, ScopeUser} {
 		if v, set := m.enabledIn(scope, id); set {
 			return v
@@ -280,6 +297,27 @@ func (m *Market) Enabled(id string) bool {
 	}
 	_, mk := SplitID(id)
 	return mk == SkillsDir || mk == plugins.BuiltinMarketplace
+}
+
+// ManagedEnabled reports whether managed enabledPlugins sets an id to
+// true: a managed plugin, whose hooks run where only managed hooks may
+// (allowManagedHooksOnly, a disableAllHooks set outside the managed
+// settings, --bare) and which loads in safe mode (Claude Code 2.1.353:
+// "only hooks from managed settings and from plugins that managed
+// settings enable run"; "Safe mode: a person's installed plugins are
+// disabled […]; built-in plugins and the organization's managed plugins
+// load regardless").
+func (m *Market) ManagedEnabled(id string) bool {
+	v, set := m.enabledIn(ScopeManaged, id)
+	return set && v
+}
+
+// ProjectEnabled reports whether the project's shared settings
+// (settings.json, not settings.local.json) turn the plugin on: `plugin
+// list --json`'s "projectEnabled" (Claude Code 2.1.353, measured).
+func (m *Market) ProjectEnabled(id string) bool {
+	v, set := m.enabledIn(ScopeProject, id)
+	return set && v
 }
 
 // applies reports whether an install record counts in the project.

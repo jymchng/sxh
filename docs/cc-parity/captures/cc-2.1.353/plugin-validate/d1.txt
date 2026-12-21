@@ -1,0 +1,24 @@
+Validating plugin manifest: /var/tmp/cc353/c2/v/d1/.claude-plugin/plugin.json
+
+Plugin directory checks for /var/tmp/cc353/c2/v/d1. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ README.md: README too short or couldn’t be read (README_TRIVIAL). README has 2 words; at least 40 are required so the listing has a usable description.
+    Fix: Add a few sentences on what the plugin does, how to use it and any setup it needs: at least 40 words in all.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ assets/icon.png: Icon can’t be used (ICON_INVALID). Icon file is not a usable SVG/PNG (unrecognised format, or an SVG with script, event handlers, foreignObject, animation, style or non-fragment references).
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+ℹ Advice (does not change the verdict):
+
+  ❯ /var/tmp/cc353/c2/v/d1/README.md: This README has no line that installs "d1" from a marketplace. Add the install line, which works in one step on Claude Code 2.1.275 or later. Validate the folder that holds its marketplace.json to have <owner>/<repo> filled in, and the name its marketplace lists it under.
+      /plugin install d1 --marketplace <owner>/<repo>
+
+✔ Validation passed
+[exit 0]

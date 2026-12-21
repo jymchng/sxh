@@ -825,6 +825,9 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		if n := sandbox.QuarantineNote(quarantined); n != "" {
 			notes = append(notes, n)
 		}
+		if n := nodeProxyHint(req.Command, out, failed); n != "" {
+			notes = append(notes, n) // D352-53 (sandbox_nodehint.go)
+		}
 		return strings.Join(notes, "\n")
 	}
 	ss := sb.session(req.SessionID)

@@ -12,7 +12,7 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		t.Fatalf("claude prompt:\n%s", ClaudeAgentPrompt)
 	}
 	d := GuideDescription(true)
-	if !strings.HasSuffix(d, "`/install-slack-app`; (5) `claude plugin eval` (writing and running plugin eval suites, its JSON/report, sandbox, CI) and the `/skill-doctor` report. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can continue via SendMessage.") {
+	if !strings.HasSuffix(d, "`/install-slack-app`; (5) `claude plugin eval` (writing and running plugin eval suites, its JSON/report, sandbox, CI) and the `/skill-doctor` report; (6) Claude Ship (Code Review, PR Steward, Claude Approvals for GitHub PRs) - what it is, setup, settings. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can continue via SendMessage.") {
 		t.Fatalf("guide description: %s", d)
 	}
 	p := GuidePrompt(GuideContext{
@@ -21,7 +21,10 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		SettingsKeys: []string{"model", "theme"}, SettingsFile: "~/.sxh/settings.json",
 	})
 	for _, want := range []string{
-		"**Your expertise spans five domains:**",
+		"**Your expertise spans six domains:**",
+		"\n\n6. **Claude Ship**: hosted agents for an organization's GitHub pull requests.",
+		"- **Claude Ship docs** (https://code.claude.com/docs/en/claude-ship.md): Fetch this for questions about Claude Ship or its agents",
+		"- Claude Ship is newer than your training data. Fetch the Claude Ship docs above before answering questions about it.\n",
 		"\n\n5. **Plugin evaluation and skill diagnostics**: the `claude plugin eval` / `claude plugin eval init` CLI harness",
 		"- **Claude API docs** (https://platform.claude.com/docs/llms.txt): Fetch this",
 		"- `claude plugin eval` and `/skill-doctor` (both generally available) are newer than your training data.",

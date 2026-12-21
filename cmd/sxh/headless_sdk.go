@@ -12,6 +12,7 @@ package main
 // existing methods: nothing here needs a new daemon method.
 
 import (
+	"bytes"
 	tea "charm.land/bubbletea/v2"
 	"context"
 	"encoding/json"
@@ -35,8 +36,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// sdkCapabilities are the capabilities of Claude Code 2.1.351's
-// system/init that sxh honours as Claude Code does. The rest of its 30
+// sdkCapabilities are the capabilities of Claude Code 2.1.353's
+// system/init that sxh honours as Claude Code does. The rest of its 33
 // (docs/cc-parity/knowledge/15-headless-and-sdk.md) name behaviours of
 // requests sxh does not serve, or of hosts it does not have (Remote
 // Control, cloud sessions, voice, the desktop app's panes).
@@ -52,18 +53,25 @@ var sdkCapabilities = []string{
 	"sdk_mcp_manifests",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"mcp_set_servers_starts_in_v1", // 2.1.353
 	"rewind_replaces_restart_v1",
 	"rewind_replaces_restart_v2",
+	"rewind_refuse_if_open_elsewhere_v1", // 2.1.353
 	"lifecycle_idle_v1",
+	"rewind_if_unanswered_v1", // 2.1.353
 }
 
 // sdkInitCapabilities are those of the initialize response (Claude
-// Code's list there is another one: probe1).
+// Code's list there is another one: probe1; 2.1.353's has the three new
+// ones too).
 var sdkInitCapabilities = []string{
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"mcp_set_servers_starts_in_v1",
 	"rewind_replaces_restart_v1",
 	"rewind_replaces_restart_v2",
+	"rewind_refuse_if_open_elsewhere_v1",
+	"rewind_if_unanswered_v1",
 }
 
 // lockedWriter writes each line in one piece: the control responses
@@ -132,13 +140,20 @@ type sdkCtl struct {
 	ended    bool // end_session, or a fatal input error
 	exitCode int
 	turn     string // the running turn
-	running  *sdkUser
-	pending  map[string]chan sdkReply
-	decided  map[string]string // call id -> "allow" | "deny" (can_use_tool)
-	asked    map[string]bool   // approval ids sent as can_use_tool
-	hooks    *sdkHooks
-	mcp      *sdkMCPProxy
-	served   map[string]bool // SDK MCP servers registered with the daemon
+	// cutPending: an interrupt came for a message whose turn had no id
+	// yet; setTurn stops the turn.
+	cutPending bool
+	running    *sdkUser
+	pending    map[string]chan sdkReply
+	decided    map[string]string // call id -> "allow" | "deny" (can_use_tool)
+	asked      map[string]bool   // approval ids sent as can_use_tool
+	hooks      *sdkHooks
+	mcp        *sdkMCPProxy
+	served     map[string]bool // SDK MCP servers registered with the daemon
+	// setSDK are the in-process (type sdk) servers mcp_set_servers named
+	// that the host does not serve, in order: Claude Code adds them,
+	// listed pending (2.1.353, capture cc-2.1.353/sdk-capabilities).
+	setSDK []string
 	// mcpListen are the open GET streams of the SDK servers (the
 	// daemon's MCP client), which carry the host's notifications.
 	mcpListen map[string][]chan []byte
@@ -298,11 +313,15 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 				return
 			}
 			id, _ := msg["request_id"].(string)
+			if req["subtype"] == "mcp_set_servers" {
+				// The servers' order as given (a JSON object's).
+				req[setServersOrder] = jsonKeyOrder([]byte(line), "request", "servers")
+			}
 			go c.handle(ctx, id, req)
 		case "control_response":
 			c.deliver(msg)
 		case "user":
-			u := sdkUser{msg: msg, line: line, text: userText(msg["message"]), requeueMS: requeueOf(msg)}
+			u := sdkUser{msg: msg, line: line, text: userPrompt(msg["message"]), requeueMS: requeueOf(msg)}
 			u.uuid, _ = msg["uuid"].(string)
 			u.local = !plainPrompt(u.text, c.noSlash)
 			c.mu.Lock()
@@ -393,9 +412,13 @@ func (c *sdkCtl) setTurn(id string) {
 	}
 	c.turn = id
 	c.live = id != ""
+	cut := false
 	if id != "" {
 		c.started = true
 		c.ours[id] = true
+		if c.cutPending {
+			c.cutPending, c.cutTurn, cut = false, id, true
+		}
 	}
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
@@ -404,6 +427,9 @@ func (c *sdkCtl) setTurn(id string) {
 		}
 	}
 	c.mu.Unlock()
+	if cut {
+		_ = c.link.Cancel(context.Background(), c.sid, id)
+	}
 	if id != "" {
 		// What arrived before the turn had its id waits in the daemon's
 		// queue from now on.
@@ -452,7 +478,7 @@ func (c *sdkCtl) noteLine(id string, assistant bool) {
 func (c *sdkCtl) done(st string) {
 	c.mu.Lock()
 	u := c.running
-	c.running, c.turn = nil, ""
+	c.running, c.turn, c.cutPending = nil, "", false
 	idle := len(c.queue) == 0 && !c.ended
 	joined := c.folded
 	c.folded = nil
@@ -800,6 +826,11 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	}
 	if turn != "" {
 		c.cutTurn = turn
+	} else if c.running != nil {
+		// The message has started but its turn has no id yet: the
+		// interrupt stops the turn as soon as it has one (setTurn).
+		// Without this the interrupt was answered and the turn ran on.
+		c.cutPending = true
 	}
 	wait := c.intWait
 	c.mu.Unlock()
@@ -1508,6 +1539,7 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 	c.mu.Lock()
 	started := c.started
 	c.mu.Unlock()
+	var dynamic map[string]json.RawMessage
 	for _, s := range c.mcpList(ctx) {
 		if s.Scope == "plugin" && s.Transport == "sdk" {
 			continue // a mod's tools: not an MCP server of Claude Code's
@@ -1529,6 +1561,10 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 			scope, source, transport = "dynamic", "sdk", "sdk"
 		} else if len(s.Config) > 0 {
 			e["config"] = s.Config
+		} else if cfg, ok := c.dynamicMCPConfig(ctx, &dynamic)[s.Name]; ok && s.Scope == "dynamic" {
+			// A server the host set (mcp_set_servers): its entry as
+			// given (Claude Code 2.1.353, parity run sdk353/mcpbg).
+			e["config"] = cfg
 		}
 		if transport != "" {
 			e["transport"] = transport
@@ -1549,6 +1585,12 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 			e["tools"] = tools
 		}
 		out = append(out, e)
+	}
+	c.mu.Lock()
+	setSDK := append([]string(nil), c.setSDK...)
+	c.mu.Unlock()
+	for _, name := range setSDK {
+		out = append(out, map[string]any{"name": name, "status": "pending", "transport": "sdk", "scope": "dynamic", "source": "sdk"})
 	}
 	return out
 }
@@ -1608,25 +1650,122 @@ func (c *sdkCtl) mcpServerCall(ctx context.Context, id string, req map[string]an
 	c.success(id, nil)
 }
 
+// dynamicMCPConfig is the session's dynamic servers by name, each as it
+// was given; read once per answer (cache).
+func (c *sdkCtl) dynamicMCPConfig(ctx context.Context, cache *map[string]json.RawMessage) map[string]json.RawMessage {
+	if *cache != nil {
+		return *cache
+	}
+	var doc struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
+		_ = json.Unmarshal([]byte(raw), &doc)
+	}
+	if doc.MCPServers == nil {
+		doc.MCPServers = map[string]json.RawMessage{}
+	}
+	*cache = doc.MCPServers
+	return *cache
+}
+
+// setServersOrder is the key of mcp_set_servers' request that holds the
+// servers' names in the order given (jsonKeyOrder).
+const setServersOrder = "\x00order"
+
+// jsonKeyOrder is the order of the keys of the object at path in raw.
+func jsonKeyOrder(raw []byte, path ...string) []string {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
+		return nil
+	}
+	if len(path) > 0 {
+		return jsonKeyOrder(obj[path[0]], path[1:]...)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return keys
+		}
+		k, _ := t.(string)
+		keys = append(keys, k)
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return keys
+		}
+	}
+	return keys
+}
+
+// orderedNames are the keys of m in the order given, then the others
+// sorted.
+func orderedNames[V any](m map[string]V, order []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range order {
+		if _, ok := m[k]; ok && !seen[k] {
+			out = append(out, k)
+			seen[k] = true
+		}
+	}
+	var rest []string
+	for k := range m {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+// orderedConfig writes {"mcpServers": …} with the servers in order.
+func orderedConfig(servers map[string]any, order []string) string {
+	var b strings.Builder
+	b.WriteString(`{"mcpServers":{`)
+	for i, name := range orderedNames(servers, order) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(name)
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(mustJSON(servers[name]))
+	}
+	b.WriteString(`}}`)
+	return b.String()
+}
+
 // mcpSetServers replaces the session's dynamic servers (--mcp-config's
-// scope) with the given ones: {added, removed, errors}.
+// scope) with the given ones: {added, removed, errors}. Claude Code
+// 2.1.353 lists the in-process (type sdk) servers first, then the others
+// in the order given (added) or set (removed); an sdk server the host
+// does not serve is added all the same, and stays pending.
 func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]any) {
 	servers, _ := req["servers"].(map[string]any)
 	if servers == nil {
 		servers = map[string]any{}
 	}
+	given, _ := req[setServersOrder].([]string)
+	given = orderedNames(servers, given)
 	if err := c.attach(ctx); err != nil {
 		c.fail(id, err.Error(), "")
 		return
 	}
 	before := map[string]bool{}
 	cur := map[string]any{}
+	var curOrder []string
 	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
 		var doc struct {
 			MCPServers map[string]any `json:"mcpServers"`
 		}
-		if json.Unmarshal([]byte(raw), &doc) == nil {
+		if json.Unmarshal([]byte(raw), &doc) == nil && doc.MCPServers != nil {
 			cur = doc.MCPServers
+			curOrder = jsonKeyOrder([]byte(raw), "mcpServers")
 		}
 	}
 	for name := range cur {
@@ -1642,7 +1781,30 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 	}
 	added, removed := []string{}, []string{}
 	errs := map[string]any{}
-	for name, v := range servers {
+	c.mu.Lock()
+	prevSDK := c.setSDK
+	c.mu.Unlock()
+	var nextSDK []string
+	for _, name := range given {
+		v := servers[name]
+		if m, ok := v.(map[string]any); ok && m["type"] == "sdk" {
+			if !c.isSDKServer(name) {
+				nextSDK = append(nextSDK, name)
+				if !containsString(prevSDK, name) {
+					added = append(added, name)
+				}
+			}
+			continue
+		}
+	}
+	for _, name := range prevSDK {
+		if !containsString(nextSDK, name) {
+			removed = append(removed, name)
+		}
+	}
+	var nextOrder []string
+	for _, name := range given {
+		v := servers[name]
 		if m, ok := v.(map[string]any); ok && m["type"] == "sdk" {
 			continue
 		}
@@ -1651,37 +1813,66 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 			continue
 		}
 		next[name] = v
+		nextOrder = append(nextOrder, name)
 		if !before[name] {
 			added = append(added, name)
 		}
 	}
-	for name := range before {
+	for _, name := range orderedNames(before, curOrder) {
 		if _, ok := next[name]; !ok {
 			removed = append(removed, name)
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"mcpServers": next})
-	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": string(b)}); err != nil {
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": orderedConfig(next, append(curOrder, nextOrder...))}); err != nil {
 		c.fail(id, err.Error(), "")
 		return
 	}
-	sort.Strings(added)
-	sort.Strings(removed)
+	c.mu.Lock()
+	c.setSDK = nextSDK
+	c.mu.Unlock()
+	if bg, _ := req["connect_in_background"].(bool); bg {
+		// mcp_set_servers_starts_in_v1 (Claude Code 2.1.353, probe
+		// sdk353/mcpbg): with connect_in_background true (the boolean;
+		// another value is ignored) the answer does not wait for the
+		// servers. Its pending names the servers the request started
+		// and any other it names that is still connecting; the key is
+		// there, also when empty, only on such a request. mcp_status
+		// tells how each ends.
+		pending := []string{}
+		for _, name := range added {
+			if !containsString(nextSDK, name) {
+				pending = append(pending, name) // never an in-process server
+			}
+		}
+		for _, sv := range c.mcpList(ctx) {
+			if _, named := servers[sv.Name]; named && !containsString(pending, sv.Name) && mcpConnecting(sv.Status) {
+				pending = append(pending, sv.Name)
+			}
+		}
+		c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs, "pending": pending})
+		return
+	}
 	// Claude Code reports the connection errors of the added servers.
 	deadline := time.Now().Add(5 * time.Second)
-	for len(added) > 0 && time.Now().Before(deadline) {
+	waitFor := []string{}
+	for _, name := range added {
+		if !containsString(nextSDK, name) {
+			waitFor = append(waitFor, name)
+		}
+	}
+	for len(waitFor) > 0 && time.Now().Before(deadline) {
 		seen := 0
 		settled := true
 		for _, s := range c.mcpList(ctx) {
-			if !containsString(added, s.Name) {
+			if !containsString(waitFor, s.Name) {
 				continue
 			}
 			seen++
-			if s.Status == "pending" || s.Status == "starting" || s.Status == "connecting" || s.Status == "" {
+			if mcpConnecting(s.Status) {
 				settled = false
 			}
 		}
-		if seen < len(added) {
+		if seen < len(waitFor) {
 			settled = false
 		}
 		if settled {
@@ -1695,6 +1886,11 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 		}
 	}
 	c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs})
+}
+
+// mcpConnecting reports a server status that has not ended yet.
+func mcpConnecting(status string) bool {
+	return status == "pending" || status == "starting" || status == "connecting" || status == ""
 }
 
 func mustJSON(v any) json.RawMessage {
@@ -1830,15 +2026,52 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 		return
 	}
 	restart, _ := req["replaces_restart"].(bool)
-	notFound := map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
-		"error": "target not found", "reason": "target_not_found"}
+	// The two keys of 2.1.353 count only as the boolean true (probes
+	// sdk353: "yes" is ignored).
+	ifUnanswered, _ := req["if_unanswered"].(bool)
+	refuseOpen, _ := req["refuse_if_open_elsewhere"].(bool)
+	refuse := func(text, reason string) {
+		c.success(id, map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
+			"error": text, "reason": reason})
+	}
+	c.mu.Lock()
+	busy := c.turn != "" || c.running != nil
+	c.mu.Unlock()
+	if busy {
+		// Claude Code refuses while a turn runs, whatever the target
+		// and the keys (probe sdk353/rwslow).
+		refuse("turn running", "turn_running")
+		return
+	}
 	turn := c.turnOfUUID(target)
 	if turn == "" {
-		c.success(id, notFound)
+		refuse("target not found", "target_not_found")
+		return
+	}
+	switch last, answered := c.rewindTarget(target); {
+	case ifUnanswered && (!last || answered):
+		// rewind_if_unanswered_v1: only the conversation's last user
+		// message is cut, and only while nothing answered it (a turn
+		// stopped before its first assistant message). A message with
+		// an answer, or with messages after it, stays (probes
+		// sdk353/rwans, rwunans2, rwtool).
+		refuse("more than an unanswered message would be cut", "would_cut_more")
+		return
+	case !last:
+		// Claude Code cuts at the last user message only (probe
+		// sdk353/rwold: an earlier one is a stale target).
+		refuse("stale target", "stale_target")
 		return
 	}
 	if err := c.attach(ctx); err != nil {
 		c.fail(id, err.Error(), "")
+		return
+	}
+	if refuseOpen && c.openElsewhere(ctx) {
+		// rewind_refuse_if_open_elsewhere_v1: another client has the
+		// session open, and would keep showing the messages the cut
+		// removes.
+		refuse("open elsewhere", "open_elsewhere")
 		return
 	}
 	var res struct {
@@ -1871,6 +2104,11 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 	}
 	if len(removed) > 0 {
 		firstRemoved = removed[0].uuids()
+		if ifUnanswered {
+			// The unanswered message and the line of its stop: all
+			// of them are user messages (probe sdk353/rwslow).
+			removedUsers = firstRemoved
+		}
 	}
 	if len(kept) > 0 {
 		last := kept[len(kept)-1]
@@ -1888,6 +2126,44 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 	out["firstRemovedUuids"] = orEmpty(firstRemoved)
 	out["lastKeptUuids"] = orEmpty(lastKept)
 	c.success(id, out)
+}
+
+// rewindTarget tells whether the user message is the run's last one,
+// and whether an assistant message answered it.
+func (c *sdkCtl) rewindTarget(target string) (last, answered bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, h := range c.history {
+		if h.user != target {
+			continue
+		}
+		for _, a := range h.assistant {
+			answered = answered || a
+		}
+		return i == len(c.history)-1, answered
+	}
+	return true, false
+}
+
+// openElsewhere reports another client attached to the session (the
+// daemon's session.overview counts the connected ones; this run is one
+// of them).
+func (c *sdkCtl) openElsewhere(ctx context.Context) bool {
+	var r struct {
+		Sessions []struct {
+			ID      string `json:"session_id"`
+			Clients int    `json:"attached_clients"`
+		} `json:"sessions"`
+	}
+	if c.link.Call(ctx, "session.overview", map[string]any{"include_archived": true}, &r) != nil {
+		return false
+	}
+	for _, s := range r.Sessions {
+		if s.ID == c.sid {
+			return s.Clients > 1
+		}
+	}
+	return false
 }
 
 // uuids are a turn's message uuids: its user message, then its lines.

@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p3b
+
+
+❯ probe
+
+● Agent(sub job)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● launched
+
+✻ Waiting for 1 background agent to finish
+
+❯ stopit
+
+● Stop Task
+  ⎿  sub job · stopped
+
+● stopped it
+
+✻ Waiting for 1 background agent to finish
+
+● Agent "sub job" was stopped by Claude
+
+● stopped it
+
+✻ Cogitated for 12s · done 11:58 PM
+
+❯ what now
+
+● launched
+
+✻ Cogitated for 0s · done 11:58 PM
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ● main
+  ◯ general-purpose  sub job                                                              stopped · 10s · ↓ 110 tokens

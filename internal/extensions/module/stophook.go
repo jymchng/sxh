@@ -175,3 +175,20 @@ func (m *Module) stopCapReached(ctx context.Context, sessionID, turnID string, n
 	}
 	return false
 }
+
+// handbackReporter is the agents module's view of a subagent's
+// SubagentHandback report (application.AgentsModule.HandbackReport).
+type handbackReporter interface {
+	HandbackReport(ctx context.Context, childID string) (report string, ok bool)
+}
+
+// handbackReport is the report a subagent delivered through
+// SubagentHandback in its current run (ok is false for a subagent that
+// reports with its final text, and before any report).
+func (m *Module) handbackReport(ctx context.Context, childID string) (string, bool) {
+	var ag any = m.app.Agents()
+	if r, ok := ag.(handbackReporter); ok && m.app.Agents() != nil {
+		return r.HandbackReport(ctx, childID)
+	}
+	return "", false
+}

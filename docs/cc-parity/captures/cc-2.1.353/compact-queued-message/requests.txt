@@ -1,0 +1,38 @@
+===== 2.1.352
+1 01:22:51.609 rule=s0 msgs=2
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t']
+2 01:22:54.289 rule=s1 msgs=4
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)']
+3 01:22:55.911 rule=sum msgs=4
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT']
+4 01:23:05.686 rule=s1 msgs=5
+    ['u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', "s:Today's date is 2026-12-21.", 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 's:The following deferred tools are now ava']
+5 01:23:09.100 rule=sum msgs=5
+    ['u:This session is being continued from a p', "s:Today's date is 2026-12-21.", 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT', 's:The following deferred tools are now ava']
+6 01:23:20.711 rule=s1 msgs=5
+    ['u:This session is being continued from a p', 's:The context filled up again within 3 rep', 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:The user sent a new message while you we', 's:While bypass permissions mode is active:']
+7 01:23:21.802 rule=sum msgs=7
+    ['t:the quick brown fox jumps over the lazy ', 'u:The user sent a new message while you we', 's:While bypass permissions mode is active:', 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT']
+8 01:23:33.194 rule=s0 msgs=2
+    ['u:<system-reminder> Note: the file "/var/t', 'u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', 's:The following deferred tools are now ava']
+9 01:23:36.588 rule=s1 msgs=5
+    ['u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', 's:The following deferred tools are now ava', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)', 's:While bypass permissions mode is active:']
+===== 2.1.353
+1 01:22:49.309 rule=s0 msgs=2
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t']
+2 01:22:51.590 rule=s1 msgs=4
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)']
+3 01:22:51.997 rule=sum msgs=4
+    ['u:<system-reminder> Attribution for git co', 'u:probe', 's:# Environment You have been invoked in t', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT']
+4 01:23:01.392 rule=s1 msgs=5
+    ['u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', "s:Today's date is 2026-12-21.", 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 's:The following deferred tools are now ava']
+5 01:23:03.690 rule=sum msgs=5
+    ['u:This session is being continued from a p', "s:Today's date is 2026-12-21.", 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT', 's:The following deferred tools are now ava']
+6 01:23:14.308 rule=s1 msgs=5
+    ['u:This session is being continued from a p', 's:The context filled up again within 3 rep', 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:The user sent a new message while you we', 's:While bypass permissions mode is active:']
+7 01:23:17.692 rule=sum msgs=7
+    ['t:the quick brown fox jumps over the lazy ', 'u:The user sent a new message while you we', 's:While bypass permissions mode is active:', 't:Bash {"command": "cat big.txt", "descrip', 't:the quick brown fox jumps over the lazy ', 'u:CRITICAL: Respond with TEXT ONLY. Do NOT']
+8 01:23:26.490 rule=s0 msgs=2
+    ['u:<system-reminder> Note: the file "/var/t', 'u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', 's:The following deferred tools are now ava']
+9 01:23:27.207 rule=s1 msgs=5
+    ['u:<system-reminder> Attribution for git co', 'u:This session is being continued from a p', 's:The following deferred tools are now ava', 't:Bash {"command": "true", "description": ', 't:(Bash completed with no output)', 's:While bypass permissions mode is active:']

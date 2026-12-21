@@ -1,0 +1,7 @@
+# version user project local -> WebFetch result (n unset, t true, f false)
+353 n t n connect ECONNREFUSED 127.0.0.1:9
+353 n n n Unable to verify if domain example.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+353 f t n Unable to verify if domain example.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+353 f t t connect ECONNREFUSED 127.0.0.1:9
+353 t f n Unable to verify if domain example.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+352 f t n connect ECONNREFUSED 127.0.0.1:9

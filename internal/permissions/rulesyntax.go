@@ -28,6 +28,9 @@ import (
 //	                           the host of the call's URL
 //	mcp__server                every tool of an MCP server
 //	mcp__server__tool          one MCP tool
+//	mcp__server__tool(param:pattern)
+//	                           one parameter of an MCP tool's input, in deny
+//	                           and ask rules only (mcpparam.go)
 //	Agent(Explore)             a tool whose resource is a name: exact text, "*" wildcards
 //
 // Tool names are Claude Code's (Bash, Read, Edit, ...); ToolAliases
@@ -52,6 +55,10 @@ const (
 	// MatchDomain marks a web rule: ResourcePattern is a host name
 	// ("example.com", "*.example.com").
 	MatchDomain = "domain"
+	// MatchParam marks an MCP parameter rule: ResourcePattern is
+	// "param:pattern", compared with one parameter of the call's input
+	// (mcpparam.go).
+	MatchParam = "param"
 )
 
 // SourceSettings is a rule from a settings file (user, project, local or
@@ -162,6 +169,19 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 	name, spec, err := SplitRule(text)
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(name, "mcp__") && spec != "" {
+		// Claude Code 2.1.352: parentheses on an MCP rule name one
+		// parameter of one tool, in deny and ask rules.
+		if why := MCPParamRuleProblem(text, effect); why != "" {
+			return nil, fmt.Errorf("%w: %s", ErrBadRule, why)
+		}
+		r := PolicyRule{Source: SourceSettings, ToolPattern: name, Effect: effect, Text: text,
+			Match: MatchParam, ResourcePattern: spec}
+		if err := ValidateRule(r); err != nil {
+			return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
+		}
+		return []PolicyRule{r}, nil
 	}
 	tools := resolveToolName(name)
 	if len(tools) == 0 {

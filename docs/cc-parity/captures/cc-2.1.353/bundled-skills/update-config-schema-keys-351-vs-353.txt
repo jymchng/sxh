@@ -1,0 +1,5 @@
+Top-level keys of the settings schema in the /update-config prompt: 2.1.351 has 191, 2.1.353 has 192.
+changed: permissions
+new: pluginRedirects
+changed: sandbox
+changed: fastMode

@@ -39,6 +39,13 @@ and explains how to research Claude Code again.
   [diff-2.1.346-2.1.351.md](diff-2.1.346-2.1.351.md),
   [strings-2.1.346-2.1.351.md](strings-2.1.346-2.1.351.md); the facts
   are in each area file's section "Changed in 2.1.347 to 2.1.351".
+- **2.1.351 to 2.1.353** (OWN-094, 2026-12-21): every changelog item of
+  2.1.352 and 2.1.353 triaged (153 rows), the string-table diff, live
+  captures under [captures/cc-2.1.353/](captures/cc-2.1.353/), and the
+  state of sxh after the implementation:
+  [diff-2.1.351-2.1.353.md](diff-2.1.351-2.1.353.md),
+  [strings-2.1.351-2.1.353.md](strings-2.1.351-2.1.353.md); the facts are
+  in each area file's section "Changed in 2.1.352 and 2.1.353".
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.

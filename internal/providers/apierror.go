@@ -30,6 +30,10 @@ const (
 	// refusal; the TUI draws it as "Credit balance too low · Add funds:
 	// <BillingURL>".
 	TextCreditBalance = "Credit balance is too low"
+	// TextCreditAddFunds follows TextCreditBalance when Anthropic's own
+	// API (api.anthropic.com) refused the request (Claude Code 2.1.353:
+	// "Credit balance is too low · Add funds: clau.de/add-funds").
+	TextCreditAddFunds = " · Add funds: clau.de/add-funds"
 	// BillingURL is where Anthropic API credits are bought.
 	BillingURL = "https://platform.claude.com/spending/billing"
 	// TextPromptTooLong is the message of a request whose prompt does not
@@ -210,7 +214,15 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		return APIErrorMessage{Text: fmt.Sprintf("Request too large (max %s). %s", formatBytes(RequestBodyLimit), TextRequestTooLargeHint),
 			Error: "invalid_request", APIError: "request_too_large", Details: "request_too_large: " + pe.detail()}
 	case strings.Contains(lower, "credit balance is too low"):
-		return APIErrorMessage{Text: TextCreditBalance, Error: "billing_error"}
+		text := TextCreditBalance
+		if pe.Anthropic && firstPartyHost(pe.Host) {
+			// Claude Code 2.1.353 names where to add funds when the
+			// refusal is Anthropic's own API's (parity run
+			// errors/credit-api: api.anthropic.com; a gateway's,
+			// errors/credit, keeps the plain text).
+			text += TextCreditAddFunds
+		}
+		return APIErrorMessage{Text: text, Error: "billing_error"}
 	case status == 400 && strings.Contains(lower, "organization has been disabled") && envKeySet():
 		return APIErrorMessage{Text: TextDisabledOrg, Error: "invalid_request", APIError: "org_disabled_credential"}
 	case strings.HasPrefix(pe.Msg, "apiKeyHelper failed"):
@@ -227,7 +239,11 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		// said "Failed to authenticate. API Error: 403 …" (probe
 		// 2026-12-13, captures/cc-2.1.346/api-refusals).
 		m := APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
-		if pe.Anthropic && pe.bodyErrorType() != "permission_error" {
+		if pe.Anthropic && (pe.bodyErrorType() != "permission_error" || !firstPartyHost(pe.Host)) {
+			// Behind a gateway a permission_error says so too (Claude
+			// Code 2.1.353, harness runs step5/ok-then-403 of
+			// 2026-12-21: api_error request_forbidden, api_error_type
+			// permission_error on the result and the message).
 			// Claude Code 2.1.347 and later (D347-14; probe of 2.1.351,
 			// 2026-12-17): a plain-text 403 (a firewall's or proxy's
 			// page) or a body of another type gets no sign-in advice
@@ -347,6 +363,19 @@ func jsonMessage(body string) string {
 		return stripHTML(s)
 	}
 	return ""
+}
+
+// LastResortDetail is what Claude Code quotes of a refusal that made a
+// turn switch models as a last resort ("Switched to X because Y
+// returned an error that could not be retried (400 messages: text
+// content blocks must be non-empty)"): the status and the API's
+// message. "" for an error with no HTTP status.
+func LastResortDetail(err error) string {
+	pe, ok := AsError(err)
+	if !ok || pe.StatusCode == 0 || pe.Stream {
+		return ""
+	}
+	return httpDetail(pe, pe.StatusCode, pe.raw())
 }
 
 // hasErrorType reports whether a body is an API error with a type.

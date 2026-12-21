@@ -135,7 +135,17 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 	}
 	res.StructuredOutput = structuredOutput(s, turnID)
-	if r.schema && subtype == "success" && res.StructuredOutput == nil {
+	switch {
+	case res.StructuredOutput != nil:
+		if r.cc != nil {
+			r.cc.structured = res.StructuredOutput
+		}
+	case r.schema && subtype == "success" && r.cc != nil && r.cc.structured != nil:
+		// A later turn of the run (a background job's report, another
+		// session's message) that gave no structured output of its
+		// own: Claude Code 2.1.353 ends it with its text (probe of
+		// 2026-12-20, bgbash with --json-schema; D353-25).
+	case r.schema && subtype == "success":
 		// The model never gave a valid structured output (Claude Code
 		// stops after the retries with this subtype).
 		res.Subtype = "error_max_structured_output_retries"
@@ -173,7 +183,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// subtype success, is_error true, terminal_reason api_error, the
 		// API error text as the result and the HTTP status.
 		res.Subtype, res.Terminal = "success", "api_error"
-		msg := t.ErrorMessage
+		msg := printModeErrorText(t.ErrorMessage)
 		res.Result = &msg
 		res.APIErrorKind = t.Metadata["error_api"]
 		res.APIErrorType = t.Metadata["error_type"]
@@ -182,6 +192,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
 		res.StopReason = &stop
+		if res.APIErrorKind == "prompt_too_long" {
+			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
+			// terminal_reason prompt_too_long; api_error is on the
+			// assistant message, not the result.
+			res.Terminal, res.APIErrorKind = "prompt_too_long", ""
+		}
 		if r.structured() {
 			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
 		}
@@ -276,7 +292,10 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 		return
 	}
 	res.SubagentStats = c.stats.snapshot()
-	res.BegunMessageIDs = c.begun
+	if r.partial {
+		begun := append([]string{}, c.begun...)
+		res.BegunMessageIDs = &begun
+	}
 	res.Origin = c.origin
 	res.ResultIndex = c.results
 	c.results++
@@ -450,6 +469,20 @@ func replyText(s *state.Session, turnID string) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// printModeErrorText is a turn's API error text as Claude Code's print
+// mode words it: a model that cannot be used is changed with the
+// --model flag there, not with /model ("There's an issue with the
+// selected model (claude-opus-5). It may not exist or you may not have
+// access to it. Run --model to pick a different model.", 2.1.353 -p,
+// probe of 2026-12-20).
+func printModeErrorText(text string) string {
+	const session, flag = "Run /model to pick a different model.", "Run --model to pick a different model."
+	if strings.HasPrefix(text, "There's an issue with the selected model (") && strings.HasSuffix(text, session) {
+		return strings.TrimSuffix(text, session) + flag
+	}
+	return text
+}
+
 // structuredOutput is the input of the last StructuredOutput call of the
 // turn whose result is not an error (nil when there is none).
 func structuredOutput(s *state.Session, turnID string) json.RawMessage {
@@ -497,6 +530,16 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 	}
 	if errType != "" {
 		msg["api_error_type"] = errType
+	}
+	if t.Metadata["error_api"] == "prompt_too_long" {
+		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a
+		// single exchange that cannot be compacted says so in
+		// api_error_params; any other too long request in api_error.
+		if strings.Contains(text, "single-exchange conversation") || strings.Contains(text, "single exchange") {
+			msg["api_error_params"] = map[string]any{"context_full": "single_exchange"}
+		} else {
+			msg["api_error"] = "prompt_too_long"
+		}
 	}
 	r.emit(msg)
 }

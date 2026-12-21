@@ -50,14 +50,14 @@ Maven:
 <dependency>
     <groupId>com.anthropic</groupId>
     <artifactId>anthropic-java</artifactId>
-    <version>3.16.0</version>
+    <version>3.24.0</version>
 </dependency>
 ```
 
 Gradle:
 
 ```groovy
-implementation("com.anthropic:anthropic-java:3.16.0")
+implementation("com.anthropic:anthropic-java:3.24.0")
 ```
 
 For a cloud platform, add the matching artifact beside `anthropic-java`, at the same version: `anthropic-java-vertex`, `anthropic-java-bedrock`, `anthropic-java-foundry`, `anthropic-java-aws` for Claude Platform on AWS, or `anthropic-java-google-cloud` (beta) for Claude Models on Google Cloud (Anthropic managed). `GoogleCredentials` is in `com.google.auth.oauth2`.
@@ -149,7 +149,7 @@ import com.anthropic.models.messages.OutputConfig;
     .build())
 ```
 
-Combine with `Thinking = ThinkingConfigAdaptive` for cost-quality control.
+Combine with `.thinking(ThinkingConfigAdaptive.builder().build())` for cost-quality control.
 
 ---
 
@@ -207,7 +207,7 @@ DocumentBlockParam doc = DocumentBlockParam.builder()
     .build();
 ```
 
-For **Files API** document references, use the beta path and beta types - see `files-api.md`: `BetaRequestDocumentBlock.builder().source(BetaFileDocumentSource.builder().fileId(id).build())`.
+For **Files API** document references, see `files-api.md`: `DocumentBlockParam.builder().fileSource(id).build()`.
 
 ```java
 .addUserMessageOfContentBlockParams(List.of(
@@ -219,12 +219,12 @@ For **Files API** document references, use the beta path and beta types - see `f
 
 ## Stop Details
 
-When `stopReason()` is `"refusal"`, the response includes structured `stopDetails()`:
+When `stopReason()` equals `Optional.of(StopReason.REFUSAL)`, the response includes structured `stopDetails()`:
 
 ```java
 response.stopDetails().ifPresent(details -> {
-    System.out.println("Category: " + details.category());
-    System.out.println("Explanation: " + details.explanation());
+    details.category().ifPresent(category -> System.out.println("Category: " + category));
+    details.explanation().ifPresent(explanation -> System.out.println("Explanation: " + explanation));
 });
 ```
 

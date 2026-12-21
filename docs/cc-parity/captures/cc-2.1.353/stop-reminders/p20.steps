@@ -1,0 +1,16 @@
+text probe
+sleep 1
+key Enter
+sleep 7
+text queued one
+sleep 1
+key Enter
+sleep 1
+text queued two
+sleep 1
+key Enter
+sleep 2
+cap s1
+key Escape
+sleep 8
+cap s2

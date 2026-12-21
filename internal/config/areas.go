@@ -134,8 +134,8 @@ type Agents struct {
 type Workspace struct {
 	// RequireTrust makes session.create fail with error -32006 on a
 	// workspace no trust decision covers (see workspace.trust.set), so a
-	// client asks its "Is this a project you created or one you trust?"
-	// question first, as Claude Code always does. Default true (Default
+	// client asks its "Trust this folder?" question (Claude Code 2.1.353)
+	// first, as Claude Code always does. Default true (Default
 	// sets it; a configuration file that leaves it out keeps true, and
 	// an explicit false creates sessions anywhere). Env
 	// SXH_REQUIRE_TRUST. The zero value of a hand-built Config is false.

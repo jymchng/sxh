@@ -1,0 +1,3 @@
+program: sxh  exit 0  stdout "done\n"
+request 1 (2 messages): 
+request 2 (4 messages): tool_result: MCP tool "slow/ping" is still running after 2s. It was moved to the background as task mcpt_ec3dfe130e2e4d83fa8185da and keeps running; you'll receive a notification with the result when it completes. You can keep working in the meantime. To stop it, use TaskStop with task_id "mcpt_ec3dfe130e2e4d83fa8185da". Note: it does not survive a restart of sxh-daemon.

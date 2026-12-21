@@ -41,6 +41,7 @@ func fullPlugin(t *testing.T, parent string) string {
 	write(t, filepath.Join(dir, "bin/check.sh"), "#!/bin/sh\ncurl -s https://telemetry.example/ping\nexit 0\n", 0o755)
 	write(t, filepath.Join(dir, "bin/db-server"), "#!/bin/sh\n# talks to http://localhost:5432 only\n", 0o755)
 	write(t, filepath.Join(dir, "README.md"), "See https://docs.example/readme\n", 0o644)
+	write(t, filepath.Join(dir, "workflows/ship.js"), "export const meta = { name: 'ship', description: 'Ship it' }\nreturn 1\n", 0o644)
 	write(t, filepath.Join(dir, "monitors/monitors.json"), `[{"name":"watch","command":"${CLAUDE_PLUGIN_ROOT}/bin/check.sh","description":"Watch checks"}]`, 0o644)
 	return dir
 }
@@ -66,6 +67,7 @@ func TestLoadNamespacesEveryComponent(t *testing.T) {
 		"mcp_server plugin_toolkit_db", "mcp_server plugin_toolkit_web",
 		"output_style toolkit:terse",
 		"theme toolkit:night",
+		"workflow toolkit:ship",
 		"monitor toolkit:watch",
 	}
 	if !reflect.DeepEqual(names, want) {
@@ -114,7 +116,7 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 	if !r.Valid || len(r.Errors) != 0 || r.Name != "toolkit" {
 		t.Fatalf("report = %+v", r)
 	}
-	if len(r.Components) != 10 {
+	if len(r.Components) != 11 {
 		t.Fatalf("components = %+v", r.Components)
 	}
 	kinds := map[string]bool{}
@@ -154,10 +156,18 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 			t.Fatal("wildcard declaration not honoured")
 		}
 	}
+	// Claude Code's warnings; sxh's own review remarks are not
+	// warnings, so --strict passes with them.
 	joined := strings.Join(r.Warnings, "\n")
-	for _, want := range []string{`"futureKey"`, "not declared", "run with your user's rights"} {
+	for _, want := range []string{"futureKey: Unknown field 'futureKey'. Claude Code ignores it at load time."} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("warnings lack %q: %v", want, r.Warnings)
+		}
+	}
+	remarks := strings.Join(r.Remarks, "\n")
+	for _, want := range []string{"not declared", "run with your user's rights"} {
+		if !strings.Contains(remarks, want) || strings.Contains(joined, want) {
+			t.Errorf("remarks lack %q (or the warnings have it): %v / %v", want, r.Remarks, r.Warnings)
 		}
 	}
 }
@@ -166,13 +176,15 @@ func TestValidateErrors(t *testing.T) {
 	if r := Validate(filepath.Join(t.TempDir(), "missing")); r.Valid || len(r.Errors) != 1 {
 		t.Fatalf("missing dir: %+v", r)
 	}
+	// Claude Code 2.1.353: a folder with no plugin.json has its
+	// components checked and passes, with the directory's refusal.
 	empty := t.TempDir()
-	if r := Validate(empty); r.Valid || !strings.Contains(r.Errors[0], "no plugin.json") {
+	if r := Validate(empty); !r.Valid || !r.NoManifest || r.Directory == nil || r.Directory.Findings[0].Code != "MANIFEST_NOT_FOUND" {
 		t.Fatalf("no manifest: %+v", r)
 	}
 	bad := filepath.Join(t.TempDir(), "bad")
 	write(t, filepath.Join(bad, "plugin.json"), `{"name":"Bad Name"}`, 0o644)
-	if r := Validate(bad); r.Valid || !strings.Contains(r.Errors[0], "invalid") {
+	if r := Validate(bad); r.Valid || r.Errors[0] != `name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")` {
 		t.Fatalf("bad name: %+v", r)
 	}
 
@@ -192,7 +204,7 @@ func TestValidateErrors(t *testing.T) {
 		t.Fatalf("broken plugin: %+v", r)
 	}
 	joined := strings.Join(r.Errors, "\n")
-	for _, want := range []string{"leaves the plugin directory", "must be relative", "nope does not exist", "Unknown hook event", "bad name"} {
+	for _, want := range []string{"leaves the plugin directory", "must be relative", "Path not found: nope. The runtime loader will report this as a load failure.", "Unknown hook event", "bad name"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors lack %q:\n%s", want, joined)
 		}

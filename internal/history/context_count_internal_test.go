@@ -17,3 +17,16 @@ func TestCountTextsWithoutSendMessage(t *testing.T) {
 		t.Fatalf("Read: %q", got)
 	}
 }
+
+// Claude Code 2.1.353's last /context count of an empty conversation
+// (parity run slash/context): the deferred tools' names, sorted, then
+// each agent type's name and description, a line each.
+func TestListingText(t *testing.T) {
+	got := listingText([]string{"WebFetch", "CronCreate"}, [][2]string{{"claude", "Catch-all."}, {"Explore", "Read-only search agent."}})
+	if want := "CronCreate\nWebFetch\nclaude\nCatch-all.\nExplore\nRead-only search agent."; got != want {
+		t.Fatalf("listing = %q, want %q", got, want)
+	}
+	if got := listingText(nil, nil); got != "" {
+		t.Fatalf("empty listing = %q", got)
+	}
+}

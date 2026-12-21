@@ -364,6 +364,37 @@ func TestPrintWhitespaceInput(t *testing.T) {
 	}
 }
 
+// A prompt given as the last value of a tool list flag (Claude Code
+// 2.1.353, live: `claude -p --allowedTools Bash "say hi"`).
+func TestPromptReadAsToolListValue(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	for _, c := range []struct {
+		args       []string
+		want       string
+		value, flg string
+	}{
+		{[]string{"-p", "--allowedTools", "Bash", "say hi"}, "\"say hi\" was read as a value of --allowedTools, not as a prompt · put a prompt before --allowedTools, or after -- on its own\n" +
+			"sxh stopped before granting tools · for a tool list, use one value, such as --allowedTools \"Read,Grep\"\n", "say hi", "--allowedTools"},
+		{[]string{"-p", "--disallowedTools", "Bash", "say hi"}, "\"say hi\" was read as a value of --disallowedTools, not as a prompt · put a prompt before --disallowedTools, or after -- on its own\n" +
+			"Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "say hi", "--disallowedTools"},
+		{[]string{"-p", "--allowedTools", "Bash", "Read"}, "Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "", ""},
+		{[]string{"-p", "--allowedTools", "say hi"}, "Error: Input must be provided either through stdin or as a prompt argument when using --print\n", "", ""},
+	} {
+		v, f := toolListPromptOf(c.args)
+		if v != c.value || f != c.flg {
+			t.Errorf("%q: %q %q", c.args, v, f)
+		}
+		var errw bytes.Buffer
+		if code, done := readPrintInput(&options{toolListPrompt: v, toolListFlag: f}, null, &errw); !done || code != exitError || errw.String() != c.want {
+			t.Errorf("%q: %d %v %q", c.args, code, done, errw.String())
+		}
+	}
+}
+
 // HEAD-03: --prompt-suggestions with stream-json and --verbose prints a
 // prompt_suggestion message after the result, as Claude Code.
 func TestPrintPromptSuggestion(t *testing.T) {
@@ -578,5 +609,27 @@ func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 	// The SDK protocol's capabilities sxh honours (headless_sdk.go).
 	if c, _ := msg["capabilities"].([]string); strings.Join(c, ",") != strings.Join(sdkCapabilities, ",") || !containsString(c, "interrupt_receipt_v1") {
 		t.Errorf("capabilities = %#v, want %v", msg["capabilities"], sdkCapabilities)
+	}
+}
+
+// An MCP call moved to the background keeps a -p run waiting until it
+// ends, so its notification turn runs (Claude Code 2.1.353, capture
+// cc-2.1.353/mcp-autobg-print).
+func TestBackgroundWaitCountsMCPTasks(t *testing.T) {
+	s := state.New()
+	now := time.Now()
+	var w bgWait
+	ev := func(typ, payload string) state.Event {
+		var e state.Event
+		e.Type, e.Payload = typ, json.RawMessage(payload)
+		return e
+	}
+	w.noteMCP(ev("mcp.task_started", `{"task_id":"m1","server":"slow","tool":"ping"}`))
+	if items, _ := w.bgWork(s, now); len(items) != 1 || items[0].id != "m1" || items[0].desc != "slow/ping" {
+		t.Fatalf("running MCP task: %+v", items)
+	}
+	w.noteMCP(ev("mcp.task_ended", `{"task_id":"m1","status":"completed"}`))
+	if items, _ := w.bgWork(s, now); len(items) != 0 {
+		t.Fatalf("ended MCP task still waited for: %+v", items)
 	}
 }

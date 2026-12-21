@@ -1,0 +1,11 @@
+program: claude-code  exit 0  stdout "done\n\ndone\n"
+request 1 (2 messages): 
+request 2 (4 messages): tool_result: MCP tool "slow/ping" is still running after 2s. It was moved to the background as task k65wazeyt and keeps running; you'll receive a notification with the result when it completes. You can keep working in the meantime. To stop it, use TaskStop with task_id "k65wazeyt". Note: it does not survive exiting this session.
+request 3 (6 messages): notification: <task-notification>
+<task-id>k65wazeyt</task-id>
+<status>completed</status>
+<summary>MCP task k65wazeyt (slow/ping) completed.</summary>
+<result>
+pong
+</result>
+</task-notification>

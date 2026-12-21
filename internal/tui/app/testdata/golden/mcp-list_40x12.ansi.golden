@@ -2,10 +2,10 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mMCP servers[m
-  [38;5;248m5 servers[m
-    [38;5;248m↑ 1 more[m
-    [38;5;220m⚠[m db   [38;5;248mneeds approval[m
-  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mtest[m   [38;5;248m2 tools[m
+  [38;5;248m4 servers[m
+    [38;5;248m↑ 2 more[m
+  [1m  User MCPs[m [38;5;248m(config:mcp.servers)[m
+  [38;5;153m❯[m [38;5;211m✘[m [38;5;153mgithub[m
     [38;5;248m↓ 7 more[m
   [38;5;248mLearn more: https://github.com/jymchng[m
 

@@ -1,0 +1,1 @@
+{"name": "good", "version": "1.0.0", "description": "d", "author": {"name": "a"}, "license": "MIT", "privacyPolicyUrl": "https://example.com/p", "mcpServers": {"w": {"type": "http", "url": "https://a.example.com/mcp"}, "l": {"command": "node", "args": ["x.js"]}}}

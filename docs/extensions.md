@@ -528,7 +528,10 @@ in Claude Code. A value of the wrong shape locks, as in Claude Code.
    invalid or shadowed, is listed under **problems** with its file.
 2. A **project** server waits for approval: the session shows a prompt
    (`mcp.server_approval_required`); approve this server, or all servers of
-   the project. Approvals are stored in the settings keys
+   the project. `/mcp` lists the servers still waiting under
+   `Pending approval (restart sxh and approve when asked)` and the declined
+   ones under ``Rejected (run `sxh mcp reset-project-choices`, restart, and
+   approve)``; neither opens from the list. Approvals are stored in the settings keys
    `enabledMcpjsonServers`, `disabledMcpjsonServers` and
    `enableAllProjectMcpServers` (the local settings file), as in Claude
    Code. If the workspace is not trusted, its `.mcp.json` is not read.
@@ -557,8 +560,7 @@ dialog (↑/↓, Space, Enter, Esc).
 
 #### Differences from Claude Code
 
-- `sxh mcp add --web` and `--xaa` (claude.ai connectors, cross-app
-  access) do not exist; neither do claude.ai connectors in `sxh mcp list`.
+- `sxh mcp add --web` (claude.ai connectors) does not exist; neither do claude.ai connectors in `sxh mcp list`.
 - `sxh mcp serve` offers sxh's built-in tools, under sxh's names.
 - When standard input is not a terminal, `sxh mcp add-from-claude-desktop`
   imports the servers whose names are free (Claude Code waits for keys
@@ -741,14 +743,60 @@ network host, with the undeclared ones flagged.
 The same report is available without a daemon from the command line:
 
 ```
-sxh plugin validate [--json] <plugin directory | path to plugin.json>
+sxh plugin validate [--json] [--strict] [--profile directory] <plugin directory | path to plugin.json>
 ```
 
-It prints `Provides:` (every component, as `<manifest key>: <name>`),
-`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`, the
-errors and warnings, and `✔ Validation passed` (exit 0, also "with
-warnings") or `✘ Validation failed` (exit 1). `--json` prints the
-`plugin.validate` report.
+It prints what Claude Code 2.1.353 prints, in its words: the manifest's
+errors and warnings; a section per checked file (`Validating skill:`,
+`Validating agent:`, `Validating command:`, `Validating hooks:`,
+`Validating mcp:`, `Validating plugin: <dir>/bin` for the bin/ note);
+when there is no error, `Provides:` (`hooks: PreToolUse Bash command
+"echo hi"`, `mcpServers: w http https://…`, `skills: <plugin>:<name>`,
+…), `Runs:` (server environments, headers helpers, skill hooks, inline
+shell commands, option defaults) and the hosts lines (`Hosts:` with the
+`network.hosts` declared and the hosts of HTTP hooks and remote MCP
+servers, `Hosts not read for: hooks (1), …`, `Hosts not declared: …`);
+then the plugin directory checks, `About these checks:`, the README
+advice (`ℹ Advice (does not change the verdict):` with the
+`/plugin install <name> --marketplace <owner>/<repo>` line) and the
+verdict: `✔ Validation passed` (exit 0, also "with warnings") or
+`✘ Validation failed` (exit 1). A folder with no plugin.json is checked
+too (`Validating components in: <dir>`). `--json` prints Claude Code's
+report (`success`, `manifest`, `contents`, `provides`, `hosts`, `runs`,
+`advice`, `directory`).
+
+- Manifest errors: schema errors as Claude Code's schema words them and
+  in its order (`version: Invalid input: expected string, received
+  number`, `agents.0: Invalid string: must end with ".md"`, `homepage:
+  Invalid URL`, `name: Plugin name cannot contain spaces. …`), then
+  listed paths that do not exist (`Path not found: …`), and a manifest
+  that is not JSON (`json: Invalid JSON syntax: JSON Parse error: …`).
+- Warnings: a name that is not kebab-case (it still loads); a file
+  listed in `commands`, `outputStyles` or `workflows` that does not end
+  in lowercase `.md` (`.js` for workflows); unknown fields in the
+  file's order, with `did you mean '<field>'?` for a near miss, the kind
+  of manifest a field is commonly seen in (npm, VS Code, MCP server,
+  MCPB), Claude Code's name for another tool's spelling
+  (`user_config`); fields that belong in marketplace.json; top-level
+  `monitors`/`themes`; malformed `engines`, `network`, `experimental`;
+  no `version`, `description` or `author` (not after a schema error).
+- `--strict` fails on warnings
+  (`✘ Validation failed (--strict treats warnings as errors)`). The
+  directory checks and the advice do not count.
+- The **plugin directory checks** are a subset of what the plugin
+  directory (the catalog that plugins are submitted to) runs: README
+  (`README_MISSING`, `README_TRIVIAL`: under 40 words), licence
+  (`LICENSE_MISSING`), icon (`ICON_MISSING`, `ICON_INVALID`, a
+  manifest `icon` that names no file), `PATH_TRAVERSAL`,
+  `LISTING_URL_SCHEME`, system files, unreadable hooks or MCP files,
+  `PRIVACY_URL_MISSING` for a plugin with a remote MCP server or HTTP
+  hook, and for a folder with no plugin.json `MANIFEST_NOT_FOUND` and
+  the name rules; rules that could not be decided are named under
+  `About these checks:`. A README or LICENSE at the repository root
+  counts for a plugin in a sub-folder. They do not change the result
+  unless `--profile directory` is given, which fails on the problems the
+  directory refuses a submission for and, with `--strict`, on its
+  warnings.
 
 - Enabling a folder plugin records the digest of its files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
@@ -767,6 +815,43 @@ the sources you add (with `git` or an HTTP GET) and nothing from
 Anthropic; Claude Code's built-in plugins and its official directory are
 not offered. Plugins can run code on your computer: install only from
 sources you trust.
+
+A repository that keeps files in **Git LFS** installs without git-lfs:
+the plugin and marketplace git commands switch the LFS filters off, the
+files arrive as pointers, and the install line ends with `. Note:
+"<plugin>" came with Git LFS pointers in place of some files. If it
+doesn't work, ask its author to move them out of Git LFS`.
+
+`sxh plugin disable --all` turns off every enabled plugin except the
+built-in plugins that are on by default; its line (and `--json`'s
+`builtinsLeftOn`) says how many stay on. `sxh plugin install --config
+KEY=VALUE` prints `Configuration saved.` when it stored the values.
+`sxh plugin list --json` shows each plugin's `mcpServers` as declared:
+`${user_config.KEY}` stays a placeholder, for an `.mcpb` or `.dxt`
+server too, so saved values and secrets are never printed.
+
+`/reload-plugins` also starts again a plugin's local MCP server that
+had failed to start, without waiting for its retry delay.
+
+**Redirects.** The managed setting `pluginRedirects`
+(`{"<plugin>@<old-marketplace>": "<plugin>@<new-marketplace>"}`) moves
+users from one plugin id to another. The new marketplace must be
+registered from the source that managed `extraKnownMarketplaces`
+declares under that name, be allowed by `strictKnownMarketplaces` and
+`blockedMarketplaces`, and list the plugin; until then the entry does
+nothing. A user who has the old id enabled or turned off counts as
+having done so to the new id (where both are set, the higher scope
+decides; a managed `false` on the old id stays a block). Where the
+user's own or managed settings enabled the old id, the new id is
+fetched at the next session start or `/reload-plugins`; once it is on
+the machine the old copy no longer loads and the `enabledPlugins` entry
+and `pluginConfigs` options in the user's own settings files move to
+the new id (a repository's files are left alone). A load whose fetch
+fails loads neither id that time. Secrets and the plugin's data folder
+stay under the old id; `$.store` data is copied unless the new id has
+some. Chains are ignored, and so are ids listed in managed
+`prependPlugins` or `appendPlugins`. Not in sxh: the stay of a managed
+plugin under its old id in a session where only managed hooks may run.
 
 `sxh plugin` manages them from the shell: `install`, `uninstall`,
 `enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`,

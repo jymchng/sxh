@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/instructions"
 )
@@ -15,7 +16,10 @@ import (
 // arguments "ARGSX", "_A"; 2.1.337, re-captured from 2.1.346 on
 // 2026-12-13, when dataviz, update-config, claude-api and /doctor
 // prompt-audit changed and the others did not; see
-// docs/cc-parity/captures/cc-2.1.346/bundled-skills), with the parity
+// docs/cc-parity/captures/cc-2.1.346/bundled-skills; re-captured from
+// 2.1.353 on 2026-12-20, when claude-api, dataviz, debug, doctor,
+// plugin-authoring, run-skill-generator and update-config changed; see
+// docs/cc-parity/captures/cc-2.1.353/bundled-skills), with the parity
 // substitutions applied and
 // the paths written {{DIR}} (the skill's files), {{HOME}} (the user
 // configuration directory), {{WS}} (the workspace) and {{SID}} (the
@@ -29,7 +33,11 @@ type testFacts struct {
 	loop     *LoopFile
 	// noClaudeAPI: the session has no claude-api skill.
 	noClaudeAPI bool
+	// machine are /doctor's machine checks.
+	machine []MachineCheck
 }
+
+func (f *testFacts) MachineChecks() []MachineCheck { return f.machine }
 
 func (f *testFacts) Workspace() string { return f.ws }
 func (f *testFacts) SessionID() string { return "sid1" }
@@ -80,7 +88,9 @@ func sameText(t *testing.T, name, got, want string) {
 }
 
 func TestPromptsAreClaudeCodes(t *testing.T) {
-	f := &testFacts{ws: "/ws", home: "/home/u/.sxh", git: true, agent: true}
+	f := &testFacts{ws: "/ws", home: "/home/u/.sxh", git: true, agent: true,
+		// The capture's machine: a 4 ms shell.
+		machine: []MachineCheck{shellStartCheck("/usr/bin/bash", 4*time.Millisecond)}}
 	for _, c := range []struct{ skill, capture, args string }{
 		{"batch", "batch_0", ""}, {"batch", "batch_A", "ARGSX"},
 		{"dataviz", "dataviz_0", ""}, {"dataviz", "dataviz_A", "ARGSX"},
@@ -364,6 +374,7 @@ func TestClaudeAPILanguage(t *testing.T) {
 		{"go.mod", "claude-api_go", ""}, {"go.mod", "claude-api_go_A", "ARGSX"},
 		{"pyproject.toml", "claude-api_python", ""},
 		{"go.mod", "claude-api_goup", "user-profiles"}, {"go.mod", "claude-api_goname", "managed-agents-onboard deep-researcher"},
+		{"Cargo.toml", "claude-api_rust", ""},
 	} {
 		ws := t.TempDir()
 		if err := os.WriteFile(filepath.Join(ws, c.file), []byte("x"), 0o600); err != nil {
@@ -382,7 +393,8 @@ func TestDetectAPILanguage(t *testing.T) {
 		want  string
 	}{
 		{nil, ""}, {[]string{"sub/a.go"}, ""}, {[]string{"a.go"}, "go"}, {[]string{"go.mod", "package.json"}, "typescript"},
-		{[]string{"Cargo.toml", "main.rs"}, ""}, {[]string{"a.js"}, ""}, {[]string{"a.kt"}, ""}, {[]string{"a.ts", "b.py"}, "python"},
+		{[]string{"Cargo.toml", "main.rs"}, "rust"}, {[]string{"main.rs"}, "rust"}, {[]string{"Cargo.lock"}, ""}, {[]string{"src/main.rs"}, ""},
+		{[]string{"Cargo.toml", "composer.json"}, "php"}, {[]string{"Cargo.toml", "x.csproj"}, "csharp"}, {[]string{"a.js"}, ""}, {[]string{"a.kt"}, ""}, {[]string{"a.ts", "b.py"}, "python"},
 		{[]string{"x.csproj"}, "csharp"}, {[]string{"Gemfile"}, "ruby"}, {[]string{"requirements.txt"}, "python"},
 		{[]string{"pom.xml"}, "java"}, {[]string{"composer.json"}, "php"}, {[]string{"a.tsx"}, "typescript"},
 		{[]string{"tsconfig.json"}, "typescript"}, {[]string{"Pipfile"}, "python"}, {[]string{"build.gradle"}, "java"},

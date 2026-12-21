@@ -25,6 +25,10 @@ func (m *AgentsModule) ContinueRun(ctx context.Context, childID, turnID, input s
 	if run.Status != sqlite.RunRunning || (run.ChildTurnID != "" && run.ChildTurnID != turnID) {
 		return fmt.Errorf("%w: subagent %s has no open run for turn %s", errInvalid, childID, turnID)
 	}
+	// Claude Code 2.1.353 (D353-36): a subagent that reported through
+	// SubagentHandback and is kept going by the hook may report again;
+	// its first report stands until it does.
+	m.handbackReopen(ctx, childID)
 	m.mu.Lock()
 	m.continuing[childID] = turnID
 	m.mu.Unlock()

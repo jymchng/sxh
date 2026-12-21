@@ -450,9 +450,15 @@ func TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors(t *testing.T) {
 }
 
 // A model that is not available hands over at once (Claude Code's
-// model_not_found), with Claude Code's reason.
+// model_not_found), with Claude Code's reason. A 404 that does not name
+// the model is not one: Claude Code 2.1.353 sends it again without
+// streaming first (probe ms2/ns404).
 func TestWithFallbackUnavailableModel(t *testing.T) {
 	nf := Classify("p", 404, nil)
+	if FallbackReason(nf) != "" {
+		t.Fatalf("a bare 404: reason %q", FallbackReason(nf))
+	}
+	nf.Msg = `{"type":"error","error":{"type":"not_found_error","message":"model: big"}}`
 	if FallbackReason(nf) != FallbackNotFound || FallbackReason(Classify("p", 529, nil)) != FallbackOverloaded ||
 		FallbackReason(Classify("p", 500, nil)) != FallbackServerError || FallbackReason(Classify("p", 429, nil)) != "" {
 		t.Fatal("reasons")

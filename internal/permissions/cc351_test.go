@@ -149,10 +149,12 @@ func TestCriticalRemovalTexts(t *testing.T) {
 			t.Errorf("%q: floor %q, want %q", cmd, got, want)
 		}
 	}
-	// The home folder above the workspace is a parent of it.
+	// The home folder above the workspace is still the home folder
+	// (Claude Code 2.1.351 and 2.1.352, live: "Dangerous rm operation
+	// on critical path: <home>/" for a project at ~/proj).
 	home := q(ModeDefault, "Bash", shellFx, "rm -rf ~")
 	home.WorkspaceRoot = "/home/u/proj"
-	if got := criticalFloor(home); got != removalWorkDirText {
+	if got := criticalFloor(home); got != removalHomeText {
 		t.Errorf("home above the workspace: %q", got)
 	}
 	if !strings.HasPrefix(removalWorkDirText, "This command could remove the working directory, the directory sxh was started in, or one of their parent directories. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nIf you meant") {

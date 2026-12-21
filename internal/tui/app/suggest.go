@@ -172,11 +172,16 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 	return m.askSuggestion(seq, params)
 }
 
-// suggestOffer is the ui.offer event of a prompt suggestion: a hint shown
-// in the prompt box (place "prompt"; a matcher on place "toast" hears
-// toasts only). Claude Code's own values are not in its strings, so sxh
-// names them.
-var suggestOffer = map[string]any{"kind": "hint", "place": "prompt", "id": "prompt-suggestion"}
+// suggestOffer is the ui.offer event of a prompt suggestion, raised
+// before it is generated: kind "suggestion" (UiOfferInput in Claude
+// Code's claude-code.d.ts: "the guess at the person's next prompt, not
+// yet generated"), place "prompt" (a matcher on place "toast" hears
+// toasts only). The id is Claude Code 2.1.353's own: a mod hooking
+// ui.offer in a terminal run with CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1
+// heard `{"kind":"suggestion","place":"prompt","id":"prompt-suggestion"}`
+// after the second, third and fourth turn
+// (docs/cc-parity/captures/cc-2.1.353/mods-ui-offer-suggestion).
+var suggestOffer = map[string]any{"kind": "suggestion", "place": "prompt", "id": "prompt-suggestion"}
 
 // suggestOfferMsg is the mods' answer to a prompt suggestion's ui.offer.
 type suggestOfferMsg struct {

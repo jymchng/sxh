@@ -72,15 +72,7 @@ func TestGoldenMCPList(t *testing.T) {
 func TestGoldenMCPDetail(t *testing.T) {
 	goldens(t, "mcp-detail", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
-		f.key("down")
-		f.key("enter")
-	})
-}
-
-func TestGoldenMCPApproval(t *testing.T) {
-	goldens(t, "mcp-approval", mcpFixture, func(f *fixture) {
-		f.command("/mcp")
-		f.key("enter")
+		f.key("enter") // test: db waits for approval and does not open
 	})
 }
 
@@ -94,10 +86,13 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 	if f.topID() != "mcp" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("MCP servers", "5 servers",
-		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools", "⚠ db", "needs approval",
+	// db waits for its approval: not counted, under its own heading
+	// (Claude Code 2.1.352, D352-51).
+	f.mustContain("MCP servers", "4 servers",
+		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools",
 		"User MCPs (config:mcp.servers)", "✘ github", "◯ notes",
-		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started", "1 problem",
+		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started",
+		"Pending approval (restart sxh and approve when asked)", "db · ◯ from this project's .mcp.json", "1 problem",
 		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
 		"↑/↓ to navigate · enter to view · esc to close")
 	if strings.Contains(f.screen(), "\x1b") || strings.Contains(f.screen(), "[31m") {
@@ -123,8 +118,7 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/mcp")
-	f.key("down")
-	f.key("enter") // test (servers are sorted by name: db, test)
+	f.key("enter") // test (db waits for approval: not a row to open)
 	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
 		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 resource · 1 prompt",
 		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · enter to select · esc to go back")
@@ -164,10 +158,10 @@ func TestMCPEnableDisableFromDetail(t *testing.T) {
 	f := mcpFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		f.key("down")
 	}
-	f.key("enter") // notes (disabled; after db, test, github): Enable, Back
+	f.key("enter") // notes (disabled; after test, github): Enable, Back
 	f.mustContain("❯ Enable", "Back")
 	if strings.Contains(f.screen(), "Reconnect") {
 		t.Fatalf("reconnect offered for a disabled server:\n%s", f.screen())
@@ -188,31 +182,24 @@ func TestMCPEnableDisableFromDetail(t *testing.T) {
 	}
 }
 
-func TestMCPApprovalChoices(t *testing.T) {
-	for _, tc := range []struct {
-		keys          []string
-		approved, all bool
-	}{
-		{[]string{"enter"}, true, false}, // the first choice is focused
-		{[]string{"down", "enter"}, true, true},
-		{[]string{"down", "down", "enter"}, false, false},
-	} {
-		f := mcpFixture(t)
-		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
-		f.command("/mcp")
-		f.key("enter") // db (pending approval)
-		f.mustContain("❯ Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server")
-		for _, k := range tc.keys {
-			f.key(k)
-		}
-		var p struct {
-			Name          string
-			Approved, All bool
-		}
-		lastParams(t, f.link, "mcp.approve", &p)
-		if p.Name != "db" || p.Approved != tc.approved || p.All != tc.all {
-			t.Fatalf("keys %v: params %+v", tc.keys, p)
-		}
+// D352-51: a server waiting for approval is not opened from /mcp
+// (Claude Code 2.1.352 asks at the start only): Enter opens the first
+// loaded server, and no mcp.approve is sent from the panel.
+func TestMCPPendingServerDoesNotOpen(t *testing.T) {
+	f := mcpFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.command("/mcp")
+	f.key("enter")
+	f.mustContain("test", "Status:")
+	f.mustNotContain("Use this MCP server", "Continue without using this MCP server")
+	for range 8 {
+		f.key("down")
+		f.key("enter")
+		f.mustNotContain("Use this MCP server")
+		f.key("esc")
+	}
+	if n := len(f.link.CallsTo("mcp.approve")); n != 0 {
+		t.Fatalf("mcp.approve sent %d times", n)
 	}
 }
 

@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/mods/nouns"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -104,6 +109,97 @@ export const register = (on) => {
 	}
 	if fmt.Sprint(in2.calls) != "[create x remove /p]" {
 		t.Errorf("calls: %v", in2.calls)
+	}
+}
+
+// Claude Code 2.1.353 (capture mods-vcs-isolate-branch): the `branch` of
+// a vcs.isolate answer is told to the agent working in the folder the
+// mod made, after its prompt and on every call; not for an agent
+// isolated in place, a label that may not be shown, or the folder the
+// engine made beneath the hook. A released folder's note goes.
+func TestVcsIsolateBranchToldToTheAgent(t *testing.T) {
+	h := open(t, "ev-iso-branch", map[string]string{"v": `
+export const register = (on) => {
+  on('vcs.isolate', async ($, e, next) => {
+    if (e.name === 'made') return { path: '/copies/made', vcs: 'acme', branch: 'feat/acme-7' }
+    if (e.name === 'place') return { path: e.from, vcs: 'acme', branch: 'cl-12' }
+    if (e.name === 'words') return { path: '/copies/words', vcs: 'acme', branch: 'two words' }
+    if (e.name === 'none') return { path: '/copies/none', vcs: 'acme' }
+    return { ...(await next(e)), branch: 'core-label' }
+  })
+  on('vcs.release', async ($, e, next) => e.name === 'made2' ? { kept: 'work' } : { isReleased: true })
+}`})
+	ctx := context.Background()
+	v := &vcsHook{h: h, agentID: "a1", inner: &innerHook{handled: true}}
+	for _, name := range []string{"made", "place", "words", "none", "core"} {
+		if _, _, err := v.CreateWorktree(ctx, "/w", name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	call := func(path string) string {
+		req := &providers.Request{Messages: []providers.Message{
+			{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "look"}}},
+			{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "ok"}}},
+			{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "more"}}},
+		}}
+		application.ModsIsolationNoteForTest(req, path)
+		application.ModsIsolationNoteForTest(req, path) // a second call adds nothing
+		var out []string
+		for _, m := range req.Messages {
+			for _, b := range m.Blocks {
+				out = append(out, b.(providers.TextBlock).Text)
+			}
+		}
+		return strings.Join(out, " | ")
+	}
+	const note = `Note: the worktree you were started in was already given acme branch or label "feat/acme-7".`
+	if got := call("/copies/made"); got != "look | "+note+" | ok | more" {
+		t.Errorf("a mod-made folder: %s", got)
+	}
+	for _, p := range []string{"/w", "/copies/words", "/copies/none", "/w/wt/core"} {
+		if got := call(p); got != "look | ok | more" {
+			t.Errorf("%s: %s", p, got)
+		}
+	}
+	if _, err := v.RemoveWorktree(ctx, "/w", "/copies/made"); err != nil {
+		t.Fatal(err)
+	}
+	if got := call("/copies/made"); got != "look | ok | more" {
+		t.Errorf("after release: %s", got)
+	}
+}
+
+// Claude Code 2.1.353 (claude-code.d.ts, vcs.diff): /diff raises vcs.diff
+// "of any but the Git repository the session started in", under the
+// system vcs.detect names.
+func TestVcsDiffNotRaisedForTheSessionsOwnGitRepository(t *testing.T) {
+	h := open(t, "ev-diff-own", map[string]string{"v": `
+export const register = (on) => {
+  on('vcs.detect', ($, e, next) => e.path.endsWith('/acme') ? { vcs: 'acme', root: e.path } : next(e))
+  on('vcs.diff', ($, e) => ({ unknown: 'heard ' + e.vcs }))
+}`})
+	ctx := context.Background()
+	own, other := h.Session().Cwd, t.TempDir()
+	for _, dir := range []string{own, other} {
+		if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+			t.Skipf("git init: %v %s", err, out)
+		}
+	}
+	sub := filepath.Join(own, "acme")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	core := func(context.Context) (workspace.DiffResult, error) {
+		return workspace.DiffResult{IsRepo: true, Diff: "core\n"}, nil
+	}
+	if d, _ := modsGitDiff(ctx, "ev-diff-own", own, workspace.DiffOptions{}, core); d.Diff != "core\n" || d.Reason != "" {
+		t.Errorf("the session's own Git repository: %+v", d)
+	}
+	if d, _ := modsGitDiff(ctx, "ev-diff-own", other, workspace.DiffOptions{}, core); d.Reason != "heard git" {
+		t.Errorf("another Git repository: %+v", d)
+	}
+	if d, _ := modsGitDiff(ctx, "ev-diff-own", sub, workspace.DiffOptions{}, core); d.Reason != "heard acme" {
+		t.Errorf("another system in the session's folder: %+v", d)
 	}
 }
 
@@ -449,6 +545,21 @@ export const register = (on) => {
 		_, err := g.RunCommand(ctx, sid, jsrt.NewObject("command", "compact", "args", "", "origin", jsrt.NewObject("kind", "plugin", "name", "c")))
 		if err == nil || err.Error() != "/compact is a built-in the terminal runs, and no terminal is attached" {
 			t.Errorf("built-in %s: %v", sid, err)
+		}
+	}
+}
+
+// ToolSpec.isDestructive (claude-code.d.ts: "Claude's call asks unless a
+// rule or the mode allows it"): a mod's tool is never read-only to the
+// permission check, with or without the mark, so its call asks.
+func TestModToolDestructiveAsks(t *testing.T) {
+	for _, spec := range []*jsrt.Object{
+		jsrt.NewObject("description", "d", "isDestructive", true),
+		jsrt.NewObject("description", "d", "isDestructive", true, "isReadOnly", true),
+	} {
+		d := (&modTool{t: nouns.RegisteredTool{Name: "mcp__p__wipe", Short: "wipe", Plugin: "p", Spec: spec}}).Definition()
+		if readOnly(d.Effects) || len(d.Effects) == 0 {
+			t.Errorf("effects %v: the call would not ask", d.Effects)
 		}
 	}
 }

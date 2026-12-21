@@ -1,0 +1,8 @@
+sleep 4
+text probe
+sleep 1
+key Enter
+sleep 9
+cap s1
+sleep 14
+cap s2

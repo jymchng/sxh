@@ -410,7 +410,7 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 		return b.String()
 	}
 	first, last = run(map[string]any{}, toAuto)
-	if first != last || strings.Contains(last, "Auto mode is active") || !strings.Contains(lastText(), application.AutoModeNotice) {
+	if first != last || strings.Contains(last, "Auto mode is active") || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true)) {
 		t.Fatalf("entering auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 	fromAuto := func(sid string) {
@@ -419,7 +419,7 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 		}
 	}
 	first, last = run(map[string]any{"permission_mode": "auto"}, fromAuto)
-	if first != last || !strings.Contains(lastText(), application.AutoModeNotice) || !strings.Contains(lastText(), application.AutoModeExitNotice) {
+	if first != last || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true)) || !strings.Contains(lastText(), application.AutoModeExitNotice) {
 		t.Fatalf("leaving auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 }

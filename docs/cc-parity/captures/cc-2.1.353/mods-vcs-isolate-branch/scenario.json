@@ -1,0 +1,75 @@
+{
+ "name": "vi",
+ "description": "vcs.isolate branch told to the agent",
+ "prompt": "probe vi",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions",
+  "--plugin-dir",
+  "plug"
+ ],
+ "files": {
+  "plug/.claude-plugin/plugin.json": "{\"name\": \"acme-vcs\", \"version\": \"1.0.0\", \"description\": \"x\", \"author\": {\"name\": \"a\"}}",
+  "plug/hooks/hooks.json": "{\"modules\": [\"./mod.mjs\"]}",
+  "plug/hooks/mod.mjs": "export function register(on) {\n  on(\"vcs.isolate\", { for: \"agent\" }, async ($, e, next) => {\n    const path = \"/var/tmp/cc353/c2/copies/\" + e.name\n    await $.process.run([\"mkdir\", \"-p\", path])\n    return { path, vcs: \"acme\", branch: \"feat/acme-7\" }\n  })\n  on(\"vcs.status\", { vcs: \"acme\" }, async ($, e) => ({ changes: [], unpublished: 0 }))\n  on(\"vcs.release\", { vcs: \"acme\" }, async ($, e) => ({ isReleased: true }))\n}\n"
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "sub0",
+    "match": {
+     "prompt": "vi-sub",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "c0",
+    "match": {
+     "prompt": "probe vi",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "Look",
+        "prompt": "vi-sub: look",
+        "subagent_type": "general-purpose",
+        "isolation": "worktree"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c1",
+    "match": {
+     "prompt": "probe vi",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "The agent is done."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -30,6 +30,9 @@ type Manifest struct {
 	// AllowCrossMarketplaceDependenciesOn lists the marketplaces this
 	// one's plugins may take dependencies from.
 	AllowCrossMarketplaceDependenciesOn []string `json:"allowCrossMarketplaceDependenciesOn,omitempty"`
+	// ForceRemoveDeletedPlugins: the plugins this marketplace stops
+	// listing are uninstalled at the next session start (delisted.go).
+	ForceRemoveDeletedPlugins bool `json:"forceRemoveDeletedPlugins,omitempty"`
 }
 
 // Entry is one plugin of a catalog.

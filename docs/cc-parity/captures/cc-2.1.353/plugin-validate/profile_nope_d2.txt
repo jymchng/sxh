@@ -1,0 +1,2 @@
+error: option '--profile <name>' argument 'nope' is invalid. Allowed choices are directory.
+[exit 1]

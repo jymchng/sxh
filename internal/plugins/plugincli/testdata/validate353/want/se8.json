@@ -1,0 +1,204 @@
+{
+  "success": false,
+  "strict": false,
+  "target": "<CASES>/se8/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "<CASES>/se8/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [
+      {
+        "path": "version",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "defaultEnabled",
+        "message": "Invalid input: expected boolean, received string",
+        "code": null
+      },
+      {
+        "path": "dependencies",
+        "message": "Invalid input: expected array, received number",
+        "code": null
+      },
+      {
+        "path": "hooks",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "commands",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "agents",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "skills",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "outputStyles",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "themes",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "workflows",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "channels",
+        "message": "Invalid input: expected array, received number",
+        "code": null
+      },
+      {
+        "path": "mcpServers",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "lspServers",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "monitors",
+        "message": "Invalid input",
+        "code": null
+      },
+      {
+        "path": "settings",
+        "message": "Invalid input: expected record, received number",
+        "code": null
+      },
+      {
+        "path": "types",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "userConfig",
+        "message": "Invalid input: expected record, received number",
+        "code": null
+      },
+      {
+        "path": "$schema",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "displayName",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "description",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "author",
+        "message": "Invalid input: expected object, received number",
+        "code": null
+      },
+      {
+        "path": "homepage",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "repository",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "license",
+        "message": "Invalid input: expected string, received number",
+        "code": null
+      },
+      {
+        "path": "keywords",
+        "message": "Invalid input: expected array, received number",
+        "code": null
+      }
+    ],
+    "warnings": [
+      {
+        "path": "monitors",
+        "message": "'monitors' is an experimental component; declare it under 'experimental.monitors' instead of at the top level. Top-level still loads for now but will be removed in a future release.",
+        "code": null
+      },
+      {
+        "path": "themes",
+        "message": "'themes' is an experimental component; declare it under 'experimental.themes' instead of at the top level. Top-level still loads for now but will be removed in a future release.",
+        "code": null
+      },
+      {
+        "path": "experimental",
+        "message": "'experimental' must be an object containing component declarations; got number. It will be ignored at load time.",
+        "code": null
+      }
+    ],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": null,
+  "hosts": null,
+  "runs": null,
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "README_MISSING",
+        "title": "README missing",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": "README.md",
+        "field": "",
+        "message": "This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.",
+        "fix": "Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder."
+      },
+      {
+        "code": "LICENSE_MISSING",
+        "title": "License missing",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": "LICENSE",
+        "field": "",
+        "message": "This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.",
+        "fix": "Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder."
+      },
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

@@ -1,0 +1,9 @@
+353 Hello 14600 requests 4 compact True result_chars 14600
+353 Hello 7400 requests 4 compact True result_chars 7400
+353 Hello 3800 requests 3 compact False result_chars 3800
+353 Hello 5600 requests 3 compact False result_chars 5600
+353 Hello 6500 requests 3 compact False result_chars 6500
+353 Hello 6950 requests 4 compact True result_chars 6950
+353 Hello 6725 requests 4 compact True result_chars 6725
+353 Hello 6612 requests 3 compact False result_chars 6611
+353 Hello 6668 requests 4 compact True result_chars 6668

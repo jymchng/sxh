@@ -72,6 +72,54 @@ func (s sandboxScopes) list(key string, base []string, keep func(settings.Scope)
 	return config.UnionStrings(base, l)
 }
 
+// ports is base and the TCP ports the kept scopes list under key, in
+// order, each once (1 to 65535; anything else is left out).
+func (s sandboxScopes) ports(key string, base []int, keep func(settings.Scope) bool) []int {
+	var out []int
+	seen := map[int]bool{}
+	add := func(p int) {
+		if p >= 1 && p <= 65535 && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range base {
+		add(p)
+	}
+	e := s.snap.Entry(key)
+	if e == nil || !e.Set {
+		return out
+	}
+	for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
+		v, ok := e.ByScope[sc]
+		if !ok || v == nil || !keep(sc) {
+			continue
+		}
+		// The snapshot holds a list that is not of strings as JSON.
+		var raw []byte
+		switch t := v.(type) {
+		case json.RawMessage:
+			raw = t
+		case []byte:
+			raw = t
+		case string:
+			raw = []byte(t)
+		default:
+			raw, _ = json.Marshal(v)
+		}
+		var l []any
+		if json.Unmarshal(raw, &l) != nil {
+			continue
+		}
+		for _, it := range l {
+			if n, ok := it.(float64); ok && n == float64(int(n)) {
+				add(int(n))
+			}
+		}
+	}
+	return out
+}
+
 // sets reports whether a kept scope sets key.
 func (s sandboxScopes) sets(key string, keep func(settings.Scope) bool) bool {
 	_, ok := s.at(key, keep)
@@ -167,6 +215,14 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		out.EnableWeakerNestedSandbox = s.trueFromTrusted("sandbox.enableWeakerNestedSandbox", out.EnableWeakerNestedSandbox, base.EnableWeakerNestedSandbox)
 		out.EnableWeakerNetworkIsolation = s.trueFromTrusted("sandbox.enableWeakerNetworkIsolation", out.EnableWeakerNetworkIsolation, base.EnableWeakerNetworkIsolation)
 	}
+	// allowLocalPorts (2.1.352, D352-05): every scope adds its ports;
+	// "Read from managed settings alone under strictAllowlist,
+	// allowManagedDomainsOnly or a managed allowLocalBinding of false."
+	portsOf := func(settings.Scope) bool { return true }
+	if v, ok := s.boolAt("sandbox.network.allowLocalBinding", sandboxManagedScope); n.StrictAllowlist || n.AllowManagedDomainsOnly || (ok && !v) {
+		portsOf = sandboxManagedScope
+	}
+	n.AllowLocalPorts = s.ports("sandbox.network.allowLocalPorts", base.Network.AllowLocalPorts, portsOf)
 	// The allow list: with strictAllowlist the project's domains are
 	// left out; with allowManagedDomainsOnly only the managed ones count.
 	if n.StrictAllowlist {
@@ -318,7 +374,9 @@ func sandboxViolationIgnored(line, command string, ignore map[string][]string) b
 // sandboxWithRules adds what the permission rules of the settings files
 // say to the sandbox's lists, as Claude Code 2.1.337 merges them:
 // WebFetch(domain:...) allow rules with network.allowedDomains and deny
-// rules with deniedDomains, Edit(...) allow rules with
+// rules with deniedDomains (and SandboxNetworkAccess(domain:...) rules,
+// which "always" on the sandbox's site prompt saves since 2.1.353,
+// D353-100/D353-101), Edit(...) allow rules with
 // filesystem.allowWrite and deny rules with denyWrite, Read(...) deny
 // rules with denyRead. The allowing rules of the project's files are
 // left out where the project's own lists are (applySandboxScopes), and
@@ -333,7 +391,7 @@ func sandboxWithRules(cfg config.Sandbox, snap *settings.Snapshot) config.Sandbo
 		scope := settings.Scope(r.Scope)
 		allow := r.Effect == permissions.Allow
 		switch {
-		case r.Match == permissions.MatchDomain && r.ToolPattern == "WebFetch":
+		case r.Match == permissions.MatchDomain && (r.ToolPattern == "WebFetch" || r.ToolPattern == permissions.SandboxNetworkTool):
 			switch {
 			case !allow:
 				cfg.Network.DeniedDomains = add(cfg.Network.DeniedDomains, r.ResourcePattern)

@@ -1,0 +1,2 @@
+❯ /sandbox exclude "foo bar"
+  ⎿  Added "foo bar" to excluded commands in .claude/settings.local.json

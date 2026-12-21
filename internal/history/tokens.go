@@ -13,14 +13,24 @@ import (
 // perMessageOverhead approximates the framing tokens of one message.
 const perMessageOverhead = 4
 
-// EstimateText estimates the token count of s with the usual 4 bytes per
-// token rule. It is an estimate: callers must label numbers derived from
-// it as estimated and prefer provider-reported usage when available.
+// EstimateText estimates the token count of s the way Claude Code 2.1.353
+// does when the provider gave no count (see tokens_estimate.go): by
+// character class and run, so code, upper case, line ends, punctuation
+// and non-Latin text count for more than plain words. It is an estimate:
+// callers must label numbers derived from it as estimated and prefer
+// provider-reported usage when available.
 func EstimateText(s string) int64 {
-	if s == "" {
-		return 0
+	return estimateWith(&estimateNew, s)
+}
+
+// EstimateTextModel is EstimateText for a named model: the Claude models
+// before Opus 4.7 split text into fewer tokens, and Claude Code keeps a
+// second set of weights for them.
+func EstimateTextModel(model, s string) int64 {
+	if olderTokenizer(model) {
+		return estimateWith(&estimateOld, s)
 	}
-	return int64(len(s)+3) / 4
+	return estimateWith(&estimateNew, s)
 }
 
 // imageTokens estimates an image block: Claude bills about
@@ -30,17 +40,21 @@ const imageTokens = 1600
 
 // EstimateMessage estimates one provider message.
 func EstimateMessage(m providers.Message) int64 {
+	return estimateMessage(&estimateNew, m)
+}
+
+func estimateMessage(t *estimateTable, m providers.Message) int64 {
 	n := int64(perMessageOverhead)
 	for _, b := range m.Blocks {
 		switch v := b.(type) {
 		case providers.TextBlock:
-			n += EstimateText(v.Text)
+			n += estimateWith(t, v.Text)
 		case providers.ImageBlock:
 			n += imageTokens
 		case providers.ToolUseBlock:
-			n += EstimateText(v.Name) + EstimateText(string(v.Input)) + perMessageOverhead
+			n += estimateWith(t, v.Name) + estimateWith(t, string(v.Input)) + perMessageOverhead
 		case providers.ToolResultBlock:
-			n += EstimateText(v.Content) + perMessageOverhead
+			n += estimateWith(t, v.Content) + perMessageOverhead
 			for _, p := range v.Parts {
 				switch p.Type {
 				case "image":
@@ -67,15 +81,37 @@ func EstimateMessages(msgs []providers.Message) int64 {
 
 // EstimateTools estimates the tool definitions sent with a request.
 func EstimateTools(defs []providers.ToolDef) int64 {
+	return estimateTools(&estimateNew, defs)
+}
+
+func estimateTools(t *estimateTable, defs []providers.ToolDef) int64 {
 	var n int64
 	for _, d := range defs {
-		n += EstimateText(d.Name) + EstimateText(d.Description) + EstimateText(string(d.InputSchema)) + perMessageOverhead
+		n += estimateWith(t, d.Name) + estimateWith(t, d.Description) + estimateWith(t, string(d.InputSchema)) + perMessageOverhead
+	}
+	return n
+}
+
+// EstimateRequest estimates a whole request (system prompt, tool
+// definitions, messages) with the weights of its model
+// (EstimateTextModel).
+func EstimateRequest(req *providers.Request) int64 {
+	if req == nil {
+		return 0
+	}
+	t := &estimateNew
+	if olderTokenizer(req.Model) {
+		t = &estimateOld
+	}
+	n := estimateWith(t, req.System) + estimateTools(t, req.Tools)
+	for _, m := range req.Messages {
+		n += estimateMessage(t, m)
 	}
 	return n
 }
 
 // Breakdown splits a context estimate by origin. Every figure is an
-// estimate (4 bytes per token). The fields from MCPTools on are Claude
+// estimate (EstimateText). The fields from MCPTools on are Claude
 // Code's /context categories (feature context_categories): Tools counts
 // the built-in tools only and Messages excludes the notices counted as
 // Skills, CustomAgents and MCPInstructions. The two deferred figures are

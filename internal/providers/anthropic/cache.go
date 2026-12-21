@@ -75,6 +75,21 @@ func systemBlocks(req providers.Request, layout providers.SystemLayout) []system
 	}
 	out := make([]systemBlock, 0, len(parts))
 	for _, p := range parts {
+		if strings.TrimSpace(p.Text) == "" {
+			// The API refuses a text block of white space only (400
+			// "text content blocks must contain non-whitespace text"),
+			// which failed every turn of --system-prompt "   ": Claude
+			// Code 2.1.353 leaves the block out (capture
+			// cc-2.1.353/whitespace-system). Its breakpoint moves to
+			// the block before it.
+			if p.Mark && len(out) > 0 && out[len(out)-1].CacheControl == nil {
+				out[len(out)-1].CacheControl = breakpoint(p.TTL)
+				if p.Global {
+					out[len(out)-1].CacheControl.Scope = "global"
+				}
+			}
+			continue
+		}
 		b := systemBlock{Type: "text", Text: p.Text}
 		if p.Mark {
 			b.CacheControl = breakpoint(p.TTL)
@@ -83,6 +98,9 @@ func systemBlocks(req providers.Request, layout providers.SystemLayout) []system
 			}
 		}
 		out = append(out, b)
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }

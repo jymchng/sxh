@@ -1,0 +1,37 @@
+1 finding:
+
+1. `e1:1`: S e1
+
+   Failure scenario: s
+
+### Branch `zeta`
+
+1 finding:
+
+1. `z1:1`: S z1
+
+   Failure scenario: s
+
+### Branch `Alpha`
+
+1 finding:
+
+1. `A1:1`: S A1
+
+   Failure scenario: s
+
+### Branch ``b`q``
+
+1 finding:
+
+1. `q1:1`: S q1
+
+   Failure scenario: s
+
+### Branch ` zeta `
+
+1 finding:
+
+1. `z2:1`: S z2
+
+   Failure scenario: s

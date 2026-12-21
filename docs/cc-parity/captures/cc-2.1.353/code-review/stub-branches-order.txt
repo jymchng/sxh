@@ -1,0 +1,7 @@
+```json
+[
+{"branch": "layer-b", "file": "b1", "line": 1, "summary": "S b1", "failure_scenario": "s", "severity": "important"},
+{"branch": "layer-a", "file": "a1", "line": 1, "summary": "S a1", "failure_scenario": "s", "severity": "important"},
+{"branch": "layer-b", "file": "b2", "line": 1, "summary": "S b2", "failure_scenario": "s", "severity": "nit", "category": "security"}
+]
+```

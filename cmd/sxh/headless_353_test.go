@@ -1,0 +1,190 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// TestEarlierResultsAndRunStructuredOutput: -p --output-format json
+// prints one result for a run that went on with a later turn (a
+// background job's report). Claude Code 2.1.353 (D353-02, D353-25;
+// probes of 2026-12-20, capture cc-2.1.353/earlier-results) gives it
+// earlier_results, the result texts of the results before it, and the
+// run's structured_output when the last turn gave none; that last turn
+// is a success with its own text. In stream-json every result is
+// written as it is: the later one a success without structured_output.
+// sxh printed no earlier_results, and ended the later turn of a
+// --json-schema run as error_max_structured_output_retries.
+func TestEarlierResultsAndRunStructuredOutput(t *testing.T) {
+	old := bgWaitGrace
+	bgWaitGrace = 50 * time.Millisecond
+	defer func() { bgWaitGrace = old }()
+	turnOf := func(f *daemonlink.FakeLink, id, typ, status string) state.Event {
+		e := f.Event(typ, map[string]any{"turn_id": id, "status": status})
+		e.Turn = &state.Turn{ID: id, SessionID: "ses-1", Status: status}
+		return e
+	}
+	item := func(f *daemonlink.FakeLink, turn, id, typ, content string) state.Event {
+		e := f.Event("message.created", map[string]any{"item_id": id, "turn_id": turn, "type": typ})
+		e.Item = &state.Item{ID: id, SessionID: "ses-1", TurnID: turn, Type: typ, Content: []byte(content), Seq: e.Sequence}
+		return e
+	}
+	for _, format := range []string{formatJSON, formatStreamJSON} {
+		f := daemonlink.NewFake()
+		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+		var out, errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), waitBackground: true, schema: true}
+		done := make(chan int, 1)
+		go func() { done <- r.run(context.Background(), "start it", make(chan os.Signal)) }()
+		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+			time.Sleep(time.Millisecond)
+		}
+		f.Emit(turnOf(f, "turn-1", "turn.started", state.TurnRunning),
+			f.Event("subagent.started", map[string]any{"child_session_id": "ses-c", "call_id": "c1", "turn_id": "turn-1", "description": "Look", "subagent_type": "general-purpose", "background": true}),
+			item(f, "turn-1", "it-s1", state.ItemToolCall, `{"call_id":"s1","name":"StructuredOutput","arguments":{"answer":"started"}}`),
+			item(f, "turn-1", "it-s2", state.ItemToolResult, `{"call_id":"s1","output":"Structured output provided successfully"}`),
+			item(f, "turn-1", "it-1", state.ItemAssistant, `{"text":"Started."}`),
+			turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
+		time.Sleep(4 * bgWaitGrace)
+		f.Emit(f.Event("subagent.completed", map[string]any{"child_session_id": "ses-c", "call_id": "c1", "status": "completed"}),
+			turnOf(f, "turn-2", "turn.started", state.TurnRunning), item(f, "turn-2", "it-2", state.ItemAssistant, `{"text":"Done."}`),
+			turnOf(f, "turn-2", "turn.completed", state.TurnCompleted))
+		select {
+		case code := <-done:
+			if code != exitOK {
+				t.Errorf("%s: exit %d", format, code)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the run did not end", format)
+		}
+		if format == formatJSON {
+			var res struct {
+				Subtype    string          `json:"subtype"`
+				IsError    bool            `json:"is_error"`
+				Result     string          `json:"result"`
+				Index      int             `json:"result_index"`
+				Earlier    []string        `json:"earlier_results"`
+				Structured json.RawMessage `json:"structured_output"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+				t.Fatalf("json: %v: %s", err, out.String())
+			}
+			if res.Subtype != "success" || res.IsError || res.Result != "Done." || res.Index != 1 {
+				t.Errorf("json result = %+v", res)
+			}
+			if len(res.Earlier) != 1 || !strings.Contains(res.Earlier[0], "answer") {
+				t.Errorf("earlier_results = %q, want the first result's text", res.Earlier)
+			}
+			if string(res.Structured) != `{"answer":"started"}` {
+				t.Errorf("structured_output = %s, want the run's", res.Structured)
+			}
+			continue
+		}
+		var results []map[string]any
+		for _, m := range ndjson(t, out.String()) {
+			if m["type"] == "result" {
+				results = append(results, m)
+			}
+		}
+		if len(results) != 2 {
+			t.Fatalf("stream-json: %d results: %s", len(results), out.String())
+		}
+		if results[0]["subtype"] != "success" || results[0]["structured_output"] == nil {
+			t.Errorf("first result = %v", results[0])
+		}
+		if results[1]["subtype"] != "success" || results[1]["is_error"] != false || results[1]["result"] != "Done." {
+			t.Errorf("later result = %v, want a success with its text", results[1])
+		}
+		if _, has := results[1]["structured_output"]; has {
+			t.Errorf("later result has structured_output: %v", results[1]["structured_output"])
+		}
+		if _, has := results[1]["earlier_results"]; has {
+			t.Errorf("stream-json result has earlier_results")
+		}
+	}
+}
+
+// TestPrintModeErrorText: print mode names the flag, not the slash
+// command, in the selected-model error (Claude Code 2.1.353, probe of
+// 2026-12-20: "… Run --model to pick a different model.").
+func TestPrintModeErrorText(t *testing.T) {
+	in := "There's an issue with the selected model (claude-opus-5). It may not exist or you may not have access to it. Run /model to pick a different model."
+	want := "There's an issue with the selected model (claude-opus-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+	if got := printModeErrorText(in); got != want {
+		t.Errorf("printModeErrorText = %q", got)
+	}
+	if got := printModeErrorText("Credit balance is too low"); got != "Credit balance is too low" {
+		t.Errorf("another text changed: %q", got)
+	}
+}
+
+// TestModelFallbackLine: the daemon's model.fallback becomes Claude
+// Code 2.1.353's system/model_fallback line of stream-json (probes of
+// 2026-12-20, capture cc-2.1.353/model-step-down).
+func TestModelFallbackLine(t *testing.T) {
+	f := daemonlink.NewFake()
+	var out bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), verbose: true}
+	r.cc.initDone = true
+	e := f.Event("model.fallback", map[string]any{"turn_id": "turn-1",
+		"from": map[string]any{"provider": "claude", "model": "claude-opus-5-5"}, "to": map[string]any{"provider": "claude", "model": "claude-opus-5"},
+		"fallback_reason": "model_not_found", "notice": "Switched to claude-opus-5 because claude-opus-5-5 is not available",
+		"notice_named": "Switched to Opus 5 because Opus 5.5 is not available"})
+	r.ccEvent(state.New(), e, "turn-1")
+	lines := ndjson(t, out.String())
+	if len(lines) != 1 {
+		t.Fatalf("lines: %s", out.String())
+	}
+	m := lines[0]
+	if m["type"] != "system" || m["subtype"] != "model_fallback" || m["trigger"] != "model_not_found" ||
+		m["original_model"] != "claude-opus-5-5" || m["fallback_model"] != "claude-opus-5" ||
+		m["content"] != "Switched to Opus 5 because Opus 5.5 is not available" || m["session_id"] != "ses-1" || m["uuid"] == nil || m["written_at"] == nil {
+		t.Errorf("model_fallback line = %v", m)
+	}
+	// Another turn's switch is not this run's.
+	out.Reset()
+	r.ccEvent(state.New(), e, "turn-2")
+	if out.Len() != 0 {
+		t.Errorf("another turn's fallback was written: %s", out.String())
+	}
+	for reason, want := range map[string]string{"last_resort": "last_resort", "permission_denied": "model_not_found", "overloaded": "overloaded", "server_error": "server_error"} {
+		if got := ccFallbackTrigger(reason); got != want {
+			t.Errorf("trigger of %s = %s, want %s", reason, got, want)
+		}
+	}
+}
+
+// With --include-partial-messages a result always has
+// begun_message_ids, empty when the turn was stopped before a response
+// began (Claude Code 2.1.353, parity run sdk353/rwunanswered:
+// `"begun_message_ids":[]` on the error_during_execution result);
+// without the flag the key is absent. sxh left the empty list out.
+func TestBegunMessageIDsWithPartialMessages(t *testing.T) {
+	for _, partial := range []bool{true, false} {
+		r := headlessRun{partial: partial, cc: newCCOut("ses-1")}
+		var res ccResult
+		r.ccResultExtras(&res, state.New())
+		b, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(b), `"begun_message_ids":[]`); got != partial {
+			t.Errorf("partial %v: %s", partial, b)
+		}
+		if partial {
+			r.cc.noteBegun("msg_1")
+			r.ccResultExtras(&res, state.New())
+			if b, _ := json.Marshal(res); !strings.Contains(string(b), `"begun_message_ids":["msg_1"]`) {
+				t.Errorf("a begun response: %s", b)
+			}
+		}
+	}
+}

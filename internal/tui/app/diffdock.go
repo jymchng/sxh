@@ -36,6 +36,8 @@ type dockState struct {
 	// started: the saved choice was applied; auto: the automatic open
 	// was tried.
 	started, auto bool
+	// repo is the repository the dock shows ("": the start folder's).
+	repo string
 }
 
 func dockUI(m *Model) *dockState { return feature[dockState](m, "diff_dock") }
@@ -231,13 +233,45 @@ func (m *Model) loadDock(then func(m *Model, repo bool) tea.Cmd) tea.Cmd {
 	if mode == diffview.ModeBranch {
 		p["base"] = "branch"
 	}
+	// The session's repositories are the dock's tabs (Claude Code
+	// 2.1.352): the list comes with every read, and the shown one is
+	// named unless it is the start folder's.
+	tabs := m.gate(string(daemonlink.GateGitRepos))
+	if tabs {
+		p["repos"] = true
+		if st.repo != "" {
+			p["repo"] = st.repo
+		}
+	}
+	asked := st.repo
 	return call(m, "workspace.git_diff", p, func(m *Model, r gitDiff, err error) tea.Cmd {
 		st := dockUI(m)
 		if seq != st.seq {
 			return nil
 		}
 		d := &st.dock
+		if err != nil && asked != "" && daemonlink.IsCode(err, codeInvalidParams) {
+			// The shown repository left the session (its directory
+			// was removed): back to the start folder's.
+			st.repo, d.Repo = "", 0
+			return m.loadDock(then)
+		}
 		d.Loading, d.Err, d.Base, d.NoCommits, d.Files = false, "", "", false, nil
+		if err == nil && tabs {
+			d.Repos, d.Repo = d.Repos[:0], 0
+			for i, x := range r.Repos {
+				d.Repos = append(d.Repos, diffview.Repo{Path: x.Path, Name: x.Name})
+				if x.Path == asked {
+					d.Repo = i
+				}
+			}
+			if !r.IsRepo && asked == "" && len(r.Repos) > 0 {
+				// A start folder that is not in a repository but
+				// holds some: the first one is shown.
+				st.repo = r.Repos[0].Path
+				return m.loadDock(then)
+			}
+		}
 		switch {
 		case err != nil:
 			d.Err = err.Error()
@@ -297,6 +331,17 @@ func (m *Model) dockClick(x, y int) (bool, tea.Cmd) {
 	side := m.ti.lay.dockW
 	if st.dock.CloseAt(x, y, side) {
 		return true, m.closeDock()
+	}
+	if i, ok := st.dock.TabAt(x, y); ok {
+		// A click on a tab shows that repository (Claude Code 2.1.352;
+		// no key switches tabs).
+		if i == st.dock.Repo || i >= len(st.dock.Repos) {
+			return true, nil
+		}
+		st.repo = st.dock.Repos[i].Path
+		st.dock.Repo, st.dock.Loading = i, true
+		st.dock.ListOff, st.dock.BodyOff, st.dock.Asked = 0, 0, ""
+		return true, m.loadDock(nil)
 	}
 	if f, ok := st.dock.AskAt(x, y, side); ok {
 		st.dock.Asked = f.Path

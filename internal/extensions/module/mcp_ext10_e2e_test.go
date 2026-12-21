@@ -298,7 +298,7 @@ func TestMCPAutoBackground(t *testing.T) {
 	}
 	waitFor(t, "the task notice turn", func() bool { return len(e.d.Fake().Requests()) >= 3 })
 	notice := reqText(e.d.Fake().Requests()[2])
-	if !strings.Contains(notice, "MCP task "+tasks[0].ID+" (test/slow) completed after") || !strings.Contains(notice, "slow done after 1500ms") {
+	if !strings.Contains(notice, "MCP task "+tasks[0].ID+" (test/slow) completed.") || !strings.Contains(notice, "slow done after 1500ms") {
 		t.Fatalf("notice = %s", notice)
 	}
 	started, ended := e.events(sid, "mcp.task_started"), e.events(sid, "mcp.task_ended")
@@ -323,7 +323,8 @@ func TestMCPTaskStop(t *testing.T) {
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetOnExhausted("echo")
 
-	// A client stops the first task: the model is told.
+	// A client stops the first task: the model is told with the user's
+	// next message, and no turn starts for it (Claude Code 2.1.353).
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__slow", Args: json.RawMessage(`{"ms":60000}`)},
 		fake.TextStep{Chunks: []string{"waiting"}},
@@ -348,14 +349,15 @@ func TestMCPTaskStop(t *testing.T) {
 	if ended[0]["status"] != "stopped" || ended[0]["by"] != "user" {
 		t.Fatalf("task_ended = %v", ended)
 	}
-	waitFor(t, "the stop notice", func() bool {
-		for _, r := range e.d.Fake().Requests() {
-			if strings.Contains(reqText(r), "was stopped by the user") {
-				return true
-			}
+	// (reqText is JSON: quotes are escaped, tags are not matched here.)
+	stopNotice := `Task \"test/slow\" was stopped by the user. No result will follow. The MCP server may already have done some of the work, or may still finish it.`
+	stopNote := "When told to continue, leave this one off, even if no other work is left. Start it again for a new request that needs it."
+	time.Sleep(500 * time.Millisecond)
+	for _, r := range e.d.Fake().Requests() {
+		if strings.Contains(reqText(r), "was stopped by the user") {
+			t.Fatal("the user's stop of a task started a turn")
 		}
-		return false
-	})
+	}
 	if _, stopped, _ := e.c.MCPTaskStop(ctx, sid, tasks[0].ID); stopped {
 		t.Fatal("a stopped task stopped again")
 	}
@@ -372,7 +374,11 @@ func TestMCPTaskStop(t *testing.T) {
 		fake.ToolCallStep{CallID: "c2", Tool: "mcp__test__slow", Args: json.RawMessage(`{"ms":60000}`)},
 		fake.TextStep{Chunks: []string{"waiting"}},
 	)
+	nBefore := len(e.d.Fake().Requests())
 	e.run(e.c, sid, "slow two")
+	if r := e.d.Fake().Requests()[nBefore]; !strings.Contains(reqText(r), stopNotice) || !strings.Contains(reqText(r), stopNote) || !strings.Contains(reqText(r), "killed") {
+		t.Fatalf("the stop notice did not come with the next message:\n%s", reqText(r))
+	}
 	tasks, _ = e.c.MCPTasks(ctx, sid)
 	if len(tasks) != 2 || tasks[1].Status != "running" {
 		t.Fatalf("tasks = %+v", tasks)
@@ -386,7 +392,7 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
 	reqs := e.d.Fake().Requests()
-	if res := lastToolResult(reqs[n+1]); res != "Successfully stopped task: "+tasks[1].ID+" (test/slow)" {
+	if res := lastToolResult(reqs[n+1]); res != "Task "+tasks[1].ID+" (“test/slow”) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks." {
 		t.Fatalf("TaskStop result = %q", res)
 	}
 	waitFor(t, "second mcp.task_ended", func() bool { ended = e.events(sid, "mcp.task_ended"); return len(ended) == 2 })

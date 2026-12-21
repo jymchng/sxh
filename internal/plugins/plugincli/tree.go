@@ -141,7 +141,7 @@ func tree(run func(handler string, args []string) int) *cmdline.Command {
 				Name: "disable", Args: []cmdline.Arg{{Name: "[plugin]"}},
 				Summary: "Disable an enabled plugin",
 				Options: []*cmdline.Option{
-					o("-a, --all", "Disable all enabled plugins"),
+					o("-a, --all", "Disable all enabled plugins, except built-ins that are on by default"),
 					jsonLine,
 					o("-s, --scope <scope>", "Installation scope: user, project, local (default: auto-detect)"),
 				},

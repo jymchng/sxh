@@ -1,0 +1,17 @@
+
+Purge plan for <home>/w/my-app:
+
+  dir:    <home>/.claude/projects/-<home>-w-my-app
+           project transcripts (.jsonl) and memory/
+
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Sessions stay for a folder with a similar name: <home>/w/my_app
+  The memory/ in the plan above may include that folder's notes.
+  If that's this project's old path, run `claude purge <path>` for it too.
+Deleted:
+  project transcripts (.jsonl) and memory/
+Purged 1 item for <home>/w/my-app.
+.claude/projects/-<home>-w-my-app/22222222-2222-4222-8222-222222222222.jsonl

@@ -1,0 +1,12 @@
+2.1.353 `claude plugin validate --strict <dir>` (2.1.352 prints only the author warning):
+
+⚠ Found 4 warnings:
+
+  ❯ commands[0]: Entry is ignored; a file listed in commands must end in lowercase .md: ./x/cmd.txt
+  ❯ outputStyles[0]: Entry is ignored; a file listed in outputStyles must end in lowercase .md: ./x/style.txt
+  ❯ workflows[0]: Entry is ignored; a file listed in workflows must end in lowercase .js: ./x/wf.txt
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+(then the plugin directory checks, unchanged)
+
+✘ Validation failed (--strict treats warnings as errors)

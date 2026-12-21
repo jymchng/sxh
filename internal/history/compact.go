@@ -579,7 +579,7 @@ func requestEstimate(req *providers.Request) int64 {
 	if req == nil {
 		return 0
 	}
-	return EstimateText(req.System) + EstimateTools(req.Tools) + EstimateMessages(req.Messages)
+	return EstimateRequest(req)
 }
 
 // recordCalibration keeps the real input size of the session's last

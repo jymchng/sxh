@@ -203,3 +203,69 @@ func TestSearchTypesJAndK(t *testing.T) {
 		t.Fatalf("query %q, want jak", d.Query())
 	}
 }
+
+// Claude Code 2.1.353 (D353-48, captures/cc-2.1.353/plugin-held-enter):
+// Enter held after /plugin does nothing. An Enter within about 0.7 s of
+// the Enter before it (the one that ran /plugin first) is ignored, each
+// ignored one starts the wait again, another key ends it, and the same
+// holds on a plugin's view.
+func TestHeldEnterAfterPluginDoesNothing(t *testing.T) {
+	t0 := time.Date(2026, 12, 21, 4, 0, 0, 0, time.UTC)
+	l := List{Marketplaces: []Marketplace{{Name: "mk", Source: "directory",
+		Plugins: []Offer{{ID: "pr@mk", Name: "pr", Description: "plain"}}}}}
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
+	enter := func(d *Dialog, after time.Duration) tea.Cmd {
+		t.Helper()
+		env.Now = env.Now.Add(after)
+		_, cmd := d.HandleAction(env, keymap.SelectAccept, "enter")
+		return cmd
+	}
+	open := func() *Dialog {
+		d := New(l)
+		d.OpenedBy(t0)
+		env.Now = t0
+		return d
+	}
+	// Held: Enter every 30 ms for 3 s, then every 500 ms: nothing opens.
+	d := open()
+	for i := 0; i < 100; i++ {
+		enter(d, 30*time.Millisecond)
+	}
+	for i := 0; i < 5; i++ {
+		enter(d, 500*time.Millisecond)
+	}
+	if d.Opened() != "" {
+		t.Fatalf("held Enter opened %q", d.Opened())
+	}
+	// A pause: the next Enter opens the plugin's view; Enter held there
+	// does not install, a later one does.
+	enter(d, 700*time.Millisecond)
+	if d.Opened() == "" {
+		t.Fatal("Enter after the pause did not open the plugin")
+	}
+	if cmd := enter(d, 300*time.Millisecond); cmd != nil {
+		t.Fatalf("Enter held on the plugin's view acted: %#v", cmd())
+	}
+	if cmd := enter(d, time.Second); cmd == nil {
+		t.Fatal("Enter after the pause did not install")
+	} else if in, ok := cmd().(Install); !ok || in.IDs[0] != "pr@mk" || in.Scope != "user" {
+		t.Fatalf("install intent %#v", cmd())
+	}
+	// Single Enter 0.66 s after the one that ran /plugin: ignored; 0.7 s:
+	// acts.
+	d = open()
+	if enter(d, 660*time.Millisecond); d.Opened() != "" {
+		t.Fatal("Enter 0.66 s after /plugin acted")
+	}
+	d = open()
+	if enter(d, 700*time.Millisecond); d.Opened() == "" {
+		t.Fatal("Enter 0.7 s after /plugin did nothing")
+	}
+	// Another key ends the wait.
+	d = open()
+	env.Now = env.Now.Add(200 * time.Millisecond)
+	d.HandleAction(env, keymap.SelectNext, "down")
+	if enter(d, 200*time.Millisecond); d.Opened() == "" {
+		t.Fatal("Enter after Down did nothing")
+	}
+}

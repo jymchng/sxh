@@ -102,6 +102,13 @@ Settings load in order: user → project → local (later overrides earlier).
 - Tool only: `"Read"` - allows all Read operations
 - File paths: `"Edit(src/**)"` - path rules in `permissions` use `Edit(path)` for every file-writing tool (Write, Edit, NotebookEdit) and `Read(path)` for reads. `Write(path)`, `NotebookEdit(path)` and `Glob(path)` rules are not matched by file permission checks. Bare tool names (`"Write"`), deny/ask `Tool(param:value)` rules and hook `if` conditions still use each tool's own name
 
+### Auto Mode
+In auto mode a separate model checks tool calls in place of most permission prompts.
+- `autoMode` holds sentences for that model. It counts only in `~/.sxh/settings.json` (not in an Anthropic-hosted cloud session), `--settings` and managed settings, never in a project's `.sxh/` files. Always start a new or empty `soft_deny` or `hard_deny` list with `"$defaults"` to keep the built-in entries, unless the user asks to drop them. Do the same for `autoMode.allow` and `environment`, unless managed settings (for `allow`, also user settings or `--settings`) already have entries in that list and no `"$defaults"`.
+- `permissions.defaultMode` takes `"auto"` only in those same places, and applies from the next session unless another settings file sets another mode.
+- Saved `permissions` rules and `autoMode` entries load within seconds, with no restart, except from `--settings` and some managed settings.
+- In a terminal session, Recently blocked in `/permissions` lists the calls that auto mode blocked. The user can approve a retry there without adding a rule, and auto mode checks that retry too.
+
 ### Environment Variables
 ```json
 {
@@ -644,7 +651,7 @@ If a hook isn't running:
           ]
         },
         "blockReadsOutsideWorkingDirectories": {
-          "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about in every mode, and the sandbox, where it is on, denies such reads.",
+          "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about (in auto mode, the classifier may decide instead), and the sandbox, where it is on, denies such reads.",
           "type": "boolean"
         },
         "blockWritesOutsideWorkingDirectories": {
@@ -652,7 +659,7 @@ If a hook isn't running:
           "type": "boolean"
         },
         "blockReadsExemptPaths": {
-          "description": "For the program that starts sxh: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories lets through beside the working directories. It allows nothing: an allow rule, the permission mode or the user still decides each read, as with that setting off, and a shell command that hands such a path to a program is still asked about unless a Read allow rule covers it. The paths do not become working directories, so blockWritesOutsideWorkingDirectories refuses writes to them, and they are not told to MCP servers or to the model. Each path counts as written: a link in it is not followed and a pattern is not expanded, so list every spelling that a read may arrive by. Ignored: an entry that starts with ~, has a \"..\" segment or has white space at either end (as written or once normalized), a relative or network path, and the root of a filesystem. Does not change what sandboxed commands may read (sandbox.filesystem.allowRead does).",
+          "description": "For the program that starts sxh: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories lets through beside the working directories. It allows nothing: an allow rule, the permission mode or the user still decides each read, as with that setting off, and a shell command that hands such a path to a program is still asked about (in auto mode, the classifier may decide instead) unless a Read allow rule covers it. The paths do not become working directories, so blockWritesOutsideWorkingDirectories refuses writes to them, and they are not told to MCP servers or to the model. Each path counts as written: a link in it is not followed and a pattern is not expanded, so list every spelling that a read may arrive by. Ignored: an entry that starts with ~, has a \"..\" segment or has white space at either end (as written or once normalized), a relative or network path, and the root of a filesystem. Does not change what sandboxed commands may read (sandbox.filesystem.allowRead does).",
           "type": "array",
           "items": {
             "default": "",
@@ -660,7 +667,7 @@ If a hook isn't running:
           }
         },
         "workingDirectoriesAsGiven": {
-          "description": "For the program that starts sxh: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths of working directories, each spelled exactly as it is passed, letter case included (the session folder, --add-dir, permissions.additionalDirectories). To decide what lies inside a listed working directory, sxh takes it as written and follows no link at it, so a link that later stands in its place gives the file tools no access to where the link leads. List real paths: the files of a listed path that runs through a link count as outside the working directories, because where they really are lies outside it. List a mapped network drive by its drive-letter path: sxh still derives the UNC form of that path by itself and adds it, as for any mapped drive. A file path that is itself spelled as a UNC path is judged as written, so a link on the share is not seen by that spelling. It adds no working directory and allows nothing. Once listed, a path stays so until the process ends, also if later settings leave it out. Ignored: an entry that is not already normalized (a relative path, one that starts with ~, a \"..\" segment, a separator at its end unless it is a filesystem root, forward slashes on Windows, white space at either end). Does not change what sandboxed commands may write.",
+          "description": "For the program that starts sxh: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths of working directories, each spelled exactly as it is passed, letter case included (the session folder, --add-dir, permissions.additionalDirectories). To decide what lies inside a listed working directory, sxh takes it as written and follows no link at it, so a link that later stands in its place gives the file tools no access to where the link leads. List real paths: the files of a listed path that runs through a link count as outside the working directories, because where they really are lies outside it. List a mapped network drive by its drive-letter path: sxh still derives the UNC form of that path by itself and adds it, as for any mapped drive. A file path that is itself spelled as a UNC path is judged as written, so a link on the share is not seen by that spelling. It adds no working directory and allows nothing. Once listed, a path stays so until the process ends, also if later settings leave it out. White space at either end of an entry is dropped, as it is from the path of the working directory, and a separator or \".\" that this leaves at its end goes too, so the path without them is what is held. Ignored: an entry that is not otherwise normalized (a relative path, one that starts with ~, a \"..\" segment, a separator at its end with no white space after it, unless it is a filesystem root, forward slashes on Windows). Does not change what sandboxed commands may write.",
           "type": "array",
           "items": {
             "default": "",
@@ -931,11 +938,11 @@ If a hook isn't running:
       "type": "boolean"
     },
     "disableDirectMcpSkills": {
-      "description": "When true in managed settings, sxh lists and loads no skill of an MCP server that it connects to directly, reads no listed file of a loaded one, and lists no directory of the server. On the Team and Enterprise plans these skills are off unless an administrator sets it to false. Connectors that sxh reaches through Anthropic keep their skills, and each server keeps its tools. In a user, project or local settings file it has no effect.",
+      "description": "When true in managed settings, sxh lists and loads no skill of an MCP server that it connects to directly, reads no listed file of a loaded one, and lists no directory of the server. With a cloud provider such as Amazon Bedrock, these skills are off unless an administrator sets it to false. The same holds on the Team and Enterprise plans until these skills turn on by default for the organization. Connectors that sxh reaches through Anthropic keep their skills, and each server keeps its tools. In a user, project or local settings file it has no effect.",
       "type": "boolean"
     },
     "disableMcpEvents": {
-      "description": "When true in managed settings, sxh subscribes to no MCP events, and a running subscription ends. On the Team and Enterprise plans MCP events are off unless an administrator sets it to false. In a user, project or local settings file it has no effect.",
+      "description": "When true in managed settings, sxh subscribes to no MCP events, and a running subscription ends. On the Team and Enterprise plans MCP events are off unless an administrator turns them on for the organization, or sets this to false where the organization has no such switch. In a user, project or local settings file it has no effect.",
       "type": "boolean"
     },
     "managedMcpServers": {
@@ -4378,6 +4385,16 @@ If a hook isn't running:
         "type": "string"
       }
     },
+    "pluginRedirects": {
+      "description": "Moves users from one plugin id to another: { \"<plugin>@<old-marketplace>\": \"<plugin>@<new-marketplace>\" }. A user who has the old id enabled (or turned off) is treated as having done so to the new one: the enabledPlugins entry and plugin options in the user's own settings files move to the new id once it is on this machine (a repository's files are left alone), the old copy is no longer loaded, and, where the user's own or managed settings enabled the old id, the new id is fetched and the move made at the next session start, by the next full plugin load (/reload-plugins), or, in a running session whose old copy no longer loads, by that session's next plugin reload; until then the old id keeps loading where its marketplace is still allowed and still lists it (a full load whose fetch of the new id fails loads neither id that time, every start under CLAUDE_CODE_SYNC_PLUGIN_INSTALL too while it keeps failing; one where only a repository's settings turn the old id on keeps the old id until the user installs the new one, unless the new marketplace is a folder on this machine that holds it). The new marketplace must be registered from the source managed settings declare under that name in extraKnownMarketplaces (or be an official Anthropic marketplace), be allowed by strictKnownMarketplaces and blockedMarketplaces when those are set, and list the plugin; until then the entry is left as it is. Where both ids are set, the one set at the higher scope decides, so a user's false on the new id does not undo a managed true on the old one (a managed false on the old id stays there, as a block). Set the new id in managed enabledPlugins too. Until then, in a session where only managed plugins' hooks may run (allowManagedHooksOnly, --safe-mode, --bare, a disableAllHooks set outside managed settings, or a host that runs hooks elsewhere), a plugin that managed enabledPlugins enables keeps its old id, loading and updating from its old marketplace as before with its hooks running, while its old copy is on this machine and that marketplace is one managed settings declare, allow and that still lists it. Other plugins redirected out of that marketplace whose old copies are on this machine stay with it, and where a user also enabled the new id both ids load and what its hooks save meanwhile stays under the old id. If any of these is not so, the plugin is moved and its hooks do not run in such a session, since they count as the user's own. Blocking the old marketplace makes it move. Without the new id in managed enabledPlugins the plugin also would not stay on once the redirect is removed. Managed pluginConfigs are not rewritten: an entry under the old id also applies to the new id only while a settings file still names the old id, so set them for the new id too. An id listed in managed prependPlugins or appendPlugins is not redirected: to move such a plugin, put the new id in place of the old one in those keys and in enabledPlugins. Write the final id: an entry whose target is itself redirected is ignored. Redirect a plugin together with its dependencies and the plugins that depend on it; the new marketplace must list each dependency under the name the plugin declares. A plugin left depending on the old id does not load (a dependency error). Secrets and the plugin's data folder stay under the old id; what the plugin's hooks saved with $.store is copied to the new id the first time a load serves the new id, unless the new id already has saved data. Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json); ignored in user, project and local settings and in a settings document a launching application passes with --managed-settings.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "forceLoginMethod": {
       "description": "Force a specific login method: \"claudeai\" for a Claude subscription (individual, Team, or Enterprise plans), \"console\" for Console billing, \"gateway\" for the Cloud gateway OIDC device flow",
       "type": "string",
@@ -4399,6 +4416,9 @@ If a hook isn't running:
         "type": "string"
       }
     },
+    "inferenceIdpOidc": {
+      "description": "The identity provider that people sign in to, with /login or claude auth login, for the gateway that ANTHROPIC_BASE_URL names in the same managed settings' env. The provider's token is then the only credential that sxh sends there, in place of an API key, auth token, apiKeyHelper or claude.ai login. Takes the value of Claude Desktop's inferenceIdpOidc: an object with clientId, and issuer (or authorizationUrl and tokenUrl), and optional scopes, bearerTokenType (\"id_token\", the default, or \"access_token\"), appendOfflineAccess, resource, redirectHost and redirectPort. The provider must allow http://127.0.0.1:<port>/gateway-sign-in/callback, which is not Claude Desktop's address. The port changes at each sign-in unless redirectPort sets it. Honored only from MDM or managed-settings.json; ignored in user, project and remote-delivered settings, and in a policy helper's output."
+    },
     "parentSettingsBehavior": {
       "description": "Controls whether the SDK parent tier (Options.managedSettings / --managed-settings) layers under this admin tier. \"first-wins\" (the default, except in a gateway session Claude Desktop's Code tab launched, where \"merge\" is): parent is dropped — admin tiers are the only policy source. \"merge\": parent's restrictive-only-filtered settings union under the admin winner. Has no effect when no admin tier exists (parent applies as the sole policy tier, still filtered restrictive-only).",
       "type": "string",
@@ -4408,7 +4428,7 @@ If a hook isn't running:
       ]
     },
     "managedSourcesBehavior": {
-      "description": "Controls how the managed settings sources compose. \"first-wins\" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. \"merge\": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl and gatewayInternalNetworks, allowNestedModelAccessUnderForceLogin, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge.",
+      "description": "Controls how the managed settings sources compose. \"first-wins\" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. \"merge\": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl, gatewayInternalNetworks and inferenceIdpOidc, allowNestedModelAccessUnderForceLogin, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge.",
       "type": "string",
       "enum": [
         "first-wins",
@@ -4501,6 +4521,15 @@ If a hook isn't running:
         "network": {
           "type": "object",
           "properties": {
+            "covers": {
+              "description": "macOS only. \"everything\" turns the sandbox on unless enabled is false. It holds sandboxed commands, WebFetch, Claude in Chrome, language servers and plugin programs to network.allowedDomains. Hook commands, MCP servers and sign-in helpers are not held. Unless managed settings set this key, the hooks modules of managed plugins are not held either. Where they do set it, only managed deny and ask rules stop the requests of those modules to a host that managed settings allow. Anything else is refused at once, and you are asked on a prompt that does not block. A yes has Claude try again. A WebFetch allow rule with a wildcard in its last two labels, such as domain:* or domain:*.com, adds no host, except a managed one under allowManagedDomainsOnly. Computer use is off. Cloud sessions are held only on a self-hosted runner, and Claude Desktop's own tools may not be held. A program has to use the proxy in HTTPS_PROXY (Node 22.21 or later, or 24.5 or later). Takes effect at the next start. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Default: \"commands\"",
+              "default": "everything",
+              "type": "string",
+              "enum": [
+                "commands",
+                "everything"
+              ]
+            },
             "allowedDomains": {
               "description": "Domains sandboxed commands may reach without a prompt (wildcards such as *.example.com supported). Merged with WebFetch(domain:…) allow rules and across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings supply it.",
               "type": "array",
@@ -4515,8 +4544,360 @@ If a hook isn't running:
                 "type": "string"
               }
             },
+            "allow": {
+              "description": "What sandboxed commands may reach without a prompt: whole domains and parts of one. Other requests to a domain that only narrower entries name are asked about, even if allowedDomains has it. It opens nothing on this computer. macOS only: on Linux and Windows only a deny of a whole domain counts, so use allowedDomains there. Each entry is a domain, or an object with a domain and what it covers there. A read is a GET or HEAD request with no body, and anything else is a write. A deny beats an ask, and an ask beats an allow, in any order and from any settings. A rule on some requests needs network.tlsTerminate from the start of the session: without it, or where tlsTerminate.excludeDomains covers the domain, the whole domain is refused. If it is set mid-session, an ask rule may prompt for the whole domain until a restart. A connection to such a domain that can't be read, such as SSH, is asked about, or refused where a deny rule names the domain. For git, see network.trustGitOverSsh. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. With network.allowManagedDomainsOnly, only managed settings supply it.",
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "description": "One domain or several, each written as in allowedDomains.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "description": "Allows reads alone. Default: reads and writes.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      "path": {
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\/[^?#]*$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^\\/[^?#]*$"
+                            }
+                          }
+                        ]
+                      },
+                      "when": {
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.",
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "ask": {
+              "description": "What is refused until you allow it on a prompt. With strictAllowlist or allowManagedDomainsOnly, or where nobody can be asked, it stays refused. On macOS, the rules in a .sxh/settings.json that sets network.covers to \"everything\" count only while it or another source with that value is in effect, and under another source they hold commands only if HTTPS inspection is set or the session started with it. One on a whole domain always counts. Written as network.allow is. Merged from all settings sources.",
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "description": "One domain or several, each written as in allowedDomains. A * can stand anywhere.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "description": "Leaves reads alone. Default: reads and writes.",
+                        "type": "string",
+                        "const": "write"
+                      },
+                      "path": {
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\/[^?#]*$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^\\/[^?#]*$"
+                            }
+                          }
+                        ]
+                      },
+                      "when": {
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "unless": {
+                        "description": "What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own.",
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\/[^?#]*$"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "domain": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                                    },
+                                    {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "path": {
+                                  "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^\\/[^?#]*$"
+                                    },
+                                    {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^\\/[^?#]*$"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "when": {
+                                  "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.",
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "mutations": {
+                                  "description": "Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "reason": {
+                        "description": "Why, for Claude and for the prompt, which shows the first sentence.",
+                        "type": "string"
+                      },
+                      "yesLasts": {
+                        "description": "ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session.",
+                        "type": "string",
+                        "enum": [
+                          "request",
+                          "session"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "deny": {
+              "description": "What is always refused. A domain alone is the same as one in deniedDomains. Written as network.allow is. Merged from all settings sources.",
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "description": "One domain or several, each written as in allowedDomains. A * can stand anywhere.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "description": "Leaves reads alone. Default: reads and writes.",
+                        "type": "string",
+                        "const": "write"
+                      },
+                      "path": {
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\/[^?#]*$"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^\\/[^?#]*$"
+                            }
+                          }
+                        ]
+                      },
+                      "when": {
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "unless": {
+                        "description": "What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own.",
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\/[^?#]*$"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "domain": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                                    },
+                                    {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[\\w.*:[\\]-]*[\\w.*\\]-]$"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "path": {
+                                  "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^\\/[^?#]*$"
+                                    },
+                                    {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^\\/[^?#]*$"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "when": {
+                                  "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.",
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "mutations": {
+                                  "description": "Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "reason": {
+                        "description": "Why, for Claude and for the prompt, which shows the first sentence.",
+                        "type": "string"
+                      },
+                      "yesLasts": {
+                        "description": "ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session.",
+                        "type": "string",
+                        "enum": [
+                          "request",
+                          "session"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "trustGitOverSsh": {
+              "description": "macOS only: git hosts, each an exact host and port such as \"github.com:22\", where the network rules judge git over SSH by repository. It allows no host by itself. A fetch counts as one POST to git-upload-pack under the repository's path, and a push or a Git LFS upload as one to git-receive-pack. The sandbox runs ssh itself, with only the git command that it checked. Where it cannot, such as behind another proxy or for a rule that reads headers, the connection is asked about. A deny rule on the host and port still refuses all SSH there. List only a host where a repository has the same path over SSH, with or without a leading slash, as over HTTPS: GitHub and GitLab.com do, and Bitbucket Data Center and a plain SSH server don't. An entry counts only if each settings source with rules on that host lists it too, or is overridden by one that does. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "strictAllowlist": {
-              "description": "When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist.",
+              "description": "When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. With network.covers: \"everything\", WebFetch is denied an unlisted host too, even with a WebFetch(domain:*) allow rule. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist.",
               "type": "boolean"
             },
             "allowManagedDomainsOnly": {
@@ -4524,7 +4905,7 @@ If a hook isn't running:
               "type": "boolean"
             },
             "allowUnixSockets": {
-              "description": "macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored.",
+              "description": "macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Where the sandbox limits only the network, the path of Listeners in the folder \"/var/run/com.apple.launchd.*\" (under /tmp on older macOS) names the system SSH agent. Commands can then use its keys and, where /usr/local/lib is writable, have it run code outside the sandbox. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -4535,8 +4916,17 @@ If a hook isn't running:
               "type": "boolean"
             },
             "allowLocalBinding": {
-              "description": "macOS only: If true, sandboxed commands can bind to localhost ports. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.sxh/settings.json and .sxh/settings.local.json) is ignored (false there still applies).",
+              "description": "macOS only: If true, sandboxed commands can bind to localhost ports. Under covers \"everything\", localhost then counts as an allowed host too, unless it is denied or the host list is locked. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.sxh/settings.json and .sxh/settings.local.json) is ignored (false there still applies).",
               "type": "boolean"
+            },
+            "allowLocalPorts": {
+              "description": "macOS only: localhost TCP ports that sandboxed commands can connect to directly. The sandbox does not filter what the program on that port does for them. A local address in network.deniedDomains closes the port. Read from managed settings alone under strictAllowlist, allowManagedDomainsOnly or a managed allowLocalBinding of false. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
             },
             "allowMachLookup": {
               "description": "macOS only: Additional XPC/Mach service names to allow looking up. Supports trailing-wildcard prefix matching (e.g., \"com.apple.CoreSimulator.*\"). Needed for tools that communicate via XPC such as the iOS Simulator or Playwright. Each entry lets sandboxed commands reach services outside the sandbox, and the sandbox does not confine what those services do for them. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored.",
@@ -4546,15 +4936,15 @@ If a hook isn't running:
               }
             },
             "httpProxyPort": {
-              "description": "Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy sxh runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it.",
+              "description": "Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy sxh runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers \"everything\" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead.",
               "type": "number"
             },
             "socksProxyPort": {
-              "description": "Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy sxh runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it.",
+              "description": "Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy sxh runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers \"everything\" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead.",
               "type": "number"
             },
             "tlsTerminate": {
-              "description": "[EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored.",
+              "description": "[EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.",
               "type": "object",
               "properties": {
                 "caCertPath": {
@@ -4564,6 +4954,25 @@ If a hook isn't running:
                 "caKeyPath": {
                   "type": "string",
                   "minLength": 1
+                },
+                "excludeDomains": {
+                  "description": "Hosts whose HTTPS is left as it is, for programs that pin certificates or present their own. Ignored on native Windows.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "onlyWhereNeeded": {
+                  "description": "Inspect HTTPS only where a network rule has to read or ask about requests (denyWrite on a whole host too), or a masked credential can be sent (with no injectHosts, all of allowedDomains). Other allowed hosts pass through, so WebSockets and programs with their own certificate authorities work there. Their Host header is not checked, so a command can reach another host on the same servers, even one with rules. Programs that use the sandbox certificate bundle need any private certificate authority of those hosts in extraCaCertPaths. On macOS this setting has programs built with Go 1.27 or later use that bundle in place of the keychain. Where managed settings set sandbox.network, only they can turn this on (or project settings, where their tlsTerminate counts). Default: false. Ignored on native Windows.",
+                  "type": "boolean"
+                },
+                "extraCaCertPaths": {
+                  "description": "PEM files of certificate authorities that sandboxed commands trust too. Ignored on native Windows.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               }
             }
@@ -4603,6 +5012,78 @@ If a hook isn't running:
             "allowManagedReadPathsOnly": {
               "description": "When true (set in managed settings), only allowRead paths from policySettings are used.",
               "type": "boolean"
+            },
+            "allow": {
+              "description": "Paths that sandboxed commands may write, each a path or { \"path\": … }. The same as allowWrite. It has no access, because files can be read unless a deny covers them. It opens nothing that a deny covers: only allowRead does, for reads.",
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "deny": {
+              "description": "Paths that sandboxed commands may not read or write, each a path or { \"path\": …, \"access\": \"write\" }, which leaves reads alone. Like denyRead and denyWrite, but on Linux nothing that may be written inside such a path can be read either.",
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "type": "string",
+                        "const": "write"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
             },
             "disabled": {
               "description": "macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem; network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to false, so sandboxed commands keep going through the permission flow unless it is set to true. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, list any sandbox.credentials.files deny entry, or set sandbox.credentials.preset to \"standard\", only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on.",
@@ -4842,8 +5323,17 @@ If a hook isn't running:
           "description": "macOS only: Allow sandboxed commands to send Apple Events (and look up the appleeventsd Mach service). Needed for `open`, `osascript`, and browser-based auth flows that open URLs. **Removes code-execution isolation** — sandboxed commands can launch other applications unsandboxed with no user prompt, and can script running apps (e.g. Terminal) subject to the user's per-app TCC automation consent. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. Default: false",
           "type": "boolean"
         },
+        "limits": {
+          "description": "What the sandbox holds commands in. \"all\" is the full sandbox. \"network\" is macOS only: commands are held in what could reach the network, and files are open, except for filesystem.denyRead, denyWrite and Read and Edit deny rules. Where there are managed settings, --settings and user settings cannot set \"network\". Otherwise it is read from --settings if that sets it, else from user settings. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Files stay closed where any settings say \"all\", list credentials.files, set credentials.preset or blockReadsOutsideWorkingDirectories, or where --settings sets enabled without it. Default: \"all\"",
+          "default": "all",
+          "type": "string",
+          "enum": [
+            "all",
+            "network"
+          ]
+        },
         "excludedCommands": {
-          "description": "Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With allowManagedExcludedCommandsOnly, only managed settings supply it.",
+          "description": "Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. With allowManagedExcludedCommandsOnly, only managed settings supply it. With network.covers: \"everything\", an entry lifts only the file and credential limits of a Bash command, which stays behind the network filter.",
           "type": "array",
           "items": {
             "type": "string"
@@ -4889,7 +5379,7 @@ If a hook isn't running:
       "maximum": 1
     },
     "feedbackDrafts": {
-      "description": "Model-drafted feedback (the SendFeedback tool). \"notify\" (default) shows a one-line notice when a draft is queued; \"quiet\" shows only the footer counter; \"off\" disables the tool entirely so drafts are never queued.",
+      "description": "Deprecated: Claude no longer drafts feedback. Settings that hold it still load.",
       "type": "string",
       "enum": [
         "notify",
@@ -5109,7 +5599,7 @@ If a hook isn't running:
       "type": "string"
     },
     "fastMode": {
-      "description": "When true, fast mode is enabled. When absent or false, fast mode is off. On Vertex a saved value is ignored: use /fast each session.",
+      "description": "When true, fast mode is enabled. When absent or false, fast mode is off. On Google Cloud a saved value is ignored: use /fast each session.",
       "type": "boolean"
     },
     "fastModePerSessionOptIn": {
@@ -5575,7 +6065,7 @@ If a hook isn't running:
       ]
     },
     "crossSessionInbound": {
-      "description": "Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts.",
+      "description": "Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts. Unset in an Agent SDK session that has CLAUDE_CONFIG_DIR set and loads no user settings: messages from sessions of another config directory are refused.",
       "type": "string",
       "enum": [
         "accept",
@@ -5615,7 +6105,7 @@ If a hook isn't running:
           }
         },
         "soft_deny": {
-          "description": "Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. Include the literal string \"$defaults\" to inherit the built-in rules at that position.",
+          "description": "Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. Include the literal string \"$defaults\" to inherit the built-in rules at that position. With permissions.blockReadsOutsideWorkingDirectories on, the classifier may decide the shell commands that setting asks about, and sxh then adds a rule about them here.",
           "type": "array",
           "items": {
             "type": "string"

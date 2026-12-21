@@ -1,0 +1,11 @@
+{
+ "program": "sxh",
+ "run": "pwbare.stream-json",
+ "exit_code": 1,
+ "stdout": "",
+ "stderr": "Starting sxh-daemon…\nsxh: cannot start in bypassPermissions mode: denied\nsxh: hint: set \"daemon\": {\"permissions\": {\"allowBypass\": true}} in ~/.sxh/settings.json and restart sxh-daemon\n",
+ "records": null,
+ "duration": "7.696s",
+ "workspace": "/var/tmp/cc353/c2/w/runs/sxh/pwbare.stream-json/ws",
+ "home": "/var/tmp/cc353/c2/w/runs/sxh/pwbare.stream-json/home"
+}

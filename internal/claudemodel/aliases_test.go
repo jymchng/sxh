@@ -66,3 +66,43 @@ func TestStripLong(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.353's step down of a family alias (probes of
+// 2026-12-20).
+func TestStepDown(t *testing.T) {
+	pin := func(k string) (string, bool) {
+		if k == "ANTHROPIC_DEFAULT_OPUS_MODEL" {
+			return "claude-opus-5-5", true
+		}
+		return "", false
+	}
+	for _, c := range []struct {
+		name     string
+		plan     bool
+		from, to string
+	}{
+		{"default", false, "claude-opus-5-5", "claude-opus-5"},
+		{"Opus", false, "claude-opus-5-5", "claude-opus-5"},
+		{"best", false, "claude-opus-5-5", "claude-opus-5"},
+		{"opus[1m]", false, "claude-opus-5-5", "claude-opus-5"},
+		{"sonnet", false, "claude-sonnet-5-5", "claude-sonnet-5"},
+		{"sonnet[1m]", false, "claude-sonnet-5-5", "claude-sonnet-5"},
+		{"opusplan", false, "claude-sonnet-5-5", "claude-sonnet-5"},
+		{"opusplan", true, "claude-opus-5-5", "claude-opus-5"},
+		{"fable", false, "claude-fable-5-2", "claude-fable-5-1"},
+		{"haiku", false, "", ""},
+		{"haiku", true, "claude-sonnet-5-5", "claude-sonnet-5"},
+		{"claude-opus-5-5", false, "", ""},
+	} {
+		from, to, ok := StepDown(c.name, c.plan, nil)
+		if from != c.from || to != c.to || ok != (c.to != "") {
+			t.Errorf("StepDown(%q, plan %v) = %q %q %v, want %q %q", c.name, c.plan, from, to, ok, c.from, c.to)
+		}
+	}
+	if _, _, ok := StepDown("opus", false, pin); ok {
+		t.Error("a pinned family steps down")
+	}
+	if _, to, ok := StepDown("sonnet", false, pin); !ok || to != "claude-sonnet-5" {
+		t.Error("another family's pin stops the step")
+	}
+}

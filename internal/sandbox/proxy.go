@@ -121,6 +121,13 @@ const (
 	WhyNotAllowed   = "host is not on the allow list"
 	WhyUserDenied   = "user denied"
 	WhyPromptFailed = "permission prompt failed"
+	// WhyAskedAfterTurn is Claude Code 2.1.353's reason for a host off
+	// the lists that the user is asked about once the turn ends (live:
+	// the stub's requests of captures cc-2.1.353/sandbox-site-prompt,
+	// D353-100; 2.1.351/352 ended "Don't retry it outside the sandbox
+	// or look for another way. Go on with what doesn't need it, or end
+	// your turn").
+	WhyAskedAfterTurn = "Not on the network sandbox's allowlist. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. A message after your turn closes that, and a rerun asks again"
 )
 
 // Rules supplies the current allow and deny lists.

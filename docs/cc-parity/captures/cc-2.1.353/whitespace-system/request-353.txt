@@ -1,0 +1,6 @@
+keys ['model', 'messages', 'system', 'tools', 'metadata', 'max_tokens', 'thinking', 'context_management', 'output_config', 'stream']
+system ["x-anthropic-billing-header: cc_version=2.1.353.bca; cc_entrypoint=sdk-cli;", "You are a Claude agent, built on Anthropic's Claude Agent SDK."]
+tools ['Agent', 'Bash', 'Edit', 'ListAgents', 'Read', 'ReportFindings', 'ScheduleWakeup', 'Skill', 'ToolSearch', 'Workflow', 'DeferredToolPlaceholder', 'Write'] effort medium thinking {'type': 'adaptive', 'display': 'omitted'}
+  user text '<system-reminder>\nAttribution for git commits and pull reque'
+  user text 'hello'
+  system text '# Environment\nYou have been invoked in the following environ'

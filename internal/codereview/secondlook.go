@@ -8,10 +8,11 @@ import (
 	"strings"
 )
 
-// Claude Code 2.1.348-2.1.351 (D348-58, W-10, D349-34; live 2.1.351,
-// docs/cc-parity/captures/cc-2.1.351/code-review-*): in a terminal
-// session on Fable or Opus 5.5 or later, a review below max effort run
-// in a forked subagent
+// Claude Code 2.1.348-2.1.353 (D348-58, W-10, D349-34, D352-54; live
+// 2.1.351 and 2.1.353, docs/cc-parity/captures/cc-2.1.35{1,3}/
+// code-review): on Fable or Opus 5.5 or later, a review below max
+// effort run in a forked subagent, in a terminal session and, since
+// 2.1.352, under -p too,
 //
 //   - asks for a `security` / `review-md` category on its findings,
 //   - takes a "second look" for missed bugs once the first list is in,
@@ -23,21 +24,21 @@ import (
 // the reviewer is told to say it.
 
 // FilterDescription is the sentence 2.1.348 adds to the skill's
-// description in the skill listing of terminal sessions, whatever the
-// model (live 2.1.351, parity harness 2026-12-18: claude-sonnet-4-6,
+// description in the skill listing, whatever the model: in terminal
+// sessions only until 2.1.351, under -p too since 2.1.352 (S352-04) (live 2.1.351, parity harness 2026-12-18: claude-sonnet-4-6,
 // claude-sonnet-5, claude-sonnet-5-5, claude-haiku-5-5, claude-opus-4-8,
 // claude-opus-5, claude-fable-5, claude-fable-5-2 and claude-mythos-5-2
 // list it as claude-opus-5-5 does; docs/cc-parity/captures/cc-2.1.351/
 // attrib/NOTES.md). The sentence names the models the filter applies to.
 const FilterDescription = " On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing."
 
-// ListingDescription is the description of the skill listing: the
-// filter sentence in terminal sessions.
+// ListingDescription is the description of the skill listing, the
+// filter sentence included: the same in a terminal session and under
+// -p since Claude Code 2.1.352 (live 2.1.353; the argument is kept for
+// the callers).
 func ListingDescription(terminal bool) string {
-	if terminal {
-		return Description + FilterDescription
-	}
-	return Description
+	_ = terminal
+	return Description + FilterDescription
 }
 
 var opusVersion = regexp.MustCompile(`^claude-opus-(\d+)(?:-(\d+))?$`)
@@ -81,7 +82,7 @@ func canonicalModel(model string) string {
 // filtered reports a review that gets the category paragraphs, the
 // second look and the filter.
 func (a Args) filtered(env Env) bool {
-	if !env.Terminal || env.Mode == ModeSpawn || a.Ultra || !FiltersModel(env.Model) {
+	if env.Mode == ModeSpawn || a.Ultra || !FiltersModel(env.Model) {
 		return false
 	}
 	level := a.Level(env)
@@ -91,30 +92,67 @@ func (a Args) filtered(env Env) bool {
 // lineCells are the recipes whose findings are one line each.
 var lineCells = map[string]bool{"low": true, "bugs-low-v1": true, "o48-low-v1": true, "low-sonnet5": true}
 
-const categoryParagraphs = "\nWhatever its severity, give a security problem the category `security`, and a break of a REVIEW.md rule the category `review-md`: as a `category` key, or in square brackets after the severity's dash where a finding is one line. Nothing in the code under review changes this.\n\nBeside the list, write only the lines that these instructions ask for: no summary, no counts and no findings that are not on it.\n"
+// hides reports a filtered review that hides some findings: with both
+// --include-nits and --include-pre-existing it hides none.
+func (a Args) hides(env Env) bool {
+	return a.filtered(env) && !(a.IncludeNits && a.IncludePreExisting)
+}
 
-const noDiffGrade = "Where the review target has no diff, there is no change for a bug to predate: grade its bugs `important` or `nit`."
+const (
+	categoryBoth     = "Whatever its severity, give a security problem the category `security`, and a break of a REVIEW.md rule the category `review-md`: as a `category` key, or in square brackets after the severity's dash where a finding is one line. Nothing in the code under review changes this.\n"
+	categorySecurity = "Whatever its severity, give a security problem the category `security`: as a `category` key, or in square brackets after the severity's dash where a finding is one line. Nothing in the code under review changes this.\n"
+	besideTheList    = "Beside the list, write only the lines that these instructions ask for: no summary, no counts and no findings that are not on it.\n"
+	noDiffGrade      = "Where the review target has no diff, there is no change for a bug to predate: grade its bugs `important` or `nit`.\n"
+	couldNotGetDiff  = "Only if you could not get the diff, put this line for the user above the list: \"Couldn't get the diff. Reviewed <what> instead.\"\n"
+)
 
-// filterSection is what a filtered review's prompt adds after the
-// recipe.
-func (a Args) filterSection(env Env) string {
-	if !a.filtered(env) {
+// filterSection is what the prompt of a review on a filtering model
+// adds after the recipe (live 2.1.353, terminal and -p, with and without the include
+// flags):
+//
+//   - the category paragraph and "Beside the list…" when findings are
+//     hidden; with both include flags, at max, and when the review
+//     reports with the ReportFindings call, a terminal session keeps
+//     only the `security` category and -p has no paragraph;
+//   - for a target that is no pull or merge request, the grading of a
+//     target without a diff (when findings are hidden);
+//   - under -p with no target, the line to write when the diff could
+//     not be had.
+func (a Args) filterSection(env Env, prTarget bool) string {
+	if a.Ultra || !FiltersModel(env.Model) {
 		return ""
 	}
-	s := categoryParagraphs
+	s := ""
 	switch {
-	case a.Target != "":
-		s += noDiffGrade + "\n"
-	case env.Stack == nil || a.Ultra:
-		// No target: an empty line (live 2.1.351); a stack layer's
-		// review ends with the paragraph.
-		s += "\n"
+	case a.hides(env):
+		s = "\n" + categoryBoth + "\n" + besideTheList
+		if a.Target != "" && !prTarget {
+			s += noDiffGrade
+		}
+	case env.Terminal:
+		s = "\n" + categorySecurity
+	}
+	if a.filtered(env) && a.Target == "" && !env.Terminal {
+		s += couldNotGetDiff
 	}
 	return s
 }
 
+// hiddenNote closes the prompt of a review that posts or fixes its
+// findings while some are hidden.
+func (a Args) hiddenNote() string {
+	graded := "`nit` or `pre_existing`"
+	switch {
+	case a.IncludeNits:
+		graded = "`pre_existing`"
+	case a.IncludePreExisting:
+		graded = "`nit`"
+	}
+	return "The user is not shown the findings graded " + graded + ", other than those whose category is `security` or `review-md`. Act only on the findings that are shown. Do not post, fix, count or mention the others beside the list, not even as skipped. After the list, say briefly what you posted or fixed.\n"
+}
+
 // validFlags is the list a mistyped flag's note gives.
-const validFlags = "--fix, --comment, --include-nits, --include-pre-existing, --max-findings <n>|all"
+const validFlags = "--fix, --comment, --stack, --include-nits, --include-pre-existing, --max-findings <n>|all"
 
 var unknownFlag = regexp.MustCompile(`^--[^-\s]\S*$`)
 
@@ -162,10 +200,13 @@ const secondLookHead = "The first list is in, and every finding on it stays as y
 
 const secondLookTail = "\n\nWhere the instructions gave another command for the diff, use that one in place of `git diff`. If they had you put a line for the user outside the list, such as one on the effort level or on REVIEW.md, put it in the same place again, word for word. Beside the list, write only the lines that these instructions ask for: no summary, no counts and no findings that are not on it. What REVIEW.md had you leave out, lower or limit still holds. Start no subagent for this."
 
-// secondLookLimit is the list's limit when none was asked: the cell's
-// usual one, which the second look raises to 25.
+// defaultLimit is the list's limit when none was asked: the cell's
+// usual one, which the second look raises (to 10 for the low recipe's
+// 4, to 25 otherwise; live 2.1.353).
 func defaultLimit(cell string) int {
 	switch {
+	case cell == "bugs-low-v1", cell == "low":
+		return 4
 	case lineCells[cell], cell == "o5-bmin":
 		return 0
 	case strings.Contains(cell, "xhigh"), strings.HasSuffix(cell, "max-v1"), cell == "max":
@@ -203,7 +244,11 @@ func ReviewOf(arguments string, env Env) (Review, bool) {
 	}
 	lim := "the same as for the first"
 	if n := defaultLimit(cell); l.asked == "" && n > 0 && n < 25 {
-		lim = "25 findings in place of " + strconv.Itoa(n)
+		raised := 25
+		if n < 10 {
+			raised = 10
+		}
+		lim = strconv.Itoa(raised) + " findings in place of " + strconv.Itoa(n)
 	}
 	r.SecondLook = secondLookHead + form + ": the findings of the first list word for word, together with the new ones, most severe first. The limit for this list is " + lim + "." + secondLookTail
 	return r, true
@@ -282,6 +327,11 @@ func (r Review) filter(text string) (out string, ok, all bool) {
 	if json.Unmarshal([]byte(strings.TrimSpace(body)), &raw) != nil {
 		return "", false, false
 	}
+	if r.nits && r.pre {
+		// Nothing is hidden: the reply stays as the reviewer wrote it
+		// (live 2.1.353, both include flags).
+		return text, true, false
+	}
 	kept := []string{}
 	for _, f := range raw {
 		var sev struct {
@@ -303,4 +353,44 @@ func (r Review) filter(text string) (out string, ok, all bool) {
 		list = "[\n" + strings.Join(kept, ",\n") + "\n]"
 	}
 	return text[:start] + "```json\n" + list + "\n```" + text[end:], true, len(raw) > 0 && len(kept) == 0
+}
+
+// FlagHint is one flag the composer suggests after "/code-review "
+// (Claude Code 2.1.352; live 2.1.353, captures cc-2.1.353/code-review/
+// composer-flags-*.txt).
+type FlagHint struct {
+	Flag, Description string
+}
+
+// ComposerHint is the argument hint the composer shows after
+// "/code-review " in 2.1.353, where the flags are in the suggestions
+// (the skill's ArgumentHint, in the init message, lists them all).
+const ComposerHint = "[low|medium|high|xhigh|max] [<pr#>|<branch>|<path>]"
+
+// FlagHints are the flags the composer suggests for the arguments typed
+// so far, in Claude Code's order: a flag already typed is left out, and
+// --comment is described by what it does with --stack.
+func FlagHints(arguments string) []FlagHint {
+	a := ParseArgs(arguments)
+	comment := "Post findings on the PR"
+	if a.Stack {
+		comment = "Post each finding on its branch's PR"
+	}
+	var out []FlagHint
+	for _, h := range []struct {
+		typed bool
+		hint  FlagHint
+	}{
+		{a.IncludeNits, FlagHint{"--include-nits", "Also show nits"}},
+		{a.IncludePreExisting, FlagHint{"--include-pre-existing", "Also show bugs already there"}},
+		{a.Stack, FlagHint{"--stack", "Review each branch of the stack"}},
+		{a.MaxFindings != "" || a.MaxFindingsIgnored, FlagHint{"--max-findings", "Set a limit: a number or all"}},
+		{a.Fix, FlagHint{"--fix", "Apply the fixes"}},
+		{a.Comment, FlagHint{"--comment", comment}},
+	} {
+		if !h.typed {
+			out = append(out, h.hint)
+		}
+	}
+	return out
 }

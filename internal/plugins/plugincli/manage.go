@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -36,6 +37,8 @@ type cli struct {
 	userDir  string
 	// last is the message of the last ok or fail line (for --json).
 	last string
+	// extra are more members of the --json line, after "message".
+	extra []jsonField
 }
 
 // opts are the parsed arguments of a command: flags with a value,
@@ -348,11 +351,22 @@ func (c *cli) setEnabled(args []string, on bool) int {
 		if err != nil {
 			return c.fail("Failed to disable plugins: %v", err)
 		}
-		if n == 0 {
-			fmt.Fprintln(c.out, "No enabled plugins to disable")
-			return 0
+		// Built-ins that are on by default stay on (Claude Code 2.1.353):
+		// the message counts them and --json names them.
+		left := builtinsLeftOn(c.mk.Enabled)
+		suffix := ""
+		if k := len(left); k == 1 {
+			suffix = " (1 default built-in plugin stays on)"
+		} else if k > 1 {
+			suffix = fmt.Sprintf(" (%d default built-in plugins stay on)", k)
 		}
-		return c.ok("Disabled %d plugin%s", n, plural(n))
+		if len(left) > 0 {
+			c.extra = []jsonField{{"builtinsLeftOn", left}}
+		}
+		if n == 0 {
+			return c.ok("No enabled plugins to disable%s", suffix)
+		}
+		return c.ok("Disabled %d plugin%s%s", n, plural(n), suffix)
 	}
 	name, _ := market.SplitID(o.pos[0])
 	t, err := c.mk.Toggle(o.pos[0], o.vals["scope"], on)
@@ -378,6 +392,23 @@ func (c *cli) update(args []string) int {
 		return c.fail("Failed to update plugin %q: %v", name, err)
 	}
 	return c.ok("%s", res.Message())
+}
+
+// folderVersion is the version in a plugin folder's manifest, "" when
+// it has none.
+func folderVersion(dir string) string {
+	var m struct {
+		Version string `json:"version"`
+	}
+	for _, f := range []string{filepath.Join(dir, ".claude-plugin", "plugin.json"), filepath.Join(dir, "plugin.json")} {
+		if b, err := os.ReadFile(f); err == nil {
+			if json.Unmarshal(b, &m) == nil {
+				return m.Version
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 func orDefault(s, d string) string {
@@ -427,7 +458,14 @@ func (c *cli) list(args []string) int {
 			}
 			if p.ReadFrom != p.InstallPath {
 				row["readFromFolder"] = p.ReadFrom
+				// The version the folder's plugin.json gives now
+				// (Claude Code 2.1.353, measured: it follows the folder,
+				// "version" stays the installed one).
+				if v := folderVersion(p.ReadFrom); v != "" {
+					row["folderVersion"] = v
+				}
 			}
+			row["projectEnabled"] = c.mk.ProjectEnabled(p.ID)
 			if p.ProjectPath != "" {
 				row["projectPath"] = p.ProjectPath
 			}
@@ -440,6 +478,7 @@ func (c *cli) list(args []string) int {
 				}
 				row["errors"], row["errorDetails"] = msgs, details
 			}
+			listServers(row, p.ReadFrom)
 			rows = append(rows, row)
 		}
 		for _, p := range sd {
@@ -524,6 +563,66 @@ func (c *cli) list(args []string) int {
 		}
 	}
 	return 0
+}
+
+// listServers adds a plugin's MCP servers to its `plugin list --json`
+// row as the plugin declares them: ${user_config.KEY} stays a
+// placeholder, for an MCPB (.mcpb, .dxt) server too (Claude Code
+// 2.1.352, D352-59: up to 2.1.351 the saved values, secrets included,
+// were printed for those), with "mcpServerNamespace" and
+// "hasUserConfig".
+func listServers(row map[string]any, dir string) {
+	p, err := plugins.Load(dir, plugins.ScopeUser)
+	if err != nil {
+		return
+	}
+	hasConfig := !plugins.PluginOptionSchema(p).Empty()
+	servers := map[string]any{}
+	prefix := plugins.MCPServerName(p.Name, "")
+	for _, s := range p.MCPServers {
+		if b := s.Bundle; b != nil {
+			hasConfig = hasConfig || len(b.Fields) > 0
+			here := func(v string) string { return strings.ReplaceAll(v, "${__dirname}", b.Dir) }
+			def := map[string]any{"command": here(b.Command)}
+			if b.Args != nil {
+				args := make([]string, len(b.Args))
+				for i, a := range b.Args {
+					args[i] = here(a)
+				}
+				def["args"] = args
+			}
+			if len(b.Env) > 0 {
+				env := map[string]string{}
+				for k, v := range b.Env {
+					env[k] = here(v)
+				}
+				def["env"] = env
+			}
+			def["pluginEndpointTemplated"] = true
+			servers[b.Server] = def
+			continue
+		}
+		servers[strings.TrimPrefix(s.Name, prefix)] = s.Unexpanded
+	}
+	if len(servers) > 0 {
+		row["mcpServers"], row["mcpServerNamespace"] = servers, p.Name
+	}
+	if hasConfig {
+		row["hasUserConfig"] = true
+	}
+}
+
+// builtinsLeftOn are the built-ins `plugin disable --all` leaves alone:
+// those that are on, in Claude Code's order (agents-md,
+// plugin-authoring, verbs of the ones sxh has).
+func builtinsLeftOn(enabled func(string) bool) []string {
+	var out []string
+	for _, id := range []string{plugins.BuiltinAgentsMD, plugins.BuiltinPluginAuthoring, plugins.BuiltinVerbs} {
+		if enabled(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // cliBuiltins are the built-ins `plugin list` shows.
@@ -812,6 +911,7 @@ func (c *cli) jsonResult(command string, args []string, instead bool, run func([
 		}
 	}
 	fields = append(fields, jsonField{"message", c.last})
+	fields = append(fields, c.extra...)
 	fmt.Fprintln(c.out, encodeFields(fields))
 	return code
 }

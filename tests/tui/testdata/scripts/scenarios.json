@@ -149,7 +149,8 @@
           "match_tool_result": "(?i)plan mode|ExitPlanMode|denied",
           "text": ["Plan mode blocks edits, so here is the plan."],
           "tool_calls": [
-            {"id": "call_plan_exit", "name": "ExitPlanMode", "args": {"plan": "# Plan-title-marker\n\n1. Write plan-output.txt\n2. Report back\n"}}
+            {"id": "call_plan_file", "name": "Write", "args": {"path": "{{plan_file}}", "content": "# Plan-title-marker\n\n1. Write plan-output.txt\n2. Report back\n"}},
+            {"id": "call_plan_exit", "name": "ExitPlanMode", "args": {}}
           ]
         },
         {
@@ -232,7 +233,8 @@
       "steps": [
         {
           "tool_calls": [
-            {"id": "call_team_exit", "name": "ExitPlanMode", "args": {"plan": "# Team-plan-title-marker\n\n1. Team-plan-step-marker\n2. Report back\n"}}
+            {"id": "call_team_file", "name": "Write", "args": {"path": "{{plan_file}}", "content": "# Team-plan-title-marker\n\n1. Team-plan-step-marker\n2. Report back\n"}},
+            {"id": "call_team_exit", "name": "ExitPlanMode", "args": {}}
           ]
         },
         {

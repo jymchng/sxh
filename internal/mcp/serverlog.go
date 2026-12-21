@@ -113,3 +113,24 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// flush hands a last line that has no line end to fn (the server
+// ended, or was stopped, in the middle of a line).
+func (w *lineWriter) flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if s := strings.TrimRight(string(w.buf), "\r"); strings.TrimSpace(s) != "" {
+		w.line(s)
+	}
+	w.buf = nil
+}
+
+// DebugStderrLine is the debug log line of what a connected local
+// server printed on its standard error (Claude Code 2.1.353, live:
+// `<time> [DEBUG] MCP server "errsrv" Server stderr: probe-stderr: tool
+// called`; the text after the time and the level). 2.1.352 wrote
+// nothing for it. /debug's prompt tells the model to grep for "Server
+// stderr:".
+func DebugStderrLine(server, line string) string {
+	return `MCP server "` + server + `" Server stderr: ` + line
+}

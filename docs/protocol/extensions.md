@@ -80,6 +80,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tools_error` | `mcp.list` `tools_error` (a connected server whose `tools/list` does not match the MCP schema: no tools) and `tools_left_out` (tools left out for an input schema the API would reject); see [`mcp.list`](#mcplist-session_id) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `mcp_sign_in_prompt` | a tool call to a remote server that needs a sign-in asks to sign in (elicitation `purpose: "sign_in"`) and runs again once signed in ([interactions.md](interactions.md#elicitation)) |
+| `mcp_sign_in_confirm` | a sign-in Claude started with a server's `mcp__<server>__authenticate` tool is confirmed by the person (elicitation `purpose: "sign_in_confirm"`) before the code is exchanged ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
@@ -1296,8 +1297,43 @@ goes on, and the call keeps running up to `mcp.background_timeout` (default
 
 When the call ends, a durable `mcp.task_ended` is recorded and its result
 reaches the model as an automatic input of the session (source `system`,
-metadata `trigger: "mcp_task"`, `mcp_task_id`, `mcp_server`): "MCP task
-mcpt_… (server/tool) completed after 2m31s. Result: …". The result is
+metadata `trigger: "mcp_task"`, `mcp_task_id`, `mcp_server`), Claude Code
+2.1.353's notification (live,
+`docs/cc-parity/captures/cc-2.1.353/mcp-send-now`):
+
+```
+<task-notification>
+<task-id>mcpt_…</task-id>
+<status>completed</status>
+<summary>MCP task mcpt_… (server/tool) completed.</summary>
+<result>
+…
+</result>
+</task-notification>
+```
+
+A failed task has `<status>failed</status>`, the summary `MCP task mcpt_…
+(server/tool) failed.` and a result that starts with `Task failed: `. A
+task the user stops (`mcp.task_stop`) starts no turn: its notice
+(`<tool-use-id>`, `<status>killed</status>`, the summary `Task
+"server/tool" was stopped by the user. No result will follow. The MCP
+server may already have done some of the work, or may still finish it.`
+and a `<note>`) is held and reaches the model with the user's next
+message. A task the model stops with `TaskStop` gets no notice; the
+tool answers `Task mcpt_… (“server/tool”) is stopped. Cancellations are
+fire and forget, …`.
+
+A message sent now (`turn.send_now`, [turns.md](turns.md) §1) moves a
+running MCP call to the background at once, whatever
+`mcp.auto_background` says, unless background tasks or MCP tasks are
+off, the session is a subagent other than a fork, or the call waits on
+an elicitation. The tool's result then reads `MCP tool "server/tool" was
+moved to the background as task mcpt_… so that a message that arrived
+while it was running can reach you; it was not interrupted and keeps
+running; …` (result data `for_message: true`; `mcp.task_started` has a
+small `after_ms`).
+
+The result is
 whole up to 50,000 characters (the tool's
 `_meta["anthropic/maxResultSizeChars"]`, at most 500,000, when it sets
 one; then at most 100,000). A longer one is saved as
@@ -1678,8 +1714,26 @@ absolute plugin directory without enabling anything. Result:
 ```json
 {"path": "/abs/plugin", "valid": true, "name": "toolkit", "version": "1.2.0", "description": "...",
  "digest": "3f9a…", "components": [...], "counts": {...}, "executables": [...],
- "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...]}
+ "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...], "text": "Validating plugin manifest: …"}
 ```
+
+`errors` and `warnings` are Claude Code 2.1.353's `plugin validate`
+findings as `<path>: <message>`: the manifest's (schema errors in its
+words, missing listed paths, unknown fields with "did you mean"), then
+those of each checked file (skills, agents, commands, `hooks/hooks.json`,
+`.mcp.json`) prefixed with the file's path in the plugin
+(`hooks/hooks.json: hooks: hooks.Nope: unknown hook event; …`). A folder
+with no plugin.json is valid when its files are (Claude Code validates
+its components). `hosts` and `undeclared_hosts` are sxh's own scan of
+the plugin's files; a host counts as declared when the manifest's
+`network.hosts` (Claude Code's key) or sxh's older `hosts` lists it.
+`sxh plugin validate --json` prints Claude Code's own report instead
+(`success`, `strict`, `target`, `manifest`, `contents`, `provides`,
+`hosts`, `runs`, `advice`, `directory`), built from the same checks.
+`text` is the whole report as Claude Code 2.1.353's `plugin validate`
+prints it in a session (per-file sections, Provides/Runs/Hosts, the
+plugin directory checks with `•` rows, the verdict); clients show it as
+it is when present.
 
 ### Marketplaces
 

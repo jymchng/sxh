@@ -52,6 +52,10 @@ func TestPlugins(t *testing.T) {
 	if !rep.Valid || rep.Name != "toolkit" || rep.Digest == "" {
 		t.Fatalf("validate = %+v", rep)
 	}
+	// The report as Claude Code 2.1.353 prints it (plugincli.SessionValidationText).
+	if !strings.HasPrefix(rep.Text, "Validating ") {
+		t.Fatalf("validate text = %q", rep.Text)
+	}
 	for _, kind := range []string{"command", "skill", "agent", "hook", "mcp_server", "output_style", "theme"} {
 		if _, ok := rep.Counts[kind]; !ok {
 			t.Fatalf("counts lack %s: %v", kind, rep.Counts)

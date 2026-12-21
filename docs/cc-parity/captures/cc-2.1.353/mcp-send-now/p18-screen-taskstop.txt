@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p18
+
+
+❯ probe
+
+  Called slow
+
+❯ hello now
+
+● done
+
+✻ Brewed for 13s · done 1:54 AM
+
+❯ stopit
+
+● Stop Task
+  ⎿  slow/act · stopped
+
+● done
+
+✻ Crunched for 1s · done 1:54 AM
+
+❯ what now
+
+● done
+
+✻ Worked for 1s · done 1:54 AM
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

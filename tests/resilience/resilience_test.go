@@ -432,7 +432,7 @@ func TestCrashResumesTurnAndReportsInterruptedCalls(t *testing.T) {
 		_ = it.Decode(&c)
 		results[c.CallID] = fmt.Sprint(c.Output)
 	}
-	if !strings.Contains(results["c1"], "Interrupted: sxh-daemon stopped unexpectedly") {
+	if results["c1"] != agent.SessionEndedText { // Claude Code 2.1.353's text for a call whose session ended under it
 		t.Fatalf("c1 result = %q", results["c1"])
 	}
 	if !strings.Contains(results["c2"], "remember the milk") {

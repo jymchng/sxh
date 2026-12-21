@@ -50,6 +50,40 @@ func (s *Services) hooks() *agent.Hooks {
 // provider lists): it selects that provider for a session that
 // configured none.
 func (s *Services) ModelSelection(sess *session.Session) (provider, model string) {
+	provider, model, _ = s.modelSelection(sess)
+	return provider, model
+}
+
+// ConfigModelAlias is the session config key naming the Claude Code
+// family alias (sonnet, opus, …) a subagent's model id was chosen by
+// (the Agent tool's model, the definition's `model: opus`), so that the
+// alias's step down to the family's previous model applies to it too.
+const ConfigModelAlias = "model_alias"
+
+// ModelAlias is the Claude Code alias (lower case: "opus", "default",
+// "opusplan", …) that chooses the session's model, "" when the model
+// is named by an id or is a provider's own default: "default" for the
+// anthropic provider set up from the environment when nothing names a
+// model, the alias of --model, /model, ANTHROPIC_MODEL or the `model`
+// setting, or the alias a subagent was started with
+// (ConfigModelAlias).
+func (s *Services) ModelAlias(sess *session.Session) string {
+	_, model, byDefault := s.modelSelection(sess)
+	switch {
+	case byDefault:
+		return "default"
+	case claudemodel.IsAlias(model):
+		return strings.ToLower(strings.TrimSpace(model))
+	}
+	if a := strings.ToLower(strings.TrimSpace(sess.Config[ConfigModelAlias])); a != "" && claudemodel.IsAlias(a) {
+		return a
+	}
+	return ""
+}
+
+// modelSelection is ModelSelection; byDefault reports the model of
+// Claude Code's "default" alias, taken because nothing names a model.
+func (s *Services) modelSelection(sess *session.Session) (provider, model string, byDefault bool) {
 	provider = sess.Config[ConfigProvider]
 	model = sess.Config[ConfigModel]
 	if model == "" {
@@ -111,10 +145,11 @@ func (s *Services) ModelSelection(sess *session.Session) (provider, model string
 			}
 			if id, ok := claudemodel.ResolveAlias("default", false, lookup); ok {
 				model = id
+				byDefault = true
 			}
 		}
 	}
-	return provider, model
+	return provider, model, byDefault
 }
 
 // claudeDefault reports the anthropic provider sxh set up from the

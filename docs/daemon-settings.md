@@ -760,6 +760,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
 | `SXH_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | reads | max_tokens of every model call on every provider (default: the model's default output limit; capped at the model's upper limit; see "Output limit") |
 | `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
+| `SXH_DISABLE_NONSTREAMING_FALLBACK` | `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK` | reads | a model response stream that fails is retried as a stream, not sent again without streaming (Anthropic providers) |
 | `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
 | `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
 | `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both |
@@ -801,6 +802,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_MCP_TASKS` | `CLAUDE_CODE_DISABLE_MCP_TASKS` | reads | 1 keeps every MCP tool call in the foreground: none moves to the background as an MCP task (also read from the session's settings env) |
 | `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
 | `SXH_DISABLE_ATTACHMENTS` | `CLAUDE_CODE_DISABLE_ATTACHMENTS` | reads | any value turns attachments off, as bare mode does: an @ mention in a prompt is sent as the text typed, not read, and the SendMessage tool moves nothing a running background subagent is running; of the per-turn notices only the agent types, environment, model, output style and language are sent (no deferred tools, skill listing, MCP instructions, plan mode, task or token reminders) |
+| `SXH_DISABLE_ENVIRONMENT_INFO` | `CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO` | reads | 1 leaves the `# Environment` block (working directory, git, platform, shell, OS) and the model line out of what the model is sent (Claude Code 2.1.353) |
+| `SXH_DISABLE_CURRENT_DATE` | `CLAUDE_CODE_DISABLE_CURRENT_DATE` | reads | 1 leaves the date ("Today's date is …", and the notice when the day changes) out of what the model is sent (Claude Code 2.1.353) |
 | `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |
 | `SXH_NEW_INIT` | `CLAUDE_CODE_NEW_INIT` | reads | 1 makes /init Claude Code's interactive variant: it asks what to set up (AGENTS.md, CLAUDE.local.md, skills, hooks) and proposes before writing (read by sxh-daemon) |
 | `SXH_DISABLE_EXPLORE_PLAN_AGENTS` | `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS` | reads | leave out the built-in Explore and Plan agents (agents.disable_explore_plan) |

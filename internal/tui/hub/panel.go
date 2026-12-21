@@ -84,6 +84,11 @@ func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent
 // after it ended (a zero now: no linger), is an idle teammate, or is
 // keep (the viewed agent or one of its ancestors).
 func PanelListed(a *state.Subagent, keep string, now time.Time) bool {
+	if a.Type == webFetchAgentType {
+		// Claude Code 2.1.353 (D353-103): a web fetch is one tool call
+		// in the transcript, with no agent panel row.
+		return false
+	}
 	lingers := !now.IsZero() && now.Before(lingerUntil(a))
 	return a.Live() || lingers || teamIdle(a) || (keep != "" && a.ChildID == keep)
 }

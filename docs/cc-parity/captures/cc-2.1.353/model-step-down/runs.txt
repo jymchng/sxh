@@ -1,0 +1,203 @@
+## step2_agent.stream-json  exit 0
+   scenario: {"args": ["--agents", "{\"x\":{\"description\":\"d\",\"prompt\":\"You are x.\",\"model\":\"opus\"}}", "--agent", "x", "--model", "claude-sonnet-4-6"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-4-6:200
+   result: success is_error=False 'Model answer.'
+## step2_credit.stream-json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400
+   result: success is_error=True 'Credit balance is too low'
+## step2_def-fb-both.stream-json  exit 0
+   scenario: {"args": ["--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-sonnet-5-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5", "content": "Switched to Sonnet 5.5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:08:00.593Z"}
+   result: success is_error=False 'Model answer.'
+## step2_def-fb.stream-json  exit 0
+   scenario: {"args": ["--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-sonnet-5-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5", "content": "Switched to Sonnet 5.5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:07:54.113Z"}
+   result: success is_error=False 'Model answer.'
+## step2_f401.stream-json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 401, "error_type": "authentication_error", "message": "invalid x-api-key"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:401
+   result: success is_error=True 'Invalid API key · Fix external API key'
+## step2_f413.stream-json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 413, "error_type": "request_too_large", "message": "Request exceeds the maximum allowed number of bytes."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:413
+   result: success is_error=True 'Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation.'
+## step2_fable.stream-json  exit 1
+   scenario: {"args": ["--model", "fable"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "fable"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-fable-5-2:404 claude-fable-5-1:404 claude-fable-5-1:404:nostream
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-fable-5-2", "fallback_model": "claude-fable-5-1", "content": "Switched to Fable 5.1 because Fable 5.2 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:08:06.407Z"}
+   result: success is_error=True "There's an issue with the selected model (claude-fable-5-1). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step2_id-fb-400.stream-json  exit 0
+   scenario: {"args": ["--model", "claude-opus-5-5", "--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "messages: text content blocks must be non-empty"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-sonnet-5-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5", "content": "Switched to Sonnet 5.5 because Opus 5.5 returned an error that could not be retried (400 messages: text content blocks must be non-empty)", "session_id": "<session>", "written_at": "2026-12-20T23:08:03.000Z"}
+   result: success is_error=False 'Model answer.'
+## step2_id-fb-403.stream-json  exit 1
+   scenario: {"args": ["--model", "claude-opus-5-5", "--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 403, "error_type": "permission_error", "message": "nope"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403
+   result: success is_error=True 'API Error: 403 nope'
+## step2_id-fb.stream-json  exit 0
+   scenario: {"args": ["--model", "claude-opus-5-5", "--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-sonnet-5-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5", "content": "Switched to Sonnet 5.5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:07:51.593Z"}
+   result: success is_error=False 'Model answer.'
+## step2_settings-model.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:08:22.191Z"}
+   result: success is_error=False 'Model answer.'
+## step2_toolong.stream-json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "prompt is too long: 250000 tokens > 200000 maximum"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400
+   result: success is_error=True 'Prompt is too long · the request is ~250000 tokens (limit 200000) but this conversation is only ~2575 tokens — the rest is system prompt, tool definitions, and attachment content. A single-exchange conversation cannot be compacted; reduce attached files/tools or start with less context.'
+## step2_two.sdk  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200 claude-opus-5-5:404 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:08:25.400Z"}
+   result: success is_error=False 'Model answer.'
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:08:26.003Z"}
+   result: success is_error=False 'Model answer.'
+## step3_agent-id.stream-json  exit 1
+   scenario: {"args": ["--agents", "{\"x\":{\"description\":\"d\",\"prompt\":\"You are x.\",\"model\":\"claude-sonnet-5-5\"}}", "--agent", "x"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-5-5:404 claude-sonnet-5-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-sonnet-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step3_agent.stream-json  exit 0
+   scenario: {"args": ["--agents", "{\"x\":{\"description\":\"d\",\"prompt\":\"You are x.\",\"model\":\"sonnet\"}}", "--agent", "x"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-5-5:404 claude-sonnet-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-sonnet-5-5", "fallback_model": "claude-sonnet-5", "content": "Switched to Sonnet 5 because Sonnet 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:09:47.389Z"}
+   result: success is_error=False 'Model answer.'
+## step3_def-400model.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "The provided model identifier is invalid."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (400 The provided model identifier is invalid.)", "session_id": "<session>", "written_at": "2026-12-20T23:09:45.516Z"}
+   result: success is_error=False 'Model answer.'
+## step3_def-400x.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "messages: text content blocks must be non-empty"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (400 messages: text content blocks must be non-empty)", "session_id": "<session>", "written_at": "2026-12-20T23:09:35.806Z"}
+   result: success is_error=False 'Model answer.'
+## step3_def-403nope.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 403, "error_type": "permission_error", "message": "nope"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)", "session_id": "<session>", "written_at": "2026-12-20T23:09:38.919Z"}
+   result: success is_error=False 'Model answer.'
+## step3_def-403std.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 403, "error_type": "permission_error", "message": "Your API key does not have permission to use the specified resource."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 Your API key does not have permission to use the specified resource.)", "session_id": "<session>", "written_at": "2026-12-20T23:09:43.590Z"}
+   result: success is_error=False 'Model answer.'
+## step3_def-fb-list.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-haiku-4-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-haiku-4-5", "content": "Switched to Haiku 4.5 because Opus 5.5 is not available \u00b7 context window 1M \u2192 200K tokens", "session_id": "<session>", "written_at": "2026-12-20T23:09:39.799Z"}
+   result: success is_error=False 'Model answer.'
+## step3_haiku-env.stream-json  exit 1
+   scenario: {"args": ["--model", "sonnet"], "env": {"ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5"}, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-5-5:404 claude-sonnet-5-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-sonnet-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step3_id-fb-403std.stream-json  exit 1
+   scenario: {"args": ["--model", "claude-opus-5-5", "--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 403, "error_type": "permission_error", "message": "Your API key does not have permission to use the specified resource."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403
+   result: success is_error=True 'API Error: 403 Your API key does not have permission to use the specified resource.'
+## step3_tui.tui  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-haiku-5-5:404 claude-haiku-5-5:404:nostream claude-opus-5-5:404 claude-opus-5:200 claude-haiku-5-5:404 claude-haiku-5-5:404:nostream
+   stdout: ''
+## step4_def-fb-400.stream-json  exit 0
+   scenario: {"args": ["--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "messages: text content blocks must be non-empty"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-sonnet-5-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "last_resort", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5", "content": "Switched to Sonnet 5.5 because Opus 5.5 returned an error that could not be retried (400 messages: text content blocks must be non-empty)", "session_id": "<session>", "written_at": "2026-12-20T23:13:06.394Z"}
+   result: success is_error=False 'Model answer.'
+## step4_def-fb-403.stream-json  exit 1
+   scenario: {"args": ["--fallback-model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 403, "error_type": "permission_error", "message": "nope"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403
+   result: success is_error=True 'API Error: 403 nope'
+## step4_fb-same.stream-json  exit 0
+   scenario: {"args": ["--fallback-model", "opus"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:13:06.592Z"}
+   result: success is_error=False 'Model answer.'
+## step4_midstream.stream-json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "opus-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x", "stream_error": true}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:200 claude-opus-5-5:200:nostream claude-opus-5-5:200 claude-opus-5-5:200:nostream
+   result: error_during_execution is_error=True None
+## step4_subagent.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity-sub", "model": "sonnet-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}], ["sub", {"prompt": "parity-sub", "step": 0}, {}], ["call", {"prompt": "parity step", "step": 0, "tools": true}, {}], ["final", {"prompt": "parity step", "step": 1, "tools": true}, {}]]}
+   requests: claude-opus-5-5:200 claude-sonnet-5-5:404 claude-sonnet-5:200 claude-opus-5-5:200 claude-opus-5-5:200
+   result: success is_error=False 'The agent is done.'
+   result: success is_error=False 'OK.'
+## step_all404.json  exit 1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step"}, {"status": 404, "error_type": "not_found_error", "message": "model: x"}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:404 claude-opus-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-opus-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step_env-pin.json  exit 1
+   scenario: {"args": null, "env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5"}, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step_f400.json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "model claude-opus-5-5 is not supported"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_f400x.json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 400, "error_type": "invalid_request_error", "message": "messages: text content blocks must be non-empty"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_f403.json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 403, "error_type": "permission_error", "message": "Your API key does not have permission to use the specified resource."}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:403 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_f500.json  exit -1
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 500}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500 claude-opus-5-5:500
+   stdout: ''
+## step_nf-best.json  exit 0
+   scenario: {"args": ["--model", "best"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-default.json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-fable.json  exit 0
+   scenario: {"args": ["--model", "fable"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-fable-5-2:200
+   result: success is_error=False 'Model answer.'
+## step_nf-haiku.json  exit 1
+   scenario: {"args": ["--model", "haiku"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-haiku-5-5:404 claude-haiku-5-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-haiku-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step_nf-id.json  exit 1
+   scenario: {"args": ["--model", "claude-opus-5-5"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5-5:404:nostream
+   result: success is_error=True "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."
+## step_nf-opus.json  exit 0
+   scenario: {"args": ["--model", "opus"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-opus1m.json  exit 0
+   scenario: {"args": ["--model", "opus[1m]"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-opusplan.json  exit 0
+   scenario: {"args": ["--model", "opusplan"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-5-5:404 claude-sonnet-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-proxy.json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": "proxy", "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: None:200:nostream None:200:nostream None:404:nostream None:404:nostream None:200:nostream claude-opus-5-5:404 claude-opus-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-sonnet.json  exit 0
+   scenario: {"args": ["--model", "sonnet"], "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-sonnet-5-5:404 claude-sonnet-5:200
+   result: success is_error=False 'Model answer.'
+## step_nf-stream.stream-json  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   {"type": "system", "subtype": "model_fallback", "uuid": "<uuid>", "trigger": "model_not_found", "original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "content": "Switched to Opus 5 because Opus 5.5 is not available", "session_id": "<session>", "written_at": "2026-12-20T23:03:21.991Z"}
+   result: success is_error=False 'Model answer.'
+## step_nf-text.text  exit 0
+   scenario: {"args": null, "env": null, "prompt": "parity step: which model", "network": null, "files": [], "rules": [["refuse", {"prompt": "parity step", "model": "-5-5"}, {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}], ["ok", {"prompt": "parity step"}, {}]]}
+   requests: claude-opus-5-5:404 claude-opus-5:200
+   stdout: 'Model answer.\n'

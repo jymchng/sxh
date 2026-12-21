@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -33,11 +34,8 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error: missing required argument 'path'")
 		return 1
 	}
-	if o.vals["profile"] != "" {
-		fmt.Fprintln(stderr, "sxh plugin validate: --profile directory: sxh has no plugin directory (the catalog that plugins are submitted to)")
-		return 1
-	}
 	path, asJSON := o.pos[0], o.bools["json"]
+	strict, profile := o.bools["strict"], o.vals["profile"] == "directory"
 	if mf := marketplaceTarget(path); mf != "" {
 		r := validateMarketplace(mf, o.bools["strict"])
 		if asJSON {
@@ -51,18 +49,214 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	dir, manifest := pluginTarget(path)
+	dir, _ := pluginTarget(path)
 	r := plugins.Validate(dir)
+	verdict, code := validationVerdict(r, strict, profile)
 	if asJSON {
-		b, _ := json.MarshalIndent(r, "", "  ")
+		b, _ := json.MarshalIndent(ccReport(r, strict, profile, code == 0), "", "  ")
 		fmt.Fprintln(stdout, string(b))
 	} else {
-		writeValidation(stdout, r, manifest)
+		writeValidation(stdout, r, profile)
+		fmt.Fprintln(stdout, verdict)
 	}
-	if !r.Valid || (o.bools["strict"] && len(r.Warnings) > 0) {
-		return 1
+	return code
+}
+
+// validationVerdict is the last line and the exit status, as Claude
+// Code 2.1.353 words them: errors fail; --strict fails on warnings;
+// --profile directory fails on what the plugin directory refuses and,
+// with --strict, on its warnings.
+func validationVerdict(r plugins.Report, strict, profile bool) (string, int) {
+	warnings := r.WarningCount()
+	switch {
+	case !r.Valid:
+		return "✘ Validation failed", 1
+	case strict && warnings > 0:
+		return "✘ Validation failed (--strict treats warnings as errors)", 1
+	case profile && r.Directory.Blocking() > 0:
+		return "✘ Validation failed (--profile directory: the plugin directory would refuse a submission of this plugin)", 1
+	case profile && len(undecidedFileRules(r)) > 0:
+		codes := undecidedFileRules(r)
+		what := "a plugin directory rule"
+		if len(codes) > 1 {
+			what = "plugin directory rules"
+		}
+		return fmt.Sprintf("✘ Validation failed (--profile directory: %s could not be decided, because MCP or hooks files were not checked or could not be used: %s)", what, strings.Join(codes, ", ")), 1
+	case profile && strict && r.Directory.Warnings() > 0:
+		return "✘ Validation failed (--profile directory with --strict treats the plugin directory's warnings as errors)", 1
+	case warnings > 0:
+		return "✔ Validation passed with warnings", 0
 	}
-	return 0
+	return "✔ Validation passed", 0
+}
+
+// undecidedFileRules are the rules of the plugin directory that could
+// not be decided because a hooks or MCP file could not be used (the
+// privacy rule, which waits on them, is not named).
+func undecidedFileRules(r plugins.Report) []string {
+	var out []string
+	if r.Directory == nil {
+		return nil
+	}
+	for _, c := range r.Directory.Undecided {
+		if c != "PRIVACY_URL_MISSING" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// ccFile is one checked file of Claude Code's --json report.
+type ccFile struct {
+	File        string            `json:"file"`
+	Type        string            `json:"type"`
+	Errors      []plugins.Finding `json:"errors"`
+	Warnings    []plugins.Finding `json:"warnings"`
+	Notes       []string          `json:"notes"`
+	GatingHooks []string          `json:"gatingHooks"`
+	Wasm        []string          `json:"wasm"`
+	Modules     []string          `json:"modules"`
+}
+
+// ccDirectory is the "directory" member of Claude Code's --json report.
+type ccDirectory struct {
+	Profile    *string                    `json:"profile"`
+	Findings   []plugins.DirectoryFinding `json:"findings"`
+	Undecided  []string                   `json:"undecided"`
+	Incomplete bool                       `json:"incomplete"`
+	Failure    *string                    `json:"failure"`
+	Notes      []string                   `json:"notes"`
+}
+
+// ccValidation is `plugin validate --json` of a plugin, in Claude Code
+// 2.1.353's shape (captures/cc-2.1.353/plugin-validate/pv.json).
+type ccValidation struct {
+	Success  bool                 `json:"success"`
+	Strict   bool                 `json:"strict"`
+	Target   string               `json:"target"`
+	Manifest *ccFile              `json:"manifest"`
+	Contents []ccFile             `json:"contents"`
+	Provides *plugins.Provides    `json:"provides"`
+	Hosts    *plugins.HostsReport `json:"hosts"`
+	Runs     *plugins.Runs        `json:"runs"`
+	Advice   []plugins.Advice     `json:"advice"`
+	// Directory is null when the manifest could not be read.
+	Directory *ccDirectory `json:"directory"`
+}
+
+func toCCFile(f plugins.FileReport) ccFile {
+	c := ccFile{File: f.File, Type: f.Type, Errors: f.Errors, Warnings: f.Warnings, Notes: f.Notes,
+		GatingHooks: []string{}, Wasm: []string{}, Modules: []string{}}
+	if c.Errors == nil {
+		c.Errors = []plugins.Finding{}
+	}
+	if c.Warnings == nil {
+		c.Warnings = []plugins.Finding{}
+	}
+	if c.Notes == nil {
+		c.Notes = []string{}
+	}
+	if f.Type == "hooks" {
+		c.Modules = nil // Claude Code prints null here
+	}
+	return c
+}
+
+// ccReport is the report in Claude Code's --json shape.
+func ccReport(r plugins.Report, strict, profile, success bool) ccValidation {
+	out := ccValidation{Success: success, Strict: strict, Target: r.Path, Contents: []ccFile{},
+		Provides: r.Provides, Hosts: r.HostsReport, Runs: r.Runs, Advice: r.Advice}
+	if out.Advice == nil {
+		out.Advice = []plugins.Advice{}
+	}
+	if r.ManifestFile != "" {
+		out.Target = r.ManifestFile
+		m := toCCFile(plugins.FileReport{File: r.ManifestFile, Type: "plugin", Errors: r.ManifestErrors, Warnings: r.ManifestWarnings})
+		out.Manifest = &m
+	}
+	for _, c := range r.Contents {
+		out.Contents = append(out.Contents, toCCFile(c))
+	}
+	if d := r.Directory; d != nil {
+		cd := &ccDirectory{Findings: d.Findings, Undecided: d.Undecided, Incomplete: d.Incomplete, Notes: d.Notes}
+		if profile {
+			name := "directory"
+			cd.Profile = &name
+		}
+		out.Directory = cd
+	}
+	return out
+}
+
+// writeDirectoryChecks prints the plugin directory checks block.
+func writeDirectoryChecks(w io.Writer, r plugins.Report, profile, session bool) {
+	d := r.Directory
+	if d == nil {
+		return
+	}
+	fmt.Fprintf(w, "Plugin directory checks for %s. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.\n\n", r.Path)
+	list := func(blocking bool) {
+		for _, f := range d.Findings {
+			if f.Blocking != blocking {
+				continue
+			}
+			where := f.File
+			if f.Field != "" {
+				where = strings.TrimSpace(where + " " + f.Field)
+			}
+			title := f.Title
+			if title != "" {
+				title += " "
+			}
+			if where != "" {
+				where += ": "
+			}
+			fmt.Fprintf(w, "  ❯ %s%s(%s). %s\n", where, title, f.Code, f.Message)
+			if f.Fix != "" {
+				fmt.Fprintf(w, "    Fix: %s\n", f.Fix)
+			}
+		}
+		fmt.Fprintln(w)
+	}
+	if n := d.Blocking(); n > 0 {
+		fmt.Fprintf(w, "✘ Found %d problem%s the plugin directory refuses a submission for:\n\n", n, plural(n))
+		list(true)
+	}
+	if n := d.Warnings(); n > 0 {
+		fmt.Fprintf(w, "⚠ Found %d plugin directory warning%s:\n\n", n, plural(n))
+		list(false)
+	}
+	if len(d.Notes) > 0 {
+		fmt.Fprint(w, "About these checks:\n\n")
+		for _, n := range d.Notes {
+			fmt.Fprintf(w, "  ❯ %s\n", n)
+		}
+		fmt.Fprintln(w)
+	}
+	if len(d.Findings) == 0 {
+		if len(d.Notes) > 0 {
+			fmt.Fprint(w, "✔ These checks found nothing to report in what they looked at. The notes above say what they did not look at or apply.\n\n")
+		} else {
+			fmt.Fprint(w, "✔ These checks found nothing to report\n\n")
+		}
+	}
+	if !profile && len(d.Findings) > 0 {
+		fmt.Fprint(w, "These plugin directory checks do not change the result below.")
+		if d.Blocking() > 0 {
+			if session {
+				// In a session (Claude Code 2.1.353, tui-se8.txt) the
+				// command is named.
+				fmt.Fprint(w, " To fail on problems the directory refuses a submission for, run sxh plugin validate <path> --profile directory.")
+			} else {
+				fmt.Fprint(w, " To fail on problems the directory refuses a submission for, run this command with --profile directory.")
+			}
+		}
+		fmt.Fprint(w, "\n\n")
+	}
+	fmt.Fprint(w, "The directory also runs a safety scan and a policy review that this command does not.\n\n")
+	if profile && d.Blocking() == 0 && len(undecidedFileRules(r)) > 0 {
+		fmt.Fprint(w, "--profile directory fails this run because one or more rules could not be decided. The notes under \"About these checks\" (directory.notes in --json) name the files and say what to do.\n\n")
+	}
 }
 
 // pluginTarget resolves the argument to the plugin directory and the
@@ -88,41 +282,77 @@ func pluginTarget(arg string) (dir, manifest string) {
 	return abs, ""
 }
 
-// kindLabel names a component kind as a manifest key does.
-var kindLabel = map[string]string{
-	plugins.KindCommand: "commands", plugins.KindSkill: "skills", plugins.KindAgent: "agents",
-	plugins.KindHook: "hooks", plugins.KindMCPServer: "mcpServers", plugins.KindOutputStyle: "outputStyles",
-	plugins.KindTheme: "themes",
+// writeFindings prints "✘ Found N errors:" and "⚠ Found N warnings:"
+// with their rows.
+func writeFindings(w io.Writer, errs, warnings []plugins.Finding) {
+	row := func(f plugins.Finding) string {
+		if f.Path == "" {
+			return f.Message
+		}
+		return f.Path + ": " + f.Message
+	}
+	if len(errs) > 0 {
+		fmt.Fprintf(w, "✘ Found %d error%s:\n\n", len(errs), plural(len(errs)))
+		for _, e := range errs {
+			fmt.Fprintf(w, "  ❯ %s\n", row(e))
+		}
+		fmt.Fprintln(w)
+	}
+	if len(warnings) > 0 {
+		fmt.Fprintf(w, "⚠ Found %d warning%s:\n\n", len(warnings), plural(len(warnings)))
+		for _, e := range warnings {
+			fmt.Fprintf(w, "  ❯ %s\n", row(e))
+		}
+		fmt.Fprintln(w)
+	}
 }
 
-// writeValidation prints the report in Claude Code's layout: heading,
-// errors and warnings, "Provides:", "Runs:", hosts, then the verdict.
-func writeValidation(w io.Writer, r plugins.Report, manifest string) {
-	if manifest != "" {
-		fmt.Fprintf(w, "Validating plugin manifest: %s\n\n", manifest)
-	} else {
+// writeValidation prints the report in Claude Code 2.1.353's layout:
+// the manifest's errors and warnings, a section per checked file,
+// "Provides:", "Runs:", the hosts lines, the plugin directory checks
+// and the advice. The caller prints the verdict.
+func writeValidation(w io.Writer, r plugins.Report, profile bool) {
+	writeValidationAs(w, r, profile, false)
+}
+
+// SessionValidationText is `/plugin validate <path>` in a session, as
+// Claude Code 2.1.353 prints it (captures/cc-2.1.353/plugin-validate-
+// more/tui-*.txt): the command line's report without "Provides:",
+// "Runs:" and the hosts lines, "•" in place of "❯", then the verdict.
+func SessionValidationText(r plugins.Report) string {
+	var b strings.Builder
+	writeValidationAs(&b, r, false, true)
+	verdict, _ := validationVerdict(r, false, false)
+	b.WriteString(verdict)
+	lines := strings.Split(b.String(), "\n")
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "  ❯ "); ok {
+			lines[i] = "  • " + rest
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func writeValidationAs(w io.Writer, r plugins.Report, profile, session bool) {
+	switch {
+	case r.ManifestFile != "":
+		fmt.Fprintf(w, "Validating plugin manifest: %s\n\n", r.ManifestFile)
+		writeFindings(w, r.ManifestErrors, r.ManifestWarnings)
+	case r.NoManifest:
+		fmt.Fprintf(w, "Validating components in: %s\n\n", r.Path)
+	default:
 		fmt.Fprintf(w, "Validating plugin in: %s\n\n", r.Path)
+		writeFindings(w, r.ManifestErrors, r.ManifestWarnings)
 	}
-	if r.Name != "" {
-		line := "Plugin: " + r.Name
-		if r.Version != "" {
-			line += " " + r.Version
+	for _, c := range r.Contents {
+		fmt.Fprintf(w, "Validating %s: %s\n\n", c.Type, c.File)
+		writeFindings(w, c.Errors, c.Warnings)
+		for _, n := range c.Notes {
+			fmt.Fprintf(w, "  ❯ %s\n", n)
 		}
-		fmt.Fprintf(w, "%s\nDigest: %s\n\n", line, r.Digest)
-	}
-	if len(r.Errors) > 0 {
-		fmt.Fprintf(w, "✘ Found %d error%s:\n\n", len(r.Errors), plural(len(r.Errors)))
-		for _, e := range r.Errors {
-			fmt.Fprintf(w, "  ❯ %s\n", e)
+		if len(c.Notes) > 0 {
+			fmt.Fprintln(w)
 		}
-		fmt.Fprintln(w)
-	}
-	if len(r.Warnings) > 0 {
-		fmt.Fprintf(w, "⚠ Found %d warning%s:\n\n", len(r.Warnings), plural(len(r.Warnings)))
-		for _, e := range r.Warnings {
-			fmt.Fprintf(w, "  ❯ %s\n", e)
-		}
-		fmt.Fprintln(w)
 	}
 	if r.Module != nil && len(r.Module.Notes) > 0 {
 		fmt.Fprintf(w, "Validating hooks: %s\n\n", r.Module.HooksFile)
@@ -131,50 +361,31 @@ func writeValidation(w io.Writer, r plugins.Report, manifest string) {
 		}
 		fmt.Fprintln(w)
 	}
-	if len(r.Bin) > 0 {
-		// A note, not a warning: no count line, and --strict passes
-		// (Claude Code 2.1.346).
-		fmt.Fprintf(w, "Validating plugin: %s\n\n  ❯ %s\n\n", filepath.Join(r.Path, "bin"), plugins.BinNote)
-	}
-	if len(r.Components) > 0 || len(r.Bin) > 0 {
-		fmt.Fprint(w, "Provides:\n\n")
-		for _, c := range r.Components {
-			fmt.Fprintf(w, "  ❯ %s: %s\n", kindLabel[c.Kind], c.Name)
+	for _, sec := range []struct {
+		head  string
+		lines []string
+	}{{"Provides:", r.Provides.Lines()}, {"Runs:", r.Runs.Lines()}} {
+		if len(sec.lines) == 0 || session {
+			continue
 		}
-		if len(r.Bin) > 0 {
-			fmt.Fprintf(w, "  ❯ bin: %s\n", strings.Join(r.Bin, ", "))
+		fmt.Fprintf(w, "%s\n\n", sec.head)
+		for _, l := range sec.lines {
+			fmt.Fprintf(w, "  ❯ %s\n", l)
 		}
 		fmt.Fprintln(w)
 	}
-	if len(r.Executables) > 0 {
-		fmt.Fprint(w, "Runs (with your user's rights):\n\n")
-		for _, e := range r.Executables {
-			fmt.Fprintf(w, "  ❯ %s\n", e)
+	if lines := r.HostsReport.Lines(); len(lines) > 0 && !session {
+		fmt.Fprintf(w, "%s\n\n", strings.Join(lines, "\n"))
+	}
+	if r.Directory != nil {
+		writeDirectoryChecks(w, r, profile, session)
+	}
+	if len(r.Advice) > 0 {
+		fmt.Fprint(w, "ℹ Advice (does not change the verdict):\n\n")
+		for _, a := range r.Advice {
+			fmt.Fprintf(w, "  ❯ %s: %s\n      %s\n", a.File, a.Message, a.InstallLine)
 		}
 		fmt.Fprintln(w)
-	}
-	if len(r.Hosts) > 0 {
-		names := make([]string, 0, len(r.Hosts))
-		for _, h := range r.Hosts {
-			if h.Declared {
-				names = append(names, h.Host+" (declared)")
-			} else {
-				names = append(names, h.Host)
-			}
-		}
-		fmt.Fprintf(w, "Hosts: %s\n", strings.Join(names, ", "))
-		if len(r.UndeclaredHosts) > 0 {
-			fmt.Fprintf(w, "Hosts not declared: %s\n", strings.Join(r.UndeclaredHosts, ", "))
-		}
-		fmt.Fprintln(w)
-	}
-	switch {
-	case !r.Valid:
-		fmt.Fprintln(w, "✘ Validation failed")
-	case len(r.Warnings) > 0:
-		fmt.Fprintln(w, "✔ Validation passed with warnings")
-	default:
-		fmt.Fprintln(w, "✔ Validation passed")
 	}
 }
 

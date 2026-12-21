@@ -1,0 +1,736 @@
+{
+ "name": "sdk353",
+ "description": "The SDK control protocol's additions of Claude Code 2.1.353: mcp_set_servers with connect_in_background (mcp_set_servers_starts_in_v1), rewind_conversation with if_unanswered and refuse_if_open_elsewhere and its refusals (turn_running, would_cut_more, stale_target), a failed turn's cancelled lifecycle with the run going on, and a user message with empty content.",
+ "args": [
+  "--permission-prompt-tool",
+  "stdio",
+  "--include-partial-messages"
+ ],
+ "files": {
+  "slow-mcp.py": "import sys,json,time\ntime.sleep(4)\nfor line in sys.stdin:\n    m=json.loads(line)\n    if 'id' not in m: continue\n    if m['method']=='initialize': r={\"protocolVersion\":m['params']['protocolVersion'],\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"slow\",\"version\":\"1\"}}\n    elif m['method']=='tools/list': r={\"tools\":[{\"name\":\"ping\",\"description\":\"Ping\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}\n    else: r={}\n    sys.stdout.write(json.dumps({\"jsonrpc\":\"2.0\",\"id\":m['id'],\"result\":r})+\"\\n\"); sys.stdout.flush()\n"
+ },
+ "modes": [
+  "sdk"
+ ],
+ "timeout": 120,
+ "sdk": [
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "init",
+    "request": {
+     "subtype": "initialize"
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"init\"",
+   "timeout": 30
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "set-bg",
+    "request": {
+     "subtype": "mcp_set_servers",
+     "servers": {
+      "slowbg": {
+       "type": "stdio",
+       "command": "python3",
+       "args": [
+        "slow-mcp.py"
+       ]
+      }
+     },
+     "connect_in_background": true
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"set-bg\"",
+   "timeout": 30
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "st1",
+    "request": {
+     "subtype": "mcp_status"
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"st1\"",
+   "timeout": 30
+  },
+  {
+   "sleep": 6000
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "st2",
+    "request": {
+     "subtype": "mcp_status"
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"st2\"",
+   "timeout": 30
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "set-bg2",
+    "request": {
+     "subtype": "mcp_set_servers",
+     "servers": {
+      "slowbg": {
+       "type": "stdio",
+       "command": "python3",
+       "args": [
+        "slow-mcp.py"
+       ]
+      }
+     },
+     "connect_in_background": true
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"set-bg2\"",
+   "timeout": 30
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "set-str",
+    "request": {
+     "subtype": "mcp_set_servers",
+     "servers": {
+      "slowbg": {
+       "type": "stdio",
+       "command": "python3",
+       "args": [
+        "slow-mcp.py"
+       ]
+      }
+     },
+     "connect_in_background": "yes"
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"set-str\"",
+   "timeout": 30
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "set-none",
+    "request": {
+     "subtype": "mcp_set_servers",
+     "servers": {},
+     "connect_in_background": true
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"set-none\"",
+   "timeout": 30
+  },
+  {
+   "close": true
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "slow",
+    "match": {
+     "last": "parity sdk slow",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Slow answer."
+      }
+     ],
+     "delay_ms": 8000
+    }
+   },
+   {
+    "name": "bad",
+    "match": {
+     "last": "parity sdk bad",
+     "tools": true
+    },
+    "reply": {
+     "status": 400,
+     "error_type": "invalid_request_error",
+     "message": "messages: something is wrong"
+    }
+   },
+   {
+    "name": "empty",
+    "match": {
+     "last": "(no content)",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Nothing to answer."
+      }
+     ]
+    }
+   },
+   {
+    "name": "quick",
+    "match": {
+     "last": "parity sdk quick",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Quick answer."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "mcpbg",
+   "sdk": [
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "set-bg",
+      "request": {
+       "subtype": "mcp_set_servers",
+       "servers": {
+        "slowbg": {
+         "type": "stdio",
+         "command": "python3",
+         "args": [
+          "slow-mcp.py"
+         ]
+        }
+       },
+       "connect_in_background": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"set-bg\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "st1",
+      "request": {
+       "subtype": "mcp_status"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"st1\"",
+     "timeout": 30
+    },
+    {
+     "sleep": 6000
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "st2",
+      "request": {
+       "subtype": "mcp_status"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"st2\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "set-bg2",
+      "request": {
+       "subtype": "mcp_set_servers",
+       "servers": {
+        "slowbg": {
+         "type": "stdio",
+         "command": "python3",
+         "args": [
+          "slow-mcp.py"
+         ]
+        }
+       },
+       "connect_in_background": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"set-bg2\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "set-str",
+      "request": {
+       "subtype": "mcp_set_servers",
+       "servers": {
+        "slowbg": {
+         "type": "stdio",
+         "command": "python3",
+         "args": [
+          "slow-mcp.py"
+         ]
+        }
+       },
+       "connect_in_background": "yes"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"set-str\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "set-none",
+      "request": {
+       "subtype": "mcp_set_servers",
+       "servers": {},
+       "connect_in_background": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"set-none\"",
+     "timeout": 30
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "rwstale",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": "{{input}}"
+     }
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: one"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "66666666-6666-4666-8666-666666666666"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "66666666-6666-4666-8666-666666666666\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "77777777-7777-4777-8777-777777777777"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "77777777-7777-4777-8777-777777777777\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-answered",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "77777777-7777-4777-8777-777777777777",
+       "if_unanswered": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-answered\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-first",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "66666666-6666-4666-8666-666666666666"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-first\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-second",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "77777777-7777-4777-8777-777777777777",
+       "refuse_if_open_elsewhere": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-second\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: three"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "88888888-8888-4888-8888-888888888888"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "88888888-8888-4888-8888-888888888888\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "rwunanswered",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": "{{input}}"
+     }
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: one"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "66666666-6666-4666-8666-666666666666"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "66666666-6666-4666-8666-666666666666\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk slow: two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "77777777-7777-4777-8777-777777777777"
+     }
+    },
+    {
+     "wait": "\"subtype\":\"status\"",
+     "timeout": 20
+    },
+    {
+     "sleep": 1500
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-running",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "77777777-7777-4777-8777-777777777777",
+       "if_unanswered": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-running\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "int",
+      "request": {
+       "subtype": "interrupt"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"int\"",
+     "timeout": 30
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 30
+    },
+    {
+     "sleep": 800
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-earlier",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "66666666-6666-4666-8666-666666666666",
+       "if_unanswered": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-earlier\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "rw-unanswered",
+      "request": {
+       "subtype": "rewind_conversation",
+       "target_message_uuid": "77777777-7777-4777-8777-777777777777",
+       "if_unanswered": true
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"rw-unanswered\"",
+     "timeout": 30
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: three"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "88888888-8888-4888-8888-888888888888"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "88888888-8888-4888-8888-888888888888\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "sleep": 9000
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "failed",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": "{{input}}"
+     }
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: one"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "66666666-6666-4666-8666-666666666666"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "66666666-6666-4666-8666-666666666666\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk bad: two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "77777777-7777-4777-8777-777777777777"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "77777777-7777-4777-8777-777777777777\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": "{{input}}"
+     }
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: one"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "66666666-6666-4666-8666-666666666666"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "66666666-6666-4666-8666-666666666666\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": ""
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "77777777-7777-4777-8777-777777777777"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "77777777-7777-4777-8777-777777777777\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdk quick: three"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "88888888-8888-4888-8888-888888888888"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "88888888-8888-4888-8888-888888888888\",\"state\":\"c",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  }
+ ]
+}

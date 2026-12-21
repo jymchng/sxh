@@ -85,7 +85,9 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 			break
 		}
 	}
-	if c.Motion == "" && v.Bool(prefs.ReducedMotion, false) {
+	// Unset, prefersReducedMotion follows the system's Reduce Motion
+	// (macOS, Claude Code 2.1.353, D353-104).
+	if c.Motion == "" && v.ReducedMotionOn() {
 		c.Motion = "reduced"
 	}
 	opt := func(p prefs.Pref) *bool {

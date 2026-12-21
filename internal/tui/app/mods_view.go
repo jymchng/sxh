@@ -76,7 +76,10 @@ func (m *Model) bandSite(p modsPlan) (siteReq, bool) {
 		return siteReq{}, false
 	}
 	props := map[string]any{"maxRows": mods.BandMaxRows, "bodyColumns": mods.BandColumns(p.cw),
-		"isWorking": m.busy(), "hasSurvey": false, "isCollapsed": st.Collapsed}
+		"isWorking": m.busy(), "hasSurvey": false, "isCollapsed": st.Collapsed,
+		// True while the person has given the band the keyboard (AbovePrompt's
+		// isFocused in Claude Code's claude-code.d.ts).
+		"isFocused": st.Focus.Area == "band"}
 	return m.site(siteBand, bandRequestID, "", props, &daemonlink.ModsViewport{Columns: p.cw, Rows: p.h, IsFullscreen: true}), true
 }
 

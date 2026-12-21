@@ -40,6 +40,9 @@ type ccOut struct {
 	// lastInterrupted: the last turn ended interrupted (the SDK
 	// protocol's command_lifecycle "cancelled").
 	lastInterrupted bool
+	// lastFailed: the last turn failed (an API error printed as its
+	// result). A stream-json input goes on with its next message.
+	lastFailed bool
 	// userUUID is the uuid of the stream-json user message whose turn
 	// runs: Claude Code adds user_message_uuid and user_message_uuids
 	// to its assistant and result messages (probe3).
@@ -104,6 +107,10 @@ type ccOut struct {
 	// the results written (result_index).
 	runBefore, lastAfter *client.SessionUsage
 	results              int
+	// earlier: the result texts of the json run's results so far
+	// (earlier_results); structured: the run's latest structured output.
+	earlier    []string
+	structured json.RawMessage
 	// The turn's timings (ttft_ms and the others): when it began, when
 	// the daemon started its first model call and when the first
 	// content arrived.
@@ -433,6 +440,22 @@ func ccUUID(parts ...string) string {
 	h[6] = (h[6] & 0x0f) | 0x50
 	h[8] = (h[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
+}
+
+// ccFallbackTrigger is the trigger of system/model_fallback for the
+// daemon's fallback_reason: Claude Code 2.1.353 writes model_not_found
+// for a model that is not available and last_resort for an error no
+// retry mends (probes of 2026-12-20), overloaded after repeated
+// overloads and server_error after an HTTP 500 (probes ms3/fb-ovl and
+// ms4/fb-500 of 2026-12-21).
+func ccFallbackTrigger(reason string) string {
+	switch reason {
+	case "permission_denied":
+		return "model_not_found"
+	case "":
+		return "overloaded"
+	}
+	return reason
 }
 
 func ccTime(t time.Time) string {
@@ -1032,6 +1055,57 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 				}
 			}
 		}
+	case "model.fallback":
+		// Claude Code's system/model_fallback (2.1.353 stream-json,
+		// probes of 2026-12-20): {"type":"system","subtype":
+		// "model_fallback","uuid","trigger":"model_not_found",
+		// "original_model":"claude-opus-5-5","fallback_model":
+		// "claude-opus-5","content":"Switched to Opus 5 because Opus
+		// 5.5 is not available","session_id","written_at"}; trigger is
+		// last_resort for an error no retry mends, and Claude Code's
+		// own word for the others.
+		var p struct {
+			TurnID string `json:"turn_id"`
+			From   struct {
+				Model string `json:"model"`
+			} `json:"from"`
+			To struct {
+				Model string `json:"model"`
+			} `json:"to"`
+			Reason string `json:"fallback_reason"`
+			Notice string `json:"notice"`
+			Named  string `json:"notice_named"`
+		}
+		if e.Decode(&p) != nil || p.TurnID != turnID || p.To.Model == "" {
+			return
+		}
+		content := p.Named
+		if content == "" {
+			content = p.Notice
+		}
+		r.emit(map[string]any{"type": "system", "subtype": "model_fallback",
+			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
+			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
+			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
+	case "session.compacting":
+		// A compaction made because the request was refused as too
+		// long that failed: Claude Code's two status messages
+		// (2.1.353, capture cc-2.1.353/long-message: compact_error
+		// too_few_groups, exhausted).
+		var p struct {
+			TurnID    string `json:"turn_id"`
+			Phase     string `json:"phase"`
+			Reactive  bool   `json:"reactive"`
+			ErrorCode string `json:"error_code"`
+		}
+		if e.Decode(&p) != nil || !p.Reactive || p.Phase != "failed" || p.ErrorCode == "" || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		at := ccTime(e.At())
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "compact_output_chars": 0,
+			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-compacting", at), "written_at": at})
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": p.ErrorCode,
+			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-failed", at), "written_at": at})
 	case "provider.retrying":
 		if r.sdk.interrupting() {
 			return // the request the interrupt cut off: no retry follows
@@ -1785,15 +1859,23 @@ type ccResult struct {
 	APIErrorType string `json:"api_error_type,omitempty"`
 	// Claude Code 2.1.339's counters of the print run: one result, no
 	// queued turn, no safety stop (sxh has none), and when it was written.
-	SafetyStops     int    `json:"safety_stops"`
-	QueuedTurnCount int    `json:"queued_turn_count"`
-	ResultIndex     int    `json:"result_index"`
-	WrittenAt       string `json:"written_at,omitempty"`
+	SafetyStops     int `json:"safety_stops"`
+	QueuedTurnCount int `json:"queued_turn_count"`
+	ResultIndex     int `json:"result_index"`
+	// EarlierResults: the result texts of the run's earlier results, on
+	// the one result `--output-format json` prints when background work
+	// started another turn (Claude Code 2.1.353; absent without an
+	// earlier result and in stream-json).
+	EarlierResults []string `json:"earlier_results,omitempty"`
+	WrittenAt      string   `json:"written_at,omitempty"`
 	// Origin: what started a notification turn (Claude Code's
 	// task-notification origin).
 	Origin map[string]any `json:"origin,omitempty"`
-	// BegunMessageIDs: the responses streamed (--include-partial-messages).
-	BegunMessageIDs []string `json:"begun_message_ids,omitempty"`
+	// BegunMessageIDs: the responses streamed. With
+	// --include-partial-messages the key is always there, empty when
+	// the turn was stopped before a response began (Claude Code
+	// 2.1.353, parity run sdk353/rwunanswered); without, never.
+	BegunMessageIDs *[]string `json:"begun_message_ids,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).
 	Errors []string `json:"errors,omitempty"`
 	// StructuredOutput is the input of the turn's successful
@@ -1895,6 +1977,24 @@ func (r headlessRun) finishCC(res ccResult) {
 		res.WrittenAt, res.ModelUsageSinceLast = "", nil
 		if r.verbose {
 			r.cc.collected = append(r.cc.collected, res)
+		} else {
+			// The one result printed stands for the whole run (Claude
+			// Code 2.1.353, D353-02 and D353-25; probes of 2026-12-20):
+			// earlier_results holds the result texts of the results
+			// before it, and structured_output the run's latest one when
+			// this turn gave none. With --verbose every result is
+			// printed as it is, as in stream-json.
+			if prev := r.cc.deferred; prev != nil {
+				text := ""
+				if prev.Result != nil {
+					text = *prev.Result
+				}
+				r.cc.earlier = append(r.cc.earlier, text)
+			}
+			res.EarlierResults = append([]string(nil), r.cc.earlier...)
+			if res.StructuredOutput == nil && !res.IsError {
+				res.StructuredOutput = r.cc.structured
+			}
 		}
 		r.cc.deferred = &res
 	case r.format == formatJSON && r.verbose && r.cc != nil:

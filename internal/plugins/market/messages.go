@@ -26,6 +26,10 @@ func (r InstallResult) Message() string {
 		s = fmt.Sprintf("Plugin %q is already installed (scope: %s) — it loads in place from %s, so edits there take effect at the next session start or /reload-plugins", r.ID, r.Scope, r.ReadFrom)
 	default:
 		s = fmt.Sprintf("Successfully installed plugin: %s (scope: %s)", r.ID, r.Scope)
+		if r.LFSPointers {
+			name, _ := SplitID(r.ID)
+			s += fmt.Sprintf(". Note: %q came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS", name)
+		}
 	}
 	// The success message lists the dependencies (docs plugins/install);
 	// the wording is sxh's guess.
@@ -43,7 +47,13 @@ func (u Updated) Message() string {
 	if u.Current {
 		return fmt.Sprintf("%s is already at the latest version (%s).", u.Name, u.New)
 	}
-	return fmt.Sprintf("Plugin %q updated from %s to %s for scope %s. Restart to apply changes.", u.Name, u.Old, u.New, u.Scope)
+	s := fmt.Sprintf("Plugin %q updated from %s to %s for scope %s. Restart to apply changes.", u.Name, u.Old, u.New, u.Scope)
+	if u.LFSPointers {
+		// Claude Code 2.1.353 (captures/cc-2.1.353/plugin-lfs): a space,
+		// and a closing period, unlike the install line's note.
+		s += fmt.Sprintf(" Note: %q came with Git LFS pointers in place of some files. If it doesn't work, ask its author to move them out of Git LFS.", u.Name)
+	}
+	return s
 }
 
 // UpdatedMarketplaces is the line for `marketplace update` of all.

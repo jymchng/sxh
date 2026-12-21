@@ -124,6 +124,29 @@ func Overridden() bool {
 	return d != "" && filepath.IsAbs(d)
 }
 
+// TildeNotice is what sxh says at startup when $SXH_CONFIG_DIR is "~"
+// or starts with "~/": only a shell expands "~", so a value that
+// reaches sxh with it (set in a settings file, a service unit, or
+// quoted) is not a full path. Claude Code 2.1.352 warns for the same
+// values of CLAUDE_CONFIG_DIR, with a short line for the terminal
+// client and a sentence on standard error for `-p`
+// (`CLAUDE_CONFIG_DIR needs a full path · ~ isn't expanded` and
+// `CLAUDE_CONFIG_DIR needs a full path. With ~, each project gets its
+// own config folder`). It uses the value as a relative folder, hence
+// its second sentence; sxh does not use a value that is not absolute
+// (Dir), so the sentence names the folder that is used. Both are ""
+// for any other value: a plain relative path gets no warning in Claude
+// Code either.
+func TildeNotice() (short, long string) {
+	d := os.Getenv(EnvDir)
+	if d != "~" && !strings.HasPrefix(d, "~/") {
+		return "", ""
+	}
+	short = EnvDir + " needs a full path \u00b7 ~ isn't expanded"
+	long = EnvDir + " needs a full path. ~ isn't expanded, so " + Dir() + " is used"
+	return short, long
+}
+
 // GlobalFile is the global state file: ~/.sxh.json, or
 // $SXH_CONFIG_DIR/.sxh.json when the directory is overridden (Claude
 // Code keeps .claude.json inside $CLAUDE_CONFIG_DIR the same way).

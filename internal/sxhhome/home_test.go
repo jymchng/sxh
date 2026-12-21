@@ -340,3 +340,27 @@ func TestProjectDirName(t *testing.T) {
 		t.Fatalf("not named: %s", got)
 	}
 }
+
+// D352-07: a config directory variable that still holds "~" is named
+// at startup; other values that are not full paths are not (Claude Code
+// 2.1.352 warns for `~` and `~/…` only).
+func TestTildeNotice(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, v := range []string{"~", "~/.cfg"} {
+		t.Setenv(EnvDir, v)
+		short, long := TildeNotice()
+		if short != "SXH_CONFIG_DIR needs a full path · ~ isn't expanded" {
+			t.Errorf("%q: short = %q", v, short)
+		}
+		if want := "SXH_CONFIG_DIR needs a full path. ~ isn't expanded, so " + filepath.Join(home, ".sxh") + " is used"; long != want {
+			t.Errorf("%q: long = %q, want %q", v, long, want)
+		}
+	}
+	for _, v := range []string{"", "rel/x", "./x", "~user/x", filepath.Join(home, "alt")} {
+		t.Setenv(EnvDir, v)
+		if short, long := TildeNotice(); short != "" || long != "" {
+			t.Errorf("%q: notice %q, %q", v, short, long)
+		}
+	}
+}

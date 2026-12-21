@@ -157,3 +157,40 @@ func TestMetadataUserID(t *testing.T) {
 		t.Errorf("metadata is not after tools: %s", out)
 	}
 }
+
+// TestClaudeExtraBodyThinking: Claude Code 2.1.352 (D352-26, #99832):
+// "CLAUDE_CODE_EXTRA_BODY failed all prompts when it turns thinking off
+// on a model that allows it, and WebFetch and prompt hooks on a model
+// that refuses its thinking". 2.1.353 sends no context_management when
+// the extra body's thinking is {"type":"disabled"} (2.1.351 sent the
+// clear_thinking edit), and a request without thinking (a prompt hook's)
+// does not take the extra body's thinking, though it takes its other
+// members (probes of 2026-12-21). sxh did as 2.1.351.
+func TestClaudeExtraBodyThinking(t *testing.T) {
+	env := func(v string) func(string) (string, bool) {
+		return func(name string) (string, bool) { return v, name == EnvExtraBody }
+	}
+	const main = `{"model":"m","messages":[],"max_tokens":10,"thinking":{"type":"adaptive","display":"omitted"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]},"output_config":{"effort":"medium"},"stream":true}`
+	const side = `{"model":"m","messages":[],"max_tokens":10,"output_config":{"format":{"type":"json_schema"}},"stream":true}`
+	for _, c := range []struct{ name, body, extra, want string }{
+		{"thinking off: no clear_thinking edit", main, `{"thinking":{"type":"disabled"}}`,
+			`{"model":"m","messages":[],"max_tokens":10,"thinking":{"type":"disabled"},"output_config":{"effort":"medium"},"stream":true}`},
+		{"thinking off: another edit stays",
+			`{"model":"m","thinking":{"type":"adaptive"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"},{"type":"clear_tool_uses_20250919"}]},"stream":true}`,
+			`{"thinking":{"type":"disabled"}}`,
+			`{"model":"m","thinking":{"type":"disabled"},"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]},"stream":true}`},
+		{"another thinking keeps the edit", main, `{"thinking":{"type":"enabled","budget_tokens":2000},"zeta":1}`,
+			`{"model":"m","messages":[],"max_tokens":10,"thinking":{"type":"enabled","budget_tokens":2000},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]},"zeta":1,"output_config":{"effort":"medium"},"stream":true}`},
+		{"a side request takes no thinking", side, `{"thinking":{"type":"enabled","budget_tokens":2000},"zeta":1}`,
+			`{"model":"m","messages":[],"max_tokens":10,"zeta":1,"output_config":{"format":{"type":"json_schema"}},"stream":true}`},
+		{"a side request, thinking off", side, `{"thinking":{"type":"disabled"}}`, side},
+	} {
+		if got := string(WithClaudeExtraBody([]byte(c.body), env(c.extra))); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+	// Another API's body (WithExtraBody) is merged as before.
+	if got := string(WithExtraBody([]byte(side), env(`{"thinking":{"type":"disabled"}}`))); !strings.Contains(got, `"thinking":{"type":"disabled"}`) {
+		t.Errorf("WithExtraBody dropped thinking: %s", got)
+	}
+}

@@ -1,0 +1,7 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"WebFetch","input":{"url":"http://192.0.2.10:1/x","prompt":"what"}},
+   {"type":"tool_use","name":"WebFetch","input":{"url":"http://192.0.2.10/y","prompt":"what"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

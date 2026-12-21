@@ -282,7 +282,10 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// Joined: JoinedLine when the prompt continues the one
 		// before it on a new line.
 		Joined string `json:"joined"`
-		Source string `json:"source"`
+		// StopReminder: the turn started after the user's stop of the
+		// turn before it (StopReminderText).
+		StopReminder string `json:"stop_reminder"`
+		Source       string `json:"source"`
 		// Trigger: what started an automatic input ("goal_start").
 		Trigger string       `json:"trigger"`
 		Parts   []tools.Part `json:"parts"`
@@ -303,6 +306,8 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			At        int    `json:"at"` // reminder blocks before it
 		} `json:"mention_images"`
 		MentionNotes []string `json:"mention_notes"`
+		// LongCut: the text goes cut (ContentLongCut, longcut.go).
+		LongCut bool `json:"long_cut"`
 		// Images: the images sent with a prompt (turn.MetaInputImages).
 		Images []struct {
 			MediaType string `json:"media_type"`
@@ -319,6 +324,14 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		}
 	default:
 		return // system, reasoning, unmapped extension types
+	}
+	if it.Type == conversation.UserMessage && content.LongCut && content.Command == nil {
+		// A message too long for the model goes as its two ends after
+		// Claude Code's reminder (2.1.353, D352-21).
+		if cut, total, left, ok := CutLongText(content.Text); ok {
+			content.Text = cut
+			content.LeadReminders = append([]string{LongCutReminder(total, left)}, content.LeadReminders...)
+		}
 	}
 	// fromUser: a message the user sent, which a running turn takes as
 	// one sent while the model worked. A goal's "Goal set: <condition>"
@@ -486,6 +499,28 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			notes = content.Command == nil && len(content.MentionNotes) > 0
 		}
 		images()
+		if r := StopReminderText(content.StopReminder); r != "" {
+			// After the message. Every text of that user message then
+			// ends in a newline: the stopped prompt, the interrupt
+			// record and each queued prompt (Claude Code 2.1.353, live:
+			// captures cc-2.1.353/stop-reminders p13a and p20).
+			// Queued prompts that started the turn together are user
+			// messages of their own here (the API joins adjacent user
+			// messages): their texts end in a newline too.
+			if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleUser {
+				for i := last; i >= 0 && m.out[i].Role == providers.RoleUser; i-- {
+					bl := append([]providers.ContentBlock(nil), m.out[i].Blocks...)
+					for n := range bl {
+						if tb, ok := bl[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+							tb.Text += "\n"
+							bl[n] = tb
+						}
+					}
+					m.out[i].Blocks = bl
+				}
+				m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: r})
+			}
+		}
 		if notes {
 			m.appendSystem(strings.Join(content.MentionNotes, "\n\n"))
 		}
@@ -546,8 +581,11 @@ func (m *historyMapper) addItem(it conversation.Item) {
 }
 
 // MissingResultText is the error result given to a stored tool call that
-// has no result when the conversation moves on (see HistoryToMessagesWith).
-const MissingResultText = "tool call not executed: the turn ended before it returned a result"
+// has no result when the conversation moves on (see HistoryToMessagesWith):
+// Claude Code's text for a call whose result was never recorded
+// (SessionEndedText; 2.1.353 live, a session killed during a call and
+// continued).
+const MissingResultText = SessionEndedText
 
 // resultText recovers the model-visible tool output from a stored
 // tool_result "output" field: the loop stores {"output": text,

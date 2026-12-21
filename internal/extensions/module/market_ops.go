@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/plugins/market"
@@ -29,7 +30,8 @@ func (m *Module) marketFor(workspace string, trusted bool) *market.Market {
 	if trusted {
 		project = workspace
 	}
-	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project, Secrets: plugins.DefaultSecrets()}
+	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project, Secrets: plugins.DefaultSecrets(),
+		Unloaded: m.redirectUnloaded(workspace)}
 }
 
 // PluginRootSettings is the settings.json one enabled plugin ships at
@@ -96,7 +98,12 @@ type marketPlugin struct {
 // marketPlugins loads the marketplace plugins installed for a
 // workspace: every install that counts there, on or off.
 func (m *Module) marketPlugins(workspace string, trusted bool) []marketPlugin {
-	mk := m.marketFor(workspace, trusted)
+	return m.marketPluginsOf(m.marketFor(workspace, trusted))
+}
+
+// marketPluginsOf is marketPlugins for a store (snapMarket: a
+// session's own view of the redirects).
+func (m *Module) marketPluginsOf(mk *market.Market) []marketPlugin {
 	if mk == nil {
 		return nil
 	}
@@ -141,9 +148,16 @@ func (m *Module) marketPlugins(workspace string, trusted bool) []marketPlugin {
 // snapshot being built and returns the enabled ones.
 func (m *Module) loadMarketPlugins(snap *snapshot, workspace string, policy plugins.Policy, seen map[string]bool, problem func(path, msg string)) []*plugins.Plugin {
 	var enabled []*plugins.Plugin
-	for _, mp := range m.marketPlugins(workspace, snap.trusted) {
+	mk := m.snapMarket(workspace, snap)
+	for _, mp := range m.marketPluginsOf(mk) {
 		e := pluginEntry{p: mp.p, status: "disabled"}
+		// Safe mode loads the managed plugins alone (Claude Code
+		// 2.1.353: "a person's installed plugins are disabled […];
+		// built-in plugins and the organization's managed plugins load
+		// regardless").
+		safeOff := snap.reduced == application.ReducedSafe && mp.listed.Marketplace != plugins.BuiltinMarketplace && !mk.ManagedEnabled(mp.listed.ID)
 		switch {
+		case mp.listed.Enabled && safeOff:
 		case mp.problem != "":
 			if mp.listed.Enabled {
 				problem(mp.p.Dir, mp.problem)

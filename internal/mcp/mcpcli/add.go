@@ -112,7 +112,7 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		}
 	} else {
 		if p.set["client-id"] || p.set["client-secret"] || p.set["callback-port"] {
-			fmt.Fprintln(e.Stderr, e.warning("--client-id, --client-secret, --callback-port, and --xaa only work with HTTP/SSE servers and are ignored for stdio.", "Warning: "))
+			fmt.Fprintln(e.Stderr, e.warning("--client-id, --client-secret, and --callback-port only work with HTTP/SSE servers and are ignored for stdio.", "Warning: "))
 		}
 		urlish := looksLikeURL(target)
 		if !p.set["transport"] && urlish {

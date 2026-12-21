@@ -56,12 +56,22 @@ func (s *FallbackState) trip() bool {
 	return true
 }
 
+// Trip makes the fallback active before any call (a model the session
+// already knows as refused); it reports whether it was not active yet.
+func (s *FallbackState) Trip() bool { return s.trip() }
+
 // Reasons a fallback takes over, as Claude Code 2.1.337 names them.
 const (
 	FallbackOverloaded  = "overloaded"
 	FallbackServerError = "server_error"
 	FallbackNotFound    = "model_not_found"
 	FallbackDenied      = "permission_denied"
+	// FallbackLastResort: an error no retry mends (Claude Code
+	// 2.1.353's trigger "last_resort", "Switched to X because Y
+	// returned an error that could not be retried (400 …)"): a 400 the
+	// blind heals did not mend (Error.LastResort) and, for a family
+	// alias stepping down to its previous model, any 403.
+	FallbackLastResort = "last_resort"
 )
 
 // IsModelUnavailable reports whether a failure says the model itself
@@ -71,9 +81,27 @@ func IsModelUnavailable(err error) bool {
 	return FallbackReason(err) == FallbackNotFound || FallbackReason(err) == FallbackDenied
 }
 
+// StepDownReason is FallbackReason for a family alias stepping down to
+// its previous model (WithFallback.StepDown): any 403 switches too, as
+// a last resort (Claude Code 2.1.353, probes of 2026-12-20: "Switched
+// to Opus 5 because Opus 5.5 returned an error that could not be
+// retried (403 nope)"; with --fallback-model the same 403 is the turn's
+// error).
+func StepDownReason(err error) string {
+	if r := FallbackReason(err); r != "" {
+		return r
+	}
+	if pe, ok := AsError(err); ok && pe.StatusCode == http.StatusForbidden && !pe.Edge {
+		return FallbackLastResort
+	}
+	return ""
+}
+
 // FallbackReason classifies a failure for the fallback model: overloaded
-// (HTTP 503/529), server_error (another 5xx), model_not_found (404, or a
-// body naming the model as unknown), permission_denied (a body denying
+// (HTTP 503/529), server_error (another 5xx), model_not_found (a 404
+// whose body names the model, or a body naming the model as unknown: a
+// bare "Not Found" 404 is retried without streaming first and switches
+// as last_resort, Claude Code 2.1.353, probe ms2/ns404), permission_denied (a body denying
 // access to the model); "" when the failure is not one a fallback helps.
 func FallbackReason(err error) string {
 	pe, ok := AsError(err)
@@ -83,11 +111,13 @@ func FallbackReason(err error) string {
 	msg := strings.ToLower(pe.Msg)
 	aboutModel := strings.Contains(msg, "model")
 	switch {
+	case pe.LastResort:
+		return FallbackLastResort
 	case pe.Kind == ErrOverloaded:
 		return FallbackOverloaded
 	case pe.Kind == ErrServer && pe.StatusCode >= 500:
 		return FallbackServerError
-	case pe.StatusCode == http.StatusNotFound,
+	case pe.StatusCode == http.StatusNotFound && aboutModel,
 		aboutModel && (strings.Contains(msg, "not found") || strings.Contains(msg, "not_found") ||
 			strings.Contains(msg, "does not exist") || strings.Contains(msg, "unknown model")):
 		return FallbackNotFound
@@ -99,7 +129,8 @@ func FallbackReason(err error) string {
 }
 
 // countsForFallback reports whether a failure counts toward the
-// threshold (high demand: overloaded or a server error).
+// threshold (high demand: overloaded) or switches at once (a server
+// error, WithFallback.unavailable).
 func countsForFallback(err error) bool {
 	r := FallbackReason(err)
 	return r == FallbackOverloaded || r == FallbackServerError
@@ -131,6 +162,51 @@ type WithFallback struct {
 	// OnSwitch is called once, synchronously, when the fallback takes
 	// over; cause is the overload error that tipped it.
 	OnSwitch func(cause error)
+	// StepDown marks a family alias's step to its previous model: the
+	// switch follows StepDownReason (any 403 too).
+	StepDown bool
+	// NoLastResort: a step down does not switch as a last resort (the
+	// primary already answered in this session, so an error that cannot
+	// be retried is not about the model; Claude Code 2.1.353, probes of
+	// 2026-12-21). A model that is not found still switches.
+	NoLastResort bool
+}
+
+// unavailable reports a failure that switches at once.
+func (w *WithFallback) unavailable(err error) bool {
+	if w.StepDown {
+		switch StepDownReason(err) {
+		case FallbackNotFound, FallbackDenied:
+			return true
+		case FallbackLastResort:
+			return !w.NoLastResort
+		}
+		return false
+	}
+	// A server error (HTTP 5xx but 503/529) switches at once too: Claude
+	// Code 2.1.353 asks the fallback model right after one HTTP 500
+	// (trigger server_error, probe ms4/fb-500 of 2026-12-21), where an
+	// overload takes three.
+	r := FallbackReason(err)
+	return IsModelUnavailable(err) || r == FallbackLastResort || r == FallbackServerError
+}
+
+// counts reports a failure that counts toward the switch after repeated
+// failures (overloaded, a server error). A step down never switches for
+// them: Claude Code 2.1.353 retries an overloaded claude-opus-5-5 three
+// times and fails, or goes on without streaming, on the same model
+// (probes ms2/http529, ms/ovl-always of 2026-12-21).
+func (w *WithFallback) counts(err error) bool {
+	return !w.StepDown && countsForFallback(err)
+}
+
+// Reason is the reason of a switch caused by err (FallbackReason, or
+// StepDownReason for a step down).
+func (w *WithFallback) Reason(err error) string {
+	if w.StepDown {
+		return StepDownReason(err)
+	}
+	return FallbackReason(err)
 }
 
 func (w *WithFallback) after() int {
@@ -153,10 +229,58 @@ func (w *WithFallback) tripped(cause error) {
 }
 
 func (w *WithFallback) callFallback(ctx context.Context, req Request) (Stream, error) {
+	from := req.Model
+	// The fallback model streams, also when the primary's request went
+	// without streaming (Claude Code 2.1.353, probe ms3/fb-api).
+	req.NonStreaming = false
 	if w.Rewrite != nil {
 		w.Rewrite(&req)
 	}
+	req.MaxTokens = FallbackMaxTokens(from, req.Model, req.MaxTokens)
 	return w.Fallback.CreateResponse(ctx, req)
+}
+
+// FallbackMaxTokens is the max_tokens of a request moved from model
+// from to model to: a call sent with from's default output limit goes
+// with to's default (Claude Code 2.1.353 asks claude-opus-5 for 64000
+// after claude-opus-5-5 refused a request of 128000, parity run
+// errors/invalid.text), and no call asks more than to's upper limit.
+func FallbackMaxTokens(from, to string, n int) int {
+	if n <= 0 || from == to || ClaudeModelID(to) == "" {
+		return n
+	}
+	src, dst := ModelOutputLimit(from, 0), ModelOutputLimit(to, 0)
+	if !src.Assumed && n == src.Default {
+		return dst.Default
+	}
+	return min(n, dst.Upper)
+}
+
+// SwitchNow makes the fallback take over at once after cause, an
+// overloaded or server error of the request sent again without
+// streaming (Claude Code 2.1.353 switches to --fallback-model after
+// that one failure, trigger server_error or overloaded; probe
+// ms3/fb-api of 2026-12-21). It reports whether it switched; a step
+// down never does.
+func (w *WithFallback) SwitchNow(cause error) bool {
+	if !w.counts(cause) || !w.State.trip() {
+		return false
+	}
+	w.tripped(cause)
+	return true
+}
+
+// switchKey marks the context of a primary's call with its fallback
+// wrapper (SwitchesAt).
+type switchKey struct{}
+
+// SwitchesAt reports whether the fallback wrapper of the call of ctx,
+// if any, takes over at once on err (a model that is not found or not
+// allowed): the adapter then leaves err to it instead of recovering on
+// its own (the Anthropic adapter's non-streaming retry of a 404).
+func SwitchesAt(ctx context.Context, err error) bool {
+	w, _ := ctx.Value(switchKey{}).(*WithFallback)
+	return w != nil && !w.State.Active() && w.unavailable(err)
 }
 
 // CreateResponse implements Provider.
@@ -164,9 +288,9 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 	if w.State.Active() {
 		return w.callFallback(ctx, req)
 	}
-	st, err := w.Primary.CreateResponse(ctx, req)
+	st, err := w.Primary.CreateResponse(context.WithValue(ctx, switchKey{}, w), req)
 	if err != nil {
-		if ctx.Err() == nil && ((IsModelUnavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
+		if ctx.Err() == nil && ((w.unavailable(err) && w.State.trip()) || (w.counts(err) && w.State.fail(w.after()))) {
 			w.tripped(err)
 			return w.callFallback(ctx, req)
 		}
@@ -222,7 +346,7 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 		}
 	case cause == ErrStreamClosed:
 		s.settled = true
-	case IsModelUnavailable(cause):
+	case s.w.unavailable(cause):
 		s.settled = true
 		if s.w.State.trip() {
 			s.w.tripped(cause)
@@ -240,7 +364,7 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 				}
 			}
 		}
-	case countsForFallback(cause):
+	case s.w.counts(cause):
 		s.settled = true
 		if s.w.State.fail(s.w.after()) {
 			s.w.tripped(cause)

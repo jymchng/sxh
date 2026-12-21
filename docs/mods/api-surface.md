@@ -12,6 +12,36 @@ same, but its lines moved by up to about 50, so read the `d.ts` column as
 "near this line" and search the member's name. sxh registers all 117
 members.
 
+The shipped `d.ts` is 2.1.353's since 2026-12-21. Against 2.1.351's it
+changes these members (2.1.352's `d.ts` differs from 2.1.351's in its
+version line only); sxh's side of each is in `internal/mods`:
+
+- `$.mcp.call(server, tool, args, { asApp })`: with `asApp: true` it also
+  reaches a tool that its server keeps from the model for an app
+  (`_meta.ui.visibility: ["app"]`). Such a tool is not in the model's tool
+  list, `$.tool.list` and `$.tool.call` do not have it, and `$.tool.check`
+  says `deny`. The `mcp.call` op's argument carries `asApp` when it is true.
+  sxh: `internal/mods/nouns/mcp.go`, `internal/extensions/module/mcp.go`
+  (the model's list), `mcp_modcall.go` (the call), `internal/mods/engine/tool.go`
+  (`CheckTool`).
+- `McpToolResult`: when no hook may redact the result it is the server's,
+  whole: `structuredContent`, `serverContent` (the server's blocks without
+  their bytes, beside a structured result, whose JSON is then the last
+  `content` block in place of the server's text blocks) and `_meta` less the
+  keys addressed to the engine (`anthropic/`, `claude/`, ...). A long result
+  comes whole unless it has media. Where a hook may redact it (a hook on
+  `mcp.call`, on `session.append`, on the tool's call, or a PostToolUse hook
+  that selects the tool), for an error and while mods load, it is the
+  model's copy: `content` and `isError` only, a long one saved to a file.
+  An optional field over a million characters is left out.
+- `$.ui.toast(text, { position })`: `'top'` or `'bottom'` moves the toast
+  stack of the desktop app and the web. The terminal ignores it; sxh checks
+  the value and hands it to `ui.toast` hooks.
+- `SessionInfo.draftsDir`: absent in sxh, which has no drafts folder
+  (as `scratchpadDir`).
+- Text only: `AgentLimits.concurrent`, `vcs.diff`, `vcs.isolate`,
+  `vcs.release`, `tool.check` and `vcs.detect` examples, `ThemeColors`.
+
 "Raised as": `op` means the call crosses to the host as an op event that
 every other mod can hook by name (`fs.read`, `ui.toast`), `engine` means it
 is the same dispatch as the engine event of that name (`$.prompt.submit`
@@ -250,7 +280,7 @@ call) is hookable too; its `e` is the call's argument and its result is
 | `ui.focus` | `UiFocusInput` | Fires before a site's focus ring moves: the person's Tab, arrows or click in a `Pane` or the band; an `autoFocus` element taking it; `$.ui.focus`. | T |
 | `ui.key` | `UiKeyInput` | Fires in the terminal for a key pressed at the prompt, in a `Pane` or in the band, before anything on screen handles it. | T (terminal only) |
 | `ui.tip` | `UiTipInput` | Fires in the terminal when the spinner's next tip is due, once a submission has settled; `next(e)` resolves to `{ id }`, null for no tip. | T |
-| `ui.offer` | `UiOfferInput` | Fires in the terminal before one of Claude Code's own upsell or hint toasts shows, and (2.1.348) before a prompt suggestion is generated; `next(e)` resolves to `{ isShown: true }`. | T: raised before a prompt suggestion (`{kind: 'hint', place: 'prompt', id: 'prompt-suggestion'}`; `isShown: false` declines it; D348-65). sxh has no upsell toasts, so none is raised with `place: 'toast'` |
+| `ui.offer` | `UiOfferInput` | Fires in the terminal before one of Claude Code's own upsell or hint toasts shows, and (2.1.348) before a prompt suggestion is generated; `next(e)` resolves to `{ isShown: true }`. | T: raised before a prompt suggestion (`{kind: 'suggestion', place: 'prompt', id: 'prompt-suggestion'}`, the kind as `UiOfferInput` names it; `isShown: false` declines it; D348-65). sxh has no upsell toasts, so none is raised with `place: 'toast'` |
 
 #### Area C events
 
@@ -313,8 +343,8 @@ call) is hookable too; its `e` is the call's argument and its result is
 | Event | `e` type | When (d.ts) | sxh |
 |---|---|---|---|
 | `vcs.detect` | `VcsDetectInput` | Fires when the engine asks which version control system a folder uses; `next(e)` resolves to the working copy (VcsWorkingCopy) or null. | T |
-| `vcs.diff` | `VcsDiffInput` | Fires when a mod asks what changed in a working copy, as `/diff` does where `vcs.detect` names a system other than Git; match it on `vcs`. | T |
-| `vcs.isolate` | `VcsIsolateInput` | Fires when a working copy is needed, before anything is made: for a subagent run with `isolation: "worktree"` (the Agent tool, a workflow's `agent()`), or for a session: | T |
+| `vcs.diff` | `VcsDiffInput` | Fires when a mod asks what changed in a working copy, as `/diff` does of any but the Git repository the session started in (2.1.353; before: where `vcs.detect` names a system other than Git); match it on `vcs`. | T: `/diff` raises it under the system `vcs.detect` names, and not for the session's own Git repository. Core's reasons under the sandbox, in a linked worktree, for settings that could run a program and for filter drivers are not in sxh |
+| `vcs.isolate` | `VcsIsolateInput` | Fires when a working copy is needed, before anything is made: for a subagent run with `isolation: "worktree"` (the Agent tool, a workflow's `agent()`), or for a session: | T. 2.1.353: an answer's `branch` (one token of 1 to 100 ASCII letters, digits and `._/@#:+-`) is told to the agent in the folder the mod made, as a text block after its prompt: `Note: the worktree you were started in was already given <vcs> branch or label "<branch>".`; not to one isolated in place |
 | `vcs.list` | `VcsListInput` | Fires when the working copies of the repository holding `path` are asked for: EnterWorktree is to enter one by its path, a mod calls `$.vcs.list`, or a session recorded | T |
 | `vcs.status` | `VcsStatusInput` | Fires when the engine asks what changed in a working copy and what removing it would lose: the subagent or the Remote Control session that worked there ended, ExitWorktr | T |
 | `vcs.release` | `VcsReleaseInput` | Fires when the engine would take a working copy away: it read clean with nothing unpublished, or what it holds is to be discarded (`isDiscard`). | T |
@@ -375,7 +405,7 @@ once as `model.complete` / `http.fetch`.
 | `PromptHint` | the dim hint line under the prompt (`? for shortcuts`) | T |
 | `StatusLine` | the status line under the prompt; `e.props.text` is the `statusLine` command output | T |
 | `Placeholder` | the dim `Try "..."` example in an empty box; text only | T |
-| `AbovePrompt` | the band: one row per plugin | T |
+| `AbovePrompt` | the band: one row per plugin | T (props `maxRows`, `bodyColumns`, `isWorking`, `hasSurvey`, `isCollapsed`, `isFocused`: true while the band has the keyboard) |
 | `AbovePromptList` | hide/order the band's rows | T |
 | `BesidePrompt` | a cell right of the prompt (fullscreen) | T |
 | `BesidePromptList` | hide/order those cells | T |

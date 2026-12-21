@@ -1,0 +1,28 @@
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/xxxxxxxxxxxxx/stk
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before
+▎ executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /code-review --stack
+● Reviewing the stack.
+● Code review(high · 6 findings)
+  ⎿  x.txt (branch layer-b)
+       ● 5 [important]    B five.
+       ● 1 [pre-existing] B one.
+     x.txt (branch layer-a)
+       ● 2 [important]    A two.
+     x.txt
+       ● 9 [important]    None nine.
+     y.txt (branch layer-a)
+       ● 1 [nit]          A y one.
+     x.txt (branch a-very-long-branch-name/with/slashes-and-more-characters-to-see-truncation-of-the-header-line-in-a-narrow-terminal-w
+     indow-1234567890)
+       ● 3 [important]    Long.
+● Done.
+✻ Crunched for 9s · done 12:57 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

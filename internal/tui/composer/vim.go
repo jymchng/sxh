@@ -1020,11 +1020,26 @@ func (m *Model) vimFind(i int, op, ch string, n int) (int, bool) {
 
 // vimClass classifies a rune for word motions: 0 blank, 1 word, 2 other.
 // With big (WORD motions) every non-blank is class 1.
+//
+// Han, Hiragana, Katakana and Hangul runes are word classes of their
+// own (3 to 6), so a Latin word and the CJK text next to it, and two
+// scripts written without a space, are separate words (Claude Code
+// 2.1.353, D353-74, captures/cc-2.1.353/vim-cjk).
 func vimClass(r rune, big bool) int {
 	switch {
 	case unicode.IsSpace(r):
 		return 0
-	case big || isWordRune(r):
+	case big:
+		return 1
+	case r >= 0x80 && unicode.Is(unicode.Han, r):
+		return 3
+	case r >= 0x80 && unicode.Is(unicode.Hiragana, r):
+		return 4
+	case r >= 0x80 && unicode.Is(unicode.Katakana, r):
+		return 5
+	case r >= 0x80 && unicode.Is(unicode.Hangul, r):
+		return 6
+	case isWordRune(r):
 		return 1
 	}
 	return 2

@@ -424,6 +424,9 @@ type groupState struct {
 	sendNow     bool     // ... cut by send now (no question on the row)
 	unrunHint   []string // hint lines of the first call that did not run
 
+	// net: the calls the sandbox blocked sites of (netprompt.go).
+	net []netCall
+
 	// Git operations of the group's shell commands (group_git.go). A
 	// command that did one is named by it and leaves the shell count.
 	gitOps   int
@@ -498,6 +501,11 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			g.counts[k]++
+			if v.name == "Bash" && v.result != nil {
+				if hosts := resultOf(v.result).Shell.BlockedHosts; len(hosts) > 0 {
+					g.net = append(g.net, netCall{callID: v.callID, hosts: hosts})
+				}
+			}
 			if k == gkShell && v.name == "Bash" && v.result != nil {
 				g.addGitOps(parseGitOps(argString(v.args, "command"), v.output))
 			}
@@ -888,7 +896,7 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 			}
 			lines[i] = l.prefixed(plainSpan("  "))
 		}
-		return append(fitLines(lines, c.W), fitLines(gs.unrunRows(c), c.W)...)
+		return append(append(fitLines(lines, c.W), fitLines(gs.unrunRows(c), c.W)...), fitLines(netRows(gs.net, c), c.W)...)
 	}
 	// While a call runs, the row says what it does (Claude Code
 	// 2.1.339: "● Verifying live with no warning · 2s", the description
@@ -928,6 +936,10 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 		}
 	}
 	out := fitLines(head, c.W)
+	// The sites blocked so far show while the turn goes on (Claude Code
+	// 2.1.353: `⎿  Blocked example.org, example.net` above the running
+	// call's hint).
+	out = append(out, fitLines(netRows(gs.net, c), c.W)...)
 	if gs.rejected > 0 {
 		out = append(out, fitLines(rejectedRows(c, gs.rejected, gs.calls == 1), c.W)...)
 	}
@@ -1140,7 +1152,9 @@ func isAgentCall(b *block) bool {
 		return false
 	}
 	_, name, _ := toolCall(b.item)
-	return name == "Agent"
+	// A web fetch is one tool call of its own, never a row of a spawn
+	// block (tool_webfetch_agent.go).
+	return name == "Agent" && !isWebFetchAgentCall(b.item)
 }
 
 // noSuchToolText starts the result of a call to a tool that does not

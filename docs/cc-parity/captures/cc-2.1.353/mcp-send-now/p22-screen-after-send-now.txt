@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p22
+
+
+❯ probe
+
+● Agent(sub job)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● parent done
+
+✻ Waiting for 1 background agent to finish
+
+❯ hello now
+
+● parent done
+
+✻ Waiting for 1 background agent to finish
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ● main
+  ◯ general-purpose  sub job                                                                        18s · ↓ 110 tokens

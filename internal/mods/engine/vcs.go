@@ -45,7 +45,9 @@ func (v *vcsHook) CreateWorktree(ctx context.Context, cwd, name string) (string,
 		e.Set("agentId", v.agentID)
 	}
 	var coreErr error
+	coreMade := false // the folder is the engine's or a settings hook's, not a mod's
 	r, err := v.h.Dispatch(ctx, host.Event{Name: "vcs.isolate", Input: e, AgentID: v.agentID, Core: func(ctx context.Context, e host.Value) (host.Value, error) {
+		coreMade = true
 		if v.inner != nil {
 			path, handled, err := v.inner.CreateWorktree(ctx, jsrt.StringField(e, "from"), jsrt.StringField(e, "name"))
 			if err != nil {
@@ -71,11 +73,17 @@ func (v *vcsHook) CreateWorktree(ctx context.Context, cwd, name string) (string,
 	if path != "" && !filepath.IsAbs(path) {
 		path = filepath.Join(cwd, path)
 	}
+	// Claude Code 2.1.353: an agent in a folder that a mod made is told
+	// the answer's `branch` at its start; one isolated in place is not.
+	if !coreMade && path != "" && filepath.Clean(path) != filepath.Clean(cwd) {
+		application.ModsNoteIsolation(path, jsrt.StringField(r, "vcs"), jsrt.StringField(r, "branch"))
+	}
 	return path, true, nil
 }
 
 func (v *vcsHook) RemoveWorktree(ctx context.Context, cwd, path string) (bool, error) {
 	if !v.h.Hooked("vcs.release") {
+		application.ModsForgetIsolation(path)
 		if v.inner == nil {
 			return false, nil
 		}
@@ -102,10 +110,27 @@ func (v *vcsHook) RemoveWorktree(ctx context.Context, cwd, path string) (bool, e
 	if err != nil {
 		return true, err
 	}
+	if released, _ := field(r, "isReleased").(bool); released {
+		application.ModsForgetIsolation(path)
+	}
 	if released, _ := field(r, "isReleased").(bool); released && gitDoes {
 		return false, nil // Git removes it, as unhooked
 	}
 	return true, nil // a hook released it, or kept it
+}
+
+// sessionsOwnRepo reports whether dir is in the Git repository that holds
+// the session's start folder.
+func sessionsOwnRepo(ctx context.Context, start, dir string) bool {
+	if start == "" || dir == "" {
+		return false
+	}
+	a, err := workspace.TopLevel(ctx, start)
+	if err != nil {
+		return false
+	}
+	b, err := workspace.TopLevel(ctx, dir)
+	return err == nil && a == b
 }
 
 // --- sxh's own git views (workspace.git_diff, workspace.git_status) ----------
@@ -117,6 +142,7 @@ func modsGitDiff(ctx context.Context, sessionID, dir string, opts workspace.Diff
 	if h == nil || !h.Hooked("vcs.detect") && !h.Hooked("vcs.diff") {
 		return core(ctx)
 	}
+	system := "git"
 	if h.Hooked("vcs.detect") {
 		var writer string
 		r, err := h.Dispatch(ctx, host.Event{Name: "vcs.detect", Input: jsrt.NewObject("path", dir), AgentID: agentID, Writer: &writer,
@@ -126,15 +152,21 @@ func modsGitDiff(ctx context.Context, sessionID, dir string, opts workspace.Diff
 		if err == nil && writer != "" && r == nil {
 			return workspace.DiffResult{Reason: "the workspace is not a git repository"}, nil
 		}
+		if v := jsrt.StringField(r, "vcs"); err == nil && v != "" {
+			system = v
+		}
 	}
-	if !h.Hooked("vcs.diff") {
+	// Claude Code 2.1.353 (claude-code.d.ts, vcs.diff): /diff raises it "of
+	// any but the Git repository the session started in" (2.1.351: only
+	// where vcs.detect names a system other than Git).
+	if !h.Hooked("vcs.diff") || system == "git" && sessionsOwnRepo(ctx, h.Session().Cwd, dir) {
 		return core(ctx)
 	}
 	base := "head"
 	if opts.Branch {
 		base = "default"
 	}
-	e := jsrt.NewObject("path", dir, "vcs", "git", "base", base)
+	e := jsrt.NewObject("path", dir, "vcs", system, "base", base)
 	if opts.Path != "" {
 		e.Set("paths", []any{opts.Path})
 	}

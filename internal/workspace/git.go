@@ -145,8 +145,15 @@ func (g *Git) WorktreeAdd(ctx context.Context, path, branch string) error {
 	return err
 }
 
-// WorktreeRemove detaches and deletes a linked worktree.
+// WorktreeRemove detaches and deletes a linked worktree. A worktree
+// with a disk or folder mounted inside it is left whole
+// (ErrWorktreeMount, Claude Code 2.1.352): `git worktree remove
+// --force` would delete the files of what is mounted before failing on
+// the mount point.
 func (g *Git) WorktreeRemove(ctx context.Context, path string) error {
+	if MountedInside(path) {
+		return ErrWorktreeMount
+	}
 	_, err := g.run(ctx, "worktree", "remove", "--force", path)
 	return err
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/plugins/market"
+	"github.com/sxh-io/sxh/internal/plugins/plugincli"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -662,6 +663,9 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 	if err != nil {
 		return dto.ExtReloadResult{}, err
 	}
+	// A full plugin load applies the managed pluginRedirects first: the
+	// new ids are fetched and the user's entries move (plugin_redirects.go).
+	m.applyRedirects(ctx, sess.WorkspacePath, m.trusted(ctx, sess.WorkspacePath))
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
 	if snap.held != nil && (force || !hold) {
 		m.releasePluginMCP(mcp.BaseKey(snap.key))
@@ -678,6 +682,7 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 	// /reload-plugins reads the plugin agents again (held per session
 	// tree since its start, plugin_agents_cache.go).
 	m.reloadPluginAgents(ctx, sess.ID)
+	m.restartFailedPluginServers(ctx, snap) // plugin_mcp_restart.go
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
 		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload
@@ -1108,11 +1113,15 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	type scope struct{ parent, name, key string }
 	var scopes []scope
 	var sessionDirs []string
+	managedHooks := false
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return res, err
 		}
+		// A session that runs only managed plugins' hooks sees the
+		// redirects that wait there (plugin_redirects.go).
+		managedHooks = m.selection(ctx, sessionID, sess.Config).managedHooks
 		// The session's own plugins (--plugin-dir), enabled for it only.
 		sessionDirs = append(splitDirs(sess.Config[ConfigPluginDirs]), splitDirs(sess.Config[ConfigPluginDirsNoMCP])...)
 		res.Workspace = sess.WorkspacePath
@@ -1153,7 +1162,11 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, store.PluginState{Enabled: true, Digest: p.Digest}, true))
 		}
 	}
-	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
+	mk := m.marketFor(res.Workspace, res.Trusted)
+	if mk != nil {
+		mk.ManagedHooksOnly = managedHooks
+	}
+	for _, mp := range m.marketPluginsOf(mk) {
 		res.Plugins = append(res.Plugins, m.marketInfo(mp))
 	}
 	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)
@@ -1296,6 +1309,7 @@ func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
 		Path: r.Path, Valid: r.Valid, Name: r.Name, Version: r.Version, Description: r.Description,
 		Digest: r.Digest, Components: comps, Counts: r.Counts, Executables: nonNil(r.Executables),
 		Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts), Errors: nonNil(r.Errors), Warnings: nonNil(r.Warnings),
+		Text: plugincli.SessionValidationText(r),
 	}, nil
 }
 

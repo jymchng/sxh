@@ -1,0 +1,38 @@
+$ claude plugin list --json   (ws/.claude/settings.json: {"enabledPlugins":{"lp@lfsmk":true,"lq@lfsmk":false}}; pr read in place, its folder plugin.json now says 1.2.0, installed 1.0.0; built-in rows cut)
+[
+  {
+    "id": "lp@lfsmk",
+    "version": "1.1.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/var/tmp/cc353/r3p/cc/lfs/cfg/plugins/cache/lfsmk/lp/1.1.0",
+    "installedAt": "2026-12-21T03:19:54.713Z",
+    "lastUpdated": "2026-12-21T03:19:58.698Z",
+    "projectEnabled": true
+  },
+  {
+    "id": "lq@lfsmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": false,
+    "installPath": "/var/tmp/cc353/r3p/cc/lfs/cfg/plugins/cache/lfsmk/lq/1.0.0",
+    "installedAt": "2026-12-21T03:22:21.391Z",
+    "lastUpdated": "2026-12-21T03:22:21.391Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "pr@lfsmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/var/tmp/cc353/r3p/cc/lfs/cfg/plugins/cache/lfsmk/pr/1.0.0",
+    "readFromFolder": "/var/tmp/cc353/r3p/lfs/mk/pr",
+    "folderVersion": "1.2.0",
+    "installedAt": "2026-12-21T03:28:56.925Z",
+    "lastUpdated": "2026-12-21T03:28:56.925Z",
+    "projectEnabled": false
+  }
+]
+
+$ claude plugin list --json   (the same object in ws/.claude/settings.local.json instead)
+[{"id": "lp@lfsmk", "enabled": true, "projectEnabled": false}, {"id": "lq@lfsmk", "enabled": false, "projectEnabled": false}, {"id": "pr@lfsmk", "enabled": true, "projectEnabled": false}]

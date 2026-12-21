@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -18,7 +20,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "add_dir_extensions", "announced_rows", "user_shell", "todos", "tasks")
+	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", FeatureWorkspaceGitRepos, "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "add_dir_extensions", "announced_rows", "user_shell", "todos", "tasks")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -231,15 +233,36 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		{Method: methods.WorkspaceGitStatus, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
+				gitRepoParams
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
-			res, err := app.WorkspaceGitStatus(ctx, p.SessionID)
+			dir, repos, rerr := sessionGitRepo(ctx, app, p.SessionID, p.gitRepoParams)
+			if rerr != nil {
+				return nil, rerr
+			}
+			var res workspace.StatusResult
+			var err error
+			if dir == "" {
+				res, err = app.WorkspaceGitStatus(ctx, p.SessionID)
+			} else {
+				core := func(ctx context.Context) (workspace.StatusResult, error) {
+					return workspace.NewGit(dir).StatusEntries(ctx)
+				}
+				if f := application.ModsGitStatus; f != nil { // mods: vcs.status
+					res, err = f(ctx, p.SessionID, dir, core)
+				} else {
+					res, err = core(ctx)
+				}
+			}
 			if err != nil {
 				return nil, MapError(err)
 			}
-			return dto.FromGitStatus(res), nil
+			return struct {
+				*dto.GitStatus
+				gitRepoResult
+			}{dto.FromGitStatus(res), repos}, nil
 		}},
 		{Method: methods.WorkspaceGitDiff, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -249,18 +272,46 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				StatOnly  bool   `json:"stat_only"`
 				MaxBytes  int64  `json:"max_bytes"`
 				Base      string `json:"base"`
+				gitRepoParams
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
-			res, err := app.WorkspaceGitDiff(ctx, p.SessionID, workspace.DiffOptions{
+			dir, repos, rerr := sessionGitRepo(ctx, app, p.SessionID, p.gitRepoParams)
+			if rerr != nil {
+				return nil, rerr
+			}
+			opts := workspace.DiffOptions{
 				Staged: p.Staged, Path: p.Path, StatOnly: p.StatOnly, MaxBytes: p.MaxBytes,
 				Branch: p.Base == "branch",
-			})
+			}
+			var res workspace.DiffResult
+			var err error
+			switch {
+			case dir == "":
+				res, err = app.WorkspaceGitDiff(ctx, p.SessionID, opts)
+			case opts.MaxBytes < 0:
+				return nil, jsonrpc.InvalidParams("max_bytes must not be negative")
+			default:
+				core := func(ctx context.Context) (workspace.DiffResult, error) {
+					return workspace.NewGit(dir).DiffFull(ctx, opts)
+				}
+				if f := application.ModsGitDiff; f != nil { // mods: vcs.detect, vcs.diff
+					res, err = f(ctx, p.SessionID, dir, opts, core)
+				} else {
+					res, err = core(ctx)
+				}
+				if err != nil && strings.Contains(err.Error(), "escapes workspace root") {
+					return nil, jsonrpc.InvalidParams(fmt.Sprintf("path %q is outside the repository", p.Path))
+				}
+			}
 			if err != nil {
 				return nil, MapError(err)
 			}
-			return dto.FromGitDiff(res), nil
+			return struct {
+				*dto.GitDiff
+				gitRepoResult
+			}{dto.FromGitDiff(res), repos}, nil
 		}},
 		{Method: methods.WorkspaceRoots, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -519,4 +570,55 @@ func (l *metaList) UnmarshalJSON(b []byte) error {
 	}
 	*l = a
 	return nil
+}
+
+// FeatureWorkspaceGitRepos: workspace.git_status and workspace.git_diff
+// accept `repo` (one of the session's repositories) and `repos: true`
+// (the result then lists them), for Claude Code 2.1.352's /diff tabs:
+// the start folder's repository, each added directory's, and, when the
+// start folder is not in a repository, each repository directly inside
+// it.
+const FeatureWorkspaceGitRepos = "workspace_git_repos"
+
+// gitRepoParams are the repository fields of the git methods' params.
+type gitRepoParams struct {
+	// Repo names one of the session's repositories by its path (or its
+	// top folder); empty: the start folder.
+	Repo string `json:"repo"`
+	// Repos asks for the list of the session's repositories.
+	Repos bool `json:"repos"`
+}
+
+// gitRepoResult are the repository fields of the git methods' results.
+type gitRepoResult struct {
+	Repo  string           `json:"repo,omitempty"`
+	Repos []workspace.Repo `json:"repos,omitempty"`
+}
+
+// sessionGitRepo resolves the params: dir is where git runs ("" for the
+// start folder, read through the application as before).
+func sessionGitRepo(ctx context.Context, app *application.Services, sessionID string, p gitRepoParams) (dir string, out gitRepoResult, rerr *jsonrpc.Error) {
+	if p.Repo == "" && !p.Repos {
+		return "", out, nil
+	}
+	roots, err := app.WorkspaceRoots(ctx, sessionID)
+	if err != nil {
+		return "", out, MapError(err)
+	}
+	repos := workspace.SessionRepos(ctx, roots.Primary, roots.Roots)
+	if p.Repos {
+		out.Repos = repos
+		if out.Repos == nil {
+			out.Repos = []workspace.Repo{}
+		}
+	}
+	if p.Repo == "" {
+		return "", out, nil
+	}
+	r, ok := workspace.RepoAt(repos, p.Repo)
+	if !ok {
+		return "", out, jsonrpc.InvalidParams("repo is not a git repository of this session")
+	}
+	out.Repo = r.Path
+	return r.Path, out, nil
 }

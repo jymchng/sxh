@@ -59,6 +59,14 @@ func TestDescribeAPIError(t *testing.T) {
 		{
 			name:  "credit balance",
 			err:   refusal(t, anthropicURL, 400, anthropicBody("invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."), reqID),
+			text:  "Credit balance is too low · Add funds: clau.de/add-funds",
+			class: "billing_error", status: 400, requestID: "req_011CXYZ",
+		},
+		{
+			// A gateway's refusal keeps the plain text (Claude Code
+			// 2.1.353, parity runs errors/credit and errors/credit-api).
+			name:  "credit balance behind a gateway",
+			err:   refusal(t, "http://127.0.0.1:4000/v1/messages", 400, anthropicBody("invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."), reqID),
 			text:  "Credit balance is too low",
 			class: "billing_error", status: 400, requestID: "req_011CXYZ",
 		},
@@ -87,6 +95,14 @@ func TestDescribeAPIError(t *testing.T) {
 			err:   refusal(t, anthropicURL, 403, anthropicBody("permission_error", "Request not allowed: your IP address is blocked by your organization's IP allowlist"), reqID),
 			text:  "API Error: 403 Request not allowed: your IP address is blocked by your organization's IP allowlist",
 			class: "unknown", status: 403, requestID: "req_011CXYZ",
+		},
+		{
+			// Claude Code 2.1.353 behind a gateway (harness runs
+			// step5/ok-then-403, 2026-12-21).
+			name:  "permission denied by a Messages API gateway (403)",
+			err:   refusal(t, "https://gateway.example/v1/messages", 403, anthropicBody("permission_error", "nope"), reqID),
+			text:  "API Error: 403 nope",
+			class: "authentication_failed", apiError: "request_forbidden", status: 403, requestID: "req_011CXYZ",
 		},
 		{
 			name:  "authentication refused with 403",

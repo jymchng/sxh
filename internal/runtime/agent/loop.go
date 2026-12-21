@@ -263,6 +263,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// Code's maxOutputTokensRecoveryCount, reset once tools ran);
 	// lastNudge is the continuation sent after the previous one.
 	cuts, lastNudge := 0, ""
+	// askedVisible: the turn asked once for a visible answer after a
+	// reply of thinking only (NoVisibleOutputText).
+	askedVisible := false
 	// silent counts the turn's tool steps in a row whose response had no
 	// text for the user (silenceNudge).
 	silent := 0
@@ -383,6 +386,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err := hooks.beforeModel(ctx, cs); err != nil {
 			return fail(fmt.Errorf("agent: before model call: %w", err))
 		}
+		if req.Model != settings.Model && tr.MaxTokens <= 0 {
+			// A hook moved the call to another model (a family alias
+			// stepped down for the session): its own default output
+			// limit goes (Claude Code 2.1.353 asks claude-opus-5 for
+			// 64000 in the turns after the step down, harness runs
+			// step5/first-400 and first-403).
+			req.MaxTokens = providers.FallbackMaxTokens(settings.Model, req.Model, req.MaxTokens)
+		}
 		if cs.ReloadHistory {
 			// The durable history changed under the turn (compaction):
 			// rebuild the running list from storage. Injected input is
@@ -495,7 +506,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				case reactiveAt == iteration && reactiveCount > 0:
 					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
 				case cs.TooLongSingleExchange:
-					err = providers.WithErrorText(err, TooLongSingleExchangeText)
+					err = providers.WithErrorText(err, TooLongSingleExchangeError(tl, cs.ConversationTokens))
 				}
 			}
 			return fail(err)
@@ -586,6 +597,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			break
 		}
 
+		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && (res.Reasoning != "" || res.Message.Thinking != nil) {
+			// A reply of thinking only: Claude Code 2.1.353 leaves it out
+			// and asks again, once (parity probe r3think, D352-16).
+			askedVisible = true
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": NoVisibleOutputText, "source": ContextSourceReminder,
+			}))
+			if err == nil {
+				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist reminder: %w", err)
+				}
+				messages = appendToLastUser(messages, NoVisibleOutputText)
+				continue
+			}
+		}
 		if len(uses) == 0 {
 			if more := hooks.beforeFinish(ctx, info); more != "" {
 				// A hook keeps the turn going (structured output not
@@ -641,6 +667,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
+		refused := false  // the user said No to a call (not: stopped the turn)
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
@@ -662,6 +689,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			to := from
 			for to < len(uses) && l.concurrencySafe(allowed, uses[to]) {
 				to++
+				if waitCall(uses[to-1]) {
+					break // the calls after a wait start when it ends (waitcall.go)
+				}
 			}
 			if to-from < 2 {
 				return
@@ -696,13 +726,23 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		paused := false // an AskUserQuestion of this response was answered
 		for i, use := range uses {
 			if rejected || paused {
-				// Claude Code's result for the calls after a refusal in
-				// the same response: not run. The calls after an answered
-				// AskUserQuestion do not run either (2.1.345): the model
-				// decides again with the answer.
-				out := tools.Result{Output: RejectedSiblingText, IsError: true}
-				if !rejected {
+				// The calls after a refusal in the same response do not
+				// run. Claude Code 2.1.353 (D353-29, live): after the
+				// user's "No" they are skipped, and only the user can
+				// tell Claude to go on; after the user's stop (Esc) they
+				// are refused like the call that was stopped. The calls
+				// after an answered AskUserQuestion do not run either
+				// (2.1.345): the model decides again with the answer.
+				var out tools.Result
+				switch {
+				case !rejected:
 					out = tools.Result{Output: SkippedSiblingText, IsError: true, NotRun: true, Data: map[string]any{DataSkipped: true}}
+				case refused:
+					out = skippedResult(SkippedAfterRefusalText)
+				case UserInterrupted(ctx):
+					out = tools.Result{Output: tools.UserRejected, IsError: true, NotRun: true, Data: map[string]any{"interrupted": true}}
+				default:
+					out = skippedResult(skippedText(ctx)) // the task was stopped
 				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
@@ -713,14 +753,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: out.Output, IsError: true})
 				continue
 			}
-			if err := ctx.Err(); err != nil {
-				if !UserInterrupted(ctx) {
+			// A call already started beside others (startRun) is not
+			// "before it ran": its outcome is collected below and says
+			// that it was cut while running.
+			if _, running := started[i]; !running && ctx.Err() != nil {
+				if !UserInterrupted(ctx) && !taskStopped(ctx) {
 					l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
-					return "", err
+					return "", ctx.Err()
 				}
 				// The user stopped the turn before the call ran: refused,
-				// as Claude Code records it.
-				out := tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
+				// as Claude Code records it. A subagent whose task Claude
+				// stopped: skipped (D352-28).
+				out := tools.Result{Output: tools.UserRejected, IsError: true, NotRun: true, Data: map[string]any{"interrupted": true}}
+				if !UserInterrupted(ctx) {
+					out = skippedResult(skippedText(ctx))
+				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
 					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
@@ -751,8 +798,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			} else {
 				out, err = l.runTool(toolCtx, hooks, info, use, allowed)
 			}
-			if err != nil && UserInterrupted(ctx) {
-				err = nil // recorded as refused below
+			if err != nil && (UserInterrupted(ctx) || taskStopped(ctx)) {
+				err = nil // recorded as refused (or stopped) below
+				out = tools.Result{Output: "tool execution aborted", IsError: true}
 			}
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
@@ -784,12 +832,13 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if stopped, _ := out.Data[tools.DataUserStopped].(bool); stopped {
 				// The user stopped a script at one of its inner calls'
 				// prompts: the turn is interrupted as after a refusal.
-				rejected = true
+				rejected, refused = true, true
 				if out.Data == nil {
 					out.Data = map[string]any{}
 				}
 				out.Data["interrupted"] = true
 			}
+			expiredApproval(&out)
 			if out.IsError && out.Output == tools.UserRejected {
 				// The user's refusal interrupts the turn (Claude Code):
 				// clients show the call as interrupted.
@@ -797,23 +846,32 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					out.Data = map[string]any{}
 				}
 				out.Data["interrupted"] = true
-			}
-			if UserInterrupted(ctx) {
-				// The user stopped the turn while the call ran (or before
-				// it ran): Claude Code 2.1.351 records the refusal, then
-				// "[Request interrupted by user for tool use]" (live,
-				// captures cc-2.1.351/r3-tui).
-				out = tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
-				rejected = true
-			} else if out.IsError && ctx.Err() != nil {
-				// The turn was cancelled while the call ran: the result
-				// says so, and clients show it as interrupted instead of
-				// an error ("context canceled").
-				if out.Data == nil {
-					out.Data = map[string]any{}
+				refused = true
+			} else if UserInterrupted(ctx) {
+				// The user stopped the turn while the call ran: Claude
+				// Code records the refusal, from 2.1.352 with a
+				// correction that says the call had started (D352-14),
+				// then "[Request interrupted by user for tool use]"
+				// (live, captures cc-2.1.351/r3-tui and
+				// cc-2.1.353/tool-call-markers). A call that was still
+				// waiting (for its approval, for its turn) keeps the
+				// refusal alone.
+				text := userStoppedRunningText(ctx)
+				if out.NotRun {
+					text = tools.UserRejected
 				}
-				out.Data["interrupted"] = true
-				interruptedOutput(ctx, &out)
+				out = tools.Result{Output: text, IsError: true, NotRun: out.NotRun, Data: map[string]any{"interrupted": true}}
+				rejected = true
+			} else if ctx.Err() != nil {
+				// The turn was ended while the call ran, by Claude's stop
+				// of this subagent, by a message sent now or by the
+				// system: the result says who ended it (stopcause.go),
+				// and clients show the call as interrupted instead of an
+				// error ("context canceled").
+				stoppedOutput(ctx, use.Name, &out)
+				if taskStopped(ctx) {
+					rejected = true
+				}
 			}
 			output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
@@ -908,9 +966,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if rejected {
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
-			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
-				"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt,
-			}))
+			record := map[string]any{"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt}
+			if UserInterrupted(ctx) && !refused && !SentNow(ctx) {
+				record[InterruptStopField] = true // the user's stop, not a "No" or a message sent now
+			}
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
 			if err == nil {
 				if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
 					return "", fmt.Errorf("agent: persist interruption: %w", err)
@@ -1205,10 +1265,11 @@ var shellResultKeys = []string{
 
 // agentResultKeys are the Agent result data a client prints (Claude
 // Code's totalTokens, totalToolUseCount, totalDurationMs, resolvedModel,
-// toolsUsed, modelsUsed and toolStats): copied into the tool_result item.
+// toolsUsed, modelsUsed and toolStats; the web-fetch agent's web_fetch
+// {pages, not_fetched, bytes}): copied into the tool_result item.
 var agentResultKeys = []string{
 	"total_tokens", "total_tool_use_count", "total_duration_ms", "resolved_model",
-	"tools_used", "models_used", "tool_stats",
+	"tools_used", "models_used", "tool_stats", "web_fetch",
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.
@@ -1635,10 +1696,20 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		}
 		out := append([]providers.Message(nil), msgs...)
 		blocks := make([]providers.ContentBlock, 0, len(dynamic)+len(m.Blocks))
+		rest := m.Blocks
+		// The auto mode rules reminder stays first, before the user
+		// context (Claude Code 2.1.353, D353-97); its closing line end
+		// is there only when the prompt's text follows it directly.
+		if len(rest) > 0 {
+			if tb, ok := rest[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, ccprompt.AutoModeRulesOpen) {
+				tb.Text = strings.TrimSuffix(tb.Text, "\n")
+				blocks, rest = append(blocks, tb), rest[1:]
+			}
+		}
 		for _, d := range dynamic {
 			blocks = append(blocks, providers.TextBlock{Text: d})
 		}
-		m.Blocks = append(blocks, m.Blocks...)
+		m.Blocks = append(blocks, rest...)
 		out[i] = m
 		return out
 	}
@@ -1650,13 +1721,18 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 // a tool_result) for the next turn. Best effort; runs uncancelled.
 func (l *Loop) abandonCalls(ctx context.Context, tr TurnRequest, uses []providers.ToolUseBlock, reason string) {
 	bg := context.WithoutCancel(ctx)
-	var ti ToolInterruption
-	if errors.As(context.Cause(ctx), &ti) {
-		reason = context.Cause(ctx).Error()
+	text := "tool call not executed: " + reason
+	if ctx.Err() != nil {
+		// The turn was ended before these calls ran: Claude Code's
+		// marker for who ended it (stopcause.go).
+		text = skippedText(ctx)
+		if UserInterrupted(ctx) {
+			text = tools.UserRejected
+		}
 	}
 	for _, use := range uses {
 		item, err := conversation.NewToolResult(tr.SessionID, tr.TurnID, use.CallID, mustJSON(map[string]any{
-			"output": "tool call not executed: " + reason, "is_error": true,
+			"output": text, "is_error": true,
 		}), true)
 		if err != nil {
 			continue
@@ -1697,9 +1773,13 @@ func (l *Loop) recordUserStop(ctx context.Context, tr TurnRequest, err error) {
 			}
 		}
 	}
-	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
-		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt,
-	}))
+	record := map[string]any{"text": tools.InterruptedByUser, "source": ContextSourceInterrupt}
+	if !SentNow(ctx) {
+		// The user's stop; a cut to deliver a message sent now is
+		// followed by no stop reminder (Claude Code 2.1.353, live p7n).
+		record[InterruptStopField] = true
+	}
+	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
 	if ierr == nil {
 		if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {
 			l.logger.Warn("agent: record the interruption", "session", tr.SessionID, "err", cerr)
@@ -1722,8 +1802,20 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	if cs.Request != nil {
 		model = cs.Request.Model
 	}
-	_, hasFallback := prov.(*providers.WithFallback)
+	// A step down (WithFallback.StepDown) is no fallback for overloads:
+	// Claude Code 2.1.353 gives up on claude-opus-5-5 after three 529s
+	// whether or not its alias could step down (probe ms2/http529).
+	fw, hasFallback := prov.(*providers.WithFallback)
+	hasFallback = hasFallback && !fw.StepDown
 	overloads := 0
+	// Claude Code 2.1.353's non-streaming fallback
+	// (providers.Error.NonStreamingFallback): a stream that fails after
+	// it was accepted is sent again at once without streaming; an
+	// overloaded stream only after its third overload in a row
+	// (streamOverloads). The request without streaming is sent at most
+	// twice (nonStreamLeft: one retry), then its failure is the call's.
+	nonStream, skipWait := false, false
+	streamOverloads, nonStreamLeft := 0, 0
 	hold := newHoldGate(cs.hold)
 	giveUp := func(err error) bool {
 		if pe, ok := providers.AsError(err); ok && pe.Model == "" {
@@ -1735,15 +1827,29 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		overloads++
 		return overloads >= providers.Repeated529Limit && providers.GivesUpOnRepeated529(model)
 	}
-	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
-		if attempt > 0 {
-			delay, ok := policy.Delay(attempt, lastErr)
+	for attempt := 0; attempt <= policy.MaxRetries || nonStreamLeft > 0; attempt++ {
+		if nonStream {
+			nonStreamLeft--
+		}
+		if attempt > 0 && skipWait {
+			skipWait = false
+		} else if attempt > 0 {
+			n := attempt
+			if nonStream {
+				n = 1 // its one retry waits as a first retry does
+			}
+			delay, ok := policy.Delay(n, lastErr)
 			if !ok {
 				return nil, fmt.Errorf("agent: provider %s asked to wait longer than %s before retrying: %w", name, policy.MaxRetryAfter, lastErr)
 			}
 			retrying := map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "attempt": attempt + 1,
 				"max_attempts": policy.MaxRetries + 1, "delay_ms": delay.Milliseconds(),
+			}
+			if nonStream {
+				// The one retry of the request without streaming (Claude
+				// Code 2.1.353: api_retry attempt 1, max_retries 1).
+				retrying["attempt"], retrying["max_attempts"] = 2, 2
 			}
 			if pe, ok := providers.AsError(lastErr); ok {
 				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
@@ -1762,7 +1868,12 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		}
 		start := time.Now()
 		sctx, cancelStream := context.WithCancel(ctx)
-		stream, err := prov.CreateResponse(sctx, *cs.Request)
+		call := *cs.Request
+		call.NonStreaming = nonStream
+		// fellBack: the fallback model had taken over before this
+		// attempt.
+		fellBack := hasFallback && fw.State.Active()
+		stream, err := prov.CreateResponse(sctx, call)
 		if err != nil {
 			cancelStream()
 			if hold.waiting() {
@@ -1774,6 +1885,26 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				}
 			}
 			lastErr = err
+			if nonStream && hasFallback && fw.SwitchNow(err) {
+				// With a fallback model, an overloaded or server error of
+				// the request without streaming moves the call to it at
+				// once, streaming (Claude Code 2.1.353, probe
+				// ms3/fb-api).
+				nonStream, nonStreamLeft, skipWait = false, 0, true
+				continue
+			}
+			if nonStream {
+				// The request without streaming failed: retried once if
+				// the failure may pass, else it is the call's.
+				if pe, ok := providers.AsError(err); ok && pe.Retryable && nonStreamLeft > 0 {
+					l.logger.Warn("provider call without streaming failed (retrying)", "provider", name, "err", err)
+					continue
+				}
+				if pe, ok := providers.AsError(err); ok && pe.Model == "" {
+					pe.Model = model
+				}
+				return nil, fmt.Errorf("agent: provider %s: %w", name, err)
+			}
 			if giveUp(err) {
 				return nil, fmt.Errorf("agent: provider %s: %w", name, &providers.Repeated529Error{Err: err})
 			}
@@ -1911,6 +2042,33 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			res.Reasoning = reasoning.String()
 			res.StopReason = res.Message.StopReason
 			return res, nil
+		}
+		failed := consumeErr
+		if re, ok := consumeErr.(errRetry); ok {
+			failed = re.err
+		}
+		if pe, ok := providers.AsError(failed); ok && pe.NonStreamingFallback && !nonStream && ctx.Err() == nil {
+			// The stream failed after it was accepted: Claude Code
+			// 2.1.353 sends the request again without streaming at once
+			// (no api_retry line), an overloaded stream after its third
+			// overload in a row (probes ms/api-once, ms/ovl-always).
+			overloaded := pe.Kind == providers.ErrOverloaded
+			if overloaded {
+				streamOverloads++
+			}
+			if hasFallback && !fellBack && fw.State.Active() {
+				// This failure moved the call to the fallback model: it
+				// goes there at once, streaming (Claude Code 2.1.353,
+				// probe ms3/fb-ovl: the third overload, then the
+				// fallback's stream).
+				lastErr, skipWait = pe, true
+				continue
+			}
+			if !overloaded || streamOverloads >= providers.Repeated529Limit {
+				l.logger.Warn("provider stream failed (sending again without streaming)", "provider", name, "attempt", attempt+1, "err", pe)
+				lastErr, nonStream, skipWait, nonStreamLeft = pe, true, true, 2
+				continue
+			}
 		}
 		if re, ok := consumeErr.(errRetry); ok && ctx.Err() == nil {
 			lastErr = re.err

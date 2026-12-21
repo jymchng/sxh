@@ -205,8 +205,10 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	for _, st := range m.pool.States(snap.key) {
 		if st.Status == mcp.StatusNeedsAuth {
 			// A server waiting for a sign-in offers its sign-in tools
-			// (Claude Code's auth stubs).
-			if e, ok := snap.server(st.Name); ok && e.gate == "" {
+			// (Claude Code's auth stubs), except in print mode, where
+			// nobody can confirm the sign-in (Claude Code 2.1.352 and
+			// 2.1.353, live: captures cc-2.1.353/mcp-signin-confirm).
+			if e, ok := snap.server(st.Name); ok && e.gate == "" && info.Config[ConfigMCPNonInteractive] != "true" {
 				out = append(out, m.authTools(snap.key, e.cfg)...)
 			}
 			continue
@@ -215,6 +217,12 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			continue
 		}
 		for _, t := range st.Tools {
+			if mcpAppOnly(t) {
+				// A tool its server keeps for an app
+				// (_meta.ui.visibility: ["app"]) is not the model's: a
+				// mod reaches it with $.mcp.call's asApp (mcp_modcall.go).
+				continue
+			}
 			name := MCPName(st.Name, t.Name)
 			if len(name) > maxToolName || seen[name] {
 				m.app.Logger().Warn("extensions: MCP tool skipped (name too long or duplicate)", "server", st.Name, "tool", t.Name)

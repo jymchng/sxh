@@ -818,6 +818,13 @@ const (
 // criticalRemoval is CriticalRemoval with the shell's working directory
 // (cwd, "" = root) and the kind of the target.
 func criticalRemoval(cmd, root, cwd, home string) (arg, kind string) {
+	_, arg, kind = criticalRemovalBy(cmd, root, cwd, home)
+	return arg, kind
+}
+
+// criticalRemovalBy is criticalRemoval with the program that removes
+// (rm or rmdir).
+func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 	p := parseShell(cmd)
 	root = filepath.Clean(root)
 	if cwd != "" {
@@ -841,11 +848,61 @@ func criticalRemoval(cmd, root, cwd, home string) (arg, kind string) {
 				continue
 			}
 			if k := criticalTarget(a, root, cwd, home); k != "" {
-				return a, k
+				return argv[0], a, k
 			}
 		}
 	}
-	return "", ""
+	return "", "", ""
+}
+
+// RemovalWarning is the warning line of the prompt that confirms a
+// critical removal, as Claude Code 2.1.353 words it (live, the
+// decision_reason of can_use_tool, 2026-12-20):
+//
+//	Dangerous rm operation on critical path: /home/u/
+//	Dangerous rmdir operation on critical path: /
+//	Dangerous rm operation on working directory or its ancestor: /work/proj/*
+//
+// The path is the argument made absolute: "~" and $HOME are the home
+// folder, a relative path starts at the shell's directory, and a
+// trailing slash or wildcard stays. "" when cmd removes no critical
+// path.
+func RemovalWarning(cmd, root, cwd, home string) string {
+	prog, arg, kind := criticalRemovalBy(cmd, root, cwd, home)
+	if kind == "" {
+		return ""
+	}
+	if cwd == "" {
+		cwd = root
+	}
+	t := arg
+	switch {
+	case t == "$PWD" || t == "${PWD}":
+		t = cwd
+	case t == "~" || t == "$HOME" || t == "${HOME}":
+		t = home
+	case strings.HasPrefix(t, "~/"):
+		t = strings.TrimSuffix(home, "/") + t[1:]
+	case strings.HasPrefix(t, "$HOME/"):
+		t = strings.TrimSuffix(home, "/") + t[len("$HOME"):]
+	case strings.HasPrefix(t, "${HOME}/"):
+		t = strings.TrimSuffix(home, "/") + t[len("${HOME}"):]
+	}
+	if t == "" {
+		t = arg
+	}
+	if !strings.HasPrefix(t, "/") {
+		t = strings.TrimSuffix(cwd, "/") + "/" + t
+	}
+	abs := path.Clean(filepath.ToSlash(t))
+	if strings.HasSuffix(t, "/") && abs != "/" {
+		abs += "/"
+	}
+	what := "critical path"
+	if kind == removalWorkDir {
+		what = "working directory or its ancestor"
+	}
+	return "Dangerous " + prog + " operation on " + what + ": " + abs
 }
 
 // above reports whether dir is p or one of p's parents.
@@ -901,14 +958,33 @@ func criticalTarget(arg, root, cwd, home string) string {
 		if c == "/" || strings.Count(c, "/") == 1 {
 			return removalDrive // the disk, or a top-level folder
 		}
+		if home != "" && c == filepath.Clean(home) {
+			// The home folder is a critical path also when the project
+			// is inside it (Claude Code 2.1.351 and 2.1.352, live:
+			// "Dangerous rm operation on critical path: <home>/" for a
+			// project at ~/proj).
+			return removalHome
+		}
 		if above(c, root) || above(c, cwd) {
 			return removalWorkDir
 		}
-		if home != "" && c == filepath.Clean(home) {
-			return removalHome
-		}
 	}
 	return ""
+}
+
+// recursiveRemoval reports whether a command line runs rm on a tree
+// (-r, -R, --recursive).
+func recursiveRemoval(cmd string) bool {
+	for _, seg := range parseShell(cmd).Segments {
+		argv := stripWrappers(seg)
+		if len(argv) == 0 || argv[0] != "rm" {
+			continue
+		}
+		if anyArg(argv[1:], func(a string) bool { return shortFlag(a, 'r') || shortFlag(a, 'R') || a == "--recursive" }) {
+			return true
+		}
+	}
+	return false
 }
 
 // dangerousShell reports whether a command line is high risk: privilege

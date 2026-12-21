@@ -61,6 +61,14 @@ type AgentRequest struct {
 	BashCommandClamp []string
 	SharedHeadLength int
 	StallMs          int
+	// ContinueAgentID, on a resumed run, is the agent that an earlier
+	// run started for this very call and that was cut off before its
+	// result (the journal has its "started" and nothing after): the
+	// spawner continues that agent's conversation in place of starting
+	// a new one (Claude Code 2.1.352), with ResumedAgentNote as its
+	// next message, and reports the same id through Started. A spawner
+	// that no longer has the agent starts a new one.
+	ContinueAgentID string
 }
 
 // AgentEvents are the spawner's reports while an agent runs.
@@ -810,6 +818,9 @@ func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
 		}
 		_, had := rep.Results[key]
 		replaced = had || rep.Demoted[key] || rep.Failed[key]
+		if n := len(started); n > 0 && !replaced && started[n-1].AgentID != nil {
+			req.ContinueAgentID = *started[n-1].AgentID
+		}
 	} else if !r.live {
 		r.live = true
 	}
@@ -858,6 +869,9 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 	defer func() { <-r.sem }()
 	var retries []string
 	for attempt := 1; ; attempt++ {
+		if attempt > 1 {
+			req.ContinueAgentID = "" // a retry the user asked for starts over
+		}
 		out, agentID, started, cause, startedAt := r.runAttempt(req, model, preview, queuedAt, key, attempt, retries)
 		if !errors.Is(cause, errUserRetry) || r.ctx.Err() != nil {
 			return out, agentID, started

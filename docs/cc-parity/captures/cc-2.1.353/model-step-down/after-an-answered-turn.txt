@@ -1,0 +1,54 @@
+## step5_fb-ok-then-400.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-sonnet-5-5:200 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-sonnet-5-5:200
+   result 'Quick answer.'
+   model_fallback last_resort 'Switched to Sonnet 5.5 because Opus 5.5 returned an error that could not be retried (400 messages: something is wrong)'
+   result 'Previous model answer.'
+   model_fallback last_resort 'Switched to Sonnet 5.5 because Opus 5.5 returned an error that could not be retried (400 messages: something is wrong)'
+   result 'Previous model answer.'
+## step5_fb-ok-then-403.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:403 claude-opus-5-5:403
+   result 'Quick answer.'
+   result 'API Error: 403 nope'
+   result 'API Error: 403 nope'
+## step5_fb-ok-then-404.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:404 claude-sonnet-5-5:200 claude-opus-5-5:404 claude-sonnet-5-5:200
+   result 'Quick answer.'
+   model_fallback model_not_found 'Switched to Sonnet 5.5 because Opus 5.5 is not available'
+   result 'Previous model answer.'
+   model_fallback model_not_found 'Switched to Sonnet 5.5 because Opus 5.5 is not available'
+   result 'Previous model answer.'
+## step5_first-400.sdk
+   requests: claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5:200 claude-opus-5:200
+   model_fallback last_resort 'Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (400 messages: something is wrong)'
+   result 'Previous model answer.'
+   model_fallback last_resort 'Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (400 messages: something is wrong)'
+   result 'Previous model answer.'
+## step5_first-403.sdk
+   requests: claude-opus-5-5:403 claude-opus-5:200 claude-opus-5:200
+   model_fallback last_resort 'Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)'
+   result 'Previous model answer.'
+   model_fallback last_resort 'Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)'
+   result 'Previous model answer.'
+## step5_first-404.sdk
+   requests: claude-opus-5-5:404 claude-opus-5:200 claude-opus-5-5:404 claude-opus-5:200
+   model_fallback model_not_found 'Switched to Opus 5 because Opus 5.5 is not available'
+   result 'Previous model answer.'
+   model_fallback model_not_found 'Switched to Opus 5 because Opus 5.5 is not available'
+   result 'Previous model answer.'
+## step5_ok-then-400.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400 claude-opus-5-5:400
+   result 'Quick answer.'
+   result 'API Error: 400 messages: something is wrong'
+   result 'API Error: 400 messages: something is wrong'
+## step5_ok-then-403.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:403 claude-opus-5-5:403
+   result 'Quick answer.'
+   result 'API Error: 403 nope'
+   result 'API Error: 403 nope'
+## step5_ok-then-404.sdk
+   requests: claude-opus-5-5:200 claude-opus-5-5:404 claude-opus-5:200 claude-opus-5-5:404 claude-opus-5:200
+   result 'Quick answer.'
+   model_fallback model_not_found 'Switched to Opus 5 because Opus 5.5 is not available'
+   result 'Previous model answer.'
+   model_fallback model_not_found 'Switched to Opus 5 because Opus 5.5 is not available'
+   result 'Previous model answer.'

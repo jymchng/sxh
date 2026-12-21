@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -408,6 +409,54 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	r = write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
 		t.Fatalf("bgIsolation none: write refused: %+v", r.Messages[len(r.Messages)-1])
+	}
+}
+
+// D353-61 (Claude Code 2.1.353, captures cc-2.1.353/bg-no-commits): a
+// background session in a repository with no commits edits the folder
+// itself after EnterWorktree finds no commit, until the first commit.
+func TestSettingsWorktreeBgNoCommits(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	h := startKeys(t, "")
+	cmd := exec.Command("git", "init", "-q")
+	cmd.Dir = h.ws
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %s", out)
+	}
+	sid := h.session(map[string]any{"permissions": map[string]any{"allow": []any{"Write", "Bash", "EnterWorktree"}}})
+	if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	call := func(id, tool string, in map[string]string) fake.Step {
+		args, _ := json.Marshal(in)
+		return fake.ToolCallStep{CallID: id, Tool: tool, Args: args}
+	}
+	write := func(id, name string) fake.Step {
+		return call(id, "Write", map[string]string{"file_path": filepath.Join(h.ws, name), "content": name})
+	}
+	h.turn(sid, "go",
+		write("w1", "one.txt"),
+		call("e1", "EnterWorktree", map[string]string{"name": "wt"}),
+		write("w2", "two.txt"),
+		call("b1", "Bash", map[string]string{"command": "git -c user.name=t -c user.email=t@t add -A . && git -c user.name=t -c user.email=t@t commit -qm first && echo committed"}),
+		write("w3", "three.txt"),
+		fake.TextStep{Chunks: []string{"done"}})
+	reqs := h.d.Fake().Requests()
+	all := fmt.Sprint(reqs[len(reqs)-1].Messages)
+	for _, want := range []string{"This background session hasn't isolated its changes yet", workspace.NoCommitsInPlaceText, "committed"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("missing %q in %s", want, all)
+		}
+	}
+	for name, there := range map[string]bool{"one.txt": false, "two.txt": true, "three.txt": false} {
+		if _, err := os.Stat(filepath.Join(h.ws, name)); (err == nil) != there {
+			t.Fatalf("%s written = %v, want %v", name, err == nil, there)
+		}
+	}
+	if strings.Contains(all, "No worktree was made: ") {
+		t.Fatalf("prefix kept: %s", all)
 	}
 }
 

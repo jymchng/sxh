@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strings"
 	"sync"
 
@@ -21,13 +22,18 @@ import (
 //     section) as the user message, no tools;
 //   - the Skill tool alone with "foo";
 //   - the conversation ("foo" while it is empty);
-//   - each deferred tool alone with "foo".
+//   - each deferred tool alone with "foo";
+//   - since 2.1.353 (parity run slash/context, 2026-12-20), while the
+//     conversation is empty: what its first message will announce, as
+//     one text (listingText): the deferred tools' names, then each
+//     agent type's name and description, a line each.
 //
 // Its figures are then: System prompt, the sum of the pieces; System
 // tools, the loaded tools' count less the Skills figure; System tools
 // (deferred), each deferred tool's count less 500 (the overhead of a
 // request that declares tools), summed; Skills, the listing's estimate
-// per skill; Messages, the conversation's count. The MCP tools, the
+// per skill; Messages, the conversation's count plus the announcements'
+// one. The MCP tools, the
 // instruction files and the other categories keep their estimates.
 
 // toolCountOverhead is what Claude Code takes off each deferred tool's
@@ -110,17 +116,37 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	if skill != nil {
 		add(countPlaceholder, []providers.ToolDef{*skill})
 	}
-	messages := add(conversationText(p.Messages), nil)
+	conversation := conversationText(p.Messages)
+	messages := add(conversation, nil)
 	isLoaded := map[string]bool{}
 	for _, d := range p.Tools {
 		isLoaded[d.Name] = true
 	}
 	var deferredJobs []*job
+	var deferredNames []string
 	for _, d := range m.svc.DeferredTools(sessionID) {
-		if isLoaded[d.Name] || strings.HasPrefix(d.Name, mcpToolPrefix) {
+		if isLoaded[d.Name] {
+			continue
+		}
+		deferredNames = append(deferredNames, d.Name)
+		if strings.HasPrefix(d.Name, mcpToolPrefix) {
 			continue
 		}
 		deferredJobs = append(deferredJobs, add(countPlaceholder, []providers.ToolDef{{Name: d.Name, Description: withoutSendMessage(d.Name, d.Description), InputSchema: d.InputSchema}}))
+	}
+	// What the first message will announce (2.1.353), last as Claude
+	// Code sends it. A conversation that began holds the announcements.
+	var listing *job
+	if conversation == countPlaceholder && len(p.Messages) == 0 {
+		var types [][2]string
+		if am := m.svc.Agents(); am != nil {
+			for _, d := range am.ListedAgentTypes(ctx, sessionID) {
+				types = append(types, [2]string{d.Name, d.Description})
+			}
+		}
+		if text := listingText(deferredNames, types); text != "" {
+			listing = add(text, nil)
+		}
 	}
 
 	sem := make(chan struct{}, countParallel)
@@ -159,6 +185,9 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		taken += b.Skills
 	}
 	b.Messages = max(int64(messages.n)-taken, 0)
+	if listing != nil {
+		b.Messages += int64(listing.n)
+	}
 	b.CompactionSummary = 0 // counted with the conversation
 	cp := *rep
 	cp.Breakdown = b
@@ -166,6 +195,21 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	cp.Estimated = false
 	cp.Counted = true
 	return &cp, nil
+}
+
+// listingText is the text Claude Code 2.1.353's /context counts for the
+// announcements of a conversation's first message: the deferred tools'
+// names in alphabetical order, then each agent type's name and its
+// description, every one on a line of its own ("" when there is
+// neither).
+func listingText(deferred []string, agentTypes [][2]string) string {
+	names := append([]string(nil), deferred...)
+	sort.Strings(names)
+	lines := names
+	for _, t := range agentTypes {
+		lines = append(lines, t[0], t[1])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // conversationText is the conversation as one text for a count: each

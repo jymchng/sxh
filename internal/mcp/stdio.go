@@ -105,8 +105,10 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 		return err
 	}
 	t.cmd.Stderr = t.stderr
+	var lines *lineWriter
 	if t.onStderr != nil {
-		t.cmd.Stderr = io.MultiWriter(t.stderr, &lineWriter{line: t.onStderr})
+		lines = &lineWriter{line: t.onStderr}
+		t.cmd.Stderr = io.MultiWriter(t.stderr, lines)
 	}
 	if err := t.cmd.Start(); err != nil {
 		return fmt.Errorf("mcp: start %s: %w", t.cmd.Path, err)
@@ -128,6 +130,9 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 			}
 		}
 		waitErr := t.cmd.Wait()
+		if lines != nil {
+			lines.flush() // a last line with no line end
+		}
 		t.errMu.Lock()
 		if !t.closing {
 			switch {

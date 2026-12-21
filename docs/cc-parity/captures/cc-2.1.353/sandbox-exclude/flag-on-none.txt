@@ -1,0 +1,3 @@
+❯ /sandbox exclude "foo bar"
+  ⎿  Nothing excluded. This session can't exclude a command for just this project.
+     Add the pattern to sandbox.excludedCommands in --settings, then restart Claude Code.

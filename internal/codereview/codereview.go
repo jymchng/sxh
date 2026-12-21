@@ -59,10 +59,13 @@ func ParseLevel(s string) string {
 const Description = "Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default."
 
 // WhenToUse is the skill's when_to_use (Claude Code xi).
-const WhenToUse = "Use the max level only when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for it, never on your own judgment: it is the costliest level and starts many reviewer subagents."
+// 2.1.352 adds the --stack sentence (D352-01), which the skill
+// listing shows after it.
+const WhenToUse = "Use the max level only when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for it, never on your own judgment: it is the costliest level and starts many reviewer subagents. Pass --stack when asked to review a whole stack of branches."
 
-// ArgumentHint is the skill's argument hint (Claude Code Ii).
-const ArgumentHint = "[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]"
+// ArgumentHint is the skill's argument hint (Claude Code Ii; 2.1.353's
+// init message).
+const ArgumentHint = "[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--include-nits] [--include-pre-existing] [--stack] [--max-findings <n>|all]"
 
 // MenuDescription is the line of the "/" menu.
 const MenuDescription = "Review the current diff or a PR for bugs"
@@ -79,10 +82,12 @@ type Args struct {
 	MaxFindings        string
 	MaxFindingsIgnored bool
 	// IncludeNits and IncludePreExisting are --include-nits and
-	// --include-pre-existing: they lift the filter of a terminal
-	// session's review on Fable or Opus 5.5+ below max (Claude Code
-	// 2.1.349, secondlook.go).
+	// --include-pre-existing: they lift the filter of a review on Fable
+	// or Opus 5.5+ below max (Claude Code 2.1.349, secondlook.go).
 	IncludeNits, IncludePreExisting bool
+	// Stack is --stack (Claude Code 2.1.352, stack.go): the checked-out
+	// branch and those it is stacked on are reviewed in one run.
+	Stack bool
 }
 
 var levelLike = regexp.MustCompile(`(?i)^(low|med|hig|xhi|max)[a-z]*$`)
@@ -227,9 +232,9 @@ func ParseArgs(e string) Args {
 		m := matches[i]
 		stripped = stripped[:m.start] + stripped[m.end:]
 	}
-	_, flags, rest := stripFlags(stripped, []string{"comment", "fix", "post", "no-post", "include-nits", "include-pre-existing"})
+	_, flags, rest := stripFlags(stripped, []string{"comment", "fix", "post", "no-post", "include-nits", "include-pre-existing", "stack"})
 	a := Args{Comment: flags["comment"], Fix: flags["fix"], Post: flags["post"],
-		IncludeNits: flags["include-nits"], IncludePreExisting: flags["include-pre-existing"]}
+		IncludeNits: flags["include-nits"], IncludePreExisting: flags["include-pre-existing"], Stack: flags["stack"]}
 	if len(matches) > 0 {
 		m := matches[len(matches)-1]
 		w := strings.ToLower(m.value)
@@ -411,10 +416,12 @@ type Env struct {
 	// when there is none; willRunAsFork tells how the review reports.
 	ReviewMD func(target string, willRunAsFork bool) string
 	// Terminal is a session a terminal draws (not -p): Claude Code
-	// 2.1.349 names mistyped flags and filters findings there only.
+	// names mistyped flags and what --stack found there only (2.1.349,
+	// 2.1.352). The filter of findings applies under -p too since
+	// 2.1.352 (D352-54).
 	Terminal bool
-	// Stack is the checked-out branch's stack (DetectStack), nil when it
-	// is no layer of one.
+	// Stack is what DetectStack found of the checked-out branch's stack,
+	// nil when nothing.
 	Stack *Stack
 }
 
@@ -544,7 +551,7 @@ func cellText(cell string, out outputFn, agent, tool bool, stated limit) string 
 	case "bugs-conventions-xhigh-v1":
 		return cellBugsConventionsXhigh(out, stated)
 	case "o5-bmin":
-		return cellMinimal(stated)
+		return cellMinimal(tool, stated)
 	}
 	return ""
 }
@@ -589,7 +596,7 @@ const reReport = "call " + reportTool + " again with the same findings, each\nca
 const fixedLater = "\n\n## If findings are fixed later\n\nWhenever reported findings get fixed later in this session - the user asks you\nto fix them, or later work fixes them incidentally - you MUST " + reReport + ".\nMake that call immediately after the fixes land, before any prose summary; the\nhost UI's per-finding status updates only from it, and without it the findings\nstay marked unresolved.\n"
 
 // applyFixes is Claude Code ki.
-func applyFixes(tool, bugs bool) string {
+func applyFixes(tool, bugs, hides bool) string {
 	n := "Finish with a brief summary of what was fixed\nand what was skipped."
 	if tool {
 		n = "Then " + reReport + "; after the call, give one line per skipped finding saying why."
@@ -597,6 +604,11 @@ func applyFixes(tool, bugs bool) string {
 	kind := " — correctness bugs and reuse/simplification/efficiency cleanups alike"
 	if bugs {
 		kind = ", whatever its kind or severity"
+	}
+	if hides {
+		// A review whose minor findings are hidden fixes the shown ones
+		// (2.1.353, live).
+		kind = ""
 	}
 	return "\n\n## Applying fixes (--fix)\n\nThe `--fix` flag was passed. After producing the findings list, apply the\nfindings to the working tree instead of stopping at the report: fix each one\ndirectly" + kind + ".\nSkip any finding whose fix would change intended behavior, require changes well\noutside the reviewed diff, or that you judge to be a false positive — note the\nskip rather than arguing with it. " + n + "\n"
 }
@@ -776,8 +788,15 @@ func Prompt(arguments string, env Env) string {
 	if env.Agent {
 		we = finderBudget(env, family, level, a.Target)
 	}
-	vn := ""
-	if st := env.Stack; st != nil && a.Target == "" && !a.Ultra {
+	vn, prTarget := "", false
+	whole := a.wholeStack(env)
+	if a.Stack && env.Terminal && !a.Ultra {
+		// Claude Code 2.1.352 (D352-01): what --stack came to.
+		qn += a.stackNote(env, fork, !lineCells[cell.ID] && !ke)
+	}
+	if whole {
+		vn = env.Stack.whole(l.asked == "")
+	} else if st := env.Stack; st != nil && st.Parent != "" && a.Target == "" && !a.Ultra {
 		// Claude Code 2.1.347 (D347-62): one layer of a stack.
 		if env.Terminal {
 			qn += st.notice(fork)
@@ -786,6 +805,7 @@ func Prompt(arguments string, env Env) string {
 	} else if a.Target != "" {
 		vn = "Review target: `" + a.Target + "`\n\n"
 		if t, ok := targetOf(first, gitlab, env.RemoteHost); ok {
+			prTarget = true
 			vn += t.section(a.Comment, a.Fix, fork)
 		} else if !a.Fix {
 			vn += targetInPlace + readDenyNote(env.ReadDenyPaths)
@@ -794,17 +814,26 @@ func Prompt(arguments string, env Env) string {
 	var b strings.Builder
 	b.WriteString(a.unknownFlagsNote(env, fork) + se + qn + vn + we)
 	b.WriteString(cellText(cell.ID, out, env.Agent, tool, l.stated))
-	b.WriteString(a.filterSection(env))
+	b.WriteString(a.filterSection(env, prTarget))
 	b.WriteString(he + tt)
+	hides := a.hides(env)
 	if a.Comment {
-		if gitlab {
+		switch {
+		case whole && gitlab:
+			b.WriteString(gitlabStackComment(bugs))
+		case whole:
+			b.WriteString(githubStackComment(bugs))
+		case gitlab:
 			b.WriteString(gitlabComment(first, bugs))
-		} else {
+		default:
 			b.WriteString(githubComment(bugs))
 		}
 	}
 	if a.Fix {
-		b.WriteString(applyFixes(tool, bugs))
+		b.WriteString(applyFixes(tool, bugs, hides))
+	}
+	if hides && (a.Comment || a.Fix) {
+		b.WriteString(a.hiddenNote())
 	}
 	if tool && !ke {
 		b.WriteString(fixedLater)

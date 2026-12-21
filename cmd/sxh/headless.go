@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,12 +18,22 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-isatty"
 
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/linear"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/pkg/client"
 )
+
+// configDirWarning names a config directory variable that still holds
+// "~" (D352-07): Claude Code 2.1.352 says so on standard error in print
+// mode and goes on.
+func configDirWarning(errw io.Writer) {
+	if _, n := sxhhome.TildeNotice(); n != "" {
+		fmt.Fprintln(errw, n)
+	}
+}
 
 // maxStdin is Claude Code's cap on piped stdin in print mode.
 const maxStdin = 10 << 20
@@ -167,6 +178,31 @@ func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code in
 	return prompt, 0, false
 }
 
+// toolListPromptOf finds a prompt the command line gave as the last of
+// several values of a tool list flag (--allowedTools Bash "fix the
+// tests"): a value with white space in it. It returns the value and the
+// flag as typed.
+func toolListPromptOf(args []string) (value, flag string) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--allowedTools", "--allowed-tools", "--tools", "--disallowedTools", "--disallowed-tools":
+		case "--":
+			return "", ""
+		default:
+			continue
+		}
+		j := i + 1
+		for j < len(args) && !strings.HasPrefix(args[j], "-") {
+			j++
+		}
+		if vals := args[i+1 : j]; len(vals) >= 2 && strings.ContainsAny(vals[len(vals)-1], " \t\n") {
+			value, flag = vals[len(vals)-1], args[i]
+		}
+		i = j - 1
+	}
+	return value, flag
+}
+
 // noInputError is Claude Code's refusal of a print-mode run without a
 // prompt: no input at all, or input of nothing but white space.
 func noInputError(prompt string) string {
@@ -180,6 +216,17 @@ func noInputError(prompt string) string {
 // is reached, as Claude Code reads it before anything else, and refuses
 // a run without any (Claude Code's message, status 1).
 func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done bool) {
+	if o.toolListPrompt != "" {
+		// Claude Code 2.1.353 (live): a prompt after a tool list flag's
+		// values is one of them; a list that grants tools stops the run,
+		// even with input on stdin.
+		fmt.Fprintf(errw, "%q was read as a value of %s, not as a prompt \u00b7 put a prompt before %s, or after -- on its own\n",
+			o.toolListPrompt, o.toolListFlag, o.toolListFlag)
+		if !strings.HasPrefix(o.toolListFlag, "--disallowed") {
+			fmt.Fprintf(errw, "sxh stopped before granting tools \u00b7 for a tool list, use one value, such as %s \"Read,Grep\"\n", o.toolListFlag)
+			return exitError, true
+		}
+	}
 	prompt, code, done := printInput(o, in, errw)
 	if done {
 		return code, true
@@ -200,6 +247,7 @@ func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done boo
 // --permission-prompts host leaves it pending in the daemon so another
 // client can decide it.
 func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string) int {
+	configDirWarning(os.Stderr)
 	streamIn := o.inputFormat == formatStreamJSON
 	prompt := strings.Join(o.args, " ")
 	if o.printInputRead {
@@ -631,6 +679,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	if r.cc != nil {
 		r.cc.lastInterrupted = false
+		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
 		r.cc.userUUIDs = nil
 		r.warnCwdGone(s)
@@ -837,6 +886,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						}
 					}
 				}
+				wait.noteMCP(e)
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
@@ -1040,7 +1090,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if !structured {
 					switch {
 					case t.ErrorMessage != "":
-						fmt.Fprintln(r.out, term.Sanitize(t.ErrorMessage, term.Prose))
+						fmt.Fprintln(r.out, term.Sanitize(printModeErrorText(t.ErrorMessage), term.Prose))
 					default:
 						fmt.Fprint(r.out, "Execution error")
 						if t.Error != "" {
@@ -1049,6 +1099,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 				}
 				finish("error_during_execution", nil, t.Error)
+				if r.cc != nil {
+					r.cc.lastFailed = true
+				}
 				return exitTurnFailed
 			default:
 				// Interrupted by another client.
@@ -1153,7 +1206,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if msg["type"] != "user" {
 			continue // control messages of Claude Code's SDK host: none in sxh
 		}
-		text := userText(msg["message"])
+		text := userPrompt(msg["message"])
 		if replay {
 			msg["session_id"] = r.sid
 			if _, ok := msg["parent_tool_use_id"]; !ok {
@@ -1263,8 +1316,14 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			r.cc.initDone = false
 		}
 		code = r.run(ctx, text, sigs)
-		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted()])
-		if code != exitOK {
+		// Claude Code 2.1.353 ends the command of a turn that failed
+		// (an API error as its result) as cancelled, with idle, and
+		// goes on with the next message; the run's status is the last
+		// turn's (probes errs and long, 2026-12-21). sxh said
+		// completed and ended the run.
+		failed := r.cc != nil && r.cc.lastFailed
+		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted() || failed])
+		if code != exitOK && !failed {
 			return code
 		}
 		ran = true
@@ -1306,6 +1365,40 @@ func userText(m any) string {
 	return ""
 }
 
+// noContentText stands for a user message with empty content. Claude
+// Code 2.1.352 fixed "-p --input-format stream-json failing with 'This
+// model does not support assistant message prefill' when a user
+// message with empty content followed a reply": 2.1.353 runs a turn for
+// such a message (content "" or []), whose request ends with a user
+// message of this text, and a later --continue keeps it (probe empty,
+// 2026-12-21). sxh ran no turn for it.
+const noContentText = "(no content)"
+
+// userPrompt is userText, with noContentText for a message whose
+// content is empty: no text, and no block of another kind (a message
+// of images only is not empty).
+func userPrompt(m any) string {
+	if t := userText(m); t != "" {
+		return t
+	}
+	mm, ok := m.(map[string]any)
+	if !ok {
+		return ""
+	}
+	switch c := mm["content"].(type) {
+	case string:
+		return noContentText
+	case []any:
+		for _, b := range c {
+			if bm, ok := b.(map[string]any); !ok || bm["type"] != "text" {
+				return ""
+			}
+		}
+		return noContentText
+	}
+	return ""
+}
+
 // anyTrue reports whether a set has a true entry.
 func anyTrue(m map[string]bool) bool {
 	for _, v := range m {
@@ -1336,6 +1429,34 @@ type bgWait struct {
 	errw      io.Writer
 	ticker    *time.Ticker
 	tick      <-chan time.Time
+	// mcp are the MCP calls moved to the background that still run, by
+	// task id ("<server>/<tool>"): Claude Code 2.1.353's -p waits for
+	// them and runs the turn of their notification (capture
+	// cc-2.1.353/mcp-autobg-print).
+	mcp map[string]string
+}
+
+// noteMCP follows the MCP tasks of the session (mcp.task_started,
+// mcp.task_ended).
+func (w *bgWait) noteMCP(e state.Event) {
+	var p struct {
+		TaskID string `json:"task_id"`
+		Server string `json:"server"`
+		Tool   string `json:"tool"`
+	}
+	switch e.Type {
+	case "mcp.task_started":
+		if e.Decode(&p) == nil && p.TaskID != "" {
+			if w.mcp == nil {
+				w.mcp = map[string]string{}
+			}
+			w.mcp[p.TaskID] = p.Server + "/" + p.Tool
+		}
+	case "mcp.task_ended":
+		if e.Decode(&p) == nil {
+			delete(w.mcp, p.TaskID)
+		}
+	}
 }
 
 // bgWaitCeiling is Claude Code's idle ceiling on the wait
@@ -1392,6 +1513,14 @@ func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeup
 		if a.Live() {
 			items = append(items, bgItem{a.ChildID, "subagent", a.Description})
 		}
+	}
+	ids := make([]string, 0, len(w.mcp))
+	for id := range w.mcp {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		items = append(items, bgItem{id, "MCP task", w.mcp[id]})
 	}
 	for _, sc := range b.Schedules() {
 		if !sc.Live() || !sc.Enabled || sc.Kind != "once" || sc.CreatedBy != "agent" {

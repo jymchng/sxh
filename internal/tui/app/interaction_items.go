@@ -60,12 +60,32 @@ func renderElicitationItem(it *state.Item, c transcript.RenderCtx) []string {
 	var p struct {
 		Server  string `json:"server"`
 		Purpose string `json:"purpose"`
+		Mode    string `json:"mode"`
+		Tool    string `json:"tool"`
+		Schema  struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"requested_schema"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	title := "MCP server “" + p.Server + "” requested input"
 	if p.Purpose == "sign_in" {
 		// The sign-in prompt at a tool call (D349-03): its title.
 		title = `Sign in to "` + p.Server + `"`
+	}
+	// The question that confirms a sign-in Claude started (Claude Code
+	// 2.1.353, D353-98, live): a notice row, "∷ Signed in to <server>."
+	// after a Yes, "∷ The sign-in to <server> didn't finish. Run /mcp
+	// to sign in." after a No, Escape or no answer.
+	if dialogs.SignInConfirm(p.Purpose, p.Mode, p.Tool, len(p.Schema.Properties)) {
+		var ans struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(in.Answer, &ans)
+		server := term.Sanitize(p.Server, term.Inline)
+		if in.State == state.InteractionAnswered && ans.Action == dialogs.ElicitAccept {
+			return transcript.NoticeRow(dialogs.SignInDone(server), c)
+		}
+		return transcript.NoticeRow(dialogs.SignInNotDone(server), c)
 	}
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " " + th.Render(theme.TextStrong, term.Truncate(term.Sanitize(title, term.Inline), max(c.W-2, 1)))}
 	var ans struct {

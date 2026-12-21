@@ -372,9 +372,10 @@ type anthropicRequest struct {
 }
 
 // authToken is ANTHROPIC_AUTH_TOKEN for a request whose key is the
-// environment's (ANTHROPIC_API_KEY) or absent: a provider with a key of
-// its own (apiKeyEnv, apiKeyHelper, a stored key) never gets the token.
-func authToken(lookup func(string) (string, bool), apiKey string) string {
+// environment's (ANTHROPIC_API_KEY), a helper's, a stored one or
+// absent: a provider whose key comes from another variable (apiKeyEnv)
+// never gets the token.
+func authToken(lookup func(string) (string, bool), apiKey string, src providers.KeySource) string {
 	if lookup == nil {
 		return ""
 	}
@@ -382,10 +383,38 @@ func authToken(lookup func(string) (string, bool), apiKey string) string {
 	if tok = strings.TrimSpace(tok); tok == "" {
 		return ""
 	}
-	if envKey, _ := lookup(envAPIKey); apiKey != "" && apiKey != strings.TrimSpace(envKey) {
+	if envKey, _ := lookup(envAPIKey); src == providers.KeyFromEnv && apiKey != "" && apiKey != strings.TrimSpace(envKey) {
 		return ""
 	}
 	return tok
+}
+
+// setAuth writes a request's credentials as Claude Code 2.1.353 does
+// (probes of 2026-12-21, capture cc-2.1.353/auth-headers):
+//
+//	ANTHROPIC_AUTH_TOKEN                  Authorization: Bearer <token>
+//	  with ANTHROPIC_API_KEY              and x-api-key: <key>
+//	  with an apiKeyHelper                and x-api-key: <helper's key>
+//	  with a stored key                   and no x-api-key (2.1.351 sent the stored key)
+//	apiKeyHelper alone                    x-api-key and Authorization: Bearer, both the helper's key
+//	ANTHROPIC_API_KEY or a stored key     x-api-key
+//
+// A custom x-api-key or Authorization header replaces the built one.
+func setAuth(req *http.Request, custom http.Header, lookup func(string) (string, bool), apiKey string, src providers.KeySource) {
+	tok := authToken(lookup, apiKey, src)
+	if apiKey != "" && (tok == "" || src != providers.KeyStored) {
+		req.Header.Set("x-api-key", apiKey)
+	}
+	providers.ApplyHeaders(req, custom, "x-api-key", "x-api-key", "Authorization")
+	if req.Header.Get("Authorization") != "" {
+		return
+	}
+	switch {
+	case tok != "":
+		req.Header.Set("Authorization", "Bearer "+tok)
+	case src == providers.KeyFromHelper && apiKey != "" && req.Header.Get("x-api-key") == apiKey:
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 }
 
 // safeguard is one entry of the safeguards field.
@@ -424,7 +453,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	body := anthropicRequest{
 		Model: model, MaxTokens: maxTokens,
-		Temperature: req.Temperature, Stream: true,
+		Temperature: req.Temperature, Stream: !req.NonStreaming,
+	}
+	if req.NonStreaming {
+		// Claude Code's non-streaming fallback (providers.Error.
+		// NonStreamingFallback): the same request in one response, its
+		// max_tokens cut to 64000.
+		body.MaxTokens = min(body.MaxTokens, providers.NonStreamingMaxTokens)
 	}
 	hopts, envCfg, err := a.http.ForContext(ctx)
 	if err != nil {
@@ -439,12 +474,21 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	lookup := netx.LookupFor(ctx)
 	firstParty := globalScope(baseURL, lookup)
+	// nonStreamOK: a failed stream may be sent again without streaming
+	// (Claude Code 2.1.353; not with
+	// CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK).
+	nonStreamOK := !providers.EnvTruthy(lookup, providers.EnvDisableNonStreamingFallback)
+	// retried404: a 404 to the stream was sent again without streaming.
+	retried404 := false
 	msgs := req.Messages
 	// final: the last attempt of a blind heal (finalHealRequest), sent
 	// with experimental betas off.
 	final := ctx.Value(finalHealKey{}) != nil
 	if final || !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.LegacyReminders(msgs)
+		if final {
+			msgs = endInlinedNote(msgs)
+		}
 	} else {
 		if providers.ReminderSystemMessages(model) {
 			msgs = providers.WrapSystemMessages(msgs)
@@ -516,7 +560,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				if input == nil {
 					input = json.RawMessage("{}")
 				}
-				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: replayInput(tb.Name, input)})
+				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: deepInput(replayInput(tb.Name, input))})
 			case providers.ToolResultBlock:
 				am.Role = "user" // tool results travel in user turns for Anthropic
 				// Never an empty result: the API rejects an empty error
@@ -537,11 +581,27 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if len(am.Content) == 0 {
 			continue
 		}
-		if n := len(body.Messages); am.Role == "user" && n > 0 && holdsToolResult(body.Messages[n-1]) {
+		if n := len(body.Messages); am.Role == "user" && n > 0 && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
 			// Input taken at a tool round (a prompt or a command sent
 			// mid-turn, a hook's context) joins the user message of
 			// the tool results, as Claude Code sends it.
+			// A user message after another one (the prompt of a turn
+			// that failed before any answer, then the next prompt)
+			// joins it too: Claude Code 2.1.353 never sends two user
+			// messages in a row. At the seam of two texts the earlier
+			// one ends in a newline ([{"parity sdk bad: two\n"},
+			// {"parity sdk bad: three"}], harness runs step5/ok-then-403),
+			// not before a <system-reminder> block (the last repair
+			// request: ["parity sdk bad: two", "<system-reminder>\n…",
+			// "parity sdk bad: three"], step5/ok-then-400).
 			prev := &body.Messages[n-1]
+			if k := len(prev.Content) - 1; !holdsToolResult(*prev) && k >= 0 && len(am.Content) > 0 {
+				last, first := &prev.Content[k], am.Content[0]
+				if last.Type == "text" && last.raw == nil && first.Type == "text" && !strings.HasSuffix(last.Text, "\n") &&
+					!strings.HasPrefix(first.Text, "\n") && !strings.HasPrefix(first.Text, "<system-reminder>") {
+					last.Text += "\n"
+				}
+			}
 			for i := range marked {
 				if marked[i][0] == n {
 					marked[i] = [2]int{n - 1, marked[i][1] + len(prev.Content)}
@@ -652,7 +712,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			payload = append(bytes.TrimSuffix(payload, []byte("}")), []byte(`,"tools":[]}`)...)
 		}
 		payload = providers.WithMetadata(payload, meta, lookup)
-		payload = providers.WithExtraBody(payload, lookup)
+		payload = providers.WithClaudeExtraBody(payload, lookup)
 		f.scopeBeta = !a.betaRefused.Load()
 		f.contextManagement = facts.contextManagement && !a.contextRefused.Load() && !heal.noContext
 		f.toolSearch = undoDefer != nil
@@ -666,20 +726,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		names := append(head, cacheBetas(req.Cache, f)...)
 		names = append(append(append(names, req.Betas...), tail...), lastBetas(f)...)
-		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+		kctx, keySrc := providers.WithKeySource(ctx)
+		resp, err := providers.SendWithKey(kctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 			if err != nil {
 				return nil, err
 			}
 			httpReq.Header.Set("Content-Type", "application/json")
 			httpReq.Header.Set("anthropic-version", a.version)
-			if apiKey != "" {
-				httpReq.Header.Set("x-api-key", apiKey)
-			}
-			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-			if tok := authToken(lookup, apiKey); tok != "" && httpReq.Header.Get("Authorization") == "" {
-				httpReq.Header.Set("Authorization", "Bearer "+tok)
-			}
+			setAuth(httpReq, header, lookup, apiKey, *keySrc)
 			a.setBetas(httpReq.Header, names)
 			return httpReq, nil
 		})
@@ -781,15 +836,40 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			stripReplayedThinking(&body)
 			probe.at, probed = probeOut, true
-		case !final && unrecognized400(resp.StatusCode, b) && heal.next(&body):
+		case !final && unrecognized400(resp.StatusCode, b) && (body.Stream || heal.step == 0) && heal.next(&body):
 			// A 400 that names nothing: Claude Code's blind heals
-			// (blindHeal).
-		case !final && unrecognized400(resp.StatusCode, b):
+			// (blindHeal). A request sent without streaming is only
+			// sent once more as it is, and its second refusal is the
+			// error (Claude Code 2.1.353, probe ms/both-fail: two
+			// non-streaming requests, then "API Error: 400 …", no step
+			// down).
+		case !final && body.Stream && unrecognized400(resp.StatusCode, b):
 			// The last heal: the request again with experimental betas
 			// off (blindHeal); its answer, or its error, is the call's.
 			return a.CreateResponse(context.WithValue(ctx, finalHealKey{}, true), finalHealRequest(req, undoDefer != nil))
+		case body.Stream && nonStreamOK && resp.StatusCode == http.StatusNotFound && !providers.SwitchesAt(ctx, providers.ClassifyResponse(a.name, resp, b)):
+			// Claude Code 2.1.353: "Streaming endpoint returned 404,
+			// falling back to non-streaming mode": the same request once
+			// without streaming, unless a fallback takes over at once (a
+			// 404 that names the model, with a model to switch to;
+			// capture cc-2.1.353/model-step-down, probe ms2/ns404).
+			body.Stream = false
+			body.MaxTokens = min(body.MaxTokens, providers.NonStreamingMaxTokens)
+			retried404 = true
 		default:
 			var err error = providers.ClassifyResponse(a.name, resp, b)
+			if pe, ok := providers.AsError(err); ok && retried404 && resp.StatusCode == http.StatusNotFound {
+				// Refused without streaming too: an error no retry of
+				// this model mends (Claude Code: "Switched to Opus 5
+				// because Opus 5.5 returned an error that could not be
+				// retried (404 Not Found)", trigger last_resort).
+				pe.LastResort = true
+			}
+			if pe, ok := providers.AsError(err); ok && final && unrecognized400(resp.StatusCode, b) {
+				// The blind heals did not mend it: a fallback model, if
+				// any, takes over (Claude Code's "last_resort").
+				pe.LastResort = true
+			}
 			if probe.at == probeRepeating || resendRefused {
 				// Claude Code shows the first refusal, not the repeat's
 				// or the resend's.
@@ -830,7 +910,21 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		a.thinkAccepted.Store(acceptKey, true)
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
+	if !body.Stream {
+		// One JSON message: read as the stream it would have been.
+		raw, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return nil, providers.Classify(a.name, 0, err)
+		}
+		events, err := messageEvents(raw)
+		if err != nil {
+			return nil, providers.Classify(a.name, 0, err)
+		}
+		resp.Body = io.NopCloser(bytes.NewReader(events))
+	}
 	st := newResponseStream(a.name, resp.Body)
+	st.nonStreamFallback = body.Stream && nonStreamOK
 	st.requestID = providers.RequestID(resp.Header)
 	if resp.Request != nil && resp.Request.URL != nil {
 		st.host = resp.Request.URL.Host
@@ -883,6 +977,28 @@ type finalHealKey struct{}
 // InlinedToolsNote tells the model, on a blind heal, that the deferred
 // tools are declared in full (Claude Code 2.1.339's text).
 const InlinedToolsNote = "ToolSearch is no longer available. Tools listed earlier as deferred that are still available are declared in full: call them directly."
+
+// endInlinedNote ends the inlined-tools note's reminder block with a new
+// line, as Claude Code writes it (2.1.351 and 2.1.353, parity runs
+// errors/invalid and sdk353/failed: the other reminders of the request
+// end at their closing tag). msgs is not modified.
+func endInlinedNote(msgs []providers.Message) []providers.Message {
+	note := providers.SystemReminder(InlinedToolsNote)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		for j, b := range msgs[i].Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && tb.Text == note {
+				out := slices.Clone(msgs)
+				m := out[i]
+				m.Blocks = slices.Clone(m.Blocks)
+				tb.Text += "\n"
+				m.Blocks[j] = tb
+				out[i] = m
+				return out
+			}
+		}
+	}
+	return msgs
+}
 
 // next applies the next heal of the request in place and reports whether
 // there was one; false: the last heal (finalHealRequest) is next.
@@ -948,13 +1064,27 @@ func finalHealRequest(req providers.Request, inlined bool) providers.Request {
 	out := req
 	out.Tools, out.DeferredTools = append(builtins, mcp...), nil
 	out.Messages = slices.Clone(req.Messages)
+	// The note is the last notice of the last user message: sxh keeps a
+	// message's notices in the system message after it, and the last
+	// attempt writes them before its text. So the note joins that system
+	// message, or is one of its own (Claude Code 2.1.353, parity run
+	// sdk353/failed: in a second turn the note is the block before that
+	// turn's prompt, not a part of the first message's reminders).
+	last := -1
 	for i := len(out.Messages) - 1; i >= 0; i-- {
-		if out.Messages[i].Role == providers.RoleSystem {
-			m := out.Messages[i]
-			m.Blocks = append(slices.Clone(m.Blocks), providers.TextBlock{Text: InlinedToolsNote})
-			out.Messages[i] = m
+		if out.Messages[i].Role == providers.RoleUser {
+			last = i
 			break
 		}
+	}
+	note := providers.TextBlock{Text: InlinedToolsNote}
+	switch {
+	case last >= 0 && last+1 < len(out.Messages) && out.Messages[last+1].Role == providers.RoleSystem:
+		m := out.Messages[last+1]
+		m.Blocks = append(slices.Clone(m.Blocks), note)
+		out.Messages[last+1] = m
+	case last >= 0:
+		out.Messages = slices.Insert(out.Messages, last+1, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{note}})
 	}
 	return out
 }
@@ -1379,9 +1509,15 @@ func (t *thinkingBlock) raw() json.RawMessage {
 }
 
 type streamState struct {
-	text     strings.Builder
-	inputs   map[int]*strings.Builder
-	toolMeta map[int]struct {
+	text   strings.Builder
+	inputs map[int]*strings.Builder
+	// textBreak: a thinking block followed the answer's text so far, so
+	// the next text starts a new paragraph.
+	textBreak bool
+	// startInputs: the inputs content_block_start carried whole
+	// (wholeInput), used for a call no input_json_delta followed.
+	startInputs map[int]json.RawMessage
+	toolMeta    map[int]struct {
 		id   string
 		name string
 	}
@@ -1476,6 +1612,10 @@ type sseData struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 		Data string `json:"data"` // redacted_thinking
+		// Input of a tool_use block: {} from Anthropic, whose input
+		// follows in input_json_delta pieces; a gateway may send the
+		// whole input here and no piece.
+		Input json.RawMessage `json:"input"`
 	} `json:"content_block"`
 	// content_block_delta (text_delta, input_json_delta, thinking_delta,
 	// signature_delta) and message_delta (stop_reason)
@@ -1508,6 +1648,9 @@ type responseStream struct {
 	messageID, requestID string
 	// startUsage is message_start's usage (providers.Message.StartUsage).
 	startUsage *providers.Usage
+	// nonStreamFallback marks the stream's failures for Claude Code's
+	// non-streaming fallback (providers.Error.NonStreamingFallback).
+	nonStreamFallback bool
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -1556,12 +1699,14 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 		if err != nil {
 			pe := providers.Classify(s.name, 0, err)
 			pe.Host, pe.Anthropic = s.host, true
+			pe.NonStreamingFallback = s.nonStreamFallback && ctx.Err() == nil
 			s.err = pe
 			continue
 		}
 		if ev.Event == "error" {
 			pe := streamError(s.name, ev.Data)
 			pe.Host = s.host
+			pe.NonStreamingFallback = s.nonStreamFallback
 			s.err = pe
 			continue
 		}
@@ -1592,6 +1737,18 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 					name string
 				}{d.ContentBlock.ID, d.ContentBlock.Name}
 				s.st.inputs[idx] = &strings.Builder{}
+				// A gateway that sends the call's whole input at once
+				// puts it here (Claude Code 2.1.352: "Tool calls failed
+				// with a missing parameter behind gateways that send a
+				// call's whole input at once instead of in pieces"); it
+				// is the input unless pieces follow.
+				delete(s.st.startInputs, idx)
+				if in := wholeInput(d.ContentBlock.Input); in != nil {
+					if s.st.startInputs == nil {
+						s.st.startInputs = map[int]json.RawMessage{}
+					}
+					s.st.startInputs[idx] = in
+				}
 				s.pending = append(s.pending, providers.StreamEvent{
 					Kind: providers.EventToolUseStart, CallID: d.ContentBlock.ID, ToolName: d.ContentBlock.Name,
 				})
@@ -1599,13 +1756,27 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			if d.ContentBlock != nil && d.Index != nil &&
 				(d.ContentBlock.Type == "thinking" || d.ContentBlock.Type == "redacted_thinking") {
 				s.st.thinking[*d.Index] = &thinkingBlock{typ: d.ContentBlock.Type, data: d.ContentBlock.Data}
+				// Text after this block is a new paragraph of the
+				// answer (below).
+				s.st.textBreak = s.st.text.Len() > 0
 			}
 		case "content_block_delta":
 			switch d.Delta.Type {
 			case "text_delta":
 				if d.Delta.Text != "" {
-					s.st.text.WriteString(d.Delta.Text)
-					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: d.Delta.Text})
+					text := d.Delta.Text
+					if s.st.textBreak {
+						// Two text blocks with thinking between them
+						// are two paragraphs: Claude Code 2.1.353's -p
+						// result of text, thinking, text is
+						// "Before.\n\nAfter." (two text blocks in a
+						// row are joined as they are; probe of
+						// 2026-12-20).
+						s.st.textBreak = false
+						text = "\n\n" + text
+					}
+					s.st.text.WriteString(text)
+					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: text})
 				}
 			case "input_json_delta":
 				if d.Index != nil {
@@ -1641,6 +1812,29 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 	}
 }
 
+// wholeInput is the input a tool_use block's content_block_start
+// carried when it is a JSON object with at least one key, or a JSON
+// string holding one (some gateways encode it); nil otherwise
+// (Anthropic's {}, null, nothing).
+func wholeInput(in json.RawMessage) json.RawMessage {
+	t := bytes.TrimSpace(in)
+	if len(t) > 0 && t[0] == '"' {
+		var str string
+		if json.Unmarshal(t, &str) != nil {
+			return nil
+		}
+		t = bytes.TrimSpace([]byte(str))
+	}
+	if len(t) < 2 || t[0] != '{' {
+		return nil
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(t, &obj) != nil || len(obj) == 0 {
+		return nil
+	}
+	return json.RawMessage(append([]byte(nil), t...))
+}
+
 func (s *responseStream) finish() {
 	if s.st.done {
 		return
@@ -1661,6 +1855,9 @@ func (s *responseStream) finish() {
 			continue
 		}
 		raw := json.RawMessage("{}")
+		if in := s.st.startInputs[i]; in != nil {
+			raw = in
+		}
 		if b := s.st.inputs[i]; b != nil && b.Len() > 0 {
 			raw = json.RawMessage(b.String())
 			if !json.Valid(raw) {

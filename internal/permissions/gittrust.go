@@ -88,3 +88,18 @@ func (s *Service) untrustedGitTop(ctx context.Context, q Query) string {
 	}
 	return top
 }
+
+// GitTopUntrustedNote is the note of the prompt of a git status, diff
+// or log below an untrusted repository top (Claude Code 2.1.352, live:
+// docs/cc-parity/captures/cc-2.1.353/git-home-repo; `claude` is sxh's
+// command here). It ends with the top folder in double quotes.
+const GitTopUntrustedNote = "The git repository this project is in isn't trusted. Its settings can make git run programs. If you trust it, run sxh --permission-mode manual in this project and accept the trust dialog, or name it with --add-dir at the start, which also loads its skills and commands. Its folder: "
+
+// gitTopNote is the reason line of the prompt of q when it asks
+// because the repository's top folder is not trusted ("" otherwise).
+func gitTopNote(q Query) string {
+	if q.GitTopUntrusted == "" || q.Mode == ModeAuto || !isShellTool(q.Effects) || !runsGitTopRead(q.Resource) {
+		return ""
+	}
+	return GitTopUntrustedNote + `"` + q.GitTopUntrusted + `"`
+}

@@ -44,7 +44,7 @@ var contextDescriptions = map[keymap.Context]string{
 	keymap.Help:            "When the help overlay is open",
 	keymap.MessageSelector: "When the message selector (rewind) is open",
 	keymap.DiffPanel:       "When the diff sidebar panel is open",
-	keymap.AfterCard:       "While the card above the prompt asks about a blocked call or host",
+	keymap.AfterCard:       "When you can report a permission prompt as unwanted, or allow or deny a blocked command or site",
 	keymap.Attachments:     "When navigating image attachments in a select dialog",
 	keymap.Selection:       "While the keyboard cursor is shown (Shift+Left at an empty prompt)",
 	"permissions":          "When the permission rules dialog (/permissions) is open",
@@ -62,7 +62,7 @@ func keybindingTables(t *testing.T) string {
 	k := keymap.Default()
 	var b strings.Builder
 	b.WriteString("## Available Contexts\n\n")
-	b.WriteString("Context names are matched case-insensitively. Claude Code's names are accepted too: `Chat` is `composer`, `Confirmation` and `PermissionPrompt` are `confirm`, `Config` is `settings`, `Scroll` and `Task` are `global`, `Pane` is `agents`, `DiffDialog` is `diff`, `AbovePromptSelect` is `question`. A block for one of Claude Code's contexts sxh has no surface for (`HeldMessage`, `FeedbackSurvey`, `AbovePrompt`, `AbovePromptInput`, `PaneField`, `SessionTabs`, `ProactivityMenu`, `Plugin`) is read and ignored.\n\n")
+	b.WriteString("Context names are matched case-insensitively. Claude Code's names are accepted too: `Chat` is `composer`, `Confirmation` is `confirm`, `Config` is `settings`, `Scroll` and `Task` are `global`, `Pane` is `agents`, `DiffDialog` is `diff`, `AbovePromptSelect` is `question`. A block for one of Claude Code's contexts sxh has no surface for (`HeldMessage`, `FeedbackSurvey`, `AbovePrompt`, `AbovePromptInput`, `PaneField`, `SessionTabs`, `ProactivityMenu`, `Plugin`) is read and ignored.\n\n")
 	b.WriteString("A key not bound in a context falls back to its parent context.\n\n")
 	b.WriteString("| Context | Parent | Description |\n| --- | --- | --- |\n")
 	for _, c := range k.Contexts() {

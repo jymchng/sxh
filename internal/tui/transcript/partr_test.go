@@ -352,9 +352,9 @@ func TestShellResultNotes(t *testing.T) {
 		"  ⎿ \u00a0Timed out after 10m\n",
 		"  ⎿ \u00a0Timeout reduced to the maximum of 10m\n",
 		"  ⎿ \u00a0… 2 MiB, full output in /tmp/out.txt\n",
-		"  ⎿ \u00a0Network access to example.com blocked by the sandbox\n",
 		"  ⎿ \u00a0Not sandboxed: bubblewrap is not installed\n",
-		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc",
+		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc\n",
+		"  ⎿ \u00a0Blocked example.com",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -384,8 +384,8 @@ func TestShellResultClaudeCodeNotes(t *testing.T) {
 	scr := screenText(m, f.s, 100, 30, o)
 	for _, want := range []string{
 		"  ⎿ \u00a0hi\n",
-		"  ⎿ \u00a0Network access to example.com:80 blocked by the sandbox\n",
-		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc",
+		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc\n",
+		"  ⎿ \u00a0Blocked example.com",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

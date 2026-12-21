@@ -57,7 +57,8 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 			return &tools.Result{Output: msg, IsError: true, NotRun: true,
 				Data: map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse}}, nil
 		}
-		call.Input = res.UpdatedInput
+		// Fields the tool does not have are left out (D352-43).
+		call.Input = knownInputFields(call.Name, call.Definition.InputSchema, res.UpdatedInput)
 	}
 	if res.Decision == "allow" || res.Decision == "ask" {
 		d := &tools.HookDecision{Decision: res.Decision, Reason: res.DecisionReason, Hook: name}

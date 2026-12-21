@@ -27,7 +27,8 @@ func TestPluginValidateMarketplaceHooks(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"Validating marketplace manifest: " + mf + "\n\n⚠ Found 2 warnings:\n\n",
+		"Validating marketplace manifest: " + mf + "\n\n⚠ Found 3 warnings:\n\n",
+		"  ❯ plugins[0] plugin.json → author: No author information provided. Consider adding author details for plugin attribution\n",
 		"  ❯ description: " + marketplaceNoDescription + "\n",
 		"  ❯ plugins[1].hooks: " + marketplaceHooksWarning + "\n",
 		"Runs:\n\n  ❯ entries: p1 hooks PreToolUse Bash command true\n  ❯ entries: p5 pathsNotRead ./x.json\n",
@@ -37,14 +38,15 @@ func TestPluginValidateMarketplaceHooks(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
 	}
-	if code := Run([]string{"validate", "--strict", mf}, &out, &errb); code != 1 {
-		t.Fatalf("--strict with warnings: exit %d", code)
+	out.Reset()
+	if code := Run([]string{"validate", "--strict", mf}, &out, &errb); code != 1 || !strings.HasSuffix(out.String(), "✘ Validation failed (--strict treats warnings as errors)\n") {
+		t.Fatalf("--strict with warnings: exit %d\n%s", code, out.String())
 	}
 	out.Reset()
 	Run([]string{"validate", "--json", mf}, &out, &errb)
 	var r marketReport
-	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Manifest.Type != "marketplace" || len(r.Manifest.Warnings) != 2 ||
-		r.Manifest.Warnings[1].Path != "plugins[1].hooks" || r.Runs.Entries[1].PathsNotRead[0] != "./x.json" {
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Manifest.Type != "marketplace" || len(r.Manifest.Warnings) != 3 ||
+		r.Manifest.Warnings[2].Path != "plugins[1].hooks" || r.Runs.Entries[1].PathsNotRead[0] != "./x.json" {
 		t.Fatalf("json: %v %s", err, out.String())
 	}
 

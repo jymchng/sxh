@@ -2,13 +2,16 @@ package app
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
-// Mouse-wheel acceleration (wheelScrollAccelerationEnabled, default on),
-// Claude Code 2.1.337's native "window" curve: wheel events less than
+// Mouse-wheel acceleration (wheelScrollAccelerationEnabled; unset, it is
+// on, except in Terminal.app, Ghostty and Rex, where Claude Code 2.1.352
+// turned it off: wheelAccelDefault), Claude Code 2.1.337's native
+// "window" curve: wheel events less than
 // 40 ms apart ramp the step from the base (scrollBase: the scroll speed
 // of /scroll-speed, CLAUDE_CODE_SCROLL_SPEED, else 1 line, 3 in an
 // xterm.js terminal or Windows Terminal, 2 in JetBrains') up to six
@@ -59,10 +62,33 @@ type wheelAccel struct {
 	frac        float64 // the decay curve's carried fraction
 }
 
+// wheelAccelDefault is the acceleration with
+// wheelScrollAccelerationEnabled unset: off in Terminal.app, Ghostty and
+// Rex, whose own wheel handling already speeds up a fast scroll, on
+// elsewhere (Claude Code 2.1.352, D352-56: "Changed fullscreen scroll
+// acceleration to be off by default in Terminal.app, Ghostty and Rex;
+// set `wheelScrollAccelerationEnabled` to `true` to turn it back on").
+//
+// The terminals are told as the rest of sxh tells them: Terminal.app by
+// TERM_PROGRAM=Apple_Terminal; Ghostty by TERM_PROGRAM=ghostty,
+// TERM=xterm-ghostty or GHOSTTY_RESOURCES_DIR. INFERRED, NOT CAPTURED:
+// Rex's mark is not readable in the 2.1.353 bundle; TERM_PROGRAM "rex"
+// in any case is taken for it.
+func wheelAccelDefault() bool {
+	prog := scrollGetenv("TERM_PROGRAM")
+	switch {
+	case prog == "Apple_Terminal",
+		prog == "ghostty", scrollGetenv("TERM") == "xterm-ghostty", scrollGetenv("GHOSTTY_RESOURCES_DIR") != "",
+		strings.EqualFold(prog, "rex"):
+		return false
+	}
+	return true
+}
+
 // wheelStep is the number of lines one wheel event scrolls (0 = none).
 func (m *Model) wheelStep(dir int) int {
 	w := feature[wheelAccel](m, "wheel_accel")
-	accel := m.prefs.Bool(prefs.WheelAcceleration, true)
+	accel := m.prefs.Bool(prefs.WheelAcceleration, wheelAccelDefault())
 	wheelBase := m.scrollBase()
 	now := m.now
 	if w.mult == 0 {

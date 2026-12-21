@@ -83,26 +83,21 @@ var trustLine = func() io.Reader {
 }
 
 // linearTrust asks the trust question on a line. Only "y" or "yes"
-// trusts; anything else, or the end of input, is "No, exit". The answer
+// trusts; anything else, or the end of input, is the dialog's No ("No,
+// exit", or going on without the repository or the folder's rules). The answer
 // is read one byte at a time so nothing after the line is consumed.
 func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustInfo, path string, tcaps term.Caps, in io.Reader, out io.Writer) (bool, int) {
 	if in == nil {
 		fmt.Fprintf(out, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
 	}
-	for _, p := range dialogs.TrustText(info, tcaps.Home) {
+	// Claude Code 2.1.353's screen reader form of the dialog (live,
+	// --ax-screen-reader): the rows, "y. Yes, …", "n. No, …", then
+	// "Enter y/n:".
+	for _, p := range dialogs.TrustLinear(info, tcaps.Home) {
 		fmt.Fprintln(out, p)
 	}
-	switch {
-	case info.InheritedRules():
-		fmt.Fprint(out, "Trust this folder and apply its permissions? Type yes to trust it, or press Enter to continue without them: ")
-	case info.OffersContinue():
-		fmt.Fprint(out, "Trust the repository? Type yes to trust it, or press Enter to continue without trusting it: ")
-	case info.AsksRepository():
-		fmt.Fprint(out, "Trust this folder and its repository? Type yes to trust them, or press Enter to exit: ")
-	default:
-		fmt.Fprint(out, "Trust this folder? Type yes to trust it, or press Enter to exit: ")
-	}
+	fmt.Fprint(out, "Enter y/n: ")
 	var line []byte
 	for b := make([]byte, 1); len(line) < 64; {
 		n, err := in.Read(b)

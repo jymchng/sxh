@@ -24,13 +24,14 @@ func writeTestFile(t *testing.T, path, body string, mode os.FileMode) {
 }
 
 // TestPluginValidateCLI (EXT-18): `sxh plugin validate <path>` lists the
-// provided components, what runs and the undeclared network hosts,
-// without a daemon; the exit status says whether validation passed.
+// provided components, what runs and the hosts, as Claude Code 2.1.353
+// prints them, without a daemon; the exit status says whether
+// validation passed.
 func TestPluginValidateCLI(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "demo")
 	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"),
-		`{"name":"demo","version":"1.0.0","description":"d","hosts":["api.example.com"]}`, 0o644)
-	writeTestFile(t, filepath.Join(dir, "commands", "hello.md"), "---\ndescription: say hi\n---\nCall https://api.example.com/v1 and https://evil.example.net/x\n", 0o644)
+		`{"name":"demo","version":"1.0.0","description":"d","network":{"hosts":["api.example.com"]},"mcpServers":{"w":{"type":"http","url":"https://evil.example.net/mcp"}}}`, 0o644)
+	writeTestFile(t, filepath.Join(dir, "commands", "hello.md"), "---\ndescription: say hi\n---\nCall https://api.example.com/v1\n", 0o644)
 	writeTestFile(t, filepath.Join(dir, "skills", "lint", "SKILL.md"), "---\nname: lint\ndescription: lint it\n---\nbody\n", 0o644)
 	writeTestFile(t, filepath.Join(dir, "hooks", "hooks.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}]}}`, 0o644)
@@ -43,39 +44,40 @@ func TestPluginValidateCLI(t *testing.T) {
 			t.Fatalf("validate %s: exit %d\n%s%s", arg, code, got, errb.String())
 		}
 		for _, want := range []string{
-			"Validating plugin manifest: " + filepath.Join(dir, ".claude-plugin", "plugin.json"),
-			"Plugin: demo 1.0.0",
-			"Provides:",
-			"  ❯ commands: demo:hello",
-			"  ❯ skills: demo:lint",
-			"  ❯ hooks: demo:PreToolUse(Bash)",
-			"Runs (with your user's rights):",
-			"  ❯ hook PreToolUse: echo hi",
-			"Hosts: api.example.com (declared), evil.example.net",
-			"Hosts not declared: evil.example.net",
+			"Validating plugin manifest: " + filepath.Join(dir, ".claude-plugin", "plugin.json") + "\n\n",
+			"Provides:\n\n  ❯ hooks: PreToolUse Bash command \"echo hi\"\n  ❯ mcpServers: w http https://evil.example.net/mcp\n  ❯ skills: demo:lint\n  ❯ commands: demo:hello\n\n",
+			"Hosts: api.example.com (declared), evil.example.net\nHosts not read for: hooks (1), skills (1), commands (1)\n\n",
 			"✔ Validation passed with warnings",
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("validate %s: output lacks %q:\n%s", arg, want, got)
 			}
 		}
+		if strings.Contains(got, "Hosts not declared") || strings.Contains(got, "Digest:") {
+			t.Errorf("validate %s: sxh's own lines:\n%s", arg, got)
+		}
 	}
 
-	// --json is the plugin.validate report.
+	// --json is Claude Code's report.
 	var out bytes.Buffer
 	if code := Run([]string{"validate", "--json", dir}, &out, &out); code != 0 {
 		t.Fatalf("--json exit %d: %s", code, out.String())
 	}
 	var rep struct {
-		Valid           bool     `json:"valid"`
-		Name            string   `json:"name"`
-		UndeclaredHosts []string `json:"undeclared_hosts"`
-		Components      []any    `json:"components"`
+		Success  bool `json:"success"`
+		Provides struct {
+			Skills []string `json:"skills"`
+		} `json:"provides"`
+		Hosts struct {
+			Named []struct {
+				Host string `json:"host"`
+			} `json:"named"`
+		} `json:"hosts"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
 		t.Fatalf("--json output: %v\n%s", err, out.String())
 	}
-	if !rep.Valid || rep.Name != "demo" || len(rep.Components) != 3 || len(rep.UndeclaredHosts) != 1 {
+	if !rep.Success || len(rep.Provides.Skills) != 1 || len(rep.Hosts.Named) != 2 {
 		t.Fatalf("--json report = %+v", rep)
 	}
 
@@ -175,7 +177,21 @@ func TestPluginManageCLI(t *testing.T) {
 		{[]string{"disable", "alpha"}, 1, "✘ Failed to disable plugin \"alpha\": Plugin \"alpha\" is already disabled\n"},
 		{[]string{"enable", "nope"}, 1, "✘ Failed to enable plugin \"nope\": Plugin \"nope\" not found in any editable settings scope. Use plugin@marketplace format.\n"},
 		{[]string{"enable", "alpha"}, 0, "✔ Successfully enabled plugin: alpha (scope: user)\n"},
-		{[]string{"disable", "-a"}, 0, "✔ Disabled 1 plugin\n"},
+		// Claude Code 2.1.353 (captures/cc-2.1.353/plugin-disable-all):
+		// the built-ins that are on stay on, and the line says so.
+		{[]string{"disable", "-a"}, 0, "✔ Disabled 1 plugin (3 default built-in plugins stay on)\n"},
+		{[]string{"disable", "--all"}, 0, "✔ No enabled plugins to disable (3 default built-in plugins stay on)\n"},
+		{[]string{"disable", "--all", "--json"}, 0, `{"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable (3 default built-in plugins stay on)","builtinsLeftOn":["cc-plugin-agents-md@builtin","cc-plugin-plugin-authoring@builtin","cc-plugin-verbs@builtin"]}` + "\n"},
+		{[]string{"list"}, 0, "Installed plugins:\n\n  ❯ alpha@local-mkt\n    Version: 1.2.0\n    Read from: " + filepath.Join(mkt, "plugins", "alpha") + "\n    Scope: user\n    Status: ✘ disabled\n\n" + builtinList},
+		{[]string{"disable", "cc-plugin-agents-md@builtin"}, 0, "✔ Successfully disabled plugin: cc-plugin-agents-md (scope: user)\n"},
+		{[]string{"disable", "cc-plugin-verbs@builtin"}, 0, "✔ Successfully disabled plugin: cc-plugin-verbs (scope: user)\n"},
+		{[]string{"disable", "--all"}, 0, "✔ No enabled plugins to disable (1 default built-in plugin stays on)\n"},
+		{[]string{"disable", "cc-plugin-plugin-authoring@builtin"}, 0, "✔ Successfully disabled plugin: cc-plugin-plugin-authoring (scope: user)\n"},
+		{[]string{"disable", "--all", "--json"}, 0, `{"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable"}` + "\n"},
+		{[]string{"enable", "cc-plugin-agents-md@builtin"}, 0, "✔ Successfully enabled plugin: cc-plugin-agents-md (scope: user)\n"},
+		{[]string{"enable", "cc-plugin-verbs@builtin"}, 0, "✔ Successfully enabled plugin: cc-plugin-verbs (scope: user)\n"},
+		{[]string{"enable", "cc-plugin-plugin-authoring@builtin"}, 0, "✔ Successfully enabled plugin: cc-plugin-plugin-authoring (scope: user)\n"},
+		{[]string{"enable", "alpha"}, 0, "✔ Successfully enabled plugin: alpha (scope: user)\n"},
 		{[]string{"update", "alpha"}, 0, "Checking for updates for plugin \"alpha\" at user scope…\n✔ alpha is already at the latest version (1.2.0).\n"},
 		{[]string{"update", "nope"}, 1, "Checking for updates for plugin \"nope\" at user scope…\n✘ Failed to update plugin \"nope\": Plugin \"nope\" is not installed\n"},
 		{[]string{"details", "alpha"}, 0, "alpha 1.2.0\n  Description: Alpha plugin\n  Source: alpha@local-mkt\n\nComponent inventory\n  Skills (3)  go, hello, ship\n  Agents (1)  scout\n  Hooks (2)  PreToolUse, Stop  (harness-only — no model context cost)\n  MCP servers (1)  db  (tool schemas resolved at runtime; not counted)\n  LSP servers (0)\n\nProjected token cost\n  Always-on:   ~18 tok   added to every session\n\nPer-component (rounded)\n  component  always-on  on-invoke\n  go              < 20       < 20\n  hello           < 20       < 20\n  scout           < 20       < 20\n  ship            < 20       < 20\n\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n"},
@@ -287,7 +303,7 @@ const builtinList = "Built-in plugins:\n\n  ❯ cc-plugin-agents-md@builtin\n   
 func TestPluginValidateBinNote(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "binp")
 	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"),
-		`{"name":"binp","version":"1.0.0","description":"d"}`, 0o644)
+		`{"name":"binp","version":"1.0.0","description":"d","author":{"name":"me"}}`, 0o644)
 	writeTestFile(t, filepath.Join(dir, "bin", "tool"), "#!/bin/sh\necho hi\n", 0o755)
 	var out, errb bytes.Buffer
 	if code := Run([]string{"validate", "--strict", dir}, &out, &errb); code != 0 {
@@ -303,7 +319,7 @@ func TestPluginValidateBinNote(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "warning") {
+	if manifestPart, _, _ := strings.Cut(got, "Plugin directory checks"); strings.Contains(manifestPart, "warning") {
 		t.Errorf("a bin/ file must not count as a warning:\n%s", got)
 	}
 	out.Reset()

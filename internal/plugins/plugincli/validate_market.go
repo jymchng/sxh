@@ -272,6 +272,8 @@ func writeMarketValidation(w io.Writer, r marketReport) {
 	switch {
 	case len(r.Manifest.Errors) > 0:
 		fmt.Fprintln(w, "✘ Validation failed")
+	case r.Strict && len(r.Manifest.Warnings) > 0:
+		fmt.Fprintln(w, "✘ Validation failed (--strict treats warnings as errors)")
 	case len(r.Manifest.Warnings) > 0:
 		fmt.Fprintln(w, "✔ Validation passed with warnings")
 	default:

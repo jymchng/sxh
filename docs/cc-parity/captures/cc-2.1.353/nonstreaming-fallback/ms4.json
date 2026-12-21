@@ -1,0 +1,14 @@
+{
+ "name": "ms4",
+ "description": "probe: HTTP 500 with a fallback model",
+ "prompt": "parity ms: answer",
+ "modes": ["stream-json"],
+ "timeout": 150,
+ "args": ["--fallback-model", "claude-sonnet-5-5"],
+ "env": {"CLAUDE_CODE_MAX_RETRIES": "4"},
+ "script": {"rules": [
+  {"name": "h500", "match": {"prompt": "parity ms", "model": "opus"}, "reply": {"status": 500, "error_type": "api_error", "message": "Internal"}},
+  {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+ ]},
+ "variants": [{"name": "fb-500"}]
+}

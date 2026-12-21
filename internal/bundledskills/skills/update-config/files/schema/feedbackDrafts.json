@@ -1,5 +1,5 @@
 {
-  "description": "Model-drafted feedback (the SendFeedback tool). \"notify\" (default) shows a one-line notice when a draft is queued; \"quiet\" shows only the footer counter; \"off\" disables the tool entirely so drafts are never queued.",
+  "description": "Deprecated: Claude no longer drafts feedback. Settings that hold it still load.",
   "type": "string",
   "enum": [
     "notify",

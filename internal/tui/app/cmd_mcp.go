@@ -48,14 +48,6 @@ var openURL = func(u string) {
 	}
 }
 
-// mcpApproval is the mcp.approve result.
-type mcpApproval struct {
-	Server   string        `json:"server"`
-	Approved bool          `json:"approved"`
-	All      bool          `json:"all"`
-	State    mcpdlg.Server `json:"state"`
-}
-
 func init() {
 	commands.Register(&commands.Command{
 		Name: "mcp", ArgHint: "[reconnect|enable|disable (<server>|all)]",
@@ -71,7 +63,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case mcpdlg.Restart, mcpdlg.SetEnabled, mcpdlg.Approve, mcpdlg.Refresh, mcpdlg.Authenticate, mcpdlg.ClearAuth:
+		case mcpdlg.Restart, mcpdlg.SetEnabled, mcpdlg.Refresh, mcpdlg.Authenticate, mcpdlg.ClearAuth:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.mcpIntent(msg) }
 		}
 		return nil
@@ -370,18 +362,6 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 			}
 			if d := m.mcpDialog(); d != nil {
 				d.ShowList(m.env(), v.Name)
-			}
-			return m.mcpReload("", theme.Text)
-		})
-	case mcpdlg.Approve:
-		p := base(v.Name)
-		p["approved"] = v.Approved
-		if v.All {
-			p["all"] = true
-		}
-		return call(m, "mcp.approve", p, func(m *Model, r mcpApproval, err error) tea.Cmd {
-			if err != nil {
-				return fail(m, err)
 			}
 			return m.mcpReload("", theme.Text)
 		})

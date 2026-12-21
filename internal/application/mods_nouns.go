@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/mods/events"
@@ -368,32 +369,55 @@ func agentStatus(k *session.Session) string {
 // ModsAgentLimits answers $.agent.limits.
 func (s *Services) ModsAgentLimits(context.Context, string) (concurrent, depth int, background bool) {
 	if s.cfg == nil {
-		return 20, 3, true
+		return config.DefaultAgentsMaxParallel, 3, true
 	}
 	return s.cfg.Agents.Parallel(), s.cfg.Agents.Depth(), true
 }
 
+// ModsMCPCaller is implemented by the extensions module: a mod's
+// $.mcp.call on the session's own connection, the result as a mod reads
+// it (Claude Code 2.1.353: whole when no hook may redact it, and with
+// asApp a tool its server keeps from the model). handled is false when
+// the server or the tool is not among the session's connected ones.
+type ModsMCPCaller interface {
+	CallSessionMCPToolWhole(ctx context.Context, sessionID, server, tool string, args json.RawMessage, asApp, hooked bool) (result map[string]any, handled bool, err error)
+}
+
 // ModsMCPCall answers $.mcp.call: the server's tool runs with the
-// engine's own connection (its mcp__<server>__<tool> tool).
-func (s *Services) ModsMCPCall(ctx context.Context, sessionID, server, tool string, args any) (any, error) {
+// engine's own connection. The extensions module answers for a
+// connected server's tool; the session's mcp__<server>__<tool> tool
+// answers for the rest (a tool a mod registered).
+func (s *Services) ModsMCPCall(ctx context.Context, sessionID, server, tool string, args any, opts events.MCPCallOptions) (any, error) {
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err
-	}
-	reg, _, err := s.sessionExecutor(sess, sess.CurrentTurnID)
-	if err != nil {
-		return nil, err
-	}
-	name := "mcp__" + server + "__" + tool
-	t, err := reg.Get(name)
-	if err != nil {
-		return nil, fmt.Errorf("no tool %q on a connected MCP server %q", tool, server)
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
 	}
+	name := "mcp__" + server + "__" + tool
 	cctx := tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, TurnID: sess.CurrentTurnID, CallID: "mcp_mod_call", Tool: name})
+	if caller, ok := s.Module(ExtensionsModuleName).(ModsMCPCaller); ok {
+		out, handled, err := caller.CallSessionMCPToolWhole(cctx, sessionID, server, tool, raw, opts.AsApp, opts.Hooked)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			return out, nil
+		}
+	}
+	reg, _, err := s.sessionExecutor(sess, sess.CurrentTurnID)
+	if err != nil {
+		return nil, err
+	}
+	t, err := reg.Get(name)
+	if err != nil {
+		// Claude Code 2.1.353 (live): `<plugin>: $.mcp.call: no connected
+		// MCP tool "<tool>" on a server named "<server>"`, for an unknown
+		// server, an unknown tool and an app's tool without asApp alike.
+		return nil, fmt.Errorf("no connected MCP tool %q on a server named %q", tool, server)
+	}
 	res, err := t.Execute(cctx, raw)
 	if err != nil {
 		return nil, err
@@ -409,11 +433,7 @@ func (s *Services) ModsMCPCall(ctx context.Context, sessionID, server, tool stri
 			}
 		}
 	}
-	out := map[string]any{"content": content, "isError": res.IsError}
-	if sc, ok := res.Data["structured_content"]; ok {
-		out["structuredContent"] = sc
-	}
-	return out, nil
+	return map[string]any{"content": content, "isError": res.IsError}, nil
 }
 
 // ModsMCPConnect answers $.mcp.connect: whether the server is connected

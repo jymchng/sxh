@@ -1,0 +1,71 @@
+❯ /plugin validate <CASES>/se8
+  ⎿  Validating plugin manifest: <CASES>/se8/.claude-plugin/plugin.json
+
+     ✘ Found 25 errors:
+
+       • version: Invalid input: expected string, received number
+       • defaultEnabled: Invalid input: expected boolean, received string
+       • dependencies: Invalid input: expected array, received number
+       • hooks: Invalid input
+       • commands: Invalid input
+       • agents: Invalid input
+       • skills: Invalid input
+       • outputStyles: Invalid input
+       • themes: Invalid input
+       • workflows: Invalid input
+       • channels: Invalid input: expected array, received number
+       • mcpServers: Invalid input
+       • lspServers: Invalid input
+       • monitors: Invalid input
+       • settings: Invalid input: expected record, received number
+       • types: Invalid input: expected string, received number
+       • userConfig: Invalid input: expected record, received number
+       • $schema: Invalid input: expected string, received number
+       • displayName: Invalid input: expected string, received number
+       • description: Invalid input: expected string, received number
+       • author: Invalid input: expected object, received number
+       • homepage: Invalid input: expected string, received number
+       • repository: Invalid input: expected string, received number
+       • license: Invalid input: expected string, received number
+       • keywords: Invalid input: expected array, received number
+
+     ⚠ Found 3 warnings:
+
+       • monitors: 'monitors' is an experimental component; declare it under 'experimental.monitors' instead of at the
+     top level. Top-level still loads for now but will be removed in a future release.
+       • themes: 'themes' is an experimental component; declare it under 'experimental.themes' instead of at the top
+     level. Top-level still loads for now but will be removed in a future release.
+       • experimental: 'experimental' must be an object containing component declarations; got number. It will be
+     ignored at load time.
+
+     Plugin directory checks for <CASES>/se8. The plugin directory is the catalog that plugins are
+     submitted to; this is a subset of what it runs.
+
+     ✘ Found 2 problems the plugin directory refuses a submission for:
+
+       • README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the
+     directory's automated review read the README to learn what it does; the first line of a README in the plugin folder
+     also stands in as the listing summary when plugin.json has no description.
+         Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it
+     needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+       • LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`.
+     The directory requires one of them.
+         Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the
+     repository root also counts for a plugin in a sub-folder.
+
+     ⚠ Found 1 plugin directory warning:
+
+       • .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for
+     `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar
+     path.
+         Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at
+     .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP
+     are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted
+     in the developer portal. Adding or changing it later does not change the icon.
+
+     These plugin directory checks do not change the result below. To fail on problems the directory refuses a
+     submission for, run claude plugin validate <path> --profile directory.
+
+     The directory also runs a safety scan and a policy review that this command does not.
+
+     ✘ Validation failed

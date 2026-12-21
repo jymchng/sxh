@@ -105,7 +105,11 @@ type options struct {
 	printInputRead bool
 	// printPiped: print mode read part of its input from piped stdin.
 	printPiped bool
-	version    bool
+	// toolListPrompt: what looks like a prompt read as the last value of
+	// a tool list flag (toolListPromptOf).
+	toolListPrompt, toolListFlag string
+
+	version bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub          bool
 	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off
@@ -178,6 +182,7 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 		o.bare = len(args) == 0
 		o.bgExec = bgx
 		o.bgStartError, o.bgStartErrText = startErr, startText
+		o.toolListPrompt, o.toolListFlag = toolListPromptOf(args)
 	}
 	return o, err
 }
@@ -845,6 +850,10 @@ func launch(o *options) int {
 		warnings = term.TmuxWarnings(term.OSEnv, term.ExecTmux)
 	}
 	if n := tmuxSessionNotice(envx.Get); n != "" {
+		warnings = append(warnings, n)
+	}
+	// D352-07: a config directory variable that still holds "~".
+	if n, _ := sxhhome.TildeNotice(); n != "" {
 		warnings = append(warnings, n)
 	}
 	if tc.Mouse != nil {

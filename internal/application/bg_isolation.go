@@ -41,6 +41,10 @@ func (m *workspaceModule) bgIsolationGuard(ctx context.Context, c *agent.ToolCal
 	if c == nil || !hasWriteEffect(c.Definition) {
 		return nil, nil
 	}
+	// The worktree tools are how a session isolates: never held.
+	if n := c.Definition.Name; n == "EnterWorktree" || n == "ExitWorktree" {
+		return nil, nil
+	}
 	p := tools.ResourceOf(c.Definition, c.Input)
 	if p == "" {
 		return nil, nil
@@ -50,15 +54,14 @@ func (m *workspaceModule) bgIsolationGuard(ctx context.Context, c *agent.ToolCal
 	if err != nil {
 		return nil, nil
 	}
-	root := sess
-	for i := 0; i < 32 && root.Kind == session.KindSubagent && root.ParentSessionID != ""; i++ {
-		parent, err := s.SessionGet(ctx, root.ParentSessionID)
-		if err != nil {
-			break
-		}
-		root = parent
-	}
+	root := s.bgRoot(ctx, sess)
 	if root.Config[ConfigBackground] != "true" || root.Config[ConfigBgIsolation] == "none" {
+		return nil, nil
+	}
+	// Claude Code 2.1.353 (D353-61): after EnterWorktree found no commit,
+	// the background session edits the folder itself until the
+	// repository's first commit.
+	if root.Metadata[MetaBgInPlace] == "true" && !workspace.HasCommits(ctx, sess.WorkspacePath) {
 		return nil, nil
 	}
 	if v, _ := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath).String("worktree.bgIsolation"); v == "none" {
@@ -75,6 +78,25 @@ func (m *workspaceModule) bgIsolationGuard(ctx context.Context, c *agent.ToolCal
 		msg = bgBlockedSubagent
 	}
 	return &tools.Result{Output: msg, IsError: true}, nil
+}
+
+// MetaBgInPlace ("true") marks a background session whose EnterWorktree
+// found a repository with no commits (Claude Code 2.1.353): its edits
+// land in the shared checkout until the first commit.
+const MetaBgInPlace = "bg_in_place"
+
+// bgRoot is the session a subagent's chain starts from (the session
+// itself when it is not a subagent).
+func (s *Services) bgRoot(ctx context.Context, sess *session.Session) *session.Session {
+	root := sess
+	for i := 0; i < 32 && root.Kind == session.KindSubagent && root.ParentSessionID != ""; i++ {
+		parent, err := s.SessionGet(ctx, root.ParentSessionID)
+		if err != nil {
+			break
+		}
+		root = parent
+	}
+	return root
 }
 
 func hasWriteEffect(def tools.Definition) bool {

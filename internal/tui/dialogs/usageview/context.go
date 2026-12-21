@@ -214,7 +214,7 @@ func grid(c Context, cats []Category, narrow bool) [][]cellOf {
 }
 
 // memoryItems are the Memory files rows: the loaded instruction files
-// and the memory entries, their tokens estimated at 4 bytes per token.
+// and the memory entries, their tokens estimated by the daemon (history.EstimateText).
 func memoryItems(o ContextOptions) []struct {
 	path, typ string
 	tokens    int64

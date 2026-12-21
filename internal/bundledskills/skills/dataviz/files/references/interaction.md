@@ -1,7 +1,7 @@
 # Interaction - tooltips & filters
 
 An HTML chart is interactive by default - the hover layer is part of the deliverable,
-not an upgrade. Omitting it is the exception (a bare stat tile), never the default.
+not an upgrade. Omitting it is the exception (a bare stat tile, a static image), never the default.
 Design it with the same care as the static render.
 
 ## Tooltips & hover

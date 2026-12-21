@@ -1,0 +1,36 @@
+{
+ "name": "ms2",
+ "description": "probe: mid-stream errors 2",
+ "prompt": "parity ms: answer",
+ "modes": ["stream-json"],
+ "timeout": 150,
+ "script": {"rules": [
+  {"name": "ovl", "match": {"prompt": "parity ms", "stream": true}, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}},
+  {"name": "nsfail", "match": {"prompt": "parity ms", "stream": false}, "times": 1, "reply": {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}},
+  {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+ ]},
+ "variants": [
+  {"name": "nsfail-once"},
+  {"name": "ns500", "env": {"CLAUDE_CODE_MAX_RETRIES": "2"}, "script": {"rules": [
+    {"name": "apierr", "match": {"prompt": "parity ms", "stream": true}, "reply": {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}},
+    {"name": "ns500", "match": {"prompt": "parity ms", "stream": false}, "reply": {"status": 500, "error_type": "api_error", "message": "ns internal"}}
+   ]}},
+  {"name": "http529", "script": {"rules": [
+    {"name": "h529", "match": {"prompt": "parity ms", "stream": true}, "reply": {"status": 529, "error_type": "overloaded_error", "message": "Overloaded"}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}},
+  {"name": "rate-once", "script": {"rules": [
+    {"name": "rl", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 429, "error_type": "rate_limit_error", "message": "Rate", "stream_error": true}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}},
+  {"name": "ns404", "script": {"rules": [
+    {"name": "nf", "match": {"prompt": "parity ms", "model": "opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "Not Found"}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}},
+  {"name": "sonnet-ovl", "args": ["--model", "claude-sonnet-5-5"]},
+  {"name": "nofallback", "env": {"CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": "1"}, "script": {"rules": [
+    {"name": "apierr", "match": {"prompt": "parity ms", "stream": true}, "times": 1, "reply": {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}},
+    {"name": "ok", "match": {"prompt": "parity ms"}, "reply": {"content": [{"type": "text", "text": "Answer."}]}}
+   ]}}
+ ]
+}

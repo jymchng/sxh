@@ -1,14 +1,15 @@
 package dialogs
 
 import (
-	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -50,7 +51,7 @@ type TrustInfo struct {
 // InheritedRules reports Claude Code 2.1.341's question for a folder
 // trusted only through a folder above it whose own settings pre-approve
 // tools or add directories: those apply only once the folder itself is
-// trusted ("No, continue without these permissions" at start, "Now in a
+// trusted ("No, continue without its permissions" at start, "Now in a
 // new directory:" after /cd).
 func (i TrustInfo) InheritedRules() bool {
 	d := i.Disclosures
@@ -63,8 +64,11 @@ func (i TrustInfo) Continues() bool { return i.OffersContinue() || i.InheritedRu
 
 // AsksRepository reports that the dialog is about the folder's
 // repository (Claude Code 2.1.341): the folder is part of a repository
-// it is not the root of, and that repository is not trusted.
-func (i TrustInfo) AsksRepository() bool { return i.RepoRoot != "" && !i.RepoTrusted }
+// it is not the root of, and that repository is not trusted. The home
+// folder itself is asked about as a folder, also inside a repository
+// (Claude Code 2.1.353, live: "Trust this folder?" and "This is your
+// home folder, so Yes lasts for this session only.").
+func (i TrustInfo) AsksRepository() bool { return i.RepoRoot != "" && !i.RepoTrusted && !i.Home }
 
 // OffersContinue reports Claude Code 2.1.341's question for a trusted
 // folder of a repository that is not trusted, with skills or commands
@@ -107,18 +111,6 @@ type TrustDisclosures struct {
 	Adds []string `json:"adds"`
 }
 
-// trustAddsPhrases are Claude Code 2.1.351's words for disclosures.adds
-// ("⚠ This folder adds skills or plugins, adds agents, configures
-// plugins, pre-approves MCP servers, and changes where memory is saved";
-// live, captures/cc-2.1.351/screens/trust-adds-*).
-var trustAddsPhrases = map[string]string{
-	"skills":      "adds skills or plugins",
-	"agents":      "adds agents",
-	"plugins":     "configures plugins",
-	"mcp_servers": "pre-approves MCP servers",
-	"memory":      "changes where memory is saved",
-}
-
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means
 // "No, exit" (or Esc); Continue is "No, continue without trusting the
 // repository" (or Esc there). Path is the folder to record (TrustPath).
@@ -144,17 +136,7 @@ type Trust struct {
 // (LAUNCH-05).
 func NewTrust(info TrustInfo, home string) *Trust {
 	t := &Trust{info: info, home: home}
-	no, yes := Option{Label: "No, exit", Value: "no"}, Option{Label: "Yes, I trust this folder", Value: "yes"}
-	if info.AsksRepository() {
-		yes.Label = trustYesRepo
-	}
-	if info.OffersContinue() {
-		no = Option{Label: trustContinue, Value: "continue"}
-	}
-	if info.InheritedRules() {
-		// Claude Code 2.1.341 (live, cc-start-subperms).
-		no, yes = Option{Label: "No, continue without these permissions", Value: "continue"}, Option{Label: "Yes, I trust this folder", Value: "yes"}
-	}
+	_, _, no, yes := trustWords(info)
 	t.sel = NewSelect([]Option{no, yes})
 	t.sel.HideIndexes = true
 	return t
@@ -199,281 +181,191 @@ func (t *Trust) HandleKey(Env, tea.KeyPressMsg) (bool, tea.Cmd) { return false, 
 func (t *Trust) Sync(Env, state.Change) tea.Cmd                 { return nil }
 func (t *Trust) Height(env Env, w int) int                      { return len(t.View(env, w, 1<<20)) }
 
-// trustLine is one line of the dialog's warning block.
-type trustLine struct {
-	text string
-	kind int // trustWarn (⚠, bold warning), trustItems (indented), trustNote (dim)
-	// grant: the folder's own permission grants (kept when the folder
-	// is trusted through one above it).
-	grant bool
-}
-
+// The folder trust dialog's words (Claude Code 2.1.353, live:
+// docs/cc-parity/captures/cc-2.1.353/trust). It names only what is
+// trusted: no lists of rules, hooks or settings files.
 const (
-	trustWarn = iota
-	trustItems
-	trustNote
+	trustFolderQ   = "Trust this folder?"
+	trustRepoQ     = "Trust this repository?"
+	trustRepoHomeQ = "Trust this repository and your home folder?"
+	trustOpened    = "Opened from "
+	// trustFiles is the one warning, with the link after it.
+	trustFiles = "Files here can run code without asking."
+	// trustFilesCd is what /cd still writes before the link.
+	trustFilesCd = "Files here can run code and change settings without asking."
+	// trustGuide is the dim link: "Learn more: <address>" from 64
+	// columns, "Learn more" below; the link's target is the section.
+	trustGuide       = "Learn more"
+	trustGuideShown  = "https://code.claude.com/docs/en/permissions"
+	trustGuideURL    = trustGuideShown + "#project-allow-rules-and-workspace-trust"
+	trustHome        = "This is your home folder, so Yes lasts for this session only."
+	trustEarlier     = "An earlier Yes doesn't cover it."
+	trustEarlierOwn  = trustEarlier + " Yes lets it pre-approve tools, add folders and run header commands."
+	trustNo          = "No, exit"
+	trustYes         = "Yes, I trust this folder"
+	trustYesRepo     = "Yes, I trust this repository"
+	trustYesRepoHome = "Yes, I trust this repository and my home folder"
+	trustContinue    = "No, continue without trusting the repository"
+	trustContinueOwn = "No, continue without its permissions"
+	// trustTrusting leads the short dialog's last row.
+	trustTrusting = "Trusting: "
 )
 
-// trustBlock is Claude Code 2.1.341's warning block and "loads" line
-// (live, captures/cc-2.1.341/slash-mz/cc-trust-*): the tool permissions and
-// directories the project's settings pre-approve, each with its items
-// and then "These will apply without asking…"; the hooks (a status line
-// command counts); then "Trusting this folder loads <settings files,
-// "(runs commands)" after those with hooks or helper commands, "(sets
-// environment variables)" after those with env, both joined by "and">
-// and .mcp.json here or above (MCP servers)." Instruction files, skills and
-// commands are not named. Without disclosures (an older daemon), the
-// listing's hooks and permissions stand in.
-func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
-	rel := func(p string) string {
-		if r, err := filepath.Rel(info.Path, p); err == nil && !strings.HasPrefix(r, "..") {
-			return r
+// trustWords are the dialog's title, sentences and answers for info.
+// Claude Code 2.1.353: "Trust this repository?" with the repository's
+// root when the folder is below that root or is a linked worktree;
+// "Trust this repository and your home folder?" when that repository
+// holds the home folder; "Trust this folder?" otherwise, also for the
+// home folder itself inside a repository (live: cwd = HOME below a
+// repository's root).
+func trustWords(info TrustInfo) (title string, sentences []string, no, yes Option) {
+	title = trustFolderQ
+	no, yes = Option{Label: trustNo, Value: "no"}, Option{Label: trustYes, Value: "yes"}
+	switch {
+	case info.InheritedRules():
+		sentences = append(sentences, trustEarlierOwn)
+		no = Option{Label: trustContinueOwn, Value: "continue"}
+	case info.AsksRepository():
+		title, yes.Label = trustRepoQ, trustYesRepo
+		if info.RepoHoldsHome {
+			title, yes.Label = trustRepoHomeQ, trustYesRepoHome
 		}
-		return term.HomeRel(p, home)
+		if info.OffersContinue() {
+			sentences = append(sentences, trustEarlier)
+			no = Option{Label: trustContinue, Value: "continue"}
+		}
+	case info.Home:
+		sentences = append(sentences, trustHome)
 	}
-	clean := func(xs []string) []string {
-		out := make([]string, 0, len(xs))
-		for _, x := range xs {
-			out = append(out, term.Sanitize(x, term.Inline))
-		}
-		return out
-	}
-	var files []string
-	runs, envs := map[string]bool{}, map[string]bool{}
-	addFile := func(f string) {
-		for _, x := range files {
-			if x == f {
-				return
-			}
-		}
-		files = append(files, f)
-	}
-	if d := info.Disclosures; d != nil {
-		for _, f := range clean(d.SettingsFiles) {
-			addFile(f)
-		}
-		grant := func(g TrustGrants, one, many, what, where string) {
-			if g.Count == 0 {
-				return
-			}
-			noun := one
-			if g.Count != 1 {
-				noun = many
-			}
-			block = append(block,
-				trustLine{fmt.Sprintf("This folder %s %d %s %s %s:", what, g.Count, noun, where, joinList(clean(g.Sources))), trustWarn, true},
-				trustLine{joinList(clean(g.Items)), trustItems, true})
-			for _, f := range clean(g.Sources) {
-				addFile(f)
-			}
-		}
-		grant(d.AllowRules, "tool permission", "tool permissions", "pre-approves", "in")
-		grant(d.AdditionalDirectories, "directory", "directories", "adds", "to the workspace in")
-		if d.AllowRules.Count > 0 || d.AdditionalDirectories.Count > 0 {
-			block = append(block, trustLine{"These will apply without asking. Only proceed if you trust this configuration.", trustNote, true})
-		}
-		if len(d.HookSources) > 0 {
-			block = append(block, trustLine{text: "This folder configures hooks that can run commands without asking, declared in " + joinList(clean(d.HookSources)), kind: trustWarn})
-		}
-		var adds []string
-		for _, k := range d.Adds {
-			if p, ok := trustAddsPhrases[k]; ok {
-				adds = append(adds, p)
-			}
-		}
-		if len(adds) > 0 {
-			block = append(block, trustLine{text: "This folder " + joinList(adds), kind: trustWarn})
-		}
-		for _, f := range append(clean(d.HookSources), clean(d.HelperSources)...) {
-			runs[f] = true
-			addFile(f)
-		}
-		for _, f := range clean(d.EnvSources) {
-			envs[f] = true
-			addFile(f)
-		}
-	} else {
-		for _, l := range info.Loads {
-			p := term.Sanitize(rel(l.Path), term.Inline)
-			switch l.Kind {
-			case "permissions":
-				block = append(block, trustLine{"This folder pre-approves tool permissions in " + p + ":", trustWarn, true})
-				addFile(p)
-			case "hooks":
-				block = append(block, trustLine{text: "This folder configures hooks that can run commands without asking, declared in " + p, kind: trustWarn})
-				runs[p] = true
-				addFile(p)
-			case "settings":
-				addFile(p)
-			}
-		}
-	}
-	var parts []string
-	for _, f := range files {
-		switch {
-		case runs[f] && envs[f]:
-			f += " (runs commands and sets environment variables)"
-		case runs[f]:
-			f += " (runs commands)"
-		case envs[f]:
-			f += " (sets environment variables)"
-		}
-		parts = append(parts, f)
-	}
-	for _, l := range info.Loads {
-		if l.Kind != "mcp" {
-			continue
-		}
-		p := term.Sanitize(rel(l.Path), term.Inline)
-		if p == ".mcp.json" {
-			parts = append(parts, ".mcp.json here or above (MCP servers)")
-		} else {
-			parts = append(parts, p+" (MCP servers)")
-		}
-	}
-	if len(parts) > 0 {
-		loads = "Trusting this folder loads " + joinList(parts) + "."
-	}
-	if info.InheritedRules() {
-		// Trusted through a folder above: only the folder's own grants
-		// wait for the answer; no loads line (cc-start-subperms).
-		var grants []trustLine
-		for _, l := range block {
-			if l.grant {
-				grants = append(grants, l)
-			}
-		}
-		return grants, ""
-	}
-	return block, loads
+	return title, sentences, no, yes
 }
 
-// joinList is "a", "a and b", "a, b, and c" (Claude Code's list format).
-func joinList(xs []string) string {
-	switch len(xs) {
-	case 0:
+// trustOpenedFrom is the folder sxh was opened in, shown under the
+// repository's root when the dialog is about a repository that holds
+// the home folder or whose folder does not hold the opened one (a
+// linked worktree); "" otherwise (a subfolder of the repository).
+func trustOpenedFrom(info TrustInfo) string {
+	if info.InheritedRules() || !info.AsksRepository() {
 		return ""
-	case 1:
-		return xs[0]
-	case 2:
-		return xs[0] + " and " + xs[1]
 	}
-	return strings.Join(xs[:len(xs)-1], ", ") + ", and " + xs[len(xs)-1]
-}
-
-// The dialog's sentences (Claude Code 2.1.337, with sxh's name).
-const (
-	trustHeading = "Accessing workspace:"
-	trustCheck   = "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first."
-	trustAble    = "sxh'll be able to read, edit, and execute files here."
-	// trustGuide is the dim link under it (Claude Code 2.1.339: "Security
-	// guide", an OSC 8 link; "Security guide: <url>" where links are not
-	// drawn).
-	trustGuide    = "Security guide"
-	trustGuideURL = "https://code.claude.com/docs/en/security"
-	// trustFiles leads the guide's line (Claude Code 2.1.347 and later,
-	// live 2.1.351: captures/cc-2.1.351/behav/trust-dialog.txt).
-	trustFiles = "Files here can run code and change settings without asking."
-	// trustHome follows trustAble in the home folder (live 2026-12-07,
-	// HOME = the folder).
-	trustHome = " This is your home folder, so Yes lasts for this session only."
-
-	// The repository's paragraph and answers (Claude Code 2.1.341,
-	// captures docs/cc-parity/captures/cc-2.1.341/trust).
-	trustRepoAt       = "This folder is part of the repository at:"
-	trustRepoYes      = "Saying yes trusts that whole repository, including anything added there later, and its settings can run commands."
-	trustRepoHomeYes  = "This repository holds your home folder. Saying yes trusts every folder in it, including anything added later, but not other repositories. This repository's settings can run commands."
-	trustYesRepo      = "Yes, I trust this folder and its repository"
-	trustContinue     = "No, continue without trusting the repository"
-	trustCheckRepo    = "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this repository first."
-	trustHigherUpNote = " Skills and commands higher up in this repository can't run shell commands, pre-approve tools, or set hooks until you trust the repository."
-)
-
-// trustParagraphs are the safety check and what sxh can do, for info.
-func trustParagraphs(info TrustInfo) (check, able string) {
-	check, able = trustCheck, trustAble
-	if info.Home {
-		able += trustHome
-	}
-	if info.OffersContinue() {
-		check, able = trustCheckRepo, able+trustHigherUpNote
-	}
-	return check, able
-}
-
-// trustRepoParagraph is the repository's paragraph after the guide.
-func trustRepoParagraph(info TrustInfo) []string {
-	if !info.AsksRepository() {
-		return nil
-	}
-	yes := trustRepoYes
 	if info.RepoHoldsHome {
-		yes = trustRepoHomeYes
+		return info.Path
 	}
-	return []string{trustRepoAt, term.Sanitize(info.RepoRoot, term.Inline), yes}
+	if r, err := filepath.Rel(info.RepoRoot, info.Path); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return info.Path
 }
 
 // TrustText is the trust question as plain paragraphs, for an interface
-// without dialogs (the linear interface asks it on a line): the heading,
-// the path, the safety check, what sxh can do, the warnings and what
-// trusting loads.
+// without dialogs (the linear interface asks it on a line): the title,
+// the folder or repository, where it was opened from, the sentences,
+// and the warning with its link (Claude Code 2.1.353's screen reader
+// form, live: "Permission Required: Trust this repository?", "> <root>",
+// "> Opened from <cwd>", "Files here can run code without asking.",
+// "Learn more: <address>").
 func TrustText(info TrustInfo, home string) []string {
-	check, able := trustParagraphs(info)
-	out := []string{trustHeading, term.Sanitize(info.Path, term.Inline), check, able}
-	block, loads := trustBlock(info, home)
-	for _, l := range block {
-		if l.kind == trustItems {
-			out = append(out, "  "+l.text)
-			continue
-		}
-		out = append(out, l.text)
+	title, sentences, _, _ := trustWords(info)
+	out := []string{title, term.Sanitize(info.TrustPath(), term.Inline)}
+	if from := trustOpenedFrom(info); from != "" {
+		out = append(out, trustOpened+term.Sanitize(from, term.Inline))
 	}
-	if loads != "" {
-		out = append(out, loads)
-	}
-	out = append(out, trustFiles+" "+trustGuide+": "+trustGuideURL)
-	return append(out, trustRepoParagraph(info)...)
+	out = append(out, sentences...)
+	return append(out, trustFiles, trustGuide+": "+trustGuideShown)
 }
 
-// SecurityGuide is the dim security guide link of the trust prompts in
-// a dialog w columns wide. Claude Code 2.1.348 and later (live 2.1.351,
-// captures/cc-2.1.351/tui/trust-*) write the address after the words,
-// "Security guide: https://…", also where the terminal draws no links;
-// below 64 columns only "Security guide" (the link alone).
+// TrustLinear is the trust question as Claude Code 2.1.353's screen
+// reader mode writes it (live, --ax-screen-reader): "Permission
+// Required: <title>", the path rows behind "> ", the sentences, the
+// warning, the link with its address, "y. <Yes>", "n. <No>"; the caller
+// then asks "Enter y/n: ".
+func TrustLinear(info TrustInfo, home string) []string {
+	title, sentences, no, yes := trustWords(info)
+	out := []string{"Permission Required: " + title, "> " + term.Sanitize(info.TrustPath(), term.Inline)}
+	if from := trustOpenedFrom(info); from != "" {
+		out = append(out, "> "+trustOpened+term.Sanitize(from, term.Inline))
+	}
+	out = append(out, sentences...)
+	return append(out, trustFiles, trustGuide+": "+trustGuideShown, "y. "+yes.Label, "n. "+no.Label)
+}
+
+// SecurityGuide is the dim link of the trust prompts in a dialog w
+// columns wide. Claude Code 2.1.353 (live, the folder trust dialog,
+// /cd, /add-dir): "Learn more: https://code.claude.com/docs/en/permissions",
+// also where the terminal draws no links; below 64 columns only "Learn
+// more" (the link alone). 2.1.351 wrote "Security guide: …/security".
 func SecurityGuide(env Env, w int) string {
 	return Link(env, theme.Subtle, securityGuideText(w), trustGuideURL)
 }
 
 func securityGuideText(w int) string {
-	long := trustGuide + ": " + trustGuideURL
-	if w >= ansi.StringWidth(long)+8 {
-		return long
+	if w >= 64 {
+		return trustGuide + ": " + trustGuideShown
 	}
 	return trustGuide
 }
 
 // trustFilesGuide is the folder trust dialog's last paragraph: "Files
-// here can run code and change settings without asking." and the guide
-// (live 2.1.351 at 58-120 columns).
+// here can run code without asking." and the link. Live 2.1.353: one
+// row with the address from 97 columns, the address on its own row at
+// 64-96, one row with "Learn more" alone at 52-63, two rows below.
 func trustFilesGuide(env Env, w int) []string {
+	guide := securityGuideText(w)
+	link := Link(env, theme.Subtle, guide, trustGuideURL)
+	if ansi.StringWidth(trustFiles)+1+ansi.StringWidth(guide) <= w-2 {
+		return []string{" " + trustFiles + " " + link}
+	}
+	return append(trustWrap(trustFiles, w), " "+link)
+}
+
+// trustWrap wraps a sentence of the dialog at spaces within a margin of
+// one column on each side (live 2.1.353 at 40, 24 and 20 columns).
+func trustWrap(text string, w int) []string {
 	var out []string
-	for _, l := range FilesGuide(env, w-2, w) {
+	for _, l := range spaceWrap(text, max(w-2, 1)) {
 		out = append(out, " "+l)
 	}
 	return out
 }
 
-// FilesGuide is "Files here can run code and change settings without
-// asking." and the security guide link, wrapped at tw for a screen w
-// wide: one line when both fit in tw, the guide on its own line
-// otherwise (Claude Code 2.1.351, the folder trust dialog and /cd).
+// spaceWrap wraps text at spaces only (a path keeps its hyphens
+// together); a word wider than w is cut at w.
+func spaceWrap(text string, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		for ansi.StringWidth(word) > w {
+			if line != "" {
+				out, line = append(out, line), ""
+			}
+			head := ansi.Truncate(word, w, "")
+			out, word = append(out, head), word[len(head):]
+		}
+		switch {
+		case line == "":
+			line = word
+		case ansi.StringWidth(line)+1+ansi.StringWidth(word) <= w:
+			line += " " + word
+		default:
+			out, line = append(out, line), word
+		}
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
+}
+
+// FilesGuide is /cd's "Files here can run code and change settings
+// without asking." and the link, wrapped at tw for a screen w wide: one
+// line when both fit in tw, the link on its own line otherwise.
 func FilesGuide(env Env, tw, w int) []string {
 	guide := securityGuideText(w)
 	link := Link(env, theme.Subtle, guide, trustGuideURL)
-	if ansi.StringWidth(trustFiles)+1+ansi.StringWidth(guide) <= tw {
-		return []string{trustFiles + " " + link}
+	if ansi.StringWidth(trustFilesCd)+1+ansi.StringWidth(guide) <= tw {
+		return []string{trustFilesCd + " " + link}
 	}
-	return append(term.Wrap(trustFiles, max(tw, 1)), link)
+	return append(term.Wrap(trustFilesCd, max(tw, 1)), link)
 }
 
 // Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
@@ -487,66 +379,63 @@ func Link(env Env, tok theme.Token, text, url string) string {
 	return ansi.SetHyperlink(url) + t + ansi.ResetHyperlink()
 }
 
+// trustWhere is the dialog's path block: the bold folder or repository
+// root and, under it, the dim "Opened from <cwd>". Claude Code 2.1.353
+// (live, 50-95 columns): when a row does not fit in w-4 columns the
+// block is drawn behind a dim "│ " bar, the path cut at w-4 columns and
+// "Opened from <cwd>" wrapped at words.
+func trustWhere(env Env, info TrustInfo, w int) []string {
+	th := env.Theme
+	path := term.Sanitize(info.TrustPath(), term.Inline)
+	from := trustOpenedFrom(info)
+	if from != "" {
+		from = trustOpened + term.Sanitize(from, term.Inline)
+	}
+	bold := func(s string) string { return TitleSpec.Render(s) }
+	dim := func(s string) string { return th.Render(theme.Subtle, s) }
+	room := max(w-4, 1)
+	if ansi.StringWidth(path) <= room && ansi.StringWidth(from) <= room {
+		out := []string{" " + bold(path)}
+		if from != "" {
+			out = append(out, " "+dim(from))
+		}
+		return out
+	}
+	bar := " " + theme.Spec{Faint: true}.Render("│") + " "
+	var out []string
+	for _, l := range term.WrapHard(path, room) {
+		out = append(out, bar+bold(l))
+	}
+	if from != "" {
+		for _, l := range spaceWrap(from, room) {
+			out = append(out, bar+dim(l))
+		}
+	}
+	return out
+}
+
 // View implements Dialog.
 func (t *Trust) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
-	path := term.Sanitize(t.info.Path, term.Inline)
-	bold := func(tok theme.Token, text string) string {
-		sp := th.Spec(tok)
-		sp.Bold = true
-		return sp.Render(text)
+	title, sentences, _, _ := trustWords(t.info)
+	warn := th.Spec(theme.Warning)
+	warn.Bold = true
+	var body, head, said []string
+	for _, l := range trustWrap(title, w) {
+		head = append(head, " "+warn.Render(strings.TrimPrefix(l, " ")))
 	}
-	var body []string
-	body = append(body, " "+bold(theme.Warning, trustHeading), "")
-	for _, l := range Indent(path, w, 1) {
-		body = append(body, " "+bold(theme.Text, strings.TrimPrefix(l, " ")))
+	for _, s := range sentences {
+		said = append(said, trustWrap(s, w)...)
 	}
-	body = append(body, "")
-	check, able := trustParagraphs(t.info)
-	body = append(body, Indent(check, w, 1)...)
-	body = append(body, "")
-	body = append(body, Indent(able, w, 1)...)
-	// Claude Code 2.1.341 (live): a blank line, the warning block, a
-	// blank line, the "loads" line, and the guide right under it.
-	block, loads := trustBlock(t.info, t.home)
-	body = append(body, "")
-	warnSp := th.Spec(theme.Warning)
-	warnSp.Bold = true
-	for _, bl := range block {
-		switch bl.kind {
-		case trustWarn:
-			// "⚠ " and the text wrap together at the margin, all bold.
-			for _, l := range Indent(g.Warning+" "+bl.text, w, 1) {
-				body = append(body, " "+warnSp.Render(strings.TrimPrefix(l, " ")))
-			}
-		case trustItems:
-			body = append(body, term.WrapIndent(bl.text, w, "   ", "   ")...)
-		default:
-			for _, l := range Indent(bl.text, w, 1) {
-				body = append(body, " "+th.Render(theme.Subtle, strings.TrimPrefix(l, " ")))
-			}
-		}
-	}
-	if len(block) > 0 {
-		body = append(body, "")
-	}
-	if loads != "" {
-		body = append(body, Indent(loads, w, 1)...)
-	}
+	body = append(append(body, head...), "")
+	body = append(body, trustWhere(env, t.info, w)...)
+	body = append(append(body, ""), said...)
 	body = append(append(body, trustFilesGuide(env, w)...), "")
-	if rp := trustRepoParagraph(t.info); rp != nil {
-		body = append(body, Indent(rp[0], w, 1)...)
-		for _, l := range Indent(rp[1], w, 1) {
-			body = append(body, " "+bold(theme.Text, strings.TrimPrefix(l, " ")))
-		}
-		body = append(body, Indent(rp[2], w, 1)...)
-		body = append(body, "")
-	}
 	hint := "enter to confirm · esc to cancel"
 	if t.sent {
 		hint = "Saving…"
 	}
-	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: hint}
+	f := Frame{RuleTok: theme.Warning, Margin: 1, Hint: hint}
 	tail := func(sel *Select) []string {
 		out := append(append([]string{}, body...), sel.View(th, g, w)...)
 		if t.err != "" {
@@ -555,31 +444,83 @@ func (t *Trust) View(env Env, w, h int) []string {
 		return out
 	}
 	natural := f.Render(env, tail(t.sel), w, 1<<20)
-	if h <= 0 || len(natural) <= h {
+	// Claude Code 2.1.353 (live at 60x13: an empty row above the rule
+	// and one under the key row): the dialog is drawn whole when the
+	// screen has two rows more than it needs.
+	if h <= 0 || len(natural)+2 <= h {
 		return natural
 	}
-	// Claude Code 2.1.341 (live, 60x12, 60x9, 40x8, 24x6; captures
-	// cc-2.1.341/small): on a short screen the options shrink to the
-	// rows past eight (one at least) and the dialog shows its end, an
-	// empty row under the key row.
-	// The empty rows between its blocks go too, the one above the
-	// options staying ("Accessing workspace:" / the path / "Quick
-	// safety check…").
-	var packed []string
-	for _, l := range body {
-		if strings.TrimSpace(term.StripANSI(l)) != "" {
-			packed = append(packed, l)
-		}
+	// On a shorter screen (live 2.1.353 at 60x12 down to 20x9,
+	// captures cc-2.1.353/trust/short-*) the empty rows go, the path
+	// rows are cut in the middle in place of the bar, and the options
+	// shrink to the rows past eight (one at least). When that does not
+	// leave three rows free, a bold "Trusting: <path>" row follows the
+	// key row and the dialog shows its end, an empty row under it.
+	packed := append([]string{f.rule(env, w)}, head...)
+	path := term.Sanitize(t.info.TrustPath(), term.Inline)
+	packed = append(packed, " "+TitleSpec.Render(trustCutRow("", path, w)))
+	if from := trustOpenedFrom(t.info); from != "" {
+		packed = append(packed, " "+th.Render(theme.Subtle, trustCutRow(trustOpened, term.Sanitize(from, term.Inline), w)))
 	}
-	body = append(packed, "")
+	packed = append(append(packed, said...), trustFilesGuide(env, w)...)
 	s := *t.sel
 	s.Room, s.ArrowMarks = min(max(h-8, 1), len(s.Options)), true
-	all := f.Render(env, tail(&s), w, 1<<20)
+	packed = append(packed, s.View(th, g, w)...)
 	t.sel.Offset = s.Offset
+	if t.err != "" {
+		packed = append(packed, Indent(th.Render(theme.Error, t.err), w, 1)...)
+	}
+	packed = append(packed, f.hintRows(env, w)...)
+	packed = layout.Fit(packed, w, -1)
+	if len(packed)+3 <= h {
+		return packed
+	}
+	all := append(packed, layout.Fit([]string{" " + TitleSpec.Render(trustCutRow(trustTrusting, path, w))}, w, -1)...)
 	if h == 1 {
 		return all[len(all)-1:]
 	}
 	return append(all[max(len(all)-(h-1), 0):], "")
+}
+
+// trustCutRow is a path row of the short dialog: prefix and path whole
+// when they fit in w-4 columns; else the path's middle is replaced by
+// "… [+N chars] …" (four characters at least kept on each side) so that
+// the row takes w-7 columns, and a row still wider than w-2 loses its
+// own middle to "…". Live 2.1.353: "Opened from /var/tmp/… [+21 chars]
+// …long-name" at 52 columns, "Opened from /var… [+31 chars] …name" at
+// 40, "Opened from /var……+31 chars] …name" at 36, "Trusting: /var…
+// …13 chars] …/p/r" at 34, "Trusting: /…ars] …/p/r" at 24.
+func trustCutRow(prefix, path string, w int) string {
+	row := prefix + path
+	if ansi.StringWidth(row) <= w-4 {
+		return row
+	}
+	rs := []rune(path)
+	keep := 4
+	for k := len(rs) / 2; k > 4; k-- {
+		if 2*k < len(rs) && ansi.StringWidth(prefix+trustCutPath(rs, k)) <= w-7 {
+			keep = k
+			break
+		}
+	}
+	if 2*keep < len(rs) {
+		row = prefix + trustCutPath(rs, keep)
+	}
+	room := max(w-2, 1)
+	if ansi.StringWidth(row) <= room {
+		return row
+	}
+	all := []rune(row)
+	if room == 1 || len(all) <= room {
+		return string(all[:min(room, len(all))])
+	}
+	head := room / 2
+	return string(all[:head]) + "…" + string(all[len(all)-(room-1-head):])
+}
+
+// trustCutPath keeps k characters at each end of a path.
+func trustCutPath(rs []rune, k int) string {
+	return string(rs[:k]) + "… [+" + strconv.Itoa(len(rs)-2*k) + " chars] …" + string(rs[len(rs)-k:])
 }
 
 // MCPDecisionIntent answers a project MCP server approval (mcp.approve).

@@ -10,6 +10,16 @@ import "strings"
 // main conversation: the turn ends after it, with InterruptedForToolUse.
 const UserRejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
 
+// StoppedWhileRunningCorrection follows UserRejected, after one space,
+// in the result of a call the user stopped (Esc) while it ran: Claude
+// Code 2.1.352 (live, captures cc-2.1.353/tool-call-markers; the sentence
+// is in the 2.1.351 bundle, unsent). A call that had not started keeps
+// UserRejected alone.
+const StoppedWhileRunningCorrection = "Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands."
+
+// UserStoppedRunning is the whole result of such a call.
+const UserStoppedRunning = UserRejected + " " + StoppedWhileRunningCorrection
+
 // InterruptedForToolUse is the user message Claude Code records when a
 // refusal ends the turn.
 const InterruptedForToolUse = "[Request interrupted by user for tool use]\n"

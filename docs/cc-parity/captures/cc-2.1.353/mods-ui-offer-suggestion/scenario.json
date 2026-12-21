@@ -1,0 +1,103 @@
+{
+ "name": "uo",
+ "description": "ui.offer of a prompt suggestion",
+ "prompt": "probe uo one",
+ "modes": [
+  "tui"
+ ],
+ "args": [
+  "--permission-mode",
+  "acceptEdits",
+  "--plugin-dir",
+  "plug"
+ ],
+ "env": {
+  "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "1"
+ },
+ "files": {
+  "plug/.claude-plugin/plugin.json": "{\"name\": \"offer-log\", \"version\": \"1.0.0\", \"description\": \"x\", \"author\": {\"name\": \"a\"}}",
+  "plug/hooks/hooks.json": "{\"modules\": [\"./mod.mjs\"]}",
+  "plug/hooks/mod.mjs": "\nconst OUT = \"{{ws}}/offer.log\"\nfunction log($, k, v) {\n  return $.process.run([\"sh\", \"-c\", 'printf \"%s\\\\n\" \"$1\" >> ' + OUT, \"sh\", JSON.stringify({ k, v })])\n}\nexport function register(on) {\n  on(\"ui.offer\", async ($, e, next) => { await log($, \"ui.offer\", e); const r = await next(e); await log($, \"ui.offer.answer\", r); return r })\n  on(\"turn.complete\", async ($, e, next) => { await log($, \"turn.complete\", 1); return next(e) })\n}\n"
+ },
+ "timeout": 240,
+ "script": {
+  "rules": [
+   {
+    "name": "sugg",
+    "match": {
+     "last": "SUGGESTION MODE"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "run the tests"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Answer given."
+    }
+   ]
+  }
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "Answer given",
+   "timeout": 60
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "type": "probe uo two"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 4000,
+   "timeout": 30
+  },
+  {
+   "capture": "two"
+  },
+  {
+   "type": "probe uo three"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 4000,
+   "timeout": 30
+  },
+  {
+   "capture": "three"
+  },
+  {
+   "type": "probe uo four"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 6000,
+   "timeout": 30
+  },
+  {
+   "capture": "four"
+  }
+ ]
+}
