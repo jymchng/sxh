@@ -104,6 +104,11 @@ type PoolOptions struct {
 	// OnNotification, when set, receives every server notification
 	// (channels use it). It must not block.
 	OnNotification func(workspace, server, method string, params json.RawMessage)
+	// OnStderr receives each line a local (stdio) server prints on its
+	// standard error, the last one without its line end included, for
+	// the session's debug log: Claude Code 2.1.353 writes it there as
+	// `MCP server "<name>" Server stderr: <line>` (DebugStderrLine).
+	OnStderr func(workspace, server, line string)
 	// Roots, when set, lists the root folders of a workspace for the
 	// servers' roots/list requests (and makes every connection declare
 	// the roots capability). nil declares the workspace folder.
@@ -731,8 +736,13 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			p.opts.OnNotification(workspace, name, method, params)
 		}
 	}}
-	if log != nil {
-		handlers.Stderr = func(line string) { log.debug("Server stderr: " + line) }
+	if log != nil || p.opts.OnStderr != nil {
+		handlers.Stderr = func(line string) {
+			log.debug("Server stderr: " + line)
+			if p.opts.OnStderr != nil {
+				p.opts.OnStderr(workspace, name, line)
+			}
+		}
 	}
 	if p.opts.OnRequest != nil {
 		handlers.Request = func(ctx context.Context, method string, params json.RawMessage) (any, error) {

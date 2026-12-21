@@ -4,15 +4,15 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
+  [38;5;248mRan [m[1;38;5;248m1[m[38;5;248m shell command[m
+  [38;5;248m⎿[m  [38;5;211mBlocked example.org[m
+  [38;5;248m⎿[m  [38;5;114m✔ Allowed example.com for this session[m
+  [38;5;248m╭[m [38;5;220mAllow example.net in the sandbox?[m
+  [38;5;248m╰[m [38;5;248mctrl+x y always · ctrl+x o this session · ctrl+x d deny[m
+    [38;5;248m· https://code.claude.com/docs/en/sandboxing[m
 
+[38;5;248m✻ Trawled for 0s · done 12:00 PM[m
 
-
-
-
-  [1mAllow network request[m
-  Host: example.com
-  Do you want to allow this connection?
-  [38;5;248mctrl+x o allow for this session · ctrl+x y always allow i…[m
 
 [38;5;244m────────────────────────────────────────────────────────────[m
 ❯ [7m [m

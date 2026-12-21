@@ -545,7 +545,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				if input == nil {
 					input = json.RawMessage("{}")
 				}
-				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: replayInput(tb.Name, input)})
+				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: deepInput(replayInput(tb.Name, input))})
 			case providers.ToolResultBlock:
 				am.Role = "user" // tool results travel in user turns for Anthropic
 				// Never an empty result: the API rejects an empty error

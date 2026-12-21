@@ -305,6 +305,14 @@ func (m *Model) argHint(room int) string {
 	if strings.ContainsAny(name, " \n") {
 		return ""
 	}
+	if m.opts.CommandArgs != nil {
+		if h := m.opts.CommandArgs(string(m.buf)).Hint; h != "" {
+			if term.Width(h) > room {
+				return ""
+			}
+			return m.theme().Render(theme.Subtle, h)
+		}
+	}
 	for _, it := range m.MenuItems() {
 		// An alias shows its command's hint (Claude Code 2.1.341:
 		// "/bg  [prompt]", "/settings  [key=value]").

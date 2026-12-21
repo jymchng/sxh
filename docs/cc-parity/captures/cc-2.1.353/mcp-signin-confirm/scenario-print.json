@@ -1,0 +1,108 @@
+{
+ "name": "osp",
+ "description": "MCP sign-in in -p",
+ "prompt": "probe os",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "settings": {
+  "enableAllProjectMcpServers": true
+ },
+ "files": {
+  ".mcp.json": "{\"mcpServers\": {\"osrv\": {\"type\": \"http\", \"url\": \"http://127.0.0.1:18931/mcp\"}}}"
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "a0",
+    "match": {
+     "prompt": "probe os",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__osrv__authenticate",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "a1",
+    "match": {
+     "prompt": "probe os",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 9; echo slept",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a2",
+    "match": {
+     "prompt": "probe os",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__osrv__authenticate",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "a3",
+    "match": {
+     "prompt": "probe os",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__osrv__hello",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "c",
+    "match": {
+     "prompt": "probe os",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

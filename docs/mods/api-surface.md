@@ -280,7 +280,7 @@ call) is hookable too; its `e` is the call's argument and its result is
 | `ui.focus` | `UiFocusInput` | Fires before a site's focus ring moves: the person's Tab, arrows or click in a `Pane` or the band; an `autoFocus` element taking it; `$.ui.focus`. | T |
 | `ui.key` | `UiKeyInput` | Fires in the terminal for a key pressed at the prompt, in a `Pane` or in the band, before anything on screen handles it. | T (terminal only) |
 | `ui.tip` | `UiTipInput` | Fires in the terminal when the spinner's next tip is due, once a submission has settled; `next(e)` resolves to `{ id }`, null for no tip. | T |
-| `ui.offer` | `UiOfferInput` | Fires in the terminal before one of Claude Code's own upsell or hint toasts shows, and (2.1.348) before a prompt suggestion is generated; `next(e)` resolves to `{ isShown: true }`. | T: raised before a prompt suggestion (`{kind: 'hint', place: 'prompt', id: 'prompt-suggestion'}`; `isShown: false` declines it; D348-65). sxh has no upsell toasts, so none is raised with `place: 'toast'` |
+| `ui.offer` | `UiOfferInput` | Fires in the terminal before one of Claude Code's own upsell or hint toasts shows, and (2.1.348) before a prompt suggestion is generated; `next(e)` resolves to `{ isShown: true }`. | T: raised before a prompt suggestion (`{kind: 'suggestion', place: 'prompt', id: 'prompt-suggestion'}`, the kind as `UiOfferInput` names it; `isShown: false` declines it; D348-65). sxh has no upsell toasts, so none is raised with `place: 'toast'` |
 
 #### Area C events
 

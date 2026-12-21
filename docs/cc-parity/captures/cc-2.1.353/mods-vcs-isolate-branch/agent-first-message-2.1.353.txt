@@ -1,0 +1,8 @@
+--- block ---
+<system-reminder>
+Attribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the use […]
+--- block ---
+vi-sub: look
+
+--- block ---
+Note: the worktree you were started in was already given acme branch or label "feat/acme-7".

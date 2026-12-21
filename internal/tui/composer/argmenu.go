@@ -39,6 +39,17 @@ type ArgList struct {
 	// SelectFirst opens the list with its first row marked (directory
 	// rows).
 	SelectFirst bool
+	// EnterTakes: Enter takes the row SelectFirst marked, as it takes a
+	// row an arrow key chose (Claude Code 2.1.353's flag rows after
+	// "/code-review --"). Without it Enter runs the command as typed.
+	EnterTakes bool
+	// AllRows shows every row, not five at a time (2.1.353 lists the six
+	// flags of /code-review together).
+	AllRows bool
+	// Hint replaces the command's argument hint after "/name " (Claude
+	// Code 2.1.353: /code-review's flags are in the list, and the hint
+	// names only the level and the target).
+	Hint string
 	// Query is the typed part of the argument, for the bold letters.
 	Query string
 	// Own marks a command whose argument has its own kind of completion
@@ -113,7 +124,10 @@ func (m *Model) acceptArg(r menuRow) {
 // true when Enter was used up.
 func (m *Model) submitArg() (handled bool) {
 	r, t, ok := m.selectedRow()
-	if !ok || t.kind != menuArg || !m.menuMoved || r.arg == nil {
+	if !ok || t.kind != menuArg || r.arg == nil {
+		return false
+	}
+	if l := m.argList(); !m.menuMoved && !(l.SelectFirst && l.EnterTakes) {
 		return false
 	}
 	m.acceptArg(r)

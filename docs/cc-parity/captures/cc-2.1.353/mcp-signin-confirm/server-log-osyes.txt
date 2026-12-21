@@ -1,0 +1,18 @@
+POST /mcp None b'{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{"el
+POST /mcp None b'{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-0
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+GET /.well-known/oauth-protected-resource
+GET /.well-known/oauth-authorization-server
+POST /register None b'{"client_name":"Claude Code (osrv)","redirect_uris":["http://localhost:64380/callback"],"grant_types":["authorization_code","refresh_token
+GET /authorize?response_type=code&client_id=client-1&code_challenge=0UvsJ_Oyl-btQ2wKHZJJ_ct6BAwHtqdHrp2k9g0_tnw&code_challenge_method=S256&redirect_uri=http%3A%
+POST /token None b'grant_type=authorization_code&code=code-123&code_verifier=n7dDhVGsjYIszW2eYxWG2YYKSz%7Ea9iSMB9GxtBhFk4s&redirect_uri=http%3A%2F%2Flocalhost%3
+POST /mcp Bearer tok-abc b'{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersio
+POST /mcp Bearer tok-abc b'{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true},"elicitation":{"form":{}
+POST /mcp Bearer tok-abc b'{"jsonrpc":"2.0","method":"notifications/initialized"}'
+GET /mcp
+POST /mcp Bearer tok-abc b'{"method":"tools/list","jsonrpc":"2.0","id":1}'

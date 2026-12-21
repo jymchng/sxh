@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p19
+
+
+❯ probe
+
+  Called slow
+
+❯ hello now
+
+● done
+
+✻ Cooked for 13s · done 1:59 AM
+
+❯ what now
+
+● Task "slow/act" was stopped by the user. No result will follow. The MCP server may already have done some of the work,
+  or may still finish it.
+
+● done
+
+✻ Sautéed for 3s · done 2:00 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

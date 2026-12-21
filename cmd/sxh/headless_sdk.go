@@ -139,13 +139,16 @@ type sdkCtl struct {
 	ended    bool // end_session, or a fatal input error
 	exitCode int
 	turn     string // the running turn
-	running  *sdkUser
-	pending  map[string]chan sdkReply
-	decided  map[string]string // call id -> "allow" | "deny" (can_use_tool)
-	asked    map[string]bool   // approval ids sent as can_use_tool
-	hooks    *sdkHooks
-	mcp      *sdkMCPProxy
-	served   map[string]bool // SDK MCP servers registered with the daemon
+	// cutPending: an interrupt came for a message whose turn had no id
+	// yet; setTurn stops the turn.
+	cutPending bool
+	running    *sdkUser
+	pending    map[string]chan sdkReply
+	decided    map[string]string // call id -> "allow" | "deny" (can_use_tool)
+	asked      map[string]bool   // approval ids sent as can_use_tool
+	hooks      *sdkHooks
+	mcp        *sdkMCPProxy
+	served     map[string]bool // SDK MCP servers registered with the daemon
 	// mcpListen are the open GET streams of the SDK servers (the
 	// daemon's MCP client), which carry the host's notifications.
 	mcpListen map[string][]chan []byte
@@ -309,7 +312,7 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 		case "control_response":
 			c.deliver(msg)
 		case "user":
-			u := sdkUser{msg: msg, line: line, text: userText(msg["message"]), requeueMS: requeueOf(msg)}
+			u := sdkUser{msg: msg, line: line, text: userPrompt(msg["message"]), requeueMS: requeueOf(msg)}
 			u.uuid, _ = msg["uuid"].(string)
 			u.local = !plainPrompt(u.text, c.noSlash)
 			c.mu.Lock()
@@ -400,9 +403,13 @@ func (c *sdkCtl) setTurn(id string) {
 	}
 	c.turn = id
 	c.live = id != ""
+	cut := false
 	if id != "" {
 		c.started = true
 		c.ours[id] = true
+		if c.cutPending {
+			c.cutPending, c.cutTurn, cut = false, id, true
+		}
 	}
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
@@ -411,6 +418,9 @@ func (c *sdkCtl) setTurn(id string) {
 		}
 	}
 	c.mu.Unlock()
+	if cut {
+		_ = c.link.Cancel(context.Background(), c.sid, id)
+	}
 	if id != "" {
 		// What arrived before the turn had its id waits in the daemon's
 		// queue from now on.
@@ -459,7 +469,7 @@ func (c *sdkCtl) noteLine(id string, assistant bool) {
 func (c *sdkCtl) done(st string) {
 	c.mu.Lock()
 	u := c.running
-	c.running, c.turn = nil, ""
+	c.running, c.turn, c.cutPending = nil, "", false
 	idle := len(c.queue) == 0 && !c.ended
 	joined := c.folded
 	c.folded = nil
@@ -807,6 +817,11 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	}
 	if turn != "" {
 		c.cutTurn = turn
+	} else if c.running != nil {
+		// The message has started but its turn has no id yet: the
+		// interrupt stops the turn as soon as it has one (setTurn).
+		// Without this the interrupt was answered and the turn ran on.
+		c.cutPending = true
 	}
 	wait := c.intWait
 	c.mu.Unlock()

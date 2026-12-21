@@ -1736,9 +1736,11 @@ func (l *Loop) recordUserStop(ctx context.Context, tr TurnRequest, err error) {
 			}
 		}
 	}
-	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
-		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt, InterruptStopField: true,
-	}))
+	record := map[string]any{"text": tools.InterruptedByUser, "source": ContextSourceInterrupt}
+	if !SentNow(ctx) {
+		record[InterruptStopField] = true // the user's stop, not a message sent now
+	}
+	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
 	if ierr == nil {
 		if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {
 			l.logger.Warn("agent: record the interruption", "session", tr.SessionID, "err", cerr)

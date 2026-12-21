@@ -114,7 +114,7 @@ func TestAfterCardGoesAway(t *testing.T) {
 		"effects": []string{"shell"}}))
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
 	f.mustNotContain("• Blocked by auto mode")
-	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t2", "tool": "Bash", "resource": "curl x", "source": "classifier",
+	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t2", "tool": "Bash", "resource": "curl x", "reason": "Fetches a remote script", "source": "classifier",
 		"effects": []string{"shell"}, "after_turn_card": "always"}))
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t2"}))
 	f.mustContain("• Blocked by auto mode")

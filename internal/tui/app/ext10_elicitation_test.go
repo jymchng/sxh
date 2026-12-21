@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -163,4 +164,109 @@ func TestMCPSignInPrompt(t *testing.T) {
 		t.Fatalf("answer %+v", calls)
 	}
 	f.mustNotContain("waiting for completion")
+}
+
+// Claude Code 2.1.353 (D353-98; live, captures
+// cc-2.1.353/mcp-signin-confirm): after the browser step of a sign-in
+// that Claude started, the person confirms it on a permission card with
+// No selected, so Enter alone connects nothing; the transcript then
+// gets a notice row.
+func signInConfirmRequested(f *fixture, id string) {
+	payload := map[string]any{"server": "osrv", "tool": "mcp__osrv__authenticate", "mode": "form",
+		"message":          "Finish signing in to osrv? Choose Yes only if you just signed in to osrv in your browser and it then said “Return to sxh”. If you didn't sign in, or it showed an error, choose No, because someone else may be trying to connect osrv to their account.",
+		"requested_schema": map[string]any{"type": "object", "properties": map[string]any{}, "title": "http://127.0.0.1:18931"}}
+	f.emit(f.ev("interaction.requested", map[string]any{"interaction_id": id, "session_id": "ses-1",
+		"kind": state.KindElicitation, "state": "PENDING", "payload": payload, "required_role": "controller"}))
+}
+
+func signInConfirmAnswered(f *fixture, id, st, action string) {
+	ev := map[string]any{"interaction_id": id, "kind": "elicitation", "state": st, "answered_by": "laptop"}
+	if action != "" {
+		ev["answer"] = map[string]any{"action": action}
+	}
+	f.emit(f.ev("interaction.answered", ev))
+}
+
+func TestMCPSignInConfirm(t *testing.T) {
+	f := elicitFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	signInConfirmRequested(f, "int-c")
+	rows := strings.Split(f.screen(), "\n")
+	at := -1
+	for i, r := range rows {
+		if strings.TrimRight(r, " ") == " Tool use" {
+			at = i
+		}
+	}
+	want := []string{
+		" Tool use",
+		" osrv — Finish Signing In Tool: (MCP)",
+		strings.Repeat("╌", 120),
+		` server: "http://127.0.0.1:18931"`,
+		strings.Repeat("╌", 120),
+		" About the osrv — Finish Signing In Tool:",
+		" │ Finishes signing in to osrv.",
+		"",
+		" │ Finish signing in to osrv? Choose Yes only if you just signed in to osrv in your browser and it then said “Return to",
+		" │ sxh”. If you didn't sign in, or it showed an error, choose No, because someone else may be trying to connect osrv to",
+		" │ their account.",
+		"",
+		" Do you want to proceed?",
+		"   1. Yes",
+		" ❯ 2. No",
+		"",
+		" esc to cancel",
+	}
+	if at < 0 || at+len(want) > len(rows) {
+		t.Fatalf("no card:\n%s", f.screen())
+	}
+	for i, w := range want {
+		if got := strings.TrimRight(rows[at+i], " "); got != w {
+			t.Fatalf("row %d: %q, want %q\n%s", i, got, w, f.screen())
+		}
+	}
+	answer := func(f *fixture, method string) string {
+		calls := f.link.CallsTo(method)
+		if len(calls) != 1 {
+			t.Fatalf("%s: %+v", method, calls)
+		}
+		return string(mustMarshal(calls[0].Args))
+	}
+	f.key("enter") // No is selected
+	if a := answer(f, "interaction.answer"); !strings.Contains(a, `"action":"decline"`) {
+		t.Fatalf("Enter alone answered %s", a)
+	}
+	signInConfirmAnswered(f, "int-c", "ANSWERED", "decline")
+	f.mustContain("∷ The sign-in to osrv didn't finish. Run /mcp to sign in.")
+	f.mustNotContain("Tool use", "requested input")
+
+	for _, keys := range [][]string{{"up", "enter"}, {"1"}} {
+		g := elicitFixture(t)
+		signInConfirmRequested(g, "int-d")
+		for _, k := range keys {
+			g.key(k)
+		}
+		if a := answer(g, "interaction.answer"); !strings.Contains(a, `"action":"accept"`) {
+			t.Fatalf("%v answered %s", keys, a)
+		}
+		signInConfirmAnswered(g, "int-d", "ANSWERED", "accept")
+		g.mustContain("∷ Signed in to osrv.")
+	}
+
+	// Escape cancels the question: a No for the daemon, the same row.
+	e := elicitFixture(t)
+	signInConfirmRequested(e, "int-e")
+	e.key("esc")
+	answer(e, "interaction.cancel")
+	signInConfirmAnswered(e, "int-e", "CANCELLED", "")
+	e.mustContain("∷ The sign-in to osrv didn't finish. Run /mcp to sign in.")
+
+	// Another empty form (a server's own request) keeps Accept and
+	// Decline, Accept selected.
+	h := elicitFixture(t)
+	runningTurn(h)
+	h.emit(h.ev("interaction.requested", map[string]any{"interaction_id": "int-f", "session_id": "ses-1", "turn_id": "turn-1", "call_id": "c1",
+		"kind": state.KindElicitation, "state": "PENDING", "required_role": "controller", "payload": map[string]any{"server": "osrv",
+			"message": "Proceed?", "mode": "form", "requested_schema": map[string]any{"type": "object", "properties": map[string]any{}}, "tool": "hello"}}))
+	h.mustContain("requests your input", "❯ Accept", "Decline")
 }

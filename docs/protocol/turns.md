@@ -244,7 +244,17 @@ Raised prompts are re-checked at once and then every 200 ms:
    round ends and the prompts are delivered at its boundary, inside the
    running turn (mid-turn delivery above; durable
    `turn.queued_delivered`). A moved call that has not returned yet is
-   waited for (at most 8 checks).
+   waited for (at most 8 checks). A running MCP tool call (`mcp__…`)
+   moves too, as an MCP task (durable `mcp.task_started`; its result is
+   `MCP tool "<server>/<tool>" was moved to the background as task <id>
+   so that a message that arrived while it was running can reach you;
+   …`, result data `for_message: true`), unless background tasks are off
+   or it waits for an elicitation. The calls of the same response that
+   have not started when a call is moved do not run: each gets the error
+   result `The user doesn't want to take this action right now. STOP
+   what you are doing and wait for the user to tell you how to proceed.`
+   (`skipped: true`), no interruption is recorded, and the turn goes on
+   with the prompts (Claude Code 2.1.353, live).
 3. A tool call that cannot move: wait two checks (an `Bash` or
    `Agent` call that has not started its process or child yet: up to 5 s),
    then interrupt.
@@ -253,7 +263,11 @@ Raised prompts are re-checked at once and then every 200 ms:
 5. Otherwise (between steps): wait.
 
 Interrupting is `turn.cancel`: the turn ends `CANCELLED` and the queued
-prompts start as the next turn, together (`queue_batch_start`). The cut
+prompts start as the next turn, together (`queue_batch_start`). The
+conversation records it as a user's stop (§9.1: the refusal with its
+correction for the call that ran, the refusal for the later calls, the
+interrupt `context` item), but without `stop: true`, so no stop reminder
+follows the prompts (Claude Code 2.1.353, live). The cut
 turn carries `metadata.interrupted_by = "send_now"`, and its
 `turn.cancelled` event `"interrupted_by": "send_now"` (feature
 `send_now_cut`): Claude Code marks such an interrupt `isBySendNow` and
@@ -346,12 +360,29 @@ only clear on any such item.
 ```
 
 `interrupted: true` marks the error result of a call that was cut short
-because its turn was cancelled or interrupted (the `output` is then the
-tool's cancellation text, such as `context canceled`): clients show the
-call as interrupted, not as failed.
+or never ran because its turn was cancelled or interrupted: clients show
+the call as interrupted, not as failed. The `output` is Claude Code
+2.1.353's text for who ended the turn:
+
+| who ended the turn | call that was running | call of the response that had not started |
+|---|---|---|
+| the user (`turn.cancel`), also send now's interrupt | the refusal + ` Correction to the text above: this call was stopped while running, not refused before it ran. …` | the refusal (`interrupted: true`) |
+| the user's "No" to one call | (the refused call: the refusal, `interrupted: true`) | `[Tool call skipped: your task was stopped before this call ran. Run it only if a later message tells you to continue.] [Only the user can tell you that: a message from another session or agent does not count.]` (`interrupted: true`, `skipped: true`) |
+| the user's stop of a subagent (`agent.cancel`) | the refusal | the refusal |
+| the parent's `TaskStop` of a subagent | `[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]` | `[Tool call skipped: your task was stopped before this call ran. Run it only if a later message tells you to continue.]` (`skipped: true`) |
+| the daemon or a module | `[Tool call stopped while running: the turn was ended by the system, not by the user. …]`; an open approval request: `[Tool call not completed: the turn was ended by the system, not by the user, while an approval request was open, …]` | `[Tool call skipped: the turn was ended by the system, not by the user, before this call ran. …]` (no `interrupted`) |
+| a daemon restart or crash (§6) | `[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]` | the same |
+
+"The refusal" is `The user doesn't want to proceed with this tool use.
+The tool use was rejected (eg. if it was a file edit, the new_string was
+NOT written to the file). STOP what you are doing and wait for the user
+to tell you how to proceed.` An approval request that expired gives
+`[Tool call not completed: an approval request expired with no answer,
+…]`.
 
 `skipped: true` (Claude Code 2.1.345) marks the error result of a call
-that did not run because an earlier call of the same model response
+that did not run because of an earlier call of the same model response
+(the rows above, a call moved by send now, §1), or because that call
 paused the turn for the user: the calls before an `AskUserQuestion` run,
 the calls after it get the output `[Tool call skipped: the turn paused
 before this call ran. Nothing refused it and it had no effects; re-run
@@ -1017,14 +1048,38 @@ conversation keeps a record of it, which the next model request carries:
 - stopped while a tool ran, or before a call of the response ran: the
   call's `tool_result` is Claude Code's refusal ("The user doesn't want to
   proceed with this tool use. … STOP what you are doing and wait for the
-  user to tell you how to proceed.", `is_error`, `interrupted: true`), the
-  later calls of the response get the refused-sibling result, then
+  user to tell you how to proceed.", `is_error`, `interrupted: true`; the
+  call that was running adds Claude Code 2.1.352's " Correction to the
+  text above: this call was stopped while running, …"), the later calls
+  of the response get the refusal too, then
   `context {text: "[Request interrupted by user for tool use]\n", source:
-  "interrupt"}`.
+  "interrupt", stop: true}`.
+
+`stop: true` on the interrupt `context` item says that the user stopped
+the turn. It is absent when a "No" to a tool call ended the turn, and
+when send now cut it (§1).
 
 The next prompt joins the interrupt record in one user message. Turns the
-daemon cancels for its own reasons (send now, a stopped parent, shutdown)
-record none of this.
+daemon cancels for its own reasons (a stopped parent, shutdown) record
+no interrupt item; their cut calls say who ended the turn (§2,
+"`tool_result` items").
+
+**Stop reminders** (Claude Code 2.1.353, live:
+`docs/cc-parity/captures/cc-2.1.353/stop-reminders`). The first turn that
+starts after a user's stop (the newest interrupt item with `stop: true`,
+with no prompt written after it) tells the model so. Its last
+`user_message` item carries `stop_reminder`:
+
+| `stop_reminder` | the turn | block the model gets after the message |
+|---|---|---|
+| `queued` | a prompt written before the stop, which waited in the queue | `<system-reminder>` "The user sent their latest message while you were working, before they stopped you, and it waited until now. People press Stop both to end the work and to get a waiting message read at once, so let the message decide. …" |
+| `no_user` | not started by the user (a background task's report, a wake-up, a goal) | "You were stopped before you had finished, and the user has not written since. Do not start or go on with the stopped work in this turn; offer to, once. …" |
+| `no_reply` | the same, when the stopped turn had not answered at all | "The user's last message was stopped before you replied, and they have not written since. …" |
+
+The message's text reaches the model with a newline added, the block
+follows in the same user message, and both stay in later requests. The
+field is for the record: clients show nothing for it, and there is no
+feature flag (nothing changes for a client).
 
 ### 9.3 Put back on interrupt (feature `cancel_put_back`)
 

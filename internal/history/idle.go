@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -25,6 +26,10 @@ import (
 //     on a provider that sends cache breakpoints;
 //   - the last request held at least max(100000,
 //     CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS or 200000) tokens;
+//   - a compaction can free a worthwhile part of them (idleWorthwhile):
+//     Claude Code 2.1.353 stopped idle compaction from repeating after
+//     every pause, while freeing almost nothing, in sessions with many
+//     tools or large instruction files (D353-39);
 //   - no request was made since, the session is idle (no turn running or
 //     queued) and the timer did not fire more than a minute late (a
 //     sleeping machine: the cache has expired by then).
@@ -72,11 +77,119 @@ type idleTimer struct {
 }
 
 // noteRequest records the time of a session's latest model request
-// (AfterModelCall).
-func (m *Module) noteRequest(_ context.Context, cs *agent.CallState, _ *agent.ModelResult) {
+// (AfterModelCall), and what of that request no compaction can free.
+func (m *Module) noteRequest(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
 	m.mu.Lock()
 	m.reqAt[cs.SessionID] = idleNow()
 	m.mu.Unlock()
+	if cs.Request == nil {
+		return
+	}
+	// The system prompt, the tool definitions and the user context (the
+	// instruction files) are sent again whatever is summarized.
+	fixed := EstimateTextModel(cs.Request.Model, cs.Request.System) + EstimateTools(cs.Request.Tools)
+	for _, d := range cs.Dynamic {
+		fixed += EstimateTextModel(cs.Request.Model, d)
+	}
+	var real int64
+	if res != nil && res.Usage != nil {
+		real = res.Usage.InputTokens + res.Usage.CacheReadTokens + res.Usage.CacheWriteTokens
+	}
+	idleParts.note(m, cs.SessionID, fixed, real)
+}
+
+// idleFreeShare is the share of the idle minimum a compaction must be
+// able to free: with less, the next request writes nearly the same
+// conversation into the cache anyway and the compaction only costs a
+// summary call.
+const idleFreeShare = 0.5
+
+// idleWorthwhile reports whether an idle compaction of a conversation
+// whose last request held real tokens can free a worthwhile part of
+// them. What it cannot free is the larger of fixed (the estimate of the
+// request's system prompt, tool definitions and instruction files) and
+// floor (the size of the first request after the session's last idle
+// compaction: what that compaction left; 0 when there was none). The
+// rest must reach idleFreeShare of the idle minimum. A session with few
+// tools and small instruction files is not affected: its fixed part is
+// far below half the minimum.
+//
+// Claude Code 2.1.353's own numbers could not be read (the bundle is
+// bytecode, and idle compaction does not run without a claude.ai
+// session: the 54 minutes were waited out on a fast clock, offline, and
+// nothing was compacted). The changelog names the fault: the
+// compaction "repeated after every pause, while freeing almost
+// nothing, in sessions with many tools or large instruction files".
+func idleWorthwhile(real, fixed, floor, min int64) bool {
+	if floor > fixed {
+		fixed = floor
+	}
+	return float64(real-fixed) >= float64(min)*idleFreeShare
+}
+
+// idlePart is what idle compaction remembers of a session's requests.
+type idlePart struct {
+	// fixed is the estimate of the last request's fixed part.
+	fixed int64
+	// floor is the size of the first request after the last idle
+	// compaction; pending is set between that compaction's start and
+	// that request.
+	floor   int64
+	pending bool
+}
+
+type idlePartKey struct {
+	m       *Module
+	session string
+}
+
+// idlePartStore keeps the idleParts of the sessions of each module.
+type idlePartStore struct {
+	mu sync.Mutex
+	by map[idlePartKey]*idlePart
+}
+
+var idleParts = &idlePartStore{by: map[idlePartKey]*idlePart{}}
+
+func (s *idlePartStore) entry(m *Module, sessionID string) *idlePart {
+	k := idlePartKey{m, sessionID}
+	p := s.by[k]
+	if p == nil {
+		if len(s.by) > 8192 {
+			clear(s.by)
+		}
+		p = &idlePart{}
+		s.by[k] = p
+	}
+	return p
+}
+
+// note records a request's fixed part and, for the first request after
+// an idle compaction, its real size.
+func (s *idlePartStore) note(m *Module, sessionID string, fixed, real int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.entry(m, sessionID)
+	p.fixed = fixed
+	if p.pending && real > 0 {
+		p.floor, p.pending = real, false
+	}
+}
+
+// compacted records that an idle compaction of the session started.
+func (s *idlePartStore) compacted(m *Module, sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entry(m, sessionID).pending = true
+}
+
+func (s *idlePartStore) get(m *Module, sessionID string) (fixed, floor int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.by[idlePartKey{m, sessionID}]; p != nil {
+		return p.fixed, p.floor
+	}
+	return 0, 0
 }
 
 // armIdle arms the session's idle compaction when its turn ends.
@@ -133,6 +246,9 @@ func (m *Module) idleEligible(ctx context.Context, sessionID string) (time.Durat
 	if !calibrated || cal.real < pol.IdleMin {
 		return 0, false
 	}
+	if fixed, floor := idleParts.get(m, sessionID); !idleWorthwhile(cal.real, fixed, floor, pol.IdleMin) {
+		return 0, false
+	}
 	return ttl, true
 }
 
@@ -155,7 +271,9 @@ func (m *Module) fireIdle(sessionID string, t *idleTimer, at time.Time) {
 	}
 	if _, err := m.compactIdle(ctx, sessionID); err != nil {
 		m.svc.Logger().Debug("idle compaction not run", "session", sessionID, "err", err)
+		return
 	}
+	idleParts.compacted(m, sessionID)
 }
 
 // compactIdle starts the idle compaction turn of a session (refused

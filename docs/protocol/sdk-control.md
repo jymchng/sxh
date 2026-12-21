@@ -35,6 +35,22 @@ and what sxh leaves out are in
 - `command_lifecycle` `cancelled` carries `idle: true` when, as it is
   written, no turn is under way and no user message waits
   (`lifecycle_idle_v1`).
+- A turn that fails (an API error as its result, `is_error: true`) ends
+  its message as `cancelled` (with `idle` as above), and the run goes on
+  with the next message; the run's exit status is the last turn's
+  (Claude Code 2.1.353).
+- A `user` message with empty content (`""`, `[]`, or text blocks
+  without text) runs a turn whose prompt is `(no content)` (Claude Code
+  2.1.352). A message of other blocks only (images) runs none.
+- A stream-json run writes `{"type": "system", "subtype":
+  "model_fallback", "uuid", "trigger", "original_model",
+  "fallback_model", "content", "session_id", "written_at"}` before the
+  first message of the model a turn switched to (the daemon's
+  `model.fallback`, [models](models.md)): `trigger` is `model_not_found`
+  (the model is not available, or access is denied), `last_resort` (an
+  error no retry mends) or `overloaded`; `content` is the notice with
+  the models' names ("Switched to Opus 5 because Opus 5.5 is not
+  available").
 - Scheduled fires: while the run is idle, a turn the daemon starts by
   itself for one of the session's schedules (turn metadata `source`
   `schedule`: a CronCreate job, a ScheduleWakeup) is followed as the run's
@@ -202,7 +218,34 @@ and `supportsThinkingOff`.
 `removedUserMessageUuids`, `firstRemovedUuids` (the first removed
 turn's user message and the uuids of its messages), `lastKeptUuids`
 (the same for the last kept turn) and `precedingAssistantUuid` (the last
-kept assistant message), from the messages the run wrote.
+kept assistant message), from the messages the run wrote. A request it
+does not carry out answers success with `{"rewound": false,
+"prefillText": null, "precedingAssistantUuid": null, "error",
+"reason"}`, checked in this order:
+
+| `reason` | `error` | when |
+|---|---|---|
+| `turn_running` | `turn running` | a turn runs, or a message is starting one |
+| `target_not_found` | `target not found` | no user message of the run has `target_message_uuid` |
+| `would_cut_more` | `more than an unanswered message would be cut` | `if_unanswered: true`, and the target is not the last user message or an assistant message answered it |
+| `stale_target` | `stale target` | the target is not the last user message |
+| `open_elsewhere` | `open elsewhere` | `refuse_if_open_elsewhere: true`, and another client is attached to the session (`session.overview` `attached_clients` above one) |
+| `failed` | the daemon's error | `session.rewind` failed |
+
+`if_unanswered` and `refuse_if_open_elsewhere` count only as the boolean
+`true`. With `if_unanswered`, `removedUserMessageUuids` lists the cut
+message and the line of its stop (`rewind_if_unanswered_v1`,
+`rewind_refuse_if_open_elsewhere_v1`).
+
+`mcp_set_servers` answers `{added, removed, errors}` once the added
+servers connected or failed (at most 5 s). With `connect_in_background:
+true` (the boolean) it answers at once and adds `pending`: the servers
+the request started, and any other it names that is still connecting;
+the key is there, also when empty, only on such a request. `mcp_status`
+tells how each ends (`mcp_set_servers_starts_in_v1`).
+
+`initialize`'s `commands` entry of a bundled workflow has `source:
+"workflow"` beside its `descriptionEnding`.
 
 `get_context_usage` answers the `/context` categories with their `id`,
 Claude Code's theme `color` and `kind` (`used`, `deferred` with
@@ -222,8 +265,12 @@ squareFullness}`), `totalTokens` (used categories), `percentage`,
 `interrupt_requeue_taken_v1`, `msg_lifecycle_v1`, `ask_user_question_unanswered_v1`,
 `lifecycle_wakeup_source_v1`, `sdk_mcp_tools_list_changed`,
 `sdk_mcp_manifests`, `reload_plugins_refuse_if_busy_v1`,
-`get_usage_detached_v1`, `rewind_replaces_restart_v1`,
-`rewind_replaces_restart_v2` and `lifecycle_idle_v1`; initialize's own
+`get_usage_detached_v1`, `mcp_set_servers_starts_in_v1`,
+`rewind_replaces_restart_v1`, `rewind_replaces_restart_v2`,
+`rewind_refuse_if_open_elsewhere_v1`, `lifecycle_idle_v1` and
+`rewind_if_unanswered_v1`; initialize's own
 `capabilities` lists `reload_plugins_refuse_if_busy_v1`,
-`get_usage_detached_v1`, `rewind_replaces_restart_v1` and
-`rewind_replaces_restart_v2`.
+`get_usage_detached_v1`, `mcp_set_servers_starts_in_v1`,
+`rewind_replaces_restart_v1`, `rewind_replaces_restart_v2`,
+`rewind_refuse_if_open_elsewhere_v1` and `rewind_if_unanswered_v1`
+(the three of Claude Code 2.1.353 among them).

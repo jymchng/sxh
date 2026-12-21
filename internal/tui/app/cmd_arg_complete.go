@@ -3,12 +3,14 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
@@ -275,6 +277,9 @@ func (m *Model) argCommand(draft string) (c *commands.Command, typed, rest strin
 func (m *Model) commandArgs(draft string) composer.ArgList {
 	c, typed, rest := m.argCommand(draft)
 	if c == nil {
+		if m.isCodeReview(typed) {
+			return reviewFlagArgs("/"+typed, rest)
+		}
 		return composer.ArgList{}
 	}
 	head := "/" + typed
@@ -464,4 +469,67 @@ func (m *Model) argFetch() tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// isCodeReview reports that typed names the bundled /code-review skill
+// (or its alias /review), not a command of the user's with that name.
+func (m *Model) isCodeReview(typed string) bool {
+	for _, it := range feature[customCmds](m, "custom").items {
+		if it.Scope != "bundled" || it.Name != "code-review" {
+			continue
+		}
+		return strings.EqualFold(typed, it.Name) || slices.ContainsFunc(it.Aliases, func(a string) bool { return strings.EqualFold(a, typed) })
+	}
+	return false
+}
+
+// reviewFlagArgs are the flags the composer suggests in /code-review's
+// arguments (Claude Code 2.1.352; live 2.1.353, docs/cc-parity/captures/
+// cc-2.1.353/code-review/composer-flags-*.txt and NOTES.md):
+//
+//	    --include-nits           Also show nits
+//	    --include-pre-existing   Also show bugs already there
+//	    --stack                  Review each branch of the stack
+//	    --max-findings           Set a limit: a number or all
+//	    --fix                    Apply the fixes
+//	    --comment                Post findings on the PR
+//	❯ /code-review  [low|medium|high|xhigh|max] [<pr#>|<branch>|<path>]
+//
+// After a space the list opens with no row marked, and Enter runs the
+// command as typed. A word that starts with "-" keeps the flags it
+// starts (case matters), marks the first and Enter takes it, with a
+// space after it; a flag typed in full runs the command. A flag among
+// the finished words is left out, a word that is no flag ("hi", "--x")
+// lists nothing, and neither does the place of --max-findings' value.
+// The hint names the level and the target only.
+func reviewFlagArgs(head, rest string) composer.ArgList {
+	list := composer.ArgList{Hint: codereview.ComposerHint, AllRows: true}
+	words := strings.Fields(rest)
+	trailing := rest == "" || strings.TrimRight(rest, " \t") != rest
+	partial, done := "", words
+	if !trailing && len(words) > 0 {
+		partial, done = words[len(words)-1], words[:len(words)-1]
+	}
+	if partial != "" && !strings.HasPrefix(partial, "-") {
+		return list
+	}
+	if len(done) > 0 && done[len(done)-1] == "--max-findings" {
+		return list
+	}
+	base := strings.Join(append([]string{head}, done...), " ")
+	list.Query = partial
+	for _, h := range codereview.FlagHints(strings.Join(done, " ")) {
+		if !strings.HasPrefix(h.Flag, partial) {
+			continue
+		}
+		final := h.Flag == partial
+		repl := base + " " + h.Flag
+		if !final {
+			repl += " "
+		}
+		list.Rows = append(list.Rows, composer.ArgRow{Label: h.Flag, Desc: h.Description, Replacement: repl, Partial: !final})
+	}
+	list.SelectFirst = partial != ""
+	list.EnterTakes = list.SelectFirst
+	return list
 }

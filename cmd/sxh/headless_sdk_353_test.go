@@ -240,3 +240,67 @@ func TestSDKGoesOnAfterFailedTurn(t *testing.T) {
 		t.Errorf("exit %d, want the last turn's 0", code)
 	}
 }
+
+// TestEmptyUserMessageRunsATurn: a stream-json user message with empty
+// content runs a turn whose prompt is "(no content)", as Claude Code
+// 2.1.353's does (2.1.352: no more "This model does not support
+// assistant message prefill" when such a message followed a reply);
+// sxh ran no turn for it. A message of other blocks only is not empty.
+func TestEmptyUserMessageRunsATurn(t *testing.T) {
+	for _, c := range []struct {
+		content any
+		want    string
+	}{
+		{"", noContentText},
+		{"  \n", noContentText},
+		{[]any{}, noContentText},
+		{[]any{map[string]any{"type": "text", "text": ""}}, noContentText},
+		{"hi", "hi"},
+		{[]any{map[string]any{"type": "image", "source": map[string]any{}}}, ""},
+		{nil, ""},
+	} {
+		if got := userPrompt(map[string]any{"role": "user", "content": c.content}); got != c.want {
+			t.Errorf("userPrompt(%#v) = %q, want %q", c.content, got, c.want)
+		}
+	}
+	h, done, fk, closeIn := startSDK(t, false, nil)
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "empty", Match: `^\(no content\)$`, Steps: []fake.ScriptStep{{Text: []string{"nothing to answer"}}}},
+		{Name: "quick", Match: "^quick$", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+	}})
+	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	sdkTurn(h, "quick", u1)
+	if res := sdkTurn(h, "", u2); res["subtype"] != "success" || res["result"] != "nothing to answer" || res["user_message_uuid"] != u2 {
+		t.Errorf("empty message's result: %v", res)
+	}
+	closeIn()
+	<-done
+}
+
+// TestSDKInitWorkflowSource: initialize's entry of a bundled workflow
+// command names its source, as Claude Code 2.1.353's does (parity run
+// sdk/control: commands[deep-research].source = "workflow").
+func TestSDKInitWorkflowSource(t *testing.T) {
+	h, done, _, closeIn := startSDK(t, false, nil)
+	h.control("i1", map[string]any{"subtype": "initialize"})
+	body, _ := h.response("i1")["response"].(map[string]any)
+	cmds, _ := body["commands"].([]any)
+	found := false
+	for _, c := range cmds {
+		m, _ := c.(map[string]any)
+		switch {
+		case m["name"] == "deep-research":
+			found = true
+			if m["source"] != "workflow" || m["descriptionEnding"] != " (dynamic workflow)" {
+				t.Errorf("deep-research = %v, want source workflow", m)
+			}
+		case m["source"] != nil:
+			t.Errorf("%v has a source: %v", m["name"], m["source"])
+		}
+	}
+	if !found {
+		t.Errorf("initialize lists no deep-research command (%d commands)", len(cmds))
+	}
+	closeIn()
+	<-done
+}

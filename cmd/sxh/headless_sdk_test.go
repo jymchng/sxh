@@ -268,7 +268,9 @@ func TestSDKInterruptQueued(t *testing.T) {
 	h, done, fk, closeIn := startSDK(t, false, nil)
 	fk.SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "slow", Match: "^slow$", Steps: []fake.ScriptStep{{Text: []string{"never"}, FirstTokenDelayMS: 20000}}},
-		{Name: "quick", Match: "^quick$", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+		// The message that waited goes out after the stop's line, with
+		// a new line at its end (2.1.353's stop reminders).
+		{Name: "quick", Match: `^quick\n?$`, Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
 	}})
 	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "slow"}, "uuid": u1})

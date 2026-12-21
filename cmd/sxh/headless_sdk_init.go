@@ -255,6 +255,9 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 				// (parity scenario sdk/control).
 				e["description"] = x.Description + " (dynamic workflow)"
 				e["descriptionEnding"] = " (dynamic workflow)"
+				// 2.1.353 names the source too (parity run sdk/control:
+				// commands[deep-research].source).
+				e["source"] = "workflow"
 			}
 			if len(x.Aliases) > 0 {
 				e["aliases"] = x.Aliases

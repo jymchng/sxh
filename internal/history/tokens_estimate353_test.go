@@ -1,8 +1,11 @@
 package history
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // rep is unit repeated n times with the last cut characters removed (the
@@ -248,5 +251,29 @@ func TestEstimateTextRule(t *testing.T) {
 		if got := EstimateText(c.text); got != c.want {
 			t.Errorf("%s: EstimateText(%q) = %d, want %d", c.name, c.text, got, c.want)
 		}
+	}
+}
+
+// EstimateRequest uses the weights of the request's model: an older
+// Claude model's text counts for fewer tokens.
+func TestEstimateRequestModel(t *testing.T) {
+	text := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 40)
+	req := func(model string) *providers.Request {
+		return &providers.Request{
+			Model: model, System: text,
+			Tools:    []providers.ToolDef{{Name: "Read", Description: text, InputSchema: json.RawMessage(`{"type":"object"}`)}},
+			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}},
+		}
+	}
+	cur := EstimateRequest(req("claude-opus-5-5"))
+	if want := EstimateText(text) + EstimateTools(req("").Tools) + EstimateMessages(req("").Messages); cur != want {
+		t.Fatalf("EstimateRequest = %d, want the sum of its parts %d", cur, want)
+	}
+	old := EstimateRequest(req("claude-sonnet-4-5"))
+	if old >= cur || old < 3*EstimateTextModel("claude-sonnet-4-5", text) {
+		t.Fatalf("older model = %d, current = %d", old, cur)
+	}
+	if EstimateRequest(nil) != 0 {
+		t.Fatal("nil request")
 	}
 }

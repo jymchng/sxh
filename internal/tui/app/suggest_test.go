@@ -206,7 +206,7 @@ func TestPromptSuggestionOffer(t *testing.T) {
 		t.Fatalf("offers %v", offers)
 	}
 	ev, _ := offers[0]["event"].(map[string]any)
-	if ev["place"] != "prompt" || ev["id"] != "prompt-suggestion" || ev["kind"] != "hint" {
+	if ev["place"] != "prompt" || ev["id"] != "prompt-suggestion" || ev["kind"] != "suggestion" {
 		t.Fatalf("offer event %v", ev)
 	}
 	if len(*asked) != 0 || suggestUI(f.m).pending != "" {

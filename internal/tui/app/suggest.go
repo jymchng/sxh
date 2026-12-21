@@ -172,11 +172,13 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 	return m.askSuggestion(seq, params)
 }
 
-// suggestOffer is the ui.offer event of a prompt suggestion: a hint shown
-// in the prompt box (place "prompt"; a matcher on place "toast" hears
-// toasts only). Claude Code's own values are not in its strings, so sxh
-// names them.
-var suggestOffer = map[string]any{"kind": "hint", "place": "prompt", "id": "prompt-suggestion"}
+// suggestOffer is the ui.offer event of a prompt suggestion, raised
+// before it is generated: kind "suggestion" (UiOfferInput in Claude
+// Code's claude-code.d.ts: "the guess at the person's next prompt, not
+// yet generated"), place "prompt" (a matcher on place "toast" hears
+// toasts only). Claude Code's id is in no string of its bundle, so sxh
+// names it.
+var suggestOffer = map[string]any{"kind": "suggestion", "place": "prompt", "id": "prompt-suggestion"}
 
 // suggestOfferMsg is the mods' answer to a prompt suggestion's ui.offer.
 type suggestOfferMsg struct {

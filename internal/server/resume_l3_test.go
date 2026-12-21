@@ -124,6 +124,10 @@ func submitLong(t *testing.T, c *client.Client, sid string) string {
 // A planned restart whose drain expires suspends the running turn and
 // the new daemon resumes it: the shell call the restart cut off is
 // reported to the model as interrupted, and the turn completes.
+// sessionEndedText is agent.SessionEndedText: what a call cut by a
+// daemon restart records (Claude Code 2.1.353's marker).
+const sessionEndedText = "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]"
+
 func TestTurnSurvivesPlannedRestart(t *testing.T) {
 	d := newRealDaemonWith(t, allowAll+`,"workers":{"respawnDelay":"100ms"}`, resumeScript(1, "4"))
 	oldPID := d.start()
@@ -142,7 +146,7 @@ func TestTurnSurvivesPlannedRestart(t *testing.T) {
 		t.Fatalf("resumed turn = %+v", tr)
 	}
 	c2 := d.control(t)
-	if res := toolResults(t, c2, sid)["c1"]; !strings.Contains(res, "Interrupted: sxh-daemon restarted while this tool call was running") {
+	if res := toolResults(t, c2, sid)["c1"]; res != sessionEndedText { // Claude Code 2.1.353's text for a call whose session ended under it
 		t.Fatalf("c1 result = %q", res)
 	}
 	if s := replayTypes(t, c2, sid, client.EventTurnSuspended); len(s) != 1 {
@@ -178,7 +182,7 @@ func TestTurnSurvivesCrash(t *testing.T) {
 		t.Fatalf("resumed turn = %+v", tr)
 	}
 	c2 := d.control(t)
-	if res := toolResults(t, c2, sid)["c1"]; !strings.Contains(res, "Interrupted: sxh-daemon stopped unexpectedly") {
+	if res := toolResults(t, c2, sid)["c1"]; res != sessionEndedText {
 		t.Fatalf("c1 result = %q", res)
 	}
 	r := replayTypes(t, c2, sid, client.EventTurnResumed)

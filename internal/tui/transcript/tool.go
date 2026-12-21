@@ -93,6 +93,16 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phaseExpired
 	case v.result != nil && v.isErr && (v.auto.Decision == autoBlocked || v.auto.Decision == autoUnavailable):
 		v.phase = phaseAutoBlocked
+	case v.result != nil && v.isErr && interrupted && neverStarted(v.output):
+		// The turn was stopped before this call started (Esc during an
+		// earlier call of the reply, or "No" to one): Claude Code
+		// 2.1.353 draws it as a call that did not run (`Did not run 1
+		// call`, `Rejected write to <file>`) with the interrupted row,
+		// and only the call that was running as `No result recorded`
+		// (live: captures/cc-2.1.353/tool-call-markers p1-screen.txt,
+		// esc-during-tool, interrupted-rows).
+		v.phase = phaseDenied
+		v.stopTurn = !v.sendNow
 	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
 		// The turn was cancelled while the call ran: "Interrupted", never
 		// the tool's cancellation text ("context canceled").
@@ -113,6 +123,21 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phasePending
 	}
 	return v
+}
+
+// userRejectedText is the result of a call the user refused, and of
+// one that had not started when the user stopped the turn (the daemon's
+// tools.UserRejected, Claude Code's text); a call stopped while it ran
+// has a correction after it.
+const userRejectedText = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+// neverStarted reports the result text of a call that was cut before it
+// started: the refusal alone, or Claude Code 2.1.353's marker of a call
+// skipped after another was refused or its task stopped (`[Tool call
+// skipped: your task was stopped before this call ran. …`).
+func neverStarted(out string) bool {
+	out = strings.TrimSpace(out)
+	return out == userRejectedText || strings.HasPrefix(out, "[Tool call skipped: ")
 }
 
 // denialStops reports the note of a denial that also stops the turn:

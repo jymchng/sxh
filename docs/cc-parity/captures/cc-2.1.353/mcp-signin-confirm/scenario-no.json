@@ -1,0 +1,161 @@
+{
+ "description": "MCP sign-in confirmation",
+ "prompt": "probe os",
+ "modes": [
+  "tui"
+ ],
+ "args": [
+  "--permission-mode",
+  "default"
+ ],
+ "settings": {
+  "enableAllProjectMcpServers": true
+ },
+ "files": {
+  ".mcp.json": "{\"mcpServers\": {\"osrv\": {\"type\": \"http\", \"url\": \"http://127.0.0.1:18931/mcp\"}}}"
+ },
+ "timeout": 240,
+ "script": {
+  "rules": [
+   {
+    "name": "a0",
+    "match": {
+     "prompt": "probe os",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__osrv__authenticate",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "a1",
+    "match": {
+     "prompt": "probe os",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Open the link please."
+      }
+     ]
+    }
+   },
+   {
+    "name": "b0",
+    "match": {
+     "prompt": "probe os",
+     "last": "second try",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__osrv__authenticate",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "b1",
+    "match": {
+     "prompt": "probe os",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Second answer given."
+      }
+     ]
+    }
+   },
+   {
+    "name": "c",
+    "match": {
+     "prompt": "probe os",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Further answer given."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "name": "osno",
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "Open the link please",
+   "timeout": 60
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "capture": "asked"
+  },
+  {
+   "wait": "Finish signing in|Choose Yes",
+   "timeout": 60
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "capture": "dialog"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "capture": "answered"
+  },
+  {
+   "type": "second try"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "Second answer given",
+   "timeout": 60
+  },
+  {
+   "settle": 2500
+  },
+  {
+   "capture": "second"
+  }
+ ]
+}

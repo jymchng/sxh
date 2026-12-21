@@ -1,0 +1,4 @@
+  {}
+     -> None "This session can't finish a sign-in for osrv. Ask the user to run /mcp in this session's terminal, or `claude mcp login osrv` in their own terminal, and sign in there."
+  {}
+     -> None "This session can't finish a sign-in for osrv. Ask the user to run /mcp in this session's terminal, or `claude mcp login osrv` in their own terminal, and sign in there."

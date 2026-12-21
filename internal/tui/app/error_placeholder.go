@@ -11,14 +11,18 @@ import (
 )
 
 // After a turn fails on an API error, Claude Code 2.1.339 puts what to
-// do next in the empty prompt as its placeholder (ZCo/eRo): "Resend your
-// message to try again", "Once fixed, resend your message" or "Run
-// /rewind to go back"; nothing when the remedy is to wait or nothing
-// helps. The next prompt (or turn) takes it away.
+// do next in the empty prompt as its placeholder (ZCo/eRo): try again,
+// fix something first, or "Run /rewind to go back"; nothing when the
+// remedy is to wait or nothing helps. The next prompt (or turn) takes
+// it away. The first two read "Send a message to try again" and "Once
+// fixed, send a message" since 2.1.352 (the parity run errors/credit.tui
+// of 2.1.353; bundle counts 351/352/353: "Resend your message to try
+// again" 1/0/0, "Once fixed, resend your message" 1/0/0, "Once fixed,
+// send a message" 0/1/1).
 
 const (
-	placeholderTryAgain = "Resend your message to try again"
-	placeholderFixed    = "Once fixed, resend your message"
+	placeholderTryAgain = "Send a message to try again"
+	placeholderFixed    = "Once fixed, send a message"
 	placeholderRewind   = "Run /rewind to go back"
 )
 

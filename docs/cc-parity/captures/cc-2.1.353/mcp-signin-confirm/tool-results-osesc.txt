@@ -1,0 +1,4 @@
+  {}
+     -> None "Ask the user to open this URL in their browser to authorize the osrv MCP server:\n\nhttp://127.0.0.1:18931/authorize?response_type=code&client_id=client-1&code_challenge=_weg9FRsMQMMguKwzQpcsm9TnGD3DwgDBoXs4RukYOU&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A57553%2Fcallback&state=P8m8uPkndKG847uPc3JQVFYscxtmvmDcAFJWgRZiQN4&resource=http%3A%2F%2F127.0.0.1%3A18931%2Fmcp\n\nOnce they complete the flow and answer the question Claude Code then shows, the server's tools will become available automatically.\n\nIf the browser shows a connection error on the redirect page, ask the user to paste the full URL from the address bar and call `mcp__osrv__complete_authentication` with it."
+  {}
+     -> None "The user turned down signing in to osrv in this session. Don't start another sign-in. If they want to sign in, ask them to run /mcp in this session's terminal."

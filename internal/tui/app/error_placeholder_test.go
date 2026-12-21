@@ -36,8 +36,12 @@ func TestErrorPlaceholder(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
 	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "t9", "status": "FAILED", "error": "raw", "error_code": "billing",
 		"error_message": "Credit balance too low · Add funds: https://platform.claude.com/spending/billing", "error_class": "billing_error"}))
-	if got := f.m.comp.Placeholder(); got != placeholderFixed {
+	// Claude Code 2.1.352's words (parity run errors/credit.tui).
+	if got := f.m.comp.Placeholder(); got != "Once fixed, send a message" {
 		t.Fatalf("placeholder %q", got)
+	}
+	if placeholderTryAgain != "Send a message to try again" {
+		t.Fatalf("try-again placeholder %q", placeholderTryAgain)
 	}
 	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t10"}))
 	if got := f.m.comp.Placeholder(); got != "" {

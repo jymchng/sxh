@@ -530,7 +530,7 @@ The figures come from this daemon's own records: nothing is fetched.
 | Type | Kind | Payload |
 |---|---|---|
 | `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`), `web_search_requests?` (the web searches the provider ran for the request, on the `purpose: "web_search"` record of a WebSearch side request; feature `usage_web_search`) plus `priced`, `cost_micro_usd` (priced calls only), `session_totals` (`UsageTotals` of the session including this call; children excluded), `prompt_cache` (feature `prompt_cache_state`) and `rate_limits` (feature `rate_limits`) |
-| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
+| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice, notice_named}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
   The usage row is written in the same transaction as the event, so
@@ -550,10 +550,33 @@ The figures come from this daemon's own records: nothing is fetched.
   the same attempt. The rest of the turn uses the fallback; the next turn
   tries the primary again. `error_kind` is the provider error kind,
   `fallback_reason` Claude Code's (`overloaded`, `server_error`,
-  `model_not_found`, `permission_denied`) and `notice` Claude Code's
-  text for clients to show: `Switched to <to> due to high demand for
-  <from>`, or `Switched to <to> because <from> is not available` (with
-  ` (<error>)` for an unknown model).
+  `model_not_found`, `permission_denied`, `last_resort`) and `notice`
+  Claude Code's text for clients to show: `Switched to <to> due to high
+  demand for <from>`, `Switched to <to> because <from> is not available`,
+  or, for `last_resort`, `Switched to <to> because <from> returned an
+  error that could not be retried (<status> <message>)`. `notice` names
+  the models by id; `notice_named` is the same text with their names
+  ("Switched to Opus 5 because Opus 5.5 is not available"), which
+  `sxh -p --output-format stream-json` writes as `system/model_fallback`.
+- `last_resort` (Claude Code 2.1.352): an HTTP 400 the adapter does not
+  recognize, once its own repairs of the request are used up (four
+  requests), also moves the turn to a configured fallback model. An
+  HTTP 403 does so only for a step down (below).
+- The step down of a family alias (Claude Code 2.1.352): a session whose
+  model is a family alias (the default model, `opus`, `best`,
+  `opus[1m]`, `sonnet`, `opusplan`, `fable`; the same for an agent
+  definition's `model:` and a subagent's `model` argument, recorded in
+  the child's `model_alias` setting) and that has no fallback chain
+  steps down once to the family's previous model when the provider
+  refuses the newest: `claude-opus-5-5` to `claude-opus-5`,
+  `claude-sonnet-5-5` to `claude-sonnet-5`, `claude-fable-5-2` to
+  `claude-fable-5-1` (`haiku` has none). It applies on HTTP 404
+  (`model_not_found`), on any HTTP 403 and on an unrecognized HTTP 400
+  after the repairs (both `last_resort`); not on 401, 413, 5xx, a credit
+  balance or a too-long prompt. A model named by its id, or a family
+  pinned with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, does not step down, and
+  a refusal of the previous model fails the turn. A fallback chain
+  replaces the step down.
   The event is durable and stays in the session's log: a client that
   attaches later (a resume, a reconnect) reads the notices back with
   `events.replay {session_id, types: ["model.fallback"]}` and shows them

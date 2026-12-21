@@ -1,0 +1,12 @@
+2026-12-21T01:27:38.401Z [DEBUG] MCP server "errsrv": Starting connection with timeout of 30000ms
+2026-12-21T01:27:39.295Z [ERROR] "MCP server \"errsrv\" Server stderr: probe-stderr: starting up\nprobe-stderr: initialize seen\nprobe-stderr: second line  with  spaces"
+2026-12-21T01:27:39.295Z [DEBUG] MCP server "errsrv": Successfully connected (transport: stdio) in 1389ms
+2026-12-21T01:27:39.295Z [DEBUG] MCP server "errsrv": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"errsrv","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-21T01:27:39.296Z [DEBUG] [MCP] Server "errsrv" connected with subscribe=false
+2026-12-21T01:27:40.989Z [DEBUG] MCP server "errsrv": Calling MCP tool: hello
+2026-12-21T01:27:41.111Z [DEBUG] MCP server "errsrv": Tool 'hello' completed successfully in 122ms
+2026-12-21T01:27:41.506Z [DEBUG] MCP server "errsrv": Sending SIGINT to MCP server process
+2026-12-21T01:27:41.684Z [DEBUG] MCP server "errsrv": SIGINT failed, sending SIGTERM to MCP server process
+2026-12-21T01:27:41.686Z [DEBUG] MCP server "errsrv": UNKNOWN connection closed after 2s (cleanly)
+2026-12-21T01:27:41.686Z [DEBUG] MCP server "errsrv": Cleared connection cache for reconnection
+2026-12-21T01:27:41.686Z [DEBUG] MCP server "errsrv": MCP server process closed

@@ -43,6 +43,28 @@ func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
 		if d, ok := result.Data["bashEditDiff"]; ok && d != nil {
 			r["bashEditDiff"] = d
 		}
+		if bg, _ := result.Data["backgrounded"].(bool); bg {
+			// A command moved to the background (Claude Code 2.1.353,
+			// live: captures cc-2.1.353/tool-call-markers p15, D352-58):
+			// the task's id and output file; one moved so that a message
+			// can be read is an empty success, with none of the output
+			// printed so far, and carries both marks.
+			if id, _ := result.Data["process_id"].(string); id != "" {
+				r["backgroundTaskId"] = id
+			}
+			if f, _ := result.Data["output_file"].(string); f != "" {
+				r["backgroundOutputPath"] = f
+			}
+			forMessage, _ := result.Data["backgroundedToDeliverMessage"].(bool)
+			forReport, _ := result.Data["backgroundedForAgentReport"].(bool)
+			if forMessage || forReport {
+				r["stdout"] = ""
+				r["backgroundedForAgentReport"] = true
+			}
+			if forMessage {
+				r["backgroundedToDeliverMessage"] = true
+			}
+		}
 		return r
 	case "Read":
 		start := 1

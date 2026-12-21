@@ -32,7 +32,7 @@
 
 • Blocked by auto mode: Destructive or Unwanted Actions
   rm -rf prod
-  ctrl+x y to always allow and retry · ctrl+x o to allow once
+  ctrl+x y to always allow and retry · ctrl+x o to allow once · ctrl+x d to deny
                                    bash blocked by auto mode · /permissions · Auto mode: [Destructive or Unwanted Act…
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 

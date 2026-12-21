@@ -529,6 +529,12 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 		}
 		active, prior := m.stopChain(ctx, end.TurnID)
 		tasks, schedules := m.stopHookWork(ctx, parent, end.SessionID)
+		// Claude Code 2.1.353: for a subagent that reports through
+		// SubagentHandback, last_assistant_message is that report, not
+		// the text it wrote beside the call.
+		if report, ok := m.handbackReport(ctx, end.SessionID); ok {
+			last = clipText(report, 64<<10)
+		}
 		res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 			hooks.SubagentStop, agentType, snap.workspace, hooks.Payload{
 				SessionID: parent, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,

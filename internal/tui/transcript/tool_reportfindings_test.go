@@ -114,3 +114,80 @@ func TestReportFindingsCardColours(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.353, live (docs/cc-parity/captures/cc-2.1.353/
+// code-review/reportfindings-row-order.txt and reportfindings-row-
+// stack.txt): the findings of a stack review are grouped by file and
+// branch, in the order the pairs first appear; the heading names the
+// branch, a finding with no branch has the file alone, and a long
+// heading wraps.
+func TestReportFindingsGroupsByFileAndBranch(t *testing.T) {
+	for _, name := range []string{"order", "stack"} {
+		t.Run(name, func(t *testing.T) {
+			dir := "../../../docs/cc-parity/captures/cc-2.1.353/code-review/"
+			raw, err := os.ReadFile(dir + "stub-reportfindings-row-" + name + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stub struct {
+				Rules []struct {
+					Reply struct {
+						Content []struct {
+							Name  string         `json:"name"`
+							Input map[string]any `json:"input"`
+						} `json:"content"`
+					} `json:"reply"`
+				} `json:"rules"`
+			}
+			if err := json.Unmarshal(raw, &stub); err != nil {
+				t.Fatal(err)
+			}
+			var args map[string]any
+			for _, r := range stub.Rules {
+				for _, b := range r.Reply.Content {
+					if b.Name == "ReportFindings" {
+						args = b.Input
+					}
+				}
+			}
+			if args == nil {
+				t.Fatal("no ReportFindings call in the stub's script")
+			}
+			capture, err := os.ReadFile(dir + "reportfindings-row-" + name + ".txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			card := func(scr string) string {
+				var got []string
+				in := false
+				for _, l := range strings.Split(scr, "\n") {
+					l = strings.TrimRight(l, " ")
+					if strings.HasPrefix(l, "● Code review") {
+						in = true
+					} else if in && !strings.HasPrefix(l, "  ") {
+						break
+					}
+					if in {
+						got = append(got, l)
+					}
+				}
+				return strings.Join(got, "\n")
+			}
+			want := card(string(capture))
+			if !strings.Contains(want, "(branch layer-a)") {
+				t.Fatalf("capture has no card:\n%s", capture)
+			}
+			m := New()
+			f := newFx(t).withModel(m)
+			f.at = t0.Add(-time.Minute)
+			f.startTurn("T1", "x")
+			f.call("T1", "c1", "ReportFindings", args)
+			f.toolStarted("T1", "c1", "ReportFindings")
+			f.resultWith("T1", "c1", "Findings reported.", false, nil)
+			f.toolEnded("T1", "c1", "ReportFindings", false)
+			if got := card(screenText(m, f.s, 140, 60, opts())); got != want {
+				t.Errorf("card differs from Claude Code's:\n--- got\n%s\n--- want\n%s", got, want)
+			}
+		})
+	}
+}

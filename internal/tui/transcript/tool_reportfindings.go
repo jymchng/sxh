@@ -20,7 +20,13 @@ import (
 //	     util/other.py
 //	       ●   7                               Plain finding.
 //
-// The findings are grouped by file. A row is the verdict's dot (red
+// The findings are grouped by file and, in a review of a stack of
+// branches, by the branch each finding names (Claude Code 2.1.353, live:
+// docs/cc-parity/captures/cc-2.1.353/code-review/reportfindings-row-
+// stack.txt and reportfindings-row-order.txt): one group per (file,
+// branch) pair, in the order the pairs first appear, under the heading
+// `<file> (branch <name>)`, or `<file>` alone for findings with no
+// branch. A heading longer than the row wraps. A row is the verdict's dot (red
 // CONFIRMED, yellow PLAUSIBLE) or a green check for a fixed one, the
 // line, the severity tag (until the finding is handled), the category
 // and the summary with what became of it. When the summary column would
@@ -37,6 +43,7 @@ func init() {
 
 type rfFinding struct {
 	File            string `json:"file"`
+	Branch          string `json:"branch"`
 	Line            *int64 `json:"line"`
 	Summary         string `json:"summary"`
 	FailureScenario string `json:"failure_scenario"`
@@ -145,20 +152,31 @@ func reportFindingsBody(call, _ *state.Item, c RenderCtx) []string {
 		return out
 	}
 
-	// Files in the order they first appear.
-	var files []string
-	byFile := map[string][]rfFinding{}
+	// The (file, branch) pairs in the order they first appear.
+	type rfGroup struct{ file, branch string }
+	var groups []rfGroup
+	byGroup := map[rfGroup][]rfFinding{}
 	for _, f := range in.Findings {
-		if _, ok := byFile[f.File]; !ok {
-			files = append(files, f.File)
+		k := rfGroup{f.File, f.Branch}
+		if _, ok := byGroup[k]; !ok {
+			groups = append(groups, k)
 		}
-		byFile[f.File] = append(byFile[f.File], f)
+		byGroup[k] = append(byGroup[k], f)
 	}
 	indent := plainSpan("  ")
 	var rows []sline
-	for _, file := range files {
-		rows = append(rows, sline{tokSpan(th, theme.Suggestion, term.Sanitize(file, term.Inline))})
-		for _, f := range byFile[file] {
+	for _, k := range groups {
+		head := term.Sanitize(k.file, term.Inline)
+		if k.branch != "" {
+			head += " (branch " + term.Sanitize(k.branch, term.Inline) + ")"
+		}
+		// A long heading is cut, in the middle of a word too, 10 cells
+		// short of the terminal's width (live, 140 columns: 130 cells;
+		// reportfindings-row-order.txt).
+		for _, part := range rfCut(head, max(c.W-2*ResultIndent, 1)) {
+			rows = append(rows, sline{tokSpan(th, theme.Suggestion, part)})
+		}
+		for _, f := range byGroup[k] {
 			f.Summary = term.Sanitize(f.Summary, term.Inline)
 			f.Category = term.Sanitize(f.Category, term.Inline)
 			if table {
@@ -190,6 +208,21 @@ func reportFindingsBody(call, _ *state.Item, c RenderCtx) []string {
 		}
 	}
 	return fitLines(resultBlock(rows, c), c.W)
+}
+
+// rfCut cuts s into pieces of at most w cells.
+func rfCut(s string, w int) []string {
+	var out []string
+	start, cells := 0, 0
+	for i, r := range s {
+		cw := term.Width(string(r))
+		if cells+cw > w && i > start {
+			out = append(out, s[start:i])
+			start, cells = i, 0
+		}
+		cells += cw
+	}
+	return append(out, s[start:])
 }
 
 // hardBreakWrap wraps spans at w as Claude Code's <Text wrap="wrap">

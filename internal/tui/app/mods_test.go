@@ -173,6 +173,38 @@ func TestModsBand(t *testing.T) {
 	}
 }
 
+// Claude Code's claude-code.d.ts (AbovePrompt props): isFocused is true
+// while the person has given the band the keyboard, false otherwise.
+func TestModsBandIsFocusedProp(t *testing.T) {
+	var seen []any
+	f := modsFixture(t, 120, 40, map[string]any{
+		"mods":  []any{map[string]any{"name": "turn-band", "state": "loaded"}},
+		"sites": []any{map[string]any{"component": "AbovePrompt", "plugin": "turn-band", "hook": "turn-band"}},
+	}, func(p map[string]any) any {
+		if p["component"] != "AbovePrompt" {
+			return nil
+		}
+		props, _ := p["props"].(map[string]any)
+		seen = append(seen, props["isFocused"])
+		return bandTree()
+	})
+	f.screen()
+	if len(seen) == 0 || seen[len(seen)-1] != false {
+		t.Fatalf("isFocused before the band has the keys: %v", seen)
+	}
+	f.key("ctrl+x")
+	f.key("tab")
+	f.screen()
+	if seen[len(seen)-1] != true {
+		t.Fatalf("isFocused with the keys in the band: %v", seen)
+	}
+	f.key("esc")
+	f.screen()
+	if seen[len(seen)-1] != false {
+		t.Fatalf("isFocused after esc: %v", seen)
+	}
+}
+
 // MOD-103: a click on the `[-]` mark folds the band and a click on the
 // folded row unfolds it (live capture 57).
 func TestModsBandClick(t *testing.T) {

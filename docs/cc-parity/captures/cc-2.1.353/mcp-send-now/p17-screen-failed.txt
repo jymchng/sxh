@@ -1,7 +1,24 @@
 
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
- ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
-▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p17
+
+
+❯ probe
+
+  Called slow
+
+❯ hello now
+
+● done
+
+✻ Churned for 12s · done 1:53 AM
+
+● MCP task ks4uae6jw (slow/fail) failed.
+
+● done
+
+✻ Churned for 3s · done 1:53 AM
 
 
 
@@ -21,20 +38,8 @@
 
 
 
-
-
-
-
-
-
-
-
-  Allow network request
-  Host: example.com
-  Do you want to allow this connection?
-  ctrl+x o allow for this session · ctrl+x y always allow in this project
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ? for shortcuts
+  ⏸ manual mode on · ? for shortcuts

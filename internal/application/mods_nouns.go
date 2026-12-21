@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/mods/events"
@@ -368,7 +369,7 @@ func agentStatus(k *session.Session) string {
 // ModsAgentLimits answers $.agent.limits.
 func (s *Services) ModsAgentLimits(context.Context, string) (concurrent, depth int, background bool) {
 	if s.cfg == nil {
-		return 20, 3, true
+		return config.DefaultAgentsMaxParallel, 3, true
 	}
 	return s.cfg.Agents.Parallel(), s.cfg.Agents.Depth(), true
 }

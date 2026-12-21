@@ -1,0 +1,55 @@
+{
+ "name": "se",
+ "description": "stdio MCP stderr in the debug log",
+ "prompt": "probe se",
+ "modes": [
+  "stream-json"
+ ],
+ "args": [
+  "--dangerously-skip-permissions",
+  "--debug"
+ ],
+ "settings": {
+  "enableAllProjectMcpServers": true
+ },
+ "files": {
+  ".mcp.json": "{\"mcpServers\": {\"errsrv\": {\"command\": \"python3\", \"args\": [\"-I\", \"/var/tmp/cc353/f2/stdio_srv.py\"]}}}"
+ },
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "a0",
+    "match": {
+     "prompt": "probe se",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "mcp__errsrv__hello",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "c",
+    "match": {
+     "prompt": "probe se",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

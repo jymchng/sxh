@@ -107,6 +107,10 @@ type ElicitationPane struct {
 	// question, and the advice for a browser that does not open; the
 	// page's address is not shown (/mcp's sign-in screen shows it).
 	signIn bool
+	// confirm: the question after the browser step of a sign-in that
+	// Claude started (signin_confirm.go); origin is its "server:" row.
+	confirm bool
+	origin  string
 }
 
 // SignInAdvice is the sign-in prompt's line for a browser that does not
@@ -131,6 +135,7 @@ func NewElicitation(in *state.Interaction, o ElicitationOptions) *ElicitationPan
 		Mode            string          `json:"mode"`
 		URL             string          `json:"url"`
 		Purpose         string          `json:"purpose"`
+		Tool            string          `json:"tool"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	e := &ElicitationPane{id: ElicitationID(in.ID), iid: in.ID, o: o, server: p.Server, message: p.Message}
@@ -142,6 +147,11 @@ func NewElicitation(in *state.Interaction, o ElicitationOptions) *ElicitationPan
 	e.fields, e.bad = fields, err != nil
 	if len(e.fields) == 0 {
 		e.cursor = 0 // Accept
+	}
+	if err == nil && SignInConfirm(p.Mode, p.Tool, len(fields)) {
+		// No is selected: Enter alone connects nothing.
+		e.confirm, e.cursor = true, e.decline()
+		e.origin = signInOrigin(p.RequestedSchema)
 	}
 	return e
 }
@@ -396,6 +406,11 @@ func (p *ElicitationPane) HandleAction(env Env, a keymap.Action, key string) (bo
 	if p.typing(a, key) {
 		return false, nil
 	}
+	if p.confirm && (key == "1" || key == "2") {
+		// The card's numbers: 1 is Yes, 2 is No.
+		p.cursor = p.accept() + int(key[0]-'1')
+		a = keymap.SelectAccept
+	}
 	f := p.field()
 	switch a {
 	case keymap.SelectPrev:
@@ -644,6 +659,9 @@ func (f *elicitField) display(g *term.GlyphSet) string {
 
 // View implements Dialog.
 func (p *ElicitationPane) View(env Env, w, h int) []string {
+	if p.confirm {
+		return p.viewSignInConfirm(env, w, h)
+	}
 	th, g := env.Theme, env.Glyphs
 	title := "MCP server “" + term.Sanitize(p.server, term.Inline) + "” requests your input"
 	switch {
@@ -762,6 +780,9 @@ func (p *ElicitationPane) hint(env Env) string {
 		return "Answers are disabled while disconnected from sxh-daemon"
 	case p.sent:
 		return "Sending answer…"
+	}
+	if p.confirm {
+		return "esc to cancel" // Claude Code's card
 	}
 	parts := []string{"enter to confirm", "↑/↓ to navigate"}
 	if f := p.field(); f != nil {

@@ -1,0 +1,8 @@
+  {}
+     -> True "<tool_use_error>Error: No such tool available: mcp__osrv__authenticate</tool_use_error>"
+  {"command": "sleep 9; echo slept", "description": "wait"}
+     -> False "slept"
+  {}
+     -> True "<tool_use_error>Error: No such tool available: mcp__osrv__authenticate</tool_use_error>"
+  {}
+     -> True "<tool_use_error>Error: No such tool available: mcp__osrv__hello</tool_use_error>"

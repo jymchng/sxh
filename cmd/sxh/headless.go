@@ -1168,7 +1168,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if msg["type"] != "user" {
 			continue // control messages of Claude Code's SDK host: none in sxh
 		}
-		text := userText(msg["message"])
+		text := userPrompt(msg["message"])
 		if replay {
 			msg["session_id"] = r.sid
 			if _, ok := msg["parent_tool_use_id"]; !ok {
@@ -1323,6 +1323,40 @@ func userText(m any) string {
 			}
 		}
 		return strings.TrimSpace(strings.Join(parts, "\n"))
+	}
+	return ""
+}
+
+// noContentText stands for a user message with empty content. Claude
+// Code 2.1.352 fixed "-p --input-format stream-json failing with 'This
+// model does not support assistant message prefill' when a user
+// message with empty content followed a reply": 2.1.353 runs a turn for
+// such a message (content "" or []), whose request ends with a user
+// message of this text, and a later --continue keeps it (probe empty,
+// 2026-12-21). sxh ran no turn for it.
+const noContentText = "(no content)"
+
+// userPrompt is userText, with noContentText for a message whose
+// content is empty: no text, and no block of another kind (a message
+// of images only is not empty).
+func userPrompt(m any) string {
+	if t := userText(m); t != "" {
+		return t
+	}
+	mm, ok := m.(map[string]any)
+	if !ok {
+		return ""
+	}
+	switch c := mm["content"].(type) {
+	case string:
+		return noContentText
+	case []any:
+		for _, b := range c {
+			if bm, ok := b.(map[string]any); !ok || bm["type"] != "text" {
+				return ""
+			}
+		}
+		return noContentText
 	}
 	return ""
 }

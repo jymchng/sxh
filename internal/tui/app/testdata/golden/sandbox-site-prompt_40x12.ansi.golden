@@ -1,11 +1,11 @@
-[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;248mgpt-6-luna[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mAPI Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
+  [38;5;248m╭[m [38;5;220mAllow example.net in the sandbox?[m
+  [38;5;248m╰[m [38;5;248mctrl+x y always · ctrl+x o this[m
+    [38;5;248msession · ctrl+x d deny ·[m
+    [38;5;248mhttps://code.claude.com/docs/en/sand[m
+    [38;5;248mboxing[m
 
+[38;5;248m✻ Trawled for 0s · done 12:00 PM[m
 
-  [1mAllow network request[m
-  Host: example.com
-  Do you want to allow this connection?
 [38;5;244m────────────────────────────────────────[m
 ❯ [7m [m
 [38;5;244m────────────────────────────────────────[m

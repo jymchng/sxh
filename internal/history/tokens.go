@@ -40,17 +40,21 @@ const imageTokens = 1600
 
 // EstimateMessage estimates one provider message.
 func EstimateMessage(m providers.Message) int64 {
+	return estimateMessage(&estimateNew, m)
+}
+
+func estimateMessage(t *estimateTable, m providers.Message) int64 {
 	n := int64(perMessageOverhead)
 	for _, b := range m.Blocks {
 		switch v := b.(type) {
 		case providers.TextBlock:
-			n += EstimateText(v.Text)
+			n += estimateWith(t, v.Text)
 		case providers.ImageBlock:
 			n += imageTokens
 		case providers.ToolUseBlock:
-			n += EstimateText(v.Name) + EstimateText(string(v.Input)) + perMessageOverhead
+			n += estimateWith(t, v.Name) + estimateWith(t, string(v.Input)) + perMessageOverhead
 		case providers.ToolResultBlock:
-			n += EstimateText(v.Content) + perMessageOverhead
+			n += estimateWith(t, v.Content) + perMessageOverhead
 			for _, p := range v.Parts {
 				switch p.Type {
 				case "image":
@@ -77,9 +81,31 @@ func EstimateMessages(msgs []providers.Message) int64 {
 
 // EstimateTools estimates the tool definitions sent with a request.
 func EstimateTools(defs []providers.ToolDef) int64 {
+	return estimateTools(&estimateNew, defs)
+}
+
+func estimateTools(t *estimateTable, defs []providers.ToolDef) int64 {
 	var n int64
 	for _, d := range defs {
-		n += EstimateText(d.Name) + EstimateText(d.Description) + EstimateText(string(d.InputSchema)) + perMessageOverhead
+		n += estimateWith(t, d.Name) + estimateWith(t, d.Description) + estimateWith(t, string(d.InputSchema)) + perMessageOverhead
+	}
+	return n
+}
+
+// EstimateRequest estimates a whole request (system prompt, tool
+// definitions, messages) with the weights of its model
+// (EstimateTextModel).
+func EstimateRequest(req *providers.Request) int64 {
+	if req == nil {
+		return 0
+	}
+	t := &estimateNew
+	if olderTokenizer(req.Model) {
+		t = &estimateOld
+	}
+	n := estimateWith(t, req.System) + estimateTools(t, req.Tools)
+	for _, m := range req.Messages {
+		n += estimateMessage(t, m)
 	}
 	return n
 }

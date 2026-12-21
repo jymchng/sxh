@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/proj-p16
+
+
+❯ probe
+
+  Called slow
+
+❯ hello now
+
+● done
+
+✻ Crunched for 13s · done 1:52 AM
+
+● MCP task kzqd4s5wd (slow/act) completed.
+
+● done
+
+✻ Churned for 1s · done 1:52 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

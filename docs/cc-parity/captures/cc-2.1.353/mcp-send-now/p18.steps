@@ -1,0 +1,23 @@
+sleep 4
+text probe
+sleep 1
+key Enter
+sleep 7
+text hello now
+sleep 1
+key Enter
+sleep 2
+key C-x
+key C-s
+sleep 7
+sh bash /scratch/mk18.sh
+text stopit
+sleep 1
+key Enter
+sleep 7
+cap s4
+text what now
+sleep 1
+key Enter
+sleep 5
+cap s5
