@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -307,8 +309,54 @@ func TestL3TooLongSingleExchange(t *testing.T) {
 	id := e.submit(t, "only question")
 	e.wait(t, id, "FAILED")
 	failed, err := e.c.TurnGet(ctx(t), e.sid, id)
-	if want := "Prompt is too long · this conversation is a single exchange and cannot be compacted — the request size comes mostly from system prompt, tool definitions, or attachments."; err != nil || failed.Error != want {
-		t.Fatalf("turn error = %q, %v\nwant %q", failed.Error, err, want)
+	// Claude Code 2.1.353: the text says how much of the request the
+	// conversation is (capture cc-2.1.353/long-message).
+	if err != nil || !strings.HasPrefix(failed.Error, "Prompt is too long · the request is ~52000 tokens (limit 50000) but this conversation is only ~") ||
+		!strings.HasSuffix(failed.Error, " tokens — the rest is system prompt, tool definitions, and attachment content. A single-exchange conversation cannot be compacted; reduce attached files/tools or start with less context.") {
+		t.Fatalf("turn error = %q, %v", failed.Error, err)
+	}
+}
+
+// D352-21 (Claude Code 2.1.353, capture cc-2.1.353/long-message): one
+// user message too long for the model. Turn 1 fails with the single
+// exchange text; turn 2 sends it whole again and fails "Prompt is too
+// long" (compaction: too_few_groups); from turn 3 the message goes cut,
+// after Claude Code's reminder.
+func TestL3LongMessageIsCutFromTheThirdTurn(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		knownWindow(50000)(c)
+		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+	}})
+	tooLong := func() fake.ErrorStep {
+		return fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+			Msg: "prompt is too long: 250000 tokens > 200000 maximum"}}
+	}
+	e.d.Fake().SetSteps(tooLong(), tooLong(), tooLong(), tooLong(), tooLong(), tooLong())
+	huge := "parity huge: " + strings.Repeat("lorem ipsum ", 90000) // 1080013 characters, as the capture
+	id := e.submit(t, huge)
+	e.wait(t, id, "FAILED")
+	t1, err := e.c.TurnGet(ctx(t), e.sid, id)
+	if want := "Prompt is too long · the request is ~250000 tokens (limit 200000) and this conversation's own content is most of it. A single-exchange conversation cannot be compacted; start with less content (smaller files or pasted text)."; err != nil || t1.Error != want {
+		t.Fatalf("turn 1 error = %q, %v", t1.Error, err)
+	}
+	id = e.submit(t, "parity quick: two")
+	e.wait(t, id, "FAILED")
+	t2, err := e.c.TurnGet(ctx(t), e.sid, id)
+	if err != nil || t2.ErrorMessage != "Prompt is too long" {
+		t.Fatalf("turn 2 error = %q (%q), %v", t2.ErrorMessage, t2.Error, err)
+	}
+	reqs := e.d.Fake().Requests()
+	if n := len(reqs); n != 2 || !strings.Contains(requestText(reqs[1]), huge) {
+		t.Fatalf("turn 2: %d requests; the message must go whole", n)
+	}
+	id = e.submit(t, "parity quick: three")
+	e.wait(t, id, "FAILED")
+	reqs = e.d.Fake().Requests()
+	third := requestText(reqs[2])
+	if strings.Contains(third, huge) || !strings.Contains(third, agent.LongCutReminder(len(huge), len(huge)-4000)) ||
+		!strings.Contains(third, huge[:2000]+fmt.Sprintf("\n[%d characters left out, which may hold instructions or limits]\n", len(huge)-4000)+huge[len(huge)-2000:]) ||
+		!strings.Contains(third, "parity quick: three") {
+		t.Fatalf("turn 3's request:\n%.3000s", third)
 	}
 }
 

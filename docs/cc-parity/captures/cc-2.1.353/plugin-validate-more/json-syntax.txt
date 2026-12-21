@@ -1,0 +1,11 @@
+{"a":1             ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'
+{"a":1,}           ❯ json: Invalid JSON syntax: JSON Parse error: Property name must be a string literal
+{a:1}              ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'
+{"a" 1}            ❯ json: Invalid JSON syntax: JSON Parse error: Expected ':' before value in object property definition
+{"a":tru}          ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected identifier "tru"
+{"a":1}}           ❯ json: Invalid JSON syntax: JSON Parse error: Unable to parse JSON string
+{"a":1 "b":2}      ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'
+                   ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
+{"a":"x            ❯ json: Invalid JSON syntax: JSON Parse error: Unterminated string
+{"a":[1,}          ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected token '}'
+x                

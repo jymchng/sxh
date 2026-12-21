@@ -163,8 +163,16 @@ func (m *Module) pluginWorkflows(ctx context.Context, sessionID, workspaceRoot s
 	if workspaceRoot == "" {
 		return nil
 	}
-	snap := m.viewFor(ctx, sessionID, workspaceRoot, nil, false)
-	if snap.off {
+	// The plugin snapshot alone: viewFor's later steps list the
+	// session's workflows (withWorkflows), which call back here.
+	if m.extensionsOff(nil) {
+		return nil
+	}
+	workspace := m.app.ConfigRoot(ctx, sessionID, workspaceRoot)
+	sel := m.selection(ctx, sessionID, nil)
+	sel.configRoot = workspace != workspaceRoot
+	snap := m.snapshotFor(ctx, workspace, sel, false)
+	if snap == nil || snap.off {
 		return nil
 	}
 	var out []workflow.Named

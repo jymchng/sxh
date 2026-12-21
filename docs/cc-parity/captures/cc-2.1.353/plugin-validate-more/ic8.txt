@@ -1,0 +1,9 @@
+Validating plugin manifest: /var/tmp/cc353/r3p/p/ic8/.claude-plugin/plugin.json
+
+Plugin directory checks for /var/tmp/cc353/r3p/p/ic8. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✔ These checks found nothing to report
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed

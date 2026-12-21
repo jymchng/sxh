@@ -67,6 +67,7 @@ func TestLoadNamespacesEveryComponent(t *testing.T) {
 		"mcp_server plugin_toolkit_db", "mcp_server plugin_toolkit_web",
 		"output_style toolkit:terse",
 		"theme toolkit:night",
+		"workflow toolkit:ship",
 		"monitor toolkit:watch",
 	}
 	if !reflect.DeepEqual(names, want) {
@@ -183,7 +184,7 @@ func TestValidateErrors(t *testing.T) {
 	}
 	bad := filepath.Join(t.TempDir(), "bad")
 	write(t, filepath.Join(bad, "plugin.json"), `{"name":"Bad Name"}`, 0o644)
-	if r := Validate(bad); r.Valid || !strings.Contains(r.Errors[0], "invalid") {
+	if r := Validate(bad); r.Valid || r.Errors[0] != `name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")` {
 		t.Fatalf("bad name: %+v", r)
 	}
 

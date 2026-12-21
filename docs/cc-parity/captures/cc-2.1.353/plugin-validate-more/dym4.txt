@@ -1,0 +1,47 @@
+Validating plugin manifest: /var/tmp/cc353/r3p/p/dym4/.claude-plugin/plugin.json
+
+⚠ Found 23 warnings:
+
+  ❯ nma: Unknown field 'nma'. Claude Code ignores it at load time.
+  ❯ iconn: Unknown field 'iconn'. Claude Code ignores it at load time.
+  ❯ privacyPolicyUrll: Unknown field 'privacyPolicyUrll'. Claude Code ignores it at load time.
+  ❯ repositry: Unknown field 'repositry' — did you mean 'repository'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ homepge: Unknown field 'homepge' — did you mean 'homepage'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ descriptio: Unknown field 'descriptio' — did you mean 'description'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ authr: Unknown field 'authr' — did you mean 'author'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ keywrds: Unknown field 'keywrds' — did you mean 'keywords'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ userConfg: Unknown field 'userConfg' — did you mean 'userConfig'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ settngs: Unknown field 'settngs' — did you mean 'settings'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ displayNam: Unknown field 'displayNam' — did you mean 'displayName'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ workflws: Unknown field 'workflws' — did you mean 'workflows'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ typess: Unknown field 'typess' — did you mean 'types'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ $schem: Unknown field '$schem' — did you mean '$schema'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ commnds: Unknown field 'commnds' — did you mean 'commands'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ themse: Unknown field 'themse' — did you mean 'themes'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ versin: Unknown field 'versin' — did you mean 'version'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ ab: Unknown field 'ab'. Claude Code ignores it at load time.
+  ❯ abc: Unknown field 'abc'. Claude Code ignores it at load time.
+  ❯ nae: Unknown field 'nae' — did you mean 'name'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ lisense: Unknown field 'lisense' — did you mean 'license'? Claude Code ignores unrecognized fields at load time, so this field has no effect.
+  ❯ icn: Unknown field 'icn'. Claude Code ignores it at load time.
+  ❯ hostss: Unknown field 'hostss'. Claude Code ignores it at load time.
+
+Plugin directory checks for /var/tmp/cc353/r3p/p/dym4. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
