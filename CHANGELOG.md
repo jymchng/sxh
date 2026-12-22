@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.115 — 2026-12-22 — sandbox questions about paths; /goal
+
+- **Paths the sandbox asks about.** `sandbox.filesystem.ask` lists paths that sandboxed commands cannot open until you allow them on a prompt, for the session or always. A deny rule still wins, and a project's settings cannot open anything new.
+- Sandboxed commands can no longer rename a folder above a path closed by `denyRead`.
+- **Sandbox questions.** In fullscreen mode you can click a choice. A site or path that a subagent's command was refused is asked about in the main session. The "Sandbox blocked" line above the input is gone: the notice of a finished background command says how many sites were blocked.
+- **`/goal`** takes up to 8,000 characters. It stops sooner once the goal is met, pauses at a usage limit, and says when only its own limit ended it. Esc in a running turn drops the next check-in.
+- **Stopping all agents** no longer leads the model to start the next batch: it is told to leave the stopped agents off.
+- **Usage limits in subagents** are not retried. You see when the limit resets, and an agent resumed later is told that files may have changed.
+- **Prompt hooks** step down to an older model when the endpoint does not serve the newest one.
+- Subagent results, the ListAgents listing and the feedback of Stop hooks reach the model as in Claude Code 2.1.354. The token total of an agent is that of its last request.
+
 ## v0.1.114 — 2026-12-22 — Opus 5.6 and Sonnet 5.6; print mode
 
 - **New models, as in Claude Code 2.1.354.** `opus` and the default model are now Opus 5.6, `sonnet` is Sonnet 5.6. Both start at medium effort and have a 1M context window. To stay on the previous model, name it: `/model claude-opus-5-5`.
