@@ -1,6 +1,13 @@
 package application
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/sandbox"
+)
 
 // Which closed path a command was about (Claude Code 2.1.354, live:
 // captures cc-2.1.354/sandbox-ask/NOTES.md, the table of commands).
@@ -73,5 +80,25 @@ func TestClosedPathOf(t *testing.T) {
 		if got != c.want {
 			t.Errorf("project inside: %q with %q: %q, want %q", c.cmd, c.out, got, c.want)
 		}
+	}
+}
+
+// A folder opened again inside a closed one is writable, so the folders
+// above a closed path in it are kept in their place too.
+func TestClosedPathPinsReopenedFolders(t *testing.T) {
+	root := t.TempDir()
+	mid := filepath.Join(root, "a", "open", "mid")
+	if err := os.MkdirAll(mid, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := &sandbox.Spec{WriteDirs: []string{root}, DenyRead: []string{filepath.Join(root, "a")},
+		AllowRead: []string{filepath.Join(root, "a", "open")}}
+	pinFolders(spec, filepath.Join(mid, "x"))
+	if !slices.Contains(spec.PinDirs, mid) {
+		t.Fatalf("pinned: %v", spec.PinDirs)
+	}
+	spec.PinDirs, spec.ReadOnly = nil, []string{filepath.Join(root, "a", "open")}
+	if pinFolders(spec, filepath.Join(mid, "x")); len(spec.PinDirs) != 0 {
+		t.Fatalf("pinned in a read-only folder: %v", spec.PinDirs)
 	}
 }

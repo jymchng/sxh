@@ -356,7 +356,15 @@ func writable(spec *sandbox.Spec, p string) bool {
 		}
 		return n
 	}
-	return deepest(spec.WriteDirs) > deepest(spec.ReadOnly, spec.DenyRead, spec.HideDirs)
+	// What allowRead opens inside a closed folder is as it was: writable
+	// in a write directory (sandbox.linuxArgs).
+	var again []string
+	for _, d := range spec.AllowRead {
+		if within(d, spec.WriteDirs) && !within(d, spec.ReadOnly) {
+			again = append(again, d)
+		}
+	}
+	return deepest(spec.WriteDirs, again) > deepest(spec.ReadOnly, spec.DenyRead, spec.HideDirs)
 }
 
 // pinFolders keeps the folders above a closed path in their place.
