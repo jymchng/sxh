@@ -2,12 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
 
-	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -60,18 +61,27 @@ func TestHeadlessModelWithoutImages(t *testing.T) {
 	}
 }
 
+// A print run says once that the transcript cannot be written, also when
+// the event came before it listened.
 func TestTranscriptUnsavedWarning(t *testing.T) {
-	ev := func(m map[string]any) state.Event {
-		b, _ := json.Marshal(m)
-		return state.Event{Envelope: events.Envelope{Type: "session.transcript_health", Payload: b}}
-	}
-	got := transcriptUnsaved(ev(map[string]any{"state": "failing", "root": "/x", "reason": "permission denied", "code": "EACCES"}))
-	if !strings.HasPrefix(got, "Warning: sxh couldn't save this session's transcript under /x (permission denied, EACCES). ") {
-		t.Errorf("warning %q", got)
-	}
-	for _, s := range []string{"ok", "blocked"} {
-		if got := transcriptUnsaved(ev(map[string]any{"state": s})); got != "" {
-			t.Errorf("%s: %q", s, got)
+	failing := map[string]any{"state": "failing", "root": "/x", "reason": "permission denied", "code": "EACCES"}
+	const want = "Warning: sxh couldn't save this session's transcript under /x (permission denied, EACCES). "
+	for _, c := range []struct {
+		health map[string]any
+		told   bool
+		want   bool
+	}{{failing, false, true}, {failing, true, false}, {map[string]any{"state": "blocked"}, false, false}, {nil, false, false}} {
+		f := daemonlink.NewFake()
+		f.CallFn = func(method string, _, result any) error {
+			b, _ := json.Marshal(map[string]any{"session": map[string]any{"session_id": "ses-1", "transcript_health": c.health}})
+			return json.Unmarshal(b, result)
+		}
+		var e bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", errw: &e, unsavedTold: &c.told, caps: daemonlink.Capabilities{Features: map[string]bool{"transcript_health": true}}}
+		r.tellUnsaved(context.Background())
+		r.tellUnsaved(context.Background())
+		if got := e.String(); strings.Count(got, want) != map[bool]int{true: 1}[c.want] || !c.want && got != "" {
+			t.Errorf("%v: %q", c.health, got)
 		}
 	}
 }

@@ -350,7 +350,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -373,6 +373,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			}
 		}
 	}
+	*r.unsavedTold = o.noPersist // nothing is to be kept
 	r.warnUnknownModel(ctx)
 	if msg, fatal := sandboxStartNotice(ctx, link, sid); msg != "" {
 		fmt.Fprint(os.Stderr, msg)
@@ -392,6 +393,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	} else {
 		code = r.run(ctx, prompt, sigs)
 	}
+	if code != exitTerminated {
+		r.tellUnsaved(ctx)
+	}
 	if o.noPersist && !o.cont && !o.resume.set {
 		// --no-session-persistence: the session is not kept, so it
 		// cannot be resumed (Claude Code's print-mode flag).
@@ -409,8 +413,9 @@ type headlessRun struct {
 	format string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
-	// unsavedTold: stderr said that the transcript cannot be written.
-	unsavedTold bool
+	// unsavedTold: stderr said that the transcript cannot be written
+	// (once a run, whatever its turns)
+	unsavedTold *bool
 	// hookWarned: the managed-hook failures already named on stderr.
 	hookWarned map[string]bool
 
@@ -984,11 +989,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						fmt.Fprintln(r.errw, msg)
 					}
 				}
-				if e.Type == "session.transcript_health" && !r.unsavedTold {
-					if msg := transcriptUnsaved(e); msg != "" {
-						r.unsavedTold = true
-						fmt.Fprintln(r.errw, msg)
-					}
+				if e.Type == "session.transcript_health" {
+					r.sayUnsaved(e.Payload)
 				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X

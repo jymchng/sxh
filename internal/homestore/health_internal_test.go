@@ -25,3 +25,17 @@ func TestTranscriptHealthOf(t *testing.T) {
 		}
 	}
 }
+
+// A client that attaches after the first failure (a print run on a new
+// session) is told in its turn.
+func TestTranscriptHealthToldInEachTurn(t *testing.T) {
+	for _, c := range []struct {
+		told, turn string
+		ended      bool
+		want       bool
+	}{{"", "t1", false, true}, {"t1", "t1", false, false}, {"t1", "t1", true, true}, {"t1", "t2", false, true}} {
+		if got := tellAgain(c.told, c.turn, c.ended); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}

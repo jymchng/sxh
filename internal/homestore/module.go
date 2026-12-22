@@ -86,7 +86,7 @@ type Module struct {
 	deleted map[string]bool
 	// unsaved holds the sessions whose transcript cannot be written
 	// (health.go), under mu.
-	unsaved map[string]bool
+	unsaved map[string]unsavedTranscript
 	// jobs is what the state.json writer remembers per session
 	// (jobstate.go).
 	jobs jobTracker

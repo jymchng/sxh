@@ -59,6 +59,9 @@ func TestTranscriptHealthEvent(t *testing.T) {
 	if p := next("blocked"); filepath.Base(p["dir"].(string)) != filepath.Base(dir) {
 		t.Errorf("dir %v, want %s", p["dir"], dir)
 	}
+	if h := e.status(t).Session.TranscriptHealth; h == nil || h.State != "blocked" {
+		t.Errorf("storage.status: %+v", h)
+	}
 
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
@@ -77,6 +80,9 @@ func TestTranscriptHealthEvent(t *testing.T) {
 				break
 			}
 		}
+	}
+	if h := e.status(t).Session.TranscriptHealth; h != nil {
+		t.Errorf("storage.status when it can be written: %+v", h)
 	}
 	prompts := 0
 	for _, r := range readRows(t, path) {

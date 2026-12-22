@@ -54,8 +54,8 @@ character that is not a letter or a digit replaced by `-`; a slug over
 
 **A transcript that cannot be written** (feature `transcript_health`;
 Claude Code 2.1.354, D354-32). `session.transcript_health` (ephemeral) is
-sent when writing the session's file begins to fail or works again, and at
-each turn's end while it fails: `{state, dir, root, reason, code}`.
+sent when writing the session's file begins to fail or works again, and in
+each turn and at its end while it fails: `{state, dir, root, reason, code}`.
 `state` is `blocked` (a file or a broken link is in the way of `dir`, the
 project's folder with `~` for the home directory), `failing` (`reason`,
 such as `permission denied`, and `code`, such as `EACCES`; `root` is the
@@ -202,7 +202,8 @@ Role: observer. Params: `{session_id?: string}`.
     "session_id", "transcript_path", "project": string,
     "item_seq": int,             // the last conversation sequence in the file
     "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": string,
-    "exists": {"transcript_path", "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": bool}
+    "exists": {"transcript_path", "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": bool},
+    "transcript_health": {...}   // while the transcript cannot be written: the event's payload (feature transcript_health)
   }
 }
 ```

@@ -83,30 +83,53 @@ func homePath(path string) string {
 	return path
 }
 
+// unsavedTranscript is a session whose transcript cannot be written: why,
+// and the turn its clients were last told in.
+type unsavedTranscript struct {
+	turn   string
+	health TranscriptHealth
+}
+
+// transcriptHealth is the health of a session's transcript when it cannot
+// be written (nil when it can), for storage.status.
+func (m *Module) transcriptHealth(sessionID string) *TranscriptHealth {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if u, ok := m.unsaved[sessionID]; ok {
+		return &u.health
+	}
+	return nil
+}
+
+// tellAgain reports whether a failure last told in the turn told is told
+// again in turnID.
+func tellAgain(told, turnID string, turnEnded bool) bool { return turnEnded || turnID != told }
+
 // noteHealth tells the session's clients how the write of its transcript
-// went (under mu).
+// went (under mu). A failure is told again in each turn, for a client
+// that attached after the first one (a print run), and at its end.
 func (m *Module) noteHealth(ctx context.Context, sessionID string, err error, turnEnded bool) {
-	was := m.unsaved[sessionID]
+	last, was := m.unsaved[sessionID]
 	if err == nil && !was {
 		return
 	}
-	if err != nil && was && !turnEnded {
-		return
-	}
-	dir := ""
+	dir, turnID := "", ""
 	if sess, gerr := m.app.SessionGet(ctx, sessionID); gerr == nil && sess != nil {
+		if turnID = sess.CurrentTurnID; err != nil && was && !tellAgain(last.turn, turnID, turnEnded) {
+			return
+		}
 		path, _ := m.placeIn(ctx, m.view, sess)
 		dir = filepath.Dir(path)
 	}
+	h := transcriptHealthOf(err, dir, m.layout.Root)
 	if err == nil {
 		delete(m.unsaved, sessionID)
 	} else {
 		if m.unsaved == nil {
-			m.unsaved = map[string]bool{}
+			m.unsaved = map[string]unsavedTranscript{}
 		}
-		m.unsaved[sessionID] = true
+		m.unsaved[sessionID] = unsavedTranscript{turn: turnID, health: h}
 	}
-	h := transcriptHealthOf(err, dir, m.layout.Root)
 	m.app.Events().Ephemeral(ctx, sessionID, EventTranscriptHealth, map[string]any{
 		"state": h.State, "dir": h.Dir, "root": h.Root, "reason": h.Reason, "code": h.Code,
 	})
