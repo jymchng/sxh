@@ -41,6 +41,10 @@ func TestSendMessageWaitsForTheResumedAgent(t *testing.T) {
 			h.waitTurn(sid, h.submit(sid, "launch"), "COMPLETED")
 			h.eventually("the first run ended", func() bool { return len(h.events(sid, "subagent.completed")) == 1 })
 			child := h.children(sid)[0]
+			if !tc.disabled {
+				h.waitNotices(sid, 1) // an unread one would refuse the message
+				h.waitTurn(sid, h.lastTurn(sid), "COMPLETED")
+			}
 			h.d.Fake().SetScript(&fake.Script{Rules: append([]fake.Rule{
 				{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{calls(sendTool("s1", map[string]any{"to": child, "summary": "follow up", "message": "MORE please"})), text("over")}},
 				{Name: "resumed", Match: "MORE please", Steps: tc.again},
@@ -73,7 +77,7 @@ func TestSendMessageWaitsForTheResumedAgent(t *testing.T) {
 				t.Errorf("subagent.started background %v", bg)
 			}
 			if !tc.disabled {
-				h.eventually("its notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
+				h.waitNotices(sid, 2)
 				return
 			}
 			// Another turn: a notification queued by mistake comes first.
