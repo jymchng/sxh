@@ -201,6 +201,9 @@ type Query struct {
 	// WorktreeLoss says what work an ExitWorktree call throws away
 	// ("" for none and for other tools).
 	WorktreeLoss string
+	// HostPrompts: an SDK host answers the prompts
+	// (--permission-prompt-tool stdio).
+	HostPrompts bool
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (OWN-045, mcp_skill.go).
 	MCPSkill *tools.MCPSkill
@@ -966,6 +969,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
 			if why := shellOutsideReason(q, rs); why != "" {
 				return done(finish(Ask, SourceWorkingDirs, "", why))
+			}
+			// Nor what a wildcard may change, not even a rule that has
+			// the same wildcard (2.1.354, live: docs/cc-parity/captures/
+			// cc-2.1.354/write-wildcards).
+			if r != nil && src == r.Source && writesWildcard(q) {
+				return done(finish(Ask, SourceWorkingDirs, "", wildcardText))
 			}
 			// No rule on the command allows cp with an option (Claude
 			// Code 2.1.354, live: not even one that names it whole).

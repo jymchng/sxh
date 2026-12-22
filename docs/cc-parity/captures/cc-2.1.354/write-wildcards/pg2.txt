@@ -1,0 +1,28 @@
+settings (--settings): {"permissions": {"allow": ["Bash"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+RUN | touch * | '(Bash completed with no output)'
+RUN | touch * q | '(Bash completed with no output)' | CHANGED {'w/q': ''}
+RUN | touch s/* | '(Bash completed with no output)' | CHANGED {'w/s/*': ''}
+RUN | touch [a] | '(Bash completed with no output)' | CHANGED {'w/[a]': ''}
+RUN | mkdir s/a* | '(Bash completed with no output)' | CHANGED {'w/s/a*': 'D'}
+ERR | rm q* | "Exit code 1\nrm: cannot remove 'q*': No such file or directory"
+RUN | cp f s/* | '(Bash completed with no output)' | CHANGED {'w/s/*': 'a'}
+RUN | touch q | '(Bash completed with no output)' | CHANGED {'w/q': ''}
+RUN | git -C . status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\tf\n\nnothing added to commit but untracked fi'
+RUN | git -C . status -s x | '(Bash completed with no output)'
+RUN | git status -s x | '(Bash completed with no output)'
+RUN | git status x | 'On branch master\n\nNo commits yet\n\nnothing to commit (create/copy files and use "git add" to track)'
+ERR | git log x | "Exit code 128\nfatal: ambiguous argument 'x': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <comma"
+RUN | git -C s status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\t../f\n\nnothing added to commit but untracked'
+ERR | git -C . log -1 | "Exit code 128\nfatal: your current branch 'master' does not have any commits yet"
+RUN | echo "$HOME" | 'B/home'
+RUN | echo $# | '0'
+RUN | echo "$#" | '0'
+RUN | echo $! | '(Bash completed with no output)'
+RUN | echo "$HOME (a)" | 'B/home (a)'
+RUN | echo "$HOME)" | 'B/home)'
+RUN | echo "$HOME{a}" | 'B/home{a}'
+RUN | echo "$HOME;a" | 'B/home;a'
+RUN | echo "$HOME|a" | 'B/home|a'
+RUN | echo $HOME '(a)' | 'B/home (a)'

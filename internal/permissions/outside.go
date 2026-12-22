@@ -693,6 +693,17 @@ const (
 	climbText        = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
 )
 
+// writesWildcard reports a file command (touch, mkdir, rm, mv, cp, tee,
+// sed -i) whose target is a wildcard.
+func writesWildcard(q Query) bool {
+	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		if h.Write && h.Glob && h.Cmd != ">" {
+			return true
+		}
+	}
+	return false
+}
+
 // uncheckedWrite is the question about a file command inside the working
 // directories whose text does not tell what it changes ("" for others).
 func uncheckedWrite(q Query, dirs []string) string {

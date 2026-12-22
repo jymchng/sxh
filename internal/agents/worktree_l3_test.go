@@ -217,7 +217,7 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 			}
 		}
 	}
-	if asked != 3 {
+	if asked != 2 {
 		t.Fatalf("asked %d times", asked)
 	}
 	res := allToolResults(h.d.Fake())

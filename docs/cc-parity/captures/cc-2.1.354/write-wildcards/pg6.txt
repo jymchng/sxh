@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"allow": ["Bash(*)", "Bash(touch:*)"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+RUN | echo $HOME | 'B/home'
+RUN | echo $HOME a | 'B/home a'
+RUN | echo a$HOME | 'aB/home'
+RUN | echo $HOME/x | 'B/home/x'
+RUN | echo $HOME 'a b' | 'B/home a b'
+RUN | echo $HOME "x" | 'B/home x'
+RUN | echo '(a)' b | '(a) b'
+RUN | echo $HOME; ls | 'B/home\nf\ns'
+RUN | ls && echo $HOME | 'f\ns\nB/home'
+RUN | echo $HOME 'x' | 'B/home x'
+RUN | echo $HOME a\ b | 'B/home a b'
+RUN | echo $HOME -n | 'B/home -n'
+RUN | echo $HOME * | 'B/home f s'
+RUN | echo * | 'f s'
+RUN | ls s* | '(Bash completed with no output)'
+RUN | echo $PWD | 'B/w'
+RUN | echo $USER | '(Bash completed with no output)'
+RUN | git --no-pager status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\tf\n\nnothing added to commit but untracked fi'
+RUN | git -C s/../ status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\tf\n\nnothing added to commit but untracked fi'
+ERR | git -C /tmp status | 'Exit code 128\nfatal: not a git repository (or any parent up to mount point /)\nStopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).'
+RUN | git -C . diff | '(Bash completed with no output)'
+ERR | git -C "$HOME" status | 'Exit code 128\nfatal: not a git repository (or any of the parent directories): .git'
+RUN | mkdir -p s/b* && ls | 'f\ns' | CHANGED {'w/s/b*': 'D'}
+RUN | cd s && git status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\t../f\n\nnothing added to commit but untracked'
+ERR | touch s/a? | "Exit code 1\ntouch: cannot touch 's/a?': No such file or directory"
+ERR | rmdir s* | "Exit code 1\nrmdir: failed to remove 's*': No such file or directory"
+ERR | mv f* s | "Exit code 1\nmv: cannot stat 'f*': No such file or directory"
+ERR | chmod 600 f* | "Exit code 1\nchmod: cannot access 'f*': No such file or directory"
+ERR | sed -i s/a/b/ f* | "Exit code 2\nsed: can't read f*: No such file or directory"
+ERR | tee s/* < f | 'Exit code 1\n/bin/bash: line 1: f: No such file or directory'

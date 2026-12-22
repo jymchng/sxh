@@ -389,6 +389,8 @@ func applySources(cfg *Config, sources []Source) error {
 				cfg.SandboxRepairs = append(cfg.SandboxRepairs, SandboxRepair{Path: s.name() + " (" + r.Path + ")", Message: r.Message})
 			}
 		}
+		s.Doc = repairAskDoc(s.Doc)
+		sources[i].Doc = s.Doc
 		probe := Default()
 		probe.Providers = Providers{Registry: map[string]ProviderConfig{}}
 		if err := applyDocument(&probe, s.Doc, true); err != nil {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -242,4 +243,29 @@ func RepairSandboxAsk(top map[string]any) (repairs []SandboxRepair) {
 		}
 	}
 	return repairs
+}
+
+// repairAskDoc is RepairSandboxAsk for a settings document the daemon
+// reads: what an entry that cannot be read closes for the sessions is not
+// opened again by the daemon's own copy of the file. The other keys keep
+// their order.
+func repairAskDoc(doc json.RawMessage) json.RawMessage {
+	keys, values, err := orderedObject(doc)
+	if err != nil {
+		return doc
+	}
+	var sb map[string]any
+	dec := json.NewDecoder(bytes.NewReader(values[KeySandbox]))
+	dec.UseNumber()
+	if dec.Decode(&sb) != nil || sb == nil {
+		return doc
+	}
+	before, _ := json.Marshal(sb)
+	RepairSandboxAsk(map[string]any{KeySandbox: sb})
+	after, err := json.Marshal(sb)
+	if err != nil || bytes.Equal(before, after) {
+		return doc
+	}
+	values[KeySandbox] = after
+	return encodeObject(keys, values)
 }

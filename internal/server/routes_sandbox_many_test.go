@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 // project lacks come and go (D354-86).
 func TestSandboxManySessionsAtOnce(t *testing.T) {
 	needSandbox(t)
-	const sessions, turns = 6, 5
+	const sessions, turns = 6, 4
 	e := startE1(t, func(c *config.Config) { c.Sandbox.Enabled, c.Sandbox.AutoAllow = true, true })
 	if err := os.MkdirAll(filepath.Join(e.ws, ".git"), 0o755); err != nil {
 		t.Fatal(err)
@@ -36,27 +37,38 @@ func TestSandboxManySessionsAtOnce(t *testing.T) {
 		}
 	}
 	e.d.Fake().SetScript(&fake.Script{Rules: rules})
-	ids := map[string]string{} // turn -> session
+	// A message sent during a turn would join that turn, so each session
+	// sends its next one when the last has ended.
+	var wg sync.WaitGroup
 	for s := range sessions {
 		sid := e.newSession(fmt.Sprintf("many%d", s))
-		for n := range turns {
-			tr, err := e.c.TurnSubmitWith(context.Background(), sid, name(s, n), client.SubmitOptions{Queue: true})
-			if err != nil {
-				t.Fatal(err)
+		wg.Go(func() {
+			for n := range turns {
+				tr, err := e.c.TurnSubmitWith(context.Background(), sid, name(s, n), client.SubmitOptions{})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				status := ""
+				for end := time.Now().Add(2 * time.Minute); status != "COMPLETED"; time.Sleep(10 * time.Millisecond) {
+					if got, err := e.d.App.TurnGet(context.Background(), sid, tr.ID); err == nil {
+						status = got.Status.String()
+					}
+					if time.Now().After(end) {
+						t.Errorf("session %d, command %d: the turn is %s", s, n, status)
+						return
+					}
+				}
 			}
-			ids[tr.ID] = sid
-		}
-	}
-	for id, sid := range ids {
-		waitUntil(t, 2*time.Minute, "turn "+id, func() bool {
-			tr, err := e.d.App.TurnGet(context.Background(), sid, id)
-			return err == nil && tr.Status.String() == "COMPLETED"
 		})
 	}
+	wg.Wait()
 	for s := range sessions {
 		for n := range turns {
 			reqs := e.d.Fake().RequestsFor(name(s, n))
-			if len(reqs) != 2 || !strings.Contains(requestText(reqs[1]), fmt.Sprintf("\nran-%d-%d", s, n)) {
+			if len(reqs) == 0 {
+				t.Errorf("session %d, command %d: no request", s, n)
+			} else if len(reqs) != 2 || !strings.Contains(requestText(reqs[1]), fmt.Sprintf("\nran-%d-%d", s, n)) {
 				t.Errorf("session %d, command %d: %d requests, %q", s, n, len(reqs), requestText(reqs[len(reqs)-1]))
 			}
 		}

@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -108,5 +109,25 @@ func TestRepairSandboxDeny(t *testing.T) {
 		if len(r) != 1 || (fs["allow"] != nil) != keep || (fs["allowRead"] != nil) != keep || (fs["allowWrite"] != nil) != keep || fs["denyRead"] == nil {
 			t.Errorf("%s: %v %v", in, r, fs)
 		}
+	}
+}
+
+// The daemon's own reading of a settings file does not open again what an
+// unreadable entry closes: allowWrite beside "deny": [7] came back through
+// it. The file's other keys keep their order.
+func TestDaemonReadsUnreadableDeny(t *testing.T) {
+	for _, deny := range []string{`[7]`, `"~/priv"`} {
+		cfg := Default()
+		src := Source{Label: SourceUser, Path: "/u/settings.json", Doc: json.RawMessage(`{"model": "m", "sandbox": {"filesystem": {"deny": ` + deny + `, "allow": ["~/b"], "allowRead": ["~/c"], "allowWrite": ["~/a"], "denyRead": ["~/d"]}}}`)}
+		if err := applySources(&cfg, []Source{src}); err != nil {
+			t.Fatal(err)
+		}
+		if f := cfg.Sandbox.Filesystem; len(f.AllowWrite)+len(f.AllowRead)+len(f.Allow) != 0 || len(f.DenyRead) != 1 {
+			t.Errorf("deny %s: %+v", deny, f)
+		}
+	}
+	doc := json.RawMessage(`{"z": 1, "a": 2, "sandbox": {"network": {"deny": "x.test"}}}`)
+	if got := string(repairAskDoc(doc)); strings.Index(got, `"z"`) > strings.Index(got, `"a"`) || !strings.Contains(got, `["x.test"]`) {
+		t.Errorf("repaired: %s", got)
 	}
 }

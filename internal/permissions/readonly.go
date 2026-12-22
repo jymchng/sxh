@@ -456,23 +456,13 @@ var gitBranchListFlags = map[string]bool{
 }
 
 func readOnlyGit(args []string) bool {
-	// Global options: only the harmless ones are accepted before the
-	// subcommand (-c can run arbitrary programs through configuration).
-	i := 0
-	for i < len(args) && strings.HasPrefix(args[i], "-") {
-		switch args[i] {
-		case "--no-pager", "--no-optional-locks", "--version":
-			i++
-		case "-C":
-			i += 2
-		default:
-			return false
-		}
+	// An option before the subcommand asks, -C and --no-pager included
+	// (Claude Code 2.1.354, live: docs/cc-parity/captures/cc-2.1.354/
+	// write-wildcards).
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return false
 	}
-	if i >= len(args) {
-		return i > 0 && args[i-1] == "--version"
-	}
-	sub, rest := args[i], args[i+1:]
+	sub, rest := args[0], args[1:]
 	if anyArg(rest, func(a string) bool {
 		return hasPrefixAny(a, "--output", "--exec", "--upload-pack", "--open-files-in-pager", "--ext-diff", "--textconv") || a == "-O"
 	}) {
@@ -703,7 +693,17 @@ const readOnlyReason = tools.ReadOnlyAllowReason
 // indicators, and not under a daemon configuration that denies by
 // default (sxh's own stricter policy).
 func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
-	return ReadOnlyShellCommand(q.Resource) && !quotedDollar(parseShell(q.Resource)) && runsUnasked(q, rs, floor)
+	p := parseShell(q.Resource)
+	return ReadOnlyShellCommand(q.Resource) && !quotedDollar(p) && !(q.HostPrompts && p.Opaque && !ruledWithoutVars(q, rs)) && runsUnasked(q, rs, floor)
+}
+
+// ruledWithoutVars reports an allow rule for a command that echoes $HOME.
+// Without one Claude Code 2.1.354 asks an SDK host about it, though it
+// runs in the terminal and in plain -p (live: docs/cc-parity/captures/
+// cc-2.1.354/quoted-dollar).
+func ruledWithoutVars(q Query, rs RuleSet) bool {
+	q.Resource = strings.ReplaceAll(q.Resource, "$", "")
+	return bestMatch(rs.All(), q, func(r PolicyRule) bool { return r.Effect == Allow }) != nil
 }
 
 // quotedDollar reports a "$" or a backquote that is only text in an
