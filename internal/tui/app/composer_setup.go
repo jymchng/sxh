@@ -14,7 +14,9 @@ import (
 
 func init() {
 	RegisterSetupHook(func(m *Model) tea.Cmd {
-		m.comp.SetSessionPrompts(m.sessionPrompts)
+		if !m.o.NoHistory {
+			m.comp.SetSessionPrompts(m.sessionPrompts)
+		}
 		m.comp.SetShellCheck(m.shellUnavailable)
 		if m.o.EditorMode == "vim" {
 			m.comp.SetVim(true, m.o.VimRemaps)

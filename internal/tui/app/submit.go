@@ -149,6 +149,7 @@ func (m *Model) submitDone(r rpcMsg) {
 	}
 	if t, ok := r.value.(state.Turn); ok && t.ID != "" {
 		m.pending.turnID = t.ID
+		m.notePromptSent(t.ID)
 	} else {
 		m.pending = nil
 	}

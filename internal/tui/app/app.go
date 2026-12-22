@@ -87,7 +87,9 @@ type Options struct {
 	HistoryPath string
 	// NoHistory: the prompts are not recorded (Claude Code's
 	// CLAUDE_CODE_SKIP_PROMPT_HISTORY).
-	NoHistory  bool
+	NoHistory bool
+	// Unsaved warns, above the mode line, that the session is not saved.
+	Unsaved    string
 	Workspace  string
 	Version    string
 	Socket     string

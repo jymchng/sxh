@@ -1436,6 +1436,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if !fork {
 		id, ok := m.s.largeEnoughModel(ctx, parent, cfg)
 		if !ok {
+			m.spawnMu.Unlock()
 			return taskError("%s", NoLargeModelText)
 		}
 		if id != "" {

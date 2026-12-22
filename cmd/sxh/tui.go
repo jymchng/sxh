@@ -861,8 +861,9 @@ func launch(o *options) int {
 	if n, _ := sxhhome.TildeNotice(); n != "" {
 		warnings = append(warnings, n)
 	}
+	unsaved := ""
 	if o.noPersist {
-		warnings = append(warnings, "Transcript saving is off \u2014 "+envSkipPromptHistory+" is set \u00b7 --resume will not find this session; if unintended, unset it and restart")
+		unsaved = "Transcript saving is off \u2014 " + envSkipPromptHistory + " is set \u00b7 --resume will not find this session; if unintended, unset it and restart"
 	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse
@@ -925,7 +926,7 @@ func launch(o *options) int {
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
-		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist,
+		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,

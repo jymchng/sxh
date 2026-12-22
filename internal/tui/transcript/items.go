@@ -96,6 +96,10 @@ var modelOnlySources = map[string]bool{
 	"interrupt":             true,
 	"tool_followup":         true,
 	"resume":                true,
+	// The hook's text after a prompt it stopped (the notice below shows
+	// it) and the notes of a retried refusal.
+	"prompt_hook":   true,
+	"refusal_retry": true,
 	// The instruction files as first sent, and what a resume re-read
 	// (sxh-daemon's record; Claude Code keeps them as attachments).
 	"instructions":        true,
@@ -1060,7 +1064,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	case state.TurnCancelled, state.TurnInterrupted:
 		// Send now cut the turn so the queued prompts run at once: Claude
 		// Code draws no row for a cut response (the next prompt follows).
-		if turnShowedInterrupt(t, s) || t.CutBySendNow() {
+		// A prompt a hook stopped or blocked is no interruption: the
+		// hook's notice says it (Claude Code 2.1.354).
+		if turnShowedInterrupt(t, s) || t.CutBySendNow() || t.Metadata["prompt_hook"] != "" {
 			return nil
 		}
 		// Claude Code 2.1.337: a turn interrupted with no tool call in
