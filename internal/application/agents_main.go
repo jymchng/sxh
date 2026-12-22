@@ -36,7 +36,12 @@ func (s *Services) mainAgent(ctx context.Context, sess *session.Session) (agents
 	if !ok {
 		return agents.Definition{}, false
 	}
-	def, ok := am.Definitions(ctx, sess.WorkspacePath).Get(name)
+	def, ok := am.SessionDefinitions(ctx, sess.ID, sess.WorkspacePath).Get(name)
+	if !ok {
+		// A definition the session does not list (claude-code-guide in
+		// print mode) can still be its main agent.
+		def, ok = am.Definitions(ctx, sess.WorkspacePath).Get(name)
+	}
 	if !ok {
 		s.log.Warn("agents: the agent setting names no agent definition; using the default behaviour", "session", sess.ID, "agent", name)
 	}

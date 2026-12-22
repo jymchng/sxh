@@ -142,6 +142,9 @@ func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*Fast
 	default:
 		return refuse(`Unknown argument "` + arg + `". Use: /fast [on|off]`)
 	}
+	if enable && m.app.FastModeNeedsOptIn(ctx, sess) {
+		return refuse("Fast mode unavailable: Fast mode is not available in the Agent SDK")
+	}
 	if enable && !m.fastModelAllowed(ctx, sess, p0, m0) {
 		name, _ := m.fastTarget(ctx, p0, m0)
 		return refuse("Fast mode unavailable: " + name + " is not in your organization's allowed models")

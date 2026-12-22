@@ -352,7 +352,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
-		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
@@ -426,9 +426,6 @@ type headlessRun struct {
 	// stream-json, each line with the parent_tool_use_id of the call that
 	// started the subagent (--forward-subagent-text).
 	forwardSub bool
-	// schema: --json-schema was given; a successful run without
-	// structured output ends with error_max_structured_output_retries.
-	schema bool
 	// promptTool: an MCP tool answers the permission prompts
 	// (--permission-prompt-tool), so pending approvals are waited for.
 	promptTool bool
@@ -485,15 +482,25 @@ func (r headlessRun) structured() bool {
 // Claude Code's stream-json messages, each with the parent_tool_use_id
 // of the call that started it and the subagent's agent_id,
 // subagent_type and task_description: its tool calls and results and
-// its report (the last text), and with --forward-subagent-text every
-// text and thinking block. calls maps the subagent sessions to their
-// call ids (subagent.started).
+// a background agent's texts and API error (a foreground agent's report
+// is the Agent call's result), and with --forward-subagent-text every
+// text and thinking block. A workflow's agents are not written: its
+// task_progress shows them (Claude Code 2.1.354, captures
+// cc-2.1.354/print/subagent-stream.txt). calls maps the subagent
+// sessions to their call ids (subagent.started).
 func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e state.Event, calls map[string]string) {
 	var p struct {
 		Child  string `json:"child_session_id"`
 		CallID string `json:"call_id"`
+		Flow   string `json:"workflow_run_id"`
 	}
 	if e.Decode(&p) != nil || p.Child == "" {
+		return
+	}
+	if p.Flow != "" {
+		calls[p.Child] = ownedByWorkflow
+	}
+	if calls[p.Child] == ownedByWorkflow {
 		return
 	}
 	if e.Type == "subagent.started" {
@@ -510,12 +517,17 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 		}
 		r.cc.subs()[p.CallID] = info
 	}
-	r.forwardChild(ctx, p.Child, p.CallID)
+	r.forwardChild(ctx, p.Child, p.CallID, s.Agents().Get(p.Child))
 }
 
+// ownedByWorkflow stands for the call id of a workflow's agent
+// (forwardSubagent).
+const ownedByWorkflow = "\x00workflow"
+
 // forwardChild writes a subagent session's user, assistant and reasoning
-// items with the given parent_tool_use_id.
-func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
+// items with the given parent_tool_use_id. a is the subagent (nil for a
+// forked command).
+func (r headlessRun) forwardChild(ctx context.Context, child, parent string, a *state.Subagent) {
 	snap, err := r.link.Attach(ctx, child, daemonlink.RoleObserver)
 	if err != nil {
 		return
@@ -525,7 +537,7 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 	cs.Load(snap)
 	items := cs.Items()
 	denied := r.childDenials(ctx, child)
-	report := ""
+	report, texts := "", r.forwardSub || a == nil || a.Background
 	for _, it := range items {
 		if it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
 			report = it.ID
@@ -540,17 +552,31 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 				}
 			}
 			r.ccItem(it, parent)
+		case "context":
+			if texts {
+				r.ccItem(it, parent)
+			}
 		case state.ItemUser, state.ItemReasoning:
+			if it.Type == state.ItemUser && r.cc != nil && r.cc.prompted[child] {
+				// Written when the foreground agent started (ccTask).
+				delete(r.cc.prompted, child)
+				continue
+			}
 			if r.forwardSub || strings.HasPrefix(parent, "forked-command-") {
 				r.ccItem(it, parent)
 			}
 		case state.ItemAssistant:
-			if r.forwardSub || it.ID == report || strings.HasPrefix(parent, "forked-command-") {
+			if texts {
 				r.ccItem(it, parent)
 			}
 			if it.ID == report && r.cc != nil {
 				r.cc.reports()[child] = ccReport{uuid: ccUUID(it.ID), text: it.Text()}
 			}
+		}
+	}
+	if a != nil && a.Failure != nil && a.Background {
+		if t := cs.LastTurn(); t != nil {
+			r.ccChildAPIError(t, a, parent)
 		}
 	}
 }
@@ -780,6 +806,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
+			if h, text := promptHookOf(s, turn.ID); h != nil {
+				h.result(&res, text)
+			}
+			if reason != "" && res.Terminal != "api_error" && res.StopReason != nil && *res.StopReason == "refusal" {
+				reason = "" // said by the result
+			}
 			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}
 			}
@@ -1098,6 +1130,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					switch {
 					case t.ErrorMessage != "":
 						fmt.Fprintln(r.out, term.Sanitize(printModeErrorText(t.ErrorMessage), term.Prose))
+					case t.Metadata["error_code"] == "structured_output":
+						fmt.Fprintln(r.out, "Error: "+term.Sanitize(t.Error, term.Prose))
 					default:
 						fmt.Fprint(r.out, "Execution error")
 						if t.Error != "" {
@@ -1111,6 +1145,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				return exitTurnFailed
 			default:
+				if h, text := promptHookOf(s, turn.ID); h != nil {
+					r.promptHooked(text, finish)
+					return exitOK
+				}
 				// Interrupted by another client.
 				r.interrupted(s, turn.ID, finish)
 				return exitOK
@@ -1502,7 +1540,7 @@ type bgItem struct{ id, kind, desc string }
 
 // bgWork lists what the run waits for, in Claude Code's words for the
 // task kinds (2.1.337: local_bash "shell", a monitor "monitor",
-// local_agent "subagent"), and whether a loop's wakeup is pending
+// local_agent "subagent", local_workflow "workflow"), and whether a loop's wakeup is pending
 // ("scheduled wakeup": one due no more than bgWakeupWindow ago).
 func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeups []string) {
 	b := s.Background()
@@ -1519,6 +1557,11 @@ func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeup
 	for _, a := range s.Agents().All() {
 		if a.Live() {
 			items = append(items, bgItem{a.ChildID, "subagent", a.Description})
+		}
+	}
+	for _, wf := range s.Workflows() {
+		if wf.Running() {
+			items = append(items, bgItem{wf.TaskID, "workflow", firstOf(wf.Description, wf.Name)})
 		}
 	}
 	ids := make([]string, 0, len(w.mcp))
@@ -1636,18 +1679,21 @@ func withinDeadline(s *state.Session, now time.Time) bool {
 	return false
 }
 
-// over reports whether the wait is over: no background agent or command
-// of the session runs, no turn of it is queued or running, no wakeup of
+// over reports whether the wait is over: no background agent, command
+// or workflow of the session runs, no turn of it is queued or running, no wakeup of
 // a loop is due, and that has lasted bgWaitGrace.
 func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
 		return false
 	}
 	now := time.Now()
-	if c := bgWaitCeiling(); c > 0 && now.Sub(w.idle) >= c && !withinDeadline(s, now) {
-		return true // idle too long: what runs keeps running in sxh-daemon
-	}
 	items, wakeups := w.bgWork(s, now)
+	if c := bgWaitCeiling(); c > 0 && now.Sub(w.idle) >= c && len(wakeups) == 0 && !withinDeadline(s, now) {
+		// Idle too long: what runs keeps running in sxh-daemon. Not
+		// while a wakeup is pending, which starts another turn (Claude
+		// Code 2.1.354, D354-35).
+		return true
+	}
 	if len(items) > 0 || len(wakeups) > 0 || othersBusy(s, done) {
 		w.announce(items, wakeups)
 		w.quiet = time.Time{}
@@ -1660,15 +1706,16 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	return time.Since(w.quiet) >= bgWaitGrace
 }
 
-// liveBackgroundAgent reports a subagent of the session that still runs
-// in the background.
+// liveBackgroundAgent reports a subagent or a dynamic workflow of the
+// session that still runs in the background (Claude Code 2.1.354 holds
+// the result for a workflow too, captures/cc-2.1.354/print).
 func liveBackgroundAgent(s *state.Session) bool {
 	for _, a := range s.Agents().All() {
 		if a.Live() && a.Background {
 			return true
 		}
 	}
-	return false
+	return s.RunningWorkflows() > 0
 }
 
 // othersBusy reports a running process (the command a monitor watches

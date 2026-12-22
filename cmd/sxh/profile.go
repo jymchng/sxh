@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -261,6 +263,38 @@ func discardSession(ctx context.Context, link daemonlink.Link, sid string) {
 	if err := link.Call(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err == nil {
 		_ = link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil)
 	}
+}
+
+// envSkipPromptHistory is Claude Code's variable that saves neither the
+// prompts nor the sessions of a run, in any mode (D354-97).
+const envSkipPromptHistory = "CLAUDE_CODE_SKIP_PROMPT_HISTORY"
+
+func skipPromptHistory(getenv func(string) string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv(envSkipPromptHistory))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// discardUnsaved deletes the sessions an interactive run created without
+// saving them (CLAUDE_CODE_SKIP_PROMPT_HISTORY), what still runs in them
+// included, but the one /background handed to sxh-daemon. It reports
+// whether the session the run ended in is one of them.
+func discardUnsaved(link *daemonlink.Client, info app.ExitInfo) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	last := false
+	for _, id := range link.Unsaved() {
+		if id == info.SessionID {
+			if info.Backgrounded {
+				continue
+			}
+			last = true
+		}
+		discardSession(ctx, link, id)
+	}
+	return last
 }
 
 // maxSettingsFile is Claude Code's size limit of a --settings file.

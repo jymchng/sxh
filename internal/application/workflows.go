@@ -374,7 +374,9 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 		}
 		source = n.Source
 	case script == "":
-		return toolErr("Must provide script, name, or scriptPath")
+		// Claude Code 2.1.354's schema refinement
+		// (captures/cc-2.1.354/print/unavailable-tools.txt).
+		return toolErr("InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Must provide script, name, or scriptPath\"\n  }\n]")
 	}
 	if hasControlChar(script) {
 		what := fmt.Sprintf("The file of workflow %q", in.Name)
@@ -463,6 +465,11 @@ func (m *workflowsModule) relayText(ctx context.Context, turnID string) string {
 		return ""
 	}
 	if src := tr.Metadata["source"]; src != "" && src != SourceUser {
+		return ""
+	}
+	if sess, err := m.s.SessionGet(ctx, tr.SessionID); err == nil && (sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true") {
+		// Nobody typed a print run's prompt: Claude Code 2.1.354 relays
+		// none there (probes captures/cc-2.1.354/print/workflow-*.txt).
 		return ""
 	}
 	return workflow.FrameUserRequest(tr.Input, "")
@@ -838,6 +845,9 @@ func workflowNotification(run *wfRun, res workflow.Result, status string) string
 	}
 	if len(res.Failures) > 0 {
 		body.WriteString("\n<failures>" + esc(strings.Join(res.Failures, "\n")) + "</failures>")
+	}
+	if res.Refused {
+		body.WriteString("\n<note>" + esc(AgentRefusedNote) + "</note>")
 	}
 	done, errs, skipped, empty := 0, 0, 0, 0
 	for _, p := range run.Progress {

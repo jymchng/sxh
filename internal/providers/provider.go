@@ -118,6 +118,9 @@ type Message struct {
 	// or x-request-id). Claude Code's stream-json carries both
 	// (message.id, request_id).
 	ID, RequestID string
+	// StopDetails is the Messages API's stop_details of a response that
+	// stopped with StopRefusal (ParseStopDetails), nil when none came.
+	StopDetails json.RawMessage
 	// StartUsage is the usage the response's first event reported
 	// (Anthropic message_start: the input figures and the output tokens
 	// so far, usually 1), nil when none was. Claude Code's stream-json

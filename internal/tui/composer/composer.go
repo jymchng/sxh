@@ -76,6 +76,7 @@ type Options struct {
 	Glyphs      *term.GlyphSet
 	Theme       *theme.Theme
 	HistoryPath string // JSONL file; "" disables persistence (history, drafts, stash)
+	NoHistory   bool   // prompts are not recorded, neither in memory nor on disk
 	// DraftsPath is the drafts and stash file; "" means
 	// <dir of HistoryPath>/tui/drafts.json.
 	DraftsPath string
@@ -249,7 +250,7 @@ func New(o Options) *Model {
 	}
 	m := &Model{
 		opts:    o,
-		history: NewHistory(o.HistoryPath),
+		history: &History{path: o.HistoryPath, off: o.NoHistory},
 		histIdx: -1,
 		pastes:  map[int]string{},
 		kill:    &KillRing{},

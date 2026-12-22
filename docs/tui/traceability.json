@@ -3770,9 +3770,10 @@
     "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
   },
   "CONF-52": {
-    "impl": "cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go",
+    "impl": "cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go; session.create no_persistence (internal/server/routes_core.go, internal/procs RemoveLogs)",
     "status": "done",
-    "tests": "cmd/sxh: TestPrintLimits, TestStreamJSONUserText"
+    "tests": "cmd/sxh: TestPrintLimits, TestStreamJSONUserText; internal/tui/app: TestUnsavedSession; cmd/sxh: TestHeadlessPromptHook, TestHeadlessTaskMessages354, TestHeadlessAPIErrorMessage",
+    "notes": "OWN-106 (2.1.354): -p waits for workflows; CLAUDE_CODE_SKIP_PROMPT_HISTORY."
   },
   "CONF-53": {
     "impl": "internal/application/configure.go (system_prompt_replace, append_system_prompt, feature system_prompt_flags); internal/runtime/agent (systemPrompt)",
@@ -3836,9 +3837,10 @@
     "tests": "cmd/sxh: TestForwardSubagentText"
   },
   "CONF-145": {
-    "impl": "internal/application/structured.go; cmd/sxh/headless_output.go",
+    "impl": "internal/application/structured.go; cmd/sxh/headless_output.go; internal/runtime/agent/loop.go refusals, internal/providers/refusal.go",
     "status": "done",
-    "tests": "internal/server: TestStructuredOutput; cmd/sxh: TestJSONSchemaResult"
+    "tests": "internal/server: TestStructuredOutput; cmd/sxh: TestJSONSchemaResult; internal/application: TestStructuredOutputFlow, TestRefusedResponse; internal/extensions/module: TestMainAgentToolsList; cmd/sxh: TestHeadlessRefusal",
+    "notes": "OWN-106 (2.1.354): a successful call ends the turn, one reminder, 5 refused objects; a refusal gives no structured_output."
   },
   "CONF-146": {
     "impl": "internal/agents/jsonagents.go; internal/application/agents.go",

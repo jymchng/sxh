@@ -36,6 +36,8 @@ var ErrConflict = errors.New("application: conflict")
 
 // Services is the assembled control plane.
 type Services struct {
+	// unsaved: the ids NoPersistence answered true for.
+	unsaved sync.Map
 	// codeMode is the Code Mode module (codemode.go).
 	codeMode *codeModeModule
 	// describer returns skill descriptions for the session title
@@ -281,6 +283,32 @@ func (s *Services) SessionListFiltered(ctx context.Context, f SessionFilter) ([]
 		}
 	}
 	return s.repos.Sessions.ListFilteredTx(ctx, s.db.SQL(), f)
+}
+
+// ConfigNoPersistence marks a session that is not saved (session.create
+// no_persistence): no transcript or job files are written for it or its
+// subagents, session.list leaves it out, and its client deletes it.
+const ConfigNoPersistence = "no_persistence"
+
+// NoPersistence reports a session that is not saved, or a subagent of
+// one.
+func (s *Services) NoPersistence(ctx context.Context, sessionID string) bool {
+	asked := sessionID
+	if _, ok := s.unsaved.Load(asked); ok {
+		return true // also after it was deleted: late events of its end
+	}
+	for i := 0; i < 16 && sessionID != ""; i++ {
+		sess, err := s.SessionGet(ctx, sessionID)
+		if err != nil {
+			return false
+		}
+		if sess.Config[ConfigNoPersistence] == "true" {
+			s.unsaved.Store(asked, struct{}{})
+			return true
+		}
+		sessionID = sess.ParentSessionID
+	}
+	return false
 }
 
 // SessionGet loads one session.

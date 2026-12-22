@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -134,23 +135,23 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			res.StopReason = &stop
 		}
 	}
-	res.StructuredOutput = structuredOutput(s, turnID)
-	switch {
-	case res.StructuredOutput != nil:
-		if r.cc != nil {
-			r.cc.structured = res.StructuredOutput
-		}
-	case r.schema && subtype == "success" && r.cc != nil && r.cc.structured != nil:
-		// A later turn of the run (a background job's report, another
-		// session's message) that gave no structured output of its
-		// own: Claude Code 2.1.353 ends it with its text (probe of
-		// 2026-12-20, bgbash with --json-schema; D353-25).
-	case r.schema && subtype == "success":
-		// The model never gave a valid structured output (Claude Code
-		// stops after the retries with this subtype).
+	ref := refusalOf(s.Turn(turnID))
+	if ref == nil {
+		res.StructuredOutput = structuredOutput(s, turnID)
+	}
+	if res.StructuredOutput != nil && r.cc != nil {
+		r.cc.structured = res.StructuredOutput
+	}
+	// A run that never called StructuredOutput ends with its text
+	// (Claude Code 2.1.354); one whose calls never matched the schema
+	// with an error of its own.
+	if t := s.Turn(turnID); t != nil && res.Subtype == "error_during_execution" && t.Metadata["error_code"] == "structured_output" {
 		res.Subtype = "error_max_structured_output_retries"
 	}
 	res.IsError = res.Subtype != "success"
+	if res.Subtype == "error_max_structured_output_retries" {
+		res.APIError = nil // absent (captures cc-2.1.354/print/structured-exhausted.txt)
+	}
 	res.Terminal = terminalReasons[res.Subtype]
 	if res.Subtype == "error_interrupted" {
 		// Claude Code 2.1.339's interrupted print run (captured with
@@ -185,7 +186,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.Subtype, res.Terminal = "success", "api_error"
 		msg := printModeErrorText(t.ErrorMessage)
 		res.Result = &msg
-		res.APIErrorKind = t.Metadata["error_api"]
+		if res.APIErrorKind = t.Metadata["error_api"]; res.APIErrorKind == "request_too_large" {
+			res.Terminal, res.Errors = "image_error", nil
+		}
 		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
 			res.APIError = json.RawMessage(strconv.Itoa(st))
@@ -197,6 +200,17 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			// terminal_reason prompt_too_long; api_error is on the
 			// assistant message, not the result.
 			res.Terminal, res.APIErrorKind = "prompt_too_long", ""
+		}
+		if ref != nil {
+			res.Errors = nil
+			// The model's safeguards stopped the response.
+			stop, res.APIErrorKind = "refusal", ""
+			if ref.Structured {
+				res.Terminal = "completed"
+			}
+			if r.structured() {
+				r.ccRefusalNoFallback(s, t, ref)
+			}
 		}
 		if r.structured() {
 			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
@@ -210,7 +224,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// Interrupted before any content arrived: no timing (probe3).
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
-	if res.Terminal == "api_error" {
+	if res.Terminal == "api_error" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
@@ -247,6 +261,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	tot := diffTotals(after.Totals, base.Totals)
 	res.DurationAPIMS = tot.APIMS
+	res.SafetyStops = int(tot.SafetyStops)
 	if usd, ok := tot.CostUSD(); ok && tot.Priced {
 		res.TotalCostUSD = &usd
 	}
@@ -273,17 +288,35 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	return res
 }
 
+// fastModeState is Claude Code's fast_mode_state of a session and its
+// fast_mode_disabled_reason, as sxh-daemon has them now (feature
+// session_fast_mode_state). Print mode's fast mode needs an opt-in, so
+// that is the answer when sxh-daemon has none.
+func fastModeState(l interface {
+	Call(ctx context.Context, method string, params, out any) error
+}, sid string) (string, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var ml client.ModelList
+	if l == nil || l.Call(ctx, "model.list", map[string]any{"session_id": sid}, &ml) != nil || ml.Session == nil || ml.Session.FastModeState == "" {
+		return "off", "sdk_opt_in_required"
+	}
+	return ml.Session.FastModeState, ml.Session.FastModeDisabledReason
+}
+
+// setFastMode writes them into an init message.
+func setFastMode(msg map[string]any, state, reason string) {
+	msg["fast_mode_state"] = state
+	if delete(msg, "fast_mode_disabled_reason"); reason != "" {
+		msg["fast_mode_disabled_reason"] = reason
+	}
+}
+
 // ccResultExtras fills the result keys of Claude Code 2.1.339 that do
 // not come from session.usage: fast mode, the subagent stats, the
 // turn's timings and the result's index in the run.
 func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
-	res.FastModeState = "off"
-	if s != nil && s.Config("fast_mode") == "true" {
-		res.FastModeState = "on"
-	} else {
-		// Claude Code's print mode: fast mode needs the SDK's opt-in.
-		res.FastModeDisabledReason = "sdk_opt_in_required"
-	}
+	res.FastModeState, res.FastModeDisabledReason = fastModeState(r.link, r.sid)
 	if res.ModelUsageSinceLast == nil {
 		res.ModelUsageSinceLast = &map[string]ccModelUsage{}
 	}
@@ -433,7 +466,7 @@ func diffTotals(a, b client.UsageTotals) client.UsageTotals {
 	d := client.UsageTotals{
 		Input: a.Input - b.Input, Output: a.Output - b.Output, CacheRead: a.CacheRead - b.CacheRead,
 		CacheWrite: a.CacheWrite - b.CacheWrite, APIMS: a.APIMS - b.APIMS, Requests: a.Requests - b.Requests,
-		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests, WebSearchRequests: a.WebSearchRequests - b.WebSearchRequests,
+		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests, WebSearchRequests: a.WebSearchRequests - b.WebSearchRequests, SafetyStops: a.SafetyStops - b.SafetyStops,
 	}
 	if a.CostMicroUSD != nil {
 		c := *a.CostMicroUSD
@@ -458,6 +491,10 @@ func replyText(s *state.Session, turnID string) string {
 		switch it.Type {
 		case state.ItemToolCall, state.ItemToolResult:
 			parts = nil
+		case "context":
+			if startsOver(it) {
+				parts = nil
+			}
 		case state.ItemAssistant:
 			// Claude Code keeps the text as the model wrote it
 			// (a trailing space included).
@@ -479,6 +516,13 @@ func printModeErrorText(text string) string {
 	const session, flag = "Run /model to pick a different model.", "Run --model to pick a different model."
 	if strings.HasPrefix(text, "There's an issue with the selected model (") && strings.HasSuffix(text, session) {
 		return strings.TrimSuffix(text, session) + flag
+	}
+	// 2.1.354 -p, captures cc-2.1.354/print/api-errors.txt.
+	if rest, ok := strings.CutPrefix(text, "Fix external API key · API Error: 40"); ok {
+		return "Failed to authenticate. API Error: 40" + rest
+	}
+	if head, ok := strings.CutSuffix(text, "Run /compact, or double press esc to go back and remove attachments."); ok {
+		return head + "Remove older images or compact the conversation."
 	}
 	return text
 }
@@ -510,6 +554,29 @@ func structuredOutput(s *state.Session, turnID string) json.RawMessage {
 // message for a provider failure (captured): the error text, the error
 // category, the HTTP status and the API's error type.
 func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) {
+	r.emit(r.apiErrorMessage(t, text, status, errType))
+}
+
+// ccChildAPIError writes that message for a background subagent.
+func (r headlessRun) ccChildAPIError(t *state.Turn, a *state.Subagent, parent string) {
+	var status json.RawMessage
+	if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
+		status = json.RawMessage(strconv.Itoa(st))
+	}
+	m := r.apiErrorMessage(t, a.Failure.Message, status, t.Metadata["error_type"])
+	m["parent_tool_use_id"], m["agent_id"] = parent, a.ChildID
+	delete(m, "refused_message_id")
+	delete(m, "api_error_status")
+	if a.Type != "" {
+		m["subagent_type"] = a.Type
+	}
+	if a.Description != "" {
+		m["task_description"] = a.Description
+	}
+	r.emit(m)
+}
+
+func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) map[string]any {
 	st, _ := strconv.Atoi(string(status))
 	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": ccUUID(r.sid, t.ID, "api-error"), "type": "message",
 		"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}},
@@ -520,6 +587,15 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
 		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
 		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	if class := t.Metadata["error_class"]; class != "" {
+		msg["error"] = class // Claude Code's own class of the error
+	}
+	if kind := t.Metadata["error_api"]; kind == "request_forbidden" || kind == "request_too_large" {
+		msg["api_error"] = kind
+	}
+	if p := serverMessage(st, text); p != nil {
+		msg["api_error_params"] = p
+	}
 	// Claude Code 2.1.351 (parity harness errors/auth, errors/credit):
 	// the failed response's request id.
 	if id := t.Metadata["error_request_id"]; id != "" {
@@ -531,6 +607,9 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 	if errType != "" {
 		msg["api_error_type"] = errType
 	}
+	if ref := refusalOf(t); ref != nil {
+		ccRefusalMessage(msg, ref, text)
+	}
 	if t.Metadata["error_api"] == "prompt_too_long" {
 		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a
 		// single exchange that cannot be compacted says so in
@@ -541,10 +620,36 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			msg["api_error"] = "prompt_too_long"
 		}
 	}
-	r.emit(msg)
+	return msg
 }
 
-// ccAPIErrorCategory is Claude Code's error of an API error message.
+var serverSideHint = regexp.MustCompile(`\. This is a server-side issue, [\s\S]*$`)
+
+// serverMessage is Claude Code 2.1.354's api_error_params of an API
+// error whose text quotes the server (nil for one that does not;
+// captures cc-2.1.354/print/api-errors.txt).
+func serverMessage(status int, text string) map[string]any {
+	if status == 0 {
+		return nil
+	}
+	p := map[string]any{}
+	own, rest, ok := strings.Cut(text, "API Error: ")
+	if own = strings.TrimSpace(own); own != "" {
+		p["own_words"] = own
+	}
+	said := strings.TrimPrefix(rest, strconv.Itoa(status)+" ")
+	if s, rejected := strings.CutPrefix(rest, "Request rejected ("+strconv.Itoa(status)+") · "); rejected {
+		said = s
+	}
+	if said = serverSideHint.ReplaceAllString(said, ""); !ok || said == rest || said == "" {
+		return nil
+	}
+	p["server_message"] = said
+	return p
+}
+
+// ccAPIErrorCategory is Claude Code's error of an API error message of a
+// daemon that does not name it (error_class).
 func ccAPIErrorCategory(kind string, status int, text string) string {
 	switch {
 	case strings.Contains(strings.ToLower(text), "credit balance"):
@@ -553,12 +658,8 @@ func ccAPIErrorCategory(kind string, status int, text string) string {
 		return "authentication_failed"
 	case status == 429 || kind == "rate_limit":
 		return "rate_limit"
-	case status == 529 || kind == "overloaded":
-		return "overloaded"
-	case status >= 500 || kind == "server":
+	case status >= 500 || kind == "server" || kind == "overloaded":
 		return "server_error"
-	case status == 400 || kind == "bad_request":
-		return "invalid_request"
 	}
 	return "unknown"
 }

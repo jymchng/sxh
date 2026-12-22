@@ -19,8 +19,9 @@ import (
 // review's findings as a typed list that the client renders as a table
 // (the /code-review skill's output contract when it runs inline, see
 // internal/codereview). The call only echoes its input: read-only, no
-// permission prompt, a one-line result for the model. Main sessions
-// only: a subagent never has it (application/reportfindings.go).
+// permission prompt, a one-line result for the model. A subagent
+// started in the background goes without it (application/agents.go
+// toolFilterOf).
 const ToolReportFindings = "ReportFindings"
 
 // Finding is one reported finding (Claude Code qZi).

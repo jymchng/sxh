@@ -28,14 +28,17 @@ func TestWireToolListOfBuiltinSubagents(t *testing.T) {
 			calls(fake.ToolCall{ID: "t1", Name: "Agent", Args: agent("Explore")}),
 			calls(fake.ToolCall{ID: "t2", Name: "Agent", Args: agent("Plan")}),
 			calls(fake.ToolCall{ID: "t3", Name: "Agent", Args: agent("general-purpose")}),
+			calls(fake.ToolCall{ID: "t4", Name: "Agent", Args: []byte(`{"description":"bg","prompt":"BACK","subagent_type":"general-purpose","run_in_background":true}`)}),
 			text("done"),
 		}},
 		{Name: "explore", Match: "^KID Explore", Steps: []fake.ScriptStep{text("explored")}},
 		{Name: "plan", Match: "^KID Plan", Steps: []fake.ScriptStep{text("planned")}},
+		{Name: "back", Match: "^BACK", Steps: []fake.ScriptStep{text("did it too")}},
 		{Name: "general", Match: "^KID general-purpose", Steps: []fake.ScriptStep{text("did it")}},
 	}})
 	p := h.headlessSession("root", "controller")
 	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
+	h.eventually("the background subagent's request", func() bool { return len(h.d.Fake().RequestsFor("back")) > 0 })
 	inline := func(rule string) string {
 		var names []string
 		for _, d := range h.req(rule, 0).Tools {
@@ -47,9 +50,13 @@ func TestWireToolListOfBuiltinSubagents(t *testing.T) {
 		return strings.Join(names, ", ")
 	}
 	for rule, want := range map[string]string{
-		"explore": "Bash, Read, Skill, ToolSearch",
-		"plan":    "Bash, Read, Skill, ToolSearch",
-		"general": "Agent, Bash, Edit, Read, Skill, ToolSearch, Write",
+		// In the foreground with ListAgents and ReportFindings since
+		// 2.1.353 (captures/cc-2.1.354/print/agent-tools.txt), in the
+		// background without.
+		"explore": "Bash, ListAgents, Read, ReportFindings, Skill, ToolSearch",
+		"plan":    "Bash, ListAgents, Read, ReportFindings, Skill, ToolSearch",
+		"general": "Agent, Bash, Edit, ListAgents, Read, ReportFindings, Skill, ToolSearch, Write",
+		"back":    "Agent, Bash, Edit, Read, Skill, ToolSearch, Write",
 	} {
 		if got := inline(rule); got != want {
 			t.Errorf("%s: inline tools %q, want %q", rule, got, want)

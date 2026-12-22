@@ -322,6 +322,9 @@ func statusLine(t *state.Turn) string {
 		}
 		return "failed"
 	case state.TurnCancelled, state.TurnInterrupted:
+		if t.Metadata["prompt_hook"] != "" {
+			return "done" // the hook's notice was read
+		}
 		return "interrupted"
 	}
 	return ""

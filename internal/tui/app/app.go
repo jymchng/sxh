@@ -85,10 +85,15 @@ type Options struct {
 	Clock       anim.Clock
 	Header      transcript.Header
 	HistoryPath string
-	Workspace   string
-	Version     string
-	Socket      string
-	PlainVerbs  bool
+	// NoHistory: the prompts are not recorded (Claude Code's
+	// CLAUDE_CODE_SKIP_PROMPT_HISTORY).
+	NoHistory bool
+	// Unsaved warns, above the mode line, that the session is not saved.
+	Unsaved    string
+	Workspace  string
+	Version    string
+	Socket     string
+	PlainVerbs bool
 	// SpinnerVerbs is Claude Code's spinnerVerbs {mode, verbs}; it wins
 	// over sxhTui.spinnerVerbs.
 	SpinnerVerbs anim.VerbSet
@@ -242,8 +247,9 @@ type ExitInfo struct {
 	Name      string
 	Active    bool // a turn was active or queued at exit
 	// Background work that keeps running in sxh-daemon (LAUNCH-14).
-	Shells, Monitors, Agents int
-	Err                      error
+	Shells, Monitors, Agents, Workflows int
+
+	Err error
 	// Backgrounded: /background sent the session to the background; the
 	// launcher prints Claude Code's "backgrounded · <short>" block in
 	// place of the resume line.
@@ -288,7 +294,7 @@ func New(o Options) *Model {
 	ch := m.s.Load(o.Snapshot)
 	m.s.SetConn(state.Conn{State: state.ConnConnecting})
 	m.comp = composer.New(composer.Options{
-		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, Workspace: o.Workspace,
+		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, NoHistory: o.NoHistory, Workspace: o.Workspace,
 		SessionID: m.s.ID(), Commands: m.menuItems, Now: m.clock.Now,
 		IsCommand: func(n string) bool { _, ok := commands.Lookup(n); return ok },
 	})
@@ -328,6 +334,7 @@ func (m *Model) Exit() ExitInfo {
 			info.Agents++
 		}
 	}
+	info.Workflows = m.s.RunningWorkflows()
 	return info
 }
 

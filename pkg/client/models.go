@@ -103,9 +103,14 @@ type SessionModel struct {
 	// PerTurnEffort: the session's calls state their effort per turn
 	// (feature per_turn_effort; Claude Code's per_turn_effort_active).
 	PerTurnEffort bool `json:"per_turn_effort,omitempty"`
-	ContextWindow int  `json:"context_window,omitempty"`
-	MaxOutput     int  `json:"max_output,omitempty"`
-	Priced        bool `json:"priced"`
+	// FastModeState and FastModeDisabledReason: Claude Code's
+	// fast_mode_state and fast_mode_disabled_reason (feature
+	// session_fast_mode_state).
+	FastModeState          string `json:"fast_mode_state,omitempty"`
+	FastModeDisabledReason string `json:"fast_mode_disabled_reason,omitempty"`
+	ContextWindow          int    `json:"context_window,omitempty"`
+	MaxOutput              int    `json:"max_output,omitempty"`
+	Priced                 bool   `json:"priced"`
 	// AssumedContextWindow is the context window sxh-daemon assumes for
 	// a model its provider's list does not describe (0: a known model,
 	// or an older daemon).
@@ -178,6 +183,9 @@ type UsageTotals struct {
 	// WebSearchRequests counts the web searches the providers ran for
 	// the requests (feature usage_web_search; 0 from an older daemon).
 	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
+	// SafetyStops counts the responses the model's safeguards stopped
+	// (feature usage_safety_stops; 0 from an older daemon).
+	SafetyStops int64 `json:"safety_stops,omitempty"`
 }
 
 // CostUSD returns the priced cost in USD (ok=false when nothing was

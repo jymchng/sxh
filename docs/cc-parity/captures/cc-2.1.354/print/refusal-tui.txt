@@ -1,0 +1,82 @@
+==== ref, screen cap
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ say hi
+
+● partial text
+
+∷ Opus 5.5's safeguards stopped the response above · continuing once with that noted
+
+● partial text
+
+∷ API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes
+  happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.
+
+  Double press esc to edit your last message, or try a different model with /model.
+
+  You can learn more: https://support.claude.com/en/articles/8106465
+
+  Request ID: req_stub
+
+  Message ID: msg_stub0002
+
+❯ second prompt
+
+∷ Claude no longer sees what you sent that got the error. Repeat anything you still need. If messages keep
+  getting flagged, rewind further back.
+
+● partial text
+
+∷ Opus 5.5's safeguards stopped the response above · continuing once with that noted
+
+● partial text
+
+∷ API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes
+  happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.
+
+  Double press esc to edit your last message, or try a different model with /model.
+
+  You can learn more: https://support.claude.com/en/articles/8106465
+
+  Request ID: req_stub
+
+  Message ID: msg_stub0005
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+==== reftool, screen cap
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/userhome/.cache/sxh-own106-print/runs/tui-reftool-2.1.354/w
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ say hi
+
+                                                                                               09:23 AM claude-opus-5-5
+● partial text
+
+● Bash(echo ran > $PWD/marker; echo out)
+  ⎿  Error: Interrupted: the response that made this tool call was stopped by a safety classifier while the call was
+     running; it may have partially or fully completed.
+
+∷ Opus 5.5's safeguards stopped the response above · continuing once with that noted
+
+                                                                                               09:23 AM claude-opus-5-5
+● second answer
+
+✻ Sautéed for 0s · done 9:23 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts            verbose
+

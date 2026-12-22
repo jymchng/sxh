@@ -28,6 +28,7 @@ func messageEvents(raw []byte) ([]byte, error) {
 		Model        string            `json:"model"`
 		Content      []json.RawMessage `json:"content"`
 		StopReason   *string           `json:"stop_reason"`
+		StopDetails  json.RawMessage   `json:"stop_details"`
 		StopSequence *string           `json:"stop_sequence"`
 		Usage        json.RawMessage   `json:"usage"`
 	}
@@ -84,7 +85,7 @@ func messageEvents(raw []byte) ([]byte, error) {
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
 	}
 	send("message_delta", map[string]any{"type": "message_delta",
-		"delta": map[string]any{"stop_reason": m.StopReason, "stop_sequence": m.StopSequence}, "usage": usage})
+		"delta": map[string]any{"stop_reason": m.StopReason, "stop_sequence": m.StopSequence, "stop_details": m.StopDetails}, "usage": usage})
 	send("message_stop", map[string]any{"type": "message_stop"})
 	return buf.Bytes(), nil
 }

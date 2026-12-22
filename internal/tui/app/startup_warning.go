@@ -24,3 +24,13 @@ func (m *Model) startupWarningRow(w int) string {
 	pad := max(w-2-ansi.StringWidth(text), 2)
 	return strings.Repeat(" ", pad) + m.th.Render(theme.Subtle, text)
 }
+
+// unsavedRow is the row above the mode line of a session that is not
+// saved (Options.Unsaved; Claude Code 2.1.354 with
+// CLAUDE_CODE_SKIP_PROMPT_HISTORY, live).
+func (m *Model) unsavedRow(w int) []string {
+	if m.o.Unsaved == "" {
+		return nil
+	}
+	return []string{"  " + m.th.Render(theme.Warning, term.Truncate(m.g.Warning+" "+m.o.Unsaved, max(w-4, 1)))}
+}

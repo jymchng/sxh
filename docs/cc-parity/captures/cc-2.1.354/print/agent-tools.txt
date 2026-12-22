@@ -1,0 +1,125 @@
+==== --agent, case 1 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Grep
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 2 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Bash
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 3 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools DeferredToolPlaceholder Bash
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 4 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools DeferredToolPlaceholder Read
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 5 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Grep DeferredToolPlaceholder Glob
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 6 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools WebFetch DeferredToolPlaceholder Read
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 7 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Agent
+   user {"type": "text", "text": "say hi"}
+
+==== --agent with tools Read, Grep --json-schema {a: string}
+--- stdout
+{"stop_reason": "tool_use", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read Grep DeferredToolPlaceholder StructuredOutput
+   user {"type": "text", "text": "say hi"}
+
+==== Agent call: Explore
+--- stdout
+lead done
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 2 messages, tools Bash ListAgents Read ReportFindings Skill DeferredToolPlaceholder ToolSearch
+   user {"type": "text", "text": "child-start now"}
+#3 claude-opus-5-5, 4 messages, tools Bash ListAgents Read ReportFindings Skill DeferredToolPlaceholder ToolSearch
+   assistant {"text": "partial sub", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\nYour response above was stopped by a safety classifier — this is not a tool or API error. The rest of it was withheld, and tool calls in it that had not finished did not run. Do not produce that content again, even reworded.\n</system-reminder>"}
+#4 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"description": "child", "prompt": "child-start now", "subagent_type": "Explore", "run_in_background": false}, "name": "Agent", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Agent terminated early due to an API error: API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.\n\nTry rephrasing the request in a new session or change your model.\n\nLearn more: https://support.claude.com/en/articles/8106465\n\nRequest ID: req_stub\n\nMessage ID: msg_stub0004 (error type invalid_request, request id req_stub, model sent to the API: claude-opus-5-5)\n\nSafeguards stopped this agent. Pass the message above on to the user. Don't do the agent's work yourself: safeguards cover this conversation too.", "is_error": true, "tool_use_id": "toolu_stub0001"}
+
+==== Agent call: Explore in the background
+--- stdout
+lead done
+
+default reply
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"description": "child", "prompt": "child-start now", "subagent_type": "Explore", "run_in_background": true}, "name": "Agent", "type": "tool_use"}
+   user {"tool_use_id": "toolu_stub0001", "type": "tool_result", "content": [{"type": "text", "text": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: acc1d38ea62989f48 (internal ID - do not mention to user. Use SendMessage with to: 'acc1d38ea62989f48', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /home/userhome/.cache/sxh-own106-print/runs/tlExplorebg-2.1.354/tmp/claude-1001/-home-userhome1--cache-sxh-own106-print-runs-tlExplorebg-2-1-354-w/647405f7-da32-4712-b575-ae920c054b8b/tasks/acc1d38ea62989f48.output\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification."}]}
+#3 claude-opus-5-5, 2 messages, tools Bash Read Skill DeferredToolPlaceholder ToolSearch
+   user {"type": "text", "text": "child-start now"}
+#4 claude-opus-5-5, 4 messages, tools Bash Read Skill DeferredToolPlaceholder ToolSearch
+   assistant {"text": "partial sub", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\nYour response above was stopped by a safety classifier — this is not a tool or API error. The rest of it was withheld, and tool calls in it that had not finished did not run. Do not produce that content again, even reworded.\n</system-reminder>"}
+#5 claude-opus-5-5, 6 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"text": "lead done", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n<task-notification>\n<task-id>acc1d38ea62989f48</task-id>\n<tool-use-id>toolu_stub0001</tool-use-id>\n<output-file>/home/userhome/.cache/sxh-own106-print/runs/tlExplorebg-2.1.354/tmp/claude-1001/-home-userhome1--cache-sxh-own106-print-runs-tlExplorebg-2-1-354-w/647405f7-da32-4712-b575-ae920c054b8b/tasks/acc1d38ea62989f48.output</output-file>\n<status>failed</status>\n<summary>Agent \"child\" failed: Agent terminated early due to an API error: API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.\n\nTry rephrasing the request in a new session or change your model.\n\nLearn more: https://support.claude.com/en/articles/8106465\n\nRequest ID: req_stub\n\nMessage ID: msg_stub0005 (error type invalid_request, request id req_stub, model sent to the API: claude-opus-5-5)</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.\n\nSafeguards stopped this agent. Pass the message above on to the user. Don't do the agent's work yourself: safeguards cover this conversation too.</note>\n<result>partial sub</result>\n</task-notification>\n</system-reminder>"}
+
+==== Agent call: Plan
+--- stdout
+lead done
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 2 messages, tools Bash ListAgents Read ReportFindings Skill DeferredToolPlaceholder ToolSearch
+   user {"type": "text", "text": "child-start now"}
+#3 claude-opus-5-5, 4 messages, tools Bash ListAgents Read ReportFindings Skill DeferredToolPlaceholder ToolSearch
+   assistant {"text": "partial sub", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\nYour response above was stopped by a safety classifier — this is not a tool or API error. The rest of it was withheld, and tool calls in it that had not finished did not run. Do not produce that content again, even reworded.\n</system-reminder>"}
+#4 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"description": "child", "prompt": "child-start now", "subagent_type": "Plan", "run_in_background": false}, "name": "Agent", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Agent terminated early due to an API error: API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.\n\nTry rephrasing the request in a new session or change your model.\n\nLearn more: https://support.claude.com/en/articles/8106465\n\nRequest ID: req_stub\n\nMessage ID: msg_stub0004 (error type invalid_request, request id req_stub, model sent to the API: claude-opus-5-5)\n\nSafeguards stopped this agent. Pass the message above on to the user. Don't do the agent's work yourself: safeguards cover this conversation too.", "is_error": true, "tool_use_id": "toolu_stub0001"}
+
+==== Agent call: Plan in the background
+--- stdout
+lead done
+
+default reply
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 2 messages, tools Bash Read Skill DeferredToolPlaceholder ToolSearch
+   user {"type": "text", "text": "child-start now"}
+#3 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"description": "child", "prompt": "child-start now", "subagent_type": "Plan", "run_in_background": true}, "name": "Agent", "type": "tool_use"}
+   user {"tool_use_id": "toolu_stub0001", "type": "tool_result", "content": [{"type": "text", "text": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a136a62030615a8d6 (internal ID - do not mention to user. Use SendMessage with to: 'a136a62030615a8d6', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /home/userhome/.cache/sxh-own106-print/runs/tlPlanbg-2.1.354/tmp/claude-1001/-home-userhome1--cache-sxh-own106-print-runs-tlPlanbg-2-1-354-w/03a9c92f-6d8d-4f1f-bf83-95066faf5092/tasks/a136a62030615a8d6.output\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification."}]}
+#4 claude-opus-5-5, 4 messages, tools Bash Read Skill DeferredToolPlaceholder ToolSearch
+   assistant {"text": "partial sub", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\nYour response above was stopped by a safety classifier — this is not a tool or API error. The rest of it was withheld, and tool calls in it that had not finished did not run. Do not produce that content again, even reworded.\n</system-reminder>"}
+#5 claude-opus-5-5, 6 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"text": "lead done", "type": "text"}
+   user {"type": "text", "text": "<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n<task-notification>\n<task-id>a136a62030615a8d6</task-id>\n<tool-use-id>toolu_stub0001</tool-use-id>\n<output-file>/home/userhome/.cache/sxh-own106-print/runs/tlPlanbg-2.1.354/tmp/claude-1001/-home-userhome1--cache-sxh-own106-print-runs-tlPlanbg-2-1-354-w/03a9c92f-6d8d-4f1f-bf83-95066faf5092/tasks/a136a62030615a8d6.output</output-file>\n<status>failed</status>\n<summary>Agent \"child\" failed: Agent terminated early due to an API error: API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup). This sometimes happens with safe, normal conversations. Claude Code can't respond to this message with Opus 5.5.\n\nTry rephrasing the request in a new session or change your model.\n\nLearn more: https://support.claude.com/en/articles/8106465\n\nRequest ID: req_stub\n\nMessage ID: msg_stub0005 (error type invalid_request, request id req_stub, model sent to the API: claude-opus-5-5)</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.\n\nSafeguards stopped this agent. Pass the message above on to the user. Don't do the agent's work yourself: safeguards cover this conversation too.</note>\n<result>partial sub</result>\n</task-notification>\n</system-reminder>"}

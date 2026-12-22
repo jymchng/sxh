@@ -111,6 +111,24 @@ Not found: nope`
 	}
 	got = got[:1]
 
+	// OWN-106: without ToolSearch too, for the main conversation of a
+	// model that takes tool changes (an agent with `tools: Read, Grep`,
+	// captures/cc-2.1.354/print/agent-tools.txt), not for a subagent.
+	short := req
+	short.Tools = []providers.ToolDef{{Name: "Read"}, {Name: "Grep"}}
+	short.Messages = req.Messages[:1]
+	sub := short
+	sub.Subagent = true
+	for want, r := range map[string]providers.Request{"Read,DeferredToolPlaceholder*,Grep": short, "Read,Grep": sub} {
+		got = nil
+		if err := drain(t, New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()}), r); err != nil {
+			t.Fatal(err)
+		}
+		if g := strings.Join(names(got[0].body), ","); g != want {
+			t.Errorf("tools %s, want %s", g, want)
+		}
+	}
+
 	// Without ToolSearch (nothing deferred), or with experimental betas
 	// off: sxh's shape.
 	plain := req

@@ -62,7 +62,7 @@ func TestStructuredOutputNotAskedAgainOnALaterTurn(t *testing.T) {
 		fake.ToolCallStep{CallID: "s2", Tool: application.StructuredOutputTool, Args: []byte(`{"answer":"again"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
-	if n := run(application.SubmitOptions{Input: "compute again"}); n != 3 {
-		t.Errorf("the user's later turn made %d requests, want 3 (it is reminded)", n)
+	if n := run(application.SubmitOptions{Input: "compute again"}); n != 2 {
+		t.Errorf("the user's later turn made %d requests, want 2 (reminded, then ended by the call)", n)
 	}
 }

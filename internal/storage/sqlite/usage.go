@@ -76,6 +76,8 @@ type UsageTotals struct {
 	PricedRequests   int64
 	// WebSearchRequests sums the provider-side web searches.
 	WebSearchRequests int64
+	// SafetyStops counts the responses the model's safeguards stopped.
+	SafetyStops int64
 }
 
 // UsageByModel is one (provider, model) aggregate.
@@ -151,11 +153,12 @@ func (UsageRepo) InsertTx(ctx context.Context, r Runner, u *UsageRecord) error {
 const usageSums = `COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),
 	COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0),
 	COALESCE(SUM(CASE WHEN priced=1 THEN cost_micro_usd ELSE 0 END),0),
-	COALESCE(SUM(duration_ms),0), COUNT(*), COALESCE(SUM(priced),0), COALESCE(SUM(web_search_requests),0)`
+	COALESCE(SUM(duration_ms),0), COUNT(*), COALESCE(SUM(priced),0), COALESCE(SUM(web_search_requests),0),
+	COALESCE(SUM(CASE WHEN stop_reason='refusal' THEN 1 ELSE 0 END),0)`
 
 func (t *UsageTotals) dest() []any {
 	return []any{&t.InputTokens, &t.OutputTokens, &t.CacheReadTokens, &t.CacheWriteTokens,
-		&t.CostMicroUSD, &t.APIMS, &t.Requests, &t.PricedRequests, &t.WebSearchRequests}
+		&t.CostMicroUSD, &t.APIMS, &t.Requests, &t.PricedRequests, &t.WebSearchRequests, &t.SafetyStops}
 }
 
 // sessionFilter renders "session_id IN (?,...)"; an empty list matches

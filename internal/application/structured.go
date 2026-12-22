@@ -17,10 +17,12 @@ import (
 
 // Structured output (Claude Code's --json-schema): a session with the
 // config key json_schema offers the StructuredOutput tool, whose input
-// schema is that JSON Schema. The model must call it before the turn
-// ends: a response without any tool call while it was not called gets
-// Claude Code's reminder as the next user message, up to
-// maxStructuredRetries times. The validated input is the tool result's
+// schema is that JSON Schema. A valid call ends the turn. A response
+// without any tool call before one gets Claude Code's reminder as the
+// next user message, once; a turn that still does not call the tool ends
+// with its text. maxStructuredRetries calls that do not match the schema
+// end the turn with an error (Claude Code 2.1.354, probes
+// captures/cc-2.1.354/print/structured-*.txt). The validated input is the tool result's
 // data "structured_output" (clients print it as the result's
 // structured_output). Feature "structured_output".
 
@@ -32,9 +34,11 @@ const StructuredOutputTool = "StructuredOutput"
 
 const (
 	structuredDescription = "Use this tool to return your final response in the requested structured format. You MUST call this tool exactly once at the end of your response to provide the structured output."
-	structuredReminder    = "You MUST call the StructuredOutput tool to complete this request. Call this tool now."
+	structuredReminder    = "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now."
 	structuredDone        = "Structured output provided successfully"
 	maxStructuredRetries  = 5
+	// envStructuredRetries sets another limit than maxStructuredRetries.
+	envStructuredRetries = "MAX_STRUCTURED_OUTPUT_RETRIES"
 )
 
 // StructuredModuleName is the module's name.
@@ -49,7 +53,8 @@ type structuredModule struct {
 
 	mu sync.Mutex
 	// turns tracks the turns of sessions with a schema: done once the
-	// tool succeeded, the number of reminders sent so far otherwise.
+	// tool succeeded, whether the reminder was sent and the calls that
+	// did not match the schema otherwise.
 	turns map[string]*structuredTurn
 	// outputs keep each turn's validated output for takeStructured (a
 	// workflow agent's result), for a while after the turn.
@@ -84,9 +89,24 @@ func (s *Services) takeStructured(turnID string) (any, bool) {
 	return o.v, ok
 }
 
+// StructuredGiven reports a turn that gave its structured output: it is
+// over, a blocking Stop or SubagentStop hook does not continue it
+// (Claude Code 2.1.354, D354-112; the hook runs).
+func (s *Services) StructuredGiven(turnID string) bool {
+	m, _ := s.Module(StructuredModuleName).(*structuredModule)
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.outputs[turnID]
+	return ok
+}
+
 type structuredTurn struct {
-	done      bool
-	reminders int
+	done     bool
+	reminded bool
+	failures int
 }
 
 func (*structuredModule) Name() string                  { return StructuredModuleName }
@@ -164,10 +184,10 @@ func (m *structuredModule) beforeFinish(ctx context.Context, info agent.TurnInfo
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if t.done || t.reminders >= maxStructuredRetries {
+	if t.done || t.reminded {
 		return ""
 	}
-	t.reminders++
+	t.reminded = true
 	return structuredReminder
 }
 
@@ -185,13 +205,17 @@ func (t *structuredTool) Definition() tools.Definition {
 		InputSchema: t.raw, Effects: []tools.Effect{tools.EffectRead}}
 }
 
+// OwnInputCheck: a call that does not match the schema gets the tool's
+// own error and counts (mismatch).
+func (*structuredTool) OwnInputCheck() {}
+
 func (t *structuredTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var v any
 	if err := json.Unmarshal(input, &v); err != nil {
-		return tools.Result{Output: "Output does not match required schema: " + err.Error(), IsError: true}, nil
+		return t.mismatch(ctx, err.Error()), nil
 	}
 	if errs := validateSchema(t.schema, v, "root"); len(errs) > 0 {
-		return tools.Result{Output: "Output does not match required schema: " + strings.Join(errs, ", "), IsError: true}, nil
+		return t.mismatch(ctx, strings.Join(errs, ", ")), nil
 	}
 	t.m.mu.Lock()
 	if t.m.outputs == nil {
@@ -215,29 +239,28 @@ func (t *structuredTool) Execute(ctx context.Context, input json.RawMessage) (to
 		t.m.turns[t.turnID] = &structuredTurn{done: true}
 	}
 	t.m.mu.Unlock()
-	data := map[string]any{"structured_output": v}
-	if t.notUserTurn(ctx) {
-		// A turn the user did not start (a background task's report)
-		// ends with its StructuredOutput call: Claude Code 2.1.353 makes
-		// no request after it (parity probe so/both); a user's turn
-		// goes on to the model's closing text.
-		data[agent.DataEndsTurn] = true
-	}
-	return tools.Result{Output: structuredDone, Data: data}, nil
+	// The turn ends with the call: Claude Code makes no request after it.
+	return tools.Result{Output: structuredDone, Data: map[string]any{"structured_output": v, agent.DataEndsTurn: true}}, nil
 }
 
-// notUserTurn reports whether the call's turn was started by something
-// other than the user.
-func (t *structuredTool) notUserTurn(ctx context.Context) bool {
-	if t.turnID == "" || t.m == nil || t.m.s == nil {
-		return false
+// mismatch is the result of a call that does not match the schema; the
+// last one of the limit ends the turn with an error.
+func (t *structuredTool) mismatch(ctx context.Context, why string) tools.Result {
+	res := tools.Result{Output: "Output does not match required schema: " + why, IsError: true}
+	limit := maxStructuredRetries
+	if t.m.s != nil {
+		if n, ok := EnvInt(t.m.s.SessionEnvLookup(ctx, t.sessionID), envStructuredRetries, 1, 0); ok {
+			limit = n
+		}
 	}
-	tr, err := t.m.s.repos.Turns.GetTx(ctx, t.m.s.db.SQL(), t.turnID)
-	if err != nil || tr == nil {
-		return false
+	tr := t.m.turn(t.turnID)
+	t.m.mu.Lock()
+	defer t.m.mu.Unlock()
+	tr.failures++
+	if !tr.done && tr.failures >= limit {
+		res.Data = map[string]any{agent.DataFailsTurn: &agent.StructuredOutputError{Attempts: tr.failures, Last: res.Output}}
 	}
-	src := tr.Metadata["source"]
-	return src != "" && src != SourceUser
+	return res
 }
 
 // validateSchema checks v against the common JSON Schema keywords (type,

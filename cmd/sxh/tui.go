@@ -545,6 +545,10 @@ func launch(o *options) int {
 		link.SetInteractive(o.bgExec == nil)
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
+	if skipPromptHistory(os.Getenv) {
+		o.noPersist = true
+	}
+	link.SetNoPersistence(o.noPersist)
 	if o.print {
 		restoreGlobalFromBackup(os.Stderr)
 		return headless(ctx, link, caps, o, workspace)
@@ -857,6 +861,10 @@ func launch(o *options) int {
 	if n, _ := sxhhome.TildeNotice(); n != "" {
 		warnings = append(warnings, n)
 	}
+	unsaved := ""
+	if o.noPersist {
+		unsaved = "Transcript saving is off \u2014 " + envSkipPromptHistory + " is set \u00b7 --resume will not find this session; if unintended, unset it and restart"
+	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse
 	}
@@ -918,7 +926,7 @@ func launch(o *options) int {
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
-		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
+		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
@@ -961,6 +969,9 @@ func launch(o *options) int {
 			info.SessionID = ""
 		}
 		cancel()
+	}
+	if discardUnsaved(link, info) {
+		info.NoResume = true
 	}
 	printExitLine(os.Stdout, info)
 	if hungUp {
@@ -1039,6 +1050,7 @@ func keepsRunning(info app.ExitInfo) string {
 		{info.Shells, "process", "processes"},
 		{info.Monitors, "monitor", "monitors"},
 		{info.Agents, "agent", "agents"},
+		{info.Workflows, "workflow", "workflows"},
 	} {
 		switch {
 		case c.n == 1:

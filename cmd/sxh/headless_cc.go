@@ -163,6 +163,8 @@ type ccOut struct {
 	// writes it before the next result or at the end of the run.
 	held       []ccResult
 	holdResult bool
+	// prompted: the foreground subagents whose prompt was written.
+	prompted map[string]bool
 	// perTurnEffort: the session's calls state their effort per turn
 	// (model.list session per_turn_effort; init per_turn_effort_active).
 	perTurnEffort bool
@@ -739,8 +741,8 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 		// The SDK host's message the turn answers (probe3).
 		msg["user_message_uuids"] = r.cc.uuids()
 	}
-	msg["fast_mode_state"] = "off"
-	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
+	fast, why := fastModeState(r.link, r.sid)
+	setFastMode(msg, fast, why)
 	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort
 	msg["ultrathink_available"] = false
 	msg["ultrathink_typed_raises"] = false
@@ -1618,7 +1620,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		result := any(out)
 		meta := map[string]any{"id": id}
+		var flags struct {
+			Refused bool `json:"refused_response"`
+		}
+		_ = json.Unmarshal(it.Content, &flags)
+		refused := flags.Refused
 		switch {
+		case refused:
+			// A call of a response the model's safeguards stopped.
+			block["is_error"] = true
+			meta["non_execution_kind"] = "cancelled"
 		case isErr && c.denied[id]:
 			block["is_error"] = true
 			result = "Error: " + out
@@ -1659,8 +1670,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 		default:
-			if call.name == "Bash" {
-				block["is_error"] = false // Claude Code marks a shell result
+			if call.name == "Bash" || call.name == "Workflow" {
+				block["is_error"] = false // Claude Code marks these results
 			}
 			result = ccToolUseResult(call.name, call.input, out)
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
@@ -1708,6 +1719,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
 		msg["tool_result_meta"] = []any{meta}
+		if refused {
+			msg["refusal_retry"] = true
+		}
 		r.emit(msg)
 	case state.ItemUser:
 		if parent == nil {
@@ -1719,6 +1733,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
+	case state.ItemSystem, "context":
+		r.ccNoteItem(it, parent, base)
 	}
 }
 
@@ -1879,7 +1895,8 @@ type ccResult struct {
 	// error.type (authentication_error, invalid_request_error, …).
 	APIErrorType string `json:"api_error_type,omitempty"`
 	// Claude Code 2.1.339's counters of the print run: one result, no
-	// queued turn, no safety stop (sxh has none), and when it was written.
+	// queued turn, the responses the model's safeguards stopped (its
+	// subagents' too), and when it was written.
 	SafetyStops     int `json:"safety_stops"`
 	QueuedTurnCount int `json:"queued_turn_count"`
 	ResultIndex     int `json:"result_index"`
@@ -1902,6 +1919,9 @@ type ccResult struct {
 	// StructuredOutput is the input of the turn's successful
 	// StructuredOutput call (--json-schema).
 	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
+	// PromptEnding: a hook ended the prompt before the model saw it
+	// (Claude Code 2.1.354).
+	PromptEnding map[string]any `json:"prompt_ending,omitempty"`
 	// LocalCommand names the local command that answered (no model call).
 	LocalCommand string `json:"local_command,omitempty"`
 	UUID         string `json:"uuid"`
@@ -1980,6 +2000,8 @@ func (r headlessRun) finishCC(res ccResult) {
 				// Its subagent_stats too: the agent it waited for
 				// counts as completed (agent/slow-sub.stream-json).
 				h.SubagentStats = res.SubagentStats
+				// And safety_stops (print/refusal-subagent.txt).
+				h.SafetyStops = res.SafetyStops
 				if h.ModelUsageSinceLast != nil && res.ModelUsageSinceLast != nil {
 					sum := addModelUsage(*h.ModelUsageSinceLast, *res.ModelUsageSinceLast)
 					h.ModelUsageSinceLast = &sum

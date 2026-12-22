@@ -32,6 +32,7 @@ type HistoryEntry struct {
 // too. A missing or partly corrupt file is tolerated: bad lines are
 // skipped.
 type History struct {
+	off     bool // Append records nothing (Options.NoHistory)
 	path    string
 	entries []HistoryEntry
 	loaded  bool
@@ -90,6 +91,9 @@ func (h *History) load() {
 // Append records a submitted prompt in memory and on disk (best effort:
 // a write failure never blocks submitting).
 func (h *History) Append(e HistoryEntry) error {
+	if h.off {
+		return nil
+	}
 	h.load()
 	display, pastes := e.Display, e.Pastes
 	h.entries = append(h.entries, e)

@@ -311,14 +311,15 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		Notices:        []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
-		NoticeGates:    []agent.NoticeGate{m.subagentNotices},
-		ToolFilters:    []agent.ToolFilter{m.filterTools, m.teamToolDefs},
-		ItemMappers:    map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
-		AfterToolCall:  []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
-		BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
-		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
-		BeforeFinish:   []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
+		Notices:          []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
+		NoticeGates:      []agent.NoticeGate{m.subagentNotices},
+		ToolFilters:      []agent.ToolFilter{m.filterTools, m.teamToolDefs},
+		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.unavailableText},
+		ItemMappers:      map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		BeforeToolCall:   []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
+		AfterModelCall:   []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
+		BeforeFinish:     []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
 	}
 	// Message delivery at tool-round boundaries (after core steering);
 	// the SubagentHandback reminder joins a subagent's first prompt.
@@ -908,9 +909,11 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 		if !exitPlan && d.Name == builtin.ToolExitPlanMode {
 			continue
 		}
-		if d.Name == builtin.ToolSubagentHandback {
+		if d.Name == builtin.ToolSubagentHandback || d.Name == StructuredOutputTool {
 			// Offered only to the subagents that report through it,
-			// whatever their tool lists (agents_handback.go).
+			// whatever their tool lists (agents_handback.go), and to
+			// the sessions with a --json-schema (Claude Code 2.1.354,
+			// D354-39).
 			out = append(out, d)
 			continue
 		}
@@ -921,7 +924,36 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 			out = append(out, d)
 		}
 	}
+	if f.order != nil || f.outputLast {
+		// Claude Code sends the tools of an agent's `tools` list in the
+		// list's order (2.1.354, captures/cc-2.1.354/print/agent-tools.txt),
+		// the tools the list does not name after them.
+		rank := func(d tools.Definition) int {
+			if i, ok := f.order[d.Name]; ok {
+				return i
+			}
+			if d.Name == StructuredOutputTool {
+				return len(f.order) + 1
+			}
+			return len(f.order)
+		}
+		slices.SortStableFunc(out, func(a, b tools.Definition) int { return rank(a) - rank(b) })
+	}
 	return out
+}
+
+// toolOrder is the place of each tool an agent's tools list names.
+func toolOrder(names []string) map[string]int {
+	order := map[string]int{}
+	for i, n := range names {
+		name, _ := agents.ToolEntry(n)
+		for t := range toolNameSet(name) {
+			if _, ok := order[t]; !ok {
+				order[t] = i
+			}
+		}
+	}
+	return order
 }
 
 // ToolOffered reports whether a session's tool restrictions (its agent
@@ -942,6 +974,12 @@ func (m *AgentsModule) ToolOffered(ctx context.Context, sessionID, name string) 
 type toolFilter struct {
 	allow, deny map[string]bool
 	builtin     map[string]bool
+	// order is the place of each tool in the agent's own tools list
+	// (nil: no list).
+	order map[string]int
+	// outputLast: StructuredOutput goes after every other tool (a
+	// workflow's agent, as Claude Code 2.1.354 sends it).
+	outputLast bool
 	// subagent: the session is a subagent (SubagentWithheldTools are in
 	// deny; ExitPlanMode depends on its mode).
 	subagent bool
@@ -980,12 +1018,17 @@ const noticeDeferredTools = "deferred_tools"
 // EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
 // propose_skills, ScheduleWakeup, WaitForMcpServers, Workflow, and
 // Agent at the depth limit"). ExitPlanMode is filtered by mode
-// (filterTools) and Agent by depth (toolProvider). ListAgents too:
-// 2.1.339's subagents and teammates have none (live requests).
+// (filterTools) and Agent by depth (toolProvider). What a subagent
+// started in the background goes without besides these: toolFilterOf.
 var SubagentWithheldTools = []string{
 	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
-	"ScheduleWakeup", "WaitForMcpServers", "Workflow", builtin.ListAgentsToolName,
+	"ScheduleWakeup", "WaitForMcpServers", "Workflow",
 }
+
+// MetaForeground marks a subagent session started in the foreground
+// (its caller waits for it) or by a workflow: it gets more tools than a
+// background one (toolFilterOf).
+const MetaForeground = "foreground"
 
 // subagentCronTools are the scheduled-task tools a subagent that is not
 // a teammate goes without.
@@ -1059,7 +1102,7 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		return set
 	}
 	if raw := sess.Config[ConfigAgentTools]; raw != "" {
-		f.allow = toSet(raw)
+		f.allow, f.order = toSet(raw), toolOrder(splitIDs(raw))
 	}
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
@@ -1070,7 +1113,7 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		if len(def.Tools) > 0 {
 			// `Agent(worker, researcher)` grants the Agent tool; its
 			// types are checked when it launches (mainAgentTypes).
-			f.allow = map[string]bool{}
+			f.allow, f.order = map[string]bool{}, toolOrder(def.Tools)
 			for _, t := range def.Tools {
 				name, _ := agents.ToolEntry(t)
 				maps.Copy(f.allow, toolNameSet(name))
@@ -1116,14 +1159,26 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		for _, n := range SubagentWithheldTools {
 			f.deny[n] = true
 		}
+		// A subagent started in the foreground (a workflow's agents
+		// included) also has ListAgents, ReportFindings and the
+		// scheduled-task tools; one started in the background has not
+		// (2.1.353 and 2.1.354,
+		// captures/cc-2.1.354/print/agent-tools.txt).
+		foreground := sess.Metadata[MetaForeground] != ""
+		if !foreground {
+			f.deny[builtin.ListAgentsToolName] = true
+			f.deny[builtin.ToolReportFindings] = true
+		}
+		f.outputLast = sess.Metadata[MetaWorkflowRunID] != ""
 		// Claude Code 2.1.351 lists McpTaskCheck to the main session
 		// only: neither a subagent's nor a teammate's deferred tools
 		// have it (parity harness agentbg.tui, teams.tui).
 		f.deny[toolMcpTaskCheck] = true
-		if sess.Config[ConfigTeammate] == "" {
-			// Claude Code 2.1.351's subagents have no scheduled tasks;
-			// its teammates do (parity harness agent.stream-json,
-			// agentbg.tui, teams.stream-json against teams.tui).
+		if sess.Config[ConfigTeammate] == "" && !foreground {
+			// Claude Code 2.1.351's background subagents have no
+			// scheduled tasks; its teammates do (parity harness
+			// agent.stream-json, agentbg.tui, teams.stream-json against
+			// teams.tui).
 			for _, n := range subagentCronTools {
 				f.deny[n] = true
 			}
@@ -1382,6 +1437,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if !fork {
 		id, ok := m.s.largeEnoughModel(ctx, parent, cfg)
 		if !ok {
+			m.spawnMu.Unlock()
 			return taskError("%s", NoLargeModelText)
 		}
 		if id != "" {
@@ -1466,6 +1522,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	if !req.Background {
+		meta[MetaForeground] = "1"
+	}
 	dream := dreamSpawn(ctx)
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir
@@ -1874,6 +1933,9 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 				data["truncated"], data["partial"] = truncated, true
 				return tools.Result{Output: apiErr + "\n" + AgentPartialNote + "\n\n" + text + "\n\n" + footer, Data: data}
 			}
+			if turnRefusal(tr) != nil {
+				apiErr += "\n\n" + AgentRefusedNote
+			}
 			return tools.Result{Output: apiErr, IsError: true, Data: data}
 		}
 		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
@@ -2051,6 +2113,11 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if errText != "" {
 		payload["error"] = errText
 	}
+	if status == agents.StatusFailed && stallText == "" {
+		if f := agentFailure(tr); f != nil {
+			payload["failure"] = f
+		}
+	}
 	u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), childID, turnID)
 	if known {
 		payload["usage"] = usageMap(u)
@@ -2124,7 +2191,10 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		an.Status, an.Error = procs.TaskFailed, errText
 		if apiErr, partial := agentAPIError(tr); apiErr != "" {
 			an.Error = apiErr
-			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+			if turnRefusal(tr) != nil {
+				an.Note = AgentRefusedNote
+				an.Result = m.boundedResult(m.partialReport(ctx, tr.ID), childID)
+			} else if report := m.partialReport(ctx, tr.ID); partial && report != "" {
 				an.Result = m.boundedResult(apiErr+"\n"+AgentPartialNote+"\n\n"+report, childID)
 			}
 		}

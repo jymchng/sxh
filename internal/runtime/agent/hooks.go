@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -227,6 +228,21 @@ const DataHookStopped = "hook_stopped"
 // completes without another model request (SubagentHandback: "The call
 // ends your run").
 const DataEndsTurn = "ends_turn"
+
+// DataFailsTurn marks (tools.Result.Data, a *StructuredOutputError) the
+// call after which the turn ends with that error.
+const DataFailsTurn = "fails_turn"
+
+// StructuredOutputError ends a turn whose StructuredOutput calls never
+// matched the schema.
+type StructuredOutputError struct {
+	Attempts int
+	Last     string // the last call's error
+}
+
+func (e *StructuredOutputError) Error() string {
+	return fmt.Sprintf("Failed to provide valid structured output after %d attempts — last StructuredOutput error: %s", e.Attempts, e.Last)
+}
 
 func keepCtx(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
@@ -742,7 +758,7 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 func UnavailableToolText(name string) string {
 	text := "Error: No such tool available: " + name
 	switch name {
-	case "TodoWrite":
+	case "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "PushNotification":
 		text += ". " + name + " is disabled for this session, in subagents as well as here."
 	case "Glob":
 		// Claude Code 2.1.341 (live): its search tools are off, the

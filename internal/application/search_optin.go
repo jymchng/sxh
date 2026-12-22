@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -58,4 +59,27 @@ func namesSearchTool(cfg map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// searchToolsOffered is searchToolsOn, or an agent (the session's
+// main-thread agent, or the subagent it is) whose tools list names Glob
+// or Grep while it has no Bash to search with: Claude Code 2.1.354 gives
+// `tools: Read, Grep` both and `tools: Read, Grep, Bash` no Grep (probes
+// captures/cc-2.1.354/print/agent-tools.txt).
+func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session) bool {
+	if s.searchToolsOn(sess) {
+		return true
+	}
+	if sess == nil {
+		return false
+	}
+	named := sess.Config[ConfigAgentTools]
+	if def, ok := s.mainAgent(ctx, sess); ok {
+		named = strings.Join(def.Tools, ",")
+	}
+	if strings.TrimSpace(named) == "" {
+		return false
+	}
+	set := toolNameSet(named)
+	return (set["Glob"] || set["Grep"]) && !set["Bash"]
 }

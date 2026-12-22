@@ -108,7 +108,7 @@ one argument or `sxh -p "config list"`.
 | `--mcp-config <configs...>`, `--strict-mcp-config` | JSON strings or files, merged in order, with Claude Code's errors (`MCP config file not found: <path>`, `MCP config is not a valid JSON`, `mcpServers: Invalid input: expected record, received ...`); sent as session config `mcp_config` and `strict_mcp_config` |
 | `--model <model>` | `provider/model`, `provider/`, an alias or a model id, resolved by sxh-daemon |
 | `-n`, `--name <name>` | session name |
-| `--no-session-persistence` | `-p`: the new session is deleted when the run ends |
+| `--no-session-persistence` | `-p`: the new session is not listed, has no transcript, and is deleted with the logs of its background commands when the run ends. `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` does the same for `-p` and for a terminal session, which then also keeps no prompt history. A session opened with `--continue` or `--resume` stays saved |
 | `--permission-mode <mode>` | `acceptEdits`, `auto`, `bypassPermissions`, `manual` (`default`), `dontAsk`, `plan` |
 | `--permission-prompts <host\|none>` | `-p`: who answers prompts: `host` (another client of sxh-daemon, or `--permission-prompt-tool`) or `none`, which denies them (the run attaches as approver) |
 | `-p`, `--print` | one turn, output to stdout; stream-json input reads Claude Code's SDK user messages |
@@ -125,7 +125,7 @@ one argument or `sxh -p "config list"`.
 | `--enable-auto-mode` | accepted; auto mode is always available |
 | `--agents <json-or-file>` | session config `agents`: Claude Code's JSON object of agent definitions (a file path only with `-p`), over the file agents (feature `session_agents`) |
 | `--append-subagent-system-prompt[-file]` | session config `subagent_append_system_prompt`: appended to the system prompt of every subagent of the session |
-| `--forward-subagent-text` | `-p --output-format stream-json`: a subagent's text and thinking are printed as assistant/user messages with `parent_tool_use_id` |
+| `--forward-subagent-text` | `-p --output-format stream-json`: a subagent's text and thinking are printed as assistant/user messages with `parent_tool_use_id` (without it a foreground subagent's prompt and tool calls, and a background subagent's texts) |
 | `--betas <betas...>` | session config `betas`: the `anthropic-beta` header of Anthropic providers |
 | `--brief` | session config `brief`: the `SendUserMessage` tool and the brief-mode section of the system prompt |
 | `--advisor <model>` | session config `advisor_model`: the `Advisor` tool, which asks that model about the transcript |
@@ -135,7 +135,7 @@ one argument or `sxh -p "config list"`.
 | `--from-pr [value]` | resume the session that opened a pull request (`gh pr create` in the session records `pr_url`, `pr_number`, `pr_repository` metadata); `No conversations found linked to PR #N` |
 | `--ide` | connect to the one editor whose lock file is in `~/.sxh/ide` or Claude Code's `ide` directory, as MCP server `ide` |
 | `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |
-| `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (subtype `error_max_structured_output_retries` after 5 reminders) |
+| `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (one reminder when the tool is not called; subtype `error_max_structured_output_retries` and exit 1 after 5 refused objects, `MAX_STRUCTURED_OUTPUT_RETRIES`) |
 | `--managed-settings <json>` | session config `managed_settings`: a policy layer over the session's settings |
 | `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`. The MCP tool is called with `{tool_name, input, tool_use_id}` and answers with one text block holding `{"behavior":"allow","updatedInput"?:{…}}` (the input replaces the call's) or `{"behavior":"deny","message":"…"}` (the model reads the message as it stands). Claude Code's errors: a name that is no MCP tool of the session's servers ends the run at start with `Error: MCP tool <name> (passed via --permission-prompt-tool) not found. Available MCP tools: <list\|none>` (status 1); any other answer denies the call with `The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny', message: string}. …`; a call that fails is the call's error (`<tool_use_error>Error calling tool (Bash): …`) |
 | `--plan-mode-required`, `--plan-mode-instructions <text>` | session config `plan_mode_required` (start in plan mode; leaving it needs an approved plan) and `plan_mode_instructions` (the workflow of the plan-mode section) |

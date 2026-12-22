@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -38,6 +40,9 @@ type ccTaskState struct {
 	ended    map[string]bool   // task_notification was written
 	progress map[string]string // the last task_progress written, by task
 	live     string            // the last background_tasks_changed set
+	// wfRows and wfCalls: the workflow rows last written, by task: what
+	// a task_progress shows of them, and their tool calls.
+	wfRows, wfCalls map[string]string
 	// remote: the subagents that run on a remote daemon (task_type
 	// remote_agent); worktree: the worktree path of an isolated one;
 	// mcp: the running MCP tasks (task_type mcp_task).
@@ -64,6 +69,7 @@ func (ts *ccTaskState) agentType(childID string) string {
 func (c *ccOut) taskState() *ccTaskState {
 	if c.tasks == nil {
 		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{},
+			wfRows: map[string]string{}, wfCalls: map[string]string{},
 			remote: map[string]bool{}, worktree: map[string]string{}, mcp: map[string]ccMCPTask{}}
 	}
 	return c.tasks
@@ -112,7 +118,22 @@ func agentTaskStatus(status string) (task, notif string) {
 // event was applied to the mirror s).
 func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 	c := r.cc
-	if c == nil || r.format != formatStreamJSON {
+	if c == nil {
+		return
+	}
+	if r.format != formatStreamJSON {
+		// The result names the task that started its turn (origin).
+		var p struct {
+			Child   string `json:"child_session_id"`
+			Process string `json:"process_id"`
+			Task    string `json:"task_id"`
+		}
+		switch e.Type {
+		case "subagent.completed", "process.exited", "workflow.ended", "mcp.task_ended":
+			if e.Decode(&p) == nil {
+				c.lastEnded = firstOf(p.Child, firstOf(p.Process, p.Task))
+			}
+		}
 		return
 	}
 	ts := c.taskState()
@@ -192,6 +213,24 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// Claude Code 2.1.339 lists the live tasks first (captured).
 		r.ccLiveTasks(s, e)
 		r.emit(r.taskMsg("task_started", a.ChildID, e, f))
+		if !a.Background && !ts.remote[a.ChildID] && prompt != "" && a.CallID != "" {
+			// A foreground agent's prompt comes first, a background
+			// one's is left out (Claude Code 2.1.354).
+			if r.cc.prompted == nil {
+				r.cc.prompted = map[string]bool{}
+			}
+			r.cc.prompted[a.ChildID] = true
+			m := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": prompt}}},
+				"parent_tool_use_id": a.CallID, "agent_id": a.ChildID, "session_id": r.sid, "uuid": ccUUID(r.sid, "agent-prompt", a.ChildID, fmt.Sprint(e.Sequence)),
+				"timestamp": ccTime(e.At())}
+			if a.Type != "" {
+				m["subagent_type"] = a.Type
+			}
+			if a.Description != "" {
+				m["task_description"] = a.Description
+			}
+			r.emit(m)
+		}
 	case "subagent.progress", "subagent.summary":
 		var p struct {
 			ChildID string `json:"child_session_id"`
@@ -238,7 +277,9 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		ts.ended[a.ChildID] = true
 		task, notif := agentTaskStatus(a.Status)
 		patch := map[string]any{"status": task, "end_time": e.At().UnixMilli()}
-		if a.Error != "" && task == "failed" {
+		if a.Failure != nil && task == "failed" {
+			patch["error"] = a.Failure.Text
+		} else if a.Error != "" && task == "failed" {
 			patch["error"] = a.Error
 		}
 		r.emit(r.taskMsg("task_updated", a.ChildID, e, map[string]any{"patch": patch}))
@@ -261,6 +302,11 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if rep, ok := r.ccReport(a.ChildID); ok && notif == "completed" {
 			// Claude Code's summary is the report itself.
 			f["summary"], f["summary_is_report"], f["report_message_uuids"] = rep.text, true, []string{rep.uuid}
+		}
+		if a.Failure != nil && notif == "failed" {
+			// Claude Code 2.1.354: the API error, whole and in parts.
+			f["summary"] = a.Failure.Text
+			f["failure"] = map[string]any{"message": a.Failure.Message, "details": a.Failure.Details}
 		}
 		msg := r.taskMsg("task_notification", a.ChildID, e, f)
 		// Claude Code 2.1.351: the agent's output file, as its launch
@@ -384,6 +430,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		r.emit(msg)
 		r.ccLiveTasks(s, e)
+	case "workflow.progress":
+		r.ccWorkflowProgress(s, e)
 	case "workflow.started", "workflow.ended":
 		var p struct {
 			TaskID string `json:"task_id"`
@@ -400,9 +448,10 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 				return
 			}
 			ts.started[w.TaskID] = true
+			r.ccLiveTasks(s, e) // first, as for an agent (captured)
 			r.emit(r.taskMsg("task_started", w.TaskID, e, map[string]any{"tool_use_id": w.CallID,
-				"description": firstOf(w.Description, w.Name), "task_type": "local_workflow", "workflow_name": w.Name}))
-			r.ccLiveTasks(s, e)
+				"description": firstOf(w.Description, w.Name), "task_type": "local_workflow", "workflow_name": w.Name,
+				"prompt": r.workflowScript(w)}))
 			return
 		}
 		if !ts.started[w.TaskID] || ts.ended[w.TaskID] {
@@ -428,7 +477,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		r.emit(r.taskMsg("task_updated", w.TaskID, e, map[string]any{"patch": patch}))
 		msg := r.taskMsg("task_notification", w.TaskID, e, map[string]any{"tool_use_id": w.CallID, "status": notif, "summary": summary})
-		msg["output_file"] = ""
+		msg["output_file"] = w.OutputFile
 		msg["usage"] = map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}
 		r.emit(msg)
 		r.ccLiveTasks(s, e)
@@ -490,4 +539,80 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 	msg["uuid"] = ccUUID(r.sid, "background_tasks_changed", key, fmt.Sprint(e.Sequence))
 	msg["tasks"] = tasks
 	r.emit(msg)
+}
+
+// workflowScript is the script of a run, Claude Code's task_started
+// prompt: the Workflow call's, else its file's.
+func (r headlessRun) workflowScript(w *state.Workflow) string {
+	var in struct {
+		Script string `json:"script"`
+	}
+	if json.Unmarshal(r.cc.calls[w.CallID].input, &in) == nil && in.Script != "" {
+		return in.Script
+	}
+	if w.ScriptPath == "" {
+		return ""
+	}
+	b, _ := os.ReadFile(w.ScriptPath)
+	return string(b)
+}
+
+// ccWorkflowProgress writes the task_progress of a running workflow
+// (Claude Code 2.1.354, captures cc-2.1.354/print/workflow-progress.txt):
+// every phase and agent row when an agent started or ended, and only the
+// tool call counts (workflow_agent_tool_calls) when nothing else
+// changed. description and last_tool_name name the agent that moved.
+func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
+	var p struct {
+		TaskID string            `json:"task_id"`
+		Row    state.WorkflowRow `json:"row"`
+	}
+	if e.Decode(&p) != nil {
+		return
+	}
+	ts := r.cc.taskState()
+	w := s.Workflow(p.TaskID)
+	if w == nil || !ts.started[p.TaskID] || ts.ended[p.TaskID] {
+		return
+	}
+	rows := []map[string]any{}
+	key, callKey := "", ""
+	for _, row := range w.Progress {
+		switch row.Type {
+		case "workflow_phase":
+			key += fmt.Sprint("p", row.Index, row.Title, "\x00")
+		case "workflow_agent":
+			// An agent that got its first reply is a change of its
+			// counts only: workflow_agent_tool_calls.
+			key += fmt.Sprint("a", row.Index, strings.Replace(row.State, "progress", "start", 1), row.AgentID, row.Attempt, "\x00")
+			callKey += fmt.Sprint(row.Index, row.State, ":", row.ToolCalls, " ", row.Tokens, " ")
+		default:
+			continue
+		}
+		b, _ := json.Marshal(row)
+		m := map[string]any{}
+		_ = json.Unmarshal(b, &m)
+		if row.Type == "workflow_agent" && row.State != "start" {
+			m["tokens"], m["toolCalls"] = row.Tokens, row.ToolCalls
+		}
+		rows = append(rows, m)
+	}
+	if len(rows) == 0 || ts.wfRows[p.TaskID] == key && ts.wfCalls[p.TaskID] == callKey {
+		return
+	}
+	f := map[string]any{"tool_use_id": w.CallID, "description": firstOf(w.Description, w.Name), "summary": firstOf(w.Description, w.Name),
+		"usage": map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}}
+	if p.Row.Type == "workflow_agent" {
+		f["description"], f["last_tool_name"] = p.Row.Label, p.Row.Label
+		if p.Row.PhaseTitle != "" {
+			f["description"] = p.Row.PhaseTitle + ": " + p.Row.Label
+		}
+	}
+	if ts.wfRows[p.TaskID] == key {
+		f["workflow_agent_tool_calls"] = []map[string]any{{"index": p.Row.Index, "toolCalls": p.Row.ToolCalls}}
+	} else {
+		f["workflow_progress"] = rows
+	}
+	ts.wfRows[p.TaskID], ts.wfCalls[p.TaskID] = key, callKey
+	r.emit(r.taskMsg("task_progress", w.TaskID, e, f))
 }

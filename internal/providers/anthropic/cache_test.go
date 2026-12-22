@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,7 +56,8 @@ func skeleton(body map[string]any, beta string) string {
 				n++
 			}
 		}
-		fmt.Fprintf(&b, "tools %d, %d with cache_control\n", len(tools), n)
+		real := slices.DeleteFunc(slices.Clone(tools), func(t any) bool { return t.(map[string]any)["name"] == placeholderName })
+		fmt.Fprintf(&b, "tools %d, %d with cache_control\n", len(real), n)
 	}
 	for i, m := range body["messages"].([]any) {
 		msg := m.(map[string]any)

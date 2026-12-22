@@ -72,10 +72,11 @@ func (m *reportFindingsModule) provider(_ *workspace.Workspace, info builtin.Ses
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	sess, err := m.s.SessionGet(ctx, info.SessionID)
-	if err != nil || sess.Kind == session.KindSubagent && !m.s.ForkOfMainConversation(ctx, sess) {
-		return nil, nil // a fork has its parent's tools (agents.go toolFilterOf)
+	if _, err := m.s.SessionGet(ctx, info.SessionID); err != nil {
+		return nil, nil
 	}
+	// A subagent started in the background goes without it (agents.go
+	// toolFilterOf).
 	return []tools.Tool{builtin.NewReportFindingsTool()}, nil
 }
 

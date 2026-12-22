@@ -883,7 +883,7 @@ func (s *Services) SessionToolsListing(ctx context.Context, sessionID string) []
 	}
 	ws.SetExtraRoots(ExtraRoots(sess))
 	cfg := builtin.DefaultShellConfig()
-	cfg.HideSearchTools = !s.searchToolsOn(sess)
+	cfg.HideSearchTools = !s.searchToolsOffered(ctx, sess)
 	cfg.Runner = s.shellRunner()
 	reg, err := builtin.RegistryForSession(ws, cfg, builtin.SessionInfo{
 		SessionID: sess.ID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,

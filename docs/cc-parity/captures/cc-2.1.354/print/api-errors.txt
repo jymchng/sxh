@@ -1,0 +1,70 @@
+==== --output-format stream-json: HTTP 400, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "a6387f52-6793-4cb7-82d0-da0c297c4285", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "API Error: 400 bad thing"}]}, "parent_tool_use_id": null, "error": "unknown", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 400, "api_error_params": {"server_message": "bad thing"}, "api_error_type": "invalid_request_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 400, "api_error_type": "invalid_request_error", "result": "API Error: 400 bad thing", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+#3 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+#4 claude-opus-5-5, 1 messages, tools Agent Bash CronCreate CronDelete CronList Edit EnterWorktree ExitWorktree ListAgents Monitor NotebookEdit Read ReportFindings ScheduleWakeup SendMessage Skill TaskStop WebFetch WebSearch Workflow Write
+   user {"type": "text", "text": "<system-reminder>\nYou are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5. Assistant knowledge cutoff is June 2026.\n</system-reminder>"}
+   user {"type": "text", "text": "<system-reminder>\nWhile bypass permissions mode is active:\n\nYou can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.\n</system-reminder>"}
+   user {"type": "text", "text": "<system-reminder>\nToolSearch is no longer available. Tools listed earlier as deferred that are still available are declared in full: call them directly.\n</system-reminder>\n"}
+
+==== --output-format stream-json: HTTP 401, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "e010642c-35f1-42ad-9fa4-16f395e9aa4b", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "Failed to authenticate. API Error: 401 said by server"}]}, "parent_tool_use_id": null, "error": "authentication_failed", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 401, "api_error_params": {"own_words": "Failed to authenticate.", "server_message": "said by server"}, "api_error_type": "authentication_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 401, "api_error_type": "authentication_error", "result": "Failed to authenticate. API Error: 401 said by server", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --output-format stream-json: HTTP 403, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "72b91cee-75e9-4448-8d5d-eb2445405f86", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "API Error: 403 said by server"}]}, "parent_tool_use_id": null, "error": "authentication_failed", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 403, "api_error": "request_forbidden", "api_error_params": {"server_message": "said by server"}, "api_error_type": "permission_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 403, "api_error_type": "permission_error", "api_error": "request_forbidden", "result": "API Error: 403 said by server", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --output-format stream-json: HTTP 404, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "385d78db-bd84-46fa-a59e-2ed71c297296", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model."}]}, "parent_tool_use_id": null, "error": "model_not_found", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 404, "api_error_type": "not_found_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 404, "api_error_type": "not_found_error", "result": "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+
+==== --output-format stream-json: HTTP 413, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "50fb791e-7f4d-48c1-bfeb-c0827e96bc09", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation."}]}, "parent_tool_use_id": null, "error": "invalid_request", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 413, "api_error": "request_too_large", "api_error_type": "request_too_large"}
+{"stop_reason": "stop_sequence", "terminal_reason": "image_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 413, "api_error_type": "request_too_large", "api_error": "request_too_large", "result": "Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation.", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --output-format stream-json: HTTP 429, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "33988a9b-e016-425b-b246-142a9a61f171", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "API Error: Request rejected (429) · said by server"}]}, "parent_tool_use_id": null, "error": "rate_limit", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 429, "api_error_params": {"server_message": "said by server"}, "api_error_type": "rate_limit_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 429, "api_error_type": "rate_limit_error", "result": "API Error: Request rejected (429) · said by server", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --output-format stream-json: HTTP 500, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "b32ad216-2a87-4a93-9d76-96a83aa0d63a", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "API Error: 500 said by server. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:43331)."}]}, "parent_tool_use_id": null, "error": "server_error", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 500, "api_error_params": {"server_message": "said by server"}, "api_error_type": "api_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 500, "api_error_type": "api_error", "result": "API Error: 500 said by server. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:43331).", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --output-format stream-json: HTTP 529, CLAUDE_CODE_MAX_RETRIES=0
+--- stdout
+{"type": "assistant", "message": {"id": "87cffdca-cf62-437f-99a3-52da24fe6789", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence", "type": "message", "content": [{"type": "text", "text": "API Error: 529 said by server. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:35977)."}]}, "parent_tool_use_id": null, "error": "server_error", "request_id": "req_stub", "is_api_error_message": true, "api_error_status": 529, "api_error_params": {"server_message": "said by server"}, "api_error_type": "overloaded_error"}
+{"stop_reason": "stop_sequence", "terminal_reason": "api_error", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": 529, "api_error_type": "overloaded_error", "result": "API Error: 529 said by server. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:35977).", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}

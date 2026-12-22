@@ -90,9 +90,13 @@ type AgentOutcome struct {
 	ToolsUsed  []string
 	// Skipped: the agent was skipped (agent() returns null).
 	Skipped bool
+	// ErrName is the name of the JavaScript error Err throws ("" = Error).
+	ErrName string
 	// APIError: the agent ended on an API error (agent() returns null and
 	// the run logs "[label] failed: <APIError>").
 	APIError string
+	// Refused: that error is a refusal of the model's safeguards.
+	Refused bool
 	// Err is thrown into the script.
 	Err error
 }
@@ -143,10 +147,12 @@ type Result struct {
 	// Value is the script's return value as JSON (nil: undefined).
 	Value json.RawMessage
 	// Error is set when the script threw ("Name: message").
-	Error         string
-	Logs          []string
-	AgentCount    int
-	Failures      []string
+	Error      string
+	Logs       []string
+	AgentCount int
+	Failures   []string
+	// Refused: the model's safeguards stopped one of the agents.
+	Refused       bool `json:",omitempty"`
 	JournalReplay string
 	ToolsUsed     []string
 	DurationMs    int64
@@ -228,6 +234,7 @@ type realm struct {
 	mu        sync.Mutex // guards logs, failures, tools, progress emission
 	logs      []string
 	failures  []string
+	refused   bool // the safeguards stopped one of the agents
 	toolsUsed map[string]bool
 	toolOrder []string
 
@@ -284,7 +291,7 @@ func Run(ctx context.Context, body string, opts Options) Result {
 	res.DurationMs = time.Since(r.start).Milliseconds()
 	r.mu.Lock()
 	res.Logs = append([]string(nil), r.logs...)
-	res.Failures = append([]string(nil), r.failures...)
+	res.Failures, res.Refused = append([]string(nil), r.failures...), r.refused
 	res.ToolsUsed = append([]string(nil), r.toolOrder...)
 	r.mu.Unlock()
 	res.AgentCount = r.agents
@@ -1002,7 +1009,11 @@ func (r *realm) settle(req AgentRequest, out AgentOutcome, agentID string, start
 	}
 	if out.Err != nil {
 		failed()
-		r.do(reject, r.jsError("Error", out.Err.Error()))
+		name := out.ErrName
+		if name == "" {
+			name = "Error"
+		}
+		r.do(reject, r.jsError(name, out.Err.Error()))
 		return
 	}
 	if out.Skipped {
@@ -1011,6 +1022,7 @@ func (r *realm) settle(req AgentRequest, out AgentOutcome, agentID string, start
 		return
 	}
 	if out.APIError != "" {
+		r.refused = r.refused || out.Refused
 		r.fail(fmt.Sprintf("[%s] failed: %s", req.Label, out.APIError), true)
 		failed()
 		r.do(resolve, goja.Null())

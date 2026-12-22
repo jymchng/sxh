@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -24,7 +25,10 @@ const (
 	ErrCodeProvider       = "provider"
 	ErrCodeIterationLimit = "iteration_limit"
 	ErrCodeHook           = "hook"
-	ErrCodeInternal       = "internal"
+	// ErrCodeStructuredOutput: no StructuredOutput call matched the
+	// schema within the limit.
+	ErrCodeStructuredOutput = "structured_output"
+	ErrCodeInternal         = "internal"
 )
 
 // Turn metadata keys holding the classification of a failed turn.
@@ -43,6 +47,7 @@ const (
 	MetaErrorRequestID = "error_request_id"
 	MetaErrorDetails   = "error_details"
 	MetaErrorType      = "error_type"
+	MetaErrorModel     = "error_model"
 )
 
 // setTurnAPIError records Claude Code's API error message of a failed
@@ -65,6 +70,12 @@ func setTurnAPIError(tr *turn.Turn, m *providers.APIErrorMessage) {
 	set(MetaErrorRequestID, m.RequestID)
 	set(MetaErrorDetails, m.Details)
 	set(MetaErrorType, m.ErrorType)
+	set(MetaErrorModel, m.Model)
+	if r := m.Refusal; r != nil {
+		raw, _ := json.Marshal(TurnRefusal{Model: m.Model, Category: r.Category, Explanation: r.Explanation, MessageID: r.MessageID,
+			Structured: r.Structured, Replied: r.Replied})
+		set(MetaErrorRefusal, string(raw))
+	}
 	if m.Status != 0 {
 		tr.Metadata[MetaErrorStatus] = strconv.Itoa(m.Status)
 	}
@@ -91,7 +102,10 @@ func ClassifyTurnError(err error) (code string, retryable bool) {
 		}
 		return ErrCodeProvider, pe.Retryable
 	}
+	var so *agent.StructuredOutputError
 	switch {
+	case errors.As(err, &so):
+		return ErrCodeStructuredOutput, false
 	case errors.Is(err, agent.ErrIterationLimit):
 		return ErrCodeIterationLimit, false
 	case errors.Is(err, context.DeadlineExceeded):

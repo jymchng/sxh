@@ -140,6 +140,9 @@ func RegisterSubmitOptionsHook(h SubmitOptionsHook) {
 
 // submitDone records the submitted turn id.
 func (m *Model) submitDone(r rpcMsg) {
+	if t, ok := r.value.(state.Turn); ok && r.err == nil && t.ID != "" {
+		m.notePromptSent(t.ID, r.tag)
+	}
 	if m.pending == nil || m.pending.text != r.tag {
 		return
 	}

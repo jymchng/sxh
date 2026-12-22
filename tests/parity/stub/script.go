@@ -69,6 +69,10 @@ type Reply struct {
 	// StopReason defaults to tool_use when the content has a tool call,
 	// end_turn otherwise.
 	StopReason string `json:"stop_reason,omitempty"`
+	// StopDetails is sent beside the stop reason: what the API says of a
+	// "refusal", for example {"type":"refusal","category":"cyber",
+	// "explanation":"..."}.
+	StopDetails json.RawMessage `json:"stop_details,omitempty"`
 	// Status, when 400 or more, answers with Claude's error body
 	// {"type":"error","error":{"type":ErrorType,"message":Message}}.
 	Status    int    `json:"status,omitempty"`

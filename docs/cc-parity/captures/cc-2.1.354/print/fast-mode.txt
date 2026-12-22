@@ -1,0 +1,128 @@
+==== fastMode in --settings
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "on"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "on", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5 speed fast, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== fastMode in the user settings
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== fastMode in the project settings
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== --settings fastMode, claude-haiku-4-5
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-haiku-4-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-haiku-4-5, 1 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "<system-reminder>\nYou are powered by the model named Haiku 4.5. The exact model ID is claude-haiku-4-5. Assistant knowledge cutoff is February 2025.\n</system-reminder>"}
+   user {"type": "text", "text": "<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>"}
+   user {"type": "text", "text": "say hi"}
+
+==== --settings fastMode, CLAUDE_CODE_DISABLE_FAST_MODE=1
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "disabled_by_env"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "disabled_by_env", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== "/fast on"
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "9a713c49-e269-42b7-9119-c8701928addc", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode unavailable: Fast mode is not available in the Agent SDK"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode unavailable: Fast mode is not available in the Agent SDK</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode unavailable: Fast mode is not available in the Agent SDK", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast"
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "585e95ad-ca27-4591-a062-c77d766d86b9", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode unavailable: Fast mode is not available in the Agent SDK"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode unavailable: Fast mode is not available in the Agent SDK</local-command-stdout>", "local_command_run": {"command": "fast", "args": ""}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode unavailable: Fast mode is not available in the Agent SDK", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast off"
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "283037be-d5d1-4445-bdb1-7fe1642a4555", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode OFF (this session only)"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode OFF (this session only)</local-command-stdout>", "local_command_run": {"command": "fast", "args": "off"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode OFF (this session only)", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast on", fastMode in the user settings
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "17fc5b6c-06dc-47d3-85fd-25a3a77f7d11", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode unavailable: Fast mode is not available in the Agent SDK"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode unavailable: Fast mode is not available in the Agent SDK</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode unavailable: Fast mode is not available in the Agent SDK", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast on", --settings fastMode
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "on"}
+{"type": "assistant", "message": {"id": "87728635-b87c-4c69-a5ee-67fdb0d4f353", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "↯ Fast mode ON · $8/$40 per Mtok (this session only)"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>↯ Fast mode ON · $8/$40 per Mtok (this session only)</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "on", "safety_stops": 0, "subtype": "success", "result": "↯ Fast mode ON · $8/$40 per Mtok (this session only)", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast off", --settings fastMode
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "c36ab4d0-3119-40a4-a134-dc94484b248f", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode OFF (this session only)"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode OFF (this session only)</local-command-stdout>", "local_command_run": {"command": "fast", "args": "off"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode OFF (this session only)", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast on", --settings fastMode, claude-haiku-4-5
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off"}
+{"type": "assistant", "message": {"id": "7899b03b-92d9-4fd0-ac10-546111d63d7a", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "↯ Fast mode ON · model set to `Opus 5.5` · $8/$40 per Mtok (this session only)"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>↯ Fast mode ON · model set to `Opus 5.5` · $8/$40 per Mtok (this session only)</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "safety_stops": 0, "subtype": "success", "result": "↯ Fast mode ON · model set to `Opus 5.5` · $8/$40 per Mtok (this session only)", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== "/fast on", --settings fastMode, CLAUDE_CODE_DISABLE_FAST_MODE=1
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "disabled_by_env"}
+{"type": "assistant", "message": {"id": "b3865228-1d30-4eb0-b698-c7c65e20dc7b", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode is not available"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode is not available</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "disabled_by_env", "safety_stops": 0, "subtype": "success", "result": "Fast mode is not available", "local_command": "fast", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== --settings fastMode, stream-json input: /fast off, hello, /fast on, hello again
+--- stdout
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "c4cc8dcc-9ca0-4f3d-953e-cbf4abc61d18", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode OFF (this session only)"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode OFF (this session only)</local-command-stdout>", "local_command_run": {"command": "fast", "args": "off"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode OFF (this session only)", "local_command": "fast", "type": "result", "result_index": 0}
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 1}
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"id": "196878f4-5b37-4de1-af33-29bbe644c1bb", "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "end_turn", "type": "message", "content": [{"type": "text", "text": "Fast mode unavailable: Fast mode is not available in the Agent SDK"}]}, "parent_tool_use_id": null, "local_command_source": "<local-command-stdout>Fast mode unavailable: Fast mode is not available in the Agent SDK</local-command-stdout>", "local_command_run": {"command": "fast", "args": "on"}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "subtype": "success", "result": "Fast mode unavailable: Fast mode is not available in the Agent SDK", "local_command": "fast", "type": "result", "result_index": 2}
+{"type": "system", "subtype": "init", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required"}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0002", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 3}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\n"}
+   user {"type": "text", "text": "<command-name>/fast</command-name>\n            <command-message>fast</command-message>\n            <command-args>off</command-args>\n"}
+   user {"type": "text", "text": "<local-command-stdout>Fast mode OFF (this session only)</local-command-stdout>\n"}
+   user {"type": "text", "text": "hello"}
+#2 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"text": "plain answer", "type": "text"}
+   user {"type": "text", "text": "<command-name>/fast</command-name>\n            <command-message>fast</command-message>\n            <command-args>on</command-args>\n"}
+   user {"type": "text", "text": "<local-command-stdout>Fast mode unavailable: Fast mode is not available in the Agent SDK</local-command-stdout>\n"}
+   user {"type": "text", "text": "hello again"}

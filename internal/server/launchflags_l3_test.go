@@ -257,7 +257,8 @@ func TestStructuredOutput(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
-	if len(reqs) != 4 {
+	// The accepted call ends the turn (Claude Code 2.1.354).
+	if len(reqs) != 3 {
 		for _, r := range reqs {
 			t.Logf("--- %d msgs, sys %.40q, last %.200q", len(r.Messages), r.System, r.Messages[len(r.Messages)-1].Text())
 		}
@@ -273,7 +274,7 @@ func TestStructuredOutput(t *testing.T) {
 		t.Fatalf("StructuredOutput tool: %+v", tool)
 	}
 	all := ""
-	for _, m := range reqs[3].Messages {
+	for _, m := range reqs[2].Messages {
 		all += m.Text() + "\n"
 		for _, b := range m.Blocks {
 			if r, ok := b.(providers.ToolResultBlock); ok {
@@ -281,7 +282,7 @@ func TestStructuredOutput(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"You MUST call the StructuredOutput tool to complete this request.", "must be integer", "Structured output provided successfully"} {
+	for _, want := range []string{"You MUST call the StructuredOutput tool to complete this request.", "must be integer"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("conversation lacks %q:\n%s", want, all)
 		}

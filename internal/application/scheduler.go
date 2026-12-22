@@ -106,7 +106,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 	}
 	m.svc = svc
 	s.RegisterToolProvider(func(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents, Disabled: s.cronDisabled, Subagent: s.notMainConversation}), nil
+		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents, Disabled: s.cronDisabled, Subagent: s.notMainConversation, Owner: s.cronOwner}), nil
 	})
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) {
@@ -268,6 +268,21 @@ const envDisableCron = "CLAUDE_CODE_DISABLE_CRON"
 // fires; CronList says so and CronDelete still removes jobs.
 func (s *Services) cronDisabled(ctx context.Context, sessionID string) bool {
 	return EnvTruthy(s.SessionEnvLookup(ctx, sessionID), envDisableCron)
+}
+
+// cronOwner is the session that owns the scheduled tasks a session's
+// Cron tools manage: the main conversation of a subagent (whose own
+// session ends with its task), else the session itself.
+func (s *Services) cronOwner(ctx context.Context, sessionID string) string {
+	id := sessionID
+	for i := 0; i < 16; i++ {
+		sess, err := s.SessionGet(ctx, id)
+		if err != nil || sess.Kind != session.KindSubagent || sess.Config[ConfigTeammate] != "" || sess.ParentSessionID == "" {
+			break
+		}
+		id = sess.ParentSessionID
+	}
+	return id
 }
 
 // notMainConversation reports a subagent's or a teammate's session

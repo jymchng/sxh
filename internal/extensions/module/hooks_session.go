@@ -165,7 +165,7 @@ func (m *Module) sessionStartPayload(ctx context.Context, t application.TurnStar
 	return p
 }
 
-// promptBlockedText words a UserPromptSubmit hook's block as Claude Code
+// promptBlocked words a UserPromptSubmit hook's block as Claude Code
 // 2.1.346 does (probed):
 //
 //	UserPromptSubmit operation blocked by hook:
@@ -178,8 +178,9 @@ func (m *Module) sessionStartPayload(ctx context.Context, t application.TurnStar
 // ("Blocked by hook" without one). hookSpecificOutput's
 // suppressOriginalPrompt leaves the "Original prompt:" part out, and so
 // does a prompt that is not the text the user typed (a command's). A
-// hook's continue: false reads "Operation stopped by hook: <stopReason>".
-func promptBlockedText(res hooks.Result, t application.TurnStart) string {
+// hook's continue: false reads "Operation stopped by hook: <stopReason>",
+// without a reason "Operation stopped by hook".
+func promptBlocked(res hooks.Result, t application.TurnStart) application.TurnStartDecision {
 	var o *hooks.Outcome
 	for i := range res.Outcomes {
 		if res.Outcomes[i].Blocked || res.Outcomes[i].Stopped {
@@ -188,20 +189,60 @@ func promptBlockedText(res hooks.Result, t application.TurnStart) string {
 		}
 	}
 	if o == nil {
-		return res.Reason
+		return application.TurnStartDecision{Block: true, Reason: res.Reason}
 	}
 	if o.Stopped {
-		return "Operation stopped by hook: " + o.StopReason
+		return promptStopped(o.StopReason)
 	}
-	reason := o.Message
+	reason, said := o.Message, o.Message
 	if !o.JSON && o.Hook.TypeOf() == config.HookCommand && o.ExitCode == 2 {
-		reason = "[" + o.Hook.Label() + "]: " + nonEmpty(o.Stderr, "No stderr output")
+		said = nonEmpty(o.Stderr, "No stderr output")
+		reason = "[" + o.Hook.Label() + "]: " + said
 	} else if !o.JSON {
 		reason = res.Reason
+		said = reason
 	}
-	text := "UserPromptSubmit operation blocked by hook:\n" + reason
+	prompt := ""
 	if !o.SuppressOriginalPrompt && t.Meta[turn.MetaCommandName] == "" && strings.TrimSpace(t.Input) != "" {
-		text += "\n\nOriginal prompt: " + t.Input
+		prompt = t.Input
 	}
-	return text
+	return promptRefused("UserPromptSubmit", reason, said, prompt)
+}
+
+// promptStopped is the decision of a hook's continue: false.
+func promptStopped(reason string) application.TurnStartDecision {
+	text := "Operation stopped by hook"
+	if reason != "" {
+		text += ": "
+	}
+	return application.TurnStartDecision{Block: true, Reason: text + reason, Hook: &application.PromptHook{
+		Kind: application.PromptHookStopped, Reason: reason, ReasonAt: utf16Len(text)}}
+}
+
+// promptRefused is the decision of a hook of event that blocked: reason
+// as the user reads it, said as the hook gave it, and the prompt to
+// name ("" for none).
+func promptRefused(event, reason, said, prompt string) application.TurnStartDecision {
+	text := event + " operation blocked by hook:\n"
+	h := &application.PromptHook{Kind: application.PromptHookBlocked, Event: event, Reason: strings.TrimSpace(said), ReasonAt: utf16Len(text)}
+	text += reason
+	h.ReasonEnd = utf16Len(text)
+	if prompt != "" {
+		text += "\n\nOriginal prompt: "
+		h.PromptAt = utf16Len(text)
+		text += prompt
+	}
+	return application.TurnStartDecision{Block: true, Reason: text, Hook: h}
+}
+
+// utf16Len is the length of s as JavaScript counts it.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xFFFF {
+			n++
+		}
+	}
+	return n
 }

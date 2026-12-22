@@ -46,6 +46,9 @@ type msgFinishTurn struct {
 	Retryable bool
 	// APIError is Claude Code's message for a provider failure.
 	APIError *providers.APIErrorMessage
+	// PromptHook: a hook ended the turn before the model saw its prompt
+	// (MetaPromptHook).
+	PromptHook string
 }
 
 func (msgFinishTurn) Type() string { return "session/finish-turn" }
@@ -278,7 +281,17 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 		if reason == "" {
 			reason = "blocked by a turn-start hook"
 		}
-		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
+		var kept *conversation.Item
+		if decision.hookKind() == PromptHookStopped && !isCommandTurn(tr) && !a.svc.wakeHasMessages(ctx, tr) {
+			a.svc.saveInputImages(ctx, sess, tr, false)
+			if kept, err = userItemWith(tr, a.svc.mentionAttachments(ctx, sess, tr)); err != nil {
+				return err
+			}
+		}
+		if err := a.leavePromptHook(ctx, tr, decision, kept); err != nil {
+			return err
+		}
+		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "blocked: " + reason, PromptHook: decision.hookKind()})
 	}
 
 	from := tr.Status
@@ -522,6 +535,12 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 			tr.Metadata = map[string]string{}
 		}
 		tr.Metadata[MetaInterruptedBy] = InterruptedBySendNow
+	}
+	if m.PromptHook != "" {
+		if tr.Metadata == nil {
+			tr.Metadata = map[string]string{}
+		}
+		tr.Metadata[MetaPromptHook] = m.PromptHook
 	}
 	if tr.Status == turn.Failed {
 		setTurnErrorCode(tr, m.Code, m.Retryable)
@@ -820,7 +839,7 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 		// placeholder reads it; feature turn_error_class);
 		// error_request_id is the failed response's request id
 		// (feature turn_error_request_id: print mode's request_id).
-		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType, MetaErrorRequestID} {
+		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType, MetaErrorRequestID, MetaErrorRefusal} {
 			if v := tr.Metadata[k]; v != "" {
 				payload[k] = v
 			}
@@ -828,6 +847,9 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	}
 	if by := tr.Metadata[MetaInterruptedBy]; by != "" {
 		payload[MetaInterruptedBy] = by
+	}
+	if by := tr.Metadata[MetaPromptHook]; by != "" {
+		payload[MetaPromptHook] = by
 	}
 	return evm(typ, payload).WithRecord(turnRecord(tr))
 }

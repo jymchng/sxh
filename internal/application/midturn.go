@@ -127,7 +127,7 @@ func (s *Services) runMidTurnPromptHooks(ctx context.Context, t TurnStart) (Turn
 			extra = append(extra, d.AdditionalContext)
 		}
 		if d.Block {
-			return TurnStartDecision{Block: true, Reason: d.Reason}, nil
+			return TurnStartDecision{Block: true, Reason: d.Reason, Hook: d.Hook}, nil
 		}
 	}
 	out.AdditionalContext = strings.Join(extra, "\n\n")
@@ -461,7 +461,10 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			if reason == "" {
 				reason = "blocked by a turn-start hook"
 			}
-			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
+			if err := a.leavePromptHook(ctx, q, dec, nil); err != nil {
+				s.log.Warn("prompt hook: notice", "turn", q.ID, "err", err)
+			}
+			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Cancelled, Err: "blocked: " + reason, PromptHook: dec.hookKind()})
 			continue
 		}
 		command := sendNowCommand(q)

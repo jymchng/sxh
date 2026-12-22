@@ -265,7 +265,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.heapdump {name?}` → `{heap_path, diag_path, diagnostics, report}` — feature `heap_dump` (the `/heapdump` command, CMD-43): the daemon writes a pprof heap profile of itself, `<name>-sxh-daemon.heap.pprof` (`sxh-daemon.heap.pprof` without a name), and `…-diagnostics.json` next to it, both mode 0600, in the daemon user's `~/Desktop` (on Linux with no Desktop folder, the home directory). `name` is a label only: path separators in it are replaced, and the folder is never the caller's choice. `diagnostics` holds the memory figures (`rss`, `peak_rss`, `heap_inuse`, `stack_inuse`, `goroutines`, `open_file_descriptors`, `potential_leaks[]`, …) and `report` the same as text lines. `-32005` with `Couldn't create heap dump: <why>` when the files cannot be written. Not served on a session socket.
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?, name_source?, cleared_from?}` → `Session`
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?, name_source?, cleared_from?, no_persistence?}` → `Session`
+  `no_persistence: true` (feature `session_no_persistence`) is for a
+  session its client deletes when it leaves: no transcript or other file
+  is kept for it, `session.list` leaves it out, and deleting it removes
+  the logs of its background processes.
   (area create checks may reject with a coded error). `cleared_from`
   (feature `session_create_cleared_from`) is the session `/clear`
   replaces: the new session keeps its loaded mods, which hear

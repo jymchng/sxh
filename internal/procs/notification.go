@@ -466,6 +466,7 @@ type AgentNotice struct {
 	// parent's turn was stopped) or "" (unknown).
 	StoppedBy      string
 	Result         string // the agent's final text
+	Note           string // a paragraph after the standing note
 	Usage          *AgentUsage
 	WorktreePath   string
 	WorktreeBranch string
@@ -530,6 +531,9 @@ func AgentNotification(a AgentNotice) TaskNotification {
 	note := AgentNoteText
 	if a.Status == TaskCompleted && a.Waiting {
 		note = AgentWaitingNoteText
+	}
+	if a.Note != "" {
+		note += "\n\n" + a.Note
 	}
 	body := "\n<note>" + xmlEscape(note) + "</note>"
 	if a.Result != "" {

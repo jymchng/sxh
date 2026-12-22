@@ -42,6 +42,35 @@ func fastFor(sess *session.Session, providerType, model string) bool {
 		sess.Config[ConfigFastMode] == "true" && claudemodel.Canonical(sess.Config[ConfigFastModeModel]) == claudemodel.Canonical(model)
 }
 
+// Why fast mode is off (Claude Code's fast_mode_disabled_reason).
+const (
+	FastDisabledByEnv = "disabled_by_env"
+	FastNeedsOptIn    = "sdk_opt_in_required"
+)
+
+// FastModeNeedsOptIn reports a -p session that did not opt in to fast
+// mode: neither --settings nor the managed settings turn it on, or /fast
+// off took it back. /fast cannot turn it on there (Claude Code 2.1.354,
+// captures/cc-2.1.354/print/fast-mode.txt).
+func (s *Services) FastModeNeedsOptIn(ctx context.Context, sess *session.Session) bool {
+	return sess != nil && sess.Config[ConfigEntrypoint] == EntrypointHeadless && !FastModeDisabled() && !s.FastModeOn(ctx, sess)
+}
+
+// FastModeState is Claude Code's fast_mode_state ("on" or "off") of a
+// session on model, and why fast mode is not available to it ("" when it
+// is, also on a model without fast output).
+func (s *Services) FastModeState(ctx context.Context, sess *session.Session, provider, model string) (state, reason string) {
+	switch {
+	case FastModeDisabled():
+		return "off", FastDisabledByEnv
+	case s.FastModeNeedsOptIn(ctx, sess):
+		return "off", FastNeedsOptIn
+	case s.FastModeActive(ctx, sess, provider, model):
+		return "on", ""
+	}
+	return "off", ""
+}
+
 // FastModeOn reports whether a session is in fast mode. A -p session
 // takes the settings' fastMode from --settings and the managed settings
 // only (Claude Code 2.1.354, probes of 2026-12-22: the user's and the

@@ -58,7 +58,7 @@ beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
 system "Available tools: Bash, Rea" ephemeral
-tools 4, 0 with cache_control
+tools 3, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system text "# Environment" ephemeral
 `,

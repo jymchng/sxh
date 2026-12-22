@@ -90,7 +90,7 @@ func stopPrevented(res hooks.Result) bool {
 // prior is the number of blocks that led to this turn. The input is
 // queued from a goroutine: the turn's session is still busy ending it.
 func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res hooks.Result, ended error, prior int) {
-	if !res.Blocked || ended != nil || stopPrevented(res) {
+	if !res.Blocked || ended != nil || stopPrevented(res) || m.app.StructuredGiven(turnID) {
 		return
 	}
 	n := prior + 1
@@ -114,7 +114,7 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 // continued turn (Claude Code: a blocking SubagentStop hook makes the
 // subagent continue). Same block cap as Stop hooks.
 func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, res hooks.Result, ended error, prior int) {
-	if !res.Blocked || ended != nil || stopPrevented(res) {
+	if !res.Blocked || ended != nil || stopPrevented(res) || m.app.StructuredGiven(turnID) {
 		return
 	}
 	n := prior + 1

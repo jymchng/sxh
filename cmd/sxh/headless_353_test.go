@@ -41,7 +41,7 @@ func TestEarlierResultsAndRunStructuredOutput(t *testing.T) {
 		f := daemonlink.NewFake()
 		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
 		var out, errw bytes.Buffer
-		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), waitBackground: true, schema: true}
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), waitBackground: true}
 		done := make(chan int, 1)
 		go func() { done <- r.run(context.Background(), "start it", make(chan os.Signal)) }()
 		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
@@ -120,6 +120,15 @@ func TestPrintModeErrorText(t *testing.T) {
 	want := "There's an issue with the selected model (claude-opus-5). It may not exist or you may not have access to it. Run --model to pick a different model."
 	if got := printModeErrorText(in); got != want {
 		t.Errorf("printModeErrorText = %q", got)
+	}
+	// 2.1.354, captures cc-2.1.354/print/api-errors.txt.
+	for in, want := range map[string]string{
+		"Fix external API key · API Error: 401 said by server": "Failed to authenticate. API Error: 401 said by server",
+		"Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Run /compact, or double press esc to go back and remove attachments.": "Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation.",
+	} {
+		if got := printModeErrorText(in); got != want {
+			t.Errorf("printModeErrorText = %q", got)
+		}
 	}
 	if got := printModeErrorText("Credit balance is too low"); got != "Credit balance is too low" {
 		t.Errorf("another text changed: %q", got)

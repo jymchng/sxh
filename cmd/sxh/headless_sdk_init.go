@@ -160,8 +160,9 @@ func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 		Enabled bool `json:"enabled"`
 	}
 	body["sandbox_enabled"] = c.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled
-	body["fast_mode_state"] = "off"
-	body["fast_mode_disabled_reason"] = "sdk_opt_in_required"
+	id, _ := sid["session_id"].(string)
+	fast, why := fastModeState(c.link, id)
+	setFastMode(body, fast, why)
 	c.mu.Lock()
 	busy := c.turn != "" || c.running != nil
 	c.mu.Unlock()

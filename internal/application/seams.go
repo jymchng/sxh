@@ -119,6 +119,9 @@ type TurnStartDecision struct {
 	// "blocked: <Reason>" and no user_message item is written.
 	Block  bool
 	Reason string
+	// Hook says which hook blocked it and how; nil: the turn ends with
+	// the error alone.
+	Hook *PromptHook
 	// AdditionalContext is persisted as a context item right after the
 	// user message and sent to the model with it.
 	AdditionalContext string
@@ -164,7 +167,7 @@ func (s *Services) runTurnStartHooks(ctx context.Context, t TurnStart) (TurnStar
 			extra = append(extra, d.AdditionalContext)
 		}
 		if d.Block {
-			return TurnStartDecision{Block: true, Reason: d.Reason}, nil
+			return TurnStartDecision{Block: true, Reason: d.Reason, Hook: d.Hook}, nil
 		}
 	}
 	out.AdditionalContext = strings.Join(extra, "\n\n")

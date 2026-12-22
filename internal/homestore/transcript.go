@@ -356,6 +356,12 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		}
 		row.Type, row.Subtype, row.Level = "system", "informational", "info"
 		row.Content = str("text")
+		switch kind, _ := c["kind"]; strings.Trim(string(kind), `"`) {
+		case agent.SystemKindRefusalRetry:
+			row.Level = "notice"
+		case agent.SystemKindPromptWithdrawn, application.SystemKindPromptHook:
+			row.Level = "warning"
+		}
 	case conversation.UserShell:
 		// A "!" command, as Claude Code writes it into the conversation.
 		row.Type = "user"

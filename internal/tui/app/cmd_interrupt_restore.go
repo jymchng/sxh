@@ -46,6 +46,26 @@ func init() {
 		m.comp.SetValue(input)
 		return nil
 	})
+	// A prompt a hook blocked is not in the conversation: it goes back
+	// into the composer (Claude Code 2.1.354). The turn of a new
+	// session's first prompt can arrive as a replayed event or in the
+	// snapshot, so the prompt just sent is looked up at every change.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "turn.cancelled" {
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		if ev.Decode(&p) == nil {
+			m.restoreBlocked(p.TurnID)
+		}
+		return nil
+	})
+	RegisterChangeHook(func(m *Model, _ state.Change) tea.Cmd {
+		m.restoreBlocked(feature[sentPrompt](m, "prompt.sent").turnID)
+		return nil
+	})
 	// The daemon took a cancelled turn out of the conversation
 	// (session.rewound, reason cancelled_before_output): its prompt is
 	// no longer in the transcript, so it must be in the composer, also
@@ -66,6 +86,35 @@ func init() {
 		}
 		return nil
 	})
+}
+
+// sentPrompt is the prompt last sent from the composer and its turn. The
+// text is kept here: a turn known only from its end has no input.
+type sentPrompt struct{ turnID, input string }
+
+// notePromptSent remembers that turn until it ends (submitDone).
+func (m *Model) notePromptSent(turnID, input string) {
+	*feature[sentPrompt](m, "prompt.sent") = sentPrompt{turnID: turnID, input: input}
+	m.restoreBlocked(turnID)
+}
+
+// restoreBlocked puts the prompt of a turn a hook blocked back into an
+// empty composer, once.
+func (m *Model) restoreBlocked(turnID string) {
+	t := m.s.Turn(turnID)
+	if turnID == "" || t == nil || !state.IsTerminalTurn(t.Status) {
+		return
+	}
+	input := t.Input
+	if st := feature[sentPrompt](m, "prompt.sent"); st.turnID == turnID {
+		if input == "" {
+			input = st.input
+		}
+		*st = sentPrompt{}
+	}
+	if t.Metadata["prompt_hook"] == "blocked" && t.FromUser() && m.comp.Empty() && strings.TrimSpace(input) != "" {
+		m.comp.SetValue(input)
+	}
 }
 
 // noteInterrupt remembers a user interrupt of a turn that has produced
