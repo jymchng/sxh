@@ -578,15 +578,8 @@ func (r headlessRun) ccChildAPIError(t *state.Turn, a *state.Subagent, parent st
 
 func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) map[string]any {
 	st, _ := strconv.Atoi(string(status))
-	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": ccUUID(r.sid, t.ID, "api-error"), "type": "message",
-		"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}},
-		"stop_reason": "stop_sequence", "stop_sequence": "", "diagnostics": nil, "container": nil, "stop_details": nil,
-		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-			"output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
-			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
-			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
-		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
-		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	msg := r.syntheticMessage(t.ID, text, "stop_sequence", "")
+	msg["error"] = ccAPIErrorCategory(t.Metadata["error_api"], st, text)
 	if class := t.Metadata["error_class"]; class != "" {
 		msg["error"] = class // Claude Code's own class of the error
 	}

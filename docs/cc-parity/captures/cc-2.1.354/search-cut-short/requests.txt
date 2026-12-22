@@ -1,0 +1,106 @@
+######## g1: Grep, files; a message sent now
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPAT"}
+   u R:The search stopped before it finished, because a new message interrupted it. These results are incomplete: more matches may exist.
+
+Found 3 files
+f1.txt
+f2.txt
+f3.txt
+   u T:look here
+######## g2: Grep, content (the stand-in gives no JSON: nothing read)
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPAT", "output_mode": "content"}
+   u R!:[Request interrupted by user for tool use]
+
+The search stopped before it finished, because a new message interrupted it. It is incomplete: no results are shown, but matches may exist.
+   u T:look here
+######## g3: Grep, count
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPAT", "output_mode": "count"}
+   u R:The search stopped before it finished, because a new message interrupted it. These results are incomplete: more matches may exist.
+
+f1.txt:1
+f2.txt:2
+f3.txt:3
+
+Found 6 total occurrences across 3 files.
+   u T:look here
+######## g4: Grep, nothing found yet
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPATNONE"}
+   u R!:[Request interrupted by user for tool use]
+
+The search stopped before it finished, because a new message interrupted it. It is incomplete: no results are shown, but matches may exist.
+   u T:look here
+######## g5: Glob
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Glob{"pattern": "**/slow*"}
+   u R:The search stopped before it finished, because a new message interrupted it. These results are incomplete: more matches may exist.
+
+f1.txt
+f2.txt
+f3.txt
+   u T:look here
+######## g6: Glob, nothing found yet
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Glob{"pattern": "**/slowNONE*"}
+   u R!:[Request interrupted by user for tool use]
+
+The search stopped before it finished, because a new message interrupted it. It is incomplete: no results are shown, but matches may exist.
+   u T:look here
+######## hg1: Grep, 3 s limit
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPAT"}
+   u R:The search stopped before it finished, most likely at its time limit, so these results are incomplete: more matches may exist. Search a more specific path or pattern.
+
+Found 3 files
+f1.txt
+f2.txt
+f3.txt
+######## hg4: Grep, limit, nothing found
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Grep{"pattern": "SLOWPATNONE"}
+   u R!:Ripgrep search timed out after 3 seconds. The search may have matched files but did not complete in time. Try searching a more specific path or pattern.
+######## hg5: Glob, limit
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Glob{"pattern": "**/slow*"}
+   u R:The search stopped before it finished, most likely at its time limit, so these results are incomplete: more matches may exist. Search a more specific path or pattern.
+
+f1.txt
+f2.txt
+f3.txt
+######## hg6: Glob, limit, nothing found
+--- 1 200 claude-opus-5-5 tools 5
+   u T:go
+--- 2 200 claude-opus-5-5 tools 5
+   u T:go
+   a U:Glob{"pattern": "**/slowNONE*"}
+   u R!:Ripgrep search timed out after 3 seconds. The search may have matched files but did not complete in time. Try searching a more specific path or pattern.

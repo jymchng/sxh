@@ -1,0 +1,94 @@
+== html403
+Couldn't complete authentication for "html403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== html200
+Couldn't complete authentication for "html200": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== text403
+Couldn't complete authentication for "text403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== json400
+Couldn't complete authentication for "json400": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== hct403
+Couldn't complete authentication for "hct403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== html500
+Couldn't complete authentication for "html500": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== empty403
+Couldn't complete authentication for "empty403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== meta403
+Couldn't complete authentication for "meta403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== ojson403
+Couldn't complete authentication for "ojson403": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== meta200
+Couldn't complete authentication for "meta200": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+== list
+Checking MCP server health…
+
+html403: http://127.0.0.1:38917/html403/mcp (HTTP) - ! Needs authentication
+html200: http://127.0.0.1:38917/html200/mcp (HTTP) - ! Needs authentication
+text403: http://127.0.0.1:38917/text403/mcp (HTTP) - ! Needs authentication
+json400: http://127.0.0.1:38917/json400/mcp (HTTP) - ! Needs authentication
+hct403: http://127.0.0.1:38917/hct403/mcp (HTTP) - ! Needs authentication
+html500: http://127.0.0.1:38917/html500/mcp (HTTP) - ! Needs authentication
+empty403: http://127.0.0.1:38917/empty403/mcp (HTTP) - ! Needs authentication
+meta403: http://127.0.0.1:38917/meta403/mcp (HTTP) - ! Needs authentication
+ojson403: http://127.0.0.1:38917/ojson403/mcp (HTTP) - ! Needs authentication
+meta200: http://127.0.0.1:38917/meta200/mcp (HTTP) - ✘ Failed to connect — JSON Parse error: Unrecognized token '<'
+html403:
+  Scope: Local config (private to you in this project)
+  Status: ! Needs authentication
+  Type: http
+  URL: http://127.0.0.1:38917/html403/mcp
+
+To remove this server, run: claude mcp remove html403 -s local
+== tty html403
+Starting authentication for "html403"…
+Couldn't complete authentication for "html403": SDK auth failed: Sign-in unavailable (HTTP 403). Check your proxy or firewall, or ask the server's owner.
+
+== tty html200
+Starting authentication for "html200"…
+Couldn't complete authentication for "html200": SDK auth failed: Sign-in returned a web page. Check your proxy, and the URL and any API key in this server's config.
+
+== tty text403
+Starting authentication for "text403"…
+Couldn't complete authentication for "text403": SDK auth failed: Dynamic Client Registration rejected (HTTP 403): plain refusal text
+
+== tty json400
+Starting authentication for "json400"…
+Couldn't complete authentication for "json400": SDK auth failed: Dynamic Client Registration rejected (HTTP 400): {"error": "invalid_client_metadata", "error_description": "<b>no</b> thanks"}
+
+== tty hct403
+Starting authentication for "hct403"…
+Couldn't complete authentication for "hct403": SDK auth failed: Sign-in unavailable (HTTP 403). Check your proxy or firewall, or ask the server's owner.
+
+== tty html500
+Starting authentication for "html500"…
+Couldn't complete authentication for "html500": SDK auth failed: Sign-in unavailable (HTTP 500). Check your proxy or firewall, or try again later.
+
+== tty empty403
+Starting authentication for "empty403"…
+Couldn't complete authentication for "empty403": SDK auth failed: Dynamic Client Registration rejected (HTTP 403):
+
+== tty meta403
+Starting authentication for "meta403"…
+Visit this URL to authorize:
+  ]8;;http://127.0.0.1:38917/authorize?response_type=code&client_id=cid&code_challenge=6v8lsuvLiRsYkjzFIl1QdQlvsxv24tuLtdWO69D1EK4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A63752%2Fcallback&state=i1U65L14c5XF5D_z2Zd2-VTPV6mz9RtMIrVQq7O52Io&resource=http%3A%2F%2F127.0.0.1%3A38917%2Fmeta403%2Fmcphttp://127.0.0.1:38917/authorize?response_type=code&client_id=cid&code_challenge=6v8lsuvLiRsYkjzFIl1QdQlvsxv24tuLtdWO69D1EK4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A63752%2Fcallback&state=i1U65L14c5XF5D_z2Zd2-VTPV6mz9RtMIrVQq7O52Io&resource=http%3A%2F%2F127.0.0.1%3A38917%2Fmeta403%2Fmcp]8;;
+
+Waiting for authorization… (^C to cancel)
+Or paste the redirect URL here: 
+== tty ojson403
+Starting authentication for "ojson403"…
+Couldn't complete authentication for "ojson403": SDK auth failed: Dynamic Client Registration rejected (HTTP 403): {"message": "other"}
+
+== tty meta200
+Starting authentication for "meta200"…
+Couldn't complete authentication for "meta200": SDK auth failed: JSON Parse error: Unrecognized token '<'
+
+

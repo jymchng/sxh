@@ -35,6 +35,7 @@ Capability strings (`runtime.capabilities.features`):
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
+| `image_errors` | an image that cannot be sent (damaged, unreadable) no longer refuses the prompt: `input.image.upload` answers with `error`, the `user_message` item's image has `error` instead of `data`, and the model gets `[Image could not be processed: <error>]` in its place (§8.1) |
 | `image_files` | the images of a prompt are saved to files the model is told about (`[Image: source: <path>]`, or a system message for a mid-turn prompt), and the `user_message` item's images carry their `path` (§8.1) |
 | `input_blocks` | `turn.submit {input}` takes an array of text blocks; the turn's user message reaches the model as one text block each (§8) |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
@@ -665,6 +666,18 @@ edit your message, or re-read the file if you still need it.` (headless:
 document: `a document`). The removal is durable: later requests leave
 the listed blocks out.
 
+A 400 whose whole message is `<model> does not support image input.` (or
+`… images.`) means that the model takes no images (Claude Code 2.1.354,
+D354-63). The request is made again without any; each is replaced by
+`[Image removed: this model does not accept images, …]`. The notice is
+then `{text: "API Error: This model can’t read images. Switch models to
+use them.", …, api_error_params: {media: "image", media_reason:
+"unsupported_by_model"}, images_refused_by: "<model>"}`, and later
+requests to that model leave images out without asking it, until the
+conversation is compacted. An `assistant_message` item answered without
+the images has `images_left_out_for: "<model>"`. A compaction leaves them
+out in the same way.
+
 **Still too long after a compaction** (Claude Code 2.1.346):
 `error_message` is `Prompt is too long · compacted, but the request is
 still about <N>k tokens, over the <M>k context limit`.
@@ -830,6 +843,13 @@ pasted images:
   2000x2000 pixels and 5 MiB of base64, scaled down and re-encoded as
   JPEG when it is larger. Anything else is -32602. At most 100 images in
   one prompt.
+- With feature `image_errors` an image of one of those types that cannot
+  be sent (a damaged PNG, no readable header, too large and undecodable)
+  is kept with the prompt as `{"media_type", "error", "path"}`; the model
+  gets `[Image could not be processed: <error>]` and `[Image: source:
+  <path>]` for it, and the other images as usual. The last
+  `input.image.upload` call of such an image answers with `error` beside
+  `image_id`.
 - An inbound message is at most 32 MiB (Claude Code's request ceiling;
   it was 1 MiB before 2026-12-17, when a prompt of a megabyte closed the
   connection). A large image may still be sent first,

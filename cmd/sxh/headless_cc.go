@@ -1573,7 +1573,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			return
 		}
 		c.written[it.ID] = true
-		r.emit(assistant("", map[string]any{"type": "text", "text": text}))
+		m := assistant("", map[string]any{"type": "text", "text": text})
+		if model := imagesLeftOutFor(it); model != "" {
+			m["images_left_out_for"] = model
+		}
+		r.emit(m)
 		if parent == nil {
 			r.ccStreamFlush(false)
 		}
@@ -1739,6 +1743,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
 	case state.ItemSystem, "context":
+		if r.ccMediaNotice(it, parent) {
+			c.written[it.ID] = true
+			return
+		}
 		r.ccNoteItem(it, parent, base)
 	}
 }

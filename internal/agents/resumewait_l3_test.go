@@ -6,6 +6,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/handback"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -45,8 +46,21 @@ func TestSendMessageWaitsForTheResumedAgent(t *testing.T) {
 				{Name: "resumed", Match: "MORE please", Steps: tc.again},
 			}, rules[2])})
 			h.waitTurn(sid, h.submit(sid, "again"), "COMPLETED")
-			req := h.req("again", 1)
-			got := toolResultText(req.Messages[len(req.Messages)-1])
+			// The notification may reach the turn beside the result: the
+			// request with the result is then the notice rule's.
+			got := ""
+			h.eventually("the result", func() bool {
+				for _, req := range append(h.d.Fake().RequestsFor("again"), h.d.Fake().RequestsFor("notice")...) {
+					for _, m := range req.Messages {
+						for _, b := range m.Blocks {
+							if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == "s1" {
+								got = r.Content
+							}
+						}
+					}
+				}
+				return got != ""
+			})
 			if want := strings.ReplaceAll(tc.want, "AGENT", child); !strings.HasPrefix(got, want) {
 				t.Errorf("result %q\nwant   %q", got, want)
 			}

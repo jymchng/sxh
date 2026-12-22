@@ -407,6 +407,8 @@ type headlessRun struct {
 	out    io.Writer
 	errw   io.Writer
 	format string // text (""), json or stream-json
+	// images are the prompt's (stream-json input).
+	images []daemonlink.SubmitImage
 	// unsavedTold: stderr said that the transcript cannot be written.
 	unsavedTold bool
 	// hookWarned: the managed-hook failures already named on stderr.
@@ -781,7 +783,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown})
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
@@ -1259,7 +1261,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if msg["type"] != "user" {
 			continue // control messages of Claude Code's SDK host: none in sxh
 		}
-		text := userPrompt(msg["message"])
+		text, images := promptOf(msg["message"])
 		if replay {
 			msg["session_id"] = r.sid
 			if _, ok := msg["parent_tool_use_id"]; !ok {
@@ -1274,7 +1276,9 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if text == "" {
 			continue
 		}
-		if code = r.run(ctx, text, sigs); code != exitOK {
+		turn := r
+		turn.images = images
+		if code = turn.run(ctx, text, sigs); code != exitOK {
 			return code
 		}
 		ran = true
@@ -1368,7 +1372,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			// stream-json input (probe3).
 			r.cc.initDone = false
 		}
-		code = r.run(ctx, text, sigs)
+		turn := r
+		turn.images = u.images
+		code = turn.run(ctx, text, sigs)
 		// Claude Code 2.1.353 ends the command of a turn that failed
 		// (an API error as its result) as cancelled, with idle, and
 		// goes on with the next message; the run's status is the last
