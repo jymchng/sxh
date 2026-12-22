@@ -195,6 +195,11 @@ func (p *Printer) printPrompt(s *state.Session) {
 		if a.Summary != "" && a.Summary != subject {
 			p.line("", "  "+firstLine(a.Summary))
 		}
+		if a.About != nil && a.About.DefaultNo && a.Reason != "" {
+			// The warning a person must see before a Yes (a sign-in URL
+			// Claude submitted).
+			p.line("", "  "+term.Sanitize(a.Reason, term.Inline))
+		}
 		opts := []string{"Yes"}
 		for i, sc := range ask.scopes {
 			if i < len(ask.labels) && ask.labels[i] != "" {

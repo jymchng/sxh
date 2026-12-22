@@ -34,6 +34,9 @@ type ApprovalPrompt struct {
 type ToolAbout struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// DefaultNo: No comes first and is selected, and no rule is
+	// offered; the approval's reason says why.
+	DefaultNo bool `json:"default_no,omitempty"`
 	// MCPSkill: the call loads a skill an MCP server serves, approved
 	// per version (OWN-045).
 	MCPSkill *MCPSkillAbout `json:"mcp_skill,omitempty"`

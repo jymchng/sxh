@@ -1415,3 +1415,88 @@ func TestPermissionUnsandboxedExplainer(t *testing.T) {
 		}
 	}
 }
+
+// TestPermissionPastedSignInURL: the approval of a sign-in URL Claude
+// submitted (Claude Code 2.1.354, live: captures
+// cc-2.1.354/mcp-signin/screens-paste.txt): No first and selected, no
+// numbers, no rule; the warning under the description.
+func TestPermissionPastedSignInURL(t *testing.T) {
+	const warning = "sxh submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
+	s := richSession(t, "mcp__osrv__complete_authentication", map[string]any{"callback_url": "http://localhost:50260/callback?code=code-123&state=abc"}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Tool use", Reason: warning,
+		About:        &state.ToolAbout{Name: "osrv — Complete Authentication", Description: "Finishes signing in to osrv.", DefaultNo: true},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}},
+	}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	want := strings.Join([]string{
+		" Tool use",
+		" osrv — Complete Authentication Tool: (MCP)",
+		strings.Repeat("╌", 120),
+		" callback_url:",
+		"   │ http://localhost:50260/callback?code=code-123&state=abc",
+		strings.Repeat("╌", 120),
+		" About the osrv — Complete Authentication Tool:",
+		" │ Finishes signing in to osrv.",
+		"",
+		" │ sxh submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from",
+		" │ anywhere else can connect this server to someone else's account.",
+		"",
+		" Do you want to proceed?",
+		" ❯ No",
+		"   Yes",
+		"",
+		" tab to amend · esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 120, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("view:\n%s\n--- want\n%s", got, want)
+	}
+	if d, ok := act(t, e, p, key("enter")).(DecideIntent); !ok || d.Approve || !d.CancelTurn {
+		t.Fatalf("Enter alone = %#v", d)
+	}
+	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	act(t, e, p, key("down"))
+	if d, ok := act(t, e, p, key("enter")).(DecideIntent); !ok || !d.Approve {
+		t.Fatalf("Yes = %#v", d)
+	}
+}
+
+// TestCompactJSONKeepsURLs: a URL argument shows its & as it is.
+func TestCompactJSONKeepsURLs(t *testing.T) {
+	if got := compactJSON([]byte(`{"url":"http://x/?a=1\u0026b=2","n":3}`)); got != `n: 3, url: "http://x/?a=1&b=2"` {
+		t.Fatalf("args = %s", got)
+	}
+}
+
+// TestPermissionMCPNoArguments: an MCP call without arguments has no
+// box, and an answer too long for the row names "this tool" (Claude Code
+// 2.1.354, live: captures cc-2.1.354/mcp-signin/screens-browser.txt).
+func TestPermissionMCPNoArguments(t *testing.T) {
+	dir := "/home/user/" + strings.Repeat("long/", 14) + "ws"
+	s := richSession(t, "mcp__osrv__hello", map[string]any{}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Tool use",
+		About: &state.ToolAbout{Name: "osrv — Hello", Description: "Says hello"},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"},
+			{Scope: "local", Label: "Yes, and don't ask again for osrv — Hello commands in " + dir}},
+	}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	want := strings.Join([]string{
+		" Tool use",
+		" osrv — Hello Tool: (MCP)",
+		"",
+		" About the osrv — Hello Tool:",
+		" │ Says hello",
+		"",
+		" │ This tool: osrv — Hello",
+		" Do you want to proceed?",
+		" ❯ 1. Yes",
+		"   2. Yes, and don't ask again for this tool in this project",
+		"   3. No",
+		"",
+		" tab to amend · esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 120, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("view:\n%s\n--- want\n%s", got, want)
+	}
+}

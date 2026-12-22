@@ -606,7 +606,12 @@ dialog (↑/↓, Space, Enter, Esc).
   `mcp__<server>__authenticate` (answers with the page for you to open)
   and `mcp__<server>__complete_authentication` (takes the redirect URL you
   paste when the page could not load) in place of its tools. Both are
-  deferred behind `ToolSearch` and need no approval.
+  deferred behind `ToolSearch`. The browser step alone finishes the
+  sign-in. A redirect URL that sxh submits asks you first, with No
+  selected, in every permission mode: approve it only if you started the
+  sign-in and copied the URL from your own browser. A session that cannot
+  ask (`dontAsk`, `permissions.denyInsteadOfPrompting`) does not take such
+  a URL; paste it in `/mcp` there.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
   so permission rules can target them: `mcp__github__*`, `mcp__*`.
   Server-provided hints such as "read only" are shown but never trusted:

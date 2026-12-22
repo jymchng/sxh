@@ -1,6 +1,7 @@
 package dialogs
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/codemode"
@@ -163,6 +164,12 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		p.sel.Inert = !o.CanApprove
 		return p
 	}
+	if defaultNo(a) {
+		p.sel = NewSelect([]Option{{Label: noLabel, Value: "no"}, {Label: "Yes", Value: "yes"}})
+		p.sel.HideIndexes = true
+		p.sel.Inert = !o.CanApprove
+		return p
+	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if a.Tool == "Workflow" {
 		opts[0].Label = "Yes, run it" // Claude Code's workflow prompt
@@ -231,6 +238,10 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 	p.sel.Inert = !o.CanApprove
 	return p
 }
+
+// defaultNo reports a request whose prompt offers No first, selected
+// (ToolAbout.DefaultNo).
+func defaultNo(a *state.Approval) bool { return a.About != nil && a.About.DefaultNo }
 
 // The answers of auto mode's choice about reads outside the working
 // directories, in Claude Code 2.1.337's order and words (the daemon's
@@ -725,6 +736,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 		for _, wl := range term.Wrap(term.Sanitize(field, term.Subject), max1(w-3)) {
 			subj = append(subj, " "+th.Render(theme.Suggestion, "│")+" "+wl)
 		}
+	case sp.args != nil:
+		subj = argLines(th, g, sp.args, w)
 	case sp.kind == "diff":
 		subj = sp.render(th, w, previewHunks(env, a))
 	default:
@@ -877,6 +890,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 			extra = append(extra, bar+th.Spec(theme.Subtle).Merge(theme.Spec{Italic: true}).Render(wl))
 		}
 		extra = append(extra, "")
+		if sp.aboutMore != "" {
+			for _, wl := range term.Wrap(term.Sanitize(sp.aboutMore, term.Inline), max1(w-3)) {
+				extra = append(extra, bar+th.Spec(theme.Subtle).Merge(theme.Spec{Italic: true}).Render(wl))
+			}
+			extra = append(extra, "")
+		}
 	}
 	narrow := narrowThisTool(sp, p.sel.Options, w)
 	if narrow >= 0 {
@@ -1162,6 +1181,11 @@ type spec struct {
 	plainLines bool
 	// about, aboutText: the About block of an MCP tool.
 	about, aboutText string
+	// aboutMore: a second paragraph of the About block.
+	aboutMore string
+	// args: the arguments, each name on a line and its value below it
+	// behind a bar, in place of subject.
+	args json.RawMessage
 	// hostLine: the subject is a host, shown as a dim "Host:" and the
 	// host, without the dashed rules (the sandbox's network prompt).
 	hostLine bool
@@ -1339,12 +1363,27 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		if a.About != nil && a.About.Name != "" {
 			name = term.Sanitize(a.About.Name, term.Inline)
 			sp.about, sp.aboutText = name, a.About.Description
+			sp.thisTool = name
+		}
+		if defaultNo(a) {
+			// Claude Code 2.1.354's approval of a pasted sign-in URL
+			// (live): the warning stands under the description, and the
+			// URL on a line of its own.
+			sp.ownReason, sp.aboutMore = true, a.Reason
 		}
 		sp.intent, sp.intentTail = name+" Tool:", " (MCP)"
 		if len(args) > 0 && string(args) != "null" {
 			sp.subject = compactJSON(args)
 		} else {
 			sp.subject = "(no arguments)"
+		}
+		if defaultNo(a) {
+			sp.args = args
+		}
+		if sp.aboutText != "" && string(bytes.TrimSpace(args)) == "{}" {
+			// A call without arguments has no box (Claude Code 2.1.354,
+			// live: captures cc-2.1.354/mcp-signin/screens-browser.txt).
+			sp.noBox = true
 		}
 		return sp
 	}
@@ -1437,10 +1476,35 @@ func compactJSON(raw json.RawMessage) string {
 	}
 	var parts []string
 	for _, k := range sortedKeys(v) {
-		b, _ := json.Marshal(v[k])
-		parts = append(parts, k+": "+string(b))
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false) // a URL's & as itself
+		_ = enc.Encode(v[k])
+		parts = append(parts, k+": "+strings.TrimSuffix(b.String(), "\n"))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// argLines lays the arguments out as "name:" and, below it, the value
+// behind a bar.
+func argLines(th *theme.Theme, g *term.GlyphSet, raw json.RawMessage, w int) []string {
+	var v map[string]any
+	if json.Unmarshal(raw, &v) != nil {
+		v = map[string]any{"input": string(raw)}
+	}
+	var out []string
+	for _, k := range sortedKeys(v) {
+		val, ok := v[k].(string)
+		if !ok {
+			b, _ := json.Marshal(v[k])
+			val = string(b)
+		}
+		out = append(out, " "+term.Truncate(term.Sanitize(k, term.Inline)+":", max1(w-2)))
+		for _, wl := range term.Wrap(term.Sanitize(val, term.Subject), max1(w-6)) {
+			out = append(out, "   "+theme.Spec{Faint: true}.Render(g.Bar)+" "+highlightEscapes(th, wl))
+		}
+	}
+	return out
 }
 
 func sortedKeys(m map[string]any) []string {

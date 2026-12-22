@@ -158,32 +158,20 @@ func TestElicitationPayloadValidation(t *testing.T) {
 	}
 }
 
-// TestElicitationSignInConfirmPurpose (D353-98): purpose sign_in_confirm
-// is a form-mode question with an empty form; sign_in stays url-only.
-func TestElicitationSignInConfirmPurpose(t *testing.T) {
-	ok := ElicitationPayload{Server: "osrv", Message: "Finish signing in to osrv? …", Mode: "form", Tool: "mcp__osrv__authenticate",
-		Purpose: PurposeSignInConfirm, RequestedSchema: json.RawMessage(`{"type":"object","properties":{},"title":"http://127.0.0.1:1"}`)}
+// TestElicitationPurpose: the only purpose is sign_in, in url mode (a
+// sign-in Claude started is no longer confirmed by a form: Claude Code
+// 2.1.354, D354-127).
+func TestElicitationPurpose(t *testing.T) {
+	ok := ElicitationPayload{Server: "osrv", Message: "Sign in now?", Mode: "url", URL: "https://example.com/", Purpose: PurposeSignIn}
 	if err := ok.Validate(); err != nil {
-		t.Fatalf("sign_in_confirm refused: %v", err)
-	}
-	withField := ok
-	withField.RequestedSchema = json.RawMessage(`{"type":"object","properties":{"a":{"type":"string"}}}`)
-	if withField.Validate() == nil {
-		t.Fatal("sign_in_confirm with a form field accepted")
-	}
-	url := ok
-	url.Mode, url.URL, url.RequestedSchema = "url", "https://example.com/", nil
-	if url.Validate() == nil {
-		t.Fatal("sign_in_confirm in url mode accepted")
+		t.Fatalf("sign_in refused: %v", err)
 	}
 	form := ok
-	form.Purpose = PurposeSignIn
-	if form.Validate() == nil {
-		t.Fatal("sign_in in form mode accepted")
-	}
-	other := ok
-	other.Purpose = "other"
-	if other.Validate() == nil {
-		t.Fatal("unknown purpose accepted")
+	form.Mode, form.URL, form.RequestedSchema = "form", "", json.RawMessage(`{"type":"object","properties":{}}`)
+	for _, purpose := range []string{PurposeSignIn, "sign_in_confirm"} {
+		form.Purpose = purpose
+		if form.Validate() == nil {
+			t.Fatalf("purpose %s in form mode accepted", purpose)
+		}
 	}
 }

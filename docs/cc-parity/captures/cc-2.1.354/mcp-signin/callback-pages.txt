@@ -1,0 +1,4 @@
+===== successful (default)
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude Code</title><style>…</style></head><body><main><svg>…</svg><h1>Authentication successful</h1><p class="sub">You can close this tab and return to Claude Code.</p></main><script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script></body></html>
+===== refused by the server
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude Code</title><style>…</style></head><body><main><svg>…</svg><h1>Authentication failed</h1><p class="sub">Close this tab and try again from Claude Code.</p><div class="detail">access_denied: The person said no</div></main></body></html>
