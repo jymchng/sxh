@@ -42,7 +42,21 @@ func additionalContextText(label string, texts []string) string {
 // blockingErrorText words a hook's exit-2 or "block" answer for the
 // model (Claude Code's hook_blocking_error).
 func blockingErrorText(label string, o hooks.Outcome) string {
-	return label + ` hook blocking error from command: "` + o.Hook.Command + `": [` + o.Hook.Command + "]: " + o.Message
+	return label + ` hook blocking error from command: "` + o.Hook.Command + `": [` + o.Hook.Command + "]: " + o.Message + stderrEnd(o)
+}
+
+// stderrEnd is the white space a hook that ended with exit code 2 wrote
+// after its message: Claude Code gives the model the hook's stderr as it
+// is (2.1.354, live, yhook and wpre: "…: nope\n").
+func stderrEnd(o hooks.Outcome) string {
+	if o.ExitCode != 2 || o.Message == "" {
+		return ""
+	}
+	said := strings.TrimRight(o.Stderr, " \t\r\n")
+	if !strings.HasSuffix(said, o.Message) {
+		return ""
+	}
+	return o.Stderr[len(said):]
 }
 
 // postToolUseFailure runs PostToolUseFailure hooks for a call that ran

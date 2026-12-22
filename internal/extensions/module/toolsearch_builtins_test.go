@@ -75,7 +75,7 @@ func TestBuiltinDeferral(t *testing.T) {
 	if names := toolNames(reqs[3]); !contains(names, "TaskStop") || contains(names, "CronCreate") || contains(names, "Monitor") {
 		t.Fatalf("after loading tools = %v", names)
 	}
-	if res := lastToolResult(reqs[4]); res != "No task found with ID: nope" {
+	if res := lastToolResult(reqs[4]); res != "<tool_use_error>No task found with ID: nope</tool_use_error>" {
 		t.Fatalf("TaskStop (called as TaskStop) result = %q", res)
 	}
 	if res := lastToolResult(reqs[5]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "Cron`) {

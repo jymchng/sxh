@@ -577,6 +577,9 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		MergeOutput: true,
 	})
 	out := execution.Result{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr, Duration: res.Duration, TimedOut: res.TimedOut}
+	if sig, err := execution.ParseSignal(res.Signal); err == nil && res.Signal != "" && !res.TimedOut {
+		out.ExitCode, out.Signal = -1, int(sig) // the Bash tool names it (as execution.Run reports it)
+	}
 	if err != nil {
 		return out, nil, err
 	}

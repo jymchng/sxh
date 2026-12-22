@@ -42,7 +42,7 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 	if res.Blocked {
 		m.recordHookDenial(call.SessionID, call.TurnID, call.CallID, call.Name, hooks.PreToolUse, res)
 		out := &tools.Result{
-			Output:  res.Reason,
+			Output:  res.Reason + blockedEnd(res),
 			IsError: true,
 			Data:    map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse},
 		}
@@ -78,4 +78,14 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 		call.HookDecision = d
 	}
 	return nil, nil
+}
+
+// blockedEnd is stderrEnd of the hook that blocked the call.
+func blockedEnd(res hooks.Result) string {
+	for _, o := range res.Outcomes {
+		if o.Blocked {
+			return stderrEnd(o)
+		}
+	}
+	return ""
 }

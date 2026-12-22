@@ -481,7 +481,7 @@ const userOnlySkill = "<tool_use_error>Skill %s cannot be used with Skill tool d
 // userOnly reports a skill or command only the user may run.
 func userOnly(snap *snapshot, name string) bool {
 	if sk, ok := snap.skill(name); ok {
-		return sk.DisableModelInvocation
+		return sk.DisableModelInvocation && sk.UserInvocable
 	}
 	for _, c := range snap.commands {
 		if c.Name == name {
