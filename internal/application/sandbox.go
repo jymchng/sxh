@@ -878,6 +878,10 @@ type SandboxStatus struct {
 		DenyRead  []string `json:"deny_read,omitempty"`
 		AllowRead []string `json:"allow_read,omitempty"`
 		Disabled  bool     `json:"disabled,omitempty"`
+		// Ask are the entries of filesystem.ask, SessionPaths the ones
+		// the user allowed for the named session.
+		Ask          config.SandboxAskList `json:"ask,omitempty"`
+		SessionPaths []string              `json:"session_paths,omitempty"`
 		// CredentialStores are the credential stores hidden from
 		// sandboxed commands (sandbox.credentials.preset "standard")
 		// and CredentialReadable the files inside them that stay
@@ -949,6 +953,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Network.AllowLocalBinding, out.Network.AllowMachLookup = n.AllowLocalBinding, n.AllowMachLookup
 	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
 	out.Filesystem.Disabled = f.Disabled
+	out.Filesystem.Ask, out.Filesystem.SessionPaths = f.Ask, f.AskSession
 	if cfg.Credentials.HidesStores() && !f.Disabled {
 		home, _ := os.UserHomeDir()
 		out.Filesystem.CredentialStores, out.Filesystem.CredentialReadable = config.CredentialStores(home)

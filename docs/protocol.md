@@ -180,6 +180,7 @@ session resolved from the params with at least the listed role.
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
+| `sandbox.network.allow`, `sandbox.path.allow` ([sandbox](protocol/sandbox.md)) | — | approver (`session_id`) |
 | `session.cwd.set` | — | controller (`session_id`) |
 | `session.env.set` | — | approver (`session_id`) |
 | `session.keys.set` ([keys](protocol/keys.md#sessionkeysset-session_id-keys)) | — | approver (`session_id`); keys only from a client outside every session, over the Unix socket |

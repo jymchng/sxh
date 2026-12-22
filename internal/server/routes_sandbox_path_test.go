@@ -225,6 +225,18 @@ func TestSandboxAskPathClosedUntilAllowed(t *testing.T) {
 	if err := b.allow(b.priv, "session"); err != nil {
 		t.Fatal(err)
 	}
+	var st struct {
+		Filesystem struct {
+			Ask []struct {
+				Path string `json:"path"`
+			} `json:"ask"`
+			SessionPaths []string `json:"session_paths"`
+		} `json:"filesystem"`
+	}
+	if err := b.c.Do(context.Background(), "sandbox.status", map[string]any{"session_id": b.sid}, &st); err != nil || len(st.Filesystem.Ask) != 1 ||
+		fmt.Sprint(st.Filesystem.SessionPaths) != "["+b.priv+"]" {
+		t.Fatalf("sandbox.status: %+v %v", st, err)
+	}
 	if out := b.run("cat link/f && echo NEW > " + b.priv + "/new && cat " + b.priv + "/new"); !strings.Contains(out, "SECRET\nNEW") {
 		t.Fatalf("allowed: %q", out)
 	}
@@ -484,11 +496,10 @@ func TestSandboxAskPathSubagent(t *testing.T) {
 			Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{toolCall("call_a", "Agent", map[string]any{"description": "Look", "prompt": child, "run_in_background": false})}}, {Text: []string{"done"}}},
 		}}})
 		b.submit(main)
-		reqs := b.d.Fake().RequestsFor(child)
-		if len(reqs) != 2 {
-			t.Fatalf("the subagent made %d requests", len(reqs))
-		}
-		return requestText(reqs[1])
+		// The agent may still run when the turn that started it ends.
+		waitUntil(t, 30*time.Second, "the subagent's second request", func() bool { return len(b.d.Fake().RequestsFor(child)) == 2 })
+		b.waitIdle()
+		return requestText(b.d.Fake().RequestsFor(child)[1])
 	}
 	if out := agent(1); strings.Contains(out, "SECRET") || !strings.Contains(out, "The sandbox keeps "+b.priv+askedNote) {
 		t.Fatalf("the subagent read: %q", out)

@@ -474,6 +474,36 @@
       ]
     },
     {
+      "name": "sandbox-path",
+      "match": "^e2e sandbox path",
+      "steps": [
+        {
+          "text": ["Reading."],
+          "tool_calls": [
+            {"id": "call_sbpath1", "name": "Bash", "args": {"command": "cat closed/f; echo x > closed/new", "description": "Use a closed folder"}}
+          ]
+        },
+        {
+          "text": ["Sandbox-path-first-marker."]
+        }
+      ]
+    },
+    {
+      "name": "sandbox-path-retry",
+      "match": "^The sandbox no longer keeps ",
+      "steps": [
+        {
+          "text": ["Retrying."],
+          "tool_calls": [
+            {"id": "call_sbpath3", "name": "Bash", "args": {"command": "cat closed/f; echo x > closed/new", "description": "Use a closed folder"}}
+          ]
+        },
+        {
+          "text": ["Sandbox-path-retried-marker."]
+        }
+      ]
+    },
+    {
       "name": "sandbox-write",
       "match": "^e2e sandbox write",
       "steps": [

@@ -431,6 +431,8 @@ once). Result:
     allow_write: [string],
     deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
     disabled?: bool,          // no file-system isolation
+    ask?: [{path, write_only?, reason?, session_only?, never?, project?}],   // filesystem.ask; never: closed with no question
+    session_paths?: [string],        // with session_id: the ones the user allowed for the session
     protected: [string],      // read-only inside each root
     hidden: [string],         // the daemon's paths commands cannot see
     credential_stores?: [string],    // the credential stores hidden by credentials.preset "standard"

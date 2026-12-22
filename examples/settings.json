@@ -152,6 +152,13 @@
       ],
       "allowRead": [
         "~/.aws/config"
+      ],
+      "ask": [
+        "~/Documents",
+        {
+          "path": "~/.kube",
+          "reason": "Cluster access."
+        }
       ]
     },
     "credentials": {

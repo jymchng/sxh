@@ -113,6 +113,54 @@ func TestSandboxBackgroundNotice(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.354 (D354-19; live: docs/cc-parity/captures/
+// cc-2.1.354/sandbox-ask): a path of sandbox.filesystem.ask is asked about
+// under the call. A no leaves it closed and a rerun asks again; a yes for
+// the session opens it.
+func TestSandboxPathPrompt(t *testing.T) {
+	f := sandboxFixture(t)
+	closed := filepath.Join(f.workspace, "closed")
+	for path, text := range map[string]string{
+		filepath.Join(closed, "f"):                          "SECRET\n",
+		filepath.Join(f.workspace, ".sxh", "settings.json"): `{"sandbox": {"filesystem": {"ask": ["closed"]}}}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.do("workspace.trust.set", map[string]any{"path": f.workspace, "trusted": true})
+	term := f.start(normal)
+	made := func() bool { _, err := os.Stat(filepath.Join(closed, "new")); return err == nil }
+	question := harness.All("Allow ", "in the sandbox?", "ctrl+x o this session · ctrl+x d deny")
+
+	submit(term, "e2e sandbox path")
+	term.WaitFlat("Sandbox-path-first-marker.", sandboxWait)
+	if s := term.WaitFor(question, sandboxWait); s.Contains("ctrl+x y always") {
+		t.Fatalf("a project's entry offers always:\n%s", s.Framed())
+	}
+	term.Send(harness.KeyCtrlX)
+	term.Type("d")
+	term.WaitFor(harness.Not("in the sandbox?"), sandboxWait)
+	if s := waitIdle(term); s.Contains("Blocked ") || made() {
+		t.Fatalf("after deny (made: %v):\n%s", made(), s.Framed())
+	}
+	submit(term, "e2e sandbox path")
+	term.WaitFor(question, sandboxWait)
+	if made() {
+		t.Fatal("the closed folder was written before the answer")
+	}
+	term.Send(harness.KeyCtrlX)
+	term.Type("o")
+	term.WaitFor("✔ Allowed for this session", sandboxWait)
+	term.WaitFlat("Sandbox-path-retried-marker.", sandboxWait)
+	if s := waitIdle(term); s.Contains("in the sandbox?") || !made() {
+		t.Fatalf("after the yes (made: %v):\n%s", made(), s.Framed())
+	}
+}
+
 // A file write the sandbox refuses shows the command's own error, and no
 // "Sandbox blocked" notice: Claude Code 2.1.351's Linux sandbox reports
 // no refused file operation (live, TUI: docs/cc-parity/captures/
