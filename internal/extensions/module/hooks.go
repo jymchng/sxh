@@ -108,6 +108,11 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	if o.Invalid {
 		payload["invalid_json"] = true
 	}
+	// The guard did not check the action: `sxh -p` says so once per
+	// hook, which hook names.
+	if o.NoVerdict() {
+		payload["no_verdict"], payload["hook"] = true, clipText(o.Hook.Label(), maxEventCommand)
+	}
 	// stdout and stderr (clipped) for the hook_response message of
 	// `sxh -p --output-format stream-json`.
 	if o.Stdout != "" {

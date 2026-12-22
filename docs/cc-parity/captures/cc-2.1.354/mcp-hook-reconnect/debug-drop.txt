@@ -1,0 +1,127 @@
+06:53:12.893 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:45865/mcp
+06:53:12.894 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:45865/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:53:12.894 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:53:12.906 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:53:12.988 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:45865/mcp
+06:53:12.989 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:53:13.604 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 711ms
+06:53:13.604 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:53:13.605 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:53:15.514 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:15.710 [DEBUG] MCP server "hk": HTTP connection dropped after 2s uptime
+06:53:15.710 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:15.710 [DEBUG] MCP server "hk": Terminal connection error 1/3
+06:53:15.710 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:15.710 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:15.711 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:16.110 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:16.295 [DEBUG] MCP server "hk": HTTP connection dropped after 2s uptime
+06:53:16.295 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:16.295 [DEBUG] MCP server "hk": Terminal connection error 2/3
+06:53:16.295 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:16.295 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:16.295 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:16.702 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:16.991 [DEBUG] MCP server "hk": HTTP connection dropped after 3s uptime
+06:53:16.991 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:16.991 [DEBUG] MCP server "hk": Terminal connection error 3/3
+06:53:16.991 [DEBUG] MCP server "hk": Not closing now: a response stream is open
+06:53:16.991 [DEBUG] MCP server "hk": Closing transport (max consecutive terminal errors)
+06:53:16.992 [DEBUG] MCP server "hk": HTTP connection closed after 3s (with errors)
+06:53:16.992 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:53:16.993 [DEBUG] MCP server "hk": http transport closed — reconnecting (attempt 1/5)
+06:53:16.993 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:45865/mcp
+06:53:16.995 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:45865/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:53:16.995 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:53:16.995 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:53:16.995 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:45865/mcp
+06:53:16.995 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:53:16.995 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:53:16.996 [WARN] Hooks: hk/check failed, and its block leaves this out: Connection closed
+06:53:16.996 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:17.387 [DEBUG] Hooks: mcp_tool hook for PreToolUse is waiting up to 30000ms (less if the server is retrying) for MCP server 'hk' to finish connecting
+06:53:17.402 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 409ms
+06:53:17.402 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:53:17.402 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:53:17.487 [DEBUG] MCP server "hk": Reconnected (attempt 1)
+06:53:17.488 [DEBUG] Hooks: MCP server 'hk' is now connected after 101ms
+06:53:17.488 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:17.492 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:17.492 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:17.492 [DEBUG] MCP server "hk": Terminal connection error 1/3
+06:53:17.492 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:17.492 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:17.492 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:17.610 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:17.787 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:17.787 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:17.787 [DEBUG] MCP server "hk": Terminal connection error 2/3
+06:53:17.787 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:17.788 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:17.788 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:18.007 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:18.096 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:18.096 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:18.096 [DEBUG] MCP server "hk": Terminal connection error 3/3
+06:53:18.096 [DEBUG] MCP server "hk": Not closing now: a response stream is open
+06:53:18.096 [DEBUG] MCP server "hk": Closing transport (max consecutive terminal errors)
+06:53:18.097 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:53:18.097 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:53:18.097 [DEBUG] MCP server "hk": http transport closed again soon after it connected: reconnecting in 394ms
+06:53:18.097 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:53:18.097 [WARN] Hooks: hk/check failed, and its block leaves this out: Connection closed
+06:53:18.097 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:18.307 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:18.311 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:45865/mcp
+06:53:18.311 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:45865/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:53:18.311 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:53:18.311 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:53:18.312 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:45865/mcp
+06:53:18.312 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:53:18.601 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 290ms
+06:53:18.601 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:53:18.601 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:53:18.612 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:18.612 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:18.612 [DEBUG] MCP server "hk": Terminal connection error 1/3
+06:53:18.612 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:18.612 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:18.612 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:18.985 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:18.991 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:18.991 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:18.992 [DEBUG] MCP server "hk": Terminal connection error 2/3
+06:53:18.992 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:18.992 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:18.992 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:19.093 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:19.303 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:19.303 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:19.303 [DEBUG] MCP server "hk": Terminal connection error 3/3
+06:53:19.303 [DEBUG] MCP server "hk": Not closing now: a response stream is open
+06:53:19.303 [DEBUG] MCP server "hk": Closing transport (max consecutive terminal errors)
+06:53:19.303 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:53:19.303 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:53:19.304 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:53:19.304 [WARN] Hooks: hk/check failed, and its block leaves this out: Connection closed
+06:53:19.304 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:19.494 [DEBUG] MCP server "hk": http transport closed — reconnecting (attempt 1/5)
+06:53:19.494 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:45865/mcp
+06:53:19.495 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:45865/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:53:19.495 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:53:19.495 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:53:19.495 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:45865/mcp
+06:53:19.495 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:53:19.614 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:53:19.788 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 294ms
+06:53:19.788 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:53:19.788 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:53:19.794 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:53:19.794 [DEBUG] MCP server "hk": Connection reset - server may have crashed or restarted
+06:53:19.794 [DEBUG] MCP server "hk": Terminal connection error 1/3
+06:53:19.794 [ERROR] Hooks: mcp_tool hook error: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:19.794 [WARN] Hooks: hk/check failed, and its block leaves this out: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+06:53:19.794 [WARN] Hooks: PreToolUse mcp_tool hook failed; blocking (onFailure: "block")
+06:53:19.900 [DEBUG] MCP server "hk": Reconnected (attempt 1)
+06:53:20.001 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:53:20.002 [DEBUG] MCP server "hk": Cleared connection cache for reconnection

@@ -585,7 +585,12 @@ dialog (↑/↓, Space, Enter, Esc).
   use starts it again with the same variables. A remote server keeps one connection for the
   workspace's sessions. If a server fails or exits it is retried with
   exponential backoff (1 s doubling to 60 s, five automatic attempts, then on
-  next use). `mcp.restart` reconnects the session's own process (a remote
+  next use). A server that was connected and is lost (its process ended, or
+  a remote server forgot the session) is connected again at the next call
+  without waiting, and a call that it refused for its old session is made
+  again. An `mcp_tool` hook connects its server at every call, whatever the
+  backoff; when the session is forgotten under its call it calls once more,
+  so it can run twice. `mcp.restart` reconnects the session's own process (a remote
   server's shared connection) immediately. `mcp.status_changed` reports
   every change.
 - **OAuth.** A remote server that answers HTTP 401 is shown as *needs

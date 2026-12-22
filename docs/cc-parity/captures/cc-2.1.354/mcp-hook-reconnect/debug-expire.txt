@@ -1,0 +1,80 @@
+06:47:54.202 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:48085/mcp
+06:47:54.203 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:48085/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:47:54.203 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:47:54.207 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:47:54.208 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:48085/mcp
+06:47:54.208 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:47:54.301 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 99ms
+06:47:54.301 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:47:54.301 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:47:54.787 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:54.905 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:54.912 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:47:54.912 [DEBUG] MCP server "hk": Connection error: Error POSTing to endpoint: {"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "Session not found"}}
+06:47:54.912 [DEBUG] MCP server "hk": MCP session expired (server no longer recognizes session ID), triggering reconnection
+06:47:54.912 [DEBUG] MCP server "hk": Closing transport (session expired)
+06:47:54.913 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:47:54.913 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:47:54.913 [DEBUG] MCP server "hk": http transport closed — reconnecting (attempt 1/5)
+06:47:54.986 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:48085/mcp
+06:47:54.986 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:48085/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:47:54.986 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:47:54.987 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:47:54.987 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:48085/mcp
+06:47:54.987 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:47:54.987 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:47:55.090 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 105ms
+06:47:55.090 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:47:55.090 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:47:55.188 [DEBUG] MCP server "hk": Reconnected (attempt 1)
+06:47:55.236 [DEBUG] Hooks: mcp_tool calling 'hk' again, because its session expired
+06:47:55.236 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:55.317 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:55.386 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:47:55.386 [DEBUG] MCP server "hk": Connection error: Error POSTing to endpoint: {"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "Session not found"}}
+06:47:55.386 [DEBUG] MCP server "hk": MCP session expired (server no longer recognizes session ID), triggering reconnection
+06:47:55.386 [DEBUG] MCP server "hk": Closing transport (session expired)
+06:47:55.386 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:47:55.387 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:47:55.387 [DEBUG] MCP server "hk": http transport closed again soon after it connected: reconnecting in 640ms
+06:47:55.387 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:47:55.437 [DEBUG] Hooks: mcp_tool calling 'hk' again, because its session expired
+06:47:55.438 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:55.438 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:48085/mcp
+06:47:55.485 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:48085/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:47:55.485 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:47:55.485 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:47:55.485 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:48085/mcp
+06:47:55.485 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:47:55.585 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 147ms
+06:47:55.585 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:47:55.585 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:47:55.622 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:55.687 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:47:55.687 [DEBUG] MCP server "hk": Connection error: Error POSTing to endpoint: {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "Session not found"}}
+06:47:55.687 [DEBUG] MCP server "hk": MCP session expired (server no longer recognizes session ID), triggering reconnection
+06:47:55.687 [DEBUG] MCP server "hk": Closing transport (session expired)
+06:47:55.687 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:47:55.687 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:47:55.688 [ERROR] Hooks: mcp_tool hook error: Connection closed
+06:47:55.785 [DEBUG] Hooks: mcp_tool calling 'hk' again, because its session expired
+06:47:55.785 [DEBUG] Hooks: mcp_tool calling hk/check with 0 arg(s)
+06:47:55.786 [DEBUG] MCP server "hk": Initializing HTTP transport to http://127.0.0.1:48085/mcp
+06:47:55.787 [DEBUG] MCP server "hk": HTTP transport options: {"url":"http://127.0.0.1:48085/mcp","headers":{"User-Agent":"claude-code/2.1.354 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+06:47:55.787 [DEBUG] MCP server "hk": HTTP transport created successfully
+06:47:55.787 [DEBUG] MCP server "hk": Starting connection with timeout of 30000ms
+06:47:55.787 [DEBUG] MCP server "hk": Testing basic HTTP connectivity to http://127.0.0.1:48085/mcp
+06:47:55.787 [DEBUG] MCP server "hk": Using loopback address: 127.0.0.1
+06:47:55.889 [DEBUG] MCP server "hk": Successfully connected (transport: http) in 104ms
+06:47:55.890 [DEBUG] MCP server "hk": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"s","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-06-18"}
+06:47:55.890 [DEBUG] [MCP] Server "hk" connected with subscribe=false
+06:47:56.085 [DEBUG] MCP server "hk": http transport closed — reconnecting (attempt 1/5)
+06:47:56.087 [DEBUG] MCP server "hk": Reconnected (attempt 1)
+06:47:56.198 [DEBUG] MCP server "hk": HTTP connection dropped after 0s uptime
+06:47:56.198 [DEBUG] MCP server "hk": Connection error: Error POSTing to endpoint: {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "Session not found"}}
+06:47:56.198 [DEBUG] MCP server "hk": MCP session expired (server no longer recognizes session ID), triggering reconnection
+06:47:56.198 [DEBUG] MCP server "hk": Closing transport (session expired)
+06:47:56.198 [DEBUG] MCP server "hk": HTTP connection closed after 0s (with errors)
+06:47:56.198 [DEBUG] MCP server "hk": Cleared connection cache for reconnection
+06:47:56.198 [DEBUG] MCP server "hk": http transport closed again soon after it connected: reconnecting in 1620ms
+06:47:56.199 [ERROR] MCP server "hk" Failed to fetch tools: Connection closed

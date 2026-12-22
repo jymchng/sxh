@@ -285,10 +285,15 @@ type entry struct {
 	relistSeq, relistDone map[string]uint64
 	state                 State
 	failures              int
-	timer                 *time.Timer
-	gen                   int // bumped on every (re)connect/stop; stale watchers exit
-	removed               bool
-	log                   *serverLog
+	// lost: the last failure was the end of a working connection, not a
+	// connection attempt that failed. attempts counts the attempts that
+	// ended.
+	lost     bool
+	attempts int
+	timer    *time.Timer
+	gen      int // bumped on every (re)connect/stop; stale watchers exit
+	removed  bool
+	log      *serverLog
 }
 
 // Pool keeps one MCP connection per (workspace, server name). Servers
@@ -599,15 +604,69 @@ var ErrUnknownServer = errors.New("mcp: unknown server")
 // retried before its backoff expires: the state is returned with
 // ErrBackoff.
 func (p *Pool) Ensure(ctx context.Context, workspace, name string) (State, error) {
-	_, st, err := p.connect(ctx, workspace, name, false)
+	_, st, err := p.connect(ctx, workspace, name, dialIdle)
 	return st, err
 }
 
 // Client returns the connected client of a server, connecting it when
 // needed.
 func (p *Pool) Client(ctx context.Context, workspace, name string) (*Client, error) {
-	c, _, err := p.connect(ctx, workspace, name, false)
+	c, _, err := p.connect(ctx, workspace, name, dialIdle)
 	return c, err
+}
+
+// callClient is Client for a call the model or the user made: a server
+// whose working connection was lost is connected again at once, as
+// Claude Code does; one that cannot be reached keeps its backoff.
+func (p *Pool) callClient(ctx context.Context, workspace, name string) (*Client, error) {
+	c, _, err := p.connect(ctx, workspace, name, dialCall)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, ErrNeedsAuth) && !IsAuthRequired(err) && !errors.Is(err, ErrUnknownServer) {
+		err = &connError{err: err, noConn: true}
+	}
+	return c, err
+}
+
+// hookRetryWait is how long a hook waits for a server whose last
+// connection attempt failed (Claude Code's pYi: 5 s while the server is
+// retrying; otherwise the connection timeout).
+var hookRetryWait = 5 * time.Second
+
+// hookClient is Client for a hook's call. A hook guards an action, so
+// the backoff never skips it: every call tries to connect. A server
+// that just failed to connect is waited for hookRetryWait at most; the
+// attempt goes on without the hook, and the calls that wait for the
+// same attempt share its result.
+func (p *Pool) hookClient(ctx context.Context, workspace, name string) (*Client, error) {
+	e := p.entry(workspace, name)
+	if e == nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownServer, name)
+	}
+	e.mu.Lock()
+	retrying := e.failures > 0 && !e.lost
+	e.mu.Unlock()
+	if !retrying {
+		c, _, err := p.connect(ctx, workspace, name, dialHook)
+		return c, err
+	}
+	type dialed struct {
+		c   *Client
+		err error
+	}
+	done := make(chan dialed, 1)
+	go func() {
+		c, _, err := p.connect(context.WithoutCancel(ctx), workspace, name, dialHook)
+		done <- dialed{c, err}
+	}()
+	wait := time.NewTimer(hookRetryWait)
+	defer wait.Stop()
+	select {
+	case d := <-done:
+		return d.c, d.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-wait.C:
+		return nil, fmt.Errorf("mcp: server %s: not connected after %s", name, hookRetryWait)
+	}
 }
 
 // Notify sends a notification to a server that is connected; it does
@@ -652,7 +711,7 @@ func (p *Pool) Restart(ctx context.Context, workspace, name string) (State, erro
 	e.failures = 0
 	e.state.Restarts++
 	e.mu.Unlock()
-	_, st, err := p.connect(ctx, workspace, name, true)
+	_, st, err := p.connect(ctx, workspace, name, dialForce)
 	return st, err
 }
 
@@ -667,11 +726,32 @@ func (p *Pool) backoff(failures int) time.Duration {
 	return d
 }
 
-func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) (*Client, State, error) {
+// dialMode says what connect does with a server that is not connected.
+type dialMode int
+
+const (
+	// dialIdle waits for the end of the backoff after any failure.
+	dialIdle dialMode = iota
+	// dialCall connects at once after a lost connection.
+	dialCall
+	// dialHook connects whatever the backoff.
+	dialHook
+	// dialForce also connects a server that waits for a sign-in.
+	dialForce
+)
+
+// ErrNotConnected: the call was not made, because its server could not
+// be connected.
+var ErrNotConnected = errors.New("mcp: server not connected")
+
+func (p *Pool) connect(ctx context.Context, workspace, name string, mode dialMode) (*Client, State, error) {
 	e := p.entry(workspace, name)
 	if e == nil {
 		return nil, State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
 	}
+	e.mu.Lock()
+	attempts := e.attempts
+	e.mu.Unlock()
 	// A call that waits here for a connection attempt in progress (its
 	// server is restarting) ends with its turn: Stop cancels ctx (Claude
 	// Code 2.1.353).
@@ -685,18 +765,38 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		e.mu.Unlock()
 		return nil, State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
 	}
-	if e.client != nil {
-		c := e.client
-		e.mu.Unlock()
-		return c, e.snapshot(), nil
+	unnoticed := false
+	if c := e.client; c != nil {
+		select {
+		case <-c.Done():
+			// Its end was not noticed yet (watch).
+			p.lostLocked(e, e.gen, c)
+			unnoticed = true
+		default:
+			e.mu.Unlock()
+			return c, e.snapshot(), nil
+		}
 	}
-	if !force && e.state.Status == StatusNeedsAuth {
+	if mode != dialForce && e.state.Status == StatusNeedsAuth {
 		e.mu.Unlock()
 		return nil, e.snapshot(), fmt.Errorf("%w (%s)", ErrNeedsAuth, name)
 	}
-	if !force && e.state.Status == StatusFailed && time.Now().Before(e.state.NextRetry) {
+	wait := e.state.Status == StatusFailed && time.Now().Before(e.state.NextRetry)
+	switch mode {
+	case dialCall:
+		wait = wait && !e.lost
+	case dialHook:
+		// Another caller's attempt failed while this one waited for it.
+		wait = wait && !e.lost && e.attempts != attempts
+	case dialForce:
+		wait = false
+	}
+	if wait {
 		msg := e.state.Error
 		e.mu.Unlock()
+		if unnoticed {
+			p.changed(e)
+		}
 		return nil, e.snapshot(), fmt.Errorf("%w: %s", ErrBackoff, msg)
 	}
 	cfg := e.cfg
@@ -823,6 +923,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	}
 
 	e.mu.Lock()
+	e.attempts++
 	var late map[string]bool
 	if e.gen == gen {
 		late = e.early
@@ -841,6 +942,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		log.debug(fmt.Sprintf("Connection failed after %dms: %v", ms, err))
 		log.error(fmt.Sprintf("Connection failed: %v", err))
 		p.failLocked(e, gen, err)
+		e.lost = false
 		e.mu.Unlock()
 		p.changed(e)
 		return nil, e.snapshot(), fmt.Errorf("mcp: server %s: %w", name, err)
@@ -866,7 +968,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		log.write(l[0], l[1])
 	}
 	e.client = client
-	e.failures = 0
+	e.failures, e.lost = 0, false
 	e.state.Status = StatusConnected
 	e.state.Error = ""
 	e.state.Challenge = nil
@@ -936,7 +1038,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 		if stale || p.isClosed() {
 			return
 		}
-		_, _, _ = p.connect(context.Background(), ws, name, true)
+		_, _, _ = p.connect(context.Background(), ws, name, dialForce)
 	})
 }
 
@@ -954,14 +1056,21 @@ func (p *Pool) watch(e *entry, gen int, c *Client) {
 		e.mu.Unlock()
 		return
 	}
+	p.lostLocked(e, gen, c)
+	e.mu.Unlock()
+	p.changed(e)
+}
+
+// lostLocked records that the working connection c ended. e.mu must be
+// held.
+func (p *Pool) lostLocked(e *entry, gen int, c *Client) {
 	err := c.Err()
 	if err == nil {
 		err = ErrClosed
 	}
 	e.log.error(fmt.Sprintf("Connection closed: %v", err))
 	p.failLocked(e, gen, err)
-	e.mu.Unlock()
-	p.changed(e)
+	e.lost = true
 }
 
 // LeftOutTool is a tool not given to the model, with the schema error.
@@ -1229,10 +1338,19 @@ type CallSpec struct {
 }
 
 // Call runs a tool call: Claude Code's _meta, the idle limit, the
-// per-server timeout and the retry of CallSpec.
+// per-server timeout and the retry of CallSpec. A call that did not run
+// because its connection was over (the server forgot the session) is
+// sent once more on a new connection, whatever Retry says.
 func (p *Pool) Call(ctx context.Context, s CallSpec) (CallResult, error) {
 	res, c, err := p.callOnce(ctx, s)
-	if err == nil || !s.Retry || ctx.Err() != nil || !errors.Is(err, ErrClosed) {
+	if err == nil || ctx.Err() != nil {
+		return res, err
+	}
+	if errors.Is(err, ErrNotRun) {
+		res, _, err = p.callOnce(ctx, s)
+		return res, err
+	}
+	if !s.Retry || !errors.Is(err, ErrClosed) {
 		return res, err
 	}
 	if e := p.entry(s.Workspace, s.Server); e != nil {
@@ -1256,7 +1374,7 @@ func (p *Pool) Call(ctx context.Context, s CallSpec) (CallResult, error) {
 // callOnce sends the call once; c is the connection it went on (nil
 // when there was none).
 func (p *Pool) callOnce(ctx context.Context, s CallSpec) (res CallResult, c *Client, err error) {
-	c, err = p.Client(ctx, s.Workspace, s.Server)
+	c, err = p.callClient(ctx, s.Workspace, s.Server)
 	if err != nil {
 		return CallResult{}, nil, err
 	}
@@ -1291,73 +1409,115 @@ func (p *Pool) StartupTimeout() time.Duration { return p.opts.StartupTimeout }
 // CallTool calls a tool of a server (connecting it when needed) within
 // the pool's call timeout.
 func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arguments json.RawMessage) (CallResult, error) {
+	return p.CallToolWithin(ctx, workspace, server, tool, arguments, p.callTimeoutOf(workspace, server))
+}
+
+// callTimeoutOf is the bound of one call of a server: the pool's, or the
+// entry's "timeout" (milliseconds, at least one second, as in Claude
+// Code).
+func (p *Pool) callTimeoutOf(workspace, server string) time.Duration {
 	timeout := p.opts.CallTimeout
 	if e := p.entry(workspace, server); e != nil {
 		e.mu.Lock()
-		// An entry's "timeout" (milliseconds, at least one second, as in
-		// Claude Code) bounds the calls of that server.
 		if ms := e.cfg.TimeoutMS; e.cfg.HasTimeout && ms >= 1000 {
 			timeout = time.Duration(ms) * time.Millisecond
 		}
 		e.mu.Unlock()
 	}
-	return p.CallToolWithin(ctx, workspace, server, tool, arguments, timeout)
+	return timeout
+}
+
+// CallHook calls a tool for an mcp_tool hook, within ctx. It connects
+// the server whatever its backoff, and answers ErrNotConnected when that
+// fails. When the connection ends because the server forgot the session,
+// the call is made once more on a new one, even if it may have run:
+// Claude Code 2.1.354 does so for every hook call that was waiting on
+// the connection ("mcp_tool hooks retry, so they may run twice"). Any
+// other failure (refused, cut off, a server that exited) is the hook's
+// answer.
+func (p *Pool) CallHook(ctx context.Context, workspace, server, tool string, arguments json.RawMessage) (CallResult, error) {
+	for again := false; ; again = true {
+		c, err := p.hookClient(ctx, workspace, server)
+		if err != nil {
+			if ctx.Err() != nil {
+				return CallResult{}, ctx.Err()
+			}
+			return CallResult{}, fmt.Errorf("%w: %w", ErrNotConnected, err)
+		}
+		cctx, cancel := context.WithTimeout(ctx, p.callTimeoutOf(workspace, server))
+		res, err := c.CallTool(cctx, tool, arguments)
+		cancel()
+		if err == nil || again || ctx.Err() != nil || !errors.Is(err, ErrSessionEnded) && !errors.Is(err, ErrNotRun) {
+			return res, p.checkAuth(workspace, server, c, err)
+		}
+	}
+}
+
+// onServer runs f on the server's connection, and once more on a new
+// one when the server did not take the request up because the
+// connection was over.
+func (p *Pool) onServer(ctx context.Context, workspace, server string, f func(*Client) error) error {
+	for again := false; ; again = true {
+		c, err := p.callClient(ctx, workspace, server)
+		if err != nil {
+			return err
+		}
+		if err = f(c); err == nil || again || ctx.Err() != nil || !errors.Is(err, ErrNotRun) {
+			return p.checkAuth(workspace, server, c, err)
+		}
+	}
 }
 
 // CallToolWithin is CallTool bounded by timeout instead of the pool's
 // call timeout (a call moved to the background runs longer).
-func (p *Pool) CallToolWithin(ctx context.Context, workspace, server, tool string, arguments json.RawMessage, timeout time.Duration) (CallResult, error) {
-	c, err := p.Client(ctx, workspace, server)
-	if err != nil {
-		return CallResult{}, err
-	}
+func (p *Pool) CallToolWithin(ctx context.Context, workspace, server, tool string, arguments json.RawMessage, timeout time.Duration) (res CallResult, err error) {
 	if timeout <= 0 {
 		timeout = p.opts.CallTimeout
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	r, err := c.CallTool(ctx, tool, arguments)
-	return r, p.checkAuth(workspace, server, c, err)
+	err = p.onServer(ctx, workspace, server, func(c *Client) error {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		res, err = c.CallTool(ctx, tool, arguments)
+		return err
+	})
+	return res, err
 }
 
 // GetPrompt renders a prompt of a server.
-func (p *Pool) GetPrompt(ctx context.Context, workspace, server, prompt string, arguments map[string]string) (PromptResult, error) {
-	c, err := p.Client(ctx, workspace, server)
-	if err != nil {
-		return PromptResult{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
-	defer cancel()
-	r, err := c.GetPrompt(ctx, prompt, arguments)
-	return r, p.checkAuth(workspace, server, c, err)
+func (p *Pool) GetPrompt(ctx context.Context, workspace, server, prompt string, arguments map[string]string) (res PromptResult, err error) {
+	err = p.onServer(ctx, workspace, server, func(c *Client) error {
+		ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
+		defer cancel()
+		res, err = c.GetPrompt(ctx, prompt, arguments)
+		return err
+	})
+	return res, err
 }
 
 // ReadSkill reads and checks the SKILL.md of one of a server's skills
 // (ReadSkillMD). The entry must be one the server listed.
-func (p *Pool) ReadSkill(ctx context.Context, workspace, server string, e SkillEntry) (string, error) {
+func (p *Pool) ReadSkill(ctx context.Context, workspace, server string, e SkillEntry) (text string, err error) {
 	if p.skillsOff(workspace) {
 		return "", ErrSkillsOff
 	}
-	c, err := p.Client(ctx, workspace, server)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
-	defer cancel()
-	text, err := c.ReadSkillMD(ctx, e)
-	return text, p.checkAuth(workspace, server, c, err)
+	err = p.onServer(ctx, workspace, server, func(c *Client) error {
+		ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
+		defer cancel()
+		text, err = c.ReadSkillMD(ctx, e)
+		return err
+	})
+	return text, err
 }
 
 // ReadResource reads a resource of a server.
-func (p *Pool) ReadResource(ctx context.Context, workspace, server, uri string) ([]ResourceContent, error) {
-	c, err := p.Client(ctx, workspace, server)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
-	defer cancel()
-	r, err := c.ReadResource(ctx, uri)
-	return r, p.checkAuth(workspace, server, c, err)
+func (p *Pool) ReadResource(ctx context.Context, workspace, server, uri string) (res []ResourceContent, err error) {
+	err = p.onServer(ctx, workspace, server, func(c *Client) error {
+		ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
+		defer cancel()
+		res, err = c.ReadResource(ctx, uri)
+		return err
+	})
+	return res, err
 }
 
 // checkAuth turns a server that refused a call with a 401 (a revoked or

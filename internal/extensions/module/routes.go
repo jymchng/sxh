@@ -128,6 +128,9 @@ var Features = []string{
 	// hook_failure_kinds: hook.executed says failed and invalid_json
 	// (`sxh -p` warns about a managed hook that failed: D348-04).
 	"hook_failure_kinds",
+	// hook_no_verdict: hook.executed says no_verdict and hook for a
+	// PreToolUse hook that did not check its call (Claude Code 2.1.354).
+	"hook_no_verdict",
 	// non_interactive_interactions: a -p session (mcp_non_interactive)
 	// is offered AskUserQuestion, EnterPlanMode and ExitPlanMode only
 	// with a permission prompt tool, which then answers them; its folder

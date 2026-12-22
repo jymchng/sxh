@@ -388,13 +388,23 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 		switch {
 		case errors.As(err, &idle):
 			out = idle.Error()
+		case errors.Is(err, mcp.ErrNotConnected):
+			// Claude Code 2.1.354 (captured, captures/cc-2.1.354/
+			// mcp-hook-reconnect), as are the next two.
+			out = `MCP server "` + server + `" is not connected`
+		case errors.Is(err, mcp.ErrSessionEnded) && errors.Is(err, mcp.ErrNotRun):
+			out = `MCP server "` + server + `" session expired`
+		case errors.Is(err, mcp.ErrSessionEnded):
+			out = `MCP server "` + server + `" connection closed before the tool call was answered. The tool may have run: check whether it did before running it again.`
 		case errors.As(err, &rpc):
 			out = rpc.Message
-		case errors.Is(err, mcp.ErrClosed):
-			out = "Connection closed"
 		case needsSignIn(err):
 			// Claude Code 2.1.351 (captured, D349-03).
 			out = `MCP server "` + server + `" needs you to sign in again (run /mcp to re-authenticate)`
+		default:
+			if s := mcp.CallErrorText(err); s != "" {
+				out = s
+			}
 		}
 		return tools.Result{Output: out, IsError: true, Data: data}
 	}

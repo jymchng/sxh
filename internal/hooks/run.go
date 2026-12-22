@@ -91,6 +91,19 @@ func (o Outcome) NonBlockingError() bool {
 	return !o.Blocked && !o.Async && (o.ExitCode > 0 && o.ExitCode != 2 || o.Invalid || o.Failed && !o.cancelled())
 }
 
+// NoVerdict reports a PreToolUse hook that let the action go on without
+// having checked it: it could not run, did not answer in time, or gave
+// an answer that cannot be used. A command that ends with a code of its
+// own (1, 7) gave its verdict; 126 and 127 mean it did not start
+// (Claude Code 2.1.354, captures/cc-2.1.354/mcp-hook-reconnect).
+func (o Outcome) NoVerdict() bool {
+	if o.Hook.Event != PreToolUse || o.Blocked || o.Async {
+		return false
+	}
+	return o.TimedOut || o.NonBlockingError() &&
+		(o.Failed || o.Invalid || o.Hook.TypeOf() != config.HookCommand || o.ExitCode == 126 || o.ExitCode == 127)
+}
+
 func (o Outcome) cancelled() bool { return o.Message == "hook cancelled" }
 
 type specificDoc struct {
