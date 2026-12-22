@@ -50,9 +50,10 @@ const (
 	// TailMax is how much of the session's last words the model reads
 	// (Claude Code's pwd).
 	TailMax = 2000
-	// MaxTokens is the answer's token limit: Claude Code 2.1.351 asks
-	// for 3072 (1024 and its reserve), thinking off.
-	MaxTokens = 3072
+	// MaxTokens is the answer's token limit, thinking off; a reserve is
+	// added for a model that may think first (3072 in all; application
+	// jobHelperTokens).
+	MaxTokens = 1024
 	// Attempts is how many times the model is asked for valid JSON.
 	Attempts = 2
 	// AskMax bounds "User's most recent ask" in the prompt.

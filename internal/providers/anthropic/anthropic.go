@@ -712,7 +712,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			payload = append(bytes.TrimSuffix(payload, []byte("}")), []byte(`,"tools":[]}`)...)
 		}
 		payload = providers.WithMetadata(payload, meta, lookup)
-		payload = providers.WithClaudeExtraBody(payload, lookup)
+		if req.ExtraGeoOnly {
+			payload = providers.WithInferenceGeo(payload, lookup)
+		} else {
+			payload = providers.WithClaudeExtraBody(payload, lookup)
+		}
 		f.scopeBeta = !a.betaRefused.Load()
 		f.contextManagement = facts.contextManagement && !a.contextRefused.Load() && !heal.noContext
 		f.toolSearch = undoDefer != nil

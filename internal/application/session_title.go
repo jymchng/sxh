@@ -114,7 +114,8 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	// Claude Code 2.1.339 titles interactive sessions only: -p (the
 	// sdk-cli entrypoint) makes no title request.
 	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
-	if kind != session.KindPrimary || headless || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
+	// A background session gets a label instead (agents_namer.go).
+	if kind != session.KindPrimary || headless || IsBackgroundSession(sess) || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
 		t.mu.Lock()
 		t.done[env.SessionID] = true
 		t.mu.Unlock()

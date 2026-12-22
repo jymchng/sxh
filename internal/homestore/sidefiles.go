@@ -184,10 +184,10 @@ type jobState struct {
 	Tempo string `json:"tempo"`
 	// Needs is what the user is asked for while the tempo is blocked.
 	Needs string `json:"needs,omitempty"`
-	Name  string `json:"name"`
+	Name  string `json:"name,omitempty"`
 	// NameSource is user (a rename), auto (the model named it) or
 	// derived (from the first prompt).
-	NameSource      string `json:"nameSource"`
+	NameSource      string `json:"nameSource,omitempty"`
 	Intent          string `json:"intent,omitempty"`
 	SessionID       string `json:"sessionId"`
 	ResumeSessionID string `json:"resumeSessionId"`
@@ -260,6 +260,10 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		st.NameSource = "user"
 	case sess.Metadata[session.MetaNameSource] == session.NameSourceAuto:
 		st.NameSource = "auto"
+	case application.IsBackgroundSession(sess):
+		// A job the model has not named yet has no name (Claude Code
+		// 2.1.354, D354-135).
+		st.Name, st.NameSource = "", ""
 	}
 	path := filepath.Join(m.layout.Job(st.DaemonShort), "state.json")
 	var onDisk *jobState

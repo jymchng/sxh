@@ -72,6 +72,11 @@ func SupportsMaxEffort(id string) bool {
 	return !strings.Contains(m, "claude-3-") && !noMaxEffort[m]
 }
 
+// PredatesAdaptive reports whether id is a Claude model older than Opus
+// 4.6: one that takes no adaptive thinking and no inference_geo (the API
+// refuses it there).
+func PredatesAdaptive(id string) bool { return !SupportsMaxEffort(id) }
+
 // SupportsXHighEffort reports whether a model takes the "xhigh" effort
 // (Claude Code's iMt: the SupportsMaxEffort models without opus 4.6 and
 // sonnet 4.6).

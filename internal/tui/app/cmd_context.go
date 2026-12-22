@@ -38,9 +38,9 @@ func init() {
 
 type contextData struct {
 	memOver string // memory.list index_over (memoryOver)
-	ctx   usageview.Context
-	instr []usageview.InstructionFile
-	mem   []usageview.MemoryEntry
+	ctx     usageview.Context
+	instr   []usageview.InstructionFile
+	mem     []usageview.MemoryEntry
 }
 
 func (m *Model) openContext(args string) tea.Cmd {
