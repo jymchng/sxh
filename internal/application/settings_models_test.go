@@ -306,6 +306,18 @@ func TestHelperModelsUnderPolicy(t *testing.T) {
 	}
 }
 
+// A hook's model on another provider: the provider's own aliases and
+// model ids, without any model setting.
+func TestHookModelOtherProvider(t *testing.T) {
+	s := modelsSvc(t)
+	sess := modelsSession(t, s, "", "", "gw", "gpt-6-luna")
+	for model, want := range map[string]string{"opus": "gpt-6-terra", "gpt-5": "gpt-5", "sonnet": ""} {
+		if _, got, err := s.hookModel(context.Background(), sess.ID, model); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", model, got, err, want)
+		}
+	}
+}
+
 // opusplan and haiku in plan mode.
 func TestPlanModelUnderPolicy(t *testing.T) {
 	s := modelsSvc(t)

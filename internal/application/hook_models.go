@@ -59,8 +59,9 @@ func (s *Services) hookModel(ctx context.Context, sessionID, model string) (prov
 		return nil, "", err
 	}
 	if model = strings.TrimSpace(model); model != "" {
-		if claudemodel.IsAlias(model) {
-			model = s.aliasModel(ctx, ms.ProviderName, model)
+		name := model
+		if model = s.aliasModel(ctx, ms.ProviderName, name); model == "" && !claudemodel.IsAlias(name) {
+			model = s.canonicalModel(ctx, ms.ProviderName, name)
 		}
 		if model == "" && s.modelRule(sess) != nil {
 			model = ms.Model // not the provider's default, which may be blocked
