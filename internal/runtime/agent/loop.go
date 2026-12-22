@@ -698,6 +698,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		refused := false  // the user said No to a call (not: stopped the turn)
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
+		var failsTurn *StructuredOutputError
 		// Calls that stand next to each other and are all
 		// concurrency-safe (the tool's definition says so, or the tool
 		// says so for this input: a Bash call whose command is
@@ -919,6 +920,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if e, _ := out.Data[DataEndsTurn].(bool); e && !out.IsError {
 				endsTurn = true
 			}
+			if e, _ := out.Data[DataFailsTurn].(*StructuredOutputError); e != nil {
+				failsTurn = e
+			}
 			if n, _ := out.Data[tools.DataApprovalNote].(string); n != "" {
 				approvalNotes = append(approvalNotes, n)
 			}
@@ -1010,6 +1014,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		stopEvent := "PostToolBatch"
 		if hookStop != "" && batchStop == nil {
 			batchStop, stopEvent = &ToolBatchOutcome{Stop: true, Message: hookStop}, "PostToolUse"
+		}
+		if failsTurn != nil && !endsTurn {
+			return fail(failsTurn)
 		}
 		if endsTurn && batchStop == nil {
 			// A call ended the run (SubagentHandback): no further model

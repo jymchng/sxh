@@ -448,7 +448,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		Hooks:          s.loopHooks(),
 		Resolve:        resolve,
 		Messages:       &s.sessionState(sessID).Messages,
-		ModelName:      s.modelDisplay,
+		ModelName:      s.shortModelName,
 		NoRefusalRetry: env != nil && env.Lookup() != nil && providers.EnvTruthy(env.Lookup(), agent.EnvDisableRefusalRetry),
 		CallScope: func(ctx context.Context, info agent.TurnInfo) context.Context {
 			return s.withCallScope(ctx, info.SessionID)
@@ -480,6 +480,7 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 		status, errMsg = turn.Failed, runErr.Error()
 		code, retryable = ClassifyTurnError(runErr)
 		if pe, ok := providers.AsError(runErr); ok && pe.Refusal != nil {
+			pe.Refusal.ModelName = s.shortModelName(pe.Provider, pe.Model)
 			s.addressRefusal(jobCtx, sessID, pe.Refusal)
 		}
 		if m, ok := providers.DescribeAPIErrorFor(runErr, s.modelDisplay); ok {

@@ -25,7 +25,10 @@ const (
 	ErrCodeProvider       = "provider"
 	ErrCodeIterationLimit = "iteration_limit"
 	ErrCodeHook           = "hook"
-	ErrCodeInternal       = "internal"
+	// ErrCodeStructuredOutput: no StructuredOutput call matched the
+	// schema within the limit.
+	ErrCodeStructuredOutput = "structured_output"
+	ErrCodeInternal         = "internal"
 )
 
 // Turn metadata keys holding the classification of a failed turn.
@@ -99,7 +102,10 @@ func ClassifyTurnError(err error) (code string, retryable bool) {
 		}
 		return ErrCodeProvider, pe.Retryable
 	}
+	var so *agent.StructuredOutputError
 	switch {
+	case errors.As(err, &so):
+		return ErrCodeStructuredOutput, false
 	case errors.Is(err, agent.ErrIterationLimit):
 		return ErrCodeIterationLimit, false
 	case errors.Is(err, context.DeadlineExceeded):

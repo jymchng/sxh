@@ -90,6 +90,8 @@ type AgentOutcome struct {
 	ToolsUsed  []string
 	// Skipped: the agent was skipped (agent() returns null).
 	Skipped bool
+	// ErrName is the name of the JavaScript error Err throws ("" = Error).
+	ErrName string
 	// APIError: the agent ended on an API error (agent() returns null and
 	// the run logs "[label] failed: <APIError>").
 	APIError string
@@ -1007,7 +1009,11 @@ func (r *realm) settle(req AgentRequest, out AgentOutcome, agentID string, start
 	}
 	if out.Err != nil {
 		failed()
-		r.do(reject, r.jsError("Error", out.Err.Error()))
+		name := out.ErrName
+		if name == "" {
+			name = "Error"
+		}
+		r.do(reject, r.jsError(name, out.Err.Error()))
 		return
 	}
 	if out.Skipped {

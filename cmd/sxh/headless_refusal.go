@@ -16,6 +16,9 @@ import (
 const (
 	kindRefusalRetry    = "refusal_retry"
 	kindPromptWithdrawn = "blocked_prompt_withdrawn"
+	// structuredEnforce starts the reminder of a --json-schema run that
+	// did not call StructuredOutput.
+	structuredEnforce = "[structured-output-enforce] "
 )
 
 // turnRefusal is the turn.failed field error_refusal.
@@ -39,9 +42,10 @@ func refusalOf(t *state.Turn) *turnRefusal {
 	return &r
 }
 
-// ccRefusalItem writes the notice and the message sxh-daemon left when
-// it asked the model once more, and the notice of a withdrawn prompt.
-func (r headlessRun) ccRefusalItem(it *state.Item, parent any, base func(string, map[string]any) map[string]any) {
+// ccNoteItem writes what sxh-daemon told the model in the user's place:
+// the notice and the message after a refused response, the notice of a
+// withdrawn prompt, the structured output reminder.
+func (r headlessRun) ccNoteItem(it *state.Item, parent any, base func(string, map[string]any) map[string]any) {
 	var c struct {
 		Text    string `json:"text"`
 		Kind    string `json:"kind"`
@@ -63,20 +67,28 @@ func (r headlessRun) ccRefusalItem(it *state.Item, parent any, base func(string,
 		r.cc.written[it.ID] = true
 		r.emit(m)
 	}
+	synthetic := func(text string) map[string]any {
+		r.cc.written[it.ID] = true
+		if parent == nil {
+			r.cc.toolResults++ // it counts as a turn
+		}
+		m := base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}})
+		m["isSynthetic"] = true
+		return m
+	}
 	switch {
+	case strings.HasPrefix(c.Text, structuredEnforce) && c.Source == "reminder":
+		r.emit(synthetic(c.Text))
 	case c.Kind == kindRefusalRetry:
 		notice("notice", "")
 	case c.Kind == kindPromptWithdrawn:
 		notice("warning", kindPromptWithdrawn)
 	case c.Source == kindRefusalRetry:
-		r.cc.written[it.ID] = true
 		// The text without the <system-reminder> the model gets it in.
-		nudge := strings.TrimSuffix(strings.TrimPrefix(c.Text, "<system-reminder>\n"), "\n</system-reminder>")
-		m := base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": nudge}}})
-		m["isSynthetic"], m["refusal_retry"] = true, true
+		m := synthetic(strings.TrimSuffix(strings.TrimPrefix(c.Text, "<system-reminder>\n"), "\n</system-reminder>"))
+		m["refusal_retry"] = true
 		if parent == nil {
 			m["refused_message_id"] = c.Refused
-			r.cc.toolResults++ // it counts as a turn
 		}
 		r.emit(m)
 	}
@@ -137,4 +149,14 @@ func ccRefusalMessage(msg map[string]any, ref *turnRefusal, text string) {
 	msg["error"] = "invalid_request"
 	msg["api_error_params"] = map[string]any{"links": refusalLinks(text)}
 	msg["refused_message_id"] = ref.MessageID
+}
+
+// startsOver reports the message after which the turn's answer is
+// written anew: what the response before it said is not the result.
+func startsOver(it *state.Item) bool {
+	var c struct {
+		Source string `json:"source"`
+		Text   string `json:"text"`
+	}
+	return json.Unmarshal(it.Content, &c) == nil && (c.Source == kindRefusalRetry || strings.HasPrefix(c.Text, structuredEnforce))
 }

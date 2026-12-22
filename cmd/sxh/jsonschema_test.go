@@ -42,7 +42,7 @@ func TestJSONSchemaResult(t *testing.T) {
 	}
 	_ = link.Detach(ctx, info.ID)
 	var out bytes.Buffer
-	r := headlessRun{link: link, sid: info.ID, out: &out, errw: &bytes.Buffer{}, format: formatJSON, schema: true}
+	r := headlessRun{link: link, sid: info.ID, out: &out, errw: &bytes.Buffer{}, format: formatJSON}
 	if code := r.run(ctx, "compute", make(chan os.Signal)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}

@@ -317,6 +317,12 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	case turn.Cancelled, turn.Interrupted:
 		out.Skipped = true
 	default:
+		if e, ok := strings.CutPrefix(ended.Error, "Failed to provide valid structured output after "); ok && ended.Metadata[MetaErrorCode] == ErrCodeStructuredOutput {
+			// Claude Code: the agent() call throws.
+			n, last, _ := strings.Cut(e, " attempts")
+			out.Err, out.ErrName = fmt.Errorf("agent({schema}): StructuredOutput retry cap (%s) exceeded — %s failed calls with no valid output%s", n, n, last), "TelemetrySafeError"
+			return out
+		}
 		msg := nonEmptyStr(TurnErrorMessage(ended), ended.Error) // Claude Code's text of an API error
 		if msg == "" {
 			msg = "the agent failed"

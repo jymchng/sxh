@@ -200,7 +200,11 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 	lower := strings.ToLower(raw)
 	switch {
 	case pe.Refusal != nil:
-		return APIErrorMessage{Text: RefusalText(pe.Model, modelName(pe.Provider, pe.Model, display), pe.RequestID, *pe.Refusal),
+		name := pe.Refusal.ModelName
+		if name == "" {
+			name = modelName(pe.Provider, pe.Model, display)
+		}
+		return APIErrorMessage{Text: RefusalText(pe.Model, name, pe.RequestID, *pe.Refusal),
 			Error: "invalid_request", APIError: APIErrorRefusal, Refusal: pe.Refusal}
 	case pe.NoKey:
 		return APIErrorMessage{Text: pe.Msg, Error: "authentication_failed"}

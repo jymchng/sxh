@@ -35,6 +35,8 @@ type RefusalInfo struct {
 	Structured bool
 	// Replied: the turn had a response that was not refused before it.
 	Replied bool
+	// ModelName is the model as the user knows it ("" = its id).
+	ModelName string
 	// Interactive words the text for a session with a person at the
 	// terminal, Feedback for one that has /feedback.
 	Interactive, Feedback bool

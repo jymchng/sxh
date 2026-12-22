@@ -352,7 +352,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
-		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
@@ -426,9 +426,6 @@ type headlessRun struct {
 	// stream-json, each line with the parent_tool_use_id of the call that
 	// started the subagent (--forward-subagent-text).
 	forwardSub bool
-	// schema: --json-schema was given; a successful run without
-	// structured output ends with error_max_structured_output_retries.
-	schema bool
 	// promptTool: an MCP tool answers the permission prompts
 	// (--permission-prompt-tool), so pending approvals are waited for.
 	promptTool bool
@@ -1098,6 +1095,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					switch {
 					case t.ErrorMessage != "":
 						fmt.Fprintln(r.out, term.Sanitize(printModeErrorText(t.ErrorMessage), term.Prose))
+					case t.Metadata["error_code"] == "structured_output":
+						fmt.Fprintln(r.out, "Error: "+term.Sanitize(t.Error, term.Prose))
 					default:
 						fmt.Fprint(r.out, "Execution error")
 						if t.Error != "" {

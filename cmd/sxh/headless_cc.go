@@ -1732,7 +1732,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
 	case state.ItemSystem, "context":
-		r.ccRefusalItem(it, parent, base)
+		r.ccNoteItem(it, parent, base)
 	}
 }
 

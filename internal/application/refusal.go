@@ -3,7 +3,9 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -40,6 +42,15 @@ func turnRefusal(tr *turn.Turn) *TurnRefusal {
 		return nil
 	}
 	return &r
+}
+
+// shortModelName names a model as Claude Code's refusal texts do: "Opus
+// 5.5" ("" for a model without a name).
+func (s *Services) shortModelName(provider, model string) string {
+	if _, ok := ccprompt.LookupClaudeModel(model); ok {
+		return strings.TrimPrefix(ccprompt.ModelName(model), "Claude ")
+	}
+	return s.modelDisplay(provider, model)
 }
 
 // refusalFeedbackOff are the variables that turn /feedback off (the

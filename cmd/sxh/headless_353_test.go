@@ -41,7 +41,7 @@ func TestEarlierResultsAndRunStructuredOutput(t *testing.T) {
 		f := daemonlink.NewFake()
 		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
 		var out, errw bytes.Buffer
-		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), waitBackground: true, schema: true}
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), waitBackground: true}
 		done := make(chan int, 1)
 		go func() { done <- r.run(context.Background(), "start it", make(chan os.Signal)) }()
 		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
