@@ -682,7 +682,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	layoutTools := req.Tools
 	var undoDefer *deferUndo
-	if a.deferWire(req) {
+	if a.deferWire(req) || a.stubWire(req, facts.midConversation && experimental) {
 		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames, marked)
 	}
 	layout := a.systemLayout(firstParty, layoutTools)

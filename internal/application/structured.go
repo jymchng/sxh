@@ -191,6 +191,10 @@ func (t *structuredTool) Definition() tools.Definition {
 		InputSchema: t.raw, Effects: []tools.Effect{tools.EffectRead}}
 }
 
+// OwnInputCheck: a call that does not match the schema gets the tool's
+// own error and counts (mismatch).
+func (*structuredTool) OwnInputCheck() {}
+
 func (t *structuredTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var v any
 	if err := json.Unmarshal(input, &v); err != nil {

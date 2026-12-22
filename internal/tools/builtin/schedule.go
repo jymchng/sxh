@@ -115,6 +115,18 @@ func (t *scheduleWakeup) Definition() tools.Definition {
 	}
 }
 
+// wakeupFallback ends the result of a wakeup that belongs to no loop
+// (Claude Code 2.1.354, D354-36).
+const wakeupFallback = " If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. Keep it if it's also for anything else, such as a reminder the user asked for."
+
+// loopWakeup reports a wakeup that continues a dynamic loop, judged by
+// its prompt as Claude Code 2.1.354 does (its outsideLoop; probes
+// captures/cc-2.1.354/print/wakeup-texts.txt).
+func loopWakeup(prompt string) bool {
+	p := strings.TrimSpace(prompt)
+	return p == "/loop" || strings.HasPrefix(p, "/loop ") || strings.HasPrefix(p, "/loop\n") || strings.HasPrefix(p, "<<autonomous-loop")
+}
+
 // wakeupEnd is the sentence that ends Claude Code's stop results.
 const wakeupEnd = "If you armed a Monitor for this loop, TaskStop it now. Then write the loop's outcome for the user as ordinary visible response text \u2014 and end the turn."
 
@@ -150,10 +162,17 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 		}
 		// The camelCase keys are Claude Code's output fields.
 		data := map[string]any{"stopped": true, "cancelled_wakeups": len(cancelled),
-			"scheduledFor": int64(0), "clampedDelaySeconds": int64(0), "wasClamped": false, "cancelledWakeups": len(cancelled)}
+			"scheduledFor": int64(0), "clampedDelaySeconds": int64(0), "wasClamped": false, "cancelledWakeups": len(cancelled), "outsideLoop": false}
 		if len(cancelled) == 0 {
 			return tools.Result{Output: "Loop stopped \u2014 any dynamic loop in this session is ended; there was no pending wakeup to cancel. " +
 				"If you are running a fixed-interval /loop (a recurring cron), it is NOT stopped by this call \u2014 cancel it with CronDelete. " + wakeupEnd, Data: data}, nil
+		}
+		outside := true
+		for _, sch := range cancelled {
+			outside = outside && !loopWakeup(sch.Prompt)
+		}
+		if data["outsideLoop"] = outside; outside {
+			return tools.Result{Output: "Cancelled the pending wakeup.", Data: data}, nil
 		}
 		return tools.Result{Output: fmt.Sprintf("Loop stopped \u2014 cancelled %d pending wakeup(s); no further dynamic-loop wakeups scheduled. %s", len(cancelled), wakeupEnd), Data: data}, nil
 	}
@@ -202,16 +221,21 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	data := map[string]any{"schedule_id": sch.ID, "next_run_at": at.UTC().Format(time.RFC3339), "clamped_delay_seconds": delay, "was_clamped": clamped,
 		// Claude Code's output fields: when it fires (Unix milliseconds),
 		// the delay in use, and whether the requested one was changed.
-		"scheduledFor": at.UnixMilli(), "clampedDelaySeconds": delay, "wasClamped": clamped}
+		"scheduledFor": at.UnixMilli(), "clampedDelaySeconds": delay, "wasClamped": clamped,
+		"outsideLoop": !loopWakeup(*a.Prompt)}
 	if a.Reason != nil {
 		data["reason"] = *a.Reason
 	}
 	if a.Noop != nil {
 		data["noop"] = *a.Noop
 	}
+	fallback := ""
+	if !loopWakeup(*a.Prompt) {
+		fallback = wakeupFallback
+	}
 	return tools.Result{
 		Output: fmt.Sprintf("Next wakeup scheduled for %s (in %ds)%s. If you owe the user a status update this tick, write it now as ordinary response text; "+
-			"then end the turn \u2014 the harness re-invokes you when the wakeup fires or a task-notification arrives.", at.Local().Format("15:04:05"), in, note),
+			"then end the turn \u2014 the harness re-invokes you when the wakeup fires or a task-notification arrives.%s", at.Local().Format("15:04:05"), in, note, fallback),
 		Data: data,
 	}, nil
 }

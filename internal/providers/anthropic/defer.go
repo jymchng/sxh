@@ -58,6 +58,17 @@ func (a *Adapter) deferWire(req providers.Request) bool {
 	return false
 }
 
+// stubWire reports whether the placeholder goes out without ToolSearch:
+// the main conversation of a session whose tools were restricted (an
+// agent's `tools: Read, Grep`, --tools) keeps deferred loading open for
+// tools added later (Claude Code's "tool_addition", 2.1.354: with the
+// mid-conversation-tool-changes beta, not for a subagent, a helper or a
+// request without tools; captures/cc-2.1.354/print/agent-tools.txt).
+func (a *Adapter) stubWire(req providers.Request, toolChanges bool) bool {
+	return toolChanges && len(req.Tools) > 0 && !req.Subagent && !req.Helper &&
+		!req.Cache.NoBetas && !a.deferRefused.Load() && !a.refused.has(betaMidConvToolChanges)
+}
+
 // functionLineRE finds the name of each <function> line of a ToolSearch
 // result (the module's functionJSON).
 var functionLineRE = regexp.MustCompile(`<function>(\{.*\})</function>`)

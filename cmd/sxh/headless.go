@@ -1648,10 +1648,13 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		return false
 	}
 	now := time.Now()
-	if c := bgWaitCeiling(); c > 0 && now.Sub(w.idle) >= c && !withinDeadline(s, now) {
-		return true // idle too long: what runs keeps running in sxh-daemon
-	}
 	items, wakeups := w.bgWork(s, now)
+	if c := bgWaitCeiling(); c > 0 && now.Sub(w.idle) >= c && len(wakeups) == 0 && !withinDeadline(s, now) {
+		// Idle too long: what runs keeps running in sxh-daemon. Not
+		// while a wakeup is pending, which starts another turn (Claude
+		// Code 2.1.354, D354-35).
+		return true
+	}
 	if len(items) > 0 || len(wakeups) > 0 || othersBusy(s, done) {
 		w.announce(items, wakeups)
 		w.quiet = time.Time{}

@@ -908,9 +908,11 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 		if !exitPlan && d.Name == builtin.ToolExitPlanMode {
 			continue
 		}
-		if d.Name == builtin.ToolSubagentHandback {
+		if d.Name == builtin.ToolSubagentHandback || d.Name == StructuredOutputTool {
 			// Offered only to the subagents that report through it,
-			// whatever their tool lists (agents_handback.go).
+			// whatever their tool lists (agents_handback.go), and to
+			// the sessions with a --json-schema (Claude Code 2.1.354,
+			// D354-39).
 			out = append(out, d)
 			continue
 		}
@@ -921,7 +923,33 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 			out = append(out, d)
 		}
 	}
+	if f.order != nil {
+		// Claude Code sends the tools of an agent's `tools` list in the
+		// list's order (2.1.354, captures/cc-2.1.354/print/agent-tools.txt),
+		// the tools the list does not name after them.
+		rank := func(d tools.Definition) int {
+			if i, ok := f.order[d.Name]; ok {
+				return i
+			}
+			return len(f.order)
+		}
+		slices.SortStableFunc(out, func(a, b tools.Definition) int { return rank(a) - rank(b) })
+	}
 	return out
+}
+
+// toolOrder is the place of each tool an agent's tools list names.
+func toolOrder(names []string) map[string]int {
+	order := map[string]int{}
+	for i, n := range names {
+		name, _ := agents.ToolEntry(n)
+		for t := range toolNameSet(name) {
+			if _, ok := order[t]; !ok {
+				order[t] = i
+			}
+		}
+	}
+	return order
 }
 
 // ToolOffered reports whether a session's tool restrictions (its agent
@@ -942,6 +970,9 @@ func (m *AgentsModule) ToolOffered(ctx context.Context, sessionID, name string) 
 type toolFilter struct {
 	allow, deny map[string]bool
 	builtin     map[string]bool
+	// order is the place of each tool in the agent's own tools list
+	// (nil: no list).
+	order map[string]int
 	// subagent: the session is a subagent (SubagentWithheldTools are in
 	// deny; ExitPlanMode depends on its mode).
 	subagent bool
@@ -1059,7 +1090,7 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		return set
 	}
 	if raw := sess.Config[ConfigAgentTools]; raw != "" {
-		f.allow = toSet(raw)
+		f.allow, f.order = toSet(raw), toolOrder(splitIDs(raw))
 	}
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
@@ -1070,7 +1101,7 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		if len(def.Tools) > 0 {
 			// `Agent(worker, researcher)` grants the Agent tool; its
 			// types are checked when it launches (mainAgentTypes).
-			f.allow = map[string]bool{}
+			f.allow, f.order = map[string]bool{}, toolOrder(def.Tools)
 			for _, t := range def.Tools {
 				name, _ := agents.ToolEntry(t)
 				maps.Copy(f.allow, toolNameSet(name))

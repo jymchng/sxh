@@ -26,7 +26,7 @@ func TestToolResponseShapes(t *testing.T) {
 			`{"agentId":"c1","commandName":"review","result":"done","status":"forked","success":true}`},
 		{"ScheduleWakeup", `{"delaySeconds":30,"reason":"r","prompt":"p"}`, tools.Result{Output: "Next wakeup…",
 			Data: map[string]any{"scheduledFor": int64(1700000000000), "clampedDelaySeconds": int64(60), "wasClamped": true, "schedule_id": "x"}},
-			`{"clampedDelaySeconds":60,"scheduledFor":1700000000000,"wasClamped":true}`},
+			`{"clampedDelaySeconds":60,"endsTurnWhenAlone":false,"scheduledFor":1700000000000,"wasClamped":true}`},
 		{"ScheduleWakeup", `{"stop":true}`, tools.Result{Output: "Loop stopped",
 			Data: map[string]any{"scheduledFor": int64(0), "clampedDelaySeconds": int64(0), "wasClamped": false, "stopped": true, "cancelledWakeups": 2}},
 			`{"cancelledWakeups":2,"clampedDelaySeconds":0,"scheduledFor":0,"stopped":true,"wasClamped":false}`},

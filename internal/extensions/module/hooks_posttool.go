@@ -168,6 +168,12 @@ func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
 			"clampedDelaySeconds": result.Data["clampedDelaySeconds"], "wasClamped": result.Data["wasClamped"]}
 		if stopped, _ := result.Data["stopped"].(bool); stopped {
 			r["stopped"], r["cancelledWakeups"] = true, result.Data["cancelledWakeups"]
+		} else {
+			r["endsTurnWhenAlone"] = false
+		}
+		// 2.1.354: whether the wakeup belongs to no loop.
+		if v, ok := result.Data["outsideLoop"]; ok {
+			r["outsideLoop"] = v
 		}
 		return r
 	case "WebFetch":
