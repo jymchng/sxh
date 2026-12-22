@@ -28,7 +28,7 @@
                                                                                                                 12:00 PM
 ● Incremented counter.txt from 2 to 3.
 
-✔ Goal achieved (1m · 3 turns · 953 tokens)
+✔ Goal achieved (1m · 3 turns · 153 tokens)
   Goal: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn, then end
   the turn at once)
   Reason: The transcript shows the edit changed `counter.txt` from `2` to `3`, followed by “Incremented `counter.txt`
