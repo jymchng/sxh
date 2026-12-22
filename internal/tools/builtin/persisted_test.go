@@ -68,7 +68,7 @@ func TestBackgroundTexts(t *testing.T) {
 	}
 	// Moved for a message the user sent now (Claude Code 2.1.337, live).
 	msg := &BackgroundProcess{ID: "prc_3", LogPath: "/d/l", ForMessage: true}
-	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path." {
+	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path." {
 		t.Fatal(got)
 	}
 	if got := backgroundCwdHint("cd /tmp && make", "/w"); got != "\nSession cwd remains /w; directory changes made by the backgrounded command do not apply to subsequent commands." {

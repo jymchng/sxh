@@ -35,7 +35,7 @@ func TestUnknownCommandNote(t *testing.T) {
 // text_provenance after a local command record: the authors app and
 // other before the typed one (Claude Code 2.1.351 after /model).
 func TestProvenanceWithLocalCommandRecord(t *testing.T) {
-	m := &requestMetaModule{authors: map[string]string{}}
+	m := &requestMetaModule{}
 	sess := &session.Session{ID: "s1", Config: map[string]string{}}
 	plain := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}}}
 	if p := m.provenance(sess, plain); len(p.Authors) != 1 || p.Authors[0].Author != "typed" {

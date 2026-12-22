@@ -91,6 +91,17 @@ func CheckInput(tool string, schema, input json.RawMessage) string {
 	return checkInput(tool, schema, input)
 }
 
+// checkAmended checks an input an approver replaced: a field of its own
+// (AskUserQuestion's answers) is no reason to refuse the call.
+func checkAmended(tool string, schema, input json.RawMessage) string {
+	var s map[string]json.RawMessage
+	if json.Unmarshal(schema, &s) == nil {
+		delete(s, "additionalProperties")
+		schema, _ = json.Marshal(s)
+	}
+	return checkInput(tool, schema, input)
+}
+
 func checkInput(tool string, schema, input json.RawMessage) string {
 	if _, ok := providers.Unparsed(input); ok {
 		return UnparsedInputText(tool)

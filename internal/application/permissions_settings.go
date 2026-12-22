@@ -101,6 +101,9 @@ func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, def
 	if info.SessionID == "" || info.Model == "" {
 		return defs
 	}
+	if sm := s.settingsMod(); sm != nil && sm.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).AnyBool("includeGitInstructions", false) {
+		defs = builtin.WithoutGitText(defs)
+	}
 	if s.simpleMode(ctx, info.SessionID) {
 		// --bare, CLAUDE_CODE_SIMPLE: Claude Code 2.1.354's one-line
 		// descriptions, on every model.

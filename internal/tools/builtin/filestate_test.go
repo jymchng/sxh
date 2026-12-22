@@ -52,10 +52,10 @@ func TestEditWriteUnreadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated := "The file a.txt has been updated successfully."
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != updated {
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != updated+unseenEditHead+"\n[your edit]\n2\ttwo" {
 		t.Fatalf("edit unread: %+v", res)
 	}
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError || res.Output != updated {
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError || res.Output != updated+unseenEditHead+"\n1\t1" {
 		t.Fatalf("second edit, still unseen: %+v", res)
 	}
 	if data, _ := os.ReadFile(p); string(data) != "1\n2\n" {

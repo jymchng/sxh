@@ -33,3 +33,24 @@ func SimpleWording(d tools.Definition) tools.Definition {
 	}
 	return d
 }
+
+// WithoutGitText takes the "# Git" section out of Bash's text (Claude
+// Code 2.1.354 with includeGitInstructions false; live, zsys).
+func WithoutGitText(defs []tools.Definition) []tools.Definition {
+	const head = "\n\n# Git\n"
+	out := append([]tools.Definition(nil), defs...)
+	for i, d := range out {
+		at := strings.Index(d.Description, head)
+		if d.Name != "Bash" || at < 0 {
+			continue
+		}
+		rest := d.Description[at+len(head):]
+		if next := strings.Index(rest, "\n\n# "); next >= 0 {
+			rest = rest[next:]
+		} else {
+			rest = ""
+		}
+		out[i].Description = d.Description[:at] + rest
+	}
+	return out
+}

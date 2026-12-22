@@ -90,7 +90,7 @@ func (s *Services) ShapeSideRequest(ctx context.Context, sessionID string, req *
 	if req.Metadata == nil {
 		req.Metadata = m.metadata(sess)
 	}
-	req.AutoMode = s.autoModeOn(sess)
+	req.AutoMode = s.classifierMode(ctx, sess) != ""
 	if req.AutoMode && !req.Subagent && len(req.Tools) > 0 && req.Safeguards == nil {
 		req.Safeguards = m.classifierContext(ctx, sess, req.Messages)
 	}
@@ -207,9 +207,16 @@ type classifierContext struct {
 	UserIdentity            *string           `json:"user_identity"`
 	Truncated               bool              `json:"truncated,omitempty"`
 	GitState                json.RawMessage   `json:"git_state"`
+	SystemReminders         []reminderSource  `json:"system_reminders,omitempty"`
 	ClassifierFacts         map[string]string `json:"classifier_facts"`
 	TextProvenance          textProvenance    `json:"text_provenance"`
 	RefusedCalls            []string          `json:"refused_calls"`
+}
+
+// reminderSource says why a reminder of the conversation is there.
+type reminderSource struct {
+	ID         string `json:"id"`
+	Provenance string `json:"provenance"`
 }
 
 type ruleRoots struct {
@@ -330,6 +337,41 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 	return p
 }
 
+// humanReply is the id of the note that the current prompt answers an
+// answer of the model: a prompt the user typed after a turn that ended
+// (Claude Code 2.1.354, live, yinstr.tui; not after one that was
+// stopped). "" without one.
+func humanReply(msgs []providers.Message) string {
+	id, ended := "", false
+	for _, m := range msgs {
+		if m.Role == providers.RoleAssistant {
+			ended = len(m.ToolUses()) == 0
+			continue
+		}
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		for _, b := range m.Blocks {
+			tb, ok := b.(providers.TextBlock)
+			if !ok {
+				continue
+			}
+			if strings.HasPrefix(tb.Text, "[Request interrupted") {
+				ended = false
+			}
+			text, _, to, typed := typedText(tb.Text, m.Role)
+			if !typed || to != 0 {
+				continue
+			}
+			if id = ""; ended {
+				id = textID("human_reply\n" + text)
+			}
+			ended = false
+		}
+	}
+	return id
+}
+
 // instructionsHead opens the user context's CLAUDE.md block.
 const instructionsHead = "<system-reminder>\nCodebase and user instructions are shown below."
 
@@ -395,7 +437,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 	}
 	ws := clampPath(sess.WorkspacePath)
 	c := classifierContext{
-		V: 1, PermissionMode: string(permissions.ModeAuto), Platform: contextPlatform(), LiveCwd: ws,
+		V: 1, PermissionMode: string(m.s.classifierMode(ctx, sess)), Platform: contextPlatform(), LiveCwd: ws,
 		RuleRoots: ruleRoots{
 			UserSettings: clampPath(sxhhome.Dir()), ProjectSettings: ws, LocalSettings: ws, FlagSettings: ws, PolicySettings: ws,
 			CLIArg: ws, Command: ws, Session: ws, ToolsNarrowing: ws, MCPServerPolicy: ws, HostCredential: ws,
@@ -467,6 +509,9 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 			id, truncated = id[:contextIdentityMax], true
 		}
 		c.UserIdentity = &id
+	}
+	if id := humanReply(msgs); id != "" && c.TextProvenance.Unknown == "" {
+		c.SystemReminders = []reminderSource{{ID: id, Provenance: "human_reply"}}
 	}
 	c.GitState = gitState(ctx, sess.WorkspacePath)
 	c.Truncated = truncated

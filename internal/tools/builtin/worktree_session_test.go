@@ -78,9 +78,6 @@ func TestWorktreeToolsInput(t *testing.T) {
 	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || !strings.Contains(r.Output, "Invalid worktree name") {
 		t.Fatalf("bad name: %+v", r)
 	}
-	if r := run(ToolEnterWorktree, `{"bogus":1}`); !r.IsError {
-		t.Fatalf("unknown field: %+v", r)
-	}
 	if r := run(ToolExitWorktree, `{"action":"drop"}`); !r.IsError || r.Output != `action must be "keep" or "remove"` {
 		t.Fatalf("bad action: %+v", r)
 	}

@@ -827,6 +827,7 @@ var searchHints = map[string]string{
 	"CronDelete":    "cancel a scheduled cron job",
 	"CronList":      "list active cron jobs",
 	"EnterPlanMode": "switch to plan mode to design an approach before coding",
+	"EnterWorktree": "worktree", // as Monitor's
 	"ExitPlanMode":  "present plan for approval and start coding (plan mode only)",
 	"ExitWorktree":  "exit a worktree session and return to the original directory",
 	"Monitor":       "process",
@@ -914,6 +915,9 @@ func searchTools(defs, offered []tools.Definition, query string, limit int) (mat
 	var list []scored
 	for _, d := range defs {
 		parts, desc, hint := nameParts(d), strings.ToLower(d.Description), searchHints[d.Name]
+		if d.Name == "WebSearch" {
+			desc += " url" // found by it, live
+		}
 		exact, inside := 10, 5
 		if strings.HasPrefix(d.Name, MCPToolPrefix) {
 			exact, inside = 12, 6

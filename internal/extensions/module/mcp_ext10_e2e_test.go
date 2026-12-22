@@ -225,7 +225,7 @@ func TestMCPToolSearch(t *testing.T) {
 		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	res := lastToolResult(reqs[1])
-	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || !strings.Contains(res, "Not found: mcp__test__nope") {
+	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || strings.Contains(res, "mcp__test__nope") {
 		t.Fatalf("ToolSearch result = %q", res)
 	}
 	if names1 := toolNames(reqs[1]); !contains(names1, "mcp__test__echo") || contains(names1, "mcp__test__ask") {

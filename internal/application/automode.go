@@ -290,6 +290,9 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
 	interactive := !unattended
+	if m.s.simpleMode(ctx, info.SessionID) {
+		return "", "auto", nil // Claude Code 2.1.354 under --bare (live, zsys)
+	}
 	if m.s.legacyModel(ctx, info) {
 		return AutoModeLegacyNoticeFor(interactive), "auto", nil
 	}
@@ -375,6 +378,16 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 		(defMode == "" && sess.Metadata[MetaInteractive] == "true")
 	as.PlanAuto = planSetting && autoByDefault && !as.Disabled
 	return as
+}
+
+// autoDuringPlan reports whether plan mode may use the classifier: auto
+// mode is not disabled and no scope sets useAutoModeDuringPlan to false.
+func (s *Services) autoDuringPlan(ctx context.Context, sess *session.Session) bool {
+	if s.perms.AutoSettingsFor(ctx, sess).Disabled || !s.cfg.AutoMode.PlanUsesAuto() {
+		return false
+	}
+	sm := s.settingsMod()
+	return sm == nil || !sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).AnyBool(settings.KeyAutoDuringPlan, false)
 }
 
 // AutoModeAvailable reports whether a session may run in auto mode, and

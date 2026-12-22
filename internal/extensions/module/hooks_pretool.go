@@ -58,14 +58,15 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 		res.Decision = ""
 	}
 	if len(res.UpdatedInput) > 0 && tools.IsJSONObject(res.UpdatedInput) {
-		if refusal := tools.CheckInput(call.Name, call.Definition.InputSchema, res.UpdatedInput); refusal != "" {
+		// Fields the tool does not have are left out (D352-43).
+		updated := knownInputFields(call.Name, call.Definition.InputSchema, res.UpdatedInput)
+		if refusal := tools.CheckInput(call.Name, call.Definition.InputSchema, updated); refusal != "" {
 			msg := name + " hook returned updatedInput that failed schema validation: " +
 				strings.TrimPrefix(refusal, "InputValidationError: ") + "\n" + updatedInputNote
 			return &tools.Result{Output: msg, IsError: true, NotRun: true,
 				Data: map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse}}, nil
 		}
-		// Fields the tool does not have are left out (D352-43).
-		call.Input = knownInputFields(call.Name, call.Definition.InputSchema, res.UpdatedInput)
+		call.Input = updated
 	}
 	if res.Decision == "allow" || res.Decision == "ask" {
 		d := &tools.HookDecision{Decision: res.Decision, Reason: res.DecisionReason, Hook: name}
