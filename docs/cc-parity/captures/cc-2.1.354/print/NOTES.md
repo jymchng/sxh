@@ -22,7 +22,8 @@ notices are left out).
   schema; a SubagentStop hook that blocks the agent once.
 - `agent-tools.txt`: the tools of an `--agent` whose definition has
   `tools:` 1 `Read, Grep`; 2 `Read, Glob, Bash`; 3 `Bash`; 4 `Read`;
-  5 `Grep, Glob`; 6 `WebFetch, Read`; 7 `Read, Agent`.
+  5 `Grep, Glob`; 6 `WebFetch, Read`; 7 `Read, Agent`; and those of Explore
+  and Plan in the foreground and background (the reply was a refusal).
 - `wakeup-texts.txt`: wkA `/loop check x` in 70 s, stop, stop;
   wkB `<<autonomous-loop-dynamic>>`, stop; wkC stop, "tick" in 70 s,
   "tock" in 80 s, stop; wkD "check x" in 5 s, stop; wkL and wkM the same

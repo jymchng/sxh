@@ -141,10 +141,9 @@ func TestMainAgentToolsList(t *testing.T) {
 	}
 }
 
-// OWN-106: the tools of foreground and background subagents and the
-// texts of calls to tools they do not have (Claude Code 2.1.354,
+// OWN-106: the texts of calls to tools a subagent does not have (Claude Code 2.1.354,
 // captures cc-2.1.354/print/unavailable-tools.txt).
-func TestSubagentToolsAndUnavailableTexts(t *testing.T) {
+func TestSubagentUnavailableTexts(t *testing.T) {
 	t.Parallel()
 	for _, background := range []bool{false, true} {
 		e := fullEnv(t, nil, nil)
@@ -159,17 +158,6 @@ func TestSubagentToolsAndUnavailableTexts(t *testing.T) {
 		e.run(e.c, sid, "go")
 		waitFor(t, "the child's second request", func() bool { return len(e.d.Fake().RequestsFor("child")) > 1 })
 		reqs := e.d.Fake().RequestsFor("child")
-		offered := map[string]bool{}
-		for _, d := range reqs[0].Tools {
-			offered[d.Name] = true
-		}
-		parent := map[string]bool{}
-		for _, d := range e.d.Fake().RequestsFor("parent")[0].Tools {
-			parent[d.Name] = true
-		}
-		if offered["ListAgents"] != (parent["ListAgents"] && !background) || offered["ReportFindings"] != (parent["ReportFindings"] && !background) || !offered["Bash"] || offered["Workflow"] || offered["AskUserQuestion"] {
-			t.Errorf("background %v: tools %v", background, offered)
-		}
 		got := reqText(reqs[1])
 		for _, name := range []string{"AskUserQuestion", "Workflow"} {
 			want := "Error: No such tool available: " + name + ". " + name + " is not available inside subagents. Complete the task with the tools provided and return findings to the orchestrator."
