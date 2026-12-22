@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -35,10 +36,21 @@ func TestEnterNestedWorktreeAsksForTrust(t *testing.T) {
 		}}}})
 		sid := h.session("p", "approver")
 		tid := h.submit(sid, "go")
-		h.waitTurn(sid, tid, "WAITING_FOR_APPROVAL")
-		aps, err := h.d.App.ApprovalsList(h.ctx, sid, "PENDING")
-		if err != nil || len(aps) != 1 || aps[0].Tool != "WorktreeTrust" || aps[0].Resource != inner {
-			t.Fatalf("approval: %v %+v", err, aps)
+		// First about the place outside .sxh-worktrees/ (2.1.354), then
+		// about the repository.
+		pending := func(tool string) (aps []*permission.Request) {
+			h.eventually("an approval of "+tool, func() bool {
+				aps, _ = h.d.App.ApprovalsList(h.ctx, sid, "PENDING")
+				return len(aps) == 1 && aps[0].Tool == tool
+			})
+			return aps
+		}
+		if _, err := h.c.Approve(h.ctx, pending("EnterWorktree")[0].ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		aps := pending("WorktreeTrust")
+		if aps[0].Resource != inner {
+			t.Fatalf("approval: %+v", aps)
 		}
 		var st struct {
 			Trusted bool `json:"trusted"`

@@ -674,10 +674,22 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	if ld.seen[real] {
 		return
 	}
+	if scope != ScopeManaged {
+		if pat := excludedFile(ld.opts.ExcludeFiles, path, real); pat != "" {
+			ld.seen[real] = true
+			ld.diag(real, DiagExcluded, "the file matches "+pat+" in claudeMdExcludes; it was not loaded", importedBy)
+			return
+		}
+		if pat := ld.excludedBy(real); pat != "" {
+			ld.seen[real] = true
+			ld.diag(real, DiagExcluded, "the file matches the exclusion "+pat+" (instructions.exclude); it was not loaded", importedBy)
+			return
+		}
+	}
 	// An import of a project file (or a symlink planted in the
 	// repository) must stay inside the workspace root, unless the user
-	// allowed external imports. A discovered file is read where it is (Claude Code reads the
-	// instruction files of every parent directory).
+	// allowed external imports. A discovered file is read where it is
+	// (Claude Code reads the instruction files of every parent directory).
 	discovered := len(stack) == 0 && real == filepath.Clean(path)
 	external := !outsideRepository(scope) && !discovered && !ld.inside(real)
 	if external && !ld.opts.AllowExternal {
@@ -694,18 +706,6 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 			ld.diag(real, DiagUnreadable, "not a regular file", importedBy)
 		}
 		return
-	}
-	if scope != ScopeManaged {
-		if pat := excludedFile(ld.opts.ExcludeFiles, path, real); pat != "" {
-			ld.seen[real] = true
-			ld.diag(real, DiagExcluded, "the file matches "+pat+" in claudeMdExcludes; it was not loaded", importedBy)
-			return
-		}
-		if pat := ld.excludedBy(real); pat != "" {
-			ld.seen[real] = true
-			ld.diag(real, DiagExcluded, "the file matches the exclusion "+pat+" (instructions.exclude); it was not loaded", importedBy)
-			return
-		}
 	}
 	ld.seen[real] = true
 	if info.Size() > hardFileLimit {

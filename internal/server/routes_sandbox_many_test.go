@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -35,7 +36,7 @@ func TestSandboxManySessionsAtOnce(t *testing.T) {
 		}
 	}
 	e.d.Fake().SetScript(&fake.Script{Rules: rules})
-	var ids []string
+	ids := map[string]string{} // turn -> session
 	for s := range sessions {
 		sid := e.newSession(fmt.Sprintf("many%d", s))
 		for n := range turns {
@@ -43,11 +44,14 @@ func TestSandboxManySessionsAtOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ids = append(ids, tr.ID)
+			ids[tr.ID] = sid
 		}
 	}
-	for _, id := range ids {
-		e.waitTurn(id, "COMPLETED")
+	for id, sid := range ids {
+		waitUntil(t, 2*time.Minute, "turn "+id, func() bool {
+			tr, err := e.d.App.TurnGet(context.Background(), sid, id)
+			return err == nil && tr.Status.String() == "COMPLETED"
+		})
 	}
 	for s := range sessions {
 		for n := range turns {

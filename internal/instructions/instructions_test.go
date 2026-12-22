@@ -319,7 +319,7 @@ func TestCaps(t *testing.T) {
 		t.Fatalf("loaded: %v", loaded(b))
 	}
 	first := b.Files[0]
-	if !first.Truncated || !strings.Contains(first.Content, "[truncated: read the rest of") || first.Bytes > 500 {
+	if !first.Truncated || !strings.Contains(first.Content, "[truncated: read the rest of") || first.Bytes > 450+len(first.Path) {
 		t.Fatalf("truncation: %+v", first.Bytes)
 	}
 	if strings.Contains(first.Content, "line of te\n\n[truncated") {

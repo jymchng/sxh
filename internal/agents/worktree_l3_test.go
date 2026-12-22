@@ -197,8 +197,29 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 		calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "keep"})),
 		text("done"),
 	}}}})
-	sid := h.session("p", "controller")
-	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	sid := h.session("p", "approver")
+	tid := h.submit(sid, "go")
+	// A worktree outside .sxh-worktrees/ is asked about though a rule
+	// allows the tool.
+	asked := 0
+	for h.waitTurn(sid, tid, "WAITING_FOR_APPROVAL", "COMPLETED") != "COMPLETED" {
+		aps, err := h.d.App.ApprovalsList(h.ctx, sid, "PENDING")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range aps {
+			asked++
+			if a.Tool != "EnterWorktree" {
+				t.Fatalf("approval: %+v", a)
+			}
+			if _, err := h.c.Approve(h.ctx, a.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if asked != 3 {
+		t.Fatalf("asked %d times", asked)
+	}
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"Provide at most one of `name` or `path`, not both.",

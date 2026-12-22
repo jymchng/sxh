@@ -472,11 +472,11 @@ func TestEveryDiagnosticCode(t *testing.T) {
 	tr := newTree(t)
 	write(t, filepath.Join(tr.base, "outside.md"), "outside")
 	write(t, filepath.Join(tr.repo, "AGENTS.md"), strings.Repeat("line\n", 200)+
-		"\n@loop-a.md @"+filepath.Join(tr.base, "outside.md")+" @docs/missing.md @d1.md\n")
-	write(t, filepath.Join(tr.repo, "loop-a.md"), "a @loop-b.md")
-	write(t, filepath.Join(tr.repo, "loop-b.md"), "b @loop-a.md")
+		"\n@pkg/app/loop-a.md @"+filepath.Join(tr.base, "outside.md")+" @pkg/app/missing.md @pkg/app/d1.md\n")
+	write(t, filepath.Join(tr.ws, "loop-a.md"), "a @loop-b.md")
+	write(t, filepath.Join(tr.ws, "loop-b.md"), "b @loop-a.md")
 	for i := 1; i <= 6; i++ {
-		write(t, filepath.Join(tr.repo, "d"+string(rune('0'+i))+".md"), "d @d"+string(rune('0'+i+1))+".md")
+		write(t, filepath.Join(tr.ws, "d"+string(rune('0'+i))+".md"), "d @d"+string(rune('0'+i+1))+".md")
 	}
 	write(t, filepath.Join(tr.repo, "CLAUDE.md"), "bin\x00ary")
 	write(t, filepath.Join(tr.repo, "CLAUDE.local.md"), "excluded")
