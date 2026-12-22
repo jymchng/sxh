@@ -73,6 +73,12 @@ func (m *AgentsModule) resultTrailer(ctx context.Context, childID, turnID string
 // foregroundResult renders the Agent tool result of a finished child
 // turn.
 func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr *turn.Turn, data map[string]any) tools.Result {
+	return m.childResult(ctx, childID, tr, data, false)
+}
+
+// childResult is foregroundResult; resumed: the result of a SendMessage
+// that waited for the agent it resumed, which has no trailer.
+func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn.Turn, data map[string]any, resumed bool) tools.Result {
 	ctx = context.WithoutCancel(ctx)
 	status := runStatusOf(tr.Status)
 	data["status"] = status
@@ -86,7 +92,10 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 		data["web_fetch"] = webFetch
 	}
 	used := m.toolsUsed(ctx, tr.ID)
-	res := handback.Result{Trailer: m.resultTrailer(ctx, childID, tr.ID)}
+	res := handback.Result{}
+	if !resumed {
+		res.Trailer = m.resultTrailer(ctx, childID, tr.ID)
+	}
 	bound := func(text string) string {
 		text, cut := agents.TruncateResult(text, agents.MaxResultBytes, childID)
 		data["truncated"] = cut
@@ -156,6 +165,9 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	if framed {
 		res.Framed, res.Report = true, bound(report)
 		data["report"] = strings.TrimSpace(res.Report)
+		if resumed && data["report"] == "" {
+			res.Report = handback.NoOutputResumed
+		}
 	}
 	if webFetch != nil {
 		webFetch["bytes"] = len(strings.TrimSpace(report))

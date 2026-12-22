@@ -1670,7 +1670,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		data["status"] = agents.StatusRunning
 		return tools.Result{Output: AsyncLaunchText(child.ID, m.agentOutputFile(ctx, child.ID)), Data: data}, nil
 	}
-	return m.waitForeground(ctx, child.ID, tr.ID, data)
+	return m.waitForeground(ctx, child.ID, tr.ID, data, m.foregroundResult)
 }
 
 // agentColor is the colour clients paint a subagent's type with: its
@@ -1777,8 +1777,10 @@ func (m *AgentsModule) runningInTree(ctx context.Context, rootID string) (int, e
 
 // waitForeground waits for a child turn without holding a worker slot and
 // returns the child's bounded final text. Cancelling the wait (the parent
-// turn was cancelled) cancels the child turn (cascade).
-func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID string, data map[string]any) (tools.Result, error) {
+// turn was cancelled) cancels the child turn (cascade). result renders
+// the ended turn.
+func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID string, data map[string]any,
+	result func(context.Context, string, *turn.Turn, map[string]any) tools.Result) (tools.Result, error) {
 	ch := make(chan struct{}, 1)
 	m.mu.Lock()
 	m.waiters[childID] = append(m.waiters[childID], ch)
@@ -1806,10 +1808,10 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			case err == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
 				// Continued; its next turn is not bound yet: wait for it.
 			default:
-				return m.foregroundResult(ctx, childID, tr, data), nil
+				return result(ctx, childID, tr, data), nil
 			}
 		}
-		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background && m.boundTo(ctx, run, turnID) {
 			return backgroundedResult(childID, m.agentOutputFile(ctx, childID), data), nil // agent.background
 		}
 		select {
@@ -2317,8 +2319,9 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 	}
 	m.notePaused(ctx, t, run.ChildTurnID)
 	now := time.Now().UTC()
+	awaited := t.Meta[metaAwaited] != "" // a SendMessage waits for it (agents_resumewait.go)
 	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
-		ok, err := m.runs.RestartRunTx(ctx, tx, t.SessionID, t.TurnID, now)
+		ok, err := m.runs.RestartRunTx(ctx, tx, t.SessionID, t.TurnID, now, !awaited)
 		if err != nil {
 			return err
 		}
@@ -2329,7 +2332,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 	}, NewEvent(event.SubagentStarted, map[string]any{
 		"child_session_id": t.SessionID, "call_id": run.ParentCallID, "turn_id": run.ParentTurnID,
 		"child_turn_id": t.TurnID, "description": run.Description, "subagent_type": run.SubagentType,
-		"background": true, "model": run.Model, "depth": m.depthOf(ctx, t.SessionID), "run": run.Runs + 1,
+		"background": !awaited, "model": run.Model, "depth": m.depthOf(ctx, t.SessionID), "run": run.Runs + 1,
 		"source": t.Source,
 	}))
 	if err != nil && !errors.Is(err, errNoop) {

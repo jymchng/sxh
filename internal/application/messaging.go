@@ -64,6 +64,9 @@ type SendOptions struct {
 	// FromTurnID is the sender's turn for a tool send ("" otherwise).
 	FromTurnID string
 
+	// await: the sender waits for the subagent this message resumes
+	// (agents_resumewait.go).
+	await bool
 	// notice marks a daemon-written idle notice (kind notice; counted by
 	// the loop guard like a tool send).
 	notice bool
@@ -409,7 +412,7 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 
 	outcome, turnID := messaging.OutcomeQueued, ""
 	if wake {
-		started, resumed, tid := m.wakeRecipient(ctx, toID, msg.ID, fromID)
+		started, resumed, tid := m.wakeRecipient(ctx, toID, msg.ID, fromID, o.await)
 		if started {
 			outcome, turnID = messaging.OutcomeStartedTurn, tid
 			if resumed {
@@ -698,7 +701,7 @@ func (m *AgentsModule) wakeLock(sessionID string) *sync.Mutex {
 // reads them at its next boundary or turn start instead (and a turn that
 // ends with wake messages still pending gets a follow-up, see
 // wakeIfPending). The decision is serialised per recipient.
-func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromID string) (started, resumed bool, turnID string) {
+func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromID string, await bool) (started, resumed bool, turnID string) {
 	l := m.wakeLock(toID)
 	l.Lock()
 	defer l.Unlock()
@@ -714,6 +717,9 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 		resumed = true
 		if run.StoppedBy == StoppedByClient {
 			meta[MetaResumedAfterStop] = "1"
+		}
+		if await && run.ParentSessionID == fromID {
+			meta[metaAwaited] = "1"
 		}
 	}
 	if messageID != "" {
@@ -755,7 +761,7 @@ func (m *AgentsModule) wakeIfPending(ctx context.Context, sessionID string) {
 	if err != nil || n == 0 || m.s.ShuttingDown() {
 		return
 	}
-	m.wakeRecipient(ctx, sessionID, "", "")
+	m.wakeRecipient(ctx, sessionID, "", "", false)
 }
 
 // relationOf returns the sender as seen by the recipient.
@@ -916,9 +922,13 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	if messaging.TargetKeyword(req.To) == messaging.TargetChildren {
 		return m.sendChildrenFromTool(ctx, o)
 	}
+	o.await = m.s.backgroundTasksDisabled(cc.SessionID)
 	res, err := m.SendMessage(ctx, o)
 	if err != nil {
 		return refusalResult(err)
+	}
+	if o.await && res.Outcome == messaging.OutcomeResumed && m.awaited(ctx, res.TurnID) {
+		return m.awaitResumed(ctx, req.To, res)
 	}
 	name := res.ToName
 	if res.ToHandle != "" {
