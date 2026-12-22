@@ -187,6 +187,32 @@ func (g peekGate) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	return err == nil && !denied, "", err
 }
 
+// linkGate asks permissions.MentionLink about the path of a Read call.
+type linkGate struct {
+	perms *permissions.Service
+	why   *string
+}
+
+func (g linkGate) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
+	why, err := g.perms.MentionLink(ctx, req)
+	if err != nil {
+		return false, "", err
+	}
+	*g.why = why
+	return true, "", nil
+}
+
+// linkNote is Claude Code 2.1.354's system note for a mention left out
+// for where a link in the project leads ("" when it is attached).
+func (s *Services) linkNote(ctx context.Context, reg *tools.Registry, sessionID, turnID, name, abs string) string {
+	var why string
+	tools.NewExecutor(reg, linkGate{s.perms, &why}, s.toolTimeout, s.log, nil).Allowed(ctx, readCall(sessionID, turnID, abs))
+	if why == "" {
+		return ""
+	}
+	return "The user @-mentioned " + name + ". It was not attached, because " + why
+}
+
 func reminder(text string) string { return "<system-reminder>\n" + text + "\n</system-reminder>" }
 
 // readInput is the Read input as Claude Code writes it (file_path,
@@ -290,6 +316,13 @@ func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *
 	hooked := s.modsMentionHooked(ctx, sess.ID) // prompt.mention
 	for _, m := range mentions {
 		st, err := os.Stat(m.abs)
+		if note := s.linkNote(ctx, reg, sess.ID, tr.ID, m.ref.path, m.abs); note != "" {
+			// A Read deny rule leaves the mention out without a word.
+			if ex.Allowed(ctx, readCall(sess.ID, tr.ID, m.abs)) {
+				out.tooLarge = append(out.tooLarge, note)
+			}
+			continue
+		}
 		switch {
 		case err == nil && st.IsDir():
 			s.attachDir(ctx, ex, sess.ID, tr.ID, cwd, m.abs, out)

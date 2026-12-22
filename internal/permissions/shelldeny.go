@@ -51,7 +51,10 @@ type shellDeny struct {
 	path shellPath
 }
 
+// shellDenyOf returns the first such path; the folder a cd enters is
+// named only when nothing else is denied.
 func shellDenyOf(q Query, rs RuleSet, cmd string) *shellDeny {
+	var entered *shellDeny
 	paths := append(shellPaths(cmd, q.Home, shellCwd(q)), gitPaths(cmd, q.Home, shellCwd(q))...)
 	for _, sp := range paths {
 		spellings := []string{sp.Path}
@@ -60,7 +63,13 @@ func shellDenyOf(q Query, rs RuleSet, cmd string) *shellDeny {
 		}
 		if sp.Reads {
 			if r := fileDeny(q, rs, "Read", spellings...); r != nil {
-				return &shellDeny{r, "Read", sp}
+				d := &shellDeny{r, "Read", sp}
+				if sp.Cmd != "cd" {
+					return d
+				}
+				if entered == nil {
+					entered = d
+				}
 			}
 		}
 		// A wildcard is expanded by the shell: what an edit of it
@@ -71,7 +80,7 @@ func shellDenyOf(q Query, rs RuleSet, cmd string) *shellDeny {
 			}
 		}
 	}
-	return nil
+	return entered
 }
 
 // gitPaths are the files git diff and git grep read.

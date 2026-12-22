@@ -683,6 +683,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 
+	// A file tool does not write through a link that is the file itself
+	// (links.go).
+	if why := leafLinkRefusal(q); why != "" {
+		v.Denial = why
+		return set(Deny, SourceProtected, "", why)
+	}
+
 	// The write block: the file tools refuse a write outside the working
 	// directories, or to a settings file, in every mode; no allow rule
 	// lifts it (outside_writes.go).

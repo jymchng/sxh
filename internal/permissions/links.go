@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -143,6 +144,25 @@ func fileLinkAsk(q Query, rs RuleSet) linkAsk {
 		return linkAsk{text: outsideReason(q), user: true}
 	}
 	return linkAsk{}
+}
+
+// leafLinkRefusal is why an edit tool does not write to a path that is
+// itself a link, whatever the mode and the rules (Claude Code 2.1.354,
+// live, a dangling link included; a link among the folders on the way is
+// followed).
+func leafLinkRefusal(q Query) string {
+	if q.Path == nil || !isFileEditTool(q.Tool) {
+		return ""
+	}
+	st, err := os.Lstat(q.Path.Abs)
+	if err != nil || st.Mode()&os.ModeSymlink == 0 {
+		return ""
+	}
+	real, unsettled := followPath(q.Path.Abs)
+	if unsettled {
+		return "Refusing to write " + q.Path.Abs + ": its symbolic links do not resolve."
+	}
+	return "Refusing to write " + q.Path.Abs + ": it is a symbolic link. Write to the link's target path instead: " + real + "."
 }
 
 // outsideLinkText says that the path of a file tool call lies inside the
