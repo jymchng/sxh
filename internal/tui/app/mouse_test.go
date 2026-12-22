@@ -108,7 +108,9 @@ func fakeClipboard(t *testing.T, ok bool) *[]string {
 		if !ok {
 			return errors.New("no display")
 		}
-		got = append(got, argv[0]+":"+s)
+		if !strings.Contains(strings.Join(argv, " "), "primary") { // the clipboard's copy only
+			got = append(got, argv[0]+":"+s)
+		}
 		return nil
 	}
 	term.LookPath = func(string) (string, error) { return "/bin/true", nil }

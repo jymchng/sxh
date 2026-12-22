@@ -101,13 +101,16 @@ var LookPath = exec.LookPath
 // ClipboardChain lists the commands Copy tries, in order (design §1.4.3):
 // a native tool when not over SSH (wl-copy on Wayland, xclip or xsel on
 // X11, pbcopy on macOS), then the tmux buffer only when $TMUX is set.
-// OSC 52 is the caller's last step. tmux is never required.
+// OSC 52 is the caller's last step. tmux is never required. wl-copy is
+// told the type: it guesses one from the content otherwise, and other
+// apps do not paste a certificate or a Perl script that is offered as
+// such (Claude Code 2.1.354, D354-102).
 func ClipboardChain(env Env) [][]string {
 	get := func(k string) string { v, _ := env(k); return v }
 	var cands [][]string
 	if get("SSH_TTY") == "" && get("SSH_CONNECTION") == "" {
 		if get("WAYLAND_DISPLAY") != "" {
-			cands = append(cands, []string{"wl-copy"})
+			cands = append(cands, []string{"wl-copy", "--type", "text/plain"})
 		}
 		if get("DISPLAY") != "" {
 			cands = append(cands, []string{"xclip", "-selection", "clipboard"}, []string{"xsel", "--clipboard", "--input"})
@@ -120,19 +123,40 @@ func ClipboardChain(env Env) [][]string {
 	return cands
 }
 
+// primaryOf is the command that puts the same text in the primary
+// selection (the middle mouse button's paste) after argv filled the
+// clipboard, as Claude Code does on Wayland and X11; nil for the others.
+func primaryOf(argv []string) []string {
+	switch argv[0] {
+	case "wl-copy":
+		return []string{"wl-copy", "--primary", "--type", "text/plain"}
+	case "xclip":
+		return []string{"xclip", "-selection", "primary"}
+	case "xsel":
+		return []string{"xsel", "--primary", "--input"}
+	}
+	return nil
+}
+
 // Copy copies s through the first working command of ClipboardChain. It
 // returns ErrNoClipboardTool when none worked: the caller then emits
 // OSC 52 (tea.SetClipboard), which works over SSH and in most terminals.
-// Each command gets 2 s.
+// Each command gets 2 s. A failure of
+// the primary selection's command is not an error.
 func Copy(env Env, s string) (CopyMethod, error) {
+	run := func(argv []string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		return CopyCommand(ctx, argv, s)
+	}
 	for _, c := range ClipboardChain(env) {
 		if _, err := LookPath(c[0]); err != nil {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err := CopyCommand(ctx, c, s)
-		cancel()
-		if err == nil {
+		if err := run(c); err == nil {
+			if p := primaryOf(c); p != nil {
+				_ = run(p)
+			}
 			if c[0] == "tmux" {
 				return CopyTmux, nil
 			}
