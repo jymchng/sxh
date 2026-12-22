@@ -3,8 +3,11 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -35,21 +38,60 @@ func UnparsedInputText(tool string) string {
 		"Common causes: unescaped backslashes in file paths (use / or \\\\), unescaped control characters, or truncated output. Retry with valid JSON."
 }
 
+// lenientTools take parameters their schema does not list and pass over
+// them; every other tool refuses the call (Claude Code 2.1.354, live,
+// zextra and zstrict).
+var lenientTools = map[string]bool{"Agent": true, "Task": true, "Skill": true, "ToolSearch": true, "SendMessage": true, "Monitor": true}
+
+// hiddenParams are taken where the schema given to the model leaves
+// them out.
+var hiddenParams = map[string]bool{"run_in_background": true}
+
+// CoerceInput turns the strings that stand for a boolean or a number
+// parameter of the schema into one, as Claude Code does before anything
+// else sees the call ("true", "false"; "5000", " 5 ", "-1", "1.5"; not
+// "True", "yes" or "1e3"; live, zstrict): the conversation then holds
+// the converted input. Any other input is returned as it is.
+func CoerceInput(schema, input json.RawMessage) json.RawMessage {
+	var s struct {
+		Properties map[string]struct {
+			Type any `json:"type"`
+		} `json:"properties"`
+	}
+	var in map[string]json.RawMessage
+	if json.Unmarshal(schema, &s) != nil || json.Unmarshal(input, &in) != nil {
+		return input
+	}
+	changed := false
+	for k, v := range in {
+		var str string
+		want, _ := s.Properties[k].Type.(string)
+		if (want != "boolean" && want != "number" && want != "integer") || json.Unmarshal(v, &str) != nil || jsonKind(v) != "string" || !kindFits(want, "string", v) {
+			continue
+		}
+		in[k], changed = json.RawMessage(strings.TrimSpace(str)), true
+	}
+	if !changed {
+		return input
+	}
+	out, err := json.Marshal(in)
+	if err != nil {
+		return input
+	}
+	return out
+}
+
+var plainNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
+
 // CheckInput returns Claude Code's InputValidationError of input against
 // a tool's JSON schema, or "" when the input fits: missing required
 // parameters, unexpected ones (a schema with additionalProperties
 // false) and parameters of the wrong type, in that order, at most 20.
 func CheckInput(tool string, schema, input json.RawMessage) string {
-	return checkInput(tool, schema, input, false)
+	return checkInput(tool, schema, input)
 }
 
-// CheckInputStrict is CheckInput that also refuses parameters the
-// schema does not list (Claude Code's "An unexpected parameter").
-func CheckInputStrict(tool string, schema, input json.RawMessage) string {
-	return checkInput(tool, schema, input, true)
-}
-
-func checkInput(tool string, schema, input json.RawMessage, strict bool) string {
+func checkInput(tool string, schema, input json.RawMessage) string {
 	if _, ok := providers.Unparsed(input); ok {
 		return UnparsedInputText(tool)
 	}
@@ -72,9 +114,10 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 		return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input)
 	}
 	var missing, unexpected, wrong []string
+	var values []valueIssue
 	legacyUsed := map[string]bool{}
 	for _, r := range s.Required {
-		if v, ok := in[r]; !ok || string(v) == "null" {
+		if _, ok := in[r]; !ok {
 			// sxh's older spelling of the parameter still counts (old
 			// sessions replay calls made with it).
 			if old, ok := legacyNames[r]; ok && len(in[old]) > 0 && string(in[old]) != "null" {
@@ -85,6 +128,10 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 			// .default(): its JSON schema lists it as required, its
 			// parser fills it in).
 			if hasDefault(s.Properties[r]) {
+				continue
+			}
+			if is, ok := enumIssue(r, s.Properties[r], nil); ok {
+				values = append(values, is)
 				continue
 			}
 			missing = append(missing, "The required parameter `"+r+"` is missing")
@@ -103,16 +150,9 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 		if !known {
 			// A call in sxh's older spelling may carry its older
 			// parameters too.
-			// sxh's tools take parameters their schema does not list
-			// (older spellings, run_in_background where the schema
-			// leaves it out): an extra parameter is only refused when
-			// the tool asks for it (StrictInput).
-			if strict && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
+			if !lenientTools[tool] && !hiddenParams[k] && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
 				unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
 			}
-			continue
-		}
-		if string(in[k]) == "null" {
 			continue
 		}
 		var p struct {
@@ -128,21 +168,34 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 		got := jsonKind(in[k])
 		if !kindFits(want, got, in[k]) {
 			shown := want
-			if want == "integer" && got != "number" {
+			if want == "integer" {
 				// Claude Code's validator checks the number before
 				// its being whole (2.1.341, live: Read offset "x":
-				// "expected as `number`").
-				shown = "number"
+				// "expected as `number`"), and names a whole number int
+				// (2.1.354: offset 1.5).
+				if shown = "int"; got != "number" {
+					shown = "number"
+				}
 			}
 			wrong = append(wrong, fmt.Sprintf("The parameter `%s` type is expected as `%s` but provided as `%s`", k, shown, got))
+			continue
+		}
+		if is, ok := checkValue(tool, k, prop, in[k]); ok {
+			values = append(values, is)
 		}
 	}
 	issues := append(append(missing, unexpected...), wrong...)
 	if len(issues) == 0 {
-		return ""
+		if len(values) == 0 {
+			return ""
+		}
+		return "InputValidationError: " + valueIssuesJSON(values)
 	}
 	if n := len(issues); n > maxListedParams+1 {
 		issues = append(issues[:maxListedParams:maxListedParams], fmt.Sprintf("(%d more %s not listed)", n-maxListedParams, plural(n-maxListedParams, "parameter")))
+	}
+	for _, v := range values {
+		issues = append(issues, "The parameter `"+v.path+"` is invalid: "+v.message)
 	}
 	word := "issue"
 	if len(issues) > 1 {
@@ -183,7 +236,7 @@ func kindFits(want, got string, v json.RawMessage) bool {
 		var f float64
 		if got == "string" {
 			var str string
-			return json.Unmarshal(v, &str) == nil && json.Unmarshal([]byte(strings.TrimSpace(str)), &f) == nil && f == float64(int64(f))
+			return json.Unmarshal(v, &str) == nil && plainNumber.MatchString(strings.TrimSpace(str)) && json.Unmarshal([]byte(strings.TrimSpace(str)), &f) == nil && f == float64(int64(f))
 		}
 		if got != "number" {
 			return false
@@ -193,8 +246,7 @@ func kindFits(want, got string, v json.RawMessage) bool {
 		// Claude Code's semantic numbers take a numeric string.
 		if got == "string" {
 			var str string
-			var f float64
-			return json.Unmarshal(v, &str) == nil && json.Unmarshal([]byte(strings.TrimSpace(str)), &f) == nil
+			return json.Unmarshal(v, &str) == nil && plainNumber.MatchString(strings.TrimSpace(str))
 		}
 		return got == "number"
 	case "boolean":
@@ -216,4 +268,117 @@ func hasDefault(prop json.RawMessage) bool {
 		Default json.RawMessage `json:"default"`
 	}
 	return len(prop) > 0 && json.Unmarshal(prop, &p) == nil && len(p.Default) > 0
+}
+
+// valueIssue is a parameter of the right type with a value the tool
+// does not take: zod's issue, written as its message lists it.
+type valueIssue struct {
+	path, message string
+	fields        any // the issue as JSON
+}
+
+// enumIssue checks a parameter that lists its values; v nil: missing.
+func enumIssue(name string, prop, v json.RawMessage) (valueIssue, bool) {
+	var p struct {
+		Enum []string `json:"enum"`
+	}
+	if json.Unmarshal(prop, &p) != nil || len(p.Enum) == 0 {
+		return valueIssue{}, false
+	}
+	var got string
+	if v != nil && json.Unmarshal(v, &got) == nil {
+		for _, e := range p.Enum {
+			if e == got {
+				return valueIssue{}, false
+			}
+		}
+	}
+	msg := `Invalid option: expected one of "` + strings.Join(p.Enum, `"|"`) + `"`
+	return valueIssue{name, msg, struct {
+		Code    string   `json:"code"`
+		Values  []string `json:"values"`
+		Path    []string `json:"path"`
+		Message string   `json:"message"`
+	}{"invalid_value", p.Enum, []string{name}, msg}}, true
+}
+
+// checkValue checks a parameter's value against the schema's enum,
+// format, minLength and, for Monitor (Claude Code's Read takes an offset
+// below its schema's minimum, live), minimum and maximum.
+func checkValue(tool, name string, prop, v json.RawMessage) (valueIssue, bool) {
+	if is, ok := enumIssue(name, prop, v); ok {
+		return is, true
+	}
+	var p struct {
+		Format    string   `json:"format"`
+		MinLength int      `json:"minLength"`
+		Minimum   *float64 `json:"minimum"`
+		Maximum   *float64 `json:"maximum"`
+	}
+	if json.Unmarshal(prop, &p) != nil {
+		return valueIssue{}, false
+	}
+	var str string
+	isString := json.Unmarshal(v, &str) == nil
+	if p.Format == "uri" && isString {
+		if u, err := url.Parse(strings.TrimSpace(str)); err != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "" && u.Path == "") {
+			return valueIssue{name, "Invalid URL", struct {
+				Code    string   `json:"code"`
+				Format  string   `json:"format"`
+				Path    []string `json:"path"`
+				Message string   `json:"message"`
+			}{"invalid_format", "url", []string{name}, "Invalid URL"}}, true
+		}
+	}
+	type bound struct {
+		Origin    string   `json:"origin"`
+		Code      string   `json:"code"`
+		Minimum   *float64 `json:"minimum,omitempty"`
+		Maximum   *float64 `json:"maximum,omitempty"`
+		Inclusive bool     `json:"inclusive"`
+		Path      []string `json:"path"`
+		Message   string   `json:"message"`
+	}
+	if isString && len(utf16.Encode([]rune(str))) < p.MinLength {
+		n := float64(p.MinLength)
+		msg := fmt.Sprintf("Too small: expected string to have >=%d characters", p.MinLength)
+		return valueIssue{name, msg, bound{Origin: "string", Code: "too_small", Minimum: &n, Inclusive: true, Path: []string{name}, Message: msg}}, true
+	}
+	var f float64
+	if tool != "Monitor" || json.Unmarshal(v, &f) != nil {
+		return valueIssue{}, false
+	}
+	if p.Minimum != nil && f < *p.Minimum {
+		msg := fmt.Sprintf("Too small: expected number to be >=%v", *p.Minimum)
+		return valueIssue{name, msg, bound{Origin: "number", Code: "too_small", Minimum: p.Minimum, Inclusive: true, Path: []string{name}, Message: msg}}, true
+	}
+	if p.Maximum != nil && f > *p.Maximum {
+		msg := fmt.Sprintf("Too big: expected number to be <=%.0f", *p.Maximum)
+		return valueIssue{name, msg, bound{Origin: "number", Code: "too_big", Maximum: p.Maximum, Inclusive: true, Path: []string{name}, Message: msg}}, true
+	}
+	return valueIssue{}, false
+}
+
+// valueIssuesJSON is zod's message of a list of issues.
+func valueIssuesJSON(issues []valueIssue) string {
+	list := make([]any, len(issues))
+	for i, is := range issues {
+		list[i] = is.fields
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(list)
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// CustomIssueText is Claude Code's InputValidationError of a check over
+// the whole input.
+func CustomIssueText(message string) string {
+	return "InputValidationError: " + valueIssuesJSON([]valueIssue{{fields: struct {
+		Code    string   `json:"code"`
+		Path    []string `json:"path"`
+		Message string   `json:"message"`
+	}{"custom", []string{}, message}}})
 }

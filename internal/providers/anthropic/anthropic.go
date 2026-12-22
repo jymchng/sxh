@@ -231,6 +231,8 @@ var resultShapes = map[string]struct{ errorSet, textBlocks bool }{
 	"Bash":  {errorSet: true},
 	"Agent": {textBlocks: true},
 	"Task":  {textBlocks: true},
+	// 2.1.354 (live, zextra).
+	"SendMessage": {textBlocks: true},
 }
 
 // toolInputDefaults are the input fields Claude Code's replayed tool_use
@@ -252,6 +254,17 @@ func replayInput(name string, input json.RawMessage) json.RawMessage {
 		return input
 	}
 	if _, has := m[def[0]]; has {
+		return input
+	}
+	// Claude Code 2.1.354 (live, zextra) leaves an input that failed its
+	// check as it came.
+	known := 0
+	for _, k := range []string{"file_path", "old_string", "new_string"} {
+		if _, has := m[k]; has {
+			known++
+		}
+	}
+	if known != 3 || len(m) != 3 {
 		return input
 	}
 	m[def[0]] = json.RawMessage(def[1])
@@ -572,7 +585,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				switch {
 				case tb.SendParts():
 					rb.Blocks = resultBlocks(tb.Parts)
-				case shape.textBlocks && strings.TrimSpace(rb.Content) != "":
+				case shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
 				}
 				am.Content = append(am.Content, rb)

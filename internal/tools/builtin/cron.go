@@ -119,8 +119,8 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	sid := t.session(ctx)
 	recurring := a.Recurring == nil || *a.Recurring
 	expr := strings.Join(strings.Fields(a.Cron), " ")
-	invalid := tools.Result{Output: fmt.Sprintf("Invalid cron expression '%s'. Expected 5 fields: M H DoM Mon DoW.", a.Cron), IsError: true}
-	never := tools.Result{Output: fmt.Sprintf("Cron expression '%s' does not match any calendar date in the next year.", expr), IsError: true}
+	invalid := tools.Result{Output: tools.ToolUseError(fmt.Sprintf("Invalid cron expression '%s'. Expected 5 fields: M H DoM Mon DoW.", a.Cron)), IsError: true}
+	never := tools.Result{Output: tools.ToolUseError(fmt.Sprintf("Cron expression '%s' does not match any calendar date in the next year.", expr)), IsError: true}
 	switch {
 	case sid == "":
 		return tools.Result{Output: "CronCreate needs a session", IsError: true}, nil
@@ -275,7 +275,7 @@ func (t *cronDelete) Execute(ctx context.Context, input json.RawMessage) (tools.
 	sid := t.session(ctx)
 	sch, err := t.svc.Get(ctx, a.ID)
 	if err != nil || sch.SessionID != sid || sch.Ended() {
-		return tools.Result{Output: fmt.Sprintf("No scheduled job with id '%s'", a.ID), IsError: true}, nil
+		return tools.Result{Output: tools.ToolUseError(fmt.Sprintf("No scheduled job with id '%s'", a.ID)), IsError: true}, nil
 	}
 	if _, err := t.svc.Delete(ctx, sch.ID); err != nil {
 		return tools.Result{Output: "could not cancel the job: " + err.Error(), IsError: true}, nil

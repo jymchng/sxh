@@ -95,11 +95,11 @@ func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) 
 	return nil
 }
 
-// arg decodes tool input JSON strictly.
+// arg decodes tool input JSON. A parameter dst does not know is passed
+// over: the executor refused it already, where the tool does not take
+// it (tools.CheckInput).
 func arg(input json.RawMessage, dst any) error {
-	dec := json.NewDecoder(bytes.NewReader(input))
-	dec.DisallowUnknownFields()
-	return dec.Decode(dst)
+	return json.NewDecoder(bytes.NewReader(input)).Decode(dst)
 }
 
 // RegistryFor builds a fresh tool registry over one workspace. Tools are

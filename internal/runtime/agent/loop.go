@@ -536,7 +536,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		text := res.Message.Text()
-		uses := l.resolveAliases(res.Message.ToolUses())
+		uses := l.resolveAliases(res.Message.ToolUses(), allowed)
 		cut := res.StopReason == providers.StopMaxTokens
 		if cut {
 			// The response stopped at the output limit: its tool calls
@@ -2395,9 +2395,10 @@ func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use provider
 
 // resolveAliases maps calls made by a Claude Code name of an sxh tool
 // (Read, TaskStop; tools.Registry.RegisterAlias) onto the sxh tool and
-// its input, before they are recorded, announced or run: the history
+// its input, and converts the strings a schema wants as numbers or
+// booleans (tools.CoerceInput), before they are recorded, announced or run: the history
 // then names the tool the model was given.
-func (l *Loop) resolveAliases(uses []providers.ToolUseBlock) []providers.ToolUseBlock {
+func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]tools.Definition) []providers.ToolUseBlock {
 	if l.executor == nil || l.executor.Registry() == nil {
 		return uses
 	}
@@ -2405,6 +2406,9 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock) []providers.ToolUse
 		name, input := l.executor.Registry().Resolve(use.Name, use.Input)
 		if name != use.Name {
 			uses[i].Name, uses[i].Input = name, input
+		}
+		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
+			uses[i].Input = tools.CoerceInput(d.InputSchema, uses[i].Input)
 		}
 	}
 	return uses

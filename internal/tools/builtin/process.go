@@ -469,7 +469,7 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	id := stopID(input)
 	if id == "" {
-		return tools.Result{Output: "task_id is required", IsError: true}, nil
+		return tools.Result{Output: tools.ToolUseError("Missing required parameter: task_id"), IsError: true}, nil
 	}
 	rec, err := t.process(ctx, id)
 	if err != nil {
