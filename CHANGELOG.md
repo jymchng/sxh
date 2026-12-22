@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.113 — 2026-12-22 — security and permission fixes; please update
+
+This release fixes five problems in how sxh applies permissions and policy. They are in v0.1.112 and may be in earlier versions. Updating is advised for everyone, above all if you open repositories you did not write, use `Read(...)` deny rules, guard hooks or model allowlists. Each now behaves as in Claude Code 2.1.354.
+
+- **Writes through symbolic links.** In auto and accept-edits mode, a file command (`cp`, `touch`, `mkdir`, `sed -i`, a redirection) or an edit through a link in the project could change a file outside it without asking. sxh now follows links: such a command asks first, and Write and Edit refuse a path that is itself a link and name its target.
+- **`Read` and `Edit` deny rules now bind shell commands.** A file under a `Read(...)` deny rule could still be printed by an allowed command such as `cat`. The common file commands, redirections, `git diff` and `git grep` are now refused in every mode, also behind `cd`, pipes, wrappers and links; `Edit(...)` deny rules bind the commands that write. Programs sxh does not look into (`python3`, `tar`) are not covered: use the sandbox for those. Write and Edit also respect `Read` deny rules.
+- **@-mentions of links to secrets.** Mentioning a link in the project that leads to a key, a token or another secret outside it attached the secret to your message. It is now left out and the model is told why; a `Read` rule on the target allows it.
+- **MCP guard hooks.** A PreToolUse `mcp_tool` hook stopped checking commands once its server had forgotten the session. sxh now reconnects at once and repeats the check. A hook that cannot run still lets the action go on unless it sets `onFailure: "block"`. MCP tool calls of the model recover from a lost session too.
+- **Model allowlists.** `availableModels`, `enforceAvailableModels` and `deniedModels` were not applied to the default model, to the `model:` of skills and commands, to subagents and workflow agents, or fully to plan mode and fallback models. They are now. A session whose settings leave no model to run says so and stops.
+
+What you may notice:
+
+- Accept-edits mode asks for file commands with wildcards, for `cp` and `touch` with options, and for paths with `..` behind a folder.
+- A hook whose `model` is a full model id runs on that model; before, it ran on the provider's default.
+- The line about a model restricted by your organization goes to stderr, not stdout.
+- `sxh -p --output-format stream-json` reports a PreToolUse hook that gave no usable answer (`hook_no_verdict`).
+- New features advertised: `model_notice`, `hook_no_verdict`.
+
 ## v0.1.112 — 2026-12-21 — key prompt shows what you type as *
 
 - `sxh auth set <provider>` shows one `*` for each character of the key instead of hiding the input, as Claude Code's key prompts do; Backspace and Ctrl+U edit, Ctrl+C cancels.

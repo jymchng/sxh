@@ -1352,3 +1352,11 @@ The card, its answers and the texts the model reads are Claude Code
   `[Tool call refused by user]` marker, and the wording of `-p`'s warning
   about a managed hook (D348-04: a managed hook needs root or an
   organization's settings).
+
+## Read deny rules on files a shell command names (2026-12-22)
+
+Path-based `Read` deny rules bind shell commands as in Claude Code
+2.1.354. Where Claude Code misses a denied file that the command names in
+plain text, sxh still refuses: `{ cat f; }`, `while … done < f`,
+`cat 2>/dev/null f`, `cat {f,g}`, `<(cat f)`, `cat $(echo f)`,
+`cat f; echo $X` (captures/cc-2.1.354/paths/deny-rules.txt).

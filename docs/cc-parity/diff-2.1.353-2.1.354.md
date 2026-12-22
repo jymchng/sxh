@@ -10,8 +10,8 @@ option list (58 pages, identical); offline requests of both versions
 ([captures/cc-2.1.354/](captures/cc-2.1.354/NOTES.md)); the side-by-side
 harness against both versions.
 
-**Result.** 79 rows below: gap 38, partial 6, matching 25, to probe 2, n.a. 6, done 2. 3 more applicable
-items are tracked outside this page. The other 78 items do not apply: Bedrock,
+**Result.** 82 rows below: gap 38, partial 6, matching 25, to probe 2, n.a. 6, done 5. The five done
+items shipped in v0.1.113 (OWN-105). The other 78 items do not apply: Bedrock,
 Vertex, Foundry, the Claude apps gateway, claude.ai accounts, cloud,
 Remote Control, Claude Desktop, VS Code, Windows, connectors, the
 self-hosted runner, OpenTelemetry, the npm updater, Claude in Chrome,
@@ -101,6 +101,7 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-47 | Fixed the reply box in `claude agents` closing when the list re-sorted, which sent the rest of the reply to a new or different session | **partial** | read code | S | a re-sort is safe; when the row leaves the list the typed reply is lost and the box moves to another session (internal/tui/hub/hub.go syncSel) |
 | D354-48 | Fixed reminders and `/loop` running twice when a session is open in two windows: they now run once, in the window you last wrote in | matching | read code | - | schedules belong to the daemon and fire once |
 | D354-49 | Fixed Claude sometimes starting again by itself while a `/goal` is active: within a minute after you press Esc, or at a check-in after a usage … | **gap** | read code | S | Esc on an idle session cancels wakeups but not a pending goal retry (internal/goals/interruption.go) |
+| D354-53 | Fixed skills and commands with `model: opus` or `sonnet` using the session's model when `availableModels` or your organization allows only an … | done | probed | M | the newest allowed model of the family that keeps the context window, else the session's (captures `model-allowlist/`) |
 | D354-55 | Fixed `/model` replacing a saved alias such as `sonnet` or `opus[1m]` with a fixed model ID when you pressed Enter on its row with a third-party … | **partial** | read code | S | Enter on the current row can save a fixed id in place of a saved alias on some providers (internal/tui/dialogs/modelpick) |
 | D354-59 | Fixed a session staying on a skill's or command's `model`, meant for one turn, after you move it to the background or use `--continue` or `--resume` | matching | read code | - | a skill's model ends with its turn |
 | D354-60 | Fixed fast mode staying on for the rest of the turn and in subagents after it was switched off | matching | read code | - | speed is resolved at each request |
@@ -140,12 +141,14 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-116 | Improved sandbox permission prompts in fullscreen mode: you can now click a choice to answer, as well as press its keys | **gap** | read code | M | the sandbox question answers to keys only (internal/tui/app/aftercard.go) |
 | D354-117 | Improved `/doctor prompt-audit` to check saved memories and find writing-style rules, such as "sacrifice grammar", that make Claude's writing worse | **gap** | probed | S | shared/prompt-audit.md is 2.1.353's; it now covers rules saved in memory |
 | D354-118 | Updated the `/claude-api` skill for Opus 5.6 and Sonnet 5.6, with migration and prompting guidance, and to offer a one-line install of the `ant` … | **gap** | probed | M | claude-api skill files are 2.1.353's; 2.1.354 covers the 5.6 models and installing `ant` |
+| D354-121 | Changed `enforceAvailableModels` to keep the previous default model when the list allows it but not the new one, instead of taking the first entry | done | probed | M | default, else the model it replaced, else the first usable entry (captures `model-allowlist/`) |
 | D354-126 | Changed (breaking) `sonnet`: Sonnet 5.6 gives an error if `CLAUDE_CODE_EXTRA_BODY` sets thinking to `disabled` or `between_tools`; drop that … | n.a. | read code | - | the API refuses the setting; no client change seen. Applies through D354-02 (`sonnet` becomes 5.6) |
 | D354-127 | Changed MCP sign-ins that Claude starts to finish from your browser again, without the second question in Claude Code that 2.1.353 added | **gap** | probed | M | **revert**: 2.1.353's second question for MCP sign-ins is gone (internal/extensions/module/mcp_authtool.go, internal/tui/dialogs/signin_confirm.go, capability `mcp_sign_in_confirm`) |
 | D354-128 | Changed `mcp_tool` hooks to retry, so they may run twice, instead of blocking when their server restarts or its connection keeps dropping; set … | done | probed | S | a hook connects its server again at once and repeats a call lost with its session (captures `mcp-hook-reconnect/`) |
 | D354-129 | Changed managed `PostToolUse` hooks: a failed tool call now stays an error when they rewrite its output, so they can't turn it into a success | matching | read code | - | a failed call never runs PostToolUse, so it stays an error |
 | D354-131 | Changed plugins installed from npm to need npm 7 or later; a wrapper around `npm` has to pass on `NODE_OPTIONS` and stay in the same folder | n.a. | read code | - | sxh installs with `npm install`, not a `npm pack` wrapper |
 | D354-133 | Changed `/rewind` to keep the current permission mode when you pick a prompt from before a resume or `/branch`; a plan mode prompt still turns … | **gap** | probed | M | /rewind never changes the mode; CC turns plan mode on for a plan mode prompt |
+| D354-134 | Changed @-mentions to leave out some symlinks that lead outside the project; to attach one, add a `Read` allow rule for the file that it leads to | done | probed | M | left out with Claude Code's note (captures `paths/`) |
 | D354-135 | Changed status summaries and `--bg` names to send an `inference_geo` set in `CLAUDE_CODE_EXTRA_BODY`, using the session's model if the small model … | **partial** | read code | S | inference_geo is sent; the Haiku 4.5 exception is missing (internal/application/smallfast.go) |
 | D354-137 | Changed most animations to hold still on Linux when GNOME is set to reduce motion. To bring them back, turn off "Reduce motion" in `/config` | **gap** | read code | S | reduced motion follows macOS only; add GNOME (gsettings) |
 | D354-140 | Removed the "Sandbox blocked" line above the input: blocked sites show under the command that was blocked, and the notice that a background … | **gap** | probed | S | **remove** the "Sandbox blocked" line; the ended notice gives the number: `Background command "…" completed (exit code 0); the sandbox blocked 2 sites` |
@@ -176,9 +179,18 @@ only), *changelog only*. Sizes: S, M, L.
 - About 50 facts in knowledge/ marked `gap` for 2.1.347 to 2.1.353 are
   built already: their labels are out of date.
 
+Left open by the link and deny rule work (measured, smaller): a bare
+`Edit` allow rule also allows Write in sxh; an Edit rule on a path lets
+`echo x > file` run in Claude Code and asks in sxh; an additional
+directory that is itself a link; Write/Edit on an unread file outside the
+project; `echo '{a,b}'` asks; some `-p` refusal texts. A prompt hook
+without a `model` uses the session's model behind a custom base URL in
+Claude Code, haiku in sxh.
+
 ## Order proposed
 
-1. The items tracked outside this page.
+1. Done in v0.1.113: D354-53, 69, 121, 128, 134, writes through links
+   and `Read` deny rules for shell commands (both older than 2.1.354).
 2. The 5.6 models (D354-01, 02, 04, 118) and the two reworded prompts.
 3. Print mode: the workflow wait, D354-24, 35, 39.
 4. Reverts: D354-127, 140.

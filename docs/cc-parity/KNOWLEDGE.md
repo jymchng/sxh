@@ -51,6 +51,8 @@ and explains how to research Claude Code again.
   [diff-2.1.353-2.1.354.md](diff-2.1.353-2.1.354.md), captures under
   [captures/cc-2.1.354/](captures/cc-2.1.354/); the facts are in the area
   files' sections "Changed in 2.1.354".
+- **2.1.354 to 2.1.355** (OWN-109, 2026-12-22): no change found for sxh:
+  [diff-2.1.354-2.1.355.md](diff-2.1.354-2.1.355.md).
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.
