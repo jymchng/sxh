@@ -118,6 +118,43 @@ func TestAliasRowChosen(t *testing.T) {
 	}
 }
 
+// D354-55: Enter on the row in use keeps the alias the setting names it
+// by; another row, and a setting that names the id, save the id.
+func TestEnterOnTheCurrentRowKeepsTheSavedAlias(t *testing.T) {
+	models := []state.ModelInfo{
+		{Provider: "gw", Model: "claude-sonnet-5-5", Aliases: []string{"sonnet", "sonnet[1m]"}},
+		{Provider: "gw", Model: "gpt-6-luna", Aliases: []string{"fast"}},
+	}
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
+	for _, c := range []struct {
+		setting, model string
+		down           int
+		want           string
+	}{
+		{"fast", "gpt-6-luna", 0, "fast"},
+		{"gw/fast", "gpt-6-luna", 0, "fast"},
+		{"sonnet[1m]", "claude-sonnet-5-5", 0, "sonnet[1m]"},
+		{"sonnet[1m]", "claude-sonnet-5-5", 1, "gpt-6-luna"},
+		{"gw/gpt-6-luna", "gpt-6-luna", 0, "gpt-6-luna"},
+		{"", "gpt-6-luna", 0, "gpt-6-luna"},
+	} {
+		p := New(Options{Models: models, Provider: "gw", Model: c.model, Configured: true, Setting: c.setting})
+		for i := 0; i < c.down; i++ {
+			p.HandleAction(env, keymap.SelectNext, "down")
+		}
+		_, cmd := p.HandleAction(env, keymap.SelectAccept, "enter")
+		var got Chosen
+		for _, msg := range collect(cmd) {
+			if ch, ok := msg.(Chosen); ok {
+				got = ch
+			}
+		}
+		if got.Model != c.want || got.Provider != "gw" || got.ModelChanged != (c.down > 0) {
+			t.Errorf("setting %q, %d down: %+v, want model %q", c.setting, c.down, got, c.want)
+		}
+	}
+}
+
 // collect runs a command and the batches it returns.
 func collect(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
