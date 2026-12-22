@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -109,6 +110,8 @@ type toolSearchState struct {
 	// decl is the latch of a session's requests: whether they declared
 	// ToolSearch (deferActive).
 	decl map[string]bool
+	// offered are the tools of the session's last request.
+	offered map[string][]tools.Definition
 }
 
 func (s *toolSearchState) init() {
@@ -344,6 +347,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		m.promptChanged()
 	}
 	m.search.setDeclared(info.SessionID, true, true)
+	m.search.setOffered(info.SessionID, out)
 	return upfrontDescriptions(out)
 }
 
@@ -383,6 +387,7 @@ func (s *toolSearchState) setDeferred(sessionID string, deferred []tools.Definit
 	if deferred == nil {
 		delete(s.pending, sessionID)
 		delete(s.defs, sessionID)
+		delete(s.offered, sessionID)
 		delete(s.unloaded, sessionID)
 		return prevDefs != nil || prevUnloaded != nil
 	}
@@ -432,6 +437,23 @@ func (s *toolSearchState) deferredDefs(sessionID string) []tools.Definition {
 	defer s.mu.Unlock()
 	s.init()
 	return s.defs[sessionID]
+}
+
+// setOffered keeps the tools of the session's last request; offeredDefs
+// returns them (a ToolSearch may name one of them).
+func (s *toolSearchState) setOffered(sessionID string, defs []tools.Definition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.offered == nil {
+		s.offered = map[string][]tools.Definition{}
+	}
+	s.offered[sessionID] = defs
+}
+
+func (s *toolSearchState) offeredDefs(sessionID string) []tools.Definition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.offered[sessionID]
 }
 
 // attachDeferred gives a model call the definitions of the session's
@@ -744,16 +766,16 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	if a.MaxResults != nil && *a.MaxResults >= 1 {
 		limit = min(int(*a.MaxResults), toolSearchMaxResults)
 	}
-	var defs []tools.Definition
+	var defs, offered []tools.Definition
 	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
-		defs = t.m.search.deferredDefs(cc.SessionID)
+		defs, offered = t.m.search.deferredDefs(cc.SessionID), t.m.search.offeredDefs(cc.SessionID)
 	}
 	if len(defs) == 0 {
 		for _, mt := range t.tools {
 			defs = append(defs, mt.Definition())
 		}
 	}
-	matched, missing := searchTools(defs, a.Query, limit)
+	matched := searchTools(defs, offered, a.Query, limit)
 	data := map[string]any{"query": a.Query}
 	if len(matched) == 0 {
 		data["loaded"] = []string{}
@@ -797,38 +819,80 @@ func compactSchema(schema json.RawMessage) string {
 	return compact.String()
 }
 
-// searchTools runs a ToolSearch query: "select:a,b" picks exact names
-// (missing lists the unknown ones); otherwise keywords rank the tools,
-// "+term" requiring the term in the name.
-func searchTools(defs []tools.Definition, query string, limit int) (matched []tools.Definition, missing []string) {
+// searchHints are the words Claude Code searches its built-in tools by,
+// beside their names and descriptions (2.1.354, bundle; Monitor's own is
+// not known: only that it holds "process", live).
+var searchHints = map[string]string{
+	"CronCreate":    "schedule a recurring or one-shot prompt",
+	"CronDelete":    "cancel a scheduled cron job",
+	"CronList":      "list active cron jobs",
+	"EnterPlanMode": "switch to plan mode to design an approach before coding",
+	"ExitPlanMode":  "present plan for approval and start coding (plan mode only)",
+	"ExitWorktree":  "exit a worktree session and return to the original directory",
+	"Monitor":       "process",
+	"NotebookEdit":  "edit jupyter notebook cells (.ipynb)",
+	"TaskStop":      "kill a running background task",
+	"WebFetch":      "fetch and extract content from a url",
+	"WebSearch":     "search the web for current information",
+}
+
+var camelRE = regexp.MustCompile(`([a-z])([A-Z])`)
+
+// nameParts are the words of a tool's name, lower case: CronCreate is
+// cron and create, mcp__slack__send_message slack, send and message.
+func nameParts(d tools.Definition) []string {
+	split := func(n string) []string {
+		return strings.FieldsFunc(strings.ToLower(camelRE.ReplaceAllString(strings.TrimPrefix(n, MCPToolPrefix), "$1 $2")), func(r rune) bool { return r == '_' || r == ' ' })
+	}
+	parts := split(d.Name)
+	for _, cc := range builtin.ClaudeCodeNames(d.Name) { // TOOL-70
+		parts = append(parts, split(cc)...)
+	}
+	return parts
+}
+
+// searchTools runs a ToolSearch query over the deferred tools (defs) as
+// Claude Code 2.1.354 does (live, wsearch): "select:a,b" picks exact
+// names, of the tools already offered too, and passes over an unknown
+// one without a word; a query that is a tool's name picks that tool;
+// otherwise keywords rank the tools, "+term" being required. A word of
+// the name counts most, then the hint and the description, both by
+// whole words.
+func searchTools(defs, offered []tools.Definition, query string, limit int) (matched []tools.Definition) {
 	q := strings.TrimSpace(query)
-	if rest, ok := strings.CutPrefix(q, "select:"); ok {
-		byName := map[string]tools.Definition{}
-		for _, d := range defs {
-			byName[d.Name] = d
+	find := func(name string, equal func(a, b string) bool) (tools.Definition, bool) {
+		for _, list := range [][]tools.Definition{defs, offered} {
+			for _, d := range list {
+				if equal(d.Name, name) {
+					return d, true
+				}
+			}
 		}
+		return tools.Definition{}, false
+	}
+	if rest, ok := strings.CutPrefix(q, "select:"); ok {
 		seen := map[string]bool{}
 		for _, n := range strings.Split(rest, ",") {
 			n = strings.TrimSpace(n)
-			if n == "" || seen[n] {
+			if n == "" {
 				continue
 			}
-			seen[n] = true
-			d, ok := byName[n]
+			d, ok := find(n, func(a, b string) bool { return a == b })
 			if !ok {
 				// Claude Code's name of an sxh tool (TOOL-70).
 				if t, isCC := builtin.ClaudeCodeTarget(n); isCC {
-					d, ok = byName[t]
+					d, ok = find(t, func(a, b string) bool { return a == b })
 				}
 			}
-			if ok && !seen["\x00"+d.Name] {
-				seen["\x00"+d.Name] = true
+			if ok && !seen[d.Name] {
+				seen[d.Name] = true
 				matched = append(matched, d)
-			} else if !ok {
-				missing = append(missing, n)
 			}
 		}
-		return matched, missing
+		return matched
+	}
+	if d, ok := find(q, strings.EqualFold); ok {
+		return []tools.Definition{d}
 	}
 	var required, terms []string
 	for _, f := range strings.Fields(strings.ToLower(q)) {
@@ -838,39 +902,45 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 			terms = append(terms, f)
 		}
 	}
+	terms = append(required[:len(required):len(required)], terms...)
+	words := make([]*regexp.Regexp, len(terms))
+	for i, t := range terms {
+		words[i] = regexp.MustCompile(`\b` + regexp.QuoteMeta(t) + `\b`)
+	}
 	type scored struct {
 		d     tools.Definition
 		score int
 	}
 	var list []scored
 	for _, d := range defs {
-		name, desc := strings.ToLower(d.Name), strings.ToLower(d.Description)
-		// Claude Code's names count as names (TOOL-70).
-		for _, cc := range builtin.ClaudeCodeNames(d.Name) {
-			name += " " + strings.ToLower(cc)
+		parts, desc, hint := nameParts(d), strings.ToLower(d.Description), searchHints[d.Name]
+		exact, inside := 10, 5
+		if strings.HasPrefix(d.Name, MCPToolPrefix) {
+			exact, inside = 12, 6
 		}
-		ok := true
-		for _, r := range required {
-			if !strings.Contains(name, r) {
-				ok = false
+		total, missing := 0, false
+		for i, t := range terms {
+			score := 0
+			switch {
+			case slices.Contains(parts, t):
+				score = exact
+			case slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(p, t) }):
+				score = inside
 			}
-		}
-		if !ok {
-			continue
-		}
-		score := len(required)
-		for _, tm := range terms {
-			if strings.Contains(name, tm) {
-				score += 3
+			if hint != "" && words[i].MatchString(hint) {
+				score += 4
 			}
-			if strings.Contains(desc, tm) {
-				score++
+			if words[i].MatchString(desc) {
+				score += 2
 			}
+			if score == 0 && i < len(required) {
+				missing = true
+			}
+			total += score
 		}
-		if score == 0 {
-			continue
+		if total > 0 && !missing {
+			list = append(list, scored{d, total})
 		}
-		list = append(list, scored{d, score})
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		if list[i].score != list[j].score {
@@ -881,7 +951,7 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 	for i := 0; i < len(list) && i < limit; i++ {
 		matched = append(matched, list[i].d)
 	}
-	return matched, nil
+	return matched
 }
 
 // onSessionCompacted handles the tools ToolSearch loaded at a

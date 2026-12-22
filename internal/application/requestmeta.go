@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -43,9 +45,6 @@ type requestMetaModule struct {
 
 	mu       sync.Mutex
 	deviceID string
-	// authors holds, per session, the id of the "typed" author of the
-	// classifier context's text_provenance.
-	authors map[string]string
 }
 
 func (*requestMetaModule) Name() string                  { return RequestMetaModuleName }
@@ -54,7 +53,6 @@ func (*requestMetaModule) Close(context.Context) error   { return nil }
 
 func (m *requestMetaModule) Init(s *Services) error {
 	m.s = s
-	m.authors = map[string]string{}
 	s.AddHooks(&agent.Hooks{BeforeModelCall: []func(context.Context, *agent.CallState) error{m.beforeCall}})
 	return nil
 }
@@ -260,9 +258,13 @@ type contextAutoMode struct {
 	Environment []string `json:"environment"`
 }
 
+// textAuthor is the author of a text of the conversation, or of the part
+// of it between two offsets (UTF-16 units, as JavaScript counts).
 type textAuthor struct {
 	ID     string `json:"id"`
 	Author string `json:"author"`
+	From   int    `json:"from,omitempty"`
+	To     int    `json:"to,omitempty"`
 }
 
 // textProvenance is Claude Code 2.1.351's text_provenance: under -p
@@ -275,22 +277,95 @@ type textProvenance struct {
 	Authors      []textAuthor `json:"authors"`
 }
 
-// provenance is the text_provenance of a session's classifier context.
-// A local command record among the messages adds the authors "app" and
-// "other" before the typed one (Claude Code 2.1.351 after /model:
-// [app, other, typed], parity model/switch.tui).
+// provenance is the text_provenance of a session's classifier context
+// (Claude Code 2.1.354, live): each prompt the user typed has an id of
+// its own, and a prompt sent while the model works names the app as the
+// author of the words around it. The CLAUDE.md text is listed under
+// instructions, under -p too. A local command record adds the authors
+// "app" and "other" before the typed ones (after /model, parity
+// model/switch.tui).
 func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.Message) textProvenance {
-	if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
-		return textProvenance{Unknown: "headless", Instructions: []string{}, Authors: []textAuthor{}}
-	}
-	id := m.author(sess.ID)
-	var authors []textAuthor
+	p := textProvenance{Instructions: []string{}, Authors: []textAuthor{}}
+	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
 	if hasLocalCommandRecord(msgs) {
-		authors = append(authors, textAuthor{ID: m.author(sess.ID + "\x00app"), Author: "app"},
-			textAuthor{ID: m.author(sess.ID + "\x00other"), Author: "other"})
+		p.Authors = append(p.Authors, textAuthor{ID: textID("app"), Author: "app"}, textAuthor{ID: textID("other"), Author: "other"})
 	}
-	authors = append(authors, textAuthor{ID: id, Author: "typed"})
-	return textProvenance{Typed: []string{id}, Instructions: []string{}, Authors: authors}
+	seen := map[string]bool{}
+	for _, msg := range msgs {
+		if msg.Role != providers.RoleUser && msg.Role != providers.RoleTool {
+			continue
+		}
+		for _, b := range msg.Blocks {
+			tb, ok := b.(providers.TextBlock)
+			if !ok {
+				continue
+			}
+			if strings.HasPrefix(tb.Text, instructionsHead) {
+				if id := textID(tb.Text); !seen[id] {
+					seen[id] = true
+					p.Instructions = append(p.Instructions, id)
+				}
+				continue
+			}
+			text, from, to, typed := typedText(tb.Text, msg.Role)
+			if !typed {
+				continue
+			}
+			id := textID(text)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			p.Typed = append(p.Typed, id)
+			if to == 0 {
+				p.Authors = append(p.Authors, textAuthor{ID: id, Author: "typed"})
+				continue
+			}
+			p.Authors = append(p.Authors, textAuthor{ID: id, Author: "app", To: from},
+				textAuthor{ID: id, Author: "typed", From: from, To: to}, textAuthor{ID: id, Author: "app", From: to})
+		}
+	}
+	if headless {
+		return textProvenance{Unknown: "headless", Instructions: p.Instructions, Authors: []textAuthor{}}
+	}
+	return p
+}
+
+// instructionsHead opens the user context's CLAUDE.md block.
+const instructionsHead = "<system-reminder>\nCodebase and user instructions are shown below."
+
+// typedText reports whether a text block of the conversation holds what
+// the user typed. For a prompt sent while the model works it returns the
+// text as it is sent and the offsets of the user's words in it.
+func typedText(text string, role providers.Role) (sent string, from, to int, typed bool) {
+	open, end := agent.MidTurnParts()
+	if strings.HasPrefix(text, open) && strings.HasSuffix(text, end) && len(text) >= len(open)+len(end) {
+		const tag = "<system-reminder>\n"
+		words := text[len(open) : len(text)-len(end)]
+		from = utf16Len(open) - len(tag)
+		return strings.TrimSuffix(strings.TrimPrefix(text, tag), "\n</system-reminder>"), from, from + utf16Len(words), true
+	}
+	if role != providers.RoleUser || strings.TrimSpace(text) == "" || appText.MatchString(text) {
+		return "", 0, 0, false
+	}
+	return text, 0, 0, true
+}
+
+// appText matches the texts of a user message that sxh wrote.
+var appText = regexp.MustCompile(`^(<(system-reminder|local-command-|command-|bash-|task-notification)|\[(Request interrupted|Image[ :]|SYSTEM NOTIFICATION))`)
+
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += max(utf16.RuneLen(r), 1)
+	}
+	return n
+}
+
+// textID names a text: the same text has the same id in every request.
+func textID(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:16])
 }
 
 // hasLocalCommandRecord reports whether a user message holds a local
@@ -362,7 +437,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 			// Claude Code 2.1.351 lists `--allowedTools Bash(sleep:*)`
 			// and not `--allowedTools Bash` (parity harness, 2026-12-17).
 			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" || isDefaultConfigRule(r) ||
-				permissions.OffInAutoMode(r, false) {
+				permissions.OffInAutoMode(r, false) || r.Effect == permissions.Allow && unlistedInAutoMode[ruleText(r)] {
 				continue
 			}
 			item := contextRule{Rule: ruleText(r), Source: ruleSource(r)}
@@ -411,23 +486,17 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 	return out
 }
 
+// unlistedInAutoMode are bare allow rules Claude Code 2.1.354 leaves out
+// of the context too, as it does Bash and Agent (live: --allowedTools
+// Monitor,ScheduleWakeup in auto mode).
+var unlistedInAutoMode = map[string]bool{"Monitor": true, "ScheduleWakeup": true}
+
 // isDefaultConfigRule reports whether a rule is one of the daemon
 // configuration's defaults (config.DefaultPermissionRules) naming a
 // tool: {Tools: [Bash], Effect: ask}.
 func isDefaultConfigRule(r permissions.PolicyRule) bool {
 	return r.Source == permissions.SourceConfig && r.Text == "" && r.ToolPattern == "Bash" &&
 		(r.ResourcePattern == "" || r.ResourcePattern == "*") && r.Effect == permissions.Ask
-}
-
-func (m *requestMetaModule) author(sessionID string) string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	id := m.authors[sessionID]
-	if id == "" {
-		id = randomHex(16)
-		m.authors[sessionID] = id
-	}
-	return id
 }
 
 // contextPlatform is Claude Code's platform name.

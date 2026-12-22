@@ -261,9 +261,12 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 	// told: the model is told what follows (not for the user's Ctrl+B,
 	// which Claude Code reports with the one sentence).
 	told := true
+	// unfinished: the command is still needed (a message cut the wait).
+	unfinished := false
 	switch {
 	case bg.ForMessage:
 		msg = "Command was moved to the background (ID: " + bg.ID + ") so that a message that arrived while it was running can reach you; it was not interrupted." + where
+		unfinished = true
 	case !bg.Auto:
 		msg = "Command was manually backgrounded by user with ID: " + bg.ID + "." + where
 		told = false
@@ -281,6 +284,10 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 	}
 	if told {
 		msg += " You will be notified when it completes."
+		if unfinished {
+			// Claude Code 2.1.354 (live, ystop/queued).
+			msg += " Until then it has not finished, whatever its output shows, so do not start a step that needs its result."
+		}
 		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" {
 			msg += " " + lt
 		}
@@ -402,7 +409,7 @@ func (b procTool) noTaskFound(ctx context.Context, id string) tools.Result {
 			text += ". " + s
 		}
 	}
-	return tools.Result{Output: text, IsError: true}
+	return tools.Result{Output: tools.ToolUseError(text), IsError: true}
 }
 
 func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool) {

@@ -75,9 +75,7 @@ func (m *Module) postToolUseFailure(ctx context.Context, call *agent.ToolCallInf
 	if len(res.Context) > 0 {
 		extra = append(extra, additionalContextText(label, res.Context))
 	}
-	if len(extra) > 0 {
-		result.Output = strings.TrimRight(result.Output, "\n") + "\n\n" + strings.Join(extra, "\n\n")
-	}
+	addHookNotes(result, extra)
 }
 
 // permissionDenied runs PermissionDenied hooks when the auto mode
@@ -115,6 +113,18 @@ func (m *Module) permissionDenied(ctx context.Context, call *agent.ToolCallInfo,
 	}
 }
 
+// addHookNotes puts what hooks said after a tool's result, each in a
+// system reminder (Claude Code 2.1.354: a system message after the
+// results, where the model takes one; live, wpre).
+func addHookNotes(result *tools.Result, notes []string) {
+	for _, n := range notes {
+		if result.Followup != "" {
+			result.Followup += "\n"
+		}
+		result.Followup += systemReminder(n)
+	}
+}
+
 // postToolBatch runs PostToolBatch hooks once every call of a response
 // has its result: additionalContext goes to the model once for the
 // batch; exit 2, "block" or continue: false end the turn.
@@ -131,7 +141,7 @@ func (m *Module) postToolBatch(ctx context.Context, info agent.TurnInfo, batch [
 	res := m.run(ctx, snap, hookRun{log: info.SessionID, turnID: info.TurnID},
 		hooks.PostToolBatch, "", info.WorkspacePath, hooks.Payload{SessionID: info.SessionID, TurnID: info.TurnID, ToolCalls: calls})
 	if len(res.Context) > 0 {
-		out.Context = []string{additionalContextText(hooks.PostToolBatch, res.Context)}
+		out.Context = []string{systemReminder(additionalContextText(hooks.PostToolBatch, res.Context))}
 	}
 	if res.Blocked {
 		out.Stop = true

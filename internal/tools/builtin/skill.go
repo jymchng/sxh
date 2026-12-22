@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -104,15 +103,8 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}
 	sk, ok := t.loader.Load(ctx, a.Name, a.Arguments)
 	if !ok {
-		names := t.loader.Names()
-		sort.Strings(names)
-		msg := fmt.Sprintf("unknown skill %q", a.Name)
-		if len(names) > 0 {
-			msg += "; available skills: " + strings.Join(names, ", ")
-		} else {
-			msg += "; no skills are available in this session"
-		}
-		return tools.Result{Output: msg, IsError: true}, nil
+		// Claude Code 2.1.354 (live).
+		return tools.Result{Output: tools.ToolUseError("Unknown skill: " + a.Name), IsError: true}, nil
 	}
 	if sk.Error != "" {
 		return tools.Result{Output: sk.Error, IsError: true, Data: map[string]any{"name": sk.Name}}, nil

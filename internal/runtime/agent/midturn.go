@@ -35,6 +35,9 @@ const (
 		"Address the message above as you continue this turn.\n</system-reminder>"
 )
 
+// MidTurnParts are the texts around the user's words in MidTurnText.
+func MidTurnParts() (before, after string) { return midTurnPrefix, midTurnSuffix }
+
 // MidTurnText is the model-visible text of a prompt delivered mid-turn.
 func MidTurnText(text string) string { return midTurnPrefix + text + midTurnSuffix }
 

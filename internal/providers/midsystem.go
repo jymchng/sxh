@@ -45,6 +45,7 @@ func ReminderSystemMessages(model string) bool { return reminderSystemModels[can
 // inside <system-reminder> tags (ReminderSystemMessages). msgs is not
 // modified.
 func WrapSystemMessages(msgs []Message) []Message {
+	msgs = hoistReminders(msgs) // before the tags go on
 	out := make([]Message, len(msgs))
 	for i, m := range msgs {
 		if m.Role == RoleSystem {
@@ -309,7 +310,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = joinInterrupted(msgs)
+	msgs = hoistReminders(joinInterrupted(msgs))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {
@@ -349,6 +350,82 @@ func PlaceSystemMessages(msgs []Message) []Message {
 		carry = append(carry, block)
 	}
 	return out
+}
+
+const (
+	reminderHead = "<system-reminder>\n"
+	reminderTail = "\n</system-reminder>"
+)
+
+// hoistReminders sends the reminders that follow tool results (what a
+// PostToolUse hook said, the notification of a background task that
+// ended while the model works) as Claude Code 2.1.354 does to a model
+// that takes system messages: in a system message after the results,
+// without the tags (live, yhook and yfiles/bash). The history keeps them
+// as text blocks after the results or a user message of their own. A
+// message sent while the model works stays the user's (unwrapMidTurn).
+// msgs is not modified.
+func hoistReminders(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		keep, notes := m.Blocks, []ContentBlock(nil)
+		if m.Role == RoleTool || m.Role == RoleUser && afterResults(msgs, i) {
+			n := len(m.Blocks)
+			for n > 0 {
+				tb, ok := m.Blocks[n-1].(TextBlock)
+				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(tb.Text, reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) {
+					break
+				}
+				n--
+			}
+			if m.Role == RoleTool || n == 0 {
+				for _, b := range m.Blocks[n:] {
+					text := strings.TrimSuffix(strings.TrimPrefix(b.(TextBlock).Text, reminderHead), reminderTail)
+					for _, t := range strings.Split(text, reminderTail+"\n"+reminderHead) {
+						notes = append(notes, TextBlock{Text: t})
+					}
+				}
+				keep = m.Blocks[:n:n]
+			}
+		}
+		if len(notes) == 0 {
+			if out != nil {
+				if n := len(out) - 1; m.Role == RoleSystem && n >= 0 && out[n].Role == RoleSystem {
+					out[n].Blocks = append(out[n].Blocks[:len(out[n].Blocks):len(out[n].Blocks)], m.Blocks...)
+					continue
+				}
+				out = append(out, m)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]Message, 0, len(msgs)+1), msgs[:i]...)
+		}
+		if len(keep) > 0 {
+			m.Blocks = keep
+			out = append(out, m)
+		}
+		if n := len(out) - 1; n >= 0 && out[n].Role == RoleSystem {
+			out[n].Blocks = append(out[n].Blocks[:len(out[n].Blocks):len(out[n].Blocks)], notes...)
+			continue
+		}
+		out = append(out, Message{Role: RoleSystem, Blocks: notes})
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+// afterResults reports whether message i follows tool results, system
+// messages aside.
+func afterResults(msgs []Message, i int) bool {
+	for i--; i >= 0; i-- {
+		if msgs[i].Role != RoleSystem {
+			return msgs[i].Role == RoleTool
+		}
+	}
+	return false
 }
 
 // interruptedByUser is tools.InterruptedByUser, the record of a turn the

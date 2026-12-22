@@ -1326,12 +1326,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	allowed := m.mainAgentTypes(ctx, parent)
 	// available lists the types the model may name, as Claude Code's
-	// "Available agents: …" (the fork first when it is on).
+	// "Available agents: …" (the fork is not among them, 2.1.354 live).
 	available := func() string {
 		var names []string
-		if !m.s.cfg.Agents.DisableFork && typeAllowed(allowed, agents.Fork) {
-			names = append(names, agents.Fork)
-		}
 		for _, n := range set.Names() {
 			if typeAllowed(allowed, n) {
 				names = append(names, n)

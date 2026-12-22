@@ -35,14 +35,21 @@ func hookSource(h hooks.Hook) string {
 //   - "allow" and "ask" go to the permission check (tools.HookDecision).
 func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, res hooks.Result) (*tools.Result, error) {
 	name := hooks.HookName(hooks.PreToolUse, call.Name)
+	var said []string
+	if len(res.Context) > 0 {
+		said = []string{additionalContextText(name, res.Context)}
+	}
 	if res.Blocked {
 		m.recordHookDenial(call.SessionID, call.TurnID, call.CallID, call.Name, hooks.PreToolUse, res)
-		return &tools.Result{
+		out := &tools.Result{
 			Output:  res.Reason,
 			IsError: true,
 			Data:    map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse},
-		}, nil
+		}
+		addHookNotes(out, said)
+		return out, nil
 	}
+	call.HookNotes = said
 	if res.Decision == "defer" {
 		if headless, _, _ := m.headlessOf(ctx, call.SessionID); headless {
 			return &tools.Result{NotRun: true, Data: map[string]any{agent.DataHookDeferred: name}}, nil
