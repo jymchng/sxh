@@ -49,7 +49,7 @@ plain answer
 
 ==== --agent with tools Read, Grep --json-schema {a: string}
 --- stdout
-{"stop_reason": "tool_use", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
+{"stop_reason": "tool_use", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
 --- requests (tools; new messages)
 #1 claude-opus-5-5, 2 messages, tools Read Grep DeferredToolPlaceholder StructuredOutput
    user {"type": "text", "text": "say hi"}

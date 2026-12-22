@@ -36,5 +36,6 @@ notices are left out).
   foreground and background subagents.
 - `unavailable-tools.txt`: calls of tools that are not offered.
 - `api-errors.txt`: HTTP errors in stream-json, no retries.
+- `fast-mode.txt`: `fastMode` and `/fast` in print mode.
 - `unsaved-session-tui.txt`: `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` in a
   terminal, and Up after a prompt (nothing is recalled).

@@ -103,6 +103,11 @@ type SessionModel struct {
 	// PerTurnEffort: the session's calls state their effort per turn
 	// (feature per_turn_effort; Claude Code's per_turn_effort_active).
 	PerTurnEffort bool `json:"per_turn_effort,omitempty"`
+	// FastModeState and FastModeDisabledReason: Claude Code's
+	// fast_mode_state and fast_mode_disabled_reason (feature
+	// session_fast_mode_state).
+	FastModeState          string `json:"fast_mode_state,omitempty"`
+	FastModeDisabledReason string `json:"fast_mode_disabled_reason,omitempty"`
 	ContextWindow int  `json:"context_window,omitempty"`
 	MaxOutput     int  `json:"max_output,omitempty"`
 	Priced        bool `json:"priced"`

@@ -163,6 +163,12 @@ type SessionModel struct {
 	// panel title).
 	FastModel   string `json:"fast_model,omitempty"`
 	FastPreview bool   `json:"fast_preview,omitempty"`
+	// FastModeState is "on" when the session's calls ask for fast
+	// output, else "off"; FastModeDisabledReason why fast mode is not
+	// available to it: "disabled_by_env" or "sdk_opt_in_required"
+	// (feature session_fast_mode_state).
+	FastModeState          string `json:"fast_mode_state,omitempty"`
+	FastModeDisabledReason string `json:"fast_mode_disabled_reason,omitempty"`
 	// Effort is the configured effort ("" = provider default).
 	Effort string `json:"effort,omitempty"`
 	// EffortEnv is the value of CLAUDE_CODE_EFFORT_LEVEL (SXH_EFFORT_LEVEL)

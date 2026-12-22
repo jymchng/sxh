@@ -741,8 +741,8 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 		// The SDK host's message the turn answers (probe3).
 		msg["user_message_uuids"] = r.cc.uuids()
 	}
-	msg["fast_mode_state"] = "off"
-	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
+	fast, why := fastModeState(r.link, r.sid)
+	setFastMode(msg, fast, why)
 	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort
 	msg["ultrathink_available"] = false
 	msg["ultrathink_typed_raises"] = false

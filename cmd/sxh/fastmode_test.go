@@ -28,3 +28,27 @@ func TestHeadlessFastCommand(t *testing.T) {
 		t.Fatal("/fastest is not /fast")
 	}
 }
+
+// The init and result messages carry sxh-daemon's fast mode state
+// (OWN-106); an older one leaves print mode's own answer.
+func TestFastModeStateOfMessages(t *testing.T) {
+	f := daemonlink.NewFake()
+	for _, c := range []struct {
+		session     map[string]any
+		state, note string
+	}{
+		{map[string]any{"fast_mode_state": "on"}, "on", ""},
+		{map[string]any{"fast_mode_state": "off", "fast_mode_disabled_reason": "disabled_by_env"}, "off", "disabled_by_env"},
+		{map[string]any{"model": "m"}, "off", "sdk_opt_in_required"},
+	} {
+		f.Respond("model.list", map[string]any{"session": c.session})
+		if state, note := fastModeState(f, "ses-1"); state != c.state || note != c.note {
+			t.Errorf("%v: %s %s", c.session, state, note)
+		}
+		var res ccResult
+		headlessRun{link: f, sid: "ses-1"}.ccResultExtras(&res, nil)
+		if res.FastModeState != c.state || res.FastModeDisabledReason != c.note {
+			t.Errorf("%v: result %s %s", c.session, res.FastModeState, res.FastModeDisabledReason)
+		}
+	}
+}

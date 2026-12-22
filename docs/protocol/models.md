@@ -717,7 +717,14 @@ Claude Code's message:
 - `Fast mode OFF`;
 - refusals (`changed: false`): `Fast mode is not available`
   (`CLAUDE_CODE_DISABLE_FAST_MODE`), `Unknown argument "x". Use: /fast [on|off]`,
-  `Fast mode unavailable: <reason>`.
+  `Fast mode unavailable: <reason>`. In a `sxh -p` session that did not opt
+  in (below) the reason is `Fast mode is not available in the Agent SDK`.
+
+`model.list` with a session has `session.fast_mode_state` (`on` when its
+calls ask for fast output, else `off`) and `fast_mode_disabled_reason`
+(`disabled_by_env`, or `sdk_opt_in_required` in a `sxh -p` session; absent
+when fast mode is available, also on a model without it): feature
+`session_fast_mode_state`, Claude Code's fields of the same names.
 
 The client adds ` (this session only)` when it does not save the choice. In the
 TUI, `/fast` is described as Claude Code's "Toggle fast mode (<model>)", the model

@@ -288,17 +288,35 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	return res
 }
 
+// fastModeState is Claude Code's fast_mode_state of a session and its
+// fast_mode_disabled_reason, as sxh-daemon has them now (feature
+// session_fast_mode_state). Print mode's fast mode needs an opt-in, so
+// that is the answer when sxh-daemon has none.
+func fastModeState(l interface {
+	Call(ctx context.Context, method string, params, out any) error
+}, sid string) (string, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var ml client.ModelList
+	if l == nil || l.Call(ctx, "model.list", map[string]any{"session_id": sid}, &ml) != nil || ml.Session == nil || ml.Session.FastModeState == "" {
+		return "off", "sdk_opt_in_required"
+	}
+	return ml.Session.FastModeState, ml.Session.FastModeDisabledReason
+}
+
+// setFastMode writes them into an init message.
+func setFastMode(msg map[string]any, state, reason string) {
+	msg["fast_mode_state"] = state
+	if delete(msg, "fast_mode_disabled_reason"); reason != "" {
+		msg["fast_mode_disabled_reason"] = reason
+	}
+}
+
 // ccResultExtras fills the result keys of Claude Code 2.1.339 that do
 // not come from session.usage: fast mode, the subagent stats, the
 // turn's timings and the result's index in the run.
 func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
-	res.FastModeState = "off"
-	if s != nil && s.Config("fast_mode") == "true" {
-		res.FastModeState = "on"
-	} else {
-		// Claude Code's print mode: fast mode needs the SDK's opt-in.
-		res.FastModeDisabledReason = "sdk_opt_in_required"
-	}
+	res.FastModeState, res.FastModeDisabledReason = fastModeState(r.link, r.sid)
 	if res.ModelUsageSinceLast == nil {
 		res.ModelUsageSinceLast = &map[string]ccModelUsage{}
 	}

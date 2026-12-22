@@ -4,7 +4,7 @@
 {"type": "assistant", "message": {"content": [{"id": "toolu_stub0002", "input": {"a": "x"}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0003", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
 {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_stub0002", "type": "tool_result", "content": "Structured output provided successfully"}]}, "parent_tool_use_id": null, "tool_use_result": "Structured output provided successfully", "tool_result_meta": [{"id": "toolu_stub0002", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
 {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_stub0001", "type": "tool_result", "content": "hi", "is_error": false}]}, "parent_tool_use_id": null, "tool_use_result": {"stdout": "hi", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}, "tool_result_meta": [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
-{"stop_reason": "tool_use", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
+{"stop_reason": "tool_use", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
 --- requests (tools; new messages)
 #1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
    user {"type": "text", "text": "say hi"}
@@ -14,7 +14,7 @@
 {"type": "assistant", "message": {"content": [{"text": "never", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
 {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now."}]}, "parent_tool_use_id": null, "isSynthetic": true}
 {"type": "assistant", "message": {"content": [{"text": "never", "type": "text"}], "id": "msg_stub0002", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
-{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "never", "type": "result", "result_index": 0}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "never", "type": "result", "result_index": 0}
 --- requests (tools; new messages)
 #1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
    user {"type": "text", "text": "say hi"}
@@ -28,7 +28,7 @@
 {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now."}]}, "parent_tool_use_id": null, "isSynthetic": true}
 {"type": "assistant", "message": {"content": [{"id": "toolu_stub0002", "input": {"a": "x"}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0003", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
 {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_stub0002", "type": "tool_result", "content": "Structured output provided successfully"}]}, "parent_tool_use_id": null, "tool_use_result": "Structured output provided successfully", "tool_result_meta": [{"id": "toolu_stub0002", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
-{"stop_reason": "tool_use", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
+{"stop_reason": "tool_use", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
 --- requests (tools; new messages)
 #1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
    user {"type": "text", "text": "say hi"}
@@ -43,7 +43,7 @@
 {"type": "assistant", "message": {"content": [{"text": "gave up", "type": "text"}], "id": "msg_stub0003", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
 {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now."}]}, "parent_tool_use_id": null, "isSynthetic": true}
 {"type": "assistant", "message": {"content": [{"text": "gave up", "type": "text"}], "id": "msg_stub0004", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
-{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "gave up", "type": "result", "result_index": 0}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": false, "num_turns": 3, "subtype": "success", "api_error_status": null, "result": "gave up", "type": "result", "result_index": 0}
 --- requests (tools; new messages)
 #1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
    user {"type": "text", "text": "say hi"}
