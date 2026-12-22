@@ -182,8 +182,9 @@ func TestFastStartNotice(t *testing.T) {
 			saved = `{"fastMode": true, "model": "` + c.saved + `"}`
 		}
 		f := cfgFixture(t, map[string]string{"settings.json": saved}, func(l *daemonlink.FakeLink) {
+			l.Snap.Session.Config = nil
 			l.Respond("model.list", sessionOn(l, "anthropic", c.model))
-		}, "fast_mode")
+		}, "fast_mode", "model_switch")
 		f.m.toasts.Clear()
 		f.m.feat["fast"] = &fastState{}
 		f.m.fastStartNotice(false)
@@ -207,8 +208,9 @@ func TestFastPickerNote(t *testing.T) {
 			r["models"] = append(r["models"].([]map[string]any),
 				map[string]any{"provider": "anthropic", "model": "opus", "source": "alias", "resolved": "claude-opus-5-6"},
 				map[string]any{"provider": "anthropic", "model": "sonnet", "source": "alias", "resolved": "claude-sonnet-5-6"})
+			l.Snap.Session.Config = nil
 			l.Respond("model.list", r)
-		}, "fast_mode")
+		}, "fast_mode", "model_switch")
 		if got := f.m.fastPickerNote(); got != want {
 			t.Errorf("%s: %q, want %q", model, got, want)
 		}

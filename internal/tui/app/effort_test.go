@@ -223,7 +223,7 @@ func TestHubModelAliasHeader(t *testing.T) {
 	f.has("New sessions: gpt-6-luna · high effort")
 	f.typeText("/model sonnet")
 	f.key("enter")
-	f.has("New sessions: Sonnet 5.5 · medium effort", "Model set to sonnet for new sessions from this window (not saved)")
+	f.has("New sessions: Sonnet 5.6 · medium effort", "Model set to sonnet for new sessions from this window (not saved)")
 	f.typeText("/model claude-opus-5-5")
 	f.key("enter")
 	f.has("New sessions: Opus 5.5 · high effort")

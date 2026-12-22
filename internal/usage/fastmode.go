@@ -94,12 +94,13 @@ func (m *Module) fastModelAllowed(ctx context.Context, sess *session.Session, p,
 		spec.Type != "anthropic"
 }
 
-// displayName is a model's catalog display name, else its id.
+// displayName is a model's catalog display name, else Claude Code's name
+// of it ("Opus 5.5"), else its id.
 func (m *Module) displayName(ctx context.Context, provider, model string) string {
 	if info, _, _ := m.catalog.Resolve(ctx, provider, model); info.Display != "" {
 		return info.Display
 	}
-	return model
+	return ccprompt.ModelName(model)
 }
 
 // fastPrice is Claude Code's A6s, mapped per provider type.

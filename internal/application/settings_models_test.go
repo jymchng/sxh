@@ -322,12 +322,12 @@ func TestHookModelOtherProvider(t *testing.T) {
 func TestPlanModelUnderPolicy(t *testing.T) {
 	s := modelsSvc(t)
 	for _, c := range []struct{ alias, plan, user, managed, want string }{
-		{"opusplan", "claude-opus-5-5", avail("sonnet"), "", ""},
-		{"opusplan", "claude-opus-5-5", avail("sonnet", "claude-opus-4-8"), "", "claude-opus-4-8"},
-		{"opusplan", "claude-opus-5-5", "", denied("claude-opus-5-5"), "claude-opus-5"},
-		{"haiku", "claude-sonnet-5-5", avail("haiku"), "", ""},
-		{"haiku", "claude-sonnet-5-5", avail("haiku", "claude-sonnet-4-6"), "", "claude-sonnet-4-6"},
-		{"haiku", "claude-sonnet-5-5", "", "", "claude-sonnet-5-5"},
+		{"opusplan", "claude-opus-5-6", avail("sonnet"), "", ""},
+		{"opusplan", "claude-opus-5-6", avail("sonnet", "claude-opus-4-8"), "", "claude-opus-4-8"},
+		{"opusplan", "claude-opus-5-6", "", denied("claude-opus-5-6"), "claude-opus-5-5"},
+		{"haiku", "claude-sonnet-5-6", avail("haiku"), "", ""},
+		{"haiku", "claude-sonnet-5-6", avail("haiku", "claude-sonnet-4-6"), "", "claude-sonnet-4-6"},
+		{"haiku", "claude-sonnet-5-6", "", "", "claude-sonnet-5-6"},
 	} {
 		sess := modelsSession(t, s, c.user, c.managed, "", c.alias)
 		if got := s.AllowedPlanModel(sess, "anthropic", c.alias, c.plan); got != c.want {

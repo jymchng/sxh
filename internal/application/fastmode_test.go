@@ -12,9 +12,9 @@ import (
 // fastSvc is modelsSvc with the user's settings file written.
 func fastSvc(t *testing.T, user string) *Services {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("SXH_CONFIG_DIR", dir)
-	if err := os.WriteFile(filepath.Join(dir, settings.ProjectFile), []byte(user), 0o600); err != nil {
+	file := filepath.Join(t.TempDir(), settings.ProjectFile)
+	t.Setenv(settings.EnvUserFile, file)
+	if err := os.WriteFile(file, []byte(user), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return modelsSvc(t)

@@ -33,7 +33,7 @@ func TestAgentModelAliases(t *testing.T) {
 	s := &Services{cfg: &cfg, provReg: reg}
 	ctx := context.Background()
 	for _, c := range []struct{ prov, alias, want string }{
-		{"claude", "opus", "claude-opus-5-5"},
+		{"claude", "opus", "claude-opus-5-6"},
 		{"claude", "sonnet", "claude-sonnet-4-6"}, // the provider's alias wins
 		{"claude", "haiku", "my-haiku"},           // ANTHROPIC_DEFAULT_HAIKU_MODEL
 		{"claude", "fable", "claude-fable-5-2"},
