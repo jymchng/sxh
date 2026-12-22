@@ -122,6 +122,7 @@ var concurrentReads = map[string]bool{
 	"workflow.named":                    true,
 	"workspace.files":                   true,
 	"workspace.roots":                   true,
+	"workspace.imports.get":             true,
 	"workspace.trust.get":               true,
 }
 

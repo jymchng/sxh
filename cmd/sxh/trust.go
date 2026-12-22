@@ -98,20 +98,7 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 		fmt.Fprintln(out, p)
 	}
 	fmt.Fprint(out, "Enter y/n: ")
-	var line []byte
-	for b := make([]byte, 1); len(line) < 64; {
-		n, err := in.Read(b)
-		if n == 1 && b[0] == '\n' {
-			break
-		}
-		if n == 1 {
-			line = append(line, b[0])
-		}
-		if err != nil {
-			break
-		}
-	}
-	switch strings.ToLower(strings.TrimSpace(string(line))) {
+	switch readAnswer(in) {
 	case "y", "yes":
 	default:
 		if info.Continues() {
@@ -140,3 +127,66 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 // untrusted reports session.create's "workspace needs a trust decision"
 // error (-32006).
 func untrusted(err error) bool { return daemonlink.IsCode(err, daemonlink.CodeUntrusted) }
+
+// readAnswer reads one line, lower case, a byte at a time so that nothing
+// after it is consumed.
+func readAnswer(in io.Reader) string {
+	var line []byte
+	for b := make([]byte, 1); len(line) < 64; {
+		n, err := in.Read(b)
+		if n == 1 && b[0] == '\n' {
+			break
+		}
+		if n == 1 {
+			line = append(line, b[0])
+		}
+		if err != nil {
+			break
+		}
+	}
+	return strings.ToLower(strings.TrimSpace(string(line)))
+}
+
+// externalImports asks about the files outside the workspace that its
+// CLAUDE.md or rules import, once per project, after the trust question
+// (Claude Code 2.1.354). It returns ok=false when the user leaves the
+// program there. Where nobody can answer nothing is asked, and the files
+// stay out.
+func externalImports(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, path string, tcaps term.Caps, interactive bool, stderr io.Writer) bool {
+	if !interactive && !(tcaps.Linear && trustLine != nil) {
+		return true
+	}
+	info, need, err := app.ExternalImportsNeeded(ctx, link, caps, path)
+	if err != nil {
+		fmt.Fprintln(stderr, "sxh: warning: workspace.imports.get:", err)
+	}
+	if err != nil || !need {
+		return true
+	}
+	approved := false
+	if interactive {
+		answered := false
+		if approved, answered, err = app.RunExternalImports(ctx, app.TrustOptions{Term: tcaps}, info.Files); err != nil {
+			fmt.Fprintln(stderr, "sxh: external imports prompt:", err)
+			return true
+		}
+		if !answered {
+			return false
+		}
+	} else {
+		in := trustLine()
+		if in == nil {
+			return true
+		}
+		for _, l := range dialogs.ExternalImportsLinear(info.Files) {
+			fmt.Fprintln(stderr, l)
+		}
+		fmt.Fprint(stderr, "Enter y/n: ")
+		a := readAnswer(in)
+		approved = a == "y" || a == "yes"
+	}
+	if err := app.SetExternalImports(ctx, link, path, approved); err != nil {
+		fmt.Fprintln(stderr, "sxh: warning: the answer was not saved:", err)
+	}
+	return true
+}

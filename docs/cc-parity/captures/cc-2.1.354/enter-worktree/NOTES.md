@@ -8,3 +8,6 @@ Made as in [../edit-write-rules](../edit-write-rules/NOTES.md).
   managed folder, in acceptEdits, bypassPermissions, with an allow rule, in
   plan mode, dontAsk and with an ask rule. The allow rule does not lift the
   question.
+- `xw-*.txt`, `xa.txt` to `xe.txt`: ExitWorktree with `discard_changes`.
+  It asks only when work would be lost, naming it; an allow rule for the
+  tool (`xa`) and bypassPermissions (`xb`) run it, dontAsk refuses.

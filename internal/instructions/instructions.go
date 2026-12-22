@@ -140,6 +140,9 @@ type File struct {
 	OnDemand bool `json:"on_demand,omitempty"`
 	// Truncated marks content cut at the per-file cap.
 	Truncated bool `json:"truncated,omitempty"`
+	// External marks a project's file outside the workspace root, loaded
+	// because the user allowed external imports.
+	External bool `json:"external,omitempty"`
 }
 
 // Diagnostic reports a file that was skipped, cut or could not be
@@ -155,9 +158,6 @@ type Diagnostic struct {
 type Options struct {
 	// WorkspaceRoot is the session's primary workspace root.
 	WorkspaceRoot string
-	// ExtraRoots are additional session roots; project files may import
-	// from them.
-	ExtraRoots []string
 	// UserDir holds the user's AGENTS.md (normally ~/.sxh); ""
 	// disables user files.
 	UserDir string
@@ -214,6 +214,10 @@ type Options struct {
 	// (Claude Code's --bare with explicitly requested directories): no
 	// user file, no file of the workspace or its parent directories.
 	OnlyExplicit bool
+	// AllowExternal lets project files import files outside the workspace
+	// root: the user answered "Yes, allow external imports" for this
+	// project (Claude Code's hasClaudeMdExternalIncludesApproved).
+	AllowExternal bool
 	// OnDemandMaxChars caps one on-demand file in characters (0 =
 	// OnDemandMaxChars; see OnDemandCap).
 	OnDemandMaxChars int
@@ -279,7 +283,6 @@ type layout struct {
 	// skipped: the main repository's directories above a git worktree
 	// nested inside it.
 	noProject map[string]bool
-	allowed   []string // roots imports of project files may be read from
 }
 
 func resolveLayout(opts Options) (layout, bool) {
@@ -317,12 +320,6 @@ func resolveLayout(opts Options) (layout, bool) {
 			if within(main, dir) && !within(l.repoRoot, dir) {
 				l.noProject[dir] = true
 			}
-		}
-	}
-	l.allowed = []string{l.repoRoot}
-	for _, r := range opts.ExtraRoots {
-		if real, err := fsys.EvalSymlinks(r); err == nil {
-			l.allowed = append(l.allowed, filepath.Clean(real))
 		}
 	}
 	return l, true
@@ -678,12 +675,13 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		return
 	}
 	// An import of a project file (or a symlink planted in the
-	// repository) must stay inside the repository and the session's
-	// roots. A discovered file is read where it is (Claude Code reads the
+	// repository) must stay inside the workspace root, unless the user
+	// allowed external imports. A discovered file is read where it is (Claude Code reads the
 	// instruction files of every parent directory).
 	discovered := len(stack) == 0 && real == filepath.Clean(path)
-	if !outsideRepository(scope) && !discovered && !ld.allowedPath(real) {
-		ld.diag(real, DiagExternal, "the file resolves outside the repository and the session's workspace roots; it was not loaded", importedBy)
+	external := !outsideRepository(scope) && !discovered && !ld.inside(real)
+	if external && !ld.opts.AllowExternal {
+		ld.diag(real, DiagExternal, "the file is outside the workspace and external imports are not allowed for this project; it was not loaded", importedBy)
 		return
 	}
 	info, err := fsys.Stat(real)
@@ -734,7 +732,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	content, imports := scanText(text)
 	content = strings.TrimSpace(content)
 
-	f := File{Path: real, Scope: scope, ImportedBy: importedBy}
+	f := File{Path: real, Scope: scope, ImportedBy: importedBy, External: external}
 	if tmpl != nil {
 		f.Globs, f.OnDemand = tmpl.Globs, tmpl.OnDemand || len(tmpl.Globs) > 0
 	}
@@ -858,14 +856,31 @@ func cutText(s string, n int) string {
 	return strings.ToValidUTF8(s, "")
 }
 
-func (ld *loader) allowedPath(real string) bool {
-	for _, r := range ld.lay.allowed {
-		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return true
+// inside reports whether a project file may import real unasked: it lies
+// in the workspace root. Claude Code 2.1.354 (live: docs/cc-parity/
+// captures/cc-2.1.354/external-imports) counts every other file as
+// external, those elsewhere in the repository and in added directories
+// included.
+func (ld *loader) inside(real string) bool { return within(ld.lay.wsRoot, real) }
+
+// ExternalImports lists the files outside the workspace root that the
+// project's instruction files import, directly or through each other, in
+// load order: what the question about external imports shows.
+func ExternalImports(opts Options) []string {
+	opts.AllowExternal = true
+	opts.MaxTotalBytes = externalScanBytes
+	var out []string
+	for _, f := range Discover(opts).Files {
+		if f.External {
+			out = append(out, f.Path)
 		}
 	}
-	return false
+	return out
 }
+
+// externalScanBytes is the budget of ExternalImports: every file counts,
+// not only those the prompt has room for.
+const externalScanBytes = 64 << 20
 
 // resolveImport maps an "@token" of the file at from onto a path. It
 // returns "" for a token that is not an import (a bare word such as an
@@ -898,8 +913,8 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 	if first == "" || !strings.ContainsAny(tok, "/.") {
 		return "", false
 	}
-	if !outsideRepository(scope) && !ld.allowedPath(first) {
-		ld.diag(first, DiagExternal, "the import @"+tok+" points outside the repository and the session's workspace roots; it was not loaded", from)
+	if !outsideRepository(scope) && !ld.opts.AllowExternal && !ld.inside(first) {
+		ld.diag(first, DiagExternal, "the import @"+tok+" points outside the workspace and external imports are not allowed for this project; it was not loaded", from)
 		return "", false
 	}
 	return first, false

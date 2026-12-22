@@ -173,6 +173,18 @@ type Trust struct {
 	RepoHigherUp  []string `json:"repo_higher_up,omitempty"`
 }
 
+// ExternalImports is the result of workspace.imports.get and
+// workspace.imports.set (feature external_imports).
+type ExternalImports struct {
+	Path string `json:"path"`
+	// Files are the files outside the folder that its instruction files
+	// import, also through links and through each other.
+	Files []string `json:"files"`
+	// Approved: they load. Asked: the user has answered the question.
+	Approved bool `json:"approved"`
+	Asked    bool `json:"asked"`
+}
+
 // AutoMode is the auto permission mode as permission.rules.list reports
 // it (feature auto_mode).
 type AutoMode struct {

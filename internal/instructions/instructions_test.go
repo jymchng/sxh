@@ -227,8 +227,9 @@ func TestImportsCannotEscapeTheRepository(t *testing.T) {
 	write(t, secret, "TOP SECRET")
 	write(t, filepath.Join(tr.base, "outside.md"), "OUTSIDE")
 	write(t, filepath.Join(tr.ws, "AGENTS.md"),
-		"@~/secret.md @"+secret+" @../../../outside.md @../../../gone.md @link.md @../../root-ok.md")
-	write(t, filepath.Join(tr.repo, "root-ok.md"), "inside the repository")
+		"@~/secret.md @"+secret+" @../../../outside.md @../../../gone.md @link.md @../../root.md @sub-ok.md")
+	write(t, filepath.Join(tr.repo, "root.md"), "OUTSIDE the working directory")
+	write(t, filepath.Join(tr.ws, "sub-ok.md"), "inside")
 	if err := os.Symlink(secret, filepath.Join(tr.ws, "link.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -243,11 +244,11 @@ func TestImportsCannotEscapeTheRepository(t *testing.T) {
 			t.Fatalf("external content loaded from %s", f.Path)
 		}
 	}
-	if got := loaded(b); len(got) != 2 || got[1] != filepath.Join(tr.repo, "root-ok.md") {
+	if got := loaded(b); len(got) != 2 || got[1] != filepath.Join(tr.ws, "sub-ok.md") {
 		t.Fatalf("loaded: %v", got)
 	}
 	c := codes(b)
-	for _, p := range []string{secret, filepath.Join(tr.base, "outside.md"), filepath.Join(tr.base, "gone.md")} {
+	for _, p := range []string{secret, filepath.Join(tr.base, "outside.md"), filepath.Join(tr.base, "gone.md"), filepath.Join(tr.repo, "root.md")} {
 		if c[p] != DiagExternal {
 			t.Errorf("%s: code %q, want %s (%+v)", p, c[p], DiagExternal, b.Diagnostics)
 		}
@@ -259,19 +260,48 @@ func TestImportsCannotEscapeTheRepository(t *testing.T) {
 	if got := loaded(b); len(got) < 2 || got[1] != secret || b.Files[1].Scope != ScopeUser {
 		t.Fatalf("user import: %v", got)
 	}
-	// ... and from an added workspace root.
-	extra := filepath.Join(tr.base, "extra")
-	write(t, filepath.Join(extra, "notes.md"), "EXTRA")
-	write(t, filepath.Join(tr.ws, "AGENTS.md"), "@"+filepath.Join(extra, "notes.md"))
-	o := tr.opts()
-	o.ExtraRoots = []string{extra}
-	b = Discover(o)
-	found := false
-	for _, f := range b.Files {
-		found = found || f.Content == "EXTRA"
+}
+
+// Claude Code 2.1.354 (live, captures cc-2.1.354/external-imports): every
+// file outside the working directory counts, also through links and
+// through another external file; once allowed they all load.
+func TestExternalImports(t *testing.T) {
+	tr := newTree(t)
+	out := filepath.Join(tr.base, "out")
+	write(t, filepath.Join(out, "x.md"), "X @y.md")
+	write(t, filepath.Join(out, "y.md"), "Y")
+	write(t, filepath.Join(out, "r.md"), "R")
+	write(t, filepath.Join(tr.repo, "top.md"), "TOP")
+	write(t, filepath.Join(tr.ws, "in.md"), "IN")
+	if err := os.Symlink(out, filepath.Join(tr.ws, "lnk")); err != nil {
+		t.Fatal(err)
 	}
-	if !found {
-		t.Fatalf("import from an extra root: %v %+v", loaded(b), b.Diagnostics)
+	write(t, filepath.Join(tr.ws, "CLAUDE.md"), "P @in.md @lnk/x.md @../../top.md @lnk/none.md")
+	write(t, filepath.Join(tr.ws, ".claude", "rules", "a.md"), "rule @"+filepath.Join(out, "r.md"))
+	write(t, filepath.Join(tr.userDir, "AGENTS.md"), "user @"+filepath.Join(tr.base, "user.md"))
+	write(t, filepath.Join(tr.base, "user.md"), "U")
+	want := []string{filepath.Join(out, "x.md"), filepath.Join(out, "y.md"), filepath.Join(tr.repo, "top.md"), filepath.Join(out, "r.md")}
+	if got := ExternalImports(tr.opts()); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("external = %v, want %v", got, want)
+	}
+	has := func(o Options) map[string]bool {
+		m := map[string]bool{}
+		for _, f := range Discover(o).Files {
+			m[f.Path] = true
+		}
+		return m
+	}
+	o := tr.opts()
+	off := has(o)
+	o.AllowExternal = true
+	on := has(o)
+	for _, p := range want {
+		if off[p] || !on[p] {
+			t.Errorf("%s: loaded %v without and %v with the answer", p, off[p], on[p])
+		}
+	}
+	if !off[filepath.Join(tr.base, "user.md")] {
+		t.Error("the user's own import needs no answer")
 	}
 }
 
