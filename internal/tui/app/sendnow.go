@@ -78,18 +78,18 @@ func (m *Model) sendQueuedNow(interrupt bool) tea.Cmd {
 		// the queue then runs in order, the `!` input first (the draft
 		// waits behind it here).
 		for _, t := range texts {
-			m.queue = append(m.queue, promptInput(t))
+			m.queuePrompt(t)
 		}
-		return tea.Batch(first, m.submitNow(nil, "", true, true))
+		return tea.Batch(first, m.submitNow(nil, nil, "", true, true))
 	}
-	texts = append(m.localPrompts(), texts...) // the local queue is older
-	m.dropLocalPrompts()                       // commands and `!` input stay queued (midturn.go)
+	local := m.localPrompts() // older than the draft
+	m.dropLocalPrompts()      // commands and `!` input stay queued (midturn.go)
 	held, now := m.queuedCommandsNow()
 	shells := false
 	for _, q := range m.queue {
 		shells = shells || q.kind == inputShell
 	}
-	raise := len(texts) > 0 || len(m.s.QueuedUserTurns()) > 0 || len(now) > 0
+	raise := len(local)+len(texts) > 0 || len(m.s.QueuedUserTurns()) > 0 || len(now) > 0
 	if !raise && !held && !shells {
 		return first // nothing to send (Claude Code: the key does nothing)
 	}
@@ -110,11 +110,11 @@ func (m *Model) sendQueuedNow(interrupt bool) tea.Cmd {
 		// The commands' own send now says what stays held, so that the
 		// turn does not end before they are delivered.
 		midTurnUI(m).nowHeld, held = held, false
-		if len(texts) == 0 && len(m.s.QueuedUserTurns()) == 0 && !interrupt {
+		if len(local)+len(texts) == 0 && len(m.s.QueuedUserTurns()) == 0 && !interrupt {
 			return tea.Batch(append([]tea.Cmd{first}, renders...)...)
 		}
 	}
-	return tea.Batch(append([]tea.Cmd{first, m.submitNow(texts, "", held, interrupt)}, renders...)...)
+	return tea.Batch(append([]tea.Cmd{first, m.submitNow(local, texts, "", held, interrupt)}, renders...)...)
 }
 
 // shellBlocksSendNow reports `!` input queued before an entry send now
@@ -186,15 +186,24 @@ func (m *Model) sendCommandNow(q localInput) tea.Cmd {
 	return m.renderCustom(name, args)
 }
 
-// submitNow submits texts to the daemon's queue (command: the prompt of
+// submitNow submits the prompts of the client's own queue (local) and
+// then texts to the daemon's queue (command: the prompt of
 // a command sent now, delivered mid-turn), then calls turn.send_now.
-func (m *Model) submitNow(texts []string, command string, held, interrupt bool) tea.Cmd {
+func (m *Model) submitNow(local []localInput, texts []string, command string, held, interrupt bool) tea.Cmd {
+	for i := len(local) - 1; i >= 0; i-- {
+		texts = append([]string{local[i].text}, texts...)
+	}
 	opts := make([]daemonlink.SubmitOptions, len(texts))
 	for i, t := range texts {
 		opts[i] = daemonlink.SubmitOptions{IdempotencyKey: newIdemKey(), Queue: true}
+		done := func() {}
+		if i < len(local) {
+			done = m.ideSending(local[i].ide)
+		}
 		for _, h := range submitOptionsHooks {
 			h(m, t, &opts[i])
 		}
+		done()
 		if t == command {
 			opts[i].Delivery = "mid_turn" // a command sent now (feature send_now_held)
 		}

@@ -44,6 +44,10 @@ type ideSelState struct {
 	sel *daemonlink.IDESelection
 	// dismissed is the selection the user removed (selKey).
 	dismissed string
+	// sending: a prompt of the client's own queue is being sent, with
+	// the selection it was typed with (held, nil for none).
+	sending bool
+	held    *daemonlink.IDESelection
 }
 
 func ideSelOf(m *Model) *ideSelState { return feature[ideSelState](m, "ide.selection") }
@@ -94,17 +98,35 @@ func init() {
 		return nil
 	})
 	RegisterSubmitOptionsHook(func(m *Model, _ string, o *daemonlink.SubmitOptions) {
-		sel := m.ideShown()
-		if sel == nil || !m.gate(string(GateIDESelection)) {
+		if st := ideSelOf(m); st.sending {
+			o.IDESelection = st.held
 			return
 		}
-		cp := *sel
-		cp.IDEName = m.ideName()
-		o.IDESelection = &cp
-		ideSelOf(m).sel = nil // consumed
-		m.ideSyncPill()
+		o.IDESelection = m.ideTake()
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd { m.ideSyncPill(); return nil })
+}
+
+// ideTake is the shown selection as a prompt carries it; the next prompt
+// has none until the editor sends another.
+func (m *Model) ideTake() *daemonlink.IDESelection {
+	sel := m.ideShown()
+	if sel == nil || !m.gate(string(GateIDESelection)) {
+		return nil
+	}
+	cp := *sel
+	cp.IDEName = m.ideName()
+	ideSelOf(m).sel = nil
+	m.ideSyncPill()
+	return &cp
+}
+
+// ideSending makes the prompts submitted until the returned function
+// runs carry sel, not the selection shown now.
+func (m *Model) ideSending(sel *daemonlink.IDESelection) func() {
+	st := ideSelOf(m)
+	st.sending, st.held = true, sel
+	return func() { st.sending, st.held = false, nil }
 }
 
 // ideShown is the selection the composer offers (nil: none).

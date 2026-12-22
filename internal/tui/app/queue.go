@@ -23,7 +23,8 @@ import (
 //
 // Up on the first row of the composer takes the queued prompts back for
 // editing (turn.queue.remove for daemon turns): all of them at once,
-// above the draft. Claude Code 2.1.337 has no other flow: the selection
+// above the draft, but not a slash command together with a message behind
+// it (takeable). Claude Code 2.1.337 has no other flow: the selection
 // flow of 2.1.335 (behind CLAUDE_CODE_KB_COHESION_FIXES) and its hints
 // are gone (its placeholder function ADe has only "Press up to edit
 // queued messages[, Enter to send them now]", "Taking your message
@@ -98,17 +99,52 @@ func init() {
 // counted, shown or touched anywhere in this file.
 func (m *Model) queuedCount() int { return len(m.s.QueuedUserTurns()) + len(m.queue) }
 
-// queuedRefs lists the queued prompts, oldest first: the daemon's queued
-// turns by position, then the local queue (as the queue view shows them).
+// queuedRefs lists the queued prompts in the order they were typed (as
+// the queue view shows them): the daemon's queued turns by position,
+// each entry of the local queue behind the turns that waited when it was
+// queued (localInput.prior; unknown: behind all).
 func (m *Model) queuedRefs() []queuedRef {
 	var refs []queuedRef
-	for _, t := range m.s.QueuedUserTurns() {
-		refs = append(refs, queuedRef{id: t.ID, text: t.Input})
+	turns := m.s.QueuedUserTurns()
+	upTo := func(prior map[string]bool) {
+		n := len(turns)
+		for prior != nil && n > 0 && !prior[turns[n-1].ID] {
+			n--
+		}
+		for _, t := range turns[:n] {
+			refs = append(refs, queuedRef{id: t.ID, text: t.Input})
+		}
+		turns = turns[n:]
 	}
 	for i, q := range m.queue {
-		refs = append(refs, queuedRef{text: q.draft(), local: i, shell: q.kind == inputShell})
+		upTo(q.prior)
+		refs = append(refs, queuedRef{text: q.draft(), local: i, shell: q.kind == inputShell, command: q.kind == inputCommand})
 	}
+	upTo(nil)
 	return refs
+}
+
+// takeable is what one take-back takes (Claude Code 2.1.354, D354-33,
+// capture cc-2.1.354/queue-take-back): never `!` input, and of the rest
+// the entries behind the last slash command a message follows, because
+// joined to one draft the message would become the command's arguments.
+// For the same reason nothing is taken when the draft would then begin
+// with a command in front of text already typed.
+func takeable(refs []queuedRef, draft bool) []queuedRef {
+	var out []queuedRef
+	for _, r := range refs {
+		if r.shell {
+			continue
+		}
+		if n := len(out); !r.command && n > 0 && out[n-1].command {
+			out = nil
+		}
+		out = append(out, r)
+	}
+	if draft && len(out) > 0 && out[0].command {
+		return nil
+	}
+	return out
 }
 
 // queuePlaceholder is the hint for the empty composer while prompts are
@@ -156,6 +192,7 @@ func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
 	refs := m.queuedRefs()
 	switch {
 	case m.comp.UpEdge(msg, string(a)):
+		refs = takeable(refs, !m.comp.Empty())
 		if len(refs) == 0 || m.comp.ShellMode() || m.comp.ClearedDraftPending() {
 			return nil, false // history; a cleared draft comes back first
 		}
@@ -246,6 +283,7 @@ type queuedRef struct {
 	id, text string
 	local    int
 	shell    bool // a queued `!` command of the local queue
+	command  bool // a queued slash command of the local queue
 	started  bool // turn.queue.remove failed: the turn already started
 }
 
@@ -311,7 +349,9 @@ func (m *Model) sendNow() tea.Cmd {
 			parts = append(parts, q.Input)
 			remove = append(remove, q.ID)
 		}
-		parts = append(parts, m.localPrompts()...)
+		for _, q := range m.localPrompts() {
+			parts = append(parts, q.text)
+		}
 		m.dropLocalPrompts() // commands and `!` input stay queued
 		text = strings.Join(parts, "\n\n")
 	}

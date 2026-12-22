@@ -289,7 +289,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
 		// ImagesLeftOutFor: the model the images were left out for.
 		ImagesLeftOutFor string `json:"images_left_out_for"`
-		Delivered      string                    `json:"delivered"`
+		Delivered        string `json:"delivered"`
 		// Joined: JoinedLine when the prompt continues the one
 		// before it on a new line.
 		Joined string `json:"joined"`

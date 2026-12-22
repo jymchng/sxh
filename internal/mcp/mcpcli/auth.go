@@ -90,6 +90,11 @@ func cmdLogin(ctx context.Context, p parsed, e *Env) error {
 	if e.Tokens == nil {
 		return e.fail(fmt.Sprintf("Couldn't complete authentication for \"%s\": no credentials store", name))
 	}
+	if !e.StdinTTY {
+		// Before the stored grant is forgotten: a run without a terminal
+		// must not sign the user out (Claude Code 2.1.354, D354-67).
+		return e.fail(fmt.Sprintf("Couldn't complete authentication for \"%s\": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.", name))
+	}
 	fmt.Fprintf(e.Stdout, "Starting authentication for \"%s\"…\n", name)
 	cfg := s.ServerConfig
 	if !v.trusted {
@@ -117,9 +122,6 @@ func cmdLogin(ctx context.Context, p parsed, e *Env) error {
 		_ = e.OpenBrowser(flow.AuthorizeURL)
 	}
 	fmt.Fprint(e.Stdout, authURLText(browser, flow.AuthorizeURL)+"Waiting for authorization… (^C to cancel)\n")
-	if !e.StdinTTY {
-		return e.fail(fmt.Sprintf("Couldn't complete authentication for \"%s\": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.", name))
-	}
 	waitCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// The prompt for a pasted redirect URL runs beside the wait for the

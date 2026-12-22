@@ -106,5 +106,8 @@ func (m *Module) noteHealth(ctx context.Context, sessionID string, err error, tu
 		}
 		m.unsaved[sessionID] = true
 	}
-	m.app.Events().Ephemeral(ctx, sessionID, EventTranscriptHealth, transcriptHealthOf(err, dir, m.layout.Root))
+	h := transcriptHealthOf(err, dir, m.layout.Root)
+	m.app.Events().Ephemeral(ctx, sessionID, EventTranscriptHealth, map[string]any{
+		"state": h.State, "dir": h.Dir, "root": h.Root, "reason": h.Reason, "code": h.Code,
+	})
 }

@@ -362,7 +362,7 @@ func (m *Model) editQueued() (tea.Cmd, bool) {
 	if m.s.ActiveTurn() != nil || !m.comp.Empty() || !m.o.Role.CanSubmit() || m.comp.Disabled() != "" {
 		return nil, false
 	}
-	refs := m.queuedRefs()
+	refs := takeable(m.queuedRefs(), false)
 	if len(refs) == 0 {
 		return nil, false
 	}
