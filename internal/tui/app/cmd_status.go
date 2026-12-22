@@ -296,7 +296,7 @@ func statusDiagnostics(x *statusExtra, home string) []string {
 		out = append(out, "Profile "+x.profile)
 	}
 	if l := memoryLimit(x.memOver); l != "" {
-		out = append(out, "Auto-memory\u2019s MEMORY.md is over "+l+", so the end won\u2019t load\nAsk Claude to move detail to topic files")
+		out = append(out, "Auto-memory\u2019s MEMORY.md is over "+l+", so the end won\u2019t load\nAsk sxh to move detail to topic files")
 	}
 	return out
 }

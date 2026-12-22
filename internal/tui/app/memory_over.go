@@ -11,7 +11,7 @@ import (
 // under the header at the start of a session, and a line in /status that
 // is read again each time.
 //
-//	⚠ Auto-memory’s MEMORY.md is over 200 lines · the end won’t load · ask Claude to move detail to topic files
+//	⚠ Auto-memory’s MEMORY.md is over 200 lines · the end won’t load · ask sxh to move detail to topic files
 
 type memoryOverUI struct {
 	session string // asked for this session

@@ -966,7 +966,7 @@ func memoryOverRows(limit string, c RenderCtx) []string {
 	var out []sline
 	for i, l := range wrapSpans([]span{
 		tokSpan(th, theme.Warning, "Auto-memory\u2019s "), name, tokSpan(th, theme.Warning, " is over "+limit),
-		tokSpan(th, theme.Subtle, " \u00b7 the end won\u2019t load \u00b7 ask Claude to move detail to topic files"),
+		tokSpan(th, theme.Subtle, " \u00b7 the end won\u2019t load \u00b7 ask sxh to move detail to topic files"),
 	}, max(c.W-mw, 1), max(c.W-mw, 1)) {
 		lead := mark
 		if i > 0 {

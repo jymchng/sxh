@@ -21,7 +21,7 @@ func TestMemoryIndexOverItsLimit(t *testing.T) {
 			t.Fatalf("%s: header %q, want %q", over, got, limit)
 		}
 		f.command("/status")
-		f.mustContain("⚠ Auto-memory’s MEMORY.md is over "+limit+", so the end won’t load", "    Ask Claude to move detail to topic files")
+		f.mustContain("⚠ Auto-memory’s MEMORY.md is over "+limit+", so the end won’t load", "    Ask sxh to move detail to topic files")
 	}
 	// Not over, and a daemon that does not say.
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
