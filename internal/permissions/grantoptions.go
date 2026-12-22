@@ -355,7 +355,7 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		if len(parts) > 1 {
 			pq := q
 			pq.Resource = part
-			if ReadOnlyShellCommand(part) {
+			if ReadOnlyShellCommand(part) && !quotedDollar(parseShell(part)) {
 				continue
 			}
 			if r := bestMatch(rs.All(), pq, func(r PolicyRule) bool { return r.Effect == Allow && r.ResourcePattern != "" }); r != nil {

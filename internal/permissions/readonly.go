@@ -588,6 +588,12 @@ func readOnlySegment(argv []string) bool {
 	if readOnlyNoArgs[name] {
 		return len(args) == 0
 	}
+	if name == "echo" {
+		// The callers know that its words are plain text, so they may hold
+		// any character: a "$" in single quotes runs (Claude Code 2.1.354,
+		// D354-78, live: docs/cc-parity/captures/cc-2.1.354/quoted-dollar).
+		return true
+	}
 	if readOnlyAnyArgs[name] {
 		return !anyArg(args, func(a string) bool { return strings.ContainsAny(a, "<>()$`|{}&;") })
 	}
@@ -697,7 +703,20 @@ const readOnlyReason = tools.ReadOnlyAllowReason
 // indicators, and not under a daemon configuration that denies by
 // default (sxh's own stricter policy).
 func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
-	return ReadOnlyShellCommand(q.Resource) && runsUnasked(q, rs, floor)
+	return ReadOnlyShellCommand(q.Resource) && !quotedDollar(parseShell(q.Resource)) && runsUnasked(q, rs, floor)
+}
+
+// quotedDollar reports a "$" or a backquote that is only text in an
+// argument of a command other than echo. Claude Code 2.1.354 asks before
+// such a command though it only reads (a grep for "a$" at a line's end).
+func quotedDollar(p shellParse) bool {
+	for _, seg := range p.Segments {
+		argv := stripWrappers(seg)
+		if len(argv) > 1 && argv[0] != "echo" && anyArg(argv[1:], func(a string) bool { return strings.ContainsAny(a, "$`") }) {
+			return true
+		}
+	}
+	return false
 }
 
 // redirectAllowed is the allow rule for a read-only command whose output
@@ -737,7 +756,7 @@ func redirectAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
 		return nil
 	}
 	p.Redirects = nil
-	if !readOnlyParse(q.Resource, p) || !runsUnasked(q, rs, floor) {
+	if !readOnlyParse(q.Resource, p) || quotedDollar(p) || !runsUnasked(q, rs, floor) {
 		return nil
 	}
 	return rule
