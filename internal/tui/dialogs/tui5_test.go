@@ -94,7 +94,7 @@ func TestGoalPane(t *testing.T) {
 	// Claude Code 2.1.337: `running <largest unit> · <N> turns · <tokens>
 	// tokens`, each only when known and above zero. The evaluator reported
 	// no usage here, so the token count is unknown and left out.
-	for _, want := range []string{"Goal active", "running 2m", "Goal: all tests pass", "Last check: 3 tests fail", "/goal clear to stop this goal early", "esc to close"} {
+	for _, want := range []string{"Goal active", "running 2m", "Goal:        all tests pass", "Last check:  3 tests fail", "/goal clear to stop this goal early", "esc to close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -118,7 +118,7 @@ func TestGoalPane(t *testing.T) {
 	apply(23, "goal.evaluated", now.Add(-50*time.Second), map[string]any{"turn_id": "g1", "met": false, "reason": "2 warnings", "iteration": 1,
 		"usage": map[string]any{"input_tokens": 180, "output_tokens": 20}})
 	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
-	if !strings.Contains(out, "running 1m · 1 turn · 2k tokens") {
+	if !strings.Contains(out, "running 1m · 1 turn · 320 tokens") {
 		t.Errorf("live goal header:\n%s", out)
 	}
 	apply(24, "goal.cleared", now.Add(-10*time.Second), map[string]any{"condition": "lint is clean", "reason": "turn_failed", "iterations": 1})
@@ -141,16 +141,37 @@ func TestGoalPane(t *testing.T) {
 	s3 := bgSession(t)
 	raw, _ = json.Marshal(map[string]any{"condition": "ship it"})
 	s3.Apply(state.Event{Envelope: events.Envelope{Type: "goal.set", Sequence: s3.Cursor() + 1, SessionID: "ses-1", OccurredAt: now.Add(-time.Minute), Payload: raw}})
-	raw, _ = json.Marshal(map[string]any{"condition": "ship it", "reason": "needs your API key"})
+	raw, _ = json.Marshal(map[string]any{"condition": "ship it", "reason": "needs your API key", "cause": "model"})
 	s3.Apply(state.Event{Envelope: events.Envelope{Type: "goal.paused", Sequence: s3.Cursor() + 1, SessionID: "ses-1", OccurredAt: now, Payload: raw}})
 	out = plain(NewGoal().View(env(s3, "goals"), 80, 24))
-	for _, want := range []string{"Goal paused", "The model's reason: needs your API key", "Your next message continues the goal, and /goal clear ends it."} {
+	for _, want := range []string{"Goal paused", "The model's reason:  needs your API key", "Your next message continues the goal, and /goal clear ends it."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "running") {
 		t.Errorf("a paused goal shows its running time:\n%s", out)
+	}
+	// Paused for another cause: the notice's words, and the last check
+	// (Claude Code 2.1.354, live).
+	s4 := bgSession(t)
+	ev := func(typ string, at time.Time, payload map[string]any) {
+		raw, _ := json.Marshal(payload)
+		s4.Apply(state.Event{Envelope: events.Envelope{Type: typ, Sequence: s4.Cursor() + 1, SessionID: "ses-1", OccurredAt: at, Payload: raw}})
+	}
+	ev("goal.set", now.Add(-time.Minute), map[string]any{"condition": "say hi"})
+	ev("goal.evaluated", now, map[string]any{"met": false, "reason": "No second greeting yet", "usage": map[string]any{"output_tokens": 10}})
+	ev("goal.paused", now, map[string]any{"condition": "say hi", "reason": "No second greeting yet", "cause": "goal_check_capped",
+		"notice": "Goal paused · goal checks kept finding it unmet this turn · send a message to continue"})
+	out = plain(NewGoal().View(env(s4, "goals"), 80, 24))
+	if want := "  Goal:        say hi\n  Reason:      goal checks kept finding it unmet this turn\n  Last check:  No second greeting yet\n\n  /goal clear to stop this goal early"; !strings.Contains(out, want) {
+		t.Errorf("missing\n%s\nin\n%s", want, out)
+	}
+	// Ended by its own limit.
+	ev("goal.achieved", now, map[string]any{"condition": "say hi", "duration_ms": 1902, "turns": 2, "unfinished": true, "reason": "The 2 turn limit ended it."})
+	out = plain(NewGoal().View(env(s4, "goals"), 80, 24))
+	if want := "  1s · 2 turns · 10 tokens\n\n  ⚠ Goal ended by its own stop rule\n    say hi\n\n  Reason: The 2 turn limit ended it.\n\n  /goal <condition> to set another goal"; !strings.Contains(out, want) {
+		t.Errorf("missing\n%s\nin\n%s", want, out)
 	}
 }
 

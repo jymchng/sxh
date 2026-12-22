@@ -291,6 +291,9 @@ func TestWorkflowAgentModelUnderPolicy(t *testing.T) {
 // restricts them, to the session's model.
 func TestHelperModelsUnderPolicy(t *testing.T) {
 	s := modelsSvc(t)
+	// The Anthropic API itself: behind a gateway a hook without a model
+	// runs on the session's (TestHookDefaultModelBehindGateway).
+	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
 	for _, c := range []struct{ model, user, managed, want string }{
 		{"", avail("claude-opus-5-5"), "", "claude-haiku-5-5"},
 		{"", "", denied("haiku"), "claude-opus-5-5"},
@@ -300,9 +303,30 @@ func TestHelperModelsUnderPolicy(t *testing.T) {
 		{"sonnet", "", denied("sonnet"), "claude-opus-5-5"},
 	} {
 		sess := modelsSession(t, s, c.user, c.managed, "", "claude-opus-5-5")
-		if _, got, err := s.hookModel(context.Background(), sess.ID, c.model); err != nil || got != c.want {
+		if _, _, got, err := s.hookModel(context.Background(), sess.ID, c.model); err != nil || got != c.want {
 			t.Errorf("%q with %s%s: %q %v, want %q", c.model, c.user, c.managed, got, err, c.want)
 		}
+	}
+}
+
+// A prompt hook without a model behind a gateway: the session's model,
+// unless the environment names a small, fast one (Claude Code 2.1.354).
+func TestHookDefaultModelBehindGateway(t *testing.T) {
+	s := modelsSvc(t)
+	sess := modelsSession(t, s, "", "", "", "claude-opus-5-5")
+	for _, c := range []struct{ env, val, want string }{
+		{"", "", "claude-opus-5-5"},
+		{"ANTHROPIC_SMALL_FAST_MODEL", "claude-haiku-5-5", "claude-haiku-5-5"},
+		{"ANTHROPIC_DEFAULT_HAIKU_MODEL", "my-haiku", "my-haiku"},
+	} {
+		t.Run(c.env, func(t *testing.T) {
+			if c.env != "" {
+				t.Setenv(c.env, c.val)
+			}
+			if _, _, got, err := s.hookModel(context.Background(), sess.ID, ""); err != nil || got != c.want {
+				t.Fatalf("%q %v, want %q", got, err, c.want)
+			}
+		})
 	}
 }
 
@@ -312,7 +336,7 @@ func TestHookModelOtherProvider(t *testing.T) {
 	s := modelsSvc(t)
 	sess := modelsSession(t, s, "", "", "gw", "gpt-6-luna")
 	for model, want := range map[string]string{"opus": "gpt-6-terra", "gpt-5": "gpt-5", "sonnet": ""} {
-		if _, got, err := s.hookModel(context.Background(), sess.ID, model); err != nil || got != want {
+		if _, _, got, err := s.hookModel(context.Background(), sess.ID, model); err != nil || got != want {
 			t.Errorf("%s: %q %v, want %q", model, got, err, want)
 		}
 	}

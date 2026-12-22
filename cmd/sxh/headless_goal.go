@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -34,7 +35,7 @@ func (g *goalFollow) event(e state.Event) {
 		if e.Decode(&p) == nil && !p.Met && p.Error == "" {
 			g.reason = p.Reason
 		}
-	case "goal.achieved", "goal.cleared", "goal.paused", "goal.deferred":
+	case "goal.achieved", "goal.cleared", "goal.paused", "goal.deferred", goals.EventStopOverridden:
 		g.ended = true
 	}
 }
@@ -67,14 +68,36 @@ func (g *goalFollow) waiting(s *state.Session) bool {
 }
 
 // ccGoalFeedback writes Claude Code's synthetic user message of a goal
-// continuation (stream-json, live 2.1.351).
+// continuation (stream-json, live 2.1.354).
 func (r headlessRun) ccGoalFeedback(condition, reason string) {
 	if r.format != formatStreamJSON {
 		return
 	}
 	now := time.Now()
 	r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
-		"content": []any{map[string]any{"type": "text", "text": "Stop hook feedback:\n[" + condition + "]: " + reason}}},
+		"content": []any{map[string]any{"type": "text", "text": goals.FeedbackText(condition, reason)}}},
 		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, "goal-feedback", reason, ccTime(now)),
-		"timestamp": ccTime(now), "isSynthetic": true})
+		"timestamp": ccTime(now), "isSynthetic": true, "goal_not_met": true,
+		"hook_feedback": map[string]any{"event": "Stop", "text_at": len("Stop hook feedback:\n")}})
+}
+
+// ccStopOverridden writes Claude Code's two messages of a stop that
+// hooks, or the goal's check, blocked too often in a row (stream-json,
+// live 2.1.354, captures/cc-2.1.354/goal).
+func (r headlessRun) ccStopOverridden(e state.Event) {
+	if r.format != formatStreamJSON {
+		return
+	}
+	var p struct {
+		Message string `json:"message"`
+	}
+	if e.Decode(&p) != nil || p.Message == "" {
+		return
+	}
+	at := ccTime(e.At())
+	r.emit(map[string]any{"type": "system", "subtype": "informational", "content": p.Message, "level": "warning",
+		"uuid": ccUUID(r.sid, "stop-overridden", e.ID), "session_id": r.sid, "written_at": at})
+	r.emit(map[string]any{"type": "system", "subtype": "notification", "key": "stop-hook-block-cap", "text": p.Message,
+		"priority": "high", "color": "warning",
+		"uuid": ccUUID(r.sid, "stop-overridden-notice", e.ID), "session_id": r.sid, "written_at": at})
 }

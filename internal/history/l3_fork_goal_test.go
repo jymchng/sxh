@@ -19,7 +19,7 @@ func TestL3ForkLeavesGoalWithOriginal(t *testing.T) {
 		fake.TextStep{Chunks: []string{"hello"}},
 		fake.ScriptStep{Hold: "g1", Text: []string{"working on the goal"}},
 		fake.TextStep{Chunks: []string{"copy answer"}},
-		fake.TextStep{Chunks: []string{`{"met": true, "reason": "done"}`}},
+		fake.TextStep{Chunks: []string{`{"ok": true, "reason": "done"}`}},
 	)
 	e.run(t, "hello")
 	orig := e.sid

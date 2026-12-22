@@ -268,7 +268,7 @@ func TestGoalTokensAndElapsed(t *testing.T) {
 	s.Apply(durable(23, "turn.started", obj{"turn_id": "t1"}))
 	s.Apply(durable(24, "usage.recorded", obj{"turn_id": "t1", "input_tokens": 100, "output_tokens": 10}))
 	g := s.Background().Goal()
-	if !g.TokensKnown || g.Tokens != 110 || g.TurnCount() != 1 {
+	if !g.TokensKnown || g.Tokens != 10 || g.TurnCount() != 1 {
 		t.Fatalf("goal = %+v", g)
 	}
 	if el, ok := g.Elapsed(at(30)); !ok || el != at(30).Sub(at(21)) {
@@ -277,14 +277,14 @@ func TestGoalTokensAndElapsed(t *testing.T) {
 	s.Apply(durable(25, "goal.evaluated", obj{"turn_id": "t1", "met": true, "reason": "ok", "usage": obj{"input_tokens": 5, "output_tokens": 1}}))
 	s.Apply(durable(26, "goal.achieved", obj{"turn_id": "t1", "condition": "tests pass", "turns": 1, "duration_ms": 4000}))
 	last := s.Background().LastGoal()
-	if !last.TokensKnown || last.Tokens != 116 || last.TurnCount() != 1 {
+	if !last.TokensKnown || last.Tokens != 11 || last.TurnCount() != 1 {
 		t.Fatalf("ended goal = %+v", last)
 	}
 	if el, ok := last.Elapsed(at(99)); !ok || el != 4*time.Second {
 		t.Fatalf("achieved elapsed %v %v", el, ok)
 	}
 	marks := s.Background().MarksFor("t1")
-	if len(marks) != 1 || !marks[0].TokensKnown || marks[0].Tokens != 116 {
+	if len(marks) != 1 || !marks[0].TokensKnown || marks[0].Tokens != 11 {
 		t.Fatalf("marks = %+v", marks)
 	}
 
@@ -330,7 +330,7 @@ func TestGoalPausedAndResumed(t *testing.T) {
 	s.Apply(durable(2, "goal.set", obj{"condition": "deploy"}))
 	s.Apply(durable(3, "goal.paused", obj{"turn_id": "t1", "condition": "deploy", "reason": "needs the API key"}))
 	g := s.Background().Goal()
-	if g == nil || !g.Paused || g.LastReason != "needs the API key" {
+	if g == nil || !g.Paused || g.PausedReason != "needs the API key" {
 		t.Fatalf("paused goal = %+v", g)
 	}
 	s.Apply(durable(4, "goal.resumed", obj{"turn_id": "t2", "condition": "deploy"}))

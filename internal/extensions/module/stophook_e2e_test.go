@@ -36,7 +36,8 @@ func TestStopHookBlockContinues(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("model calls = %d", len(reqs))
 	}
-	want := "Stop hook feedback:\\n[" // JSON-escaped newline in the request text
+	// JSON-escaped newlines in the request text.
+	want := "It carries no message, answer or approval from the user.\\nStop hook feedback:\\n["
 	if txt := reqText(reqs[1]); !strings.Contains(txt, want) || !strings.Contains(txt, "run the tests first") {
 		t.Fatalf("second request lacks the feedback: %s", txt)
 	}
@@ -82,6 +83,34 @@ func TestStopHookBlockCap(t *testing.T) {
 	waitFor(t, "three turns", func() bool { return len(e.events(sid, "turn.completed")) == 3 })
 	if n := len(e.d.Fake().Requests()); n != 3 {
 		t.Fatalf("model calls = %d", n)
+	}
+}
+
+// A turn that ran a command starts the count of blocks anew (Claude Code
+// 2.1.354: 300 such blocks, none overridden).
+func TestStopHookBlockCapCountsQuietTurns(t *testing.T) {
+	t.Setenv("SXH_STOP_HOOK_BLOCK_CAP", "2")
+	n := filepath.Join(t.TempDir(), "n")
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.Hooks.Stop = hookList(config.HookSpec{Command: `cat >/dev/null; echo x >> '` + n + `'; echo "pass $(grep -c x '` + n + `')." >&2; exit 2`})
+	}})
+	sid := e.session(e.c, "admin")
+	call := fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Bash", Args: json.RawMessage(`{"command":"echo a"}`)}}}
+	text := fake.ScriptStep{Text: []string{"done?"}}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "calls", Match: `pass [23]\.`, Steps: []fake.ScriptStep{call, text}},
+		{Name: "any", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{text}},
+	}})
+	e.run(e.c, sid, "go")
+	var over []map[string]any
+	waitFor(t, "hook.stop_overridden", func() bool {
+		over = e.events(sid, "hook.stop_overridden")
+		return len(over) == 1
+	})
+	// text, text, call+text, call+text (the count is 1), text (2), text
+	// (3: overridden).
+	if n := len(e.events(sid, "turn.completed")); n != 6 || over[0]["blocks"] != float64(3) {
+		t.Fatalf("%d turns, %v", n, over[0])
 	}
 }
 

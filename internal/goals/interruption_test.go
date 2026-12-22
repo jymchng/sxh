@@ -86,7 +86,7 @@ func TestGoalRepromptAfterAPIError(t *testing.T) {
 		t.Fatalf("goal.paused: %v", p)
 	}
 	// The user's message resumes the goal and ends the streak.
-	h.answers = []string{`{"met": false, "reason": "x"}`}
+	h.answers = []string{`{"ok": false, "reason": "x"}`}
 	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_u", ByUser: true, FinalText: "ok"}); out != OutcomeContinued {
 		t.Fatalf("user turn: %s", out)
 	}
@@ -199,7 +199,7 @@ func TestGoalCheckFailureIsReprompted(t *testing.T) {
 // as failed.
 func TestGoalImpossibleVerdict(t *testing.T) {
 	h, _ := interruptionHarness(t, Config{})
-	h.answers = []string{`{"met": false, "impossible": true, "reason": "7 is odd"}`}
+	h.answers = []string{`{"ok": false, "impossible": true, "reason": "7 is odd"}`}
 	h.set("prove 7 is even", 0)
 	if out := h.end("trn_1"); out != OutcomeFailed {
 		t.Fatalf("outcome %s", out)
@@ -218,13 +218,13 @@ func TestGoalImpossibleVerdict(t *testing.T) {
 		t.Fatalf("a failed goal sent a continuation: %v", h.inputs)
 	}
 	// Claude Code's shape is read too; impossible is ignored when met.
-	if v, err := ParseVerdictFull(`{"ok": false, "impossible": true, "reason": "r"}`); err != nil || !v.Impossible || v.Met {
+	if v, err := ParseVerdict(`{"ok": false, "impossible": true, "reason": "r"}`); err != nil || !v.Impossible || v.Met {
 		t.Fatalf("%+v %v", v, err)
 	}
-	if v, _ := ParseVerdictFull(`{"met": true, "impossible": true, "reason": "r"}`); v.Impossible || !v.Met {
+	if v, _ := ParseVerdict(`{"ok": true, "impossible": true, "reason": "r"}`); v.Impossible || !v.Met {
 		t.Fatalf("%+v", v)
 	}
-	if !strings.Contains(EvaluatorSystemPrompt, `Add "impossible": true (with "met": false) only when the condition is genuinely unachievable in this session`) {
+	if !strings.Contains(EvaluatorSystemPrompt, `Only use {"ok": false, "impossible": true} when the condition is genuinely unachievable in this session`) {
 		t.Fatal("the evaluator prompt does not offer the impossible verdict")
 	}
 }

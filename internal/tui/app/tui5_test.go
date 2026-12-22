@@ -475,7 +475,7 @@ func TestTUI5GoldenGoal(t *testing.T) {
 	tui5Golden(t, "goal", func(f *fixture) {
 		// Daemon order: goal.set, the turn and its usage, the evaluator
 		// verdict with its own usage, goal.achieved. Tokens = 800+150
-		// (turn) + 200+20 (evaluator) = 1.2k.
+		// (turn) + 200+20 (evaluator); the line counts output only: 170.
 		f.emit(f.ev("goal.set", map[string]any{"condition": "the file notes.txt exists in the current directory"}))
 		startTurn(f, "turn-1", "create notes.txt", 1)
 		f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 800, "output_tokens": 150}))

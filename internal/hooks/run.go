@@ -253,6 +253,16 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	return r.run(ctx, h, dir, payload, 0)
 }
 
+// Input is the JSON a hook of the event would read for payload.
+func (r *Runner) Input(ctx context.Context, event string, payload Payload) []byte {
+	if payload.HookEventName == "" {
+		payload.HookEventName = event
+	}
+	r.enrich(ctx, event, &payload)
+	b, _ := json.Marshal(payload.wire())
+	return b
+}
+
 // enrich fills transcript paths and the common fields.
 func (r *Runner) enrich(ctx context.Context, event string, payload *Payload) {
 	if r == nil {

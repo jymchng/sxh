@@ -672,6 +672,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	// the turn's first model call: SessionStart first, UserPromptSubmit
 	// after the skills.
 	m.mu.Lock()
+	start = append(stopErrors(t.Meta), start...)
 	if len(start)+len(prompt) > 0 {
 		if m.hookNotes == nil {
 			m.hookNotes = map[string]hookNotes{}

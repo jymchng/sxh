@@ -110,7 +110,7 @@ func TestPrintGoalFollowsContinuations(t *testing.T) {
 			fb := lines[3]
 			msg := fb["message"].(map[string]any)
 			blocks := msg["content"].([]any)
-			if fb["isSynthetic"] != true || blocks[0].(map[string]any)["text"] != "Stop hook feedback:\n["+cond+"]: done.txt does not exist yet" {
+			if hf, _ := fb["hook_feedback"].(map[string]any); fb["isSynthetic"] != true || fb["goal_not_met"] != true || hf["event"] != "Stop" || hf["text_at"] != float64(20) || blocks[0].(map[string]any)["text"] != "Stop hook feedback:\n["+cond+"]: done.txt does not exist yet" {
 				t.Errorf("feedback: %v", fb)
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -219,6 +220,28 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 		return out
 	}
 	return nil
+}
+
+// sessionFallbacks lists the models the session's requests to model move
+// to, for a request that is not a turn's (application.ModelFallbackFunc):
+// the chain installFallback gives a turn.
+func (m *Module) sessionFallbacks(ctx context.Context, sess *session.Session, provider, model string) []application.ModelTarget {
+	snap, _ := m.app.SettingsForSession(ctx, sess.ID)
+	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+	primary, _, _ := m.catalog.Resolve(rctx, provider, model)
+	cancel()
+	if primary.ID == "" {
+		primary.ID = model
+	}
+	chain := m.fallbackChain(ctx, sess, provider, primary, snap)
+	if len(chain) == 0 {
+		chain = m.stepDown(ctx, &agent.CallState{SessionID: sess.ID, ProviderName: provider}, primary, snap)
+	}
+	var out []application.ModelTarget
+	for _, t := range chain {
+		out = append(out, application.ModelTarget{Provider: t.provider, Model: t.info.ID})
+	}
+	return out
 }
 
 // callSession is the session of a call (nil when it has none).

@@ -424,6 +424,10 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		cond := clean(goalStartCondition(t, text))
 		return append(transcript.UserPrompt("/goal "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}),
 			elbowRows(c, "Goal set: "+cond)...), true
+	case src == "system" && t.Metadata["stop_hook_blocks"] != "":
+		// A blocking Stop hook's feedback: a hidden meta row in Claude
+		// Code; the hook's own rows say what it answered.
+		return nil, true
 	case src == "system" && kind == "goal_continue":
 		// Hidden, as Claude Code's continuation (a meta row), when the
 		// row `◯ Goal not yet met… continuing` before it says it; else
@@ -907,19 +911,14 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		case state.MarkGoalAchieved, state.MarkGoalNotMet:
 			// Drawn above the summary row (goalStatusRows, goalrows.go).
 		case state.MarkGoalPaused:
-			line := goalPausedLine(ev.Detail, ev.Text)
-			if ev.Notice != "" {
-				line = clean(ev.Notice) // the daemon's notice for the cause
+			if ev.Notice == "" { // else goalStatusRows draws the notice
+				out = append(out, th.Render(theme.Subtle, term.TruncateWith(goalPausedLine(ev.Detail, ev.Text), c.W, g.Ellipsis)))
 			}
-			out = append(out, th.Render(theme.Subtle, term.TruncateWith(line, c.W, g.Ellipsis)))
 		case state.MarkGoalRetry:
 			// Drawn above the summary row (goalStatusRows, goalrows.go).
 		case state.MarkGoalCleared:
-			if ev.Notice != "" { // an unrecoverable error cleared the goal
-				for _, l := range term.Wrap(clean(ev.Notice), max(c.W, 1)) {
-					out = append(out, th.Render(theme.Warning, l))
-				}
-				break
+			if ev.Notice != "" {
+				break // goalStatusRows
 			}
 			if ev.Detail == "" { // a user clear (BG-27), as Claude Code's /goal clear
 				out = append(out, transcript.UserPrompt("/goal clear", c.W, c.O, transcript.UserPromptStyle{Glyph: true})...)

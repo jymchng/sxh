@@ -156,14 +156,23 @@ type Goal struct {
 	// Paused is a goal paused because only the user can unblock it
 	// (goal.paused; goal.get `paused`); goal.resumed clears it.
 	Paused bool `json:"paused,omitempty"`
-	// Tokens is input plus output tokens of the turns since goal.set and
-	// of the evaluator calls (schedules.md "Goals"). TokensKnown is true
+	// PausedReason is why (the model's words when PausedBy is "model",
+	// else a failure's or the evaluator's); PausedNotice is the daemon's
+	// line for it, seen live only.
+	PausedReason string `json:"paused_reason,omitempty"`
+	PausedBy     string `json:"paused_by,omitempty"`
+	PausedNotice string `json:"-"`
+	// Tokens is the output tokens of the turns since goal.set and of the
+	// evaluator calls (Claude Code 2.1.354: four responses of 100 input
+	// and 10 output tokens are "40 tokens"; schedules.md "Goals"). TokensKnown is true
 	// only when this mirror saw goal.set and every record since; a goal
 	// read with goal.get or joined midway has no token count.
 	Tokens      int64 `json:"-"`
 	TokensKnown bool  `json:"-"`
 	// Set when the goal ended (achieved or cleared).
-	Achieved    bool      `json:"-"`
+	Achieved bool `json:"-"`
+	// Unfinished: achieved only by the condition's own limit.
+	Unfinished  bool      `json:"-"`
 	Cleared     string    `json:"-"` // cleared reason ("user", "max_iterations", …)
 	Turns       int       `json:"-"`
 	DurationMs  int64     `json:"-"`
@@ -224,8 +233,11 @@ const (
 	MarkGoalFailed = "goal_failed"
 	// MarkGoalRetry: a turn ended early and a re-prompt is armed
 	// (goal.retry); Notice is Claude Code's line.
-	MarkGoalRetry   = "goal_retry"
-	MarkTaskStopped = "task_stopped"
+	MarkGoalRetry = "goal_retry"
+	// MarkStopOverridden: a Stop hook, or the goal's check, blocked the
+	// turn from ending too often (hook.stop_overridden); Notice says so.
+	MarkStopOverridden = "stop_overridden"
+	MarkTaskStopped    = "task_stopped"
 )
 
 // Mark is one fact attached to a turn (Text: the condition, reason or
@@ -245,6 +257,8 @@ type Mark struct {
 	Condition, Reason string
 	DurationMs        int64
 	Turns             int
+	// Unfinished: only the condition's own limit ended the goal.
+	Unfinished bool
 	// Notice is the daemon's line for the row, as Claude Code words it
 	// (a paused goal, an armed retry, a goal an error cleared).
 	Notice string
@@ -511,6 +525,16 @@ func init() {
 	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared", "goal.paused", "goal.resumed", "goal.retry", "goal.reprompt"} {
 		Register(t, reduceGoal)
 	}
+	Register("hook.stop_overridden", func(s *Session, e Event) Change {
+		var p struct {
+			TurnID  string `json:"turn_id"`
+			Message string `json:"message"`
+		}
+		if e.Sequence <= 0 || e.Decode(&p) != nil || p.Message == "" {
+			return Change{}
+		}
+		return bgChange().Merge(s.addMark(p.TurnID, Mark{Kind: MarkStopOverridden, Notice: p.Message, Key: e.ID, At: e.At()}))
+	})
 }
 
 // bgChange is what background reducers report: the views read the mirror
@@ -815,6 +839,7 @@ func reduceGoal(s *Session, e Event) Change {
 		Met           bool   `json:"met"`
 		Blocked       bool   `json:"blocked"`
 		Impossible    bool   `json:"impossible"`
+		Unfinished    bool   `json:"unfinished"`
 		Turns         int    `json:"turns"`
 		DurationMs    int64  `json:"duration_ms"`
 		Usage         *struct {
@@ -843,7 +868,7 @@ func reduceGoal(s *Session, e Event) Change {
 		}
 		switch {
 		case p.Usage != nil:
-			b.goal.Tokens += p.Usage.InputTokens + p.Usage.OutputTokens
+			b.goal.Tokens += p.Usage.OutputTokens
 		case p.Error == "":
 			b.goal.TokensKnown = false // an evaluator call without usage
 		}
@@ -854,8 +879,9 @@ func reduceGoal(s *Session, e Event) Change {
 			b.goal = &Goal{Condition: p.Condition} // joined midway
 		}
 		b.goal.Paused = e.Type == "goal.paused"
-		if b.goal.Paused && p.Reason != "" {
-			b.goal.LastReason = p.Reason
+		b.goal.PausedReason, b.goal.PausedNotice, b.goal.PausedBy = p.Reason, p.Notice, ""
+		if p.Cause == "model" {
+			b.goal.PausedBy = p.Cause
 		}
 	case "goal.achieved", "goal.cleared":
 		g := b.goal
@@ -870,7 +896,7 @@ func reduceGoal(s *Session, e Event) Change {
 		ended.Iterations = max(ended.Iterations, p.Iterations)
 		ended.Evaluations = max(ended.Evaluations, p.Evaluations)
 		if e.Type == "goal.achieved" {
-			ended.Achieved = true
+			ended.Achieved, ended.Unfinished = true, p.Unfinished
 			ended.AchievedMsg = p.Reason
 			ended.Turns = p.Turns
 			ended.DurationMs = p.DurationMs
@@ -913,7 +939,7 @@ func reduceGoal(s *Session, e Event) Change {
 			ended := b.lastGoal
 			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Key: e.ID, At: e.At(),
 				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown,
-				Condition: ended.Condition, Reason: p.Reason, DurationMs: p.DurationMs, Turns: p.Turns}))
+				Condition: ended.Condition, Reason: p.Reason, DurationMs: p.DurationMs, Turns: p.Turns, Unfinished: p.Unfinished}))
 		case e.Type == "goal.cleared" && p.Reason != "" && p.Reason != "user":
 			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: strings.ReplaceAll(p.Reason, "_", " "), Key: e.ID, At: e.At()}))
 		case e.Type == "goal.cleared":
@@ -943,6 +969,6 @@ func reduceGoalUsage(s *Session, e Event) Change {
 			return Change{}
 		}
 	}
-	g.Tokens += r.InputTokens + r.OutputTokens
+	g.Tokens += r.OutputTokens
 	return bgChange()
 }

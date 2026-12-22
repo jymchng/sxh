@@ -2,12 +2,15 @@ package extmodule
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
-	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
@@ -25,35 +28,101 @@ import (
 // is the number of consecutive blocks that led to it.
 const MetaStopHook = "stop_hook_blocks"
 
-// defaultStopHookCap is Claude Code's default cap.
-const defaultStopHookCap = 8
+// metaStopErrors holds the "Stop hook blocking error from command" lines
+// the turn's first request announces (a JSON list of strings).
+const metaStopErrors = "stop_hook_errors"
 
 // stopHookCap is the number of consecutive blocks honoured (0 or less:
 // no cap).
-func stopHookCap() int {
-	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP")); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
-	}
-	return defaultStopHookCap
-}
+func stopHookCap() int { return application.StopBlockCap(nil) }
 
 // stopChain reports whether the turn was started by a blocking Stop
 // hook (Claude Code's stop_hook_active) and how many blocks in a row led
-// to it. It reads the turn's metadata, so it holds across restarts.
+// to it: a turn that made a tool call starts the count anew (Claude Code
+// 2.1.354, probe of 2026-12-22: 300 blocks of turns that each ran a
+// command, none overridden). It reads the turn's metadata, so it holds
+// across restarts.
 func (m *Module) stopChain(ctx context.Context, turnID string) (active bool, blocks int) {
 	tr, err := m.app.TurnLookup(ctx, turnID)
 	if err != nil || tr.Metadata[MetaStopHook] == "" {
 		return false, 0
 	}
+	if m.app.TurnUsedTools(ctx, tr.SessionID, turnID) {
+		return true, 0
+	}
 	n, _ := strconv.Atoi(tr.Metadata[MetaStopHook])
 	return true, n
 }
 
-// stopFeedback is the input that continues the session: Claude Code's
-// "Stop hook feedback:" with each blocking hook's command and message.
-func stopFeedback(res hooks.Result) string { return hookFeedback(hooks.Stop, res) }
+// stopFeedback is what continues a session, or a subagent, that a Stop or
+// SubagentStop hook blocked, as Claude Code 2.1.354 words it (both say
+// "Stop hook feedback:"): one block for each blocking hook, in the
+// reminder that says whose words these are. A hook that exits 2 is named
+// with its stderr, a prompt or agent hook with its prompt; a JSON answer
+// ({"decision": "block", "reason": …}) gives its reason alone, and errs
+// has a line of it that names the command, for the turn's announcements.
+func stopFeedback(res hooks.Result) (blocks, errs []string) {
+	add := func(text string) { blocks = append(blocks, hooks.FeedbackReminder("Stop hook feedback:\n"+text)) }
+	for _, o := range res.Outcomes {
+		if !o.Blocked {
+			continue
+		}
+		msg := strings.TrimSpace(o.Message)
+		switch typ := o.Hook.TypeOf(); {
+		case typ == config.HookPrompt || typ == config.HookAgent:
+			add("[" + o.Hook.Prompt + "]: " + msg)
+		case o.JSON && msg != "":
+			add(msg)
+			errs = append(errs, "Stop hook blocking error from command: \""+o.Hook.Label()+"\": "+msg)
+		case msg == "":
+			add("[" + o.Hook.Label() + "]: No stderr output")
+		default:
+			// The hook's stderr as it wrote it, its last line break kept.
+			if strings.HasSuffix(o.Stderr, "\n") {
+				msg += "\n"
+			}
+			add("[" + o.Hook.Label() + "]: " + msg)
+		}
+	}
+	if len(blocks) == 0 {
+		add(res.Reason)
+	}
+	for i := range blocks[:len(blocks)-1] {
+		blocks[i] += "\n"
+	}
+	return blocks, errs
+}
+
+// stopMeta is the metadata of the turn that continues after the n-th
+// block in a row.
+func stopMeta(n int, turnID string, blocks, errs []string) map[string]string {
+	meta := map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID}
+	if len(blocks) > 1 {
+		raw, _ := json.Marshal(blocks)
+		meta[turn.MetaInputBlocks] = string(raw)
+	}
+	if len(errs) > 0 {
+		raw, _ := json.Marshal(errs)
+		meta[metaStopErrors] = string(raw)
+	}
+	return meta
+}
+
+// stopErrors are the announcement lines of a turn stopMeta made.
+func stopErrors(meta map[string]string) (errs []string) {
+	_ = json.Unmarshal([]byte(meta[metaStopErrors]), &errs)
+	return errs
+}
+
+// stopHookInput is the Stop event's JSON for a turn of a session (the
+// /goal check, a Stop prompt hook of Claude Code's, judges it).
+func (m *Module) stopHookInput(ctx context.Context, sessionID, turnID, lastMessage string, active bool) string {
+	tasks, schedules := m.stopHookWork(ctx, sessionID)
+	return string(m.runner.Input(ctx, hooks.Stop, hooks.Payload{
+		SessionID: sessionID, TurnID: turnID, StopHookActive: &active, LastMessage: lastMessage,
+		BackgroundTasks: &tasks, SessionCrons: &schedules,
+	}))
+}
 
 // hookFeedback is Claude Code's "<event> hook feedback:" input.
 func hookFeedback(event string, res hooks.Result) string {
@@ -98,10 +167,9 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 	if m.stopCapReached(ctx, sessionID, turnID, n) {
 		return
 	}
-	input := stopFeedback(res)
+	blocks, errs := stopFeedback(res)
 	go func() {
-		_, err := m.app.EnqueueInput(ctx, sessionID, input, application.SourceSystem,
-			map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID})
+		_, err := m.app.EnqueueInput(ctx, sessionID, strings.Join(blocks, ""), application.SourceSystem, stopMeta(n, turnID, blocks, errs))
 		if err != nil {
 			m.app.Logger().Warn("hooks: continue after a blocking Stop hook", "session", sessionID, "err", err)
 		}
@@ -122,8 +190,8 @@ func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, 
 	if m.stopCapReached(ctx, childID, turnID, n) {
 		return
 	}
-	err := m.app.Agents().ContinueRun(ctx, childID, turnID, hookFeedback(hooks.SubagentStop, res),
-		map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID})
+	blocks, errs := stopFeedback(res)
+	err := m.app.Agents().ContinueRun(ctx, childID, turnID, strings.Join(blocks, ""), stopMeta(n, turnID, blocks, errs))
 	if err != nil {
 		m.app.Logger().Warn("hooks: continue after a blocking SubagentStop hook", "session", childID, "err", err)
 	}
@@ -165,9 +233,7 @@ func (m *Module) teammateIdle(ctx context.Context, snap *snapshot, end agent.Tur
 // (durable hook.stop_overridden) and reports it.
 func (m *Module) stopCapReached(ctx context.Context, sessionID, turnID string, n int) bool {
 	if limit := stopHookCap(); limit > 0 && n > limit {
-		msg := fmt.Sprintf("A hook blocked the turn from ending %d consecutive times\u2014overriding and ending turn. "+
-			"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
-			"Set SXH_STOP_HOOK_BLOCK_CAP (or CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) to raise this limit.", n)
+		msg := goals.StopOverriddenText(n)
 		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
 			"turn_id": turnID, "blocks": n, "message": msg,
 		})

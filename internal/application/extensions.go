@@ -36,6 +36,8 @@ type extensions struct {
 	agentForker       AgentForker
 	sessionBrancher   SessionBrancher
 	compactionLookup  CompactionLookup
+	modelFallbacks    ModelFallbackFunc
+	stopHookInput     StopHookInputFunc
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
 	deferredTools     func(sessionID string) []tools.Definition

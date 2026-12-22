@@ -13,7 +13,7 @@ import (
 )
 
 // TestSubagentStopHookBlockContinues (EXT-01): a SubagentStop hook that
-// exits 2 makes the subagent go on: "SubagentStop hook feedback:\n
+// exits 2 makes the subagent go on: "Stop hook feedback:\n
 // [<command>]: <stderr>" is the child's next input, the second run of
 // the hook gets stop_hook_active: true, and the parent receives the
 // result of the continued turn, once (foreground tool result, or the
@@ -45,7 +45,7 @@ func TestSubagentStopHookBlockContinues(t *testing.T) {
 					{Text: []string{"parent done"}},
 				}},
 				{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"first draft 41"}}}},
-				{Name: "continued", Match: "SubagentStop hook feedback", Steps: []fake.ScriptStep{{Text: []string{"verified 42"}}}},
+				{Name: "continued", Match: "Stop hook feedback", Steps: []fake.ScriptStep{{Text: []string{"verified 42"}}}},
 				{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
 			}})
 			if tr := e.run(e.c, sid, "delegate"); tr.Status != "COMPLETED" {
@@ -66,7 +66,7 @@ func TestSubagentStopHookBlockContinues(t *testing.T) {
 			if len(cont) != 1 {
 				t.Fatalf("continuation requests = %d", len(cont))
 			}
-			if txt := reqText(cont[0]); !strings.Contains(txt, "SubagentStop hook feedback:\\n[") || !strings.Contains(txt, "verify the numbers") {
+			if txt := reqText(cont[0]); !strings.Contains(txt, "\\nStop hook feedback:\\n[") || !strings.Contains(txt, "verify the numbers") {
 				t.Fatalf("continuation input: %s", txt)
 			}
 			done := e.events(sid, "subagent.completed")[0]

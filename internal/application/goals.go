@@ -3,16 +3,17 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -59,11 +60,15 @@ func (m *GoalsModule) Init(s *Services) error {
 	svc, err := goals.New(goals.Config{
 		MaxIterations: c.MaxIterations, EvalTimeout: c.EvalTimeout.D(), CheckinInterval: c.CheckinInterval.D(),
 	}, goals.Deps{
-		Store: goalStore{s}, Complete: m.complete, Transcript: m.transcript,
+		Store: goalStore{s}, Complete: m.complete, HookInput: m.hookInput,
 		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log,
 		BackgroundWork: m.backgroundWork, SessionBusy: s.sessionBusy, Go: m.bg.spawn,
 		CheckinMinutes: func(sessionID string) (int, bool) {
 			return EnvInt(s.SessionEnvLookup(context.Background(), sessionID), envGoalCheckinMinutes, 0, goalCheckinMinutesMax)
+		},
+		PauseTool: m.pauseTool,
+		BlockCap: func(sessionID string) int {
+			return StopBlockCap(envx.Source(s.SessionEnvLookup(context.Background(), sessionID)))
 		},
 	})
 	if err != nil {
@@ -127,8 +132,12 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 		return
 	}
 	if !end.Cancelled {
+		if sess, err := m.s.SessionGet(ctx, env.SessionID); err == nil {
+			end.NonInteractive = sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"
+		}
 		if tr, err := m.s.TurnLookup(ctx, p.TurnID); err == nil {
 			end.ByUser = tr.Metadata[metaSource] == SourceUser
+			end.Continued = tr.Metadata[goals.MetaKind] == goals.KindGoalContinue
 			if !end.Failed {
 				end.FinalText = tr.Result
 				// A response cut at the output limit ends the turn with
@@ -142,9 +151,8 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 	}
 	if end.Failed {
 		end.ErrorCode = goalErrorCode(p.ErrorCode, p.Error)
-		if sess, err := m.s.SessionGet(ctx, env.SessionID); err == nil {
-			end.NonInteractive = sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"
-		}
+	} else if !end.Cancelled {
+		end.UsedTools = m.s.TurnUsedTools(ctx, env.SessionID, p.TurnID)
 	}
 	m.bg.spawn(func(ctx context.Context) { m.svc.OnTurnEnd(ctx, end) })
 }
@@ -225,154 +233,84 @@ func (m *GoalsModule) backgroundWork(ctx context.Context, sessionID string) ([]g
 	return work, nil
 }
 
-// complete makes the evaluator's model call: tool-less, one user
-// message, on goals.provider/goals.model, else the session's provider
-// and its small, fast model.
+// TurnUsedTools reports whether the turn made a tool call.
+func (s *Services) TurnUsedTools(ctx context.Context, sessionID, turnID string) bool {
+	var one int
+	err := s.db.SQL().QueryRowContext(ctx,
+		`SELECT 1 FROM conversation_items WHERE session_id=? AND turn_id=? AND type=? LIMIT 1`, sessionID, turnID, conversation.ToolCall).Scan(&one)
+	return err == nil
+}
+
+// StopBlockCap is the number of consecutive blocked stops honoured under
+// lookup (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP or its SXH_ name; 0 or less:
+// no cap).
+func StopBlockCap(lookup envx.Source) int {
+	v, _ := envx.Aliased(lookup)("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP")
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+		return n
+	}
+	return hooks.DefaultStopBlockCap
+}
+
+// StopHookInputFunc builds the Stop event's JSON of a session's turn.
+type StopHookInputFunc func(ctx context.Context, sessionID, turnID, lastMessage string, active bool) string
+
+// SetStopHookInput installs the extensions module's StopHookInputFunc.
+func (s *Services) SetStopHookInput(f StopHookInputFunc) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.stopHookInput = f
+}
+
+// hookInput is the Stop event the goal's check judges.
+func (m *GoalsModule) hookInput(ctx context.Context, end goals.TurnEnd) string {
+	m.s.ext.mu.RLock()
+	f := m.s.ext.stopHookInput
+	m.s.ext.mu.RUnlock()
+	if f == nil {
+		return ""
+	}
+	return f(ctx, end.SessionID, end.TurnID, end.FinalText, end.Continued)
+}
+
+// complete asks the goal's evaluator: a prompt hook's request (the
+// conversation, then the question; evaluateHook) to
+// goals.provider/goals.model, else a prompt hook's default model.
 func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user string) (goals.Completion, error) {
 	sess, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return goals.Completion{}, err
 	}
-	ms, err := m.s.modelSettings(sess)
+	ms, err := m.s.modelSettingsNoCache(sess)
 	if err != nil {
 		return goals.Completion{}, err
 	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
-	c, own := m.s.cfg.Goals, ms
+	c := m.s.cfg.Goals
+	first, prov := ModelTarget{Provider: ms.ProviderName, Model: ms.Model}, ms.Provider
 	if c.Provider != "" {
-		prov, err := m.s.provReg.Get(c.Provider)
-		if err != nil {
+		if prov, err = m.s.provReg.Get(c.Provider); err != nil {
 			return goals.Completion{}, fmt.Errorf("goals.provider: %w", err)
 		}
-		ms.Provider, ms.ProviderName, ms.Model = prov, c.Provider, m.s.providerModel(c.Provider)
+		first = ModelTarget{Provider: c.Provider, Model: m.s.providerModel(c.Provider)}
 	}
 	if c.Model != "" {
-		ms.Model = c.Model
+		first.Model = c.Model
 	} else {
-		// Claude Code's goal check is a prompt hook: without a model of
-		// its own it runs on the small, fast model.
-		ms.Model = m.s.smallFastModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model)
+		first.Model = m.s.hookDefaultModel(ctx, sess, prov, first.Provider, first.Model)
 	}
-	if use := m.s.helperModel(sess, ms.Model, own.Model); use != ms.Model {
-		ms = own
+	if use := m.s.helperModel(sess, first.Model, ms.Model); use != first.Model {
+		first = ModelTarget{Provider: ms.ProviderName, Model: ms.Model}
 	}
-	out := goals.Completion{Provider: ms.ProviderName, Model: ms.Model}
-	stream, err := ms.Provider.CreateResponse(ctx, providers.Request{
-		Model: ms.Model, System: system, MaxTokens: 512,
-		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
-	})
-	if err != nil {
-		return out, err
-	}
-	defer stream.Close()
-	var text strings.Builder
-	var final *providers.Message
-	for {
-		ev, err := stream.Next(ctx)
-		if errors.Is(err, providers.ErrStreamClosed) || errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return out, err
-		}
-		switch ev.Kind {
-		case providers.EventDelta:
-			text.WriteString(ev.Delta)
-		case providers.EventMessageComplete:
-			final = ev.Message
-			if ev.Usage != nil && !ev.Usage.IsZero() {
-				out.Usage = map[string]int64{
-					"input_tokens": ev.Usage.InputTokens, "output_tokens": ev.Usage.OutputTokens,
-					"cache_read_tokens": ev.Usage.CacheReadTokens, "cache_write_tokens": ev.Usage.CacheWriteTokens,
-				}
-			}
-		case providers.EventError:
-			return out, ev.Err
-		}
-		if final != nil {
-			break
+	a, err := m.s.evaluateHook(ctx, sess, hookEval{system: system, text: user, schema: goals.VerdictSchema, transcript: true, first: first})
+	out := goals.Completion{Text: a.text, Provider: a.used.Provider, Model: a.used.Model}
+	if u := a.usage; u != nil && !u.IsZero() {
+		out.Usage = map[string]int64{
+			"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens,
 		}
 	}
-	out.Text = text.String()
-	if final != nil {
-		out.Text = final.Text()
-	}
-	return out, nil
-}
-
-// transcriptItems bounds the conversation items rendered for the
-// evaluator.
-const transcriptItems = 120
-
-// transcript renders the session's recent conversation as plain text,
-// most recent last, keeping the last maxBytes.
-func (m *GoalsModule) transcript(ctx context.Context, sessionID string, maxBytes int) (string, error) {
-	var maxSeq int64
-	if err := m.s.db.SQL().QueryRowContext(ctx,
-		`SELECT COALESCE(MAX(seq), 0) FROM conversation_items WHERE session_id=?`, sessionID).Scan(&maxSeq); err != nil {
-		return "", err
-	}
-	after := maxSeq - transcriptItems
-	if after < 0 {
-		after = 0
-	}
-	items, err := m.s.ConversationList(ctx, sessionID, after, transcriptItems)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	for _, it := range items {
-		if line := renderItem(it); line != "" {
-			b.WriteString(line)
-			b.WriteString("\n")
-		}
-	}
-	out := b.String()
-	if maxBytes > 0 && len(out) > maxBytes {
-		out = "…" + out[len(out)-maxBytes:]
-	}
-	return out, nil
-}
-
-func renderItem(it *conversation.Item) string {
-	var c struct {
-		Text      string          `json:"text"`
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-		Output    json.RawMessage `json:"output"`
-		IsError   bool            `json:"is_error"`
-	}
-	_ = json.Unmarshal(it.Content, &c)
-	cut := func(s string, n int) string {
-		if len(s) > n {
-			return s[:n] + "…"
-		}
-		return s
-	}
-	switch it.Type {
-	case conversation.UserMessage:
-		return "user: " + c.Text
-	case conversation.AssistantMessage:
-		return "assistant: " + c.Text
-	case conversation.ToolCall:
-		return fmt.Sprintf("tool_call %s %s", c.Name, cut(string(c.Arguments), 1000))
-	case conversation.ToolResult:
-		out := string(c.Output)
-		var inner struct {
-			Output string `json:"output"`
-		}
-		if json.Unmarshal(c.Output, &inner) == nil && inner.Output != "" {
-			out = inner.Output
-		}
-		label := "tool_result"
-		if c.IsError {
-			label = "tool_result (error)"
-		}
-		return label + ": " + cut(out, 3000)
-	case conversation.Context:
-		return "context: " + cut(c.Text, 2000)
-	}
-	return ""
+	return out, err
 }
 
 // CLAUDE_CODE_GOAL_CHECKIN_MINUTES is Claude Code's first "Goal

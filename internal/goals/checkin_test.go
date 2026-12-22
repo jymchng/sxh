@@ -60,7 +60,7 @@ func (d *deferHarness) fire() Outcome { return d.svc.FireCheckin(context.Backgro
 // not evaluate the goal (no "Goal not met yet", no continuation).
 func TestGoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
 	d := newDeferHarness(t, Config{})
-	d.answers = []string{`{"met": true, "reason": "report.md written"}`}
+	d.answers = []string{`{"ok": true, "reason": "report.md written"}`}
 	d.set("report.md exists", 0)
 	d.work = []Work{{ID: "ses_child", Kind: WorkSubagent, Text: "Write the report", StartedAt: d.now}}
 	if out := d.end("trn_1"); out != OutcomeDeferred {
@@ -93,7 +93,7 @@ func TestGoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
 
 func TestGoalIdleCheckinTimingAndTexts(t *testing.T) {
 	d := newDeferHarness(t, Config{})
-	d.answers = []string{`{"met": false, "reason": "not yet"}`}
+	d.answers = []string{`{"ok": false, "reason": "not yet"}`}
 	d.set("the build passes", 0)
 	started := d.now
 	d.work = []Work{
@@ -173,7 +173,7 @@ func TestGoalIdleCheckinTimingAndTexts(t *testing.T) {
 
 func TestGoalCheckinWorkNoLongerRunning(t *testing.T) {
 	d := newDeferHarness(t, Config{})
-	d.answers = []string{`{"met": false, "reason": "not yet"}`}
+	d.answers = []string{`{"ok": false, "reason": "not yet"}`}
 	d.set("x", 0)
 	d.work = []Work{{ID: "ses_c", Kind: WorkSubagent, Text: "t", StartedAt: d.now}}
 	d.end("trn_1")
@@ -228,58 +228,35 @@ func TestCheckinLineIsCut(t *testing.T) {
 	}
 }
 
-// An interrupt keeps the check-ins (Claude Code 2.1.337, live: Esc on a
-// check-in's turn, then on a user's turn; the idle check-ins came at
-// their times, 2 and 4 min after the one before). An interrupted turn
-// is not a turn-end pass: the deferral run and its timer stay as they
-// were (BG-32; docs/cc-parity/goal-deferral.md).
-func TestGoalCheckinsSurviveAnInterrupt(t *testing.T) {
+// D354-49: an interrupt that stops a running turn also stops the pending
+// check-in (Claude Code 2.1.354, live: none came in the minutes after Esc
+// on the check-in's turn, where 2.1.353's came a minute later); the next
+// turn that ends with the work still running arms it anew. The deferral
+// run itself goes on.
+func TestGoalInterruptStopsTheCheckin(t *testing.T) {
 	d := newDeferHarness(t, Config{CheckinInterval: time.Minute})
-	d.answers = []string{`{"met": false, "reason": "not yet"}`}
+	d.answers = []string{`{"ok": false, "reason": "not yet"}`}
 	d.set("done.txt contains DONE", 0)
 	d.work = []Work{{ID: "prc_1", Kind: WorkShell, Text: "sleep 600; echo DONE > done.txt", StartedAt: d.now}}
-	if out := d.end("trn_1"); out != OutcomeDeferred {
-		t.Fatalf("deferred: %s", out)
+	if out := d.end("trn_1"); out != OutcomeDeferred || d.armed() == 0 {
+		t.Fatalf("deferred: %s, timer %s", out, d.armed())
 	}
-	interrupt := func(turnID string) {
-		t.Helper()
-		out := d.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: turnID, Cancelled: true, Error: "cancelled"})
-		if out != OutcomeInterrupted {
-			t.Fatalf("interrupted turn %s: %s", turnID, out)
-		}
-		if d.armed() == 0 {
-			t.Fatalf("the interrupt of %s stopped the idle check-in timer", turnID)
-		}
-		g, err := d.svc.Get(context.Background(), "ses_1")
-		if err != nil || g.Deferred == nil || g.Paused() {
-			t.Fatalf("goal after the interrupt of %s: %+v %v", turnID, g, err)
-		}
-	}
-	// The first idle check-in; the user interrupts its turn.
 	d.advance(time.Minute)
 	if out := d.fire(); out != OutcomeCheckin {
 		t.Fatalf("first idle check-in: %s", out)
 	}
-	interrupt("trn_checkin_1")
-	// The second comes at its time (2 min after the first).
-	d.advance(2 * time.Minute)
-	if out := d.fire(); out != OutcomeCheckin {
-		t.Fatalf("idle check-in after an interrupted check-in: %s", out)
+	if out := d.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_checkin_1", Cancelled: true, Error: "cancelled"}); out != OutcomeInterrupted {
+		t.Fatal(out)
 	}
-	if n := strings.Count(strings.Join(d.inputs, "\n"), "<summary>Goal check-in: background work still running</summary>"); n != 2 {
-		t.Fatalf("%d idle check-ins, want 2", n)
+	if n := d.armed(); n != 0 {
+		t.Fatalf("a timer of %s after the interrupt", n)
 	}
-	// A turn of the user, interrupted, changes nothing either; the work
-	// meanwhile ended without a notice, which the next check-in says.
-	interrupt("trn_user")
-	d.work = nil
-	d.advance(4 * time.Minute)
-	if out := d.fire(); out != OutcomeCheckin {
-		t.Fatalf("idle check-in after an interrupted user turn: %s", out)
+	g, err := d.svc.Get(context.Background(), "ses_1")
+	if err != nil || g.Deferred == nil || g.Deferred.NextCheckinAt != nil || g.Paused() {
+		t.Fatalf("goal after the interrupt: %+v %v", g, err)
 	}
-	if got := d.inputs[len(d.inputs)-1]; !strings.Contains(got, "<summary>Goal check-in: background work no longer running") ||
-		!strings.Contains(got, "that work is no longer running (it finished or was stopped without reporting back). Continue toward the goal.") {
-		t.Fatalf("check-in once the work is gone:\n%s", got)
+	if out := d.end("trn_user"); out != OutcomeDeferred || d.armed() == 0 {
+		t.Fatalf("the next turn's end: %s, timer %s", out, d.armed())
 	}
 }
 

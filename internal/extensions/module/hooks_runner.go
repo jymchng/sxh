@@ -47,6 +47,7 @@ func (m *Module) wireRunner(s *application.Services) {
 		v, err := s.HookAgent(ctx, p.SessionID, h.Event, h.Model, prompt, p.TranscriptPath)
 		return hooks.Verdict(v), err
 	}
+	s.SetStopHookInput(m.stopHookInput)
 	r.MCPTool = m.hookMCPTool
 	r.HTTPAllowed = m.httpAllowed
 	r.AsyncDone = m.asyncHookDone

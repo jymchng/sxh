@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/goals"
 	"io"
 	"net/url"
 	"os"
@@ -1140,6 +1141,8 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.ccHook(e)
 	case "hook.progress":
 		r.ccHookProgress(e)
+	case goals.EventStopOverridden:
+		r.ccStopOverridden(e)
 	default:
 		if e.Type == "subagent.started" || e.Type == "subagent.completed" {
 			c.countSubagent(s, e)

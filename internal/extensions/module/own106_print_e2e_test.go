@@ -35,7 +35,7 @@ func TestWorkflowAgentContinuedByStopHook(t *testing.T) {
 			}
 			e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 				{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "w1", Name: "Workflow", Args: args}}}, {Text: []string{"launched"}}}},
-				{Name: "continued", Match: "SubagentStop hook feedback", Steps: []fake.ScriptStep{{Text: []string{"second words"}}}},
+				{Name: "continued", Match: "Stop hook feedback", Steps: []fake.ScriptStep{{Text: []string{"second words"}}}},
 				{Name: "child", Match: "(?s)computed task.*CHILD", Steps: []fake.ScriptStep{child}},
 				{Name: "notice", Match: "task-notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
 			}})

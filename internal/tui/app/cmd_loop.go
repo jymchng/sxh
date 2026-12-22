@@ -50,8 +50,8 @@ func init() {
 // goalClearWords are Claude Code's words that clear the goal.
 var goalClearWords = []string{"clear", "stop", "off", "reset", "none", "cancel"}
 
-// goalMaxLen is Claude Code's limit on a goal condition.
-const goalMaxLen = 4000
+// goalMaxLen is Claude Code's limit on a goal condition (2.1.354).
+const goalMaxLen = 8000
 
 // goal runs /goal, as Claude Code 2.1.337: no argument opens the panel;
 // a clear word clears the goal (`Goal cleared: <condition>` is the

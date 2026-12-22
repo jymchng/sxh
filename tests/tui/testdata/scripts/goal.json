@@ -2,9 +2,9 @@
   "rules": [
     {
       "name": "goal-judge",
-      "match_system": "strict completion checker",
+      "match_system": "evaluating a stop-condition hook",
       "steps": [
-        {"text": ["{\"met\": true, \"reason\": \"goal-judge-met\"}"], "usage": {"input": 40, "output": 9}}
+        {"text": ["{\"ok\": true, \"reason\": \"goal-judge-met\"}"], "usage": {"input": 40, "output": 9}}
       ],
       "then": "repeat_last"
     },

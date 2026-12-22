@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -23,9 +23,9 @@ const (
 		"\n\nYour response must be a JSON object with one of these shapes:\n- {\"ok\": true, \"reason\": \"<why the action may go ahead>\"}\n- {\"ok\": false, \"reason\": \"<why the action is blocked>\"}\n\nAlways include a \"reason\" field."
 
 	hookStopSystem = "You are evaluating a stop-condition hook in Claude Code. Read the conversation transcript carefully, then judge whether the user-provided condition is satisfied.\n\n" + hookRuleText +
-		"\n\nYour response must be a JSON object with one of these shapes:\n- {\"ok\": true, \"reason\": \"<why the condition is satisfied>\"}\n- {\"ok\": false, \"reason\": \"<what is still missing>\"}\n- {\"ok\": false, \"impossible\": true, \"reason\": \"<why the condition can never be satisfied>\"}\n\nAlways include a \"reason\" field. If the transcript gives insufficient evidence that the condition holds, answer false. Use \"impossible\" only when the condition cannot be met by any further work."
-
-	hookStopPrefix = "Based on the conversation transcript above, has the following stopping condition been satisfied? Answer based on transcript evidence only.\n\nCondition: "
+		"\n\nYour response must be a JSON object with one of these shapes:\n- {\"ok\": true, \"reason\": \"<quote evidence from the transcript that satisfies the condition>\"}\n- {\"ok\": false, \"reason\": \"<quote what is missing or what blocks the condition>\"}\n- {\"ok\": false, \"impossible\": true, \"reason\": \"<explain why the condition can never be satisfied>\"}\n\n" +
+		"Always include a \"reason\" field, quoting specific text from the transcript whenever possible. If the transcript does not contain clear evidence that the condition is satisfied, return {\"ok\": false, \"reason\": \"insufficient evidence in transcript\"}.\n\n" +
+		"Only use {\"ok\": false, \"impossible\": true} when the condition is genuinely unachievable in this session \u2014 for example: the condition is self-contradictory, it depends on a resource or capability that is unavailable, or the assistant has explicitly tried, exhausted reasonable approaches, and stated it cannot be done. Apply your own judgment when deciding this \u2014 the assistant claiming the goal is impossible is evidence, not proof; independently confirm the condition is genuinely unachievable rather than deferring to the assistant's self-assessment. Do not use it just because the goal has not been reached yet or because progress is slow. When in doubt, return {\"ok\": false} without \"impossible\"."
 
 	hookVerdictSchema = `{"type":"object","properties":{"ok":{"type":"boolean"},"reason":{"type":"string"},"impossible":{"type":"boolean"}},"required":["ok","reason"],"additionalProperties":false}`
 
@@ -46,17 +46,17 @@ type HookVerdict struct {
 }
 
 // hookModel is the model of a prompt or agent hook: its own (an alias or
-// a model id), else the small, fast model of the session's provider.
+// a model id), else hookDefaultModel.
 // availableModels does not restrict it; a model deniedModels blocks is
 // replaced by the session's (Claude Code 2.1.354).
-func (s *Services) hookModel(ctx context.Context, sessionID, model string) (providers.Provider, string, error) {
+func (s *Services) hookModel(ctx context.Context, sessionID, model string) (providers.Provider, string, string, error) {
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	ms, err := s.modelSettingsNoCache(sess)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	if model = strings.TrimSpace(model); model != "" {
 		name := model
@@ -66,85 +66,34 @@ func (s *Services) hookModel(ctx context.Context, sessionID, model string) (prov
 		if model == "" && s.modelRule(sess) != nil {
 			model = ms.Model // not the provider's default, which may be blocked
 		}
-		return ms.Provider, s.helperModel(sess, model, ms.Model), nil
+		return ms.Provider, ms.ProviderName, s.helperModel(sess, model, ms.Model), nil
 	}
-	return ms.Provider, s.smallFastModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model), nil
+	return ms.Provider, ms.ProviderName, s.hookDefaultModel(s.WithSessionEnv(ctx, sess), sess, ms.Provider, ms.ProviderName, ms.Model), nil
 }
 
 // HookPrompt evaluates a prompt hook (Claude Code's k8o): one request to
-// the hook's model (the small, fast model by default) with the
-// evaluator's system prompt and a JSON-schema answer; on Stop and
-// SubagentStop the conversation comes first and the prompt is the stop
-// condition.
+// the hook's model with the evaluator's system prompt and a JSON-schema
+// answer; on Stop and SubagentStop the conversation comes first and the
+// prompt is the stop condition. A model that fails is followed by the
+// session's and its fallbacks (evaluateHook).
 func (s *Services) HookPrompt(ctx context.Context, sessionID, event, model, prompt string) (HookVerdict, error) {
-	prov, m, err := s.hookModel(ctx, sessionID, model)
+	_, provName, m, err := s.hookModel(ctx, sessionID, model)
 	if err != nil {
 		return HookVerdict{}, err
 	}
-	system, text := hookPromptSystem, prompt
-	var msgs []providers.Message
-	if event == "Stop" || event == "SubagentStop" {
-		system, text = hookStopSystem, hookStopPrefix+prompt
-		if p, err := s.PreviewRequest(ctx, sessionID); err == nil {
-			msgs = append(msgs, p.Messages...)
-		}
-	}
 	sess, err := s.SessionGet(ctx, sessionID)
-	if err == nil {
-		ctx = s.WithSessionEnv(ctx, sess)
+	if err != nil {
+		return HookVerdict{}, err
 	}
-	// The transcript of a Stop hook is cut to half the evaluator's
-	// context window (Claude Code's H2i), and to a quarter when the
-	// provider still finds the request too long.
-	transcript := msgs
-	var window, held int64
-	if len(transcript) > 0 && sess != nil {
-		if ms, err := s.modelSettingsNoCache(sess); err == nil {
-			window = s.instructionWindow(ctx, sess, ms.ProviderName, m)
-		}
-		if last, ok := s.LastResponseUsage(ctx, sessionID); ok {
-			held = last.InputTokens + last.CacheReadTokens + last.CacheCreationTokens + last.OutputTokens
-		}
-		msgs = stopHookTranscript(transcript, held, window, hookTranscriptShare)
+	q := hookEval{system: hookPromptSystem, text: prompt, schema: hookVerdictSchema, first: ModelTarget{Provider: provName, Model: m}}
+	if event == "Stop" || event == "SubagentStop" {
+		q.system, q.text, q.transcript = hookStopSystem, goals.EvaluatorQuestion+"Condition: "+prompt, true
 	}
-	// Claude Code 2.1.353 sends the evaluator's request as its other side
-	// queries (parity probe r3hook, 2026-12-21): the identity line, a
-	// block of its own, before the evaluator's prompt; metadata, the
-	// model's default effort, an empty tools list, no claude-code beta.
-	identity := ccprompt.IdentityInteractive
-	var meta *providers.Metadata
-	interactive := false
-	if sess != nil {
-		if ms, err := s.modelSettingsNoCache(sess); err == nil {
-			interactive = !ms.Headless
-			if ms.Headless {
-				identity = ccprompt.IdentityAgent
-			}
-		}
-		meta = s.RequestMetadata(sess)
-	}
-	blocks := []providers.SystemBlock{{Text: identity, Kind: providers.SystemIdentity}, {Text: "\n", Kind: providers.SystemGap}, {Text: system}}
-	ask := func(msgs []providers.Message) (string, error) {
-		msgs = append(msgs[:len(msgs):len(msgs)], providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
-		req := providers.Request{
-			Model: m, System: providers.JoinSystem(blocks), SystemBlocks: blocks, Messages: msgs,
-			OutputSchema: json.RawMessage(hookVerdictSchema), Thinking: providers.ThinkingDisabled,
-			Helper: true, Interactive: interactive, Metadata: meta,
-		}
-		if strings.HasPrefix(providers.CanonicalClaude(m), "claude-") {
-			req.Effort = providers.DefaultEffortFor(m)
-		}
-		return completeText(ctx, prov, req)
-	}
-	answer, err := ask(msgs)
-	if err != nil && len(transcript) > 0 && promptTooLong(err) {
-		// Whatever the usage said, the request did not fit.
-		answer, err = ask(stopHookTranscript(transcript, 1<<62, window, hookTranscriptShare/2))
-	}
+	a, err := s.evaluateHook(s.WithSessionEnv(ctx, sess), sess, q)
 	if err != nil {
 		return HookVerdict{}, fmt.Errorf("Hook evaluator API error: %w", err)
 	}
-	return parseVerdict(answer)
+	return parseVerdict(a.text)
 }
 
 // hookTranscriptShare is the share of the evaluator's context window a
@@ -255,7 +204,7 @@ var hookAgentTools = []string{"Read", "Grep", "Glob"}
 // read-only tools and a StructuredOutput tool for its verdict, at most
 // 50 turns.
 func (s *Services) HookAgent(ctx context.Context, sessionID, event, model, prompt, transcriptPath string) (HookVerdict, error) {
-	prov, m, err := s.hookModel(ctx, sessionID, model)
+	prov, _, m, err := s.hookModel(ctx, sessionID, model)
 	if err != nil {
 		return HookVerdict{}, err
 	}
