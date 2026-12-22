@@ -1022,7 +1022,9 @@ func (r *realm) settle(req AgentRequest, out AgentOutcome, agentID string, start
 		return
 	}
 	if out.APIError != "" {
+		r.mu.Lock()
 		r.refused = r.refused || out.Refused
+		r.mu.Unlock()
 		r.fail(fmt.Sprintf("[%s] failed: %s", req.Label, out.APIError), true)
 		failed()
 		r.do(resolve, goja.Null())
