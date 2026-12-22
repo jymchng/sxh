@@ -1,0 +1,100 @@
+######## completed
+
+== request 1, claude-opus-5-5
+[user: text]
+go
+
+== request 2, claude-opus-5-5
+[assistant: tool_use Agent]
+{"description": "kid1", "prompt": "child task 1", "subagent_type": "general-purpose", "run_in_background": true}
+[user: tool_result]
+Async agent launched successfully. […]
+
+== request 3, claude-opus-5-5
+[user: text]
+child task 1
+
+== request 4, claude-opus-5-5
+[assistant: tool_use Bash]
+{"command": "echo a", "description": "echo a"}
+[user: tool_result]
+a
+
+== request 5, claude-opus-5-5
+[assistant: text]
+Hi.
+[user: text]
+<system-reminder>
+<tools-used-before-summary>Bash</tools-used-before-summary>
+</system-reminder>
+
+[user: text]
+<system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>a0a3a24a889a46fbe</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-home-uuuuuuuuu--cache-sxh-own106-goal-r-f8-2-1-354-w/9547c994-ac68-4e35-b604-9d6a17ae378e/tasks/a0a3a24a889a46fbe.output</output-file>
+<status>completed</status>
+<summary>Agent "kid1" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Line 1
+
+  Line 3</result>
+<usage><subagent_tokens>2070</subagent_tokens><tool_uses>1</tool_uses><duration_ms>2795</duration_ms></usage>
+</task-notification>
+</system-reminder>
+
+######## failed after some text
+
+== request 1, claude-opus-5-5
+[user: text]
+go
+
+== request 2, claude-opus-5-5
+[assistant: tool_use Agent]
+{"description": "kid1", "prompt": "child task 1", "subagent_type": "general-purpose", "run_in_background": true}
+[user: tool_result]
+Async agent launched successfully. […]
+
+== request 3, claude-opus-5-5
+[user: text]
+child task 1
+
+== request 4, claude-opus-5-5
+[assistant: text]
+First words.
+[assistant: tool_use Bash]
+{"command": "echo b", "description": "echo b"}
+[user: tool_result]
+b
+
+== request 5, claude-opus-5-5
+[assistant: text]
+Hi.
+[user: text]
+<system-reminder>
+<tools-used-before-summary>Bash</tools-used-before-summary>
+</system-reminder>
+
+[user: text]
+<system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>abf286012006612f2</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-home-uuuuuuuuu--cache-sxh-own106-goal-r-f10-2-1-354-w/e42bf7c6-1130-4c7f-b730-351b0bfc4fff/tasks/abf286012006612f2.output</output-file>
+<status>failed</status>
+<summary>Agent "kid1" failed: Agent terminated early due to an API error: API Error: 500 Internal server error. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:40689). (error type server_error, HTTP 500, request id req_stub, model sent to the API: claude-opus-5-5)</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>First words.</result>
+</task-notification>
+</system-reminder>

@@ -101,6 +101,7 @@ func TestGoalInterruptionCauses(t *testing.T) {
 		code, kind, cause string
 	}{
 		{CodeRateLimit, interruptPause, "rate_limited"},
+		{CodeUsageLimit, interruptPause, "usage_limit"},
 		{CodeOverloaded, interruptRetry, "api_unavailable"},
 		{CodeServer, interruptRetry, "api_unavailable"},
 		{CodeTimeout, interruptRetry, "api_unavailable"},

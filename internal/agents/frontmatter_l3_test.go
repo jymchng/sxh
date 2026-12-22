@@ -39,7 +39,7 @@ func TestDefinitionKeysShapeTheRun(t *testing.T) {
 	}
 	// D346-19 (Claude Code 2.1.346): the result says that the agent
 	// stopped at its turn limit.
-	note, found := "NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report.", false
+	note, found := "NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report. Send the agent a message (SendMessage) to let it continue from where it stopped.", false
 	for _, m := range h.req("parent", 1).Messages {
 		for _, b := range m.Blocks {
 			if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == "t1" {

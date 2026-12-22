@@ -229,6 +229,9 @@ type AgentsModule struct {
 	// groupStopped marks children stopped by agent.cancel_all: their own
 	// notice is left out, the grouped one stands for it (agents_stopall.go).
 	groupStopped map[string]bool
+	// pausedTurns are the turns that resume a subagent a usage limit
+	// stopped, by session (agents_usagelimit.go).
+	pausedTurns map[string]string
 	// team is the agent-team state (agents_teams.go).
 	team teamState
 }
@@ -311,7 +314,10 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		Notices:          []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
+		Notices: []agent.Notice{
+			{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice},
+			{Kind: noticeResumedAfterLimit, Order: agent.NoticeOrderTotalTokens - 1, Build: m.pausedNotice},
+		},
 		NoticeGates:      []agent.NoticeGate{m.subagentNotices},
 		ToolFilters:      []agent.ToolFilter{m.filterTools, m.teamToolDefs},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.unavailableText},
@@ -1398,7 +1404,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	// (Claude Code).
 	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max && !req.UserStarted {
 		m.spawnMu.Unlock()
-		return taskError("Concurrent subagent limit reached. You can run %d subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS.", max)
+		return taskError("%s", ConcurrentLimitText(treeRunning))
 	}
 
 	if req.Isolation == "remote" { // REMOTE-01 (agents_remote.go)
@@ -1902,71 +1908,6 @@ func usageOf(u sqlite.RunUsage) agents.Usage {
 		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls, ToolCalls: u.ToolCalls}
 }
 
-// foregroundResult renders the task tool result of a finished child turn.
-func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr *turn.Turn, data map[string]any) tools.Result {
-	status := runStatusOf(tr.Status)
-	data["status"] = status
-	u, known, _ := m.runs.UsageByTurnTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID, tr.ID)
-	footer := fmt.Sprintf("[subagent session %s, status %s", childID, status)
-	if known {
-		data["usage"] = usageMap(u)
-		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
-	}
-	m.resultTotals(ctx, childID, tr, u, known, data) // 06:146
-	webFetch := m.webFetchPages(ctx, childID, tr.ID)
-	if webFetch != nil {
-		data["web_fetch"] = webFetch
-	}
-	footer += "]" + m.isolationNote(ctx, childID)
-	if status != agents.StatusCompleted {
-		msg := tr.Error
-		if msg == "" {
-			msg = status
-		}
-		data["truncated"] = false
-		if apiErr, partial := agentAPIError(tr); apiErr != "" {
-			// Claude Code: the error itself, or, when the agent had
-			// written something before a rate limit, an overload or a
-			// server error, that text under the cut-off note.
-			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
-				text, truncated := agents.TruncateResult(report, agents.MaxResultBytes, childID)
-				data["truncated"], data["partial"] = truncated, true
-				return tools.Result{Output: apiErr + "\n" + AgentPartialNote + "\n\n" + text + "\n\n" + footer, Data: data}
-			}
-			if turnRefusal(tr) != nil {
-				apiErr += "\n\n" + AgentRefusedNote
-			}
-			return tools.Result{Output: apiErr, IsError: true, Data: data}
-		}
-		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
-	}
-	// Claude Code scans a subagent's report before its reader gets it
-	// (agents.SanitizeReport).
-	text := m.modelSwitchNote(ctx, childID, tr.ID) + m.s.modsForegroundReport(ctx, childID, agents.SanitizeReport(m.rewriteReport(childID, tr.Result, true))) // mods: agent.report
-	if hb, ok := m.handbackResult(ctx, childID); ok {
-		text = m.modelSwitchNote(ctx, childID, tr.ID) + hb
-	}
-	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
-	data["truncated"] = truncated
-	if n := m.turnLimitOf(ctx, tr.ID); n > 0 {
-		// The agent stopped at its maxTurns: Claude Code's note comes
-		// first and the text under it is partial (D346-19).
-		note := agent.TurnLimitNote(n, strings.TrimSpace(tr.Result) != "")
-		data["turn_limit"] = map[string]any{"turns": n, "note": note}
-		if strings.TrimSpace(tr.Result) == "" {
-			return tools.Result{Output: note + "\n\n" + footer, Data: data}
-		}
-		text = note + "\n\n" + text
-	}
-	if strings.TrimSpace(text) == "" {
-		text = "(the subagent returned no text)"
-	}
-	if webFetch != nil {
-		webFetch["bytes"] = len(strings.TrimSpace(text))
-	}
-	return tools.Result{Output: text + "\n\n" + footer, Data: data}
-}
-
 // webFetchPages is what the transcript's Fetch row reads of a finished
 // run of the built-in web-fetch agent (Claude Code 2.1.353, D353-103:
 // `Received <size of the report>`, `K of N pages not fetched`, `Not
@@ -2121,6 +2062,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), childID, turnID)
 	if known {
 		payload["usage"] = usageMap(u)
+		if last, tokens := m.requestTokens(ctx, childID); tokens > 0 {
+			// Claude Code's total_tokens and usage of a finished agent:
+			// its last request (feature subagent_last_usage).
+			payload["last_usage"] = map[string]any{"input_tokens": last.InputTokens, "output_tokens": last.OutputTokens,
+				"cache_read_tokens": last.CacheReadTokens, "cache_write_tokens": last.CacheCreationTokens}
+		}
 	}
 	stoppedBy := ""
 	if status == agents.StatusCancelled && run.StoppedBy == "" && tr.Error == "cancelled" {
@@ -2185,21 +2132,30 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		}
 		an.Result = m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+note, childID)
 	}
+	limitNote := ""
 	switch status {
 	case agents.StatusCompleted:
+		if known {
+			_, tokens := m.requestTokens(ctx, childID)
+			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds()}
+		}
 	case agents.StatusFailed:
-		an.Status, an.Error = procs.TaskFailed, errText
+		an.Status, an.Error, an.Result = procs.TaskFailed, errText, ""
 		if apiErr, partial := agentAPIError(tr); apiErr != "" {
 			an.Error = apiErr
+			limitNote = usageLimitNote(tr, now)
+			// What the agent had written, without a note: the summary
+			// says how it ended. Claude Code gives a failed agent's
+			// notice no usage.
 			if turnRefusal(tr) != nil {
 				an.Note = AgentRefusedNote
 				an.Result = m.boundedResult(m.partialReport(ctx, tr.ID), childID)
-			} else if report := m.partialReport(ctx, tr.ID); partial && report != "" {
-				an.Result = m.boundedResult(apiErr+"\n"+AgentPartialNote+"\n\n"+report, childID)
+			} else if partial {
+				an.Result = m.boundedResult(m.partialReport(ctx, tr.ID), childID)
 			}
 		}
 	default:
-		an.Status = procs.TaskKilled
+		an.Status, an.Result = procs.TaskKilled, ""
 		switch nonEmptyStr(stoppedBy, run.StoppedBy) {
 		case StoppedByClient:
 			an.StoppedBy = "user"
@@ -2207,19 +2163,21 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 			an.StoppedBy = "parent"
 		}
 	}
-	if known {
-		an.Usage = &procs.AgentUsage{
-			TotalTokens: u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens,
-			ToolUses:    u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds(),
-		}
-	}
 	an.WorktreePath, an.WorktreeBranch = m.isolationOf(ctx, childID)
 	tn := procs.AgentNotification(an)
+	if limitNote != "" {
+		tn.Body = strings.Replace(tn.Body, "</note>", limitNote+"</note>", 1)
+	}
 	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
-	notice := tn.XML()
+	blocks := []string{tn.XML()}
+	if status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "" {
+		if used := m.toolsUsed(ctx, turnID); len(used) > 0 {
+			blocks = []string{toolsNotice(used), agent.TaskNotificationText(blocks[0])}
+		}
+	}
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
-		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
+		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": status,
 		}); err != nil {
 			m.s.log.Warn("agents: completion notice not delivered", "parent", parentID, "child", childID, "err", err)
@@ -2357,6 +2315,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			return TurnStartDecision{}, nil
 		}
 	}
+	m.notePaused(ctx, t, run.ChildTurnID)
 	now := time.Now().UTC()
 	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
 		ok, err := m.runs.RestartRunTx(ctx, tx, t.SessionID, t.TurnID, now)

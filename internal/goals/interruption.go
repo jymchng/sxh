@@ -40,7 +40,10 @@ import (
 // Error codes OnTurnEnd classifies (TurnEnd.ErrorCode). The provider
 // codes are the daemon's turn.failed error_code values.
 const (
-	CodeRateLimit      = "rate_limit"
+	CodeRateLimit = "rate_limit"
+	// CodeUsageLimit: the plan's usage limit, not a rate limit of
+	// requests.
+	CodeUsageLimit     = "usage_limit"
 	CodeOverloaded     = "overloaded"
 	CodeTimeout        = "timeout"
 	CodeNetwork        = "network"
@@ -153,6 +156,8 @@ func classifyInterruption(code string) (kind, cause string) {
 		return interruptRetry, "unreadable_tool_call"
 	case CodeRateLimit:
 		return interruptPause, "rate_limited"
+	case CodeUsageLimit:
+		return interruptPause, "usage_limit"
 	case CodeOutputLimit:
 		return interruptRetry, "output_limit"
 	case CodeOverloaded, CodeServer, CodeTimeout, CodeNetwork:

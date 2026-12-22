@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -50,7 +51,7 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 		t.Fatalf("a-find requests %d", len(reqs))
 	}
 	listed := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
-	for _, want := range []string{"@beta", "(" + b + "): other, ", "workspace " + h.ws, "last active", "Other sessions on this daemon"} {
+	for _, want := range []string{"This session is alpha [", "\n\nPeer sessions (1):\n  beta [" + messaging.Ref(b) + "]  ·  interactive  ·  running  ·  started "} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("ListAgents lacks %q:\n%s", want, listed)
 		}

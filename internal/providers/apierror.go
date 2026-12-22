@@ -132,7 +132,13 @@ type APIErrorMessage struct {
 	// error.type when it is an identifier (authentication_error,
 	// invalid_request_error, …); "" otherwise.
 	ErrorType string
+	// ResetsAt is when the usage limit resets (APIErrorUsageLimit).
+	ResetsAt time.Time
 }
+
+// APIErrorUsageLimit is Claude Code's apiError of a request a plan's
+// usage limit refused.
+const APIErrorUsageLimit = "usage_limit_reached"
 
 // DescribeAPIError maps a failed model call onto Claude Code's API error
 // message. ok is false when err is not a provider failure (a hook, the
@@ -476,6 +482,16 @@ func containsNumber(s string, n int) bool {
 // subscription): "API Error: Request rejected (429) · <the API's
 // message>", or a capacity hint when the API gave none.
 func rateLimitMessage(pe *Error, raw string) APIErrorMessage {
+	if l := pe.UsageLimit; l != nil {
+		// Claude Code 2.1.354 (capture cc-2.1.354/subagent-results,
+		// usage-limit): "You've hit your 5-hour limit · resets 2:21pm
+		// (Europe/Berlin)".
+		text := "You've hit your " + l.Label()
+		if !l.ResetsAt.IsZero() {
+			text += " · resets " + ResetTime(l.ResetsAt, rateLimitNow().Local())
+		}
+		return APIErrorMessage{Text: text, Error: "rate_limit", APIError: APIErrorUsageLimit, ResetsAt: l.ResetsAt}
+	}
 	msg := ""
 	if raw != "" {
 		if strings.Contains(raw, "{") {

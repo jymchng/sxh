@@ -69,6 +69,10 @@ type Error struct {
 	// Anthropic marks a request to Anthropic's Messages API (sent with
 	// an anthropic-version header), at api.anthropic.com or a gateway.
 	Anthropic bool
+	// UsageLimit is the plan's usage limit a 429 of the Anthropic API
+	// refused the request for (its unified headers), nil for any other
+	// refusal.
+	UsageLimit *RateLimit
 	// Edge marks a 403 that a network edge (Cloudflare) answered: no
 	// request id, a cf-ray or Cloudflare server header.
 	Edge bool
@@ -215,6 +219,9 @@ func ClassifyResponse(provider string, resp *http.Response, body []byte) *Error 
 		pe.Retryable = true
 	case "false":
 		pe.Retryable = false
+	}
+	if pe.UsageLimit = rejectedUsageLimit(resp); pe.UsageLimit != nil {
+		pe.Retryable = false // no retry helps before it resets
 	}
 	pe.RequestID = RequestID(resp.Header)
 	if resp.Request != nil {

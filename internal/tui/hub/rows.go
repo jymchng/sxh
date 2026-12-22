@@ -285,10 +285,7 @@ func statsLine(a *state.Subagent, now time.Time) string {
 }
 
 func agentTokens(a *state.Subagent) int64 {
-	if a.Usage != nil && a.Usage.Total() > 0 {
-		return a.Usage.Total()
-	}
-	return a.Tokens
+	return a.TotalTokens()
 }
 
 // doneLine is `Done (N tool uses · X tokens · 12s)`.
@@ -787,6 +784,17 @@ func wakeupTime(t time.Time) string { return t.Local().Format("Jan 2 3:04pm") }
 // taskNotificationRows: `● Agent "<description>" finished · <elapsed>`
 // for a background agent's completion notice.
 func taskNotificationRows(text string, c transcript.RenderCtx) []string {
+	if parts := strings.SplitAfter(text, "</task-notification>"); len(parts) > 2 {
+		// The notices of agents stopped together, in one turn.
+		var out []string
+		for _, p := range parts {
+			out = append(out, taskNotificationRows(p, c)...)
+		}
+		return out
+	}
+	if row := stoppedTaskRow(text, c); row != "" {
+		return []string{row}
+	}
 	attrs := map[string]string{}
 	if m := taskNotif.FindStringSubmatch(text); m != nil {
 		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
@@ -846,6 +854,17 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 	// Claude Code 2.1.339 stops there: no token count and no report
 	// (the model reads the report; ctrl+o on the call shows it).
 	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+}
+
+// stoppedTaskRow is the row of a killed background agent, Claude Code's
+// summary of it as it stands: `● Agent "<d>" was stopped by user`, or,
+// stopped with all the others, `● Task "<d>" was stopped by the user`.
+func stoppedTaskRow(text string, c transcript.RenderCtx) string {
+	summary, status, ok := taskNotificationSummary(text)
+	if !ok || status != "killed" || !strings.HasPrefix(summary, `Agent "`) && !strings.HasPrefix(summary, `Task "`) {
+		return ""
+	}
+	return term.TruncateWith(bullet(c, theme.Text)+clean(summary), c.W, c.O.Glyphs.Ellipsis)
 }
 
 // ---- messages ----
@@ -1008,17 +1027,24 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 	}
 	// Held task notifications (a task the user stopped) come first, each
 	// in Claude Code's in-human-turn frame. Claude Code shows nothing for
-	// them here: the stop already has its row.
+	// them here (the stop already has its row) but a row for each agent
+	// stopped with Ctrl+C, whose notice has a note.
 	text, framed := strings.TrimSpace(v.Text), false
+	var stopped []string
 	for strings.HasPrefix(text, heldFrameOpen) {
 		end := strings.Index(text, heldFrameClose)
 		if end < 0 {
 			break
 		}
+		if one := text[:end]; strings.Contains(one, "\n<note>") {
+			if row := stoppedTaskRow(one, c); row != "" {
+				stopped = append(stopped, row)
+			}
+		}
 		text, framed = strings.TrimSpace(text[end+len(heldFrameClose):]), true
 	}
 	if framed && text == "" {
-		return nil, true
+		return stopped, true
 	}
 	v.Text = text
 	if !strings.HasPrefix(v.Text, heldPrefix) {
@@ -1037,9 +1063,9 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		head = "sxh told the agent what happened since the last turn"
 	}
 	if !c.O.Detailed {
-		return []string{term.TruncateWith(connector(c)+th.Render(theme.Subtle, head+" (ctrl+o to expand)"), c.W, g.Ellipsis)}, true
+		return append(stopped, term.TruncateWith(connector(c)+th.Render(theme.Subtle, head+" (ctrl+o to expand)"), c.W, g.Ellipsis)), true
 	}
-	out := []string{connector(c) + th.Render(theme.Subtle, head)}
+	out := append(stopped, connector(c)+th.Render(theme.Subtle, head))
 	for _, n := range notices {
 		for _, l := range strings.Split(term.Sanitize(n, term.Prose), "\n") {
 			for _, w := range term.Wrap(l, max(c.W-transcript.ResultIndent, 10)) {

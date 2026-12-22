@@ -67,13 +67,14 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 		t.Fatalf("usage %v", cp["usage"])
 	}
 	// The parent's second model call saw the child's text in the tool
-	// result, with the footer.
+	// result, in Claude Code's hand-back frame.
 	reqs := h.d.Fake().RequestsFor("parent")
 	if len(reqs) != 2 {
 		t.Fatalf("parent requests = %d", len(reqs))
 	}
 	got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
-	if !strings.Contains(got, "the answer is 42") || !strings.Contains(got, "[subagent session "+child+", status completed, 10 input tokens") {
+	if !strings.Contains(got, "the answer is 42") || !strings.HasPrefix(got, "[Subagent hand-back] The text below is the final report of a subagent") ||
+		!strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: "+child+" (use SendMessage with to: '"+child+"', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: ") {
 		t.Fatalf("tool result seen by the parent: %q", got)
 	}
 	// The child never saw the parent conversation; its tools include
@@ -489,7 +490,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 	h.waitTurn(sid, tid, "COMPLETED")
 	r := h.req("parent", 1)
 	got := toolResultText(r.Messages[len(r.Messages)-1])
-	if !strings.Contains(got, "in the background") || !strings.Contains(got, "Concurrent subagent limit reached. You can run 1 subagents at once. Do not retry.") {
+	if !strings.Contains(got, "in the background") || !strings.Contains(got, "Concurrent subagent limit reached: 1 are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first.") {
 		t.Fatalf("results %q", got)
 	}
 	if n := len(h.children(sid)); n != 1 {

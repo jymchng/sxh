@@ -1,18 +1,15 @@
 package application
 
 // agent.cancel_all: Claude Code's chat:killAgents (Ctrl+X Ctrl+K twice)
-// and the Esc that stops background work. Bundle 2.1.337: every agent is
-// marked notified before it is killed, so none sends its own
-// `Agent "<d>" was stopped by user` notice; one harness notice names
-// them all:
+// and the Ctrl+C or Esc that stops background work. Claude Code 2.1.354
+// tells the model of each stopped agent in a <task-notification> of its
+// own (status killed, `Task "<description>" was stopped by the user`),
+// all in one turn; the note says what the stop means for the work
+// (captures cc-2.1.354/stop-all-agents). Up to 2.1.353 one sentence
+// named them all.
 //
-//	let ts=ks.length===1?`Background agent "${ks[0]}" was stopped by the user.`
-//	  :`${ks.length} background agents were stopped by the user: ${ks.map((Gr)=>`"${Gr}"`).join(", ")}.`;
-//	Co.enqueuePendingNotification({…,value:ts,mode:"task-notification",rowSource:"harness",
-//	  skipAttachments:!0,...Bs&&{passive:!0,priority:"next"}})
-//
-// The key chord passes passive false (the notice starts a turn), Esc
-// passes passive true (the notice waits for the next turn).
+// The key chord passes passive false (the notices start a turn), Ctrl+C
+// passes passive true (they wait for the next turn).
 
 import (
 	"context"
@@ -27,20 +24,28 @@ import (
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
-// StoppedAgentsText is Claude Code's grouped notice of the background
-// agents the user stopped in one action; "" for none.
-func StoppedAgentsText(descriptions []string) string {
-	switch len(descriptions) {
-	case 0:
-		return ""
-	case 1:
-		return `Background agent "` + descriptions[0] + `" was stopped by the user.`
+// The notes of a stopped agent's notice.
+const (
+	// StoppedByShortcutNote: "stop all agents" was pressed.
+	StoppedByShortcutNote = `The user stopped it by pressing the "stop all agents" shortcut. When told to continue, leave this one off, even if no other work is left. Start it again for a new request that needs it.`
+	// StoppedBeforeTurnNote: the stop is told with the user's next
+	// message.
+	StoppedBeforeTurnNote = `The stop came before this turn began. Leave a stopped agent alone unless the user wants its work to go on. A message from the user such as "continue" or "keep going" means that they do. Then resume it by sending a message to its task ID, instead of starting a new agent, and repeat any message of yours that it may not have read.`
+)
+
+// stoppedAgentNotice is the notice of one background agent the user
+// stopped with the others.
+func (m *AgentsModule) stoppedAgentNotice(ctx context.Context, run *sqlite.SubagentRun, note string) procs.TaskNotification {
+	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	call := run.ParentCallID
+	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), run.ChildTurnID); err == nil && tr.Metadata[MetaFromCallID] != "" {
+		call = tr.Metadata[MetaFromCallID]
 	}
-	quoted := make([]string, len(descriptions))
-	for i, d := range descriptions {
-		quoted[i] = `"` + d + `"`
+	return procs.TaskNotification{
+		TaskID: esc.Replace(run.ChildSessionID), ToolUseID: esc.Replace(call), Status: procs.TaskKilled,
+		Summary: esc.Replace(`Task "` + strings.Join(strings.Fields(run.Description), " ") + `" was stopped by the user`),
+		Body:    "\n<note>" + note + "</note>",
 	}
-	return strconv.Itoa(len(descriptions)) + " background agents were stopped by the user: " + strings.Join(quoted, ", ") + "."
 }
 
 // CancelAllResult is the result of agent.cancel_all.
@@ -108,7 +113,11 @@ func (m *AgentsModule) cancelAll(ctx context.Context, sessionID string, passive,
 	}
 	// In the order the agents were started, as Claude Code's task list.
 	sort.SliceStable(running, func(i, j int) bool { return running[i].StartedAt.Before(running[j].StartedAt) })
-	var descriptions []string
+	note := StoppedByShortcutNote
+	if passive {
+		note = StoppedBeforeTurnNote
+	}
+	var notices, summaries []string
 	for _, run := range running {
 		k := struct{ ID string }{run.ChildSessionID}
 		m.markGroupStopped(k.ID, true)
@@ -122,7 +131,9 @@ func (m *AgentsModule) cancelAll(ctx context.Context, sessionID string, passive,
 		}
 		out.Stopped = append(out.Stopped, k.ID)
 		if run.Background {
-			descriptions = append(descriptions, run.Description)
+			n := m.stoppedAgentNotice(ctx, run, note)
+			notices = append(notices, n.XML())
+			summaries = append(summaries, `Task "`+run.Description+`" was stopped by the user`)
 		}
 	}
 	if len(out.Stopped) > 0 && row {
@@ -135,24 +146,33 @@ func (m *AgentsModule) cancelAll(ctx context.Context, sessionID string, passive,
 			out.Row = true
 		}
 	}
-	text := StoppedAgentsText(descriptions)
-	if text == "" {
+	if len(notices) == 0 {
 		return out, nil
 	}
-	out.Notice = text
+	out.Notice = strings.Join(summaries, "\n")
 	if passive {
-		// Claude Code delivers it with the user's next message, in the
+		// Claude Code delivers them with the user's next message, in the
 		// frame of a notification that arrives in a human turn.
-		if err := m.s.holdNotice(ctx, sessionID, procs.NoticeStopped, agent.TaskNotificationInHumanTurnText(text)); err != nil {
-			return out, fmt.Errorf("agents: hold the stop notice: %w", err)
+		for _, n := range notices {
+			if err := m.s.holdNotice(ctx, sessionID, procs.NoticeStopped, agent.TaskNotificationInHumanTurnText(n)); err != nil {
+				return out, fmt.Errorf("agents: hold the stop notice: %w", err)
+			}
 		}
 		return out, nil
 	}
+	if len(notices) > 1 {
+		for i, n := range notices {
+			notices[i] = agent.TaskNotificationText(n)
+			if i < len(notices)-1 {
+				notices[i] += "\n"
+			}
+		}
+	}
 	m.goAsync(func(actx context.Context) {
-		if _, err := m.s.deliverNotice(actx, sessionID, agent.TaskNotificationText(text), SourceSubagent, map[string]string{
-			MetaTrigger: TriggerTaskNotification, "stopped": strconv.Itoa(len(descriptions)),
+		if _, err := m.s.deliverNoticeBlocks(actx, sessionID, notices, SourceSubagent, map[string]string{
+			MetaTrigger: TriggerTaskNotification, "stopped": strconv.Itoa(len(notices)),
 		}); err != nil {
-			m.s.log.Warn("agents: grouped stop notice not delivered", "session", sessionID, "err", err)
+			m.s.log.Warn("agents: stop notices not delivered", "session", sessionID, "err", err)
 		}
 	})
 	return out, nil

@@ -45,6 +45,7 @@ func TestRemoteRelayRules(t *testing.T) {
 	}
 	for in, want := range map[string]string{
 		permissions.SubagentDenied:                     "",
+		permissions.SubagentDeclined:                   "",
 		permissions.SubagentDeniedSaid + "not there":   "not there",
 		"Permission to use Write has been denied.":     "Permission to use Write has been denied.",
 		permissions.UserRejectedSaid + "use the other": "use the other",

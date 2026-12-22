@@ -918,13 +918,7 @@ func forkedSkillResult(name, note string, res tools.Result) tools.Result {
 	if res.IsError {
 		return res
 	}
-	text := res.Output
-	if i := strings.LastIndex(text, "\n\n[subagent session "); i >= 0 {
-		text = text[:i] // sxh's footer of the Agent tool
-	}
-	if text == "(the subagent returned no text)" {
-		text = ""
-	}
+	text := agentReportText(res.Output)
 	res.Output = "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
 	return res
 }

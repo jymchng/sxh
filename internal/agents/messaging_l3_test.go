@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -450,7 +451,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	h.waitTurn(p, who.ID, "COMPLETED")
 	wr := h.req("who", 1)
 	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
-	for _, want := range []string{"@alpha (" + alpha + "): child", "@beta (", "): child", "@outsider (" + other + "): other"} {
+	for _, want := range []string{"Subagents (2):\n", "  alpha [" + messaging.Ref(alpha) + "]  ·  general-purpose  ·  completed  ·  started ", "  beta [", "Peer sessions (1):\n  outsider [" + messaging.Ref(other) + "]  ·  interactive  ·  "} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("ListAgents output lacks %q:\n%s", want, listed)
 		}

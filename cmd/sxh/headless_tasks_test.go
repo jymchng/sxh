@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -213,6 +214,25 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 	}
 	if tasks := lines[6]["tasks"].([]any); len(tasks) != 1 {
 		t.Fatalf("one live task left: %v", lines[6])
+	}
+}
+
+// Claude Code 2.1.354's content of a finished agent's tool_use_result:
+// the harness's notes, then the report without its frame; the counts are
+// those of the last request (captures cc-2.1.354/subagent-results).
+func TestAgentToolUseResultContent(t *testing.T) {
+	in := json.RawMessage(`{"description":"Review","prompt":"review it"}`)
+	text := handback.Result{Notes: []string{"NOTE: cut off."}, Tools: []string{"Bash"}, Report: "All\ngood.", Framed: true,
+		Trailer: handback.Trailer("ses-c1", "", "", handback.Usage{Tokens: 7, ToolUses: 1, DurationMs: 5}, true)}.Text()
+	res := ccToolUseResult("Agent", in, text).(map[string]any)
+	ccAgentResult(res, &state.Subagent{ChildID: "ses-c1", Usage: &state.TokenUsage{InputTokens: 1000, OutputTokens: 200},
+		LastUsage: &state.TokenUsage{InputTokens: 5, OutputTokens: 2, CacheReadTokens: 40}})
+	raw, _ := json.Marshal(res["content"])
+	if string(raw) != `[{"text":"NOTE: cut off.","type":"text"},{"text":"All\ngood.","type":"text"}]` {
+		t.Errorf("content: %s", raw)
+	}
+	if res["totalTokens"] != int64(47) || res["usage"].(map[string]any)["output_tokens"] != int64(2) {
+		t.Errorf("counts: %v", res)
 	}
 }
 

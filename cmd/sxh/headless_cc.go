@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/handback"
 	"io"
 	"net/url"
 	"os"
@@ -2343,6 +2344,20 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 				"prompt": str("prompt"), "outputFile": lineValue(out, "output_file: "), "canReadOutputFile": true, "canContinueAgent": true}
 		}
 		res := map[string]any{"status": "completed", "prompt": str("prompt"), "content": []any{map[string]any{"type": "text", "text": out}}}
+		if p, ok := handback.Parse(out); ok {
+			// Claude Code's content holds the harness's notes and the
+			// report, each a text of its own.
+			content := []any{}
+			for _, t := range []string{p.Notes, p.Report} {
+				if t != "" {
+					content = append(content, map[string]any{"type": "text", "text": t})
+				}
+			}
+			res["content"], res["canContinueAgent"] = content, true
+			if len(p.Tools) > 0 {
+				res["toolsUsedLine"] = handback.ToolsNote(p.Tools)
+			}
+		}
 		if agentID != "" {
 			res["agentId"] = agentID
 		}
@@ -2459,8 +2474,11 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 	res["totalDurationMs"] = a.DurationMs
 	res["totalToolUseCount"] = a.ToolUseCount
 	if u := a.Usage; u != nil {
-		res["totalTokens"] = u.Total()
+		res["totalTokens"] = a.TotalTokens()
 		res["totalToolUseCount"] = max(u.ToolCalls, a.ToolUseCount)
+		if a.LastUsage != nil {
+			u = a.LastUsage // Claude Code's usage is the last request's
+		}
 		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
 			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard"}

@@ -234,7 +234,7 @@ func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun
 	}
 	an.Usage = &procs.AgentUsage{DurationMs: dur}
 	if u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), run.ChildSessionID, turnID); known {
-		an.Usage.TotalTokens = u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+		_, an.Usage.TotalTokens = m.requestTokens(ctx, run.ChildSessionID)
 		an.Usage.ToolUses = u.ToolCalls
 	}
 	notice := procs.AgentNotification(an).XML()

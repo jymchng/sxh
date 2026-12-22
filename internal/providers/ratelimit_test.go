@@ -2,6 +2,8 @@ package providers
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -59,5 +61,44 @@ func TestRateLimitStoreDropsResetWindows(t *testing.T) {
 	now = now.Add(time.Minute)
 	if ls := RateLimitsFor("p"); len(ls) != 0 {
 		t.Fatalf("after reset: %+v", ls)
+	}
+}
+
+// A 429 that Anthropic's unified headers mark rejected is the plan's
+// usage limit: not retried, and in Claude Code 2.1.354's words (capture
+// cc-2.1.354/subagent-results/usage-limit.txt).
+func TestUsageLimitError(t *testing.T) {
+	t.Setenv("TZ", "Europe/Berlin")
+	at := time.Now().Add(time.Hour)
+	resp := &http.Response{StatusCode: 429, Header: http.Header{}}
+	body := []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}`)
+	if pe := ClassifyResponse("p", resp, body); pe.UsageLimit != nil || !pe.Retryable {
+		t.Fatalf("a plain 429: %+v", pe)
+	}
+	resp.Header.Set("anthropic-ratelimit-unified-status", "rejected")
+	resp.Header.Set("anthropic-ratelimit-unified-representative-claim", "five_hour")
+	resp.Header.Set("anthropic-ratelimit-unified-5h-reset", strconv.FormatInt(at.Unix(), 10))
+	pe := ClassifyResponse("p", resp, body)
+	if pe.UsageLimit == nil || pe.Retryable {
+		t.Fatalf("the usage limit: %+v", pe)
+	}
+	m, ok := DescribeAPIError(pe)
+	if !ok || !strings.HasPrefix(m.Text, "You've hit your 5-hour limit · resets ") || m.APIError != APIErrorUsageLimit || m.ResetsAt.Unix() != at.Unix() {
+		t.Errorf("message: %+v", m)
+	}
+}
+
+func TestResetTime(t *testing.T) {
+	loc := time.FixedZone("Test/Zone", 3600)
+	now := time.Date(2026, 12, 22, 13, 0, 0, 0, loc)
+	for at, want := range map[time.Time]string{
+		time.Date(2026, 12, 22, 14, 21, 0, 0, loc): "2:21pm (Test/Zone)",
+		time.Date(2026, 12, 22, 15, 0, 0, 0, loc):  "3pm (Test/Zone)",
+		time.Date(2026, 12, 25, 9, 0, 0, 0, loc):   "Dec 25, 9am (Test/Zone)",
+		time.Date(2027, 1, 2, 9, 30, 0, 0, loc):    "Jan 2, 2027, 9:30am (Test/Zone)",
+	} {
+		if got := ResetTime(at, now); got != want {
+			t.Errorf("%s: %q, want %q", at, got, want)
+		}
 	}
 }

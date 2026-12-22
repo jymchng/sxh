@@ -1041,10 +1041,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 }
 
 func agentTokens(c *state.Subagent) int64 {
-	if c.Usage != nil && c.Usage.Total() > 0 {
-		return c.Usage.Total()
-	}
-	return c.Tokens
+	return c.TotalTokens()
 }
 
 // outputBox renders the rounded Output box and the `Showing N lines` row.

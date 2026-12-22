@@ -278,7 +278,7 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 const RefLen = 6
 
 // Ref is the short ref of a session id: its last RefLen characters
-// (ListAgents appends " [ref]" to names that collide).
+// (ListAgents writes " [ref]" after each name).
 func Ref(sessionID string) string {
 	if len(sessionID) <= RefLen {
 		return sessionID

@@ -103,6 +103,11 @@ const AgentRefusedNote = "Safeguards stopped this agent. Pass the message above 
 // partialReport is the last text a child wrote in a turn that did not
 // complete ("" for none), scanned like a report.
 func (m *AgentsModule) partialReport(ctx context.Context, turnID string) string {
+	return agents.SanitizeReport(m.partialText(ctx, turnID))
+}
+
+// partialText is partialReport before the scan.
+func (m *AgentsModule) partialText(ctx context.Context, turnID string) string {
 	rows, err := m.s.db.SQL().QueryContext(ctx,
 		`SELECT content FROM conversation_items WHERE turn_id = ? AND type = ? ORDER BY seq DESC LIMIT 20`,
 		turnID, string(conversation.AssistantMessage))
@@ -119,7 +124,7 @@ func (m *AgentsModule) partialReport(ctx context.Context, turnID string) string 
 			Text string `json:"text"`
 		}
 		if json.Unmarshal([]byte(raw), &c) == nil && strings.TrimSpace(c.Text) != "" {
-			return agents.SanitizeReport(strings.TrimSpace(c.Text))
+			return strings.TrimSpace(c.Text)
 		}
 	}
 	return ""

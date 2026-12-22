@@ -71,7 +71,7 @@ func TestSubtaskIsNeverRefusedByTheLimit(t *testing.T) {
 	sid := h.session("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
 	h.waitTurn(sid, h.submit(sid, "one more"), "COMPLETED")
-	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Concurrent subagent limit reached. You can run 1 subagents at once.") {
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Concurrent subagent limit reached: 1 are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first.") {
 		t.Fatalf("the model's call was not refused at the limit:\n%s", res)
 	}
 	var res struct {

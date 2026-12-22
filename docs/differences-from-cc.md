@@ -1369,3 +1369,15 @@ Path-based `Read` deny rules bind shell commands as in Claude Code
 plain text, sxh still refuses: `{ cat f; }`, `while … done < f`,
 `cat 2>/dev/null f`, `cat {f,g}`, `<(cat f)`, `cat $(echo f)`,
 `cat f; echo $X` (captures/cc-2.1.354/paths/deny-rules.txt).
+
+## A hook's `model` alias is resolved (2026-12-22)
+
+Claude Code 2.1.354 sends a prompt or agent hook's `model: opus`,
+`sonnet` or `haiku` to the API as written
+(captures/cc-2.1.354/prompt-hook-models: `fpa`, `ha`, `hh`). sxh resolves
+the alias like any other model name.
+
+## The `/goal` panel says "The model's reason" (2026-12-22)
+
+For a goal the model paused, Claude Code names Claude as the one that
+gave the reason; sxh runs other models too and says `The model's reason`.

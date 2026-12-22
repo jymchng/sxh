@@ -242,7 +242,7 @@ func (m *AgentsModule) relayRemotePrompt(ctx context.Context, sess *session.Sess
 // own words, else the refusal's text (a deny rule, the mode).
 func relayNote(reason string) string {
 	switch {
-	case reason == permissions.SubagentDenied || reason == permissions.UserRejected:
+	case reason == permissions.SubagentDenied || reason == permissions.SubagentDeclined || reason == permissions.UserRejected:
 		return ""
 	case strings.HasPrefix(reason, permissions.SubagentDeniedSaid):
 		return strings.TrimPrefix(reason, permissions.SubagentDeniedSaid)

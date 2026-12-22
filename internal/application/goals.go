@@ -108,6 +108,7 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 		TurnID    string `json:"turn_id"`
 		Error     string `json:"error"`
 		ErrorCode string `json:"error_code"`
+		ErrorAPI  string `json:"error_api"`
 	}
 	if json.Unmarshal(env.Payload, &p) != nil || p.TurnID == "" {
 		return
@@ -151,6 +152,9 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 	}
 	if end.Failed {
 		end.ErrorCode = goalErrorCode(p.ErrorCode, p.Error)
+		if p.ErrorAPI == providers.APIErrorUsageLimit {
+			end.ErrorCode = goals.CodeUsageLimit
+		}
 	} else if !end.Cancelled {
 		end.UsedTools = m.s.TurnUsedTools(ctx, env.SessionID, p.TurnID)
 	}
