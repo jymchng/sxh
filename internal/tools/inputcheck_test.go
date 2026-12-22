@@ -32,8 +32,39 @@ func TestCheckInputGolden(t *testing.T) {
 		t.Errorf("a lenient tool refused an extra parameter: %q", got)
 	}
 	monitor := json.RawMessage(`{"type":"object","properties":{"description":{"type":"string"},"timeout_ms":{"type":"number","default":300000}},"required":["description","timeout_ms"]}`)
-	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x"}`)); got != "" {
+	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x","command":"true"}`)); got != "" {
 		t.Errorf("a required property with a default was refused: %q", got)
+	}
+	const oneOf = "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"exactly one of command or ws\"\n  }\n]"
+	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x"}`)); got != oneOf {
+		t.Errorf("a monitor of nothing: %q", got)
+	}
+	bash := json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"number"}},"required":["command"],"additionalProperties":false}`)
+	for in, want := range map[string]string{
+		`"x"`: "InputValidationError: Bash failed due to the following issues:\nThe required parameter `command` is missing\nAn unexpected parameter `0` was provided",
+		`{"command":"true","run_in_background":"yes"}`:  "InputValidationError: Bash failed due to the following issue:\nThe parameter `run_in_background` type is expected as `boolean` but provided as `string`",
+		`{"command":"true","run_in_background":"true"}`: "",
+	} {
+		if got := CheckInput("Bash", bash, json.RawMessage(in)); got != want {
+			t.Errorf("CheckInput(Bash, %s) =\n%s\nwant\n%s", in, got, want)
+		}
+	}
+	// What the conversation keeps of an input with strings for numbers.
+	read := json.RawMessage(`{"type":"object","properties":{"file_path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["file_path"],"additionalProperties":false}`)
+	for _, c := range []struct{ tool, in, want string }{
+		{"Bash", `{"command":"true","timeout":"5000"}`, `{"command":"true","timeout":5000}`},
+		{"Bash", `{"command":"true","run_in_background":"false"}`, `{"command":"true","run_in_background":false}`},
+		{"Bash", `{"command":"true","timeout":"5000","foo":1}`, `{"command":"true","timeout":"5000","foo":1}`},
+		{"Read", `{"file_path":"a","offset":"-1"}`, `{"file_path":"a","offset":-1}`},
+		{"Read", `{"file_path":"a","limit":"1"}`, `{"file_path":"a","limit":"1"}`},
+	} {
+		schema := bash
+		if c.tool == "Read" {
+			schema = read
+		}
+		if got := string(ReplayedInput(c.tool, schema, json.RawMessage(c.in))); got != c.want {
+			t.Errorf("ReplayedInput(%s, %s) = %s, want %s", c.tool, c.in, got, c.want)
+		}
 	}
 	want := "InputValidationError: Write was called with input that could not be parsed as JSON.\nCommon causes: unescaped backslashes in file paths (use / or \\\\), unescaped control characters, or truncated output. Retry with valid JSON."
 	if got := CheckInput("Write", schema, providers.UnparsedInput(`{"file_path":"a","content":"cut`)); got != want {

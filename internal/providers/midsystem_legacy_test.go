@@ -24,7 +24,7 @@ func TestLegacyReminders(t *testing.T) {
 	want := []Message{
 		{Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: r("context")}, TextBlock{Text: r("env")}, TextBlock{Text: r("date")}, TextBlock{Text: "prompt"}}},
 		msgs[2],
-		{Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{CallID: "c1", Content: "out\n\n" + r("tokens") + "\n\n" + r("skills")}}},
+		{Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{CallID: "c1", Content: "out\n\n" + r("tokens") + "\n\n" + r("skills"), Notes: []string{r("tokens"), r("skills")}}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %#v\nwant %#v", got, want)

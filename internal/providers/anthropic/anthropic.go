@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -245,6 +246,23 @@ var toolInputDefaults = map[string][2]string{
 // replayInput is a tool_use input as Claude Code replays it: the
 // defaults of toolInputDefaults added when absent.
 func replayInput(name string, input json.RawMessage) json.RawMessage {
+	raw, unparsed := providers.Unparsed(input)
+	if !unparsed && !bytes.HasPrefix(bytes.TrimSpace(input), []byte("{")) {
+		raw, unparsed = string(input), true
+	}
+	if unparsed {
+		// An input that is no object is replayed as Claude Code 2.1.354
+		// keeps it (live, zstrict); the API takes objects only.
+		type kept struct {
+			Raw string `json:"raw"`
+			Len int    `json:"len"`
+		}
+		out, err := json.Marshal(map[string]kept{"__unparsedToolInput": {raw, len(utf16.Encode([]rune(raw)))}})
+		if err != nil {
+			return json.RawMessage("{}")
+		}
+		return out
+	}
 	def, ok := toolInputDefaults[name]
 	if !ok {
 		return input

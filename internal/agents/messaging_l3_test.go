@@ -309,7 +309,7 @@ func TestMessageRefusals(t *testing.T) {
 	for _, b := range r.Messages[len(r.Messages)-1].Blocks {
 		results = append(results, b.(providers.ToolResultBlock))
 	}
-	wantPrefix := []string{`{"success":false,"message":"No agent named 'nobody' is reachable.`, "message refused: ambiguous_target", "message refused: self", "message refused: invalid"}
+	wantPrefix := []string{`{"success":false,"message":"No agent named 'nobody' is reachable.`, "message refused: ambiguous_target", "message refused: self", "<tool_use_error>message must not be empty</tool_use_error>"}
 	for i, w := range wantPrefix {
 		if results[i].IsError != (i > 0) || !strings.HasPrefix(results[i].Content, w) {
 			t.Fatalf("tool result %d = %q, want prefix %q", i, results[i].Content, w)

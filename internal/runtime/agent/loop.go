@@ -2396,7 +2396,7 @@ func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use provider
 // resolveAliases maps calls made by a Claude Code name of an sxh tool
 // (Read, TaskStop; tools.Registry.RegisterAlias) onto the sxh tool and
 // its input, and converts the strings a schema wants as numbers or
-// booleans (tools.CoerceInput), before they are recorded, announced or run: the history
+// booleans (tools.ReplayedInput), before they are recorded, announced or run: the history
 // then names the tool the model was given.
 func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]tools.Definition) []providers.ToolUseBlock {
 	if l.executor == nil || l.executor.Registry() == nil {
@@ -2408,7 +2408,7 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]
 			uses[i].Name, uses[i].Input = name, input
 		}
 		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
-			uses[i].Input = tools.CoerceInput(d.InputSchema, uses[i].Input)
+			uses[i].Input = tools.ReplayedInput(name, d.InputSchema, uses[i].Input)
 		}
 	}
 	return uses

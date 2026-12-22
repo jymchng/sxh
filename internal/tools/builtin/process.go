@@ -280,6 +280,12 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		if limit <= 0 {
 			limit = bg.After
 		}
+		if limit < time.Second {
+			// Claude Code 2.1.354 (live, zstrict, timeout 5) names no
+			// timeout of less than a second.
+			msg = "Command running in background with ID: " + bg.ID + "." + where
+			break
+		}
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
 	if told {

@@ -397,8 +397,8 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		msg += noteStaleRecovered
 	case p.current:
 		msg += noteStateCurrent
-	case p.unseen && p.n == 1 && a.OldString != "":
-		msg += unseenEditNote(p.content, p.old, p.repl)
+	case p.unseen && a.OldString != "":
+		msg += unseenEditNote(p.content, p.old, p.repl, a.ReplaceAll)
 	}
 	return tools.Result{Output: msg + ruleNotes, Data: out, Real: loc.Real}, nil
 }

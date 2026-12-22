@@ -11,53 +11,96 @@ const (
 	unseenEditMark    = "[your edit]"
 	unseenEditContext = 3
 	unseenEditColumns = 200
+	unseenEditMost    = 30
 )
 
 // unseenEditNote ends the result of an Edit of a file the session has
 // not seen (Claude Code 2.1.354, live, zedit): the file's first three
-// lines and three lines before and after the change, with their numbers.
-// The lines the model wrote itself are one "[your edit]" line, left out
-// at the end of the file; a line it wrote a part of is shown.
-func unseenEditNote(content, old, repl string) string {
-	at := strings.Index(content, old)
-	if at < 0 {
+// lines and three lines before and after each change, with their
+// numbers, unseenEditMost of them. The lines the model wrote itself are
+// one "[your edit]" line, left out at the end of the file; a line it
+// wrote a part of is shown.
+func unseenEditNote(content, old, repl string, all bool) string {
+	if old == "" || !strings.Contains(content, old) {
 		return ""
 	}
 	split := func(s string) []string { return strings.Split(strings.TrimSuffix(s, "\n"), "\n") }
-	updated := content[:at] + repl + content[at+len(old):]
-	was, now := split(content), split(updated)
-	first := 0 // the first changed line
-	for first < len(was) && first < len(now) && was[first] == now[first] {
-		first++
+	n := 1
+	if all {
+		n = -1
 	}
-	same := 0 // the unchanged lines at the end
-	for same < len(was)-first && same < len(now)-first && was[len(was)-1-same] == now[len(now)-1-same] {
-		same++
-	}
-	after := len(now) - same // the first line after the change
-	var b strings.Builder
-	b.WriteString(unseenEditHead)
-	last, own, pos := -1, false, 0
-	for i, line := range now {
-		start, end := pos, pos+len(line)
-		pos = end + 1
-		if i >= unseenEditContext && i < first-unseenEditContext {
-			continue
+	now := split(strings.Replace(content, old, repl, n))
+	shown := make([]bool, len(now)) // the lines to list
+	wrote := make([]bool, len(now)) // the lines that are the model's alone
+	mark := func(set []bool, from, to int) {
+		for i := max(from, 0); i < min(to, len(set)); i++ {
+			set[i] = true
 		}
-		if i >= after+unseenEditContext && i >= unseenEditContext {
+	}
+	mark(shown, 0, unseenEditContext)
+	from, line := 0, 0 // the text looked at so far, and the lines it became
+	for {
+		at := strings.Index(content[from:], old)
+		if at < 0 {
 			break
 		}
-		if i >= first && i < after && start >= at && end <= at+len(repl) {
+		at += from
+		line += strings.Count(content[from:at], "\n")
+		// The lines the change touches, before and after it.
+		start := strings.LastIndexByte(content[:at], '\n') + 1
+		end := at + len(old)
+		if i := strings.IndexByte(content[end:], '\n'); i >= 0 {
+			end += i
+		} else {
+			end = len(content)
+		}
+		head, tail := content[start:at], content[at+len(old):end]
+		was, is := split(content[start:end]), split(head+repl+tail)
+		first := 0
+		for first < len(was) && first < len(is) && was[first] == is[first] {
+			first++
+		}
+		same := 0
+		for same < len(was)-first && same < len(is)-first && was[len(was)-1-same] == is[len(is)-1-same] {
+			same++
+		}
+		after := len(is) - same
+		mark(shown, line+first-unseenEditContext, line+after+unseenEditContext)
+		for i, pos := 0, 0; i < len(is); i++ {
+			if i >= first && i < after && pos >= len(head) && pos+len(is[i]) <= len(head)+len(repl) {
+				mark(wrote, line+i, line+i+1)
+			}
+			pos += len(is[i]) + 1
+		}
+		line += strings.Count(repl, "\n")
+		from = at + len(old)
+		if !all {
+			break
+		}
+	}
+	var b strings.Builder
+	b.WriteString(unseenEditHead)
+	last, own, listed := -1, false, 0
+	for i, text := range now {
+		if !shown[i] {
+			continue
+		}
+		if wrote[i] {
 			own, last = true, i
 			continue
 		}
+		if listed == unseenEditMost {
+			b.WriteString("\n...")
+			break
+		}
+		listed++
 		if own {
 			b.WriteString("\n" + unseenEditMark)
 			own = false
 		} else if i > last+1 {
 			b.WriteString("\n...")
 		}
-		fmt.Fprintf(&b, "\n%d\t%s", i+1, unseenEditLine(line))
+		fmt.Fprintf(&b, "\n%d\t%s", i+1, unseenEditLine(text))
 		last = i
 	}
 	return b.String()

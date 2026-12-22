@@ -43,15 +43,15 @@ func UnparsedInputText(tool string) string {
 // zextra and zstrict).
 var lenientTools = map[string]bool{"Agent": true, "Task": true, "Skill": true, "ToolSearch": true, "SendMessage": true, "Monitor": true}
 
-// hiddenParams are taken where the schema given to the model leaves
-// them out.
-var hiddenParams = map[string]bool{"run_in_background": true}
+// hiddenParams are taken, with their type checked, where the schema
+// given to the model leaves them out.
+var hiddenParams = map[string]string{"run_in_background": "boolean"}
 
 // CoerceInput turns the strings that stand for a boolean or a number
 // parameter of the schema into one, as Claude Code does before anything
 // else sees the call ("true", "false"; "5000", " 5 ", "-1", "1.5"; not
-// "True", "yes" or "1e3"; live, zstrict): the conversation then holds
-// the converted input. Any other input is returned as it is.
+// "True", "yes" or "1e3"; live, zstrict). Any other input is returned as
+// it is.
 func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 	var s struct {
 		Properties map[string]struct {
@@ -66,6 +66,9 @@ func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 	for k, v := range in {
 		var str string
 		want, _ := s.Properties[k].Type.(string)
+		if want == "" {
+			want = hiddenParams[k]
+		}
 		if (want != "boolean" && want != "number" && want != "integer") || json.Unmarshal(v, &str) != nil || jsonKind(v) != "string" || !kindFits(want, "string", v) {
 			continue
 		}
@@ -77,6 +80,27 @@ func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 	out, err := json.Marshal(in)
 	if err != nil {
 		return input
+	}
+	return out
+}
+
+// ReplayedInput is a call's input as the conversation keeps it: with the
+// strings converted (CoerceInput) once the input passed its check, else
+// as the model wrote it. A string for Read's limit stays one (2.1.354,
+// live, zextra and zstrict).
+func ReplayedInput(tool string, schema, input json.RawMessage) json.RawMessage {
+	out := CoerceInput(schema, input)
+	if string(out) == string(input) || CheckInput(tool, schema, input) != "" {
+		return input
+	}
+	if tool == "Read" {
+		var was, is map[string]json.RawMessage
+		if json.Unmarshal(input, &was) == nil && json.Unmarshal(out, &is) == nil && jsonKind(was["limit"]) == "string" {
+			is["limit"] = was["limit"]
+			if b, err := json.Marshal(is); err == nil {
+				return b
+			}
+		}
 	}
 	return out
 }
@@ -122,7 +146,15 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 		if !json.Valid(input) {
 			return UnparsedInputText(tool)
 		}
-		return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input)
+		var str string
+		if json.Unmarshal(input, &str) != nil {
+			return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input)
+		}
+		// A string reads as its characters by number (live, zstrict).
+		in = map[string]json.RawMessage{}
+		for i := range utf16.Encode([]rune(str)) {
+			in[fmt.Sprint(i)] = nil
+		}
 	}
 	var missing, unexpected, wrong []string
 	var values []valueIssue
@@ -158,10 +190,13 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 		if !known && legacyUsed[k] {
 			continue
 		}
+		if hidden := hiddenParams[k]; !known && hidden != "" {
+			prop, known = json.RawMessage(`{"type":"`+hidden+`"}`), true
+		}
 		if !known {
 			// A call in sxh's older spelling may carry its older
 			// parameters too.
-			if !lenientTools[tool] && !hiddenParams[k] && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
+			if !lenientTools[tool] && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
 				unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
 			}
 			continue
@@ -193,6 +228,19 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 		}
 		if is, ok := checkValue(tool, k, prop, in[k]); ok {
 			values = append(values, is)
+		}
+	}
+	if tool == "Monitor" && len(missing)+len(unexpected)+len(wrong)+len(values) == 0 {
+		// Claude Code's check over the whole input (live, zextra); with
+		// sxh's process_id one of three.
+		n := 0
+		for _, k := range []string{"command", "ws", "process_id"} {
+			if v, ok := in[k]; ok && string(v) != "null" && string(v) != `""` {
+				n++
+			}
+		}
+		if n != 1 {
+			return CustomIssueText("exactly one of command or ws")
 		}
 	}
 	issues := append(append(missing, unexpected...), wrong...)

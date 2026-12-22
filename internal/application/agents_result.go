@@ -256,7 +256,8 @@ func (m *AgentsModule) toolsUnnamed(ctx context.Context, readerID, childID strin
 }
 
 // namedTools are the tool names in the requests a session has sent: the
-// calls of its latest response are in none while they run.
+// calls of its latest response, and what came after them, are in none
+// yet.
 func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[string]bool {
 	named := map[string]bool{}
 	rows, err := m.s.db.SQL().QueryContext(ctx,
@@ -302,9 +303,7 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 		case conversation.ToolResult:
 			if out, ok := c.Output.(string); ok {
 				if p, ok := handback.Parse(out); ok {
-					for _, n := range p.Tools {
-						named[n] = true
-					}
+					pending = append(pending, p.Tools...)
 				}
 			}
 		default:
@@ -312,9 +311,7 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 			for _, b := range append(c.Blocks, c.Text) {
 				names = append(names, handback.NotedTools(b)...)
 			}
-			for _, n := range names {
-				named[n] = true
-			}
+			pending = append(pending, names...)
 		}
 	}
 	return named
