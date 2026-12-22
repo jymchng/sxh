@@ -89,7 +89,8 @@ func TestScheduleWakeupResultShape(t *testing.T) {
 	}
 	at, _ := res.Data["scheduledFor"].(int64)
 	want := before.Add(60 * time.Second).UnixMilli()
-	if at < want-1000 || at > want+5000 || res.Data["clampedDelaySeconds"] != int64(60) || res.Data["wasClamped"] != true {
+	// At the whole minute after it (wakeupAt).
+	if at < want-1000 || at > want+61000 || at%60000 != 0 || res.Data["clampedDelaySeconds"] != int64(60) || res.Data["wasClamped"] != true {
 		t.Fatalf("data: %+v (want scheduledFor near %d)", res.Data, want)
 	}
 	if !strings.Contains(res.Output, " (clamped to 60s from your requested value)") {

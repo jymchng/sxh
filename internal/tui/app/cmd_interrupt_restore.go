@@ -88,12 +88,13 @@ func init() {
 	})
 }
 
-// sentPrompt is the turn of the prompt last sent from the composer.
-type sentPrompt struct{ turnID string }
+// sentPrompt is the prompt last sent from the composer and its turn. The
+// text is kept here: a turn known only from its end has no input.
+type sentPrompt struct{ turnID, input string }
 
 // notePromptSent remembers that turn until it ends (submitDone).
-func (m *Model) notePromptSent(turnID string) {
-	feature[sentPrompt](m, "prompt.sent").turnID = turnID
+func (m *Model) notePromptSent(turnID, input string) {
+	*feature[sentPrompt](m, "prompt.sent") = sentPrompt{turnID: turnID, input: input}
 	m.restoreBlocked(turnID)
 }
 
@@ -104,11 +105,15 @@ func (m *Model) restoreBlocked(turnID string) {
 	if turnID == "" || t == nil || !state.IsTerminalTurn(t.Status) {
 		return
 	}
+	input := t.Input
 	if st := feature[sentPrompt](m, "prompt.sent"); st.turnID == turnID {
-		st.turnID = ""
+		if input == "" {
+			input = st.input
+		}
+		*st = sentPrompt{}
 	}
-	if t.Metadata["prompt_hook"] == "blocked" && t.FromUser() && m.comp.Empty() && strings.TrimSpace(t.Input) != "" {
-		m.comp.SetValue(t.Input)
+	if t.Metadata["prompt_hook"] == "blocked" && t.FromUser() && m.comp.Empty() && strings.TrimSpace(input) != "" {
+		m.comp.SetValue(input)
 	}
 }
 

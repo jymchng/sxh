@@ -143,21 +143,3 @@ func TestStructuredOutputFlow(t *testing.T) {
 		})
 	}
 }
-
-// D354-39: an agent's tools list does not take StructuredOutput away.
-func TestStructuredOutputWithAgentTools(t *testing.T) {
-	app := newServicesWith(t, nil)
-	f := fakeOf(t, app)
-	sid := own106Session(t, app, map[string]string{application.ConfigJSONSchema: own106Schema, "agent": "narrow", application.ConfigAgents: `{"narrow":{"description":"d","prompt":"p","tools":["Read"]}}`})
-	f.SetSteps(fake.ToolCallStep{CallID: "1", Tool: application.StructuredOutputTool, Args: []byte(`{"a":"x"}`)})
-	if tr := own106Turn(t, app, sid, "say hi"); tr.Status != turn.Completed {
-		t.Fatalf("%s %s", tr.Status, tr.Error)
-	}
-	var names []string
-	for _, d := range f.Requests()[len(f.Requests())-1].Tools {
-		names = append(names, d.Name)
-	}
-	if got := strings.Join(names, " "); !strings.Contains(got, "Read") || !strings.Contains(got, application.StructuredOutputTool) || strings.Contains(got, "Bash") {
-		t.Errorf("tools %s", got)
-	}
-}

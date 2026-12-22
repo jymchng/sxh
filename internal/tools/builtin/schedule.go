@@ -209,7 +209,7 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	wait := time.Duration(delay) * time.Second
 	if minWakeup.Load() == minWakeupSeconds {
 		now := time.Now()
-		wait = wakeupAt(now, wait).Sub(now)
+		wait = wakeupAt(now, wait).Sub(now) + time.Millisecond // not a moment before it
 	}
 	sch, err := t.svc.Wakeup(ctx, sid, wait, *a.Prompt)
 	if err != nil {
@@ -217,7 +217,7 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	}
 	at := time.Now().Add(time.Duration(delay) * time.Second)
 	if sch.NextRunAt != nil {
-		at = *sch.NextRunAt
+		at = sch.NextRunAt.Truncate(time.Second)
 	}
 	note := ""
 	if clamped {

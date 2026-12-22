@@ -109,3 +109,31 @@ func TestPromptHookLeaves(t *testing.T) {
 		t.Errorf("the next request: %s", got)
 	}
 }
+
+// D354-39 and the tools of an agent's list: StructuredOutput stays with
+// an agent whose tools list does not name it, and Grep is offered to one
+// that names it without Bash (Claude Code 2.1.354, captures
+// cc-2.1.354/print/agent-tools.txt).
+func TestMainAgentToolsList(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil)
+	for tools, want := range map[string]string{`["Read","Grep"]`: "Read Grep StructuredOutput", `["Read","Grep","Bash"]`: "Read Bash StructuredOutput"} {
+		sid := e.session(e.c, "admin")
+		if err := e.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "settings": `{"agent":"narrow"}`,
+			"agents": `{"narrow":{"description":"d","prompt":"p","tools":` + tools + `}}`, "json_schema": `{"type":"object","properties":{"a":{"type":"string"}}}`}, nil); err != nil {
+			t.Fatal(err)
+		}
+		e.d.Fake().SetSteps(fake.ToolCallStep{CallID: "1", Tool: "StructuredOutput", Args: []byte(`{"a":"x"}`)})
+		e.run(e.c, sid, "say hi")
+		reqs := e.d.Fake().Requests()
+		var names []string
+		for _, d := range reqs[len(reqs)-1].Tools {
+			if !strings.HasPrefix(d.Name, "mcp__") {
+				names = append(names, d.Name)
+			}
+		}
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("%s: %s, want %s", tools, got, want)
+		}
+	}
+}
