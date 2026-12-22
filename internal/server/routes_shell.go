@@ -21,7 +21,7 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "sandbox_network_card", "sandbox_section", "sandbox_allowed_domains", "cd_rules", "session_child_env")
+		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "sandbox_network_card", "sandbox_path_card", "sandbox_section", "sandbox_allowed_domains", "cd_rules", "session_child_env")
 	RegisterFeatures(FeatureShellOneStream)
 }
 
@@ -134,6 +134,22 @@ func shellRoutes(s *Server) []RouteSpec {
 				return nil, rerr
 			}
 			res, err := app.SandboxNetworkAllow(ctx, p.SessionID, p.Host, p.Scope, p.Retry, clientOf(ctx))
+			if err != nil {
+				return nil, settingsErr(err)
+			}
+			return res, nil
+		}},
+		{Method: methods.SandboxPathAllow, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Path      string `json:"path"`
+				Scope     string `json:"scope"`
+				Retry     bool   `json:"retry"`
+			}
+			if rerr := DecodeParams(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			res, err := app.SandboxPathAllow(ctx, p.SessionID, p.Path, p.Scope, p.Retry, clientOf(ctx))
 			if err != nil {
 				return nil, settingsErr(err)
 			}

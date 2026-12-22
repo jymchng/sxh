@@ -24,6 +24,15 @@ import (
 // does not name it (`✔ Allowed for this session`, `✔ Always allowed in
 // this project`). The two prompt rows ask about one site and stay
 // while the question is open; they are not under the `⎿` connector.
+//
+// A path of sandbox.filesystem.ask (Claude Code 2.1.354; captures
+// cc-2.1.354/sandbox-ask) is asked about in the same place. It has no
+// Blocked row:
+//
+//	╭ Allow /home/me/priv in the sandbox? Sandboxed commands could then
+//	│ read it and change it
+//	╰ ctrl+x y always · ctrl+x o this session · ctrl+x d deny · <docs link>
+//	⎿  ✔ Always allowed in all projects
 
 // SandboxDocsURL is Claude Code's page the prompt links.
 const SandboxDocsURL = "https://code.claude.com/docs/en/sandboxing"
@@ -32,14 +41,23 @@ const SandboxDocsURL = "https://code.claude.com/docs/en/sandboxing"
 type NetAllowed struct {
 	Host   string
 	Always bool // a rule of the project; else for the session
+	// Path: Host is a path of sandbox.filesystem.ask, and its rule is in
+	// the user settings.
+	Path bool
 }
 
 // NetState is what the client knows about the sites one call was
 // blocked on (AutoRows.SetNet).
 type NetState struct {
 	// Asking is the site the prompt under the call asks about ("":
-	// none), with the labels of the three keys.
-	Asking                      string
+	// none), with the labels of the three keys (KeyAlways "": that
+	// choice is not offered).
+	Asking string
+	// Path: Asking is a path of sandbox.filesystem.ask (Claude Code
+	// 2.1.354). Write: a yes opens it for writing too. Reason is the
+	// setting's.
+	Path, Write                 bool
+	Reason                      string
 	KeyAlways, KeyOnce, KeyDeny string
 	// Allowed are the sites allowed on that prompt, oldest first.
 	Allowed []NetAllowed
@@ -107,7 +125,17 @@ func netRows(calls []netCall, c RenderCtx) []sline {
 			ask = st
 		}
 	}
-	if len(hosts) == 0 {
+	// How many things the rows are about: one alone is not named.
+	named := len(hosts)
+	for _, a := range allowed {
+		if !slices.Contains(hosts, a.Host) {
+			named++
+		}
+	}
+	if ask.Asking != "" && !slices.Contains(hosts, ask.Asking) {
+		named++
+	}
+	if named == 0 {
 		return nil
 	}
 	th, g := c.O.Theme, c.O.Glyphs
@@ -126,12 +154,15 @@ func netRows(calls []netCall, c RenderCtx) []sline {
 	}
 	for _, a := range allowed {
 		name := ""
-		if len(hosts) > 1 {
+		if named > 1 {
 			name = clean(a.Host) + " "
 		}
 		text := "✔ Allowed " + name + "for this session"
 		if a.Always {
 			text = "✔ Always allowed " + name + "in this project"
+			if a.Path {
+				text = "✔ Always allowed " + name + "in all projects"
+			}
 		}
 		if g.ASCII {
 			text = "+" + strings.TrimPrefix(text, "✔")
@@ -139,38 +170,63 @@ func netRows(calls []netCall, c RenderCtx) []sline {
 		out = append(out, resultBlock(wrapSpans([]span{tokSpan(th, theme.Success, text)}, w, w), c)...)
 	}
 	if ask.Asking != "" {
-		out = append(out, NetPromptRows(clean(ask.Asking), ask.KeyAlways, ask.KeyOnce, ask.KeyDeny, "  ", c)...)
+		out = append(out, NetPromptRows(ask, "  ", c)...)
 	}
 	return out
 }
 
-// NetPromptRows are the two rows of the question about a blocked site,
-// after indent ("  " under a call; "" above the prompt input, where
-// Claude Code draws it when a later message has moved the conversation
-// on).
-func NetPromptRows(host, always, once, deny, indent string, c RenderCtx) []sline {
+// NetChoice is a choice of the question, as its key answers it.
+type NetChoice byte
+
+const (
+	NetNone NetChoice = iota
+	NetAlways
+	NetOnce
+	NetDeny
+)
+
+// NetPromptRows are the rows of the open question of st, after indent
+// ("  " under a call; "" above the prompt input, where Claude Code draws
+// it when a later message has moved the conversation on).
+func NetPromptRows(st NetState, indent string, c RenderCtx) []sline {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
-	top, bottom := "╭", "╰"
+	top, side, bottom := "╭", "│", "╰"
 	if g.ASCII {
-		top, bottom = "/", "\\"
+		top, side, bottom = "/", "|", "\\"
 	}
 	link := span{text: SandboxDocsURL, sp: sub}
 	if c.O.Hyperlinks {
 		link.link = SandboxDocsURL
 	}
 	w := max(c.W-term.Width(indent)-2, 1)
-	head := wrapSpans([]span{tokSpan(th, theme.Warning, "Allow "+host+" in the sandbox?")}, w, w)
-	keys := wrapSpans([]span{{text: always + " always " + g.Sep + " " + once + " this session " + g.Sep + " " + deny + " deny " + g.Sep + " ", sp: sub}, link}, w, w)
+	text := "Allow " + term.Sanitize(st.Asking, term.Inline) + " in the sandbox?"
+	if st.Path {
+		text += " Sandboxed commands could then read it"
+		if st.Write {
+			text += " and change it"
+		}
+		if r := strings.TrimSpace(term.Sanitize(st.Reason, term.Inline)); r != "" {
+			text += ". " + r
+		}
+	}
+	head := wrapSpans([]span{tokSpan(th, theme.Warning, text)}, w, w)
+	sep := span{text: " " + g.Sep + " ", sp: sub}
+	var choices []span
+	if st.KeyAlways != "" {
+		choices = append(choices, span{text: st.KeyAlways + " always", sp: sub, hit: NetAlways}, sep)
+	}
+	choices = append(choices, span{text: st.KeyOnce + " this session", sp: sub, hit: NetOnce}, sep,
+		span{text: st.KeyDeny + " deny", sp: sub, hit: NetDeny}, sep, link)
 	var out []sline
 	for i, l := range head {
-		lead := span{text: top, sp: sub}
+		lead := top
 		if i > 0 {
-			lead = plainSpan(" ")
+			lead = side
 		}
-		out = append(out, l.prefixed(plainSpan(indent), lead, plainSpan(" ")))
+		out = append(out, l.prefixed(plainSpan(indent), span{text: lead, sp: sub}, plainSpan(" ")))
 	}
-	for i, l := range keys {
+	for i, l := range wrapSpans(choices, w, w) {
 		lead := span{text: bottom, sp: sub}
 		if i > 0 {
 			lead = plainSpan(" ")
@@ -182,6 +238,35 @@ func NetPromptRows(host, always, once, deny, indent string, c RenderCtx) []sline
 
 // NetPromptLines is NetPromptRows rendered (the rows above the prompt
 // input).
-func NetPromptLines(host, always, once, deny string, c RenderCtx) []string {
-	return fitLines(NetPromptRows(host, always, once, deny, "", c), c.W)
+func NetPromptLines(st NetState, c RenderCtx) []string {
+	return fitLines(NetPromptRows(st, "", c), c.W)
+}
+
+// NetHit is the place of a choice in the question's rows: the cells
+// [X0, X1) of row Row.
+type NetHit struct {
+	Row, X0, X1 int
+	Choice      NetChoice
+}
+
+// NetPromptHits gives the question's rows as plain text and where its
+// choices are in them (Claude Code 2.1.354: in fullscreen a click on a
+// choice answers as its key). under: the question is under its call.
+func NetPromptHits(st NetState, under bool, c RenderCtx) (rows []string, hits []NetHit) {
+	indent := ""
+	if under {
+		indent = "  "
+	}
+	for i, l := range NetPromptRows(st, indent, c) {
+		x := 0
+		for _, s := range l {
+			w := term.Width(s.text)
+			if s.hit != NetNone {
+				hits = append(hits, NetHit{Row: i, X0: x, X1: x + w, Choice: s.hit})
+			}
+			x += w
+		}
+		rows = append(rows, l.plain())
+	}
+	return rows, hits
 }

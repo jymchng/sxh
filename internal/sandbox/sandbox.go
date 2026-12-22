@@ -106,6 +106,11 @@ type Spec struct {
 	// write directory).
 	DenyRead  []string
 	AllowRead []string
+	// PinDirs are existing directories inside the write directories that
+	// the command may write in but not rename or remove: a closed path
+	// lies below each, and moved away with its folder it would be open
+	// to the next command.
+	PinDirs []string
 	// NoFilesystem leaves the file system as the daemon's user has it:
 	// only the Hide and Read entries apply (sandbox.filesystem.disabled).
 	NoFilesystem bool

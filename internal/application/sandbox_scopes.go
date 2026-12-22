@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
@@ -95,20 +96,8 @@ func (s sandboxScopes) ports(key string, base []int, keep func(settings.Scope) b
 		if !ok || v == nil || !keep(sc) {
 			continue
 		}
-		// The snapshot holds a list that is not of strings as JSON.
-		var raw []byte
-		switch t := v.(type) {
-		case json.RawMessage:
-			raw = t
-		case []byte:
-			raw = t
-		case string:
-			raw = []byte(t)
-		default:
-			raw, _ = json.Marshal(v)
-		}
 		var l []any
-		if json.Unmarshal(raw, &l) != nil {
+		if json.Unmarshal(settingsJSON(v), &l) != nil {
 			continue
 		}
 		for _, it := range l {
@@ -118,6 +107,23 @@ func (s sandboxScopes) ports(key string, base []int, keep func(settings.Scope) b
 		}
 	}
 	return out
+}
+
+// settingsJSON is a value of a snapshot as JSON: it holds a list that is
+// not of strings that way.
+func settingsJSON(v any) []byte {
+	switch t := v.(type) {
+	case nil:
+		return nil
+	case json.RawMessage:
+		return t
+	case []byte:
+		return t
+	case string:
+		return []byte(t)
+	}
+	raw, _ := json.Marshal(v)
+	return raw
 }
 
 // sets reports whether a kept scope sets key.
@@ -172,7 +178,7 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 	// file ("an admin who deployed filesystem restrictions must not have
 	// them switched off by a user-writable file").
 	disabledFrom := sandboxTrusted
-	for _, key := range []string{"allowWrite", "denyWrite", "denyRead", "allowRead", "allowManagedReadPathsOnly", "disabled"} {
+	for _, key := range []string{"allowWrite", "denyWrite", "denyRead", "allowRead", "ask", "allowManagedReadPathsOnly", "disabled"} {
 		if s.sets("sandbox.filesystem."+key, sandboxManagedScope) {
 			disabledFrom = sandboxManagedScope
 		}
@@ -273,13 +279,28 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		stores, _ := config.CredentialStores(home)
 		denied = config.UnionStrings(denied, stores)
 	}
+	f.Ask = askEntries(base.Filesystem.Ask, snap)
+	for _, a := range f.Ask {
+		if !a.Project {
+			denied = append(denied, a.Path)
+		}
+	}
 	if len(denied) > 0 {
-		for i := range denied {
-			denied[i] = filepath.Clean(expandHome(denied[i]))
+		// By name, and by where the links on the way lead.
+		var places []string
+		for _, d := range denied {
+			l := locateAsk(d, snap.Workspace)
+			places = append(append(append(places, filepath.Clean(expandHome(d))), l.targets...), l.names...)
 		}
 		opens := func(p string) bool {
-			p = filepath.Clean(expandHome(p))
-			return strings.ContainsAny(p, "*?[") || withinAny(p+"/", denied) || containsString(denied, p)
+			if strings.ContainsAny(p, "*?[") {
+				return true
+			}
+			// Every place the entry may stand for: by name, and as the
+			// system walks its ".." and links from the workspace.
+			at := locateAsk(p, snap.Workspace)
+			return slices.ContainsFunc(append(append(at.targets, at.names...), filepath.Clean(expandHome(p))),
+				func(q string) bool { return within(q, places) })
 		}
 		drop := func(list, project []string) []string {
 			kept := list[:0:0]
@@ -391,6 +412,8 @@ func sandboxWithRules(cfg config.Sandbox, snap *settings.Snapshot) config.Sandbo
 		scope := settings.Scope(r.Scope)
 		allow := r.Effect == permissions.Allow
 		switch {
+		case r.ToolPattern == permissions.SandboxNetworkTool && r.Match != permissions.MatchDomain:
+			// SandboxNetworkAccess(file:<path>): askRules.
 		case r.Match == permissions.MatchDomain && (r.ToolPattern == "WebFetch" || r.ToolPattern == permissions.SandboxNetworkTool):
 			switch {
 			case !allow:
@@ -417,7 +440,42 @@ func sandboxWithRules(cfg config.Sandbox, snap *settings.Snapshot) config.Sandbo
 			}
 		}
 	}
+	cfg.Filesystem.AskAllowed, cfg.Filesystem.AskDenied = askRules(snap, cfg.Filesystem.AllowManagedReadPathsOnly)
 	return cfg
+}
+
+// askRules are the paths of filesystem.ask the SandboxNetworkAccess(file:…)
+// rules always allow and deny. Each settings file is read by itself: a
+// project's rule opens nothing, nor does it take the place of the same
+// rule of the user. Only the managed rules allow where the managed
+// settings alone say what may be read or allowed.
+func askRules(snap *settings.Snapshot, managedOnly bool) (allowed, denied []string) {
+	if v, _ := snap.Bool(KeyManagedRulesOnlyPerm); v {
+		managedOnly = true
+	}
+	read := func(key string, keep func(settings.Scope) bool) (out []string) {
+		e := snap.Entry(key)
+		if e == nil {
+			return nil
+		}
+		for sc, v := range e.ByScope {
+			var list []string
+			if !keep(sc) || json.Unmarshal(settingsJSON(v), &list) != nil {
+				continue
+			}
+			for _, text := range list {
+				if p, ok := sandboxPathOfRule(text); ok {
+					out = append(out, p)
+				}
+			}
+		}
+		return out
+	}
+	from := sandboxTrusted
+	if managedOnly {
+		from = sandboxManagedScope
+	}
+	return read(settings.KeyAllow, from), read("permissions.deny", func(settings.Scope) bool { return true })
 }
 
 // sandboxRulePath is the path a file rule's anchored pattern names for

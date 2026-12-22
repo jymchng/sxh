@@ -65,6 +65,8 @@ type sandboxSession struct {
 	// hosts are the hosts the user allowed for the session (Claude
 	// Code's addSessionAllowedHost).
 	hosts []string
+	// paths are the paths of filesystem.ask the user allowed for it.
+	paths []string
 	// runs are the sandboxed commands that run, by tag; last is the one
 	// started last, which counts where the run is not known.
 	runs       map[string]*sandboxRun

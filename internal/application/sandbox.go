@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -89,6 +90,9 @@ type sandboxState struct {
 	// sandbox_observe.go).
 	observer       *sandboxObserver
 	observerFailed bool
+	// askTargets is where the entries of filesystem.ask have led
+	// (earlierTargets).
+	askTargets map[string][]string
 }
 
 // sandboxProxy is one filtering proxy and where it listens.
@@ -215,7 +219,11 @@ func (m *shellModule) confFor(ctx context.Context, sessionID string) config.Sand
 	if err != nil {
 		return base
 	}
-	return sandboxFromSettings(base, st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath))
+	out := sandboxFromSettings(base, st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath))
+	if len(out.Filesystem.Ask) > 0 {
+		out.Filesystem.AskSession = m.sb.session(m.askSession(ctx, sess.ID)).allowedPaths()
+	}
+	return out
 }
 
 // sandboxFromSettings applies the sandbox keys of merged settings to the
@@ -228,6 +236,7 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	if !ok {
 		// The rules count without a sandbox key too (a saved
 		// SandboxNetworkAccess(domain:...) "always" rule alone).
+		base.Filesystem.Ask = askEntries(base.Filesystem.Ask, snap)
 		return sandboxWithRules(base, snap)
 	}
 	raw, err := json.Marshal(v)
@@ -496,8 +505,9 @@ func expandHome(p string) string {
 	return p
 }
 
-// sandboxSpec builds the confinement of a session's command.
-func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp string) sandbox.Spec {
+// sandboxSpec builds the confinement of a session's command. closed are
+// the paths of filesystem.ask it keeps closed.
+func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp string) (_ sandbox.Spec, closed []closedPath) {
 	cfg := m.s.cfg
 	var spec sandbox.Spec
 	seen := map[string]bool{}
@@ -551,6 +561,8 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		spec.DenyRead = append(spec.DenyRead, sandboxPaths(p, workspace)...)
 	}
 	spec.DenyRead = append(spec.DenyRead, credentials...)
+	ask := askContext{workspace: workspace, roots: sessionRoots, denied: slices.Clone(spec.DenyRead)}
+	ask.tmp, _ = realPath(tmp)
 	var allowRead []string
 	// sandbox.credentials.preset "standard" (the default, Claude Code
 	// 2.1.341): the known credential stores are denied as denyRead
@@ -560,9 +572,10 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		stores, readable := config.CredentialStores(home)
 		for _, p := range stores {
 			if r, ok := realPath(p); ok {
-				spec.DenyRead = append(spec.DenyRead, r)
+				ask.stores = append(ask.stores, r)
 			}
 		}
+		spec.DenyRead = append(spec.DenyRead, ask.stores...)
 		for _, p := range readable {
 			if r, ok := realPath(p); ok && !containsString(credentials, r) {
 				allowRead = append(allowRead, r)
@@ -574,6 +587,7 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 			// A credential file stays hidden.
 			if !containsString(credentials, q) && !withinAny(q, credentials) {
 				allowRead = append(allowRead, q)
+				ask.allowRead = append(ask.allowRead, q)
 			}
 		}
 	}
@@ -627,7 +641,8 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 			spec.AllowRead = append(spec.AllowRead, p)
 		}
 	}
-	return spec
+	closed = m.closePaths(&spec, fs, ask)
+	return spec, closed
 }
 
 // withOwnExecutables adds sxh's own programs that lie in a writable

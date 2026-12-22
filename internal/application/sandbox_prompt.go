@@ -57,8 +57,16 @@ type sandboxLists struct {
 }
 
 func (m *shellModule) sandboxSpecLists(cfg config.Sandbox, roots []string, tmp string) sandboxLists {
-	spec := m.sandboxSpec(cfg, roots, tmp)
+	spec, closed := m.sandboxSpec(cfg, roots, tmp)
 	var l sandboxLists
+	// A path of filesystem.ask is listed as one that cannot be read, also
+	// before it exists, and not once more as one that cannot be written.
+	shut := map[string]bool{}
+	for _, c := range closed {
+		for _, t := range c.targets {
+			shut[t] = true
+		}
+	}
 	l.readDeny = append(append(append(l.readDeny, spec.HideDirs...), spec.HideFiles...), spec.DenyRead...)
 	l.readAllow = spec.AllowRead
 	session := map[string]bool{}
@@ -74,7 +82,11 @@ func (m *shellModule) sandboxSpecLists(cfg config.Sandbox, roots []string, tmp s
 	}
 	// The session's own directories, as Claude Code names them.
 	l.writeAllow = append(l.writeAllow, ".", "$TMPDIR")
-	l.writeDeny = append(append(l.writeDeny, spec.ReadOnly...), spec.GuardDirs...)
+	for _, p := range append(append([]string(nil), spec.ReadOnly...), spec.GuardDirs...) {
+		if !shut[p] {
+			l.writeDeny = append(l.writeDeny, p)
+		}
+	}
 	if cfg.Credentials.HidesStores() {
 		// Claude Code lists the stores and the files that stay
 		// readable whether they exist or not (live, a home without

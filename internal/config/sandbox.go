@@ -218,6 +218,13 @@ type SandboxFilesystem struct {
 	// every match). AllowRead opens paths inside them again.
 	DenyRead  []string `json:"deny_read,omitempty"`
 	AllowRead []string `json:"allow_read,omitempty"`
+	// Ask are paths sandboxed commands cannot open until the user allows
+	// them on a prompt (sandboxask.go).
+	Ask SandboxAskList `json:"ask,omitempty"`
+	// AskAllowed and AskDenied are the paths of the
+	// SandboxNetworkAccess(file:…) rules, AskSession the ones the user
+	// allowed for the session.
+	AskAllowed, AskDenied, AskSession []string `json:"-"`
 	// AllowManagedReadPathsOnly counts only the AllowRead paths of the
 	// managed settings (and of the daemon's configuration).
 	AllowManagedReadPathsOnly bool `json:"allow_managed_read_paths_only,omitempty"`

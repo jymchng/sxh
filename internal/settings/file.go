@@ -335,6 +335,11 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 			diag(Diagnostic{Key: n.path, Severity: SeverityWarning, Kind: KindValidation, Message: n.message}, n.path, -1)
 		}
 	}
+	// An entry of sandbox.filesystem.ask that cannot be read closes its
+	// path instead of skipping the file.
+	for _, r := range config.RepairSandboxAsk(top) {
+		diag(Diagnostic{Key: r.Path, Severity: SeverityWarning, Kind: KindValidation, Message: r.Message}, r.Path, -1)
+	}
 	c := &vctx{}
 	clean, _ := root.validate(top, "", "", c)
 	tree, _ := clean.(map[string]any)

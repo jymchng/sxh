@@ -21,8 +21,9 @@ import (
 type span struct {
 	text string
 	sp   theme.Spec
-	link string // OSC 8 target ("" = none); already validated
-	raw  bool   // text is pre-rendered (may hold SGR): written as is
+	link string    // OSC 8 target ("" = none); already validated
+	raw  bool      // text is pre-rendered (may hold SGR): written as is
+	hit  NetChoice // a choice of the sandbox's question, for the mouse
 }
 
 // sline is one output line as spans (no newlines).

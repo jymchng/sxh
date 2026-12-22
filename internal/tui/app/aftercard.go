@@ -83,6 +83,13 @@ import (
 // about after that message's turn, above the prompt input and not under
 // the call, and an answer there shows as a notice (`allowed example.org
 // for this session`, `always allowed example.org in this project`).
+//
+// A path of sandbox.filesystem.ask a command was about (Claude Code
+// 2.1.354, sandbox.path_blocked) is asked about in the same way and
+// answered with sandbox.path.allow. "always" saves the yes in the user
+// settings, and is not offered for a project's entry. In fullscreen a
+// click on a choice of either question answers it (netClick).
+
 // afterCard is one card's subject.
 type afterCard struct {
 	turnID string
@@ -108,6 +115,11 @@ const (
 type netSite struct {
 	host string
 	st   int
+	// path: host is a path of sandbox.filesystem.ask (Claude Code
+	// 2.1.354). always: its yes can be saved, in the user settings;
+	// write: it opens the path for writing too.
+	path, always, write bool
+	reason              string
 }
 
 // netCallState is one call the sandbox blocked sites of.
@@ -174,14 +186,95 @@ func (m *Model) netSync(c *netCallState) {
 	if c.callID == "" {
 		return
 	}
-	st := transcript.NetState{Allowed: c.allowed}
+	st := transcript.NetState{}
 	if a := m.afterCard.netAsk; a != nil && a.c == c && !c.floats() {
-		st.Asking = a.site.host
-		st.KeyAlways = m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y")
-		st.KeyOnce = m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o")
-		st.KeyDeny = m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d")
+		st = m.netQuestion(a.site)
 	}
+	st.Allowed = c.allowed
 	m.autoRows.SetNet(c.callID, st)
+}
+
+// netQuestion is the question about a site or path, with its keys.
+func (m *Model) netQuestion(s *netSite) transcript.NetState {
+	st := transcript.NetState{Asking: s.host, Path: s.path, Write: s.write, Reason: s.reason,
+		KeyOnce: m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o"),
+		KeyDeny: m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d")}
+	if !s.path || s.always {
+		st.KeyAlways = m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y")
+	}
+	return st
+}
+
+// netRenderCtx is what the question above the prompt input is drawn with.
+func (m *Model) netRenderCtx(w int) transcript.RenderCtx {
+	return transcript.RenderCtx{W: w, O: transcript.Options{Theme: m.th, Glyphs: m.g, Hyperlinks: m.o.Term.Hyperlinks}}
+}
+
+// netClick answers the open question for a click on one of its choices
+// (Claude Code 2.1.354, fullscreen; captures cc-2.1.354/sandbox-ask). The
+// question's rows are looked up on the screen as it is drawn, so rows a
+// menu covers or that are scrolled away take no click.
+func (m *Model) netClick(x, y int) (tea.Cmd, bool) {
+	if m.afterCard == nil || m.afterCard.netAsk == nil || m.dlg.Top() != nil {
+		return nil, false
+	}
+	a := m.afterCard.netAsk
+	cw := m.w - m.modsSide(m.w, m.dockWidth(m.w))
+	rows, hits := transcript.NetPromptHits(m.netQuestion(a.site), !a.c.floats(), m.netRenderCtx(cw))
+	var screen []string
+	for _, h := range hits {
+		top := y - h.Row
+		if x < h.X0 || x >= h.X1 || top < 0 {
+			continue
+		}
+		if screen == nil {
+			screen, _ = m.Render(m.w, m.h)
+		}
+		if top+len(rows) > len(screen) {
+			continue
+		}
+		here := true
+		for i, r := range rows {
+			here = here && strings.HasPrefix(ansi.Strip(screen[top+i]), strings.TrimRight(r, " "))
+		}
+		if !here {
+			continue
+		}
+		return m.netAnswer(map[transcript.NetChoice]keymap.Action{transcript.NetAlways: keymap.AfterCardAllowAlways,
+			transcript.NetOnce: keymap.AfterCardAllowOnce, transcript.NetDeny: keymap.AfterCardDeny}[h.Choice]), true
+	}
+	return nil, false
+}
+
+// netBlocked records a site or path a command was blocked on.
+func (m *Model) netBlocked(turnID, callID string, site *netSite) {
+	st := m.afterCard
+	// A background command's, or a subagent's: its turn has ended or is
+	// not this session's, so the question is above the prompt input, at
+	// once when no turn runs.
+	late := turnID == ""
+	if t := m.s.Turn(turnID); t != nil && !state.IsActiveTurn(t.Status) && t.Status != state.TurnQueued {
+		late = true
+	}
+	var c *netCallState
+	for _, o := range st.net {
+		if o.turnID == turnID && o.callID == callID && o.done == late {
+			c = o
+		}
+	}
+	if c == nil {
+		c = &netCallState{callID: callID, turnID: turnID, done: late, stale: late}
+		st.net = append(st.net, c)
+	}
+	for _, o := range c.sites {
+		if o.host == site.host && (!late || o.st == netPending) {
+			return // one question per site and call
+		}
+	}
+	c.sites = append(c.sites, site)
+	if late && !m.busy() {
+		m.netAskNext()
+	}
 }
 
 // netHide takes the open question off the screen (the site stays to be
@@ -311,22 +404,20 @@ func init() {
 			if ev.Decode(&p) != nil || p.Host == "" {
 				return nil
 			}
-			var c *netCallState
-			for _, o := range st.net {
-				if o.turnID == p.TurnID && o.callID == p.CallID && !o.done {
-					c = o
-				}
+			m.netBlocked(p.TurnID, p.CallID, &netSite{host: p.Host})
+		case "sandbox.path_blocked":
+			var p struct {
+				Path   string `json:"path"`
+				TurnID string `json:"turn_id"`
+				CallID string `json:"call_id"`
+				Always bool   `json:"always"`
+				Write  bool   `json:"write"`
+				Reason string `json:"reason"`
 			}
-			if c == nil {
-				c = &netCallState{callID: p.CallID, turnID: p.TurnID}
-				st.net = append(st.net, c)
+			if ev.Decode(&p) != nil || p.Path == "" {
+				return nil
 			}
-			for _, site := range c.sites {
-				if site.host == p.Host {
-					return nil // one question per site and call
-				}
-			}
-			c.sites = append(c.sites, &netSite{host: p.Host})
+			m.netBlocked(p.TurnID, p.CallID, &netSite{host: p.Path, path: true, always: p.Always, write: p.Write, reason: p.Reason})
 		case "turn.started":
 			// A new turn takes the card away; Claude asks again if it
 			// still needs the call. The question about a site is only
@@ -457,10 +548,7 @@ func (m *Model) afterCardRows(w int) []string {
 	if a := m.afterCard.netAsk; a != nil && a.c.floats() {
 		// The question about a site of an earlier turn: above the
 		// prompt input, not indented, a blank row on each side.
-		rc := transcript.RenderCtx{W: w, O: transcript.Options{Theme: m.th, Glyphs: m.g, Hyperlinks: m.o.Term.Hyperlinks}}
-		float = append([]string{""}, transcript.NetPromptLines(term.Sanitize(a.site.host, term.Inline),
-			m.afterCardKey(keymap.AfterCardAllowAlways, "ctrl+x y"), m.afterCardKey(keymap.AfterCardAllowOnce, "ctrl+x o"),
-			m.afterCardKey(keymap.AfterCardDeny, "ctrl+x d"), rc)...)
+		float = append([]string{""}, transcript.NetPromptLines(m.netQuestion(a.site), m.netRenderCtx(w))...)
 		float = append(float, "")
 	}
 	if m.afterCard.shown == nil {
@@ -576,16 +664,36 @@ func (m *Model) netAnswer(a keymap.Action) tea.Cmd {
 		m.netAskNext()
 		return nil
 	}
-	always, host, float := a == keymap.AfterCardAllowAlways, ask.site.host, ask.c.floats()
+	site, host, float := ask.site, ask.site.host, ask.c.floats()
+	// A yes that cannot be saved is for the session, whatever the key.
+	always := a == keymap.AfterCardAllowAlways && (!site.path || site.always)
 	if !float {
-		ask.c.allowed = append(ask.c.allowed, transcript.NetAllowed{Host: host, Always: always})
+		ask.c.allowed = append(ask.c.allowed, transcript.NetAllowed{Host: host, Always: always, Path: site.path})
 	}
 	m.netHide(netAllowed)
-	scope := "session"
+	method, params := "sandbox.network.allow", map[string]any{"session_id": m.sid(), "host": host, "scope": "session", "retry": true}
+	where := "in this project"
 	if always {
-		scope = "local"
+		params["scope"] = "local"
 	}
-	return call(m, "sandbox.network.allow", map[string]any{"session_id": m.sid(), "host": host, "scope": scope, "retry": true},
+	name := host
+	if site.path {
+		method, where = "sandbox.path.allow", "in all projects"
+		delete(params, "host")
+		params["path"] = host
+		if always {
+			params["scope"] = "user"
+		}
+		name = shortPathEnd(host, 40)
+		for _, c := range st.net {
+			for _, o := range c.sites {
+				if o.path && o.host == host && o.st == netPending {
+					o.st = netAllowed // open now for the other calls too
+				}
+			}
+		}
+	}
+	return call(m, method, params,
 		func(m *Model, raw json.RawMessage, err error) tea.Cmd {
 			if err != nil {
 				// Not allowed after all: the row goes and the site is
@@ -596,14 +704,14 @@ func (m *Model) netAnswer(a keymap.Action) tea.Cmd {
 				if !m.busy() {
 					m.netAskNext()
 				}
-				return m.failed("sandbox.network.allow", err)
+				return m.failed(method, err)
 			}
 			if float {
 				// Claude Code's notice for an answer given above the
 				// prompt input.
-				text := "allowed " + host + " for this session"
+				text := "allowed " + name + " for this session"
 				if always {
-					text = "always allowed " + host + " in this project"
+					text = "always allowed " + name + " " + where
 				}
 				m.toast(text, 4*time.Second)
 			}
@@ -619,6 +727,19 @@ func (m *Model) netAnswer(a keymap.Action) tea.Cmd {
 			}
 			return nil
 		})
+}
+
+// shortPathEnd is a path cut from the left to at most w cells.
+func shortPathEnd(p string, w int) string {
+	p = term.Sanitize(p, term.Inline)
+	if term.Width(p) <= w {
+		return p
+	}
+	r := []rune(p)
+	for len(r) > 1 && term.Width(string(r)) > w-1 {
+		r = r[1:]
+	}
+	return "…" + string(r)
 }
 
 // blockedAnswered drops "· /permissions to review" from the transcript

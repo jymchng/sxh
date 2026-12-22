@@ -124,6 +124,7 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 		*l = nil
 	}
 	cfg.Sandbox.IgnoreViolations = nil
+	cfg.Sandbox.Filesystem.Ask = nil
 	cfg.Sandbox.Credentials = SandboxCredentials{}
 	if err := applySandboxSettings(&cfg, raw); err != nil {
 		return base, err
@@ -143,6 +144,7 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 		}
 		out.IgnoreViolations = merged
 	}
+	out.Filesystem.Ask = append(append(SandboxAskList(nil), base.Filesystem.Ask...), out.Filesystem.Ask...)
 	out.Credentials.Files = append(append([]SandboxCredentialFile(nil), base.Credentials.Files...), out.Credentials.Files...)
 	out.Credentials.EnvVars = append(append([]SandboxCredentialEnv(nil), base.Credentials.EnvVars...), out.Credentials.EnvVars...)
 	return out, nil

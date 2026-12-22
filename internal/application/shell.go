@@ -745,7 +745,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if roots == nil {
 		roots = ExtraRoots(sess)
 	}
-	spec := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
+	spec, closed := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
 	shut := func() {}
 	if px != nil {
 		spec.ProxySocket, spec.ProxyPort, shut = px.open(sr)
@@ -832,6 +832,12 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		if n := nodeProxyHint(req.Command, out, failed); n != "" {
 			notes = append(notes, n) // D352-53 (sandbox_nodehint.go)
 		}
+		if n := m.closedPathNote(req.SessionID, sr, closed, out, c.Dir); n != "" {
+			if failed && strings.TrimSpace(out) != "" && len(notes) == 0 {
+				n = "\n" + n // as Claude Code: a blank row below an error
+			}
+			notes = append(notes, n)
+		}
 		return strings.Join(notes, "\n")
 	}
 	run.Violations = func() []string {
@@ -858,12 +864,16 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	}
 	// A command that ran in the background: the notice of its end says
 	// how many sites were blocked (Claude Code 2.1.354).
-	run.Exited = func(procs.Process) procs.ExitNote {
+	run.Exited = func(p procs.Process) procs.ExitNote {
 		if observe != nil {
 			observe.wait(tag)
 		}
 		cleanup()
-		return procs.ExitNote{BlockedSites: sr.blockedSites()}
+		note := procs.ExitNote{BlockedSites: sr.blockedSites()}
+		if len(closed) > 0 {
+			note.Note = m.closedPathNote(req.SessionID, sr, closed, logTail(p.LogPath), c.Dir)
+		}
+		return note
 	}
 	return run, nil
 }
