@@ -382,7 +382,7 @@ func (r headlessRun) localDone(name, args string, out slashOutcome, start time.T
 	case out.forkChild != "":
 		// A forked skill: its subagent's messages carry Claude Code's
 		// parent id "forked-command-<skill>", and the command is "custom".
-		r.forwardChild(context.Background(), out.forkChild, "forked-command-"+lname)
+		r.forwardChild(context.Background(), out.forkChild, "forked-command-"+lname, nil)
 		r.ccLocal("", "", out.text)
 		lname = "custom"
 	case out.failed:

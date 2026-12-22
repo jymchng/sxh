@@ -482,15 +482,25 @@ func (r headlessRun) structured() bool {
 // Claude Code's stream-json messages, each with the parent_tool_use_id
 // of the call that started it and the subagent's agent_id,
 // subagent_type and task_description: its tool calls and results and
-// its report (the last text), and with --forward-subagent-text every
-// text and thinking block. calls maps the subagent sessions to their
-// call ids (subagent.started).
+// a background agent's texts and API error (a foreground agent's report
+// is the Agent call's result), and with --forward-subagent-text every
+// text and thinking block. A workflow's agents are not written: its
+// task_progress shows them (Claude Code 2.1.354, captures
+// cc-2.1.354/print/subagent-stream.txt). calls maps the subagent
+// sessions to their call ids (subagent.started).
 func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e state.Event, calls map[string]string) {
 	var p struct {
 		Child  string `json:"child_session_id"`
 		CallID string `json:"call_id"`
+		Flow   string `json:"workflow_run_id"`
 	}
 	if e.Decode(&p) != nil || p.Child == "" {
+		return
+	}
+	if p.Flow != "" {
+		calls[p.Child] = ownedByWorkflow
+	}
+	if calls[p.Child] == ownedByWorkflow {
 		return
 	}
 	if e.Type == "subagent.started" {
@@ -507,12 +517,17 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 		}
 		r.cc.subs()[p.CallID] = info
 	}
-	r.forwardChild(ctx, p.Child, p.CallID)
+	r.forwardChild(ctx, p.Child, p.CallID, s.Agents().Get(p.Child))
 }
 
+// ownedByWorkflow stands for the call id of a workflow's agent
+// (forwardSubagent).
+const ownedByWorkflow = "\x00workflow"
+
 // forwardChild writes a subagent session's user, assistant and reasoning
-// items with the given parent_tool_use_id.
-func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
+// items with the given parent_tool_use_id. a is the subagent (nil for a
+// forked command).
+func (r headlessRun) forwardChild(ctx context.Context, child, parent string, a *state.Subagent) {
 	snap, err := r.link.Attach(ctx, child, daemonlink.RoleObserver)
 	if err != nil {
 		return
@@ -522,7 +537,7 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 	cs.Load(snap)
 	items := cs.Items()
 	denied := r.childDenials(ctx, child)
-	report := ""
+	report, texts := "", r.forwardSub || a == nil || a.Background
 	for _, it := range items {
 		if it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
 			report = it.ID
@@ -537,17 +552,31 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 				}
 			}
 			r.ccItem(it, parent)
-		case state.ItemUser, state.ItemReasoning, "context":
+		case "context":
+			if texts {
+				r.ccItem(it, parent)
+			}
+		case state.ItemUser, state.ItemReasoning:
+			if it.Type == state.ItemUser && r.cc != nil && r.cc.prompted[child] {
+				// Written when the foreground agent started (ccTask).
+				delete(r.cc.prompted, child)
+				continue
+			}
 			if r.forwardSub || strings.HasPrefix(parent, "forked-command-") {
 				r.ccItem(it, parent)
 			}
 		case state.ItemAssistant:
-			if r.forwardSub || it.ID == report || strings.HasPrefix(parent, "forked-command-") {
+			if texts {
 				r.ccItem(it, parent)
 			}
 			if it.ID == report && r.cc != nil {
 				r.cc.reports()[child] = ccReport{uuid: ccUUID(it.ID), text: it.Text()}
 			}
+		}
+	}
+	if a != nil && a.Failure != nil && a.Background {
+		if t := cs.LastTurn(); t != nil {
+			r.ccChildAPIError(t, a, parent)
 		}
 	}
 }
@@ -779,6 +808,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			res.PendingApprovals = pending
 			if h, text := promptHookOf(s, turn.ID); h != nil {
 				h.result(&res, text)
+			}
+			if reason != "" && res.Terminal != "api_error" && res.StopReason != nil && *res.StopReason == "refusal" {
+				reason = "" // said by the result
 			}
 			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}

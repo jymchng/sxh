@@ -163,6 +163,8 @@ type ccOut struct {
 	// writes it before the next result or at the end of the run.
 	held       []ccResult
 	holdResult bool
+	// prompted: the foreground subagents whose prompt was written.
+	prompted map[string]bool
 	// perTurnEffort: the session's calls state their effort per turn
 	// (model.list session per_turn_effort; init per_turn_effort_active).
 	perTurnEffort bool
@@ -1668,8 +1670,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 		default:
-			if call.name == "Bash" {
-				block["is_error"] = false // Claude Code marks a shell result
+			if call.name == "Bash" || call.name == "Workflow" {
+				block["is_error"] = false // Claude Code marks these results
 			}
 			result = ccToolUseResult(call.name, call.input, out)
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
@@ -1998,6 +2000,8 @@ func (r headlessRun) finishCC(res ccResult) {
 				// Its subagent_stats too: the agent it waited for
 				// counts as completed (agent/slow-sub.stream-json).
 				h.SubagentStats = res.SubagentStats
+				// And safety_stops (print/refusal-subagent.txt).
+				h.SafetyStops = res.SafetyStops
 				if h.ModelUsageSinceLast != nil && res.ModelUsageSinceLast != nil {
 					sum := addModelUsage(*h.ModelUsageSinceLast, *res.ModelUsageSinceLast)
 					h.ModelUsageSinceLast = &sum

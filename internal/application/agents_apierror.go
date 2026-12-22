@@ -52,11 +52,27 @@ func agentAPIError(tr *turn.Turn) (text string, partial bool) {
 	if msg == "" {
 		msg = code
 	}
-	return AgentAPIErrorHead + ": " + msg + apiErrorFacts(tr), partial
+	text = AgentAPIErrorHead + ": " + msg
+	if facts := apiErrorFacts(tr); facts != "" {
+		text += " (" + facts + ")"
+	}
+	return text, partial
 }
 
-// apiErrorFacts is what Claude Code 2.1.354 adds to that text for the
-// model that reads it: " (error type rate_limit, HTTP 429, request id
+// agentFailure is that error for subagent.completed (feature
+// agent_failure): Claude Code 2.1.354's text, and its message and facts
+// apart, as its task_notification has them (nil when the turn did not
+// fail on an API error).
+func agentFailure(tr *turn.Turn) map[string]any {
+	text, _ := agentAPIError(tr)
+	if text == "" || TurnErrorMessage(tr) == "" {
+		return nil
+	}
+	return map[string]any{"text": text, "message": TurnErrorMessage(tr), "details": apiErrorFacts(tr)}
+}
+
+// apiErrorFacts is what Claude Code 2.1.354 adds to that text, in
+// brackets, for the model that reads it: "(error type rate_limit, HTTP 429, request id
 // req_…, model sent to the API: claude-…)" (probe print/subagent-errors).
 func apiErrorFacts(tr *turn.Turn) string {
 	if TurnErrorMessage(tr) == "" {
@@ -77,7 +93,7 @@ func apiErrorFacts(tr *turn.Turn) string {
 	if model := md[MetaErrorModel]; model != "" {
 		facts = append(facts, "model sent to the API: "+model)
 	}
-	return " (" + strings.Join(facts, ", ") + ")"
+	return strings.Join(facts, ", ")
 }
 
 // AgentRefusedNote tells the parent what to do about a subagent the

@@ -62,8 +62,18 @@ type ChildRequest struct {
 	At            time.Time `json:"-"`
 }
 
+// AgentFailure is the API error that ended a subagent, in Claude Code's
+// words: Text is the whole, Message the error and Details its facts.
+type AgentFailure struct {
+	Text    string `json:"text"`
+	Message string `json:"message"`
+	Details string `json:"details"`
+}
+
 // Subagent is one child session of the viewed session.
 type Subagent struct {
+	// Failure: the API error the run ended on (feature agent_failure).
+	Failure     *AgentFailure
 	ChildID     string `json:"child_session_id"`
 	CallID      string `json:"call_id,omitempty"`
 	TurnID      string `json:"turn_id,omitempty"` // parent turn
@@ -759,16 +769,17 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 
 func reduceSubagentCompleted(s *Session, e Event) Change {
 	var p struct {
-		ChildID    string      `json:"child_session_id"`
-		CallID     string      `json:"call_id"`
-		Status     string      `json:"status"`
-		Preview    string      `json:"result_preview"`
-		Error      string      `json:"error"`
-		Usage      *TokenUsage `json:"usage"`
-		Background bool        `json:"background"`
-		DurationMs int64       `json:"duration_ms"`
-		Run        int         `json:"run"`
-		StoppedBy  string      `json:"stopped_by"`
+		ChildID    string        `json:"child_session_id"`
+		CallID     string        `json:"call_id"`
+		Status     string        `json:"status"`
+		Preview    string        `json:"result_preview"`
+		Error      string        `json:"error"`
+		Usage      *TokenUsage   `json:"usage"`
+		Background bool          `json:"background"`
+		DurationMs int64         `json:"duration_ms"`
+		Run        int           `json:"run"`
+		StoppedBy  string        `json:"stopped_by"`
+		Failure    *AgentFailure `json:"failure"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
@@ -790,7 +801,7 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 	if c.Status == "" {
 		c.Status = AgentCompleted
 	}
-	c.ResultPrev, c.Error, c.StoppedBy = p.Preview, p.Error, p.StoppedBy
+	c.ResultPrev, c.Error, c.StoppedBy, c.Failure = p.Preview, p.Error, p.StoppedBy, p.Failure
 	if p.Usage != nil {
 		c.Usage = p.Usage
 		if p.Usage.OutputTokens > 0 {

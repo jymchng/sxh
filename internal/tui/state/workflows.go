@@ -38,6 +38,7 @@ type WorkflowRow struct {
 	LastToolName      string `json:"lastToolName,omitempty"`
 	LastToolSummary   string `json:"lastToolSummary,omitempty"`
 	PromptPreview     string `json:"promptPreview,omitempty"`
+	PromptFramed      bool   `json:"promptFramed,omitempty"`
 	LastProgressAt    int64  `json:"lastProgressAt,omitempty"`
 	Tokens            int64  `json:"tokens,omitempty"`
 	ToolCalls         int    `json:"toolCalls,omitempty"`
@@ -65,6 +66,7 @@ type Workflow struct {
 	EndedAt       *time.Time      `json:"ended_at,omitempty"`
 	ScriptPath    string          `json:"script_path,omitempty"`
 	TranscriptDir string          `json:"transcript_dir,omitempty"`
+	OutputFile    string          `json:"output_file,omitempty"`
 	Result        json.RawMessage `json:"result,omitempty"`
 	Error         string          `json:"error,omitempty"`
 	AgentCount    int             `json:"agent_count"`

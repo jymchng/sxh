@@ -206,7 +206,12 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	if _, err := t.svc.CancelWakeups(ctx, sid); err != nil {
 		return tools.Result{Output: "could not schedule the wake-up: " + err.Error(), IsError: true}, nil
 	}
-	sch, err := t.svc.Wakeup(ctx, sid, time.Duration(delay)*time.Second, *a.Prompt)
+	wait := time.Duration(delay) * time.Second
+	if minWakeup.Load() == minWakeupSeconds {
+		now := time.Now()
+		wait = wakeupAt(now, wait).Sub(now)
+	}
+	sch, err := t.svc.Wakeup(ctx, sid, wait, *a.Prompt)
 	if err != nil {
 		return tools.Result{Output: "could not schedule the wake-up: " + err.Error(), IsError: true}, nil
 	}
@@ -242,4 +247,25 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 			"then end the turn \u2014 the harness re-invokes you when the wakeup fires or a task-notification arrives.%s", at.Local().Format("15:04:05"), in, note, fallback),
 		Data: data,
 	}, nil
+}
+
+// wakeupAt is when a wake-up asked for in delay fires: at a whole
+// minute, the next one, but early enough to find the prompt cache warm
+// (5 minutes for a short delay, an hour for any) when that still leaves
+// a minute (Claude Code 2.1.354, live; bundle 2.1.337 `P`: jla,
+// cacheLeadMs 15000).
+func wakeupAt(now time.Time, delay time.Duration) time.Time {
+	const lead = 15 * time.Second
+	at := now.Add(delay).Truncate(time.Minute)
+	if at.Before(now.Add(delay)) {
+		at = at.Add(time.Minute)
+	}
+	limit := now.Add(time.Hour - lead)
+	if delay <= 5*time.Minute {
+		limit = now.Add(5*time.Minute - lead)
+	}
+	for at.After(limit) && !at.Add(-time.Minute).Before(now.Add(minWakeupSeconds*time.Second)) {
+		at = at.Add(-time.Minute)
+	}
+	return at
 }

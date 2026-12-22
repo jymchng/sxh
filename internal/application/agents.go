@@ -311,14 +311,15 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		Notices:        []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
-		NoticeGates:    []agent.NoticeGate{m.subagentNotices},
-		ToolFilters:    []agent.ToolFilter{m.filterTools, m.teamToolDefs},
-		ItemMappers:    map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
-		AfterToolCall:  []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
-		BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
-		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
-		BeforeFinish:   []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
+		Notices:          []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
+		NoticeGates:      []agent.NoticeGate{m.subagentNotices},
+		ToolFilters:      []agent.ToolFilter{m.filterTools, m.teamToolDefs},
+		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.unavailableText},
+		ItemMappers:      map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		BeforeToolCall:   []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
+		AfterModelCall:   []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
+		BeforeFinish:     []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
 	}
 	// Message delivery at tool-round boundaries (after core steering);
 	// the SubagentHandback reminder joins a subagent's first prompt.
@@ -2111,6 +2112,11 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	if errText != "" {
 		payload["error"] = errText
+	}
+	if status == agents.StatusFailed && stallText == "" {
+		if f := agentFailure(tr); f != nil {
+			payload["failure"] = f
+		}
 	}
 	u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), childID, turnID)
 	if known {

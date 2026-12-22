@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.Subtype = "error_max_structured_output_retries"
 	}
 	res.IsError = res.Subtype != "success"
+	if res.Subtype == "error_max_structured_output_retries" {
+		res.APIError = nil // absent (captures cc-2.1.354/print/structured-exhausted.txt)
+	}
 	res.Terminal = terminalReasons[res.Subtype]
 	if res.Subtype == "error_interrupted" {
 		// Claude Code 2.1.339's interrupted print run (captured with
@@ -196,6 +200,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			res.Terminal, res.APIErrorKind = "prompt_too_long", ""
 		}
 		if ref != nil {
+			res.Errors = nil
 			// The model's safeguards stopped the response.
 			stop, res.APIErrorKind = "refusal", ""
 			if ref.Structured {
@@ -522,6 +527,29 @@ func structuredOutput(s *state.Session, turnID string) json.RawMessage {
 // message for a provider failure (captured): the error text, the error
 // category, the HTTP status and the API's error type.
 func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) {
+	r.emit(r.apiErrorMessage(t, text, status, errType))
+}
+
+// ccChildAPIError writes that message for a background subagent.
+func (r headlessRun) ccChildAPIError(t *state.Turn, a *state.Subagent, parent string) {
+	var status json.RawMessage
+	if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
+		status = json.RawMessage(strconv.Itoa(st))
+	}
+	m := r.apiErrorMessage(t, a.Failure.Message, status, t.Metadata["error_type"])
+	m["parent_tool_use_id"], m["agent_id"] = parent, a.ChildID
+	delete(m, "refused_message_id")
+	delete(m, "api_error_status")
+	if a.Type != "" {
+		m["subagent_type"] = a.Type
+	}
+	if a.Description != "" {
+		m["task_description"] = a.Description
+	}
+	r.emit(m)
+}
+
+func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) map[string]any {
 	st, _ := strconv.Atoi(string(status))
 	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": ccUUID(r.sid, t.ID, "api-error"), "type": "message",
 		"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}},
@@ -532,6 +560,12 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
 		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
 		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	if class := t.Metadata["error_class"]; class != "" {
+		msg["error"] = class // Claude Code's own class of the error
+	}
+	if p := serverMessage(st, text); p != nil {
+		msg["api_error_params"] = p
+	}
 	// Claude Code 2.1.351 (parity harness errors/auth, errors/credit):
 	// the failed response's request id.
 	if id := t.Metadata["error_request_id"]; id != "" {
@@ -556,7 +590,32 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			msg["api_error"] = "prompt_too_long"
 		}
 	}
-	r.emit(msg)
+	return msg
+}
+
+var serverSideHint = regexp.MustCompile(`\. This is a server-side issue, [\s\S]*$`)
+
+// serverMessage is Claude Code 2.1.354's api_error_params of an API
+// error whose text quotes the server (nil for one that does not;
+// captures cc-2.1.354/print/api-errors.txt).
+func serverMessage(status int, text string) map[string]any {
+	if status == 0 {
+		return nil
+	}
+	p := map[string]any{}
+	own, rest, ok := strings.Cut(text, "API Error: ")
+	if own = strings.TrimSpace(own); own != "" {
+		p["own_words"] = own
+	}
+	said := strings.TrimPrefix(rest, strconv.Itoa(status)+" ")
+	if s, rejected := strings.CutPrefix(rest, "Request rejected ("+strconv.Itoa(status)+") · "); rejected {
+		said = s
+	}
+	if said = serverSideHint.ReplaceAllString(said, ""); !ok || said == rest || said == "" {
+		return nil
+	}
+	p["server_message"] = said
+	return p
 }
 
 // ccAPIErrorCategory is Claude Code's error of an API error message.
