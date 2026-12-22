@@ -380,6 +380,31 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}, nil
 }
 
+// worktreeLoss says what work ExitWorktree throws away when it removes
+// the session's worktree, for the question before it ("" for none, or
+// when the tool refuses anyway).
+func (m *workspaceModule) worktreeLoss(ctx context.Context, sessionID string) string {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || isolated(sess) {
+		return ""
+	}
+	st := worktreeSessionOf(sess)
+	if st == nil {
+		st = launchWorktreeOf(sess)
+	}
+	if st == nil || st.EnteredExisting {
+		return ""
+	}
+	files, commits, err := workspace.WorktreeChanges(ctx, st.WorktreePath, st.BaseCommit)
+	if err != nil || st.launched && st.BaseCommit == "" {
+		return fmt.Sprintf("Could not verify worktree state at %s. Removing may discard work permanently.", st.WorktreePath)
+	}
+	if files == 0 && commits == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Worktree has %s. Removing will discard this work permanently.", workSummary(files, commits, st.Branch, false))
+}
+
 // ExitWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeExit) (tools.Result, error) {
 	s := m.s

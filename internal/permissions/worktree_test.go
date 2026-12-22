@@ -72,8 +72,33 @@ func TestEnterWorktreeAsks(t *testing.T) {
 	if v := Evaluate(q(w, "EnterWorktree", `{}`, ModeBypass), rules(Deny)); v.Effect != Deny {
 		t.Errorf("a deny rule: %+v", v)
 	}
-	if v := Evaluate(q(w, "ExitWorktree", `{"action":"remove","discard_changes":true}`, ModeDefault), defaultRules()); v.Effect != Ask {
-		t.Errorf("discarding: %+v", v)
+	// Work would be lost: asked, unless a rule or the bypass mode allows it.
+	loss := "Worktree has 1 uncommitted file. Removing will discard this work permanently."
+	exit := func(mode Mode, rs RuleSet) Verdict {
+		x := q(w, "ExitWorktree", `{"action":"remove","discard_changes":true}`, mode)
+		x.WorktreeLoss = loss
+		return Evaluate(x, rs)
+	}
+	allow := defaultRules()
+	allow.Settings = []PolicyRule{{ID: "s:0", Source: SourceSettings, ToolPattern: "ExitWorktree", Effect: Allow}}
+	for _, mode := range []Mode{ModeDefault, ModeAcceptEdits} {
+		if v := exit(mode, defaultRules()); v.Effect != Ask || v.Reason != loss {
+			t.Errorf("%s discarding: %+v", mode, v)
+		}
+	}
+	if v := exit(ModeDontAsk, defaultRules()); v.Effect != Deny {
+		t.Errorf("dontAsk discarding: %+v", v)
+	}
+	if v := exit(ModeBypass, defaultRules()); v.Effect != Allow {
+		t.Errorf("bypass discarding: %+v", v)
+	}
+	if v := exit(ModeDefault, allow); v.Effect != Allow {
+		t.Errorf("discarding with a rule: %+v", v)
+	}
+	for in, want := range map[string]bool{`{"action":"remove","discard_changes":true}`: true, `{"action":"keep","discard_changes":true}`: false, `{"action":"remove"}`: false} {
+		if discardsWorktree([]byte(in)) != want {
+			t.Errorf("%s discards: want %v", in, want)
+		}
 	}
 	if o := GrantOptions(q(w, "EnterWorktree", `{"path":"`+far+`"}`, ModeDefault)); len(o) == 0 || o[0].Scope != ScopeOnce {
 		t.Errorf("options: %+v", o)

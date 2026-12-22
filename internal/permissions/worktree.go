@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -74,19 +75,28 @@ func managedWorktreeDirs(root string) []string {
 	}
 }
 
-// worktreeUnasked reports an EnterWorktree or ExitWorktree call that
-// needs no answer. Discarding a worktree's work asks.
-func worktreeUnasked(q Query, rs RuleSet, floor string) bool {
-	if q.Tool != enterWorktreeTool && q.Tool != exitWorktreeTool || floor != "" || rs.Default == Deny {
-		return false
+// WorktreeLossFunc says what work is lost when the session's worktree is
+// removed ("" for none).
+type WorktreeLossFunc func(ctx context.Context, sessionID string) string
+
+// SetWorktreeLoss installs the lookup (the workspace module).
+func (s *Service) SetWorktreeLoss(f WorktreeLossFunc) { s.worktreeLoss = f }
+
+// discardsWorktree reports an ExitWorktree call that removes the worktree
+// with the work in it.
+func discardsWorktree(input []byte) bool {
+	var in struct {
+		Action  string `json:"action"`
+		Discard bool   `json:"discard_changes"`
 	}
-	if q.Tool == exitWorktreeTool {
-		var in struct {
-			Discard bool `json:"discard_changes"`
-		}
-		if json.Unmarshal(q.Input, &in) != nil || in.Discard {
-			return false
-		}
+	return json.Unmarshal(input, &in) == nil && in.Action == "remove" && in.Discard
+}
+
+// worktreeUnasked reports an EnterWorktree or ExitWorktree call that
+// needs no answer. Throwing away work asks.
+func worktreeUnasked(q Query, rs RuleSet, floor string) bool {
+	if q.Tool != enterWorktreeTool && q.Tool != exitWorktreeTool || floor != "" || rs.Default == Deny || q.WorktreeLoss != "" {
+		return false
 	}
 	return bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }) == nil
 }

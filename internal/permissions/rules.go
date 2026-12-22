@@ -198,6 +198,9 @@ type Query struct {
 	// parameter rules read it, mcpparam.go) and for the worktree tools
 	// (worktree.go). Empty for other tools.
 	Input json.RawMessage
+	// WorktreeLoss says what work an ExitWorktree call throws away
+	// ("" for none and for other tools).
+	WorktreeLoss string
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (OWN-045, mcp_skill.go).
 	MCPSkill *tools.MCPSkill
@@ -798,6 +801,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// The session moves into a worktree of its own, or back.
 	if worktreeUnasked(q, rs, floor) {
 		return set(Allow, SourceDefault, "", "worktree of this session")
+	}
+	if q.Tool == exitWorktreeTool && q.WorktreeLoss != "" && q.Mode != ModeBypass && rs.Default != Deny &&
+		bestMatch(rs.All(), q, func(r PolicyRule) bool { return r.Effect == Allow || explicitAsk(&r) }) == nil {
+		return finish(Ask, SourceDefault, "", q.WorktreeLoss)
 	}
 
 	// Code Mode's REPL call (codemode.go).

@@ -191,6 +191,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 	if readsInput(req.Tool) {
 		q.Input = req.Input
 	}
+	if s.worktreeLoss != nil && req.Tool == exitWorktreeTool && discardsWorktree(req.Input) {
+		q.WorktreeLoss = s.worktreeLoss(ctx, req.SessionID)
+	}
 	if req.About != nil {
 		q.ToolLabel = req.About.Name
 		if req.About.MCPSkill != nil && req.Tool == SkillTool {

@@ -127,6 +127,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		},
 	})
 	s.perms.SetMemoryDirs(m.memoryDirs)
+	s.perms.SetWorktreeLoss(m.worktreeLoss)
 	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
