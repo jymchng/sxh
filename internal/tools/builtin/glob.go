@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -119,7 +120,11 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 	if err != nil {
 		return fail(err.Error())
 	}
-	files, err := globFiles(loc.Abs, pattern)
+	limit := grepTimeLimit(netx.LookupFor(ctx)) // Grep's: both are rg in Claude Code
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	files, stopped, err := globFiles(ctx, loc.Abs, pattern)
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -133,12 +138,18 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 		names[i] = t.ws.DisplayPath(f)
 	}
 	data := map[string]any{"count": len(names), "total": total, "truncated": truncated}
+	if stopped && len(names) == 0 {
+		return cutShort(parent, limit, false, "", data), nil
+	}
 	if len(names) == 0 {
 		return tools.Result{Output: "No files found", Data: data}, nil
 	}
 	out := strings.Join(names, "\n")
 	if truncated {
 		out += fmt.Sprintf("\n(Showing %d of %d matching files; %d more are not listed. Narrow the pattern or path to see the rest.)", len(names), total, total-len(names))
+	}
+	if stopped {
+		return cutShort(parent, limit, true, out, data), nil
 	}
 	return tools.Result{Output: out, Data: data}, nil
 }
@@ -147,14 +158,15 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 // ripgrep's --glob does (gitignore syntax: a pattern without a slash
 // matches a name at any depth, one with a slash is anchored at root),
 // hidden files included, no ignore file applied, symbolic links not
-// followed, oldest modification first.
-func globFiles(root, pattern string) ([]string, error) {
+// followed, oldest modification first. stopped: ctx ended the walk, with
+// what it had found.
+func globFiles(ctx context.Context, root, pattern string) (_ []string, stopped bool, _ error) {
 	st, err := os.Stat(root)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !st.IsDir() {
-		return nil, fmt.Errorf("Path is not a directory: %s", root)
+		return nil, false, fmt.Errorf("Path is not a directory: %s", root)
 	}
 	ov := newGlobOverride(root, pattern)
 	type hit struct {
@@ -162,9 +174,14 @@ func globFiles(root, pattern string) ([]string, error) {
 		mtime int64
 	}
 	var hits []hit
+	n := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // an unreadable folder is skipped
+		}
+		if n++; n%256 == 0 && ctx.Err() != nil {
+			stopped = true
+			return filepath.SkipAll
 		}
 		if p == root {
 			return nil
@@ -193,7 +210,7 @@ func globFiles(root, pattern string) ([]string, error) {
 	for i, h := range hits {
 		out[i] = h.path
 	}
-	return out, nil
+	return out, stopped, nil
 }
 
 // newGlobOverride compiles a Glob pattern as one rg --glob.

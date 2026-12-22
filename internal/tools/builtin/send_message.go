@@ -73,6 +73,10 @@ func (t *sendMessageTool) Definition() tools.Definition {
 	}
 }
 
+// WaitsForUser opts out of the executor timeout (tools.UserWaiter): in a
+// session without background tasks a call waits for the agent it resumed.
+func (t *sendMessageTool) WaitsForUser() bool { return true }
+
 // Summary implements the approval summary.
 func (t *sendMessageTool) Summary(input json.RawMessage) string {
 	var in struct {

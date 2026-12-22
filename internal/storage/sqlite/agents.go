@@ -106,14 +106,14 @@ func (AgentRepo) FinishRunTx(ctx context.Context, r Runner, childSessionID, chil
 }
 
 // RestartRunTx marks a finished run as running again for a new child
-// turn (a finished subagent resumed by a message or by user input). A
-// resumed run is always a background run: no tool call waits for it. It
-// returns false when the run is already running.
-func (AgentRepo) RestartRunTx(ctx context.Context, r Runner, childSessionID, childTurnID string, at time.Time) (bool, error) {
+// turn (a finished subagent resumed by a message or by user input).
+// background is false when a tool call waits for it. It returns false
+// when the run is already running.
+func (AgentRepo) RestartRunTx(ctx context.Context, r Runner, childSessionID, childTurnID string, at time.Time, background bool) (bool, error) {
 	res, err := r.ExecContext(ctx, `UPDATE subagent_runs
 		SET status='running', child_turn_id=?, result_preview='', error='', stopped_by='', runs=runs+1,
-		    background=1, started_at=?, completed_at=NULL
-		WHERE child_session_id=? AND status<>'running'`, childTurnID, nano(at), childSessionID)
+		    background=?, started_at=?, completed_at=NULL
+		WHERE child_session_id=? AND status<>'running'`, childTurnID, boolInt(background), nano(at), childSessionID)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: restart subagent run %s: %w", childSessionID, err)
 	}

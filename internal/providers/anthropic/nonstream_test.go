@@ -256,3 +256,20 @@ func TestNonStreamingUnrecognized400(t *testing.T) {
 		t.Errorf("requests = %+v, want two without streaming", s.seen)
 	}
 }
+
+// A refusal of a picture is not sent again as it was: the agent loop
+// sends the request without the picture (Claude Code 2.1.354, captures
+// image-refusing-model and damaged-images).
+func TestMediaRefusalIsNotSentAgain(t *testing.T) {
+	for _, m := range []string{"claude-opus-5-5 does not support image input.", "Could not process image", "messages.0.content.1.image.source.base64.data: bad"} {
+		var s nsServer
+		srv := s.start(t, func(_ int, _ bool, w http.ResponseWriter) {
+			writeJSON(w, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"`+m+`"}}`)
+		})
+		a := New(Options{BaseURL: srv.URL, APIKey: "ak-test", Model: "claude-opus-5-5", Client: srv.Client()})
+		_, err := a.CreateResponse(context.Background(), nsRequest())
+		if _, ok := providers.ClassifyMediaRefusal(err); !ok || len(s.seen) != 1 {
+			t.Errorf("%s: %d requests, err %v", m, len(s.seen), err)
+		}
+	}
+}

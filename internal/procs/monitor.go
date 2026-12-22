@@ -350,7 +350,7 @@ func (rt *monitorRT) onLine(line string) {
 		if len(line) > cfg.MonitorMaxLineBytes {
 			line = strings.ToValidUTF8(line[:cfg.MonitorMaxLineBytes], "") + "… [line truncated]"
 		}
-		rt.pending = append(rt.pending, strings.ToValidUTF8(line, "�"))
+		rt.pending = append(rt.pending, strings.ReplaceAll(strings.ToValidUTF8(line, "�"), "\x00", " "))
 	} else {
 		rt.dropped++
 	}

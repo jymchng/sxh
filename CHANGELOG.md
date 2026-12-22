@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.116 — 2026-12-22 — conversations that broke or lost text
+
+- **Damaged images** no longer make every later request of a conversation fail. The model is told what is wrong with the image, and the good images beside it are still sent.
+- **Models that take no images.** A conversation with images goes on with such a model, `/compact` included: the images are left out and you see one notice. Another model gets the images of your prompts again.
+- **Images from MCP tools** and from `-p --input-format stream-json` now reach the model.
+- **NUL bytes in command output** (`find -print0`) reach the model as spaces. Some endpoints refused every later request after one.
+- **A transcript file that cannot be written** is now told below the input box, and on stderr with `-p`. The conversation itself is safe in the database.
+- **Queued messages.** Up takes back the message and leaves a slash command queued before it. A queued prompt keeps the editor selection it was typed with.
+- **Agents view.** A reply you are typing no longer goes to another session when its row disappears.
+- **Grep and Glob** say when your message or the time limit cut them short, and keep what they had found. The time limit now also applies to Glob.
+- **MCP sign-in.** `sxh mcp login` without a terminal no longer forgets the stored sign-in, and a web page returned in place of an answer is explained in words.
+- **With background tasks off**, SendMessage to a finished agent waits for its report.
+
 ## v0.1.115 — 2026-12-22 — sandbox questions about paths; /goal
 
 - **Paths the sandbox asks about.** `sandbox.filesystem.ask` lists paths that sandboxed commands cannot open until you allow them on a prompt, for the session or always. A deny rule still wins, and a project's settings cannot open anything new.

@@ -1186,7 +1186,10 @@ func (h *Hub) follow() { h.selLoose = false }
 // follows its row; one that never was listed goes to the first session;
 // one whose row left takes the row at the same index, the last row when
 // there is none. With the peek open the peek follows a session row and
-// closes on a group header (Claude Code closes the preview there).
+// closes on a group header (Claude Code closes the preview there). A
+// reply typed for the row that left goes to no other session: the box
+// closes and the first row is selected (Claude Code 2.1.354, live,
+// capture cc-2.1.354/agents-reply-row-gone).
 func (h *Hub) syncSel() []listRow {
 	rows := h.listRows()
 	if len(rows) == 0 {
@@ -1200,6 +1203,14 @@ func (h *Hub) syncSel() []listRow {
 	case i < 0 && !h.selSeen:
 		h.sel, h.selLoose = firstSession(rows), false
 		h.selIdx, h.selSeen = indexKey(rows, h.sel), true
+		return rows
+	}
+	if i < 0 && h.peekOpen && !h.rep.Empty() {
+		h.disarmOther(rows[0].key)
+		h.stashReply() // for when the row is listed again
+		h.peekOpen, h.peek, h.result = false, nil, ""
+		h.comment, h.qPick, h.armed = false, 0, -1
+		h.sel, h.selLoose, h.selIdx = rows[0].key, false, 0
 		return rows
 	}
 	// The row left the list, or the selection is at its index since an

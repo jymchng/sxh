@@ -68,6 +68,8 @@ type SessionFiles struct {
 	SessionEnv     string          `json:"session_env"`
 	JobState       string          `json:"job_state"`
 	Exists         map[string]bool `json:"exists"`
+	// TranscriptHealth is set while the transcript cannot be written.
+	TranscriptHealth *TranscriptHealth `json:"transcript_health,omitempty"`
 }
 
 // StatusFor builds the storage.status result.
@@ -122,7 +124,8 @@ func (m *Module) StatusFor(ctx context.Context, sessionID string) (Status, error
 		SessionDir: filepath.Join(filepath.Dir(ts.path), sessionID),
 		Todos:      l.Todos(sessionID), Tasks: l.Tasks(sessionID), Plan: l.Plan(sessionID),
 		FileHistory: l.FileHistory(sessionID), SessionEnv: l.SessionEnv(sessionID),
-		JobState: filepath.Join(l.Job(runtimedir.SessionShort(sessionID)), "state.json"),
+		TranscriptHealth: m.transcriptHealth(sessionID),
+		JobState:         filepath.Join(l.Job(runtimedir.SessionShort(sessionID)), "state.json"),
 	}
 	f.Exists = map[string]bool{}
 	for k, p := range map[string]string{"transcript_path": f.TranscriptPath, "session_dir": f.SessionDir, "todos": f.Todos,

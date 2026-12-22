@@ -414,3 +414,22 @@ func TestShellSandboxSchema(t *testing.T) {
 		t.Fatalf("dangerouslyDisableSandbox missing without a sandbox: %s", off.InputSchema)
 	}
 }
+
+// D354-65: a NUL byte in a command's output reaches the model as a space
+// (Claude Code 2.1.354, live, capture cc-2.1.354/nul-output); it ended
+// the conversation at gateways that refuse one.
+func TestShellNULBytesAreSpaces(t *testing.T) {
+	_, reg := shellRegistry(t, DefaultShellConfig())
+	for cmd, want := range map[string]string{
+		`printf 'a\0b\0\0c\0'`:         "a b  c",
+		`printf 'e\0rr' >&2; exit 3`:   "Exit code 3\ne rr",
+		`printf '\0'`:                  "", // the request says "(Bash completed with no output)"
+		`printf 'x\001y\0' ; printf z`: "x\x01y z",
+	} {
+		in, _ := json.Marshal(map[string]string{"command": cmd})
+		res := run(t, reg, "Bash", string(in))
+		if got := strings.TrimSpace(res.Output); got != want {
+			t.Errorf("%s: %q, want %q", cmd, res.Output, want)
+		}
+	}
+}

@@ -104,10 +104,11 @@ type sdkUser struct {
 	// n numbers the message; text is its prompt; local: a slash command
 	// (or an empty message), which runs here at its turn; held: the
 	// daemon's queue did not take it.
-	n     int
-	text  string
-	local bool
-	held  bool
+	n      int
+	text   string
+	images []daemonlink.SubmitImage
+	local  bool
+	held   bool
 	// turnID is the daemon's queued turn that carries the message while
 	// a turn works (headless_sdk_fold.go); the run follows it from the
 	// event cursor after.
@@ -321,7 +322,8 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 		case "control_response":
 			c.deliver(msg)
 		case "user":
-			u := sdkUser{msg: msg, line: line, text: userPrompt(msg["message"]), requeueMS: requeueOf(msg)}
+			u := sdkUser{msg: msg, line: line, requeueMS: requeueOf(msg)}
+			u.text, u.images = promptOf(msg["message"])
 			u.uuid, _ = msg["uuid"].(string)
 			u.local = !plainPrompt(u.text, c.noSlash)
 			c.mu.Lock()

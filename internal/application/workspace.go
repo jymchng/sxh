@@ -958,7 +958,7 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	}
 	content := shellContent{
 		ShellID: shellID, Command: opts.Command,
-		Stdout: strings.ToValidUTF8(string(res.Stdout), "\uFFFD"), Stderr: strings.ToValidUTF8(string(res.Stderr), "\uFFFD"),
+		Stdout: tools.SpaceNULs(strings.ToValidUTF8(string(res.Stdout), "\uFFFD")), Stderr: tools.SpaceNULs(strings.ToValidUTF8(string(res.Stderr), "\uFFFD")),
 		ExitCode: res.ExitCode, TimedOut: res.TimedOut, DurationMS: res.Duration.Milliseconds(),
 		Truncated: written["stdout"] > limit || written["stderr"] > limit,
 		NoReply:   !opts.Respond,

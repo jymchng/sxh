@@ -570,9 +570,14 @@ type endedTurn struct {
 func (m *Module) syncSession(ctx context.Context, sessionID string, ended *endedTurn) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.syncLocked(ctx, sessionID, ended); err != nil && ctx.Err() == nil {
+	err := m.syncLocked(ctx, sessionID, ended)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
 		m.log.Warn("homestore: transcript", "session", sessionID, "err", err)
 	}
+	m.noteHealth(ctx, sessionID, err, ended != nil)
 }
 
 func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedTurn) error {

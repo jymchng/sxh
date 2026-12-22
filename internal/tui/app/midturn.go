@@ -60,7 +60,7 @@ func (m *Model) sendCommandPrompt(text string) tea.Cmd {
 		// Sent now (Ctrl+X Ctrl+S): delivered into the running turn.
 		delete(st.now, text)
 		if m.s.ActiveTurn() != nil && m.o.Role.CanSubmit() {
-			return m.submitNow([]string{text}, text, st.nowHeld && len(st.now) == 0, false)
+			return m.submitNow(nil, []string{text}, text, st.nowHeld && len(st.now) == 0, false)
 		}
 	}
 	st.fromCommand = true
@@ -91,9 +91,29 @@ const (
 type localInput struct {
 	text string
 	kind inputKind
-	// prior: the daemon's queued prompts when `!` input was queued; a
-	// prompt not among them was queued after it (send now).
+	// prior: the daemon's queued prompts when this was queued; a prompt
+	// not among them was queued after it.
 	prior map[string]bool
+	// ide is the editor selection a prompt was typed with (nil: none).
+	ide *daemonlink.IDESelection
+}
+
+// behindTurns notes the daemon's prompts q is queued behind.
+func (m *Model) behindTurns(q localInput) localInput {
+	q.prior = map[string]bool{}
+	for _, t := range m.s.QueuedUserTurns() {
+		q.prior[t.ID] = true
+	}
+	return q
+}
+
+// queuePrompt puts a prompt into the client's own queue, with the editor
+// selection shown now: one made later belongs to the next prompt
+// (D354-95).
+func (m *Model) queuePrompt(text string) {
+	q := m.behindTurns(promptInput(text))
+	q.ide = m.ideTake()
+	m.queue = append(m.queue, q)
 }
 
 func promptInput(text string) localInput { return localInput{text: text} }
@@ -108,13 +128,13 @@ func (q localInput) draft() string {
 
 // localPrompts lists the prompts of the client's queue (what send now
 // may send; commands and `!` input are never sent into a turn).
-func (m *Model) localPrompts() (texts []string) {
+func (m *Model) localPrompts() (ps []localInput) {
 	for _, q := range m.queue {
 		if q.kind == inputPrompt {
-			texts = append(texts, q.text)
+			ps = append(ps, q)
 		}
 	}
-	return texts
+	return ps
 }
 
 // dropLocalPrompts removes the prompts from the client's queue and keeps
@@ -176,13 +196,7 @@ func (m *Model) queueWhileBusy(q localInput) bool {
 	if (!m.busy() && !m.shellHolding()) || !m.o.Role.CanSubmit() {
 		return false
 	}
-	if q.kind == inputShell {
-		q.prior = map[string]bool{}
-		for _, t := range m.s.QueuedUserTurns() {
-			q.prior[t.ID] = true
-		}
-	}
-	m.queue = append(m.queue, q)
+	m.queue = append(m.queue, m.behindTurns(q))
 	return true
 }
 
@@ -214,6 +228,7 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 		}
 		return m.trackLocal(m.runCommand(name, args))
 	}
+	defer m.ideSending(q.ide)()
 	return m.doSubmit(q.text, false)
 }
 

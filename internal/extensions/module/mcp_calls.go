@@ -412,7 +412,7 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 	if out == "" && len(res.StructuredContent) > 0 {
 		out = string(res.StructuredContent)
 	}
-	return tools.Result{Output: out, IsError: res.IsError, Data: data}
+	return tools.Result{Output: out, IsError: res.IsError, Data: data, Parts: imageParts(res.Content)}
 }
 
 // limited applies the MCP output limit (mcp_output.go) to a call's
@@ -422,7 +422,7 @@ func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
 	if cc.SessionID != "" {
 		dir = t.m.app.ToolResultsDir(cc.SessionID)
 	}
-	out := limitMCPOutput(res, t.tool, t.server, dir, cc.CallID)
+	out := withMCPImages(limitMCPOutput(res, t.tool, t.server, dir, cc.CallID), res.Output, t.server, dir)
 	if !res.IsError {
 		// Clients show "Large MCP response (~Nk tokens)" over 10,000
 		// estimated tokens (four characters each; Claude Code).

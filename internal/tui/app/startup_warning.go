@@ -30,7 +30,7 @@ func (m *Model) startupWarningRow(w int) string {
 // CLAUDE_CODE_SKIP_PROMPT_HISTORY, live).
 func (m *Model) unsavedRow(w int) []string {
 	if m.o.Unsaved == "" {
-		return nil
+		return m.transcriptHealthRows(w)
 	}
 	return []string{"  " + m.th.Render(theme.Warning, term.Truncate(m.g.Warning+" "+m.o.Unsaved, max(w-4, 1)))}
 }

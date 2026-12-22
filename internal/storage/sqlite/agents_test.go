@@ -64,11 +64,11 @@ func TestAgentRepoRuns(t *testing.T) {
 	}
 
 	// A finished child resumed by a message runs again.
-	if ok, _ := repo.RestartRunTx(ctx, db.SQL(), c2.ID, "trn_new", base); ok {
+	if ok, _ := repo.RestartRunTx(ctx, db.SQL(), c2.ID, "trn_new", base, true); ok {
 		t.Fatal("a running run cannot be restarted")
 	}
 	_ = repo.SetRunStoppedByTx(ctx, db.SQL(), c1.ID, "client")
-	if ok, err := repo.RestartRunTx(ctx, db.SQL(), c1.ID, "trn_c1b", base.Add(2*time.Second)); err != nil || !ok {
+	if ok, err := repo.RestartRunTx(ctx, db.SQL(), c1.ID, "trn_c1b", base.Add(2*time.Second), true); err != nil || !ok {
 		t.Fatalf("restart: %v %v", ok, err)
 	}
 	got, _ = repo.GetRunTx(ctx, db.SQL(), c1.ID)

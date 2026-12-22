@@ -15,6 +15,7 @@ Features (`runtime.capabilities.features`):
 |---|---|
 | `home_store` | `storage.status` and `storage.cleanup` exist; the daemon writes the files below |
 | `session_transcript_file` | every session has `projects/<slug>/<session>.jsonl`; hooks receive it as `transcript_path` |
+| `transcript_health` | the ephemeral event `session.transcript_health` says when a session's transcript file cannot be written (below) |
 | `retention` | `cleanupPeriodDays` is applied |
 | `transcript_request_records` | the transcript carries Claude Code's fact rows and request records (below) |
 
@@ -50,6 +51,16 @@ character that is not a letter or a digit replaced by `-`; a slug over
 | `<dir>/session-env/<session>/<event>-hook-<n>.sh` | The file a `SessionStart` hook is given in `SXH_ENV_FILE` and `CLAUDE_ENV_FILE` ([extensions](extensions.md)) | By the hook |
 | `<dir>/.last-cleanup` | When the retention sweep last ran (RFC 3339) | By the sweep |
 | `~/.sxh.json` (`<dir>/.sxh.json` for a data directory of its own) | `projects.<workspace>`: `hasTrustDialogAccepted` and the last session's figures (`lastSessionId`, `lastCost`, `lastAPIDuration`, `lastDuration`, `lastStartTime`, `lastLinesAdded`, `lastLinesRemoved`, `lastTotalInputTokens`, `lastTotalOutputTokens`, `lastTotalCacheCreationInputTokens`, `lastTotalCacheReadInputTokens`, `lastModelUsage`, `lastGracefulShutdown`, `lastVersionBase`, `lastSessionFirstPrompt`) | When a turn or the session ends |
+
+**A transcript that cannot be written** (feature `transcript_health`;
+Claude Code 2.1.354, D354-32). `session.transcript_health` (ephemeral) is
+sent when writing the session's file begins to fail or works again, and in
+each turn and at its end while it fails: `{state, dir, root, reason, code}`.
+`state` is `blocked` (a file or a broken link is in the way of `dir`, the
+project's folder with `~` for the home directory), `failing` (`reason`,
+such as `permission denied`, and `code`, such as `EACCES`; `root` is the
+data directory) or `ok`. The conversation is in the database and is not
+lost; the file gets the missing rows once it can be written.
 
 **Project folder name** (feature `project_dir_name`, owner decision
 OWN-039). The folder of a session's project under `projects/`
@@ -191,7 +202,8 @@ Role: observer. Params: `{session_id?: string}`.
     "session_id", "transcript_path", "project": string,
     "item_seq": int,             // the last conversation sequence in the file
     "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": string,
-    "exists": {"transcript_path", "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": bool}
+    "exists": {"transcript_path", "session_dir", "todos", "tasks", "plan", "file_history", "session_env", "job_state": bool},
+    "transcript_health": {...}   // while the transcript cannot be written: the event's payload (feature transcript_health)
   }
 }
 ```

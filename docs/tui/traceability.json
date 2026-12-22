@@ -7793,5 +7793,47 @@
     "impl": "internal/netx/headervalue.go (HeaderValueError, HeaderValueProblem); internal/providers/keyfunc.go checkRequestHeaders; internal/providers/errors.go, apierror.go; internal/config/headers.go (CheckCustomHeaders, header_env values)",
     "notes": "OWN-101 (coordinator item 6). Claude Code's InvalidRequestHeaderValueError messages. sxh names its own sources; Go refuses every control character but tab, which then reads with Claude Code's own fallback wording.",
     "tests": "TestHeaderValueProblem (internal/netx), TestSendWithKeyRefusesInvalidHeaderValues (internal/providers), TestRequestHeaderValueErrors (internal/config)"
+  },
+  "TOOL-133": {
+    "impl": "internal/tools/builtin/read_image.go; internal/server/input_images.go; internal/extensions/module/mcp_images.go; internal/providers/imagesout.go; internal/runtime/agent/mediastrip.go; internal/history/summarize.go; cmd/sxh/headless_images.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestDamagedImages, TestDamagedImagesOverTheLimit; internal/server: TestTurnDamagedImage; internal/extensions/module: TestMCPResultImages; internal/providers: TestLeaveOutImages; internal/history: TestL3ModelWithoutImageInput; internal/tui/transcript: TestPromptDamagedImageRows; cmd/sxh: TestStreamPromptImages, TestHeadlessModelWithoutImages"
+  },
+  "TOOL-134": {
+    "impl": "internal/tools/commandtext.go; internal/tools/messagestop.go; internal/tools/builtin/searchstop.go, grep.go, glob.go; internal/runtime/agent/stopcause.go, loop.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestShellNULBytesAreSpaces, TestSearchCutShort, TestSearchStopsForMessage; internal/runtime/agent: TestMessageStopKeepsThePartialResult"
+  },
+  "STORE-16": {
+    "impl": "internal/homestore/health.go; internal/tui/app/transcript_health.go; cmd/sxh/headless_unsaved.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/homestore: TestTranscriptHealthEvent, TestTranscriptHealthOf; internal/tui/app: TestTranscriptHealthRow; cmd/sxh: TestTranscriptUnsavedWarning"
+  },
+  "COMP-43": {
+    "impl": "internal/tui/app/queue.go (takeable), midturn.go, ide_selection.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/tui/app: TestTakeable, TestUpKeepsCommandBeforeMessage, TestIDESelectionOfLocalQueue"
+  },
+  "HUB-39": {
+    "impl": "internal/tui/hub/hub.go (syncSel)",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubReplyWhenItsRowLeaves"
+  },
+  "HUB-40": {
+    "impl": "internal/application/agents_resumewait.go, messaging.go, agents.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/agents: TestSendMessageWaitsForTheResumedAgent"
+  },
+  "EXT-36": {
+    "impl": "internal/mcp/mcpcli/auth.go; internal/mcp/oauth.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestLoginLogout; internal/mcp: TestSignInWebPage"
   }
 }

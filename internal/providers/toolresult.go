@@ -27,7 +27,7 @@ func EmptyResultText(tool string) string {
 // the agent loop and for results replayed from a stored history. tool is
 // the name of the call the result answers (see ToolNames).
 func (b ToolResultBlock) ModelText(tool string) string {
-	if strings.TrimSpace(b.Content) != "" || b.HasMedia() {
+	if strings.TrimSpace(b.Content) != "" || b.SendParts() {
 		return b.Content
 	}
 	if b.IsError {

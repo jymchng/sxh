@@ -112,6 +112,11 @@ type InputImage struct {
 	// started, so tools and subagents can open it (Claude Code 2.1.347,
 	// D347-24); empty when it could not be saved.
 	Path string `json:"path,omitempty"`
+	// Error says why the model gets no picture (Claude Code 2.1.354,
+	// D354-64: a damaged file, which the API would refuse with the whole
+	// request, now and in every later one): a text with it stands in the
+	// picture's place. Data holds the file's bytes until they are saved.
+	Error string `json:"error,omitempty"`
 }
 
 // InputImages returns the images of a turn's input (nil for none).

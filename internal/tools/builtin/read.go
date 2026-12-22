@@ -243,7 +243,7 @@ func (r *reader) read(st os.FileInfo) (tools.Result, error) {
 	case ext == ".pdf":
 		return r.pdf()
 	case ext == "":
-		if head, err := readHead(r.abs, 16); err == nil && imageMediaType(head) != "" && st.Mode().IsRegular() {
+		if head, err := readHead(r.abs, 16); err == nil && ImageMediaType(head) != "" && st.Mode().IsRegular() {
 			return r.image()
 		}
 	}

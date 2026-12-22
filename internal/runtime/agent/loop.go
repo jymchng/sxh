@@ -440,6 +440,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		req.Messages = withDynamic(req.Messages, asm.dynamic)
 		cs.Dynamic = asm.dynamic
 
+		// A model that refused images gets none (Claude Code 2.1.354).
+		leftOut := false
+		req.Messages, leftOut = providers.LeaveOutImages(req.Messages, req.Model)
+
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
 			"iteration": iteration,
 		})
@@ -476,7 +480,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// The API refused a picture or a document: it is taken out
 			// of the conversation and the call is made again (Claude
 			// Code's media-strip retry, mediastrip.go).
-			if mr, refused := providers.ClassifyMediaRefusal(err); refused && mediaStrips < maxMediaStrips {
+			if mr, refused := providers.ClassifyMediaRefusal(err); refused && mediaStrips < MaxMediaStrips {
 				stripped, serr := l.stripRefusedMedia(ctx, cs, tr, mr, mediaStrips == 0, !settings.Headless)
 				if serr != nil {
 					return fail(serr)
@@ -523,6 +527,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// code enriches usage.recorded transactionally through an event
 		// commit hook (application.EventService.RegisterCommitHook).
 		hooks.afterModel(ctx, cs, res)
+		if leftOut {
+			res.Message.ImagesLeftOutFor = req.Model
+		}
 		if res.Usage != nil && !res.Usage.IsZero() {
 			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, usagePayload(tr, cs, iteration, res, false))
 		}
@@ -559,7 +566,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 		if text != "" || len(uses) > 0 {
 			m := assistantMessage(text, uses)
-			m.Thinking = res.Message.Thinking
+			m.Thinking, m.ImagesLeftOutFor = res.Message.Thinking, res.Message.ImagesLeftOutFor
 			messages = append(messages, m)
 		}
 		if text != "" {
@@ -694,7 +701,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
-		rejected, deferred := false, false
+		rejected, deferred, cutForMessage := false, false, false
 		refused := false  // the user said No to a call (not: stopped the turn)
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
@@ -876,6 +883,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 				out.Data["interrupted"] = true
 				refused = true
+			} else if saysMessageStop(ctx, out) {
+				// Its result stands, and the message follows it without
+				// "[Request interrupted …]" (Claude Code 2.1.354, live).
+				rejected, cutForMessage = true, true
 			} else if UserInterrupted(ctx) {
 				// The user stopped the turn while the call ran: Claude
 				// Code records the refusal, from 2.1.352 with a
@@ -996,6 +1007,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			messages = appendSystemText(messages, n)
 		}
 		if rejected {
+			if cutForMessage {
+				return "", ErrInterrupted
+			}
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
 			record := map[string]any{"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt}
@@ -2425,6 +2439,9 @@ func apiIDs(content map[string]any, msg providers.Message) map[string]any {
 	}
 	if msg.RequestID != "" {
 		content["request_id"] = msg.RequestID
+	}
+	if msg.ImagesLeftOutFor != "" {
+		content["images_left_out_for"] = msg.ImagesLeftOutFor
 	}
 	// The usage of the response's first event ("start_usage", feature
 	// item_start_usage): Claude Code writes each assistant message with

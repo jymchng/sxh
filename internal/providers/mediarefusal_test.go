@@ -25,6 +25,9 @@ func TestClassifyMediaRefusal(t *testing.T) {
 		{"model without PDFs", 400, "This model does not support PDF input.", MediaRefusal{Kind: MediaDocument, UnsupportedByModel: true}, true},
 		{"too much media", 400, "Too much media: 120 document pages + 10 images > 100", MediaRefusal{Kind: MediaDocument, Budget: true}, true},
 		{"422", 422, "Could not process image", MediaRefusal{Kind: MediaImage}, true},
+		{"model without images", 400, "claude-x does not support image input.", MediaRefusal{Kind: MediaImage, UnsupportedByModel: true}, true},
+		{"model without images, quoted", 400, "'claude-x' does not support images.", MediaRefusal{Kind: MediaImage, UnsupportedByModel: true}, true},
+		{"a sentence about images", 400, "The model claude-x does not support image input.", MediaRefusal{}, false},
 		{"another 400", 400, "max_tokens: 99999 > 64000", MediaRefusal{}, false},
 		{"a 500", 500, "Could not process image", MediaRefusal{}, false},
 	}

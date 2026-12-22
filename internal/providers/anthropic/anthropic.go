@@ -570,7 +570,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				shape := resultShapes[toolNames[tb.CallID]]
 				rb.ErrorSet = shape.errorSet
 				switch {
-				case tb.HasMedia():
+				case tb.SendParts():
 					rb.Blocks = resultBlocks(tb.Parts)
 				case shape.textBlocks && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
@@ -1094,6 +1094,12 @@ func finalHealRequest(req providers.Request, inlined bool) providers.Request {
 // the model's limits, not a field a targeted recovery names.
 func unrecognized400(status int, body []byte) bool {
 	if status != http.StatusBadRequest {
+		return false
+	}
+	if providers.RefusesMedia(body) {
+		// A picture or document the agent loop leaves out: Claude Code
+		// sends that request next, not this one again (2.1.354, captures
+		// image-refusing-model and damaged-images).
 		return false
 	}
 	t := strings.ToLower(string(body))

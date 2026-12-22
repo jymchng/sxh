@@ -72,3 +72,25 @@ func TestUserImageBlock(t *testing.T) {
 		t.Fatalf("content: %v", content)
 	}
 }
+
+// A picture that became a text (removed, damaged, a model without
+// images) reaches the model as that text, not as "Read image (…)".
+func TestToolResultPartsOfTextOnly(t *testing.T) {
+	var got map[string]any
+	srv := serveSSE(t, okSSE, &got)
+	call := func(id string) providers.ContentBlock {
+		return providers.ToolUseBlock{CallID: id, Name: "Read", Input: json.RawMessage(`{}`)}
+	}
+	runStream(t, srv, providers.Request{Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "look"}}},
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{call("c1"), call("c2")}},
+		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
+			providers.ToolResultBlock{CallID: "c1", Content: "Read image (3 bytes)", Parts: []providers.ResultPart{{Type: "text", Text: "[Image removed]"}}},
+			providers.ToolResultBlock{CallID: "c2", Content: "same", Parts: []providers.ResultPart{{Type: "text", Text: "same"}}},
+		}},
+	}})
+	raw, _ := json.Marshal(got["messages"].([]any)[2].(map[string]any)["content"])
+	if want := `[{"content":[{"text":"[Image removed]","type":"text"}],"tool_use_id":"c1","type":"tool_result"},{"content":"same","tool_use_id":"c2","type":"tool_result"}]`; string(raw) != want {
+		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
+	}
+}

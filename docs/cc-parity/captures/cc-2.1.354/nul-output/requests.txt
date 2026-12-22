@@ -1,0 +1,32 @@
+######## z1: commands that print NUL bytes
+--- 1 200 claude-opus-5-5 tools 12
+   u T:go
+--- 2 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Bash{"command": "printf 'a\\0b\\0\\0c\\0'", "description": "x"}
+   a U:Bash{"command": "printf 'e\\0rr' >&2; exit 3", "description": "x"}
+   a U:Bash{"command": "printf '\\0'", "description": "x"}
+   a U:Bash{"command": "printf 'x\\001\\002\\033[31mred\\033[0m\\177\\010y\\0'", "description": "x"}
+   a U:Bash{"command": "head -c 40000 /dev/zero", "description": "x"}
+   a U:Bash{"command": "printf 'bg\\0out'", "description": "x", "run_in_background": true}
+   u R:a b  c
+   u R!:Exit code 3
+e rr
+   u R:Command running in background with ID: by21b7fng. Output is being written to: /tmp/claude-1001/-home-sxh-user1--cache-sxh-own112-conv-r-z1-2-1-354-w/e7097d64-cb4c-48ea-a895-fc1230fe82d1/tasks/by21b7fng.output. You will be notified when it completes. To check interim output, use Read on that file path.
+   u R:x[31mred[0my
+   u R:(Bash completed with no output)
+   u R:<persisted-output>
+Output too large (39.1KB). Full output saved to: /home/sxh-user1/.cache/sxh-own112-conv/r/z1-2.1.354/home/.claude/projects/-home-sxh-user1--cache-sxh-own112-conv-r-z1-2-1-354-w/e7097d64-cb4c-48ea-a895-fc1230fe82d1/tool-results/bw314nhqz.txt
+
+Preview (first 2KB):
+
+</persisted-output>
+   s T:[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>by21b7fng</task-id>
+<tool-use-id>toolu_f</tool-use-id>
+<output-file>/tmp/clau

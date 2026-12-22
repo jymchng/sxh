@@ -71,3 +71,27 @@ func TestUnsavedSession(t *testing.T) {
 		t.Errorf("no warning:\n%s", v)
 	}
 }
+
+// D354-32: a transcript that cannot be written shows above the mode line
+// until it can (Claude Code 2.1.354, captures cc-2.1.354/transcript-unsaved).
+func TestTranscriptHealthRow(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	send := func(h map[string]any) string {
+		f.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{f.eph("session.transcript_health", h)}})
+		return strings.Join(strings.Fields(f.screen()), " ")
+	}
+	for _, tc := range []struct {
+		h    map[string]any
+		want string
+	}{
+		{map[string]any{"state": "blocked", "dir": "~/.sxh/projects/-w"}, "⚠ Can't save this conversation's transcript · check for a file or broken link blocking any part of ~/.sxh/projects/-w"},
+		{map[string]any{"state": "failing", "reason": "permission denied", "code": "EACCES"}, "⚠ Transcript writes are failing (permission denied — EACCES) · recent messages may be missing from the transcript file"},
+	} {
+		if v := send(tc.h); !strings.Contains(v, tc.want) {
+			t.Errorf("want %q in\n%s", tc.want, v)
+		}
+	}
+	if v := send(map[string]any{"state": "ok"}); strings.Contains(v, "ranscript") {
+		t.Errorf("the warning stays:\n%s", v)
+	}
+}

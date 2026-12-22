@@ -314,7 +314,7 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 		if !notice {
 			for _, im := range images {
 				if im.Path != "" {
-					blocks = append(blocks, providers.TextBlock{Text: agent.ImageSourceText(im.Path)})
+					blocks = append(blocks, providers.TextBlock{Text: agent.InputImageSource(im.Path, im.Error)})
 				}
 			}
 		}
@@ -344,7 +344,7 @@ func joinedAsLine(content json.RawMessage) json.RawMessage {
 func imageBlocks(images []turn.InputImage) []providers.ContentBlock {
 	var out []providers.ContentBlock
 	for _, im := range images {
-		out = append(out, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+		out = append(out, agent.InputImageBlock(im.MediaType, im.Data, im.Error))
 	}
 	return out
 }
@@ -556,7 +556,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 func inputImagePaths(t *turn.Turn) []string {
 	var out []string
 	for _, im := range t.InputImages() {
-		if im.Path != "" && im.Data != "" {
+		if im.Path != "" && im.Error == "" {
 			out = append(out, im.Path)
 		}
 	}

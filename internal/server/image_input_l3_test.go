@@ -266,3 +266,48 @@ func TestTurnImagesSavedToFiles(t *testing.T) {
 	reqs = f.Requests()
 	check(reqs[len(reqs)-1], "history")
 }
+
+// D354-64 (Claude Code 2.1.354, captures cc-2.1.354/damaged-images): a
+// damaged picture does not go to the API, which would refuse this
+// request and every later one. The prompt is sent, the good picture
+// beside it too, and a text says what is wrong with the other.
+func TestTurnDamagedImage(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	e := startE1(t, nil)
+	ctx := context.Background()
+	good := testPNG(t, 8, 8)
+	bad := good[:len(good)-12]
+	const problem = "Unable to resize image — the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy."
+	var up struct {
+		ImageID, Error string
+		Complete       bool
+	}
+	var raw map[string]any
+	if err := e.c.Do(ctx, "input.image.upload", map[string]any{"session_id": e.sid, "data": base64.StdEncoding.EncodeToString(bad), "last": true}, &raw); err != nil {
+		t.Fatal(err)
+	}
+	up.ImageID, _ = raw["image_id"].(string)
+	if up.Error, _ = raw["error"].(string); up.Error != problem || up.ImageID == "" {
+		t.Fatalf("upload: %v", raw)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"seen"}})
+	var tr struct {
+		ID string `json:"id"`
+	}
+	if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": []any{
+		map[string]any{"type": "text", "text": "[Image #1] [Image #2] compare"},
+		map[string]any{"type": "image", "image_id": up.ImageID},
+		map[string]any{"type": "image", "media_type": "image/png", "data": base64.StdEncoding.EncodeToString(good)},
+	}}, &tr); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(tr.ID, "COMPLETED")
+	reqs := e.d.Fake().Requests()
+	images, text := requestImages(reqs[len(reqs)-1])
+	if len(images) != 1 || images[0].Data != base64.StdEncoding.EncodeToString(good) {
+		t.Fatalf("%d images sent, want the good one", len(images))
+	}
+	if !strings.Contains(text, "[Image could not be processed: "+problem+"]") || !strings.Contains(text, "[Image source: ") || !strings.Contains(text, "[Image: source: ") {
+		t.Fatalf("text %q", text)
+	}
+}

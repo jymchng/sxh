@@ -1,0 +1,113 @@
+######## sm1: 
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "name": "worker", "run_in_backgro
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: aac16936eb2282d2c (use SendMessage with to: 'aac16936eb2282d2c', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 2285</usage>"]
+   a U:SendMessage{"to": "worker", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent worker","resumedAgentId":"aac16936eb2282d2c","pin":{"id":"aac16936eb2282d2c","name":"worker","ref":"f42286"}}']
+   a T:Hi.
+######## ism1: 
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: aec1fa7a551a72d75 (use SendMessage with to: 'aec1fa7a551a72d75', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 4102</usage>"]
+   a U:SendMessage{"to": "aec1fa7a551a72d75", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent aec1fa7","resumedAgentId":"aec1fa7a551a72d75","pin":{"id":"aec1fa7a551a72d75","name":"aec1fa7a551a72d75","ref":"79d39b"}}']
+   a T:Hi.
+######## ism2: 
+--- 8 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": true}
+   u R:["T:Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: ae6a35084a82fd0f9 (internal ID - do not mention to user. Use SendMessage with to: 'ae6a35084a82fd0f9', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /tmp/claude-1001/-home-sxh-user1--cache-sxh-own112-conv-r-ism2-2-1-354-w/546de015-9a3a-406d-9b5a-4a6e50d65733/tasks/ae6a35084a82fd0f9.output\nDo NOT Read or tail this file via the shell tool — it "]
+   a T:Hi.
+   a T:Hi.
+   u T:later
+   a U:SendMessage{"to": "ae6a35084a82fd0f9", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent ae6a350","resumedAgentId":"ae6a35084a82fd0f9","pin":{"id":"ae6a35084a82fd0f9","name":"ae6a35084a82fd0f9","ref":"0abf38"}}']
+   a T:Hi.
+######## tsm1: 
+--- 7 200 claude-opus-5-5 tools 13
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a7a7b49114ce3b753 (internal ID - do not mention to user. Use SendMessage with to: 'a7a7b49114ce3b753', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /tmp/claude-1001/-home-sxh-user1--cache-sxh-own112-conv-r-tsm1-2-1-354-w/f6591e9b-df87-4af3-9937-09936c2f436c/tasks/a7a7b49114ce3b753.output\nDo NOT Read or tail this file via the shell tool — it "]
+   a U:SendMessage{"to": "a7a7b49114ce3b753", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Message queued for delivery to a7a7b49114ce3b753 at its next tool round. Sending this moved nothing it is running to the background just now, so the message waits for that round unless something moves sooner. If it finishes first, it is resumed with the message and notifies again, so wait for that notification before resending.","pin":{"id":"a7a7b49114ce3b753","name":"a7a7b49114ce3b753","ref":"22d9a5"}}']
+   a T:Hi.
+   a T:Hi.
+######## tsm3: 
+--- 8 200 claude-opus-5-5 tools 13
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: afd6d5e649dc1c550 (internal ID - do not mention to user. Use SendMessage with to: 'afd6d5e649dc1c550', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /tmp/claude-1001/-home-sxh-user1--cache-sxh-own112-conv-r-tsm3-2-1-354-w/e213bdd8-2d81-4aa8-8f59-16650e5135c4/tasks/afd6d5e649dc1c550.output\nDo NOT Read or tail this file via the shell tool — it "]
+   a T:Hi.
+   a T:Hi.
+   u T:later
+   a U:SendMessage{"to": "afd6d5e649dc1c550", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent afd6d5e","resumedAgentId":"afd6d5e649dc1c550","pin":{"id":"afd6d5e649dc1c550","name":"afd6d5e649dc1c550","ref":"24faaf"}}']
+   a T:Hi.
+######## tsm9: 
+--- 8 200 claude-opus-5-5 tools 13
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": true}
+   u R:["T:Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: aa92777c7e49d796a (internal ID - do not mention to user. Use SendMessage with to: 'aa92777c7e49d796a', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /tmp/claude-1001/-home-sxh-user1--cache-sxh-own112-conv-r-tsm9-2-1-354-w/233d9f0c-769b-40ed-90bf-08f920160b7b/tasks/aa92777c7e49d796a.output\nDo NOT Read or tail this file via the shell tool — it "]
+   a T:Hi.
+   a T:Hi.
+   u T:later
+   a U:SendMessage{"to": "aa92777c7e49d796a", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent aa92777","resumedAgentId":"aa92777c7e49d796a","pin":{"id":"aa92777c7e49d796a","name":"aa92777c7e49d796a","ref":"06fa46"}}']
+   a T:Hi.
+######## psm1: 
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: a142d409241a0d2c8 (use SendMessage with to: 'a142d409241a0d2c8', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 2312</usage>"]
+   a U:SendMessage{"to": "a142d409241a0d2c8", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resuming agent a142d40","resumedAgentId":"a142d409241a0d2c8","pin":{"id":"a142d409241a0d2c8","name":"a142d409241a0d2c8","ref":"6c14a2"}}']
+   a T:Hi.
+######## dsm1: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 5 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: ab0974ea39cf723d7 (use SendMessage with to: 'ab0974ea39cf723d7', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 4081</usage>"]
+   a U:SendMessage{"to": "ab0974ea39cf723d7", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resumed agent. Its final report follows this JSON, framed by the harness."}\n[Subagent hand-back] … The report follows:\n  Second report.']
+######## dsm5: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 8 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: a1e17dfda1782a09a (use SendMessage with to: 'a1e17dfda1782a09a', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 4090</usage>"]
+   a U:SendMessage{"to": "a1e17dfda1782a09a", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":false,"message":"Agent \\"a1e17dfda1782a09a\\" was resumed but failed while running: Agent terminated early due to an API error: API Error: 400 bad thing (error type unknown, HTTP 400, request id req_stub, model sent to the API: claude-opus-5-5)","delivery":"unconfirmed"}']
+######## dsm6: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: ade799854f81ddbc7 (use SendMessage with to: 'ade799854f81ddbc7', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 7188</usage>"]
+   a U:SendMessage{"to": "ade799854f81ddbc7", "summary": "follow up", "message": "AGAIN more"}
+   a U:SendMessage{"to": "ade799854f81ddbc7", "summary": "follow up", "message": "AGAIN two"}
+   u R:['T:{"success":true,"message":"Resumed agent. Its final report follows this JSON, framed by the harness."}\n[Subagent hand-back] … The report follows:\n  Second report.']
+   u R:['T:{"success":true,"message":"Resumed agent. Its final report follows this JSON, framed by the harness."}\n[Subagent hand-back] … The report follows:\n  Second report.']
+######## dsm7: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  After bash.\nagentId: a84924f4504fa83bb (use SendMessage with to: 'a84924f4504fa83bb', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 2180</usage>"]
+   a U:SendMessage{"to": "a84924f4504fa83bb", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resumed agent. Its final report follows this JSON, framed by the harness."}\n  <tools-used-before-summary>Bash</tools-used-before-summary>\n  \n[Subagent hand-back] … The report follows:\n  First report.']
+######## dsm8: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 6 200 claude-opus-5-5 tools 12
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: a5573cc33aaabc37c (use SendMessage with to: 'a5573cc33aaabc37c', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 1923</usage>"]
+   a U:SendMessage{"to": "a5573cc33aaabc37c", "summary": "follow up", "message": "AGAIN more"}
+   u R:['T:{"success":true,"message":"Resumed agent. Its final report follows this JSON, framed by the harness."}\n[Subagent hand-back] … The report follows:\n  (no text output)']
+######## dt1: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+--- 4 200 claude-opus-5-5 tools 13
+   u T:go
+   a U:Agent{"description": "do sub", "prompt": "SUBTASK one", "subagent_type": "general-purpose", "run_in_background": false}
+   u R:["T:[Subagent hand-back] … The report follows:\n  First report.\nagentId: a13f291b32ca7c8db (use SendMessage with to: 'a13f291b32ca7c8db', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 110\ntool_uses: 0\nduration_ms: 3613</usage>"]
+   a U:SendMessage{"to": "a13f291b32ca7c8db", "summary": "follow up", "message": "AGAIN more"}
+   u R!:The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.
+   u T:[Request interrupted by user for tool use]
+
+   u T:next one

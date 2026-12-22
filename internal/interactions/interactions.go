@@ -382,6 +382,8 @@ type QuestionAnswer struct {
 type QuestionImage struct {
 	MediaType string `json:"media_type"`
 	Data      string `json:"data"`
+	// Error: why the model gets a text instead (turn.InputImage.Error).
+	Error string `json:"error,omitempty"`
 }
 
 // PublicAnswer is an answer as clients see it (events, items, results'

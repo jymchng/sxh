@@ -413,8 +413,8 @@ func renderOutput(v any) nbOutput {
 					continue
 				}
 				img = strings.Join(strings.Fields(img), "")
-				if dec := decodeB64Head(img); imageMediaType(dec) != "" {
-					out.imageData, out.imageType = img, imageMediaType(dec)
+				if dec := decodeB64Head(img); ImageMediaType(dec) != "" {
+					out.imageData, out.imageType = img, ImageMediaType(dec)
 				}
 				break
 			}

@@ -170,9 +170,12 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 				}
 				// Never an empty result (a tool message has no error
 				// flag: the text alone says that the call failed).
-				out = append(out, chatMessage{
-					Role: "tool", ToolCallID: tr.CallID, Content: tr.ModelText(toolNames[tr.CallID]),
-				})
+				// The texts among its parts take the place of its text.
+				text := tr.PartsText()
+				if text == "" {
+					text = tr.ModelText(toolNames[tr.CallID])
+				}
+				out = append(out, chatMessage{Role: "tool", ToolCallID: tr.CallID, Content: text})
 				if tr.HasMedia() {
 					media = append(media, mediaParts(tr)...)
 				}

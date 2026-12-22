@@ -27,8 +27,8 @@ import (
 // the hash of their data, and every later view of the conversation
 // leaves them out (applyRemovals).
 
-// maxMediaStrips bounds the removals of one model call.
-const maxMediaStrips = 20
+// MaxMediaStrips bounds the removals of one model call.
+const MaxMediaStrips = 20
 
 // APIErrorMediaRemoved is the api_error of the notice.
 const APIErrorMediaRemoved = "media_removed"
@@ -114,10 +114,39 @@ func refusedMedia(ctx context.Context, p providers.Provider, req providers.Reque
 	return out
 }
 
+// WithoutRefusedMedia is req's messages without the pictures or
+// documents err says the API refuses, for a request that is not a turn's
+// (a compaction); false when err is no such refusal or there is none.
+func WithoutRefusedMedia(ctx context.Context, p providers.Provider, req providers.Request, err error) ([]providers.Message, bool) {
+	r, ok := providers.ClassifyMediaRefusal(err)
+	if !ok {
+		return nil, false
+	}
+	if r.UnsupportedByModel && r.Kind == providers.MediaImage {
+		return providers.WithoutImages(req.Messages)
+	}
+	removed := map[string]mediaRemoval{}
+	for _, m := range refusedMedia(ctx, p, req, r) {
+		removed[m.SHA256] = m
+	}
+	return applyRemovals(removed, append([]providers.Message(nil), req.Messages...)), len(removed) > 0
+}
+
 // stripRefusedMedia records the removal of the media the refusal is
 // about (false when the request holds none). notice is false after the
 // turn's first removal: Claude Code shows one notice a turn.
 func (l *Loop) stripRefusedMedia(ctx context.Context, cs *CallState, tr TurnRequest, r providers.MediaRefusal, notice, interactive bool) (bool, error) {
+	if r.UnsupportedByModel && r.Kind == providers.MediaImage {
+		if _, some := providers.WithoutImages(cs.Request.Messages); !some {
+			return false, nil
+		}
+		return true, l.commitNotice(ctx, tr, map[string]any{
+			"text": providers.ModelNoImagesText, "level": "glyph_notice", "kind": "api_error",
+			"error": "invalid_request", "api_error": APIErrorMediaRemoved,
+			"api_error_params":  map[string]any{"media": r.Kind, "media_reason": mediaReasonParam(r)},
+			"images_refused_by": cs.Request.Model,
+		})
+	}
 	removed := refusedMedia(ctx, cs.Provider, *cs.Request, r)
 	if len(removed) == 0 {
 		return false, nil
@@ -134,14 +163,31 @@ func (l *Loop) stripRefusedMedia(ctx context.Context, cs *CallState, tr TurnRequ
 			"media_removed": removed,
 		}
 	}
+	return true, l.commitNotice(ctx, tr, content)
+}
+
+// commitNotice stores the system item of a media removal.
+func (l *Loop) commitNotice(ctx context.Context, tr TurnRequest, content map[string]any) error {
 	item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.System, mustJSON(content))
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
-		return false, fmt.Errorf("agent: persist media removal: %w", err)
+		return fmt.Errorf("agent: persist media removal: %w", err)
 	}
-	return true, nil
+	return nil
+}
+
+// imagesRefusedBy is the model a system item says refused the
+// conversation's images (providers.LeaveOutImages).
+func imagesRefusedBy(it conversation.Item) string {
+	var c struct {
+		Model string `json:"images_refused_by"`
+	}
+	if it.Type != conversation.System || it.Decode(&c) != nil {
+		return ""
+	}
+	return c.Model
 }
 
 // mediaRemovalsOf returns the media removals a system item records.

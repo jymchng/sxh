@@ -350,7 +350,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -373,6 +373,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			}
 		}
 	}
+	*r.unsavedTold = o.noPersist // nothing is to be kept
 	r.warnUnknownModel(ctx)
 	if msg, fatal := sandboxStartNotice(ctx, link, sid); msg != "" {
 		fmt.Fprint(os.Stderr, msg)
@@ -392,6 +393,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	} else {
 		code = r.run(ctx, prompt, sigs)
 	}
+	if code != exitTerminated {
+		r.tellUnsaved(ctx)
+	}
 	if o.noPersist && !o.cont && !o.resume.set {
 		// --no-session-persistence: the session is not kept, so it
 		// cannot be resumed (Claude Code's print-mode flag).
@@ -407,6 +411,11 @@ type headlessRun struct {
 	out    io.Writer
 	errw   io.Writer
 	format string // text (""), json or stream-json
+	// images are the prompt's (stream-json input).
+	images []daemonlink.SubmitImage
+	// unsavedTold: stderr said that the transcript cannot be written
+	// (once a run, whatever its turns)
+	unsavedTold *bool
 	// hookWarned: the managed-hook failures already named on stderr.
 	hookWarned map[string]bool
 
@@ -779,7 +788,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown})
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
@@ -979,6 +988,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
 						fmt.Fprintln(r.errw, msg)
 					}
+				}
+				if e.Type == "session.transcript_health" {
+					r.sayUnsaved(e.Payload)
 				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
@@ -1251,7 +1263,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if msg["type"] != "user" {
 			continue // control messages of Claude Code's SDK host: none in sxh
 		}
-		text := userPrompt(msg["message"])
+		text, images := promptOf(msg["message"])
 		if replay {
 			msg["session_id"] = r.sid
 			if _, ok := msg["parent_tool_use_id"]; !ok {
@@ -1266,7 +1278,9 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if text == "" {
 			continue
 		}
-		if code = r.run(ctx, text, sigs); code != exitOK {
+		turn := r
+		turn.images = images
+		if code = turn.run(ctx, text, sigs); code != exitOK {
 			return code
 		}
 		ran = true
@@ -1360,7 +1374,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			// stream-json input (probe3).
 			r.cc.initDone = false
 		}
-		code = r.run(ctx, text, sigs)
+		turn := r
+		turn.images = u.images
+		code = turn.run(ctx, text, sigs)
 		// Claude Code 2.1.353 ends the command of a turn that failed
 		// (an API error as its result) as cancelled, with idle, and
 		// goes on with the next message; the run's status is the last

@@ -381,7 +381,7 @@ func TestLoginLogout(t *testing.T) {
 	}
 	// Without a terminal the sign-in cannot wait for a pasted URL.
 	out, errOut, code := te.run("login", "--no-browser", "remote")
-	if code != 1 || !strings.HasPrefix(out, "Starting authentication for \"remote\"…\nVisit this URL to authorize:\n  ") ||
+	if code != 1 || out != "" ||
 		!strings.HasSuffix(errOut, "this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.\n") {
 		t.Fatalf("%d %q %q", code, out, errOut)
 	}
@@ -400,6 +400,11 @@ func TestLoginLogout(t *testing.T) {
 	out, errOut, code = te.run("login", "remote")
 	if code != 0 || !strings.HasSuffix(out, "Authenticated with \"remote\". Its tools are now available in sxh.\n") {
 		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	// D354-67: a login without a terminal does not sign the user out.
+	te.StdinTTY = false
+	if _, _, code = te.run("login", "remote"); code != 1 {
+		t.Fatalf("login without a terminal: exit %d", code)
 	}
 	out, _, _ = te.run("get", "remote")
 	if !strings.Contains(out, "Status: ✔ Connected") {

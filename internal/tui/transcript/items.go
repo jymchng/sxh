@@ -207,8 +207,22 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" from "+term.Sanitize(by, term.Inline))}
 		rows = append(fitLines([]sline{head}, c.W), rows...)
 	}
+	rows = append(rows, unusableImageRows(it, c)...)
 	rows = append(rows, imageRows(it, c)...)
 	return append(rows, mentionRows(it, c)...)
+}
+
+// unusableImageRows are the prompt rows Claude Code 2.1.354 shows for the
+// images the model did not get (live, captures
+// cc-2.1.354/damaged-images): the text it got instead.
+func unusableImageRows(it *state.Item, c RenderCtx) []string {
+	var rows []string
+	for _, im := range it.PromptImages() {
+		if im.Error != "" {
+			rows = append(append(rows, ""), UserPrompt("[Image could not be processed: "+im.Error+"]", c.W, c.O, UserPromptStyle{Glyph: true})...)
+		}
+	}
+	return rows
 }
 
 // imageRows are the rows Claude Code 2.1.351 shows right under a prompt
@@ -223,6 +237,9 @@ func imageRows(it *state.Item, c RenderCtx) []string {
 	th := c.O.withDefaults().Theme
 	var lines []sline
 	for _, im := range images {
+		if im.Error != "" {
+			continue
+		}
 		chip := span{text: "[Image #" + strconv.Itoa(im.N) + "]", sp: th.Spec(theme.Text)}
 		if c.O.Hyperlinks && strings.HasPrefix(im.Path, "/") {
 			chip.link = linkTarget((&url.URL{Scheme: "file", Path: im.Path}).String())

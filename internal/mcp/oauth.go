@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -362,6 +363,9 @@ func tokenRequest(ctx context.Context, client *http.Client, endpoint string, for
 		Description  string      `json:"error_description"`
 	}
 	_ = json.Unmarshal(body, &r)
+	if r.AccessToken == "" && webPage(resp.Header.Get("Content-Type"), body) {
+		return nil, signInPageError(resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK || r.AccessToken == "" {
 		msg := r.Error
 		if r.Description != "" {
@@ -577,6 +581,29 @@ func discover(ctx context.Context, client *http.Client, serverURL, resourceMetad
 		TokenEndpoint: origin + "/token", RegistrationEndpoint: origin + "/register"}, resource, prm.ScopesSupported, nil
 }
 
+// webPage reports an answer that is an HTML page: a proxy's or a
+// firewall's, not the authorization server's.
+func webPage(contentType string, body []byte) bool {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/html") {
+		return true
+	}
+	head := strings.ToLower(string(bytes.TrimSpace(body[:min(len(body), 256)])))
+	return strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html")
+}
+
+// signInPageError stands for a web page answered to a sign-in request
+// with status (Claude Code 2.1.354's texts, D354-68; capture
+// cc-2.1.354/mcp-sign-in): its HTML says nothing in a terminal.
+func signInPageError(status int) error {
+	switch {
+	case status/100 == 2:
+		return errors.New("Sign-in returned a web page. Check your proxy, and the URL and any API key in this server's config.")
+	case status >= 500 || status == http.StatusTooManyRequests:
+		return fmt.Errorf("Sign-in unavailable (HTTP %d). Check your proxy or firewall, or try again later.", status)
+	}
+	return fmt.Errorf("Sign-in unavailable (HTTP %d). Check your proxy or firewall, or ask the server's owner.", status)
+}
+
 // register performs dynamic client registration for a public client.
 func register(ctx context.Context, client *http.Client, endpoint, clientName, redirectURI string) (id, secret string, err error) {
 	body, _ := json.Marshal(map[string]any{
@@ -601,11 +628,14 @@ func register(ctx context.Context, client *http.Client, endpoint, clientName, re
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
 	}
-	if resp.StatusCode/100 != 2 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
-		return "", "", fmt.Errorf("client registration: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if webPage(resp.Header.Get("Content-Type"), b) {
+		return "", "", signInPageError(resp.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil || r.ClientID == "" {
+	if resp.StatusCode/100 != 2 {
+		return "", "", fmt.Errorf("Dynamic Client Registration rejected (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(b[:min(len(b), 300)])))
+	}
+	if err := json.Unmarshal(b, &r); err != nil || r.ClientID == "" {
 		return "", "", fmt.Errorf("client registration returned no client_id")
 	}
 	return r.ClientID, r.ClientSecret, nil

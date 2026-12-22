@@ -91,6 +91,9 @@ func (s *Services) saveInputImages(ctx context.Context, sess *session.Session, t
 			continue
 		}
 		images[i].Path = path
+		if images[i].Error != "" {
+			images[i].Data = "" // the model never gets it
+		}
 		changed = true
 	}
 	if changed {

@@ -108,6 +108,24 @@ func TestPromptImageRows(t *testing.T) {
 	}
 }
 
+// D354-64: an image the model did not get is a prompt row that says why,
+// and has no chip (Claude Code 2.1.354, captures cc-2.1.354/damaged-images).
+func TestPromptDamagedImageRows(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{
+		"text":   "[Image #1] [Image #2] look",
+		"images": []map[string]string{{"media_type": "image/png", "error": "It is damaged."}, {"media_type": "image/png", "data": "y"}},
+	})
+	it := &state.Item{ID: "i1", Type: state.ItemUser, Content: raw}
+	var got []string
+	for _, l := range renderUser(it, RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode}}) {
+		got = append(got, strings.TrimRight(term.StripANSI(l), " "))
+	}
+	want := "\u276f [Image #1] [Image #2] look\n\n\u276f [Image could not be processed: It is damaged.]\n  \u23bf \u00a0[Image #2]"
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("got\n%s", strings.Join(got, "\n"))
+	}
+}
+
 // PERM-05: the note given with a "Yes" shows as the user's prompt after
 // the call, as Claude Code 2.1.351 draws it ("❯ and be careful").
 func TestApprovalNoteRow(t *testing.T) {

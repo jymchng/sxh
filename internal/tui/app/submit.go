@@ -63,14 +63,14 @@ func (m *Model) sendPrompt(text string, queue bool) tea.Cmd {
 	if connected && m.shellHolding() {
 		// A "!" command or its answer is running: like Claude Code, the
 		// prompt waits for both (drainQueue sends it).
-		m.queue = append(m.queue, promptInput(text))
+		m.queuePrompt(text)
 		return nil
 	}
 	if connected && daemonQueue && (queue || m.busy()) {
 		return m.doSubmit(text, true)
 	}
 	if !connected || queue || m.busy() {
-		m.queue = append(m.queue, promptInput(text))
+		m.queuePrompt(text)
 		if !connected {
 			m.toasts.Show("queued until sxh-daemon is back", m.now, 3*time.Second)
 		}

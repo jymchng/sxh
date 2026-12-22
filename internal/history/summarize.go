@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // SummarySystem is the system prompt of a compaction model call.
@@ -324,6 +325,25 @@ func Complete(ctx context.Context, prov providers.Provider, req providers.Reques
 
 // CompleteStop is Complete that also returns the response's stop reason.
 func CompleteStop(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, string, *providers.Usage, error) {
+	// A model that takes no images gets none, and one that says so now is
+	// asked again without them, as is any refusal of a picture or a
+	// document (Claude Code 2.1.354, D354-63: /compact after an image).
+	req.Messages, _ = providers.LeaveOutImages(req.Messages, req.Model)
+	for n := 0; ; n++ {
+		text, stop, usage, err := completeOnce(ctx, prov, req, onDelta)
+		if err == nil || ctx.Err() != nil || n >= agent.MaxMediaStrips {
+			return text, stop, usage, err
+		}
+		msgs, some := agent.WithoutRefusedMedia(ctx, prov, req, err)
+		if !some {
+			return text, stop, usage, err
+		}
+		req.Messages = msgs
+	}
+}
+
+// completeOnce is one model call of CompleteStop.
+func completeOnce(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, string, *providers.Usage, error) {
 	stream, err := prov.CreateResponse(ctx, req)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("history: provider %s: %w", prov.Name(), err)

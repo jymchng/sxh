@@ -197,6 +197,9 @@ func (m *historyMapper) mark(it conversation.Item) {
 			}
 			m.removed[r.SHA256] = r
 		}
+		if model := imagesRefusedBy(it); model != "" && len(m.out) > 0 {
+			m.out[len(m.out)-1].ImagesRefusedBy = model
+		}
 	}
 }
 
@@ -284,7 +287,9 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// ThinkingReplay: the response's signed thinking blocks,
 		// on its first item (agent.thinkingContent).
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
-		Delivered      string                    `json:"delivered"`
+		// ImagesLeftOutFor: the model the images were left out for.
+		ImagesLeftOutFor string `json:"images_left_out_for"`
+		Delivered        string `json:"delivered"`
 		// Joined: JoinedLine when the prompt continues the one
 		// before it on a new line.
 		Joined string `json:"joined"`
@@ -320,6 +325,8 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			Data      string `json:"data"`
 			// Path: the file the image was saved to (D347-24).
 			Path string `json:"path"`
+			// Error: why the model gets no picture (InputImageBlock).
+			Error string `json:"error"`
 		} `json:"images"`
 	}
 	switch it.Type {
@@ -398,10 +405,15 @@ func (m *historyMapper) addItem(it conversation.Item) {
 				return
 			}
 			var paths []string
+			var sources []providers.ContentBlock
 			for _, im := range content.Images {
-				if im.Data != "" {
-					m.out[last].Blocks = append(m.out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
-					if im.Path != "" {
+				if im.Data == "" && im.Error == "" {
+					continue
+				}
+				m.out[last].Blocks = append(m.out[last].Blocks, InputImageBlock(im.MediaType, im.Data, im.Error))
+				if im.Path != "" {
+					sources = append(sources, providers.TextBlock{Text: InputImageSource(im.Path, im.Error)})
+					if im.Error == "" {
 						paths = append(paths, im.Path)
 					}
 				}
@@ -410,9 +422,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 				savedNote = ImagesSavedNote(paths)
 				return
 			}
-			for _, p := range paths {
-				m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: ImageSourceText(p)})
-			}
+			m.out[last].Blocks = append(m.out[last].Blocks, sources...)
 		}
 		// What the prompt's "@" mentions name comes before its text:
 		// the reminders, then the mentioned images; the notes follow
@@ -538,7 +548,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		m.flush()
 		m.out = append(m.out, providers.Message{Role: providers.RoleAssistant,
 			Blocks:   []providers.ContentBlock{providers.TextBlock{Text: content.Text}},
-			Thinking: content.ThinkingReplay})
+			Thinking: content.ThinkingReplay, ImagesLeftOutFor: content.ImagesLeftOutFor})
 		m.openAssistant, m.openResp = true, it.ID
 	case conversation.ToolCall:
 		use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
@@ -555,7 +565,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			}
 		} else {
 			m.flush()
-			m.out = append(m.out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay})
+			m.out = append(m.out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay, ImagesLeftOutFor: content.ImagesLeftOutFor})
 			m.openAssistant, m.openResp = true, content.ResponseID
 		}
 		m.pending = append(m.pending, content.CallID)

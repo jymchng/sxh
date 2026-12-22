@@ -25,7 +25,7 @@ type MediaRefusal struct {
 	NestedIdx  int
 	// Budget: the request carried too much media ("too much media").
 	Budget bool
-	// UnsupportedByModel: the model reads no PDFs.
+	// UnsupportedByModel: the model reads no PDFs, or no images.
 	UnsupportedByModel bool
 	// Reason is the API's message.
 	Reason string
@@ -70,6 +70,9 @@ func ClassifyMediaRefusal(err error) (MediaRefusal, bool) {
 	if reason == "" {
 		reason = pe.raw()
 	}
+	if refusesImages(reason) {
+		return MediaRefusal{Kind: MediaImage, UnsupportedByModel: true, Reason: reason}, true
+	}
 	m, ok := classifyMediaText(reason)
 	if !ok {
 		// The path may be outside the message (error.details).
@@ -79,6 +82,17 @@ func ClassifyMediaRefusal(err error) (MediaRefusal, bool) {
 	}
 	m.Reason = reason
 	return m, true
+}
+
+// RefusesMedia reports whether the body of an error answer refuses a
+// picture or a document (ClassifyMediaRefusal before the error exists).
+func RefusesMedia(body []byte) bool {
+	raw := string(body)
+	if refusesImages(jsonMessage(raw)) {
+		return true
+	}
+	_, ok := classifyMediaText(raw)
+	return ok
 }
 
 func classifyMediaText(text string) (MediaRefusal, bool) {
