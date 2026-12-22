@@ -268,8 +268,14 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 			// Shell commands and named resources. "prefix:*" is the
 			// prefix form: the command itself or the command followed by
 			// arguments.
-			if strings.HasSuffix(spec, ":*") {
-				spec = strings.TrimSuffix(spec, ":*") + " *"
+			if prefix, ok := strings.CutSuffix(spec, ":*"); ok {
+				if effect == Allow && hasWildcard(prefix) {
+					// Claude Code reads the prefix as it is: "*" is no
+					// wildcard in it (live, 2.1.354). Deny and ask rules
+					// keep the wider reading.
+					prefix = EscapeGlob(prefix)
+				}
+				spec = prefix + " *"
 			}
 			r.ResourcePattern = spec
 		}
