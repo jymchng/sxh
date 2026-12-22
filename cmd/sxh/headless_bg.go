@@ -35,6 +35,12 @@ func backgroundNote(s *state.Session, sid string) string {
 			names = append(names, a.Label())
 		}
 	}
+	for _, w := range s.Workflows() {
+		if w.Running() {
+			info.Workflows++
+			names = append(names, firstOf(w.Description, w.Name, w.TaskID))
+		}
+	}
 	what := keepsRunning(info)
 	if what == "" {
 		return ""

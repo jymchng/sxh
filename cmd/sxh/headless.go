@@ -1502,7 +1502,7 @@ type bgItem struct{ id, kind, desc string }
 
 // bgWork lists what the run waits for, in Claude Code's words for the
 // task kinds (2.1.337: local_bash "shell", a monitor "monitor",
-// local_agent "subagent"), and whether a loop's wakeup is pending
+// local_agent "subagent", local_workflow "workflow"), and whether a loop's wakeup is pending
 // ("scheduled wakeup": one due no more than bgWakeupWindow ago).
 func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeups []string) {
 	b := s.Background()
@@ -1519,6 +1519,11 @@ func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeup
 	for _, a := range s.Agents().All() {
 		if a.Live() {
 			items = append(items, bgItem{a.ChildID, "subagent", a.Description})
+		}
+	}
+	for _, wf := range s.Workflows() {
+		if wf.Running() {
+			items = append(items, bgItem{wf.TaskID, "workflow", firstOf(wf.Description, wf.Name)})
 		}
 	}
 	ids := make([]string, 0, len(w.mcp))
@@ -1636,8 +1641,8 @@ func withinDeadline(s *state.Session, now time.Time) bool {
 	return false
 }
 
-// over reports whether the wait is over: no background agent or command
-// of the session runs, no turn of it is queued or running, no wakeup of
+// over reports whether the wait is over: no background agent, command
+// or workflow of the session runs, no turn of it is queued or running, no wakeup of
 // a loop is due, and that has lasted bgWaitGrace.
 func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
@@ -1660,15 +1665,16 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	return time.Since(w.quiet) >= bgWaitGrace
 }
 
-// liveBackgroundAgent reports a subagent of the session that still runs
-// in the background.
+// liveBackgroundAgent reports a subagent or a dynamic workflow of the
+// session that still runs in the background (Claude Code 2.1.354 holds
+// the result for a workflow too, captures/cc-2.1.354/print).
 func liveBackgroundAgent(s *state.Session) bool {
 	for _, a := range s.Agents().All() {
 		if a.Live() && a.Background {
 			return true
 		}
 	}
-	return false
+	return s.RunningWorkflows() > 0
 }
 
 // othersBusy reports a running process (the command a monitor watches

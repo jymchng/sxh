@@ -1039,6 +1039,7 @@ func keepsRunning(info app.ExitInfo) string {
 		{info.Shells, "process", "processes"},
 		{info.Monitors, "monitor", "monitors"},
 		{info.Agents, "agent", "agents"},
+		{info.Workflows, "workflow", "workflows"},
 	} {
 		switch {
 		case c.n == 1:

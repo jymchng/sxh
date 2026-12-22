@@ -339,6 +339,9 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 			"id": msgID, "type": "message", "role": "assistant", "model": model,
 			"content": content, "stop_reason": stop, "stop_sequence": nil, "usage": usage,
 		}
+		if len(rp.StopDetails) > 0 {
+			body["stop_details"] = rp.StopDetails
+		}
 		if len(rp.SafeguardResults) > 0 {
 			body["safeguard_results"] = rp.SafeguardResults
 		}
@@ -399,6 +402,9 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
 	}
 	delta := map[string]any{"stop_reason": stop, "stop_sequence": nil}
+	if len(rp.StopDetails) > 0 {
+		delta["stop_details"] = rp.StopDetails
+	}
 	if len(rp.SafeguardResults) > 0 {
 		delta["safeguard_results"] = rp.SafeguardResults
 	}
