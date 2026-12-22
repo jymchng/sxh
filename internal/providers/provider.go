@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 )
 
 // Role labels a message author.
@@ -90,6 +91,28 @@ func (b ToolResultBlock) HasMedia() bool {
 		}
 	}
 	return false
+}
+
+// PartsText is the text of the result's text parts.
+func (b ToolResultBlock) PartsText() string {
+	var texts []string
+	for _, p := range b.Parts {
+		if p.Type == "text" && strings.TrimSpace(p.Text) != "" {
+			texts = append(texts, p.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+// SendParts reports whether the parts are what the model gets and not
+// Content alone: they carry media, or they say something else, as the
+// text in the place of a picture that was removed or is damaged does.
+func (b ToolResultBlock) SendParts() bool {
+	if b.HasMedia() {
+		return true
+	}
+	t := b.PartsText()
+	return t != "" && t != b.Content
 }
 
 func (ToolResultBlock) BlockType() string { return "tool_result" }

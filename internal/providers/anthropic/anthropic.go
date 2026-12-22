@@ -570,7 +570,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				shape := resultShapes[toolNames[tb.CallID]]
 				rb.ErrorSet = shape.errorSet
 				switch {
-				case tb.HasMedia():
+				case tb.SendParts():
 					rb.Blocks = resultBlocks(tb.Parts)
 				case shape.textBlocks && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
