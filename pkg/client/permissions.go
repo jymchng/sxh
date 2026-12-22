@@ -59,6 +59,9 @@ type GrantOption struct {
 type ToolAbout struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// DefaultNo: No comes first and is selected, and no rule is
+	// offered; the approval's reason says why.
+	DefaultNo bool `json:"default_no,omitempty"`
 	// MCPSkill is set on a Skill call of a skill an MCP server serves:
 	// an approval is for this version only (feature
 	// mcp_skill_versions).

@@ -18,6 +18,10 @@ import (
 type About struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// DefaultNo: the prompt offers No, selected, then Yes, and no rule
+	// (Claude Code's defaultToNo with suppressAlwaysAllowRule); the
+	// approval's reason stands under the description.
+	DefaultNo bool `json:"default_no,omitempty"`
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (Claude Code's metadata.mcpSkill): an approval is for this version
 	// only.

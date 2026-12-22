@@ -232,6 +232,7 @@ const metaRequiresUserInteraction = "anthropic/requiresUserInteraction"
 // requiresUserInteraction reports whether a session's tool is an MCP
 // tool its server marked with _meta["anthropic/requiresUserInteraction"]:
 // its calls ask in every permission mode (permissions.UserInteractionFunc).
+// So does complete_authentication of a server waiting for a sign-in.
 func (m *Module) requiresUserInteraction(ctx context.Context, sessionID, tool string) bool {
 	if !strings.HasPrefix(tool, MCPToolPrefix) {
 		return false
@@ -239,6 +240,9 @@ func (m *Module) requiresUserInteraction(ctx context.Context, sessionID, tool st
 	snap := m.sessionView(ctx, sessionID)
 	if snap == nil || snap.off {
 		return false
+	}
+	if m.isCompleteTool(snap, tool) {
+		return true
 	}
 	for _, st := range m.pool.States(snap.key) {
 		if st.Status != mcp.StatusConnected || !strings.HasPrefix(tool, MCPToolPrefix+st.Name+"__") {
@@ -260,5 +264,11 @@ func (m *Module) needsUser(ctx context.Context, sessionID, tool string, input js
 	if tool == McpEventsName {
 		return m.eventsNeedsUser(input)
 	}
-	return m.requiresUserInteraction(ctx, sessionID, tool), ""
+	if !m.requiresUserInteraction(ctx, sessionID, tool) {
+		return false, ""
+	}
+	if snap := m.sessionView(ctx, sessionID); snap != nil && m.isCompleteTool(snap, tool) {
+		return true, PastedURLReason
+	}
+	return true, ""
 }

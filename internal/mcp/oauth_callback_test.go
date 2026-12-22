@@ -48,7 +48,7 @@ func TestOAuthCallbackPageSurvivesShutdown(t *testing.T) {
 		}
 		body, err := io.ReadAll(cb.Body)
 		cb.Body.Close()
-		if err != nil || cb.StatusCode != 200 || !strings.Contains(string(body), "Authentication successful") {
+		if err != nil || cb.StatusCode != 200 || !strings.Contains(string(body), "<title>sxh</title></head><body><h1>Authentication successful</h1><p>You can close this tab and return to sxh.</p><script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>") {
 			cancel()
 			t.Fatalf("callback page: %d %q %v", cb.StatusCode, body, err)
 		}

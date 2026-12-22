@@ -751,7 +751,7 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/callback" {
 			writeCallbackPage(w, http.StatusNotFound, "Not found",
-				"This is the sxh MCP OAuth callback listener. It only handles /callback. If your OAuth provider redirected here, the registered redirect_uri must be "+f.RedirectURI+".", "")
+				"This is the sxh MCP OAuth callback listener. It only handles /callback. If your OAuth provider redirected here, the registered redirect_uri must be "+f.RedirectURI+".", "", false)
 			return
 		}
 		res, err := f.decide(r.URL.Query())
@@ -769,11 +769,11 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 			case errors.Is(err, errAlreadyComplete):
 				msg = "Sign-in is already finishing. You can close this tab."
 			}
-			writeCallbackPage(w, http.StatusBadRequest, "Authentication failed", msg, err.Error())
+			writeCallbackPage(w, http.StatusBadRequest, "Authentication failed", msg, err.Error(), false)
 		case res.err != nil:
-			writeCallbackPage(w, http.StatusOK, "Authentication failed", "Close this tab and try again from sxh.", res.detail)
+			writeCallbackPage(w, http.StatusOK, "Authentication failed", "Close this tab and try again from sxh.", res.detail, false)
 		default:
-			writeCallbackPage(w, http.StatusOK, "Authentication successful", "You can close this tab and return to sxh.", "")
+			writeCallbackPage(w, http.StatusOK, "Authentication successful", "You can close this tab and return to sxh.", "", true)
 		}
 		if fl, ok := w.(http.Flusher); ok {
 			fl.Flush()
@@ -876,25 +876,33 @@ func (f *Flow) deliver(q url.Values) error {
 }
 
 // writeCallbackPage writes the page the browser shows after the
-// redirect, with Claude Code's headings and messages.
-func writeCallbackPage(w http.ResponseWriter, status int, heading, message, detail string) {
-	writeTitledCallbackPage(w, status, heading, heading, message, detail)
-}
-
-// writeTitledCallbackPage is writeCallbackPage with a title of its own.
-func writeTitledCallbackPage(w http.ResponseWriter, status int, title, heading, message, detail string) {
+// redirect, with Claude Code's headings and messages. The title is the
+// product's name whatever happened; the page of a finished sign-in
+// closes itself where the browser lets it (Claude Code 2.1.354, live:
+// captures cc-2.1.354/mcp-signin).
+func writeCallbackPage(w http.ResponseWriter, status int, heading, message, detail string, done bool) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Connection", "close")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>%s</title></head><body><h1>%s</h1><p>%s</p>",
-		html.EscapeString(title), html.EscapeString(heading), html.EscapeString(message))
+	fmt.Fprintf(&b, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>sxh</title></head><body><h1>%s</h1><p>%s</p>",
+		html.EscapeString(heading), html.EscapeString(message))
 	if detail != "" {
 		fmt.Fprintf(&b, "<pre>%s</pre>", html.EscapeString(detail))
 	}
+	if done {
+		b.WriteString("<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>")
+	}
 	b.WriteString("</body></html>\n")
 	_, _ = io.WriteString(w, b.String())
+}
+
+// Matches reports whether a redirect URL belongs to this sign-in: its
+// state is the one the sign-in sent.
+func (f *Flow) Matches(callbackURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(callbackURL))
+	return err == nil && u.Query().Get("state") == f.state
 }
 
 // Complete accepts the URL the browser was redirected to.

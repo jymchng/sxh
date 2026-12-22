@@ -507,6 +507,12 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
 	}
 
+	if req.About != nil && req.About.DefaultNo {
+		// Claude Code's suppressAlwaysAllowRule: a person approves each
+		// call, so no rule is offered.
+		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
+	}
+
 	// Register the waiter before the approval is committed: a client
 	// sees the approval as soon as it is committed and may decide it (or
 	// the turn may be cancelled) before this goroutine continues; such a

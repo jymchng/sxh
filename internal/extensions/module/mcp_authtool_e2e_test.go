@@ -12,7 +12,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
-	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -76,7 +75,7 @@ func TestMCPAuthenticateTool(t *testing.T) {
 		t.Fatalf("authenticate result = %q", res)
 	}
 	authURL, _, _ := strings.Cut(strings.TrimPrefix(res, head), "\n")
-	if want := extmodule.AuthURLText("remote", authURL, false, false); res != want && res != extmodule.AuthURLText("remote", authURL, false, true) {
+	if want := extmodule.AuthURLText("remote", authURL, false, false, false); res != want && res != extmodule.AuthURLText("remote", authURL, false, true, false) {
 		t.Fatalf("authenticate result = %q\nwant %q", res, want)
 	}
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -91,17 +90,22 @@ func TestMCPAuthenticateTool(t *testing.T) {
 		fake.ToolCallStep{CallID: "c1", Tool: "mcp__remote__complete_authentication", Args: callback},
 		fake.TextStep{Chunks: []string{"signed in"}},
 	)
-	// Claude Code 2.1.353: the sign-in is confirmed by the person
-	// before anything is connected (TestMCPAuthenticateToolConfirm).
+	// The URL Claude submits is approved by a person, whatever rule
+	// allows the tool (Claude Code 2.1.354, live); the URL without a
+	// code is refused before anyone is asked.
 	tr := e.submit(sid, "done")
-	in := e.pendingElicitation(sid)
-	if _, err := e.c.InteractionAnswer(ctx, in.ID, client.ElicitationAnswer{Action: "accept"}, ""); err != nil {
+	ap := pendingApproval(t, e, sid)
+	if ap.CallID != "c1" || ap.Reason != extmodule.PastedURLReason || len(ap.GrantOptions) != 1 || ap.GrantOptions[0].Scope != "once" ||
+		ap.About == nil || *ap.About != (client.ToolAbout{Name: "remote — Complete Authentication", Description: "Finishes signing in to remote.", DefaultNo: true}) {
+		t.Fatalf("approval = %+v (about %+v)", ap, ap.About)
+	}
+	if _, err := e.c.PermissionApprove(ctx, ap.ID, client.ApproveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	e.waitTurn(sid, tr.ID)
 	reqs = e.d.Fake().Requests()
 	n := len(reqs)
-	if res := lastToolResult(reqs[n-2]); res != "Invalid callback URL: missing authorization code. Ask the user to paste the full redirect URL from their browser's address bar, including the `?code=...&state=...` query string." {
+	if res := lastToolResult(reqs[n-2]); res != "<tool_use_error>Invalid callback URL: missing authorization code. Ask the user to paste the full redirect URL from their browser's address bar, including the `?code=...&state=...` query string.</tool_use_error>" {
 		t.Fatalf("no code = %q", res)
 	}
 	if res := lastToolResult(reqs[n-1]); res != "Authentication complete for remote. The server's tools should now be available." {
@@ -127,23 +131,18 @@ func TestAuthToolTexts(t *testing.T) {
 		t.Errorf("complete description = %q", got)
 	}
 	u := "https://auth.example/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A3118%2Fcallback"
-	if got, want := extmodule.AuthURLText("linear", u, true, true), "A sign-in for linear that started earlier is still in progress, so the link below is that sign-in's link, not a new one. If the user says the sign-in page showed an error before they could approve access, ask them to run /mcp and sign in there instead.\n\nAsk the user to open this URL in their browser to authorize the linear MCP server:\n\n"+u+"\n\nOnce they complete the flow and answer the question sxh then shows, the server's tools will become available automatically.\n\nThis session is remote, so after authorizing the browser will try to load `http://localhost:3118/callback?code=...` and show a connection error — that's expected. Ask the user to copy the full URL from the browser's address bar and paste it into chat, then call `mcp__linear__complete_authentication` with that URL as `callback_url`."; got != want {
+	if got, want := extmodule.AuthURLText("linear", u, true, true, false), "A sign-in for linear that started earlier is still in progress, so the link below is that sign-in's link, not a new one. If the user says the sign-in page showed an error before they could approve access, ask them to run /mcp and sign in there instead.\n\nAsk the user to open this URL in their browser to authorize the linear MCP server:\n\n"+u+"\n\nOnce they complete the flow, the server's tools will become available automatically.\n\nThis session is remote, so after authorizing the browser will try to load `http://localhost:3118/callback?code=...` and show a connection error — that's expected. Ask the user to copy the full URL from the browser's address bar and paste it into chat, then call `mcp__linear__complete_authentication` with that URL as `callback_url`."; got != want {
 		t.Errorf("remote reused text = %q", got)
 	}
-	// Claude Code 2.1.353 (D353-98): a session that can ask is told of
-	// the question; the question's and the outcomes' texts.
-	if got, want := extmodule.AuthURLText("linear", u, false, false), "Ask the user to open this URL in their browser to authorize the linear MCP server:\n\n"+u+"\n\nOnce they complete the flow and answer the question sxh then shows, the server's tools will become available automatically.\n\nIf the browser shows a connection error on the redirect page, ask the user to paste the full URL from the address bar and call `mcp__linear__complete_authentication` with it."; got != want {
-		t.Errorf("asking text = %q", got)
-	}
-	for got, want := range map[string]string{
-		extmodule.SignInQuestion("linear"):      "Finish signing in to linear? Choose Yes only if you just signed in to linear in your browser and it then said “Return to sxh”. If you didn't sign in, or it showed an error, choose No, because someone else may be trying to connect linear to their account.",
-		extmodule.SignInDeclinedText("linear"):  "The user turned down signing in to linear in this session. Don't start another sign-in. If they want to sign in, ask them to run /mcp in this session's terminal.",
-		extmodule.SignInWaitingText("linear"):   "The sign-in for linear is waiting for the user's answer in sxh. Ask them to answer the question there, and do not start another sign-in.",
-		extmodule.SignInCannotAskText("linear"): "This session can't finish a sign-in for linear. Ask the user to run /mcp in this session's terminal, or `sxh mcp login linear` in their own terminal, and sign in there.",
-		extmodule.SignInUnansweredText:          "The sign-in stopped because nobody answered the question in sxh within 5 minutes.",
-	} {
-		if got != want {
-			t.Errorf("text = %q, want %q", got, want)
+	const local = "\n\nIf the browser shows a connection error on the redirect page, ask the user to paste the full URL from the address bar and call `mcp__linear__complete_authentication` with it."
+	const noPaste = "\n\nA URL pasted into this conversation cannot finish this sign-in. If the browser shows a connection error on the redirect page, ask the user to run /mcp in this session's terminal, sign in again there, and paste the new redirect URL into the box /mcp shows."
+	head := "Ask the user to open this URL in their browser to authorize the linear MCP server:\n\n" + u + "\n\nOnce they complete the flow, the server's tools will become available automatically."
+	for _, tc := range []struct {
+		remote, noPaste bool
+		want            string
+	}{{false, false, local}, {false, true, noPaste}, {true, true, noPaste}} {
+		if got := extmodule.AuthURLText("linear", u, false, tc.remote, tc.noPaste); got != head+tc.want {
+			t.Errorf("remote %v, no paste %v: %q", tc.remote, tc.noPaste, got)
 		}
 	}
 }
@@ -165,119 +164,91 @@ func oauthCounted(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	return hs, &tokens
 }
 
-// TestMCPAuthenticateToolConfirm (D353-98, Claude Code 2.1.353, live:
-// captures cc-2.1.353/mcp-signin-confirm): after the browser step of a
-// sign-in started by the authenticate tool the browser is told to
-// answer the question, and the code is exchanged only after the
-// person's Yes. A No, and Escape, are kept for the session: the tool
-// starts no other sign-in there.
-func TestMCPAuthenticateToolConfirm(t *testing.T) {
+// TestMCPAuthenticateToolBrowser (D354-127, Claude Code 2.1.354, live:
+// captures cc-2.1.354/mcp-signin): the browser step alone finishes a
+// sign-in the authenticate tool started, in dontAsk mode too: the page
+// says so, the code is exchanged at once, nobody is asked and the
+// server connects.
+func TestMCPAuthenticateToolBrowser(t *testing.T) {
 	t.Parallel()
-	hs, tokens := oauthCounted(t)
-	e := newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
-		c.MCP.ToolSearch = "false" // the sign-in tools are loaded at once
-		c.MCP.Servers = map[string]config.MCPServer{"remote": {URL: hs.URL + "/mcp"}}
-		allowMCP(c)
-	}})
-	ctx := context.Background()
-	var caps struct {
-		Features []string `json:"features"`
-	}
-	if err := e.c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps); err != nil || !contains(caps.Features, "mcp_sign_in_confirm") {
-		t.Fatalf("mcp_sign_in_confirm not advertised: %v, %v", caps.Features, err)
-	}
-	call := func(sid, prompt string) string {
-		t.Helper()
-		e.d.Fake().SetSteps(
-			fake.ToolCallStep{CallID: "a-" + prompt, Tool: "mcp__remote__authenticate", Args: json.RawMessage(`{}`)},
-			fake.TextStep{Chunks: []string{"ok"}},
-		)
-		if tr := e.run(e.c, sid, prompt); tr.Status != "COMPLETED" {
-			t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
-		}
-		reqs := e.d.Fake().Requests()
-		return lastToolResult(reqs[len(reqs)-1])
-	}
-	// signIn runs authenticate, follows the link as a browser does (the
-	// redirect reaches sxh-daemon's listener) and returns the question.
-	signIn := func(sid string) client.Interaction {
-		t.Helper()
-		res := call(sid, "start")
-		const head = "Ask the user to open this URL in their browser to authorize the remote MCP server:\n\n"
-		if !strings.HasPrefix(res, head) || !strings.Contains(res, "\n\nOnce they complete the flow and answer the question sxh then shows, the server's tools will become available automatically.") {
-			t.Fatalf("authenticate result = %q", res)
-		}
-		authURL, _, _ := strings.Cut(strings.TrimPrefix(res, head), "\n")
-		resp, err := http.Get(authURL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		page, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if !strings.Contains(string(page), "<title>sxh</title></head><body><h1>Return to sxh</h1><p>Answer the question there now to finish signing in. It closes after 5 minutes.</p>") {
-			t.Fatalf("redirect page = %s", page)
-		}
-		in := e.pendingElicitation(sid)
-		var p struct {
-			Server, Message, Tool, Mode, Purpose string
-			Schema                               struct{ Title string } `json:"requested_schema"`
-		}
-		_ = json.Unmarshal(in.Payload, &p)
-		if p.Server != "remote" || p.Tool != "mcp__remote__authenticate" || p.Mode != "form" || p.Purpose != interactions.PurposeSignInConfirm || p.Schema.Title != hs.URL || p.Message != extmodule.SignInQuestion("remote") {
-			t.Fatalf("question = %+v", p)
-		}
-		return in
-	}
-	const turnedDown = "The user turned down signing in to remote in this session. Don't start another sign-in. If they want to sign in, ask them to run /mcp in this session's terminal."
-	for _, how := range []string{"no", "escape"} {
-		sid := e.session(e.c, "admin")
-		if st, err := e.c.MCPRestart(ctx, sid, "remote"); err != nil || st.Status != "needs_auth" {
-			t.Fatalf("remote = %+v, %v", st, err)
-		}
-		in := signIn(sid)
-		// While the question is open nothing is exchanged, and the tool
-		// points to it instead of starting another sign-in.
-		if res := call(sid, "again"); res != "The sign-in for remote is waiting for the user's answer in sxh. Ask them to answer the question there, and do not start another sign-in." {
-			t.Fatalf("%s: while asking = %q", how, res)
-		}
-		var err error
-		if how == "no" {
-			_, err = e.c.InteractionAnswer(ctx, in.ID, client.ElicitationAnswer{Action: "decline"}, "")
-		} else {
-			_, err = e.c.InteractionCancel(ctx, in.ID, "user cancelled")
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		waitFor(t, "the sign-in to stop", func() bool { return mcpServerOf(e, sid, "remote").AuthError != "" })
-		if res := call(sid, "once more"); res != turnedDown {
-			t.Fatalf("%s: after the answer = %q", how, res)
-		}
-		if st := mcpServerOf(e, sid, "remote"); st.Status == "connected" || tokens.Load() != 0 {
-			t.Fatalf("%s: status %s, %d code exchanges", how, st.Status, tokens.Load())
-		}
-	}
-
-	// Another session: Yes exchanges the code and connects the server.
-	sid := e.session(e.c, "admin")
-	in := signIn(sid)
-	if _, err := e.c.InteractionAnswer(ctx, in.ID, client.ElicitationAnswer{Action: "accept"}, ""); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "the server to connect", func() bool { return mcpServerOf(e, sid, "remote").Status == "connected" })
-	if tokens.Load() != 1 {
-		t.Fatalf("%d code exchanges after a Yes", tokens.Load())
+	for _, mode := range []string{"default", "dontAsk"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			hs, tokens := oauthCounted(t)
+			// All the registered modules: the permission modes are the
+			// permissions module's.
+			e := fullEnv(t, nil, func(c *config.Config) {
+				c.MCP.ToolSearch = "false" // the sign-in tools are loaded at once
+				c.MCP.Servers = map[string]config.MCPServer{"remote": {URL: hs.URL + "/mcp"}}
+				allowMCP(c)
+			})
+			ctx := context.Background()
+			var caps struct {
+				Features []string `json:"features"`
+			}
+			if err := e.c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps); err != nil || contains(caps.Features, "mcp_sign_in_confirm") {
+				t.Fatalf("mcp_sign_in_confirm still advertised: %v", err)
+			}
+			sid := e.session(e.c, "admin")
+			if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": mode}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if st, err := e.c.MCPRestart(ctx, sid, "remote"); err != nil || st.Status != "needs_auth" {
+				t.Fatalf("remote = %+v, %v", st, err)
+			}
+			e.d.Fake().SetSteps(
+				fake.ToolCallStep{CallID: "a1", Tool: "mcp__remote__authenticate", Args: json.RawMessage(`{}`)},
+				fake.TextStep{Chunks: []string{"open the link"}},
+			)
+			e.run(e.c, sid, "use remote")
+			reqs := e.d.Fake().Requests()
+			res := lastToolResult(reqs[len(reqs)-1])
+			const head = "Ask the user to open this URL in their browser to authorize the remote MCP server:\n\n"
+			authURL, _, _ := strings.Cut(strings.TrimPrefix(res, head), "\n")
+			noPaste := mode == "dontAsk"
+			if res != extmodule.AuthURLText("remote", authURL, false, false, noPaste) && res != extmodule.AuthURLText("remote", authURL, false, true, noPaste) {
+				t.Fatalf("authenticate result = %q", res)
+			}
+			if noPaste {
+				// Nobody can approve a pasted URL there.
+				e.d.Fake().SetSteps(
+					fake.ToolCallStep{CallID: "c1", Tool: "mcp__remote__complete_authentication", Args: json.RawMessage(`{"callback_url":"http://localhost/callback?code=a&state=b"}`)},
+					fake.TextStep{Chunks: []string{"told"}},
+				)
+				e.run(e.c, sid, "pasted")
+				reqs := e.d.Fake().Requests()
+				if res := lastToolResult(reqs[len(reqs)-1]); res != "<tool_use_error>"+extmodule.PasteRefusedText+"</tool_use_error>" {
+					t.Fatalf("complete = %q", res)
+				}
+			}
+			resp, err := http.Get(authURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if !strings.Contains(string(page), "<h1>Authentication successful</h1><p>You can close this tab and return to sxh.</p>") {
+				t.Fatalf("redirect page = %s", page)
+			}
+			waitFor(t, "the server to connect", func() bool { return mcpServerOf(e, sid, "remote").Status == "connected" })
+			if tokens.Load() != 1 {
+				t.Fatalf("%d code exchanges", tokens.Load())
+			}
+			list, err := e.c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid})
+			if err != nil || len(list) != 0 {
+				t.Fatalf("the person was asked: %+v, %v", list, err)
+			}
+		})
 	}
 }
 
-// TestMCPAuthenticateToolCannotAsk (live with --permission-mode
-// dontAsk): a session that cannot ask starts no sign-in; the tool sends
-// the person to /mcp or `sxh mcp login`.
-func TestMCPAuthenticateToolCannotAsk(t *testing.T) {
+// TestMCPCompleteAuthenticationAsks (Claude Code 2.1.354, live): a
+// pasted redirect URL is approved by a person even in
+// bypassPermissions, and a URL of another sign-in is refused without
+// asking; after a No nothing is exchanged.
+func TestMCPCompleteAuthenticationAsks(t *testing.T) {
 	t.Parallel()
 	hs, tokens := oauthCounted(t)
-	// All the registered modules: the permission modes are the
-	// permissions module's.
 	e := fullEnv(t, nil, func(c *config.Config) {
 		c.MCP.ToolSearch = "false"
 		c.MCP.Servers = map[string]config.MCPServer{"remote": {URL: hs.URL + "/mcp"}}
@@ -285,35 +256,72 @@ func TestMCPAuthenticateToolCannotAsk(t *testing.T) {
 	})
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
-	// Claude Code 2.1.353 live with --permission-mode dontAsk.
-	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "dontAsk"}, nil); err != nil {
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "bypassPermissions"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := e.c.MCPRestart(ctx, sid, "remote"); err != nil || st.Status != "needs_auth" {
 		t.Fatalf("remote = %+v, %v", st, err)
 	}
-	for range 2 {
-		e.d.Fake().SetSteps(
-			fake.ToolCallStep{CallID: "a1", Tool: "mcp__remote__authenticate", Args: json.RawMessage(`{}`)},
-			fake.TextStep{Chunks: []string{"told"}},
-		)
-		e.run(e.c, sid, "use remote")
-		reqs := e.d.Fake().Requests()
-		if res := lastToolResult(reqs[len(reqs)-1]); res != "This session can't finish a sign-in for remote. Ask the user to run /mcp in this session's terminal, or `sxh mcp login remote` in their own terminal, and sign in there." {
-			t.Fatalf("authenticate result = %q", res)
-		}
+	complete := func(id, url string) fake.ToolCallStep {
+		args, _ := json.Marshal(map[string]string{"callback_url": url})
+		return fake.ToolCallStep{CallID: id, Tool: "mcp__remote__complete_authentication", Args: args}
 	}
-	if st := mcpServerOf(e, sid, "remote"); st.Auth == "signing_in" || st.AuthURL != "" || tokens.Load() != 0 {
-		t.Fatalf("a sign-in was started: %+v", st)
+	e.d.Fake().SetSteps(complete("c0", "http://localhost/callback?code=a&state=b"),
+		fake.ToolCallStep{CallID: "a1", Tool: "mcp__remote__authenticate", Args: json.RawMessage(`{}`)},
+		complete("c1", "http://localhost/callback?code=a&state=b"),
+		fake.TextStep{Chunks: []string{"open the link"}})
+	e.run(e.c, sid, "use remote")
+	reqs := e.d.Fake().Requests()
+	n := len(reqs)
+	if res := lastToolResult(reqs[n-3]); !strings.HasPrefix(res, "<tool_use_error>No OAuth flow is in progress for remote; it may have timed out.") {
+		t.Fatalf("no sign-in = %q", res)
 	}
-	// Print mode (sxh -p): the sign-in tools are not offered at all
-	// (Claude Code 2.1.352 and 2.1.353, live).
-	ps := e.session(e.c, "admin")
-	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": ps, "mcp_non_interactive": "true"}, nil); err != nil {
+	if res := lastToolResult(reqs[n-1]); !strings.HasPrefix(res, "<tool_use_error>That callback URL belongs to a different sign-in attempt for remote ") {
+		t.Fatalf("another state = %q", res)
+	}
+	_, rest, _ := strings.Cut(lastToolResult(reqs[n-2]), "MCP server:\n\n")
+	authURL, _, _ := strings.Cut(rest, "\n")
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := noFollow.Get(authURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	e.d.Fake().SetSteps(complete("c2", resp.Header.Get("Location")), fake.TextStep{Chunks: []string{"ok"}})
+	tr := e.submit(sid, "pasted")
+	ap := pendingApproval(t, e, sid)
+	if ap.About == nil || !ap.About.DefaultNo {
+		t.Fatalf("approval = %+v", ap)
+	}
+	if _, err := e.c.PermissionDeny(ctx, ap.ID, "not mine"); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(sid, tr.ID)
+	if st := mcpServerOf(e, sid, "remote"); st.Status == "connected" || tokens.Load() != 0 {
+		t.Fatalf("after No: %s, %d code exchanges", st.Status, tokens.Load())
+	}
+}
+
+// TestMCPSignInToolsPrintMode: print mode (sxh -p) is not offered the
+// sign-in tools (Claude Code 2.1.352 to 2.1.354, live).
+func TestMCPSignInToolsPrintMode(t *testing.T) {
+	t.Parallel()
+	hs, _ := oauthCounted(t)
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.MCP.ToolSearch = "false"
+		c.MCP.Servers = map[string]config.MCPServer{"remote": {URL: hs.URL + "/mcp"}}
+		allowMCP(c)
+	})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	if st, err := e.c.MCPRestart(ctx, sid, "remote"); err != nil || st.Status != "needs_auth" {
+		t.Fatalf("remote = %+v, %v", st, err)
+	}
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
-	e.run(e.c, ps, "use remote")
+	e.run(e.c, sid, "use remote")
 	reqs := e.d.Fake().Requests()
 	if names := toolNames(reqs[len(reqs)-1]); contains(names, "mcp__remote__authenticate") || contains(names, "mcp__remote__complete_authentication") {
 		t.Fatalf("print mode offers the sign-in tools: %v", names)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -20,9 +21,11 @@ import (
 // the sign-in and answers with the page the user opens;
 // mcp__<server>__complete_authentication finishes it with the URL the
 // browser was sent to, when the redirect page did not load. They stand
-// for the server's tools while it waits for a sign-in, are MCP tools
-// (deferred behind ToolSearch like the others) and need no permission.
-// The texts are Claude Code's.
+// for the server's tools while it waits for a sign-in and are MCP tools
+// (deferred behind ToolSearch like the others). authenticate needs no
+// permission, and its sign-in finishes from the browser; a URL Claude
+// submits to complete_authentication is approved by a person each time
+// (completeNeedsUser). The texts are Claude Code's.
 
 // Claude Code's tool names (JCe, Gan).
 const (
@@ -104,8 +107,9 @@ func redirectURI(authURL string) string {
 }
 
 // AuthURLText is the authenticate tool's answer with the page to open
-// (Claude Code's B).
-func AuthURLText(name, authURL string, reused, remote bool) string {
+// (Claude Code's B). noPaste is a session where a URL pasted into the
+// conversation cannot finish the sign-in (cannotPaste).
+func AuthURLText(name, authURL string, reused, remote, noPaste bool) string {
 	display := serverDisplayName(name)
 	prefix := ""
 	if reused {
@@ -113,13 +117,63 @@ func AuthURLText(name, authURL string, reused, remote bool) string {
 	}
 	complete := MCPName(name, completeToolName)
 	var tail string
-	if remote {
+	if noPaste {
+		tail = "\n\n" + pasteRefused + " If the browser shows a connection error on the redirect page, ask the user to run /mcp in this session's terminal, sign in again there, and paste the new redirect URL into the box /mcp shows."
+	} else if remote {
 		tail = "\n\nThis session is remote, so after authorizing the browser will try to load `" + redirectURI(authURL) + "?code=...` and show a connection error — that's expected. Ask the user to copy the full URL from the browser's address bar and paste it into chat, then call `" + complete + "` with that URL as `callback_url`."
 	} else {
 		tail = "\n\nIf the browser shows a connection error on the redirect page, ask the user to paste the full URL from the address bar and call `" + complete + "` with it."
 	}
 	return prefix + "Ask the user to open this URL in their browser to authorize the " + display + " MCP server:\n\n" + authURL +
 		"\n\nOnce they complete the flow, the server's tools will become available automatically." + tail
+}
+
+// The approval of a pasted redirect URL (Claude Code 2.1.337 to 2.1.354,
+// tengu_cobalt_ferrule; live, docs/cc-parity/captures/cc-2.1.354/mcp-signin):
+// the URL complete_authentication gets can come from text Claude read,
+// and would then connect the server to someone else's account. So a
+// person approves it, with No selected, in every permission mode and
+// whatever rule allows the tool; a session that cannot ask refuses it.
+const (
+	// PastedURLReason is what the prompt says besides the tool's
+	// description (Claude Code's decision reason).
+	PastedURLReason = "Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
+	pasteRefused    = "A URL pasted into this conversation cannot finish this sign-in."
+	// PasteRefusedText is complete_authentication's answer in a session
+	// that cannot ask.
+	PasteRefusedText = pasteRefused + " Ask the user to run /mcp in this session's terminal and sign in again there. If the browser then shows a connection error, they should paste the address from the browser's address bar into the box /mcp shows."
+)
+
+// cannotPaste reports whether nobody can approve a pasted redirect URL
+// in the session (Claude Code's te): dontAsk mode,
+// permissions.denyInsteadOfPrompting, or an unattended session.
+func (m *Module) cannotPaste(ctx context.Context, sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	if m.app.Unattended(ctx, sessionID) || m.app.DenyInsteadOfPrompting(ctx, sessionID) {
+		return true
+	}
+	if nonInteractive, _, _ := m.headlessOf(ctx, sessionID); nonInteractive {
+		return true
+	}
+	mode, _, err := m.app.PermissionMode(ctx, sessionID)
+	return err == nil && mode == permissions.ModeDontAsk
+}
+
+// isCompleteTool reports whether a session's tool is the
+// complete_authentication of a server waiting for a sign-in (not a
+// server's own tool of that name).
+func (m *Module) isCompleteTool(snap *snapshot, tool string) bool {
+	if !strings.HasSuffix(tool, "__"+completeToolName) {
+		return false
+	}
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status == mcp.StatusNeedsAuth && MCPName(st.Name, completeToolName) == tool {
+			return true
+		}
+	}
+	return false
 }
 
 // mcpAuthTool is mcp__<server>__authenticate.
@@ -181,7 +235,7 @@ func (t *mcpAuthTool) Execute(ctx context.Context, _ json.RawMessage) (tools.Res
 	if err != nil {
 		return text("error", "Failed to start OAuth flow for "+display+": "+err.Error()+". Ask the user to run /mcp and authenticate manually.")
 	}
-	res, _ := text("auth_url", AuthURLText(name, si.flow.AuthorizeURL, reused, remoteSession()))
+	res, _ := text("auth_url", AuthURLText(name, si.flow.AuthorizeURL, reused, remoteSession(), t.m.cannotPaste(ctx, sessionID)))
 	res.Data["authUrl"] = si.flow.AuthorizeURL
 	return res, nil
 }
@@ -223,34 +277,70 @@ func hasCodeOrError(raw string) bool {
 	return q.Get("code") != "" || q.Get("error") != ""
 }
 
+// PromptAbout implements tools.Abouter: the approval of a pasted URL.
+func (t *mcpCompleteAuthTool) PromptAbout() tools.About {
+	return tools.About{Name: t.cfg.Name + " — Complete Authentication",
+		Description: "Finishes signing in to " + serverDisplayName(t.cfg.Name) + ".", DefaultNo: true}
+}
+
+// pendingFor is the sign-in in progress a call's session shares.
+func (t *mcpCompleteAuthTool) pendingFor(ctx context.Context) *signIn {
+	ws := t.workspace
+	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
+		if snap, _, err := t.m.serverOf(ctx, cc.SessionID, t.cfg.Name, false); err == nil {
+			ws = snap.key
+		}
+	}
+	t.m.auth.mu.Lock()
+	defer t.m.auth.mu.Unlock()
+	return t.m.auth.pending[authKey(ws, t.cfg.Name)]
+}
+
+// check is the refusal of a call that cannot finish the sign-in, ""
+// when it can.
+func (t *mcpCompleteAuthTool) check(si *signIn, raw string) string {
+	display := serverDisplayName(t.cfg.Name)
+	switch {
+	case si == nil:
+		return "No OAuth flow is in progress for " + display + "; it may have timed out. Call `" + MCPName(t.cfg.Name, authToolName) + "` to start a new one, then, once the user has approved it, ask them for the full URL in their browser's address bar."
+	case !hasCodeOrError(raw):
+		return "Invalid callback URL: missing authorization code. Ask the user to paste the full redirect URL from their browser's address bar, including the `?code=...&state=...` query string."
+	case !si.flow.Matches(raw):
+		return "That callback URL belongs to a different sign-in attempt for " + display + " (its state does not match the flow in progress), or carries no authorization code. The current flow is still waiting: ask the user for the URL from the page this sign-in opened, then retry."
+	}
+	return ""
+}
+
+func callbackURL(input json.RawMessage) string {
+	var a struct {
+		CallbackURL string `json:"callback_url"`
+	}
+	_ = json.Unmarshal(input, &a)
+	return a.CallbackURL
+}
+
+// Validate implements tools.Validator (Claude Code's validateInput): a
+// call that cannot finish the sign-in is refused before anyone is asked.
+func (t *mcpCompleteAuthTool) Validate(ctx context.Context, input json.RawMessage) string {
+	if cc, ok := tools.CallFrom(ctx); ok && t.m.cannotPaste(ctx, cc.SessionID) {
+		return PasteRefusedText
+	}
+	return t.check(t.pendingFor(ctx), callbackURL(input))
+}
+
 func (t *mcpCompleteAuthTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	name, display := t.cfg.Name, serverDisplayName(t.cfg.Name)
 	auth := MCPName(name, authToolName)
 	text := func(status, msg string) (tools.Result, error) {
 		return tools.Result{Output: msg, Data: map[string]any{"status": status, "server": name}}, nil
 	}
-	var a struct {
-		CallbackURL string `json:"callback_url"`
+	raw, si := callbackURL(input), t.pendingFor(ctx)
+	if refusal := t.check(si, raw); refusal != "" {
+		return text("error", refusal)
 	}
-	_ = json.Unmarshal(input, &a)
-	ws := t.workspace
-	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
-		if snap, _, err := t.m.serverOf(ctx, cc.SessionID, name, false); err == nil {
-			ws = snap.key
-		}
-	}
-	t.m.auth.mu.Lock()
-	si := t.m.auth.pending[authKey(ws, name)]
-	t.m.auth.mu.Unlock()
-	if si == nil {
-		return text("error", "No OAuth flow is in progress for "+display+"; it may have timed out. Call `"+auth+"` to start a new one, then, once the user has approved it, ask them for the full URL in their browser's address bar.")
-	}
-	if !hasCodeOrError(a.CallbackURL) {
-		return text("error", "Invalid callback URL: missing authorization code. Ask the user to paste the full redirect URL from their browser's address bar, including the `?code=...&state=...` query string.")
-	}
-	if err := si.flow.Complete(a.CallbackURL); err != nil {
-		return text("error", "That callback URL belongs to a different sign-in attempt for "+display+" (its state does not match the flow in progress), or carries no authorization code. The current flow is still waiting: ask the user for the URL from the page this sign-in opened, then retry.")
-	}
+	// Its error is the sign-in's (the server refused), or another
+	// redirect came first: either way the sign-in ends, which done tells.
+	_ = si.flow.Complete(raw)
 	select {
 	case <-si.done:
 	case <-ctx.Done():

@@ -1415,3 +1415,48 @@ func TestPermissionUnsandboxedExplainer(t *testing.T) {
 		}
 	}
 }
+
+// TestPermissionPastedSignInURL: the approval of a sign-in URL Claude
+// submitted (Claude Code 2.1.354, live: captures
+// cc-2.1.354/mcp-signin/screens-paste.txt): No first and selected, no
+// numbers, no rule; the warning under the description.
+func TestPermissionPastedSignInURL(t *testing.T) {
+	const warning = "Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
+	s := richSession(t, "mcp__osrv__complete_authentication", map[string]any{"callback_url": "http://localhost:50260/callback?code=code-123&state=abc"}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Tool use", Reason: warning,
+		About:        &state.ToolAbout{Name: "osrv — Complete Authentication", Description: "Finishes signing in to osrv.", DefaultNo: true},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}},
+	}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	want := strings.Join([]string{
+		" Tool use",
+		" osrv — Complete Authentication Tool: (MCP)",
+		strings.Repeat("╌", 120),
+		" callback_url:",
+		"   │ http://localhost:50260/callback?code=code-123&state=abc",
+		strings.Repeat("╌", 120),
+		" About the osrv — Complete Authentication Tool:",
+		" │ Finishes signing in to osrv.",
+		"",
+		" │ Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL",
+		" │ from anywhere else can connect this server to someone else's account.",
+		"",
+		" Do you want to proceed?",
+		" ❯ No",
+		"   Yes",
+		"",
+		" tab to amend · esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 120, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("view:\n%s\n--- want\n%s", got, want)
+	}
+	if d, ok := act(t, e, p, key("enter")).(DecideIntent); !ok || d.Approve || !d.CancelTurn {
+		t.Fatalf("Enter alone = %#v", d)
+	}
+	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	act(t, e, p, key("down"))
+	if d, ok := act(t, e, p, key("enter")).(DecideIntent); !ok || !d.Approve {
+		t.Fatalf("Yes = %#v", d)
+	}
+}
