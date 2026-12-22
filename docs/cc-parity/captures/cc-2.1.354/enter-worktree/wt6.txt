@@ -1,0 +1,6 @@
+settings (--settings): {}
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; true
+
+RUN | EnterWorktree {} | 'Created worktree at “B/w/.claude/worktrees/wise-watching-puppy” on branch “worktree-wise-watching-puppy”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/wise-watching-puppy': 'D', 'w/.claude/worktrees': 'D', 'w/.claude': 'D', 'w/.claude/worktrees/wise-watching-puppy/.git': 'gitdir: /home/user-name/.cache/sxh-own11'}
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/w/.claude/worktrees/wise-watching-puppy” on branch “worktree-wise-watching-puppy”. Session is now back in “B/w”.'
+RUN | EnterWorktree {"name": "b"} | 'Created worktree at “B/w/.claude/worktrees/b” on branch “worktree-b”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/b/.git': 'gitdir: /home/user-name/.cache/sxh-own11', 'w/.claude/worktrees/b': 'D'}

@@ -15,8 +15,8 @@ import (
 // ruleNotesHead opens the notes below a result.
 const ruleNotesHead = "\n\nNotes on permission rules in this file:\n"
 
-// settingsRules are the permission lists of a settings file.
-type settingsRules struct {
+// fileRules are the permission lists of a settings file.
+type fileRules struct {
 	Permissions struct {
 		Deny  []string `json:"deny"`
 		Ask   []string `json:"ask"`
@@ -34,12 +34,12 @@ func RuleNotes(path string, before, after []byte) string {
 	if n := filepath.Base(path); n != "settings.json" && n != "settings.local.json" {
 		return ""
 	}
-	var was, now settingsRules
+	var was, now fileRules
 	if json.Unmarshal(after, &now) != nil {
 		return ""
 	}
 	if json.Unmarshal(before, &was) != nil {
-		was = settingsRules{}
+		was = fileRules{}
 	}
 	var notes []string
 	seen := map[string]bool{}

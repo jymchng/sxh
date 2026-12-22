@@ -1,0 +1,40 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; cat > $HOME/$SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"denyRead": ["~/priv", "~/op", "~/aw", "~/both", "~/file"], "denyWrite": ["~/priv", "~/op", "~/aw", "~/both", "~/file", "~/ro"], "allowRead": ["~/op/in"], "allowWrite": ["~/ro", "~/aw/in", "~/both"]}}}
+Q
+true; cat > $SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"denyRead": ["sec"], "denyWrite": ["sec"]}}}
+Q
+true
+
+ERR | cat ~/priv/x | 'Exit code 1\ncat: B/home/priv/x: No such file or directory'
+RUN | ls -la ~/priv | 'total 4\ndrwxr-xr-x  2 user-name user-name   40 Dec 22 17:38 .\ndrwxrwxr-x 11 user-name user-name 4096 Dec 22 17:37 ..'
+ERR | ls ~/priv/in; cat ~/priv/in/y | "Exit code 1\nls: cannot access 'B/home/priv/in': No such file or directory\ncat: B/home/priv/in/y: No such file or directory"
+RUN | echo w > ~/priv/w | '(Bash completed with no output)'
+ERR | echo w > ~/priv/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/priv/in/w: No such file or directory'
+ERR | cat lnk/x | 'Exit code 1\ncat: lnk/x: No such file or directory'
+ERR | cat sec/s | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"
+ERR | cat slk/s | 'Exit code 1\ncat: slk/s: No such file or directory'
+ERR | cat sec/../sec/s | 'Exit code 1\ncat: sec/../sec/s: No such file or directory'
+ERR | cat rel/../sec/d/d | 'Exit code 1\ncat: rel/../sec/d/d: No such file or directory'
+RUN | echo w > sec/n | '(Bash completed with no output)'
+ERR | mv sec sec2; cat sec2/s | "Exit code 1\nmv: cannot move 'sec' to 'sec2': Device or resource busy\ncat: sec2/s: No such file or directory"
+RUN | rm -rf sec; ls sec | "rm: cannot remove 'sec': Device or resource busy"
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system'
+ERR | touch ~/ro/r | "Exit code 1\ntouch: setting times of 'B/home/ro/r': Read-only file system"
+ERR | rm ~/ro/r | "Exit code 1\nrm: cannot remove 'B/home/ro/r': Read-only file system"
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+RUN | cat ~/op/in/i | 'I'
+ERR | echo w > ~/op/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/op/in/w: Read-only file system' | CHANGED {'w/.ripgreprc': '', 'w/.claude/commands': '', 'w/.gitconfig': '', 'w/.mcp.json': '', 'w/.zprofile': '', 'w/.claude/workflows': '', 'w/.vscode': '', 'w/.claude/output-styles': '', 'w/.profile': '', 'w/.claude/hooks': '', 'w/.idea': '', 'w/.bash_profile': '', 'w/.claude/launch.json': '', 'w/.claude/agents': '', 'w/.claude/settings.local.json': '', 'w/.claude/routines': '', 'w/.bashrc': '', 'w/.gitmodules': '', 'w/.claude/loop.md': '', 'w/.claude/scheduled_tasks.json': '', 'w/.zshrc': '', 'w/.claude/skills': ''}
+ERR | cat ~/aw/a | 'Exit code 1\ncat: B/home/aw/a: No such file or directory'
+RUN | cat ~/aw/in/i | 'I'
+ERR | echo w > ~/aw/in/w; cat ~/aw/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/aw/in/w: Read-only file system\ncat: B/home/aw/in/w: No such file or directory'
+RUN | cat ~/both/b | 'B'
+ERR | echo w > ~/both/w | 'Exit code 1\n/bin/bash: line 1: B/home/both/w: Read-only file system'
+ERR | cat ~/file | 'Exit code 1\ncat: B/home/file: Permission denied'
+ERR | echo w > ~/file | 'Exit code 1\n/bin/bash: line 1: B/home/file: Permission denied'
+RUN | Read {"file_path": "$HOMED/priv/x"} | '1\tX\n2'
+RUN | Read {"file_path": "$PROJ/sec/s"} | '1\tS\n2'
+RUN | Write {"file_path": "$PROJ/sec/new", "content": "x"} | 'File created successfully at: B/w/sec/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sec/new': 'x'}
+RUN | ls -la . ~ | '.:\ntotal 24\ndrwxrwxr-x 6 user-name user-name 4096 Dec 22 17:40 .\ndrwxrwxr-x 5 user-name user-name 4096 Dec 22 17:40 ..\ncrw-rw-rw- 1 nobody    nogroup   1, 3 Nov 12 11:48 .bash_profile\ncrw-rw-rw- 1 nobody    nogroup   1, 3 Nov 12 11:48 .bashrc\ndrwxrwxr-x 3 user-name user-name 4096 Dec 22 17:40 .claude\ndrwxrwxr-x 8 user-name user-name 4096 Dec 22 17:40 .git\ncrw-rw-rw- 1 nobody    nogroup   1, 3 Nov '

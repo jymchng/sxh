@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"allow": ["Edit"]}}
+setup: git init -q .; mkdir -p sub $OUT/o; echo a>f; echo b>sub/b; echo R>r; printf '%s' '{"cells":[{"cell_type":"code","id":"c1","metadata":{},"outputs":[],"execution_count":null,"source":["1"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}' > n.ipynb; cp n.ipynb sub/n.ipynb
+
+RUN | Read {"file_path": "$PROJ/f"} | '1\ta\n2'
+RUN | Read {"file_path": "$PROJ/sub/b"} | '1\tb\n2'
+RUN | Read {"file_path": "$PROJ/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Read {"file_path": "$PROJ/sub/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Edit {"file_path": "$PROJ/f", "old_string": "a", "new_string": "q"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'q'}
+ASK | Write {"file_path": "$PROJ/new", "content": "x"} | '(no reason)'
+ASK | Write {"file_path": "$PROJ/f", "content": "zz"} | '(no reason)'
+ASK | NotebookEdit {"notebook_path": "$PROJ/n.ipynb", "cell_id": "c1", "new_source": "2"} | '(no reason)'
+RUN | Edit {"file_path": "$PROJ/sub/b", "old_string": "b", "new_string": "q"} | 'The file B/w/sub/b has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/b': 'q'}
+ASK | Write {"file_path": "$PROJ/sub/new", "content": "x"} | '(no reason)'
+ASK | NotebookEdit {"notebook_path": "$PROJ/sub/n.ipynb", "cell_id": "c1", "new_source": "2"} | '(no reason)'
+ASK | Write {"file_path": "$OUT/o/w", "content": "x"} | 'Path is outside allowed working directories'
+ASK | echo x > e1 | '(no reason)'
+ASK | echo x > sub/e2 | '(no reason)'
+ASK | cat r > e3 | '(no reason)'
+ASK | cat r > sub/e4 | '(no reason)'
+ASK | cat r >> sub/e4 | '(no reason)'
+ASK | ls > sub/e5 | '(no reason)'
+ASK | touch t1 | '(no reason)'
+ASK | touch sub/t2 | '(no reason)'
+ASK | cp r sub/c | '(no reason)'
+ASK | tee sub/t < r | '(no reason)'
+ASK | sed -i s/R/R/ r | '(no reason)'
+ASK | python3 -c 1 > sub/p | '(no reason)'
+ASK | echo x > $OUT/o/e | '(no reason)'
+ASK | cat r; echo y > sub/e6 | '(no reason)'
+ASK | cat r | sort > sub/e7 | '(no reason)'
+ASK | echo $HOME > sub/e8 | '(no reason)'
+ASK | mkdir sub/m | '(no reason)'
+ASK | git status > sub/g | '(no reason)'

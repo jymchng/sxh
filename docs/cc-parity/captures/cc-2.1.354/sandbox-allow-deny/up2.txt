@@ -1,0 +1,11 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; cat > $SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"deny": ["."]}}}
+Q
+true
+
+RUN | cat sec/s | 'S'
+ERR | echo w > rel/w; cat rel/w | 'Exit code 1\n/bin/bash: line 1: rel/w: Read-only file system\ncat: rel/w: No such file or directory'
+RUN | ls . | 'lnk\nrel\nsec\nslk'
+ERR | touch a | "Exit code 1\ntouch: cannot touch 'a': Read-only file system"
+RUN | echo $TMPDIR; echo x > $TMPDIR/x; cat $TMPDIR/x | '/tmp/claude-1001\nx'

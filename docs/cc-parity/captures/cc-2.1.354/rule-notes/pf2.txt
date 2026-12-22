@@ -1,0 +1,9 @@
+settings (--settings): {"permissions": {"allow": ["Bash"], "deny": ["Bash(git * status:*)", "Bash(touch *:*)"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+RUN | git -C . status -s x | '(Bash completed with no output)'
+ERR | git * status | 'Permission to use Bash with command git * status has been denied.'
+RUN | touch z | '(Bash completed with no output)' | CHANGED {'w/z': ''}
+ERR | touch * | 'Permission to use Bash with command touch * has been denied.'
+ERR | touch * q | 'Permission to use Bash with command touch * q has been denied.'
+RUN | touch *q | '(Bash completed with no output)' | CHANGED {'w/*q': ''}
