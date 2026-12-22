@@ -61,9 +61,6 @@ type Model struct {
 	// Resolved is the model id an alias row (Source "alias", feature
 	// model_aliases) stands for now: Model is the alias ("opus").
 	Resolved string `json:"resolved,omitempty"`
-	// DefaultOnly (feature model_notice): availableModels does not name
-	// the model; it is listed because the default model is exempt.
-	DefaultOnly bool `json:"default_only,omitempty"`
 }
 
 // ModelPicker is the session's modelPicker setting with its rows resolved

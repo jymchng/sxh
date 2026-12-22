@@ -130,6 +130,25 @@ func (m *AgentsModule) wfTrackOf(sessionID string) *wfTrack {
 	return m.wfTracks[sessionID]
 }
 
+// workflowModel sets the model of a workflow agent in cfg, which has the
+// parent's: agent()'s, else the definition's. Under availableModels or
+// deniedModels a choice that is not allowed is replaced as a subagent's
+// is (childModel).
+func (m *AgentsModule) workflowModel(ctx context.Context, parent *session.Session, cfg map[string]string, call, def string) {
+	if m.s.modelRule(parent) != nil && (call != "" || !inheritsModel(def)) {
+		if id, _ := m.childModel(ctx, parent, cfg, call, def); id != "" {
+			cfg[ConfigModel] = id
+		}
+		return
+	}
+	switch {
+	case call != "":
+		cfg[ConfigModel] = call
+	case def != "" && def != "inherit":
+		cfg[ConfigModel] = def
+	}
+}
+
 // runWorkflowAgent runs one workflow agent as a child session of the
 // workflow's session and waits for it (Claude Code's Pn and its
 // workflow-subagent definition).
@@ -178,25 +197,9 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 			cfg[k] = v
 		}
 	}
-	if def.Model != "" && def.Model != "inherit" {
-		cfg[ConfigModel] = def.Model
-	}
+	m.workflowModel(ctx, parent, cfg, req.Model, def.Model)
 	if def.Effort != "" && m.s.knownEffort(def.Effort) {
 		cfg[ConfigEffort] = def.Effort
-	}
-	if req.Model != "" {
-		cfg[ConfigModel] = req.Model
-	}
-	if m.s.modelRule(parent) != nil && (req.Model != "" || !inheritsModel(def.Model)) {
-		// The settings restrict the models: a choice they do not allow
-		// is replaced as a subagent's is (childModel).
-		delete(cfg, ConfigModel)
-		if own := parent.Config[ConfigModel]; own != "" {
-			cfg[ConfigModel] = own
-		}
-		if id, _ := m.childModel(ctx, parent, cfg, req.Model, def.Model); id != "" {
-			cfg[ConfigModel] = id
-		}
 	}
 	if req.Effort != "" && m.s.knownEffort(req.Effort) {
 		cfg[ConfigEffort] = req.Effort

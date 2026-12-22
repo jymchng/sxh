@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -125,20 +124,11 @@ func (a modelAllow) allowsName(name string, l modelList) bool {
 // model has no exemption there ("/model opus" is refused when the list
 // leaves Opus out; "/model default" is not), and a family alias whose
 // newest model is left out goes to sxh-daemon, which gives the newest
-// allowed model of the family or refuses it (Claude Code 2.1.354).
+// allowed model of the family or refuses it (Claude Code 2.1.354). A list
+// this client does not read (--settings) is the daemon's to apply
+// (session.configure typed_model).
 func (a modelAllow) allowsTyped(name string, l modelList) bool {
 	family := strings.TrimSuffix(strings.ToLower(name), "[1m]")
-	if mi, ok := findModelRef(l, name); ok && mi.DefaultOnly {
-		// The daemon's list, which also has the entries this client does
-		// not read (--settings). Another listed model of the family is
-		// one the alias may give.
-		for _, o := range l.Models {
-			if !o.DefaultOnly && slices.Contains(families, family) && strings.Contains(o.Model, "-"+family+"-") {
-				return true
-			}
-		}
-		return false
-	}
 	strict := a
 	strict.enforce = true
 	if strict.allowsName(name, l) {

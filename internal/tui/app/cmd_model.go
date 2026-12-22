@@ -898,6 +898,9 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		}
 		changes["effort"] = effort
 	}
+	if m.gate("model_notice") {
+		changes["typed_model"] = true
+	}
 	return m.configureModel(changes, func(m *Model, notice string) tea.Cmd {
 		shown := ccprompt.ModelName(name) // "Sonnet 4.6 (1M context)"
 		if info, ok := findModelRef(l, name); ok {

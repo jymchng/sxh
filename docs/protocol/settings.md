@@ -152,7 +152,10 @@ is `-32602`.
   is. With feature `model_notice`, `session.configure` and `session.get`
   return `model_notice`: that line, whenever the session runs on another
   model than the one its configuration, `ANTHROPIC_MODEL` or the `model`
-  setting names (absent otherwise).
+  setting names (absent otherwise). `session.configure {typed_model:
+  true}` (not a configuration key) says that a user typed the name after
+  `/model`: the default model, otherwise exempt from the list, is then
+  refused by name (`default` still selects it).
 - When `deniedModels` or an `"exact"` list leaves no model that can be
   the default, a turn is refused with code `-32602` and a message that
   starts with `sxh can't start: `.

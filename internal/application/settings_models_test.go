@@ -180,6 +180,28 @@ func TestNamedModelUnderPolicy(t *testing.T) {
 	}
 }
 
+// A name typed after /model does not reach the exempt default model;
+// "default" and --model do.
+func TestTypedModelUnderPolicy(t *testing.T) {
+	s := modelsSvc(t)
+	for _, c := range []struct {
+		model     string
+		typed, ok bool
+	}{
+		{"opus", true, false}, {"opus", false, true}, {"claude-opus-5-5", true, false}, {"best", true, false},
+		{"default", true, true}, {"sonnet", true, true}, {"haiku", true, false},
+	} {
+		sess := modelsSession(t, s, avail("claude-sonnet-4-6"), "", "", "")
+		_, err := s.SessionConfigureWith(context.Background(), sess.ID, map[string]string{ConfigModel: c.model}, "", ConfigureOptions{TypedModel: c.typed})
+		if (err == nil) != c.ok {
+			t.Errorf("%s (typed %v): %v", c.model, c.typed, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "Model '"+c.model+"' is not available. Your organization restricts model selection.") {
+			t.Errorf("%s: %v", c.model, err)
+		}
+	}
+}
+
 // OWN-105 (D354-53): the `model:` of a skill or command ("" = the
 // session's model).
 func TestSkillModelUnderPolicy(t *testing.T) {
@@ -238,6 +260,29 @@ func TestSubagentModelUnderPolicy(t *testing.T) {
 		}
 		if (alias != "") != (got == "claude-sonnet-5-5") {
 			t.Errorf("call %q def %q: alias %q for %q", c.call, c.def, alias, got)
+		}
+	}
+}
+
+// A workflow agent's model follows the same rule.
+func TestWorkflowAgentModelUnderPolicy(t *testing.T) {
+	s := modelsSvc(t)
+	m := &AgentsModule{s: s}
+	list := avail("claude-opus-5-5", "claude-sonnet-4-6")
+	for _, c := range []struct{ call, def, user, want string }{
+		{"sonnet", "", "", "sonnet"},
+		{"", "haiku", "", "haiku"},
+		{"", "inherit", "", "claude-opus-5-5"},
+		{"sonnet", "", list, "claude-sonnet-4-6"},
+		{"", "sonnet", list, "claude-sonnet-4-6"},
+		{"claude-haiku-5-5", "", list, "claude-opus-5-5"},
+		{"", "", list, "claude-opus-5-5"},
+	} {
+		sess := modelsSession(t, s, c.user, "", "", "claude-opus-5-5")
+		cfg := map[string]string{ConfigModel: "claude-opus-5-5"}
+		m.workflowModel(context.Background(), sess, cfg, c.call, c.def)
+		if cfg[ConfigModel] != c.want {
+			t.Errorf("call %q def %q with %s: %q, want %q", c.call, c.def, c.user, cfg[ConfigModel], c.want)
 		}
 	}
 }

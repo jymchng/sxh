@@ -371,6 +371,22 @@ func TestStepDownUnderModelSettings(t *testing.T) {
 	}
 }
 
+// /fast under availableModels: refused when the list names neither the
+// fast model nor a session model with fast output, also when that is
+// the exempt default (Claude Code's model_not_allowed).
+func TestFastModeUnderModelSettings(t *testing.T) {
+	g := &stepGateway{refuse: func(string) (int, string, string) { return 0, "", "" }}
+	for list, ok := range map[string]bool{"claude-haiku-4-5": false, "opus": true, "claude-opus-5-5": true} {
+		e := stepEnv(t, g)
+		e.model(t, "claude-haiku-4-5")
+		e.sessionSettings(t, map[string]any{"availableModels": []string{"claude-haiku-4-5", list}})
+		res := e.fast(t, "on")
+		if res.Changed != ok || !ok && res.Text != "Fast mode unavailable: Opus 5.5 is not in your organization's allowed models" {
+			t.Errorf("list %s: %+v", list, res)
+		}
+	}
+}
+
 // model.list's default row is the one the settings give, and
 // session.configure and session.get say when another model runs than the
 // one named (feature model_notice).

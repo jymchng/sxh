@@ -174,8 +174,7 @@ free. Line counts exist only for edits whose delta is derivable.
 With `session_id`, `model.list` follows the session's settings as Claude
 Code's `/model` picker does (feature `model_picker`): models that
 `availableModels` / `deniedModels` do not allow are left out (the default
-model stays unless `enforceAvailableModels`, with `default_only: true`
-when the list does not name it, feature `model_notice`; `default` is the
+model stays unless `enforceAvailableModels`; `default` is the
 default model those settings give), and the `modelPicker`
 setting (honoured from the managed, flag and user settings; the highest
 source that sets it wins whole) adds its rows:

@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -778,19 +779,21 @@ func TestModelTypedUnderAvailableModels(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
-	// The daemon's list alone (--settings): the exempt default's row.
-	def := state.ModelInfo{Provider: "anthropic", Model: "claude-opus-5-5", Aliases: []string{"opus"}, Default: true, DefaultOnly: true}
-	old := state.ModelInfo{Provider: "anthropic", Model: "claude-opus-4-8"}
-	if (modelAllow{}).allowsTyped("opus", modelList{Models: []state.ModelInfo{def}}) {
-		t.Error("the exempt default model was accepted by name")
-	}
-	if !(modelAllow{}).allowsTyped("opus", modelList{Models: []state.ModelInfo{def, old}}) {
-		t.Error("an alias with an older allowed model was refused")
-	}
 	if d := (modelAllow{denied: []string{"claude-sonnet-5-5"}}); !d.allowsTyped("sonnet", l) {
 		t.Error("deniedModels: the daemon chooses the family's allowed model")
 	}
 	if got := noticeModel(`Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.`); got != "claude-sonnet-4-6" {
 		t.Errorf("notice model %q", got)
+	}
+}
+
+// A typed name is the daemon's to judge (typed_model), whose refusal is
+// shown as it is.
+func TestModelTypedIsMarked(t *testing.T) {
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort", "model_notice")
+	f.command("/model claude-opus-5-5")
+	calls := f.link.CallsTo("session.configure")
+	if len(calls) == 0 || !strings.Contains(fmt.Sprint(calls[len(calls)-1]), "typed_model") {
+		t.Fatalf("session.configure calls %v", calls)
 	}
 }

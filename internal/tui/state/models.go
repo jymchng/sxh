@@ -55,9 +55,6 @@ type ModelInfo struct {
 	// Resolved is the model id an alias row (Source "alias": one of
 	// Claude Code's family aliases, Model being the alias) stands for.
 	Resolved string `json:"resolved,omitempty"`
-	// DefaultOnly: availableModels does not name the model; it is listed
-	// because the default model is exempt, and `/model <name>` refuses it.
-	DefaultOnly bool `json:"default_only,omitempty"`
 }
 
 // SourceAlias is the Source of a model.list row that stands for one of

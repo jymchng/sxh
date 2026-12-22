@@ -275,10 +275,17 @@ func coreRoutes(s *Server) []RouteSpec {
 					return nil, jsonrpc.InvalidParams("confirm_model_switch: " + err.Error())
 				}
 			}
+			// typed_model is not a key either: a user typed the model's
+			// name after /model.
+			if v, ok := raw["typed_model"]; ok {
+				if err := json.Unmarshal(v, &opts.TypedModel); err != nil {
+					return nil, jsonrpc.InvalidParams("typed_model: " + err.Error())
+				}
+			}
 			known := app.ConfigKeys()
 			changes := map[string]string{}
 			for key, v := range raw {
-				if key == "session_id" || key == "confirm_model_switch" || len(v) == 0 || string(v) == "null" {
+				if key == "session_id" || key == "confirm_model_switch" || key == "typed_model" || len(v) == 0 || string(v) == "null" {
 					continue
 				}
 				if !slices.Contains(known, key) {

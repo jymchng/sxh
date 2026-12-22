@@ -114,12 +114,18 @@ type ConfigCheck struct {
 	// PreModelSwitch hook asked (session.configure confirm_model_switch);
 	// the hooks do not run again.
 	ConfirmModelSwitch bool
+	// TypedModel: a user typed the model's name after /model
+	// (session.configure typed_model). The default model is then not
+	// exempt from availableModels, as in Claude Code.
+	TypedModel bool
 }
 
 // ConfigureOptions are the options of SessionConfigureWith.
 type ConfigureOptions struct {
 	// ConfirmModelSwitch: see ConfigCheck.ConfirmModelSwitch.
 	ConfirmModelSwitch bool
+	// TypedModel: see ConfigCheck.TypedModel.
+	TypedModel bool
 }
 
 // Effective returns the value key will have after the call: the pending
@@ -402,7 +408,7 @@ func (s *Services) SessionConfigureWith(ctx context.Context, sessionID string, c
 		return nil, err
 	}
 	changes = s.rewriteConfig(ctx, before, changes)
-	cmd := cmdConfigure{changes: changes, by: by, confirm: opts.ConfirmModelSwitch}
+	cmd := cmdConfigure{changes: changes, by: by, confirm: opts.ConfirmModelSwitch, typed: opts.TypedModel}
 	cmd.caller, cmd.hasCaller = CallerFrom(ctx)
 	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
 		return nil, err
@@ -467,6 +473,7 @@ type cmdConfigure struct {
 	changes map[string]string
 	by      string
 	confirm bool
+	typed   bool // the model was typed after /model
 	// caller travels with the command: validators run on the session
 	// actor, whose context does not carry the request's values.
 	caller    Caller
@@ -513,7 +520,7 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 		if len(vs) == 0 {
 			return nil, fmt.Errorf("%w: unknown configuration key %q", ErrInvalidConfig, k)
 		}
-		check := ConfigCheck{Session: sess, Key: k, Value: c.changes[k], Pending: pending, Current: current, ConfirmModelSwitch: c.confirm}
+		check := ConfigCheck{Session: sess, Key: k, Value: c.changes[k], Pending: pending, Current: current, ConfirmModelSwitch: c.confirm, TypedModel: c.typed}
 		for _, v := range vs {
 			if err := v(ctx, check); err != nil {
 				// %w twice: callers detect ErrInvalidConfig, and a

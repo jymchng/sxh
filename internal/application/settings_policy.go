@@ -38,7 +38,11 @@ func (m *settingsModule) validateModel(ctx context.Context, c ConfigCheck) error
 	if strings.EqualFold(strings.TrimSpace(model), "default") {
 		return nil
 	}
-	if _, ok := r.named(prov, model); !ok {
+	use, ok := r.named(prov, model)
+	if ok && c.TypedModel && !r.allowed(m.s.canonicalModel(ctx, prov, use)) {
+		ok = false // the exempt default model: `/model default` names it
+	}
+	if !ok {
 		_, def, _ := r.defaultModel(prov, true)
 		return NewCodedError(codeInvalidParams, settings.ModelRestricted(c.Value), settings.ModelRestrictedNotice(c.Value, def))
 	}
