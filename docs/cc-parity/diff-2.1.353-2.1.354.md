@@ -10,7 +10,7 @@ option list (58 pages, identical); offline requests of both versions
 ([captures/cc-2.1.354/](captures/cc-2.1.354/NOTES.md)); the side-by-side
 harness against both versions.
 
-**Result.** 77 rows below: gap 38, partial 6, matching 25, to probe 2, n.a. 6. 5 more applicable
+**Result.** 79 rows below: gap 38, partial 6, matching 25, to probe 2, n.a. 6, done 2. 3 more applicable
 items are tracked outside this page. The other 78 items do not apply: Bedrock,
 Vertex, Foundry, the Claude apps gateway, claude.ai accounts, cloud,
 Remote Control, Claude Desktop, VS Code, Windows, connectors, the
@@ -110,6 +110,7 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-66 | Fixed sign-in failing for some MCP servers that use Microsoft Entra ID, because Claude Code added a slash to the server's address | matching | read code | - | the OAuth resource is used as given |
 | D354-67 | Fixed `claude mcp login` signing you out of the MCP server when run without a terminal, such as in CI or over `ssh` without `-t` | **gap** | read code | S | `mcp login` forgets the grant before it finds there is no terminal (internal/mcp/mcpcli/auth.go). CC checks first |
 | D354-68 | Fixed `/mcp` and `claude mcp list`, `get` and `login` showing raw HTML when an MCP server answers client registration with an error page; they now … | **gap** | probed | S | raw HTML in registration errors (internal/mcp/oauth.go). CC: "Sign-in unavailable (HTTP 403). Check your proxy or firewall, or ask the server's owner."; HTML with 200: "Sign-in returned a web page. …" |
+| D354-69 | Fixed `mcp_tool` hooks sometimes being skipped just after their MCP server's session expired, mainly in `claude -p` and the SDK, and staying off … | done | probed | S | a hook connects its server again at once and repeats a call lost with its session (captures `mcp-hook-reconnect/`) |
 | D354-70 | Fixed SessionStart, Setup, CwdChanged and FileChanged hooks being skipped when the config folder is read-only | matching | probed | - | SessionStart hooks run with a read-only config folder |
 | D354-71 | Fixed prompt hooks giving no verdict behind a gateway that doesn't serve the default model yet: they now also try the older model that the … | **gap** | probed | M | prompt hooks have no fallback model (internal/application/hook_models.go). CC steps down opus-5-6, opus-5-5, opus-5 |
 | D354-73 | Fixed a missing warning for MCP deny and ask rules with a `C:/` path and no parameter name, and Claude not being told when a rule it saves, such … | **gap** | probed | M | no "Notes on permission rules in this file:" after a write that adds a rule that cannot work; no drive-letter check |
@@ -141,6 +142,7 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-118 | Updated the `/claude-api` skill for Opus 5.6 and Sonnet 5.6, with migration and prompting guidance, and to offer a one-line install of the `ant` … | **gap** | probed | M | claude-api skill files are 2.1.353's; 2.1.354 covers the 5.6 models and installing `ant` |
 | D354-126 | Changed (breaking) `sonnet`: Sonnet 5.6 gives an error if `CLAUDE_CODE_EXTRA_BODY` sets thinking to `disabled` or `between_tools`; drop that … | n.a. | read code | - | the API refuses the setting; no client change seen. Applies through D354-02 (`sonnet` becomes 5.6) |
 | D354-127 | Changed MCP sign-ins that Claude starts to finish from your browser again, without the second question in Claude Code that 2.1.353 added | **gap** | probed | M | **revert**: 2.1.353's second question for MCP sign-ins is gone (internal/extensions/module/mcp_authtool.go, internal/tui/dialogs/signin_confirm.go, capability `mcp_sign_in_confirm`) |
+| D354-128 | Changed `mcp_tool` hooks to retry, so they may run twice, instead of blocking when their server restarts or its connection keeps dropping; set … | done | probed | S | a hook connects its server again at once and repeats a call lost with its session (captures `mcp-hook-reconnect/`) |
 | D354-129 | Changed managed `PostToolUse` hooks: a failed tool call now stays an error when they rewrite its output, so they can't turn it into a success | matching | read code | - | a failed call never runs PostToolUse, so it stays an error |
 | D354-131 | Changed plugins installed from npm to need npm 7 or later; a wrapper around `npm` has to pass on `NODE_OPTIONS` and stay in the same folder | n.a. | read code | - | sxh installs with `npm install`, not a `npm pack` wrapper |
 | D354-133 | Changed `/rewind` to keep the current permission mode when you pick a prompt from before a resume or `/branch`; a plan mode prompt still turns … | **gap** | probed | M | /rewind never changes the mode; CC turns plan mode on for a plan mode prompt |
