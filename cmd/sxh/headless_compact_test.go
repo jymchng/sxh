@@ -113,7 +113,8 @@ func TestCCAPIErrorCategory(t *testing.T) {
 	}{
 		{"", 401, "Invalid API key · Fix external API key", "authentication_failed"},
 		{"", 400, "Credit balance is too low", "billing_error"},
-		{"overloaded", 529, "API Error: Repeated 529 Overloaded errors", "overloaded"},
+		{"overloaded", 529, "API Error: Repeated 529 Overloaded errors", "server_error"},
+		{"", 400, "API Error: 400 bad thing", "unknown"},
 		{"", 500, "API Error: 500", "server_error"},
 	} {
 		if got := ccAPIErrorCategory(c.kind, c.status, c.text); got != c.want {

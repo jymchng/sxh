@@ -1,0 +1,55 @@
+==== --agent, case 1 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Grep
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 2 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Bash
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 3 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools DeferredToolPlaceholder Bash
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 4 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools DeferredToolPlaceholder Read
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 5 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Grep DeferredToolPlaceholder Glob
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 6 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools WebFetch DeferredToolPlaceholder Read
+   user {"type": "text", "text": "say hi"}
+
+==== --agent, case 7 (see NOTES.md)
+--- stdout
+plain answer
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read DeferredToolPlaceholder Agent
+   user {"type": "text", "text": "say hi"}
+
+==== --agent with tools Read, Grep --json-schema {a: string}
+--- stdout
+{"stop_reason": "tool_use", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "{\"a\":\"x\"}", "structured_output": {"a": "x"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Read Grep DeferredToolPlaceholder StructuredOutput
+   user {"type": "text", "text": "say hi"}

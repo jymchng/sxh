@@ -186,7 +186,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.Subtype, res.Terminal = "success", "api_error"
 		msg := printModeErrorText(t.ErrorMessage)
 		res.Result = &msg
-		res.APIErrorKind = t.Metadata["error_api"]
+		if res.APIErrorKind = t.Metadata["error_api"]; res.APIErrorKind == "request_too_large" {
+			res.Terminal = "image_error"
+		}
 		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
 			res.APIError = json.RawMessage(strconv.Itoa(st))
@@ -497,6 +499,13 @@ func printModeErrorText(text string) string {
 	if strings.HasPrefix(text, "There's an issue with the selected model (") && strings.HasSuffix(text, session) {
 		return strings.TrimSuffix(text, session) + flag
 	}
+	// 2.1.354 -p, captures cc-2.1.354/print/api-errors.txt.
+	if rest, ok := strings.CutPrefix(text, "Fix external API key · API Error: 40"); ok {
+		return "Failed to authenticate. API Error: 40" + rest
+	}
+	if head, ok := strings.CutSuffix(text, "Run /compact, or double press esc to go back and remove attachments."); ok {
+		return head + "Remove older images or compact the conversation."
+	}
 	return text
 }
 
@@ -563,6 +572,9 @@ func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.Raw
 	if class := t.Metadata["error_class"]; class != "" {
 		msg["error"] = class // Claude Code's own class of the error
 	}
+	if kind := t.Metadata["error_api"]; kind == "request_forbidden" || kind == "request_too_large" {
+		msg["api_error"] = kind
+	}
 	if p := serverMessage(st, text); p != nil {
 		msg["api_error_params"] = p
 	}
@@ -618,7 +630,8 @@ func serverMessage(status int, text string) map[string]any {
 	return p
 }
 
-// ccAPIErrorCategory is Claude Code's error of an API error message.
+// ccAPIErrorCategory is Claude Code's error of an API error message of a
+// daemon that does not name it (error_class).
 func ccAPIErrorCategory(kind string, status int, text string) string {
 	switch {
 	case strings.Contains(strings.ToLower(text), "credit balance"):
@@ -627,12 +640,8 @@ func ccAPIErrorCategory(kind string, status int, text string) string {
 		return "authentication_failed"
 	case status == 429 || kind == "rate_limit":
 		return "rate_limit"
-	case status == 529 || kind == "overloaded":
-		return "overloaded"
-	case status >= 500 || kind == "server":
+	case status >= 500 || kind == "server" || kind == "overloaded":
 		return "server_error"
-	case status == 400 || kind == "bad_request":
-		return "invalid_request"
 	}
 	return "unknown"
 }

@@ -580,3 +580,5 @@ output.
   agent's next user turn (a reap never starts a turn). The TUI shows
   `stopped · idle for <d>` in the tasks list and `Stopped (idle for <d>)`
   on the tool row.
+
+Deleting a session deletes the output files of its processes and monitors.

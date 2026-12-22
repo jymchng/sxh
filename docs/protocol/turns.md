@@ -578,7 +578,7 @@ the same connection.
 A turn that ends `FAILED` carries a classification (feature
 `turn_error_codes`, HUB-07):
 
-- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_class?, error_api?, error_status?, error_type?, error_request_id?}` (§5.1);
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_class?, error_api?, error_status?, error_type?, error_request_id?, error_refusal?}` (§5.1);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
   `retryable` (also kept in `metadata` as `error_code` /
   `error_retryable`);
@@ -606,7 +606,26 @@ turn fails. Codes:
 Turns that failed before the daemon recorded codes have neither field.
 `CANCELLED` and `INTERRUPTED` turns carry no code.
 
+### 5.0 A prompt a hook stopped or blocked
+
+A turn whose UserPromptSubmit hook refused the prompt ends `CANCELLED`
+with `prompt_hook` in `turn.cancelled` and in the turn's `metadata`
+(feature `turn_prompt_hook`): `"stopped"` (`continue: false`; the prompt
+stays in the conversation) or `"blocked"` (`decision: "block"`, exit 2;
+it does not, and a client puts it back into its composer). The notice is
+a `system` item of `kind` `prompt_hook` with `text` and `prompt_hook
+{kind, reason, reason_at, reason_end, prompt_at, kept}`, the positions in
+UTF-16 units of `text`.
+
 ### 5.1 Claude Code's text of a provider failure
+
+A response the model's safeguards stopped (stop reason `refusal`) is
+such a failure too (feature `turn_error_refusal`): `error_refusal` is the
+JSON object `{model, category, explanation, message_id, structured,
+replied}`. Before it, the turn asked once more: a `system` item of `kind`
+`refusal_retry`. When the next prompt takes the refused one out of the
+conversation, a `system` item of `kind` `blocked_prompt_withdrawn` says
+so.
 
 A turn that a provider failure ended also carries the text Claude Code
 shows for it (feature `turn_error_messages`): its API error message, as

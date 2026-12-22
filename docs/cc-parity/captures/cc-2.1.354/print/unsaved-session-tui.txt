@@ -1,0 +1,48 @@
+==== skip, screen cap
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/userhome/.cache/sxh-own106-print/runs/tui-skip-2.1.354/w
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ hello there
+
+● plain answer
+
+✻ Baked for 2s · done 10:04 AM
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ Transcript saving is off — CLAUDE_CODE_SKIP_PROMPT_HISTORY is set · --resume will not find this session; if unint…
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+==== skip, screen cap-up
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/userhome/.cache/sxh-own106-print/runs/tui-skip-2.1.354/w
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ hello there
+
+● plain answer
+
+✻ Baked for 2s · done 10:04 AM
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ Transcript saving is off — CLAUDE_CODE_SKIP_PROMPT_HISTORY is set · --resume will not find this session; if unint…
+  ⏵⏵ auto mode on (shift+tab to cycle)
+

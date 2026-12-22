@@ -25,6 +25,9 @@ func TestWorkflowAgentContinuedByStopHook(t *testing.T) {
 				cfg.Hooks.SubagentStop = hookList(config.HookSpec{Command: `case "$(cat)" in *'"stop_hook_active":true'*) exit 0;; esac; echo "go on" >&2; exit 2`})
 			})
 			sid := e.session(e.c, "admin")
+			if err := e.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "permission_mode": "bypassPermissions"}, nil); err != nil {
+				t.Fatal(err)
+			}
 			args, _ := json.Marshal(map[string]any{"script": "export const meta = {name: 'w', description: 'probe wf'}\nconst r = await agent('CHILD task', " + c.opts + ")\nreturn r"})
 			child := fake.ScriptStep{Text: []string{"first words"}}
 			if c.name == "schema" {
@@ -116,7 +119,7 @@ func TestPromptHookLeaves(t *testing.T) {
 // cc-2.1.354/print/agent-tools.txt).
 func TestMainAgentToolsList(t *testing.T) {
 	t.Parallel()
-	e := fullEnv(t, nil)
+	e := fullEnv(t, nil, nil)
 	for tools, want := range map[string]string{`["Read","Grep"]`: "Read Grep StructuredOutput", `["Read","Grep","Bash"]`: "Read Bash StructuredOutput"} {
 		sid := e.session(e.c, "admin")
 		if err := e.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "settings": `{"agent":"narrow"}`,

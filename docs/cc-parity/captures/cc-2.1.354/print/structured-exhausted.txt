@@ -1,0 +1,38 @@
+==== json --json-schema {a: string}: always a bad object
+--- stdout
+{"type": "assistant", "message": {"content": [{"id": "toolu_stub0001", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0002", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0001"}]}, "parent_tool_use_id": null, "tool_use_result": "Error: Output does not match required schema: root: must have required property 'a'", "tool_result_meta": [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
+{"type": "assistant", "message": {"content": [{"id": "toolu_stub0003", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0004", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0003"}]}, "parent_tool_use_id": null, "tool_use_result": "Error: Output does not match required schema: root: must have required property 'a'", "tool_result_meta": [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
+{"type": "assistant", "message": {"content": [{"id": "toolu_stub0005", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0006", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0005"}]}, "parent_tool_use_id": null, "tool_use_result": "Error: Output does not match required schema: root: must have required property 'a'", "tool_result_meta": [{"id": "toolu_stub0005", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
+{"type": "assistant", "message": {"content": [{"id": "toolu_stub0007", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0008", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0007"}]}, "parent_tool_use_id": null, "tool_use_result": "Error: Output does not match required schema: root: must have required property 'a'", "tool_result_meta": [{"id": "toolu_stub0007", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
+{"type": "assistant", "message": {"content": [{"id": "toolu_stub0009", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}], "id": "msg_stub0010", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0009"}]}, "parent_tool_use_id": null, "tool_use_result": "Error: Output does not match required schema: root: must have required property 'a'", "tool_result_meta": [{"id": "toolu_stub0009", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]}
+{"is_error": true, "num_turns": 6, "stop_reason": "tool_use", "terminal_reason": "structured_output_retry_exhausted", "safety_stops": 0, "subtype": "error_max_structured_output_retries", "errors": ["Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'a'"], "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0001"}
+#3 claude-opus-5-5, 6 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0003", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0003"}
+#4 claude-opus-5-5, 8 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0005", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0005"}
+#5 claude-opus-5-5, 10 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0007", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0007"}
+
+==== json --json-schema {a: string}, MAX_STRUCTURED_OUTPUT_RETRIES=2
+--- stdout
+{"is_error": true, "num_turns": 3, "stop_reason": "tool_use", "terminal_reason": "structured_output_retry_exhausted", "safety_stops": 0, "subtype": "error_max_structured_output_retries", "errors": ["Failed to provide valid structured output after 2 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'a'"], "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+#2 claude-opus-5-5, 4 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill StructuredOutput ToolSearch Workflow DeferredToolPlaceholder Write
+   assistant {"id": "toolu_stub0001", "input": {"b": 1}, "name": "StructuredOutput", "type": "tool_use"}
+   user {"type": "tool_result", "content": "Output does not match required schema: root: must have required property 'a'", "is_error": true, "tool_use_id": "toolu_stub0001"}

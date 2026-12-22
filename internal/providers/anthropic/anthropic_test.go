@@ -60,7 +60,7 @@ func TestAnthropicStreaming(t *testing.T) {
 		if len(req.System) != 1 || req.System[0].Text != "be helpful" || req.System[0].CacheControl != nil {
 			t.Errorf("system = %+v", req.System)
 		}
-		if len(req.Tools) != 1 || req.Tools[0].Name != "git_status" {
+		if len(req.Tools) != 2 || req.Tools[0].Name != placeholderName || req.Tools[1].Name != "git_status" {
 			t.Errorf("tools = %+v", req.Tools)
 		}
 		// Tool result must be mapped into a user turn.

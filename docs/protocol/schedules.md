@@ -105,6 +105,9 @@ session is idle and is queued behind a running turn. Turns carry
 schedule_id}`; an agent wake-up's input is prefixed
 `[scheduled wake-up you set earlier] `.
 
+- A **wake-up** is due at a whole minute: the one after the delay asked
+  for, or an earlier one that still finds the prompt cache warm (Claude
+  Code 2.1.354).
 - A **wake-up** (a one-shot the agent set with `ScheduleWakeup`) that
   comes due while the session has a turn running or queued is **held**:
   it stays pending (live, `next_run_at` in the past) and fires at the

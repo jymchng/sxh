@@ -121,6 +121,15 @@ func TestPrintModeErrorText(t *testing.T) {
 	if got := printModeErrorText(in); got != want {
 		t.Errorf("printModeErrorText = %q", got)
 	}
+	// 2.1.354, captures cc-2.1.354/print/api-errors.txt.
+	for in, want := range map[string]string{
+		"Fix external API key · API Error: 401 said by server": "Failed to authenticate. API Error: 401 said by server",
+		"Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Run /compact, or double press esc to go back and remove attachments.": "Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation.",
+	} {
+		if got := printModeErrorText(in); got != want {
+			t.Errorf("printModeErrorText = %q", got)
+		}
+	}
 	if got := printModeErrorText("Credit balance is too low"); got != "Credit balance is too low" {
 		t.Errorf("another text changed: %q", got)
 	}

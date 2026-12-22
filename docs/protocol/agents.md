@@ -1837,3 +1837,9 @@ iTerm2 itself cannot run in CI):
    teammates run in the lead's session.
 6. With `--teammate-mode auto` after `pip uninstall it2`: the fallback
    notice ending `To force iTerm2 panes, …` appears once.
+
+## A subagent an API error ended
+
+`subagent.completed` of a subagent that an API error ended carries
+`failure {text, message, details}` (feature `agent_failure`): what the
+parent's model reads, Claude Code's API error message and the raw error.

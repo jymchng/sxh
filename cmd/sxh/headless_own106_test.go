@@ -196,3 +196,36 @@ func TestHeadlessTaskMessages354(t *testing.T) {
 		t.Errorf("failure: %v", m)
 	}
 }
+
+// The API error message of a failed turn (captures
+// cc-2.1.354/print/api-errors.txt): the daemon's class, the words of the
+// server apart from Claude Code's own, and api_error.
+func TestHeadlessAPIErrorMessage(t *testing.T) {
+	r := headlessRun{sid: "ses-1"}
+	for _, c := range []struct {
+		text   string
+		status string
+		meta   map[string]string
+		want   string
+	}{
+		{"API Error: 400 bad thing", "400", nil, `"unknown" null {"server_message":"bad thing"}`},
+		{"Failed to authenticate. API Error: 401 no key", "401", map[string]string{"error_class": "authentication_failed"},
+			`"authentication_failed" null {"own_words":"Failed to authenticate.","server_message":"no key"}`},
+		{"API Error: 403 no", "403", map[string]string{"error_class": "authentication_failed", "error_api": "request_forbidden"},
+			`"authentication_failed" "request_forbidden" {"server_message":"no"}`},
+		{"API Error: Request rejected (429) · slow", "429", nil, `"rate_limit" null {"server_message":"slow"}`},
+		{"API Error: 529 busy. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:1).", "529", nil,
+			`"server_error" null {"server_message":"busy"}`},
+		{"There's an issue with the selected model (m).", "404", map[string]string{"error_class": "model_not_found"}, `"model_not_found" null null`},
+	} {
+		m := r.apiErrorMessage(&state.Turn{ID: "t1", Metadata: c.meta}, c.text, json.RawMessage(c.status), "")
+		var got []string
+		for _, k := range []string{"error", "api_error", "api_error_params"} {
+			b, _ := json.Marshal(m[k])
+			got = append(got, string(b))
+		}
+		if g := strings.Join(got, " "); g != c.want {
+			t.Errorf("%s: %s, want %s", c.text, g, c.want)
+		}
+	}
+}

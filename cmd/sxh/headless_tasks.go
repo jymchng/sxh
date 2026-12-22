@@ -581,8 +581,10 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 		case "workflow_phase":
 			key += fmt.Sprint("p", row.Index, row.Title, "\x00")
 		case "workflow_agent":
-			key += fmt.Sprint("a", row.Index, row.State, row.AgentID, row.Attempt, "\x00")
-			callKey += fmt.Sprint(row.Index, ":", row.ToolCalls, " ", row.Tokens, " ")
+			// An agent that got its first reply is a change of its
+			// counts only: workflow_agent_tool_calls.
+			key += fmt.Sprint("a", row.Index, strings.Replace(row.State, "progress", "start", 1), row.AgentID, row.Attempt, "\x00")
+			callKey += fmt.Sprint(row.Index, row.State, ":", row.ToolCalls, " ", row.Tokens, " ")
 		default:
 			continue
 		}

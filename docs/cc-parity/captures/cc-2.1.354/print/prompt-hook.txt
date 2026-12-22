@@ -1,0 +1,137 @@
+==== hook 1, text
+--- stdout
+Operation stopped by hook: nope reason
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 1 messages, tools 
+   user {"type": "text", "text": "check {\"session_id\":\"f504158e-09d3-455d-97be-ac9b88d15f99\",\"transcript_path\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-text-2.1.354/home/.claude/projects/-home-userhome1--cache-sxh-own106-print-runs-hk1-text-2-1-354-w/f504158e-09d3-455d-97be-ac9b88d15f99.jsonl\",\"cwd\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-text-2.1.354/w\",\"prompt_id\":\"80a76555-db4e-4cb0-90db-0374484915e0\",\"permission_mode\":\"bypassPermissions\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"say hi\"}"}
+
+==== hook 1, json
+--- stdout
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook: nope reason", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 1 messages, tools 
+   user {"type": "text", "text": "check {\"session_id\":\"60238c50-9816-4594-a8c6-f9654a099941\",\"transcript_path\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-json-2.1.354/home/.claude/projects/-home-userhome1--cache-sxh-own106-print-runs-hk1-json-2-1-354-w/60238c50-9816-4594-a8c6-f9654a099941.jsonl\",\"cwd\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-json-2.1.354/w\",\"prompt_id\":\"7fe6e297-fd03-4e4b-a82b-8e065f993ff0\",\"permission_mode\":\"bypassPermissions\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"say hi\"}"}
+
+==== hook 1, stream-json
+--- stdout
+{"type": "system", "subtype": "informational", "content": "Operation stopped by hook: nope reason", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "stopped_by_hook", "prompt_kept": true, "reason": "nope reason"}, "prompt_hook_notice": {"kind": "stopped", "reason_at": 27, "content_length": 38}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook: nope reason", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 1 messages, tools 
+   user {"type": "text", "text": "check {\"session_id\":\"a515dccb-f464-40b4-b1fc-0b64d91121b0\",\"transcript_path\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-stream-json-2.1.354/home/.claude/projects/-home-userhome1--cache-sxh-own106-print-runs-hk1-stream-json-2-1-354-w/a515dccb-f464-40b4-b1fc-0b64d91121b0.jsonl\",\"cwd\":\"/home/userhome/.cache/sxh-own106-print/runs/hk1-stream-json-2.1.354/w\",\"prompt_id\":\"cb072d3e-92bf-48b9-967f-7ad652ab48a7\",\"permission_mode\":\"bypassPermissions\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"say hi\"}"}
+
+==== hook 2, text
+--- stdout
+Operation stopped by hook: cmd stop
+--- requests (tools; new messages)
+
+==== hook 2, json
+--- stdout
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook: cmd stop", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 2, stream-json
+--- stdout
+{"type": "system", "subtype": "informational", "content": "Operation stopped by hook: cmd stop", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "stopped_by_hook", "prompt_kept": true, "reason": "cmd stop"}, "prompt_hook_notice": {"kind": "stopped", "reason_at": 27, "content_length": 35}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook: cmd stop", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 3, text
+--- stdout
+UserPromptSubmit operation blocked by hook:
+cmd block
+
+Original prompt: say hi
+--- requests (tools; new messages)
+
+==== hook 3, json
+--- stdout
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "UserPromptSubmit operation blocked by hook:\ncmd block\n\nOriginal prompt: say hi", "prompt_ending": {"kind": "blocked_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 3, stream-json
+--- stdout
+{"type": "system", "subtype": "informational", "content": "UserPromptSubmit operation blocked by hook:\ncmd block\n\nOriginal prompt: say hi", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "blocked_by_hook", "prompt_kept": false, "reason": "cmd block"}, "prompt_hook_notice": {"kind": "blocked", "event": "UserPromptSubmit", "reason_at": 44, "reason_end": 53, "prompt_at": 72, "content_length": 78}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "UserPromptSubmit operation blocked by hook:\ncmd block\n\nOriginal prompt: say hi", "prompt_ending": {"kind": "blocked_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 4, text
+--- stdout
+UserPromptSubmit operation blocked by hook:
+[echo no way >&2; exit 2]: no way
+
+
+Original prompt: say hi
+--- requests (tools; new messages)
+
+==== hook 4, json
+--- stdout
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "UserPromptSubmit operation blocked by hook:\n[echo no way >&2; exit 2]: no way\n\n\nOriginal prompt: say hi", "prompt_ending": {"kind": "blocked_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 4, stream-json
+--- stdout
+{"type": "system", "subtype": "informational", "content": "UserPromptSubmit operation blocked by hook:\n[echo no way >&2; exit 2]: no way\n\n\nOriginal prompt: say hi", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "blocked_by_hook", "prompt_kept": false, "reason": "no way"}, "prompt_hook_notice": {"kind": "blocked", "event": "UserPromptSubmit", "reason_at": 44, "reason_end": 78, "prompt_at": 97, "content_length": 103}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "UserPromptSubmit operation blocked by hook:\n[echo no way >&2; exit 2]: no way\n\n\nOriginal prompt: say hi", "prompt_ending": {"kind": "blocked_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 5, text
+--- stdout
+Operation stopped by hook
+--- requests (tools; new messages)
+
+==== hook 5, json
+--- stdout
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 5, stream-json
+--- stdout
+{"type": "system", "subtype": "informational", "content": "Operation stopped by hook", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "stopped_by_hook", "prompt_kept": true}, "prompt_hook_notice": {"kind": "stopped", "reason_at": 25, "content_length": 25}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+
+==== hook 6, text
+--- stdout
+lead done
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== hook 6, json
+--- stdout
+{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "lead done", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== hook 6, stream-json
+--- stdout
+{"type": "system", "subtype": "hook_response", "hook_id": "002b6ddc-c478-4dc0-8b0e-53f06750360b", "hook_name": "SessionStart:startup", "hook_event": "SessionStart", "output": "{\"continue\":false,\"stopReason\":\"cmd stop\"}\n", "stdout": "{\"continue\":false,\"stopReason\":\"cmd stop\"}\n", "stderr": "", "exit_code": 0, "outcome": "success"}
+{"type": "assistant", "message": {"content": [{"text": "lead done", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "lead done", "type": "result", "result_index": 0}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "say hi"}
+
+==== stream-json input, the first prompt stopped, a second sent
+--- stdout
+{"type": "system", "subtype": "informational", "content": "Operation stopped by hook: cmd stop", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "stopped_by_hook", "prompt_kept": true, "reason": "cmd stop"}, "prompt_hook_notice": {"kind": "stopped", "reason_at": 27, "content_length": 35}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "Operation stopped by hook: cmd stop", "prompt_ending": {"kind": "stopped_by_hook"}, "type": "result", "result_index": 0}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 1}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "FIRST hello\n"}
+   user {"type": "text", "text": "<system-reminder>\nThe text below is the output of a hook, not a message from the user.\nOperation stopped by hook: cmd stop\n</system-reminder>\n"}
+   user {"type": "text", "text": "second hello"}
+
+==== the same, blocked
+--- stdout
+{"type": "system", "subtype": "informational", "content": "UserPromptSubmit operation blocked by hook:\nrr\n\nOriginal prompt: FIRST hello", "level": "warning", "prevent_continuation": true, "prompt_submit_outcome": {"kind": "blocked_by_hook", "prompt_kept": false, "reason": "rr"}, "prompt_hook_notice": {"kind": "blocked", "event": "UserPromptSubmit", "reason_at": 44, "reason_end": 46, "prompt_at": 65, "content_length": 76}}
+{"is_error": false, "num_turns": 0, "stop_reason": null, "safety_stops": 0, "subtype": "success", "result": "UserPromptSubmit operation blocked by hook:\nrr\n\nOriginal prompt: FIRST hello", "prompt_ending": {"kind": "blocked_by_hook"}, "type": "result", "result_index": 0}
+{"type": "assistant", "message": {"content": [{"text": "plain answer", "type": "text"}], "id": "msg_stub0001", "model": "claude-opus-5-5", "role": "assistant", "stop_reason": null, "type": "message"}, "parent_tool_use_id": null, "request_id": "req_stub"}
+{"stop_reason": "end_turn", "terminal_reason": "completed", "safety_stops": 0, "is_error": false, "num_turns": 1, "subtype": "success", "api_error_status": null, "result": "plain answer", "type": "result", "result_index": 1}
+--- requests (tools; new messages)
+#1 claude-opus-5-5, 2 messages, tools Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+   user {"type": "text", "text": "second hello"}

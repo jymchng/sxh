@@ -80,7 +80,7 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-21 | Added a start-up warning and a `/status` line when auto memory's `MEMORY.md` is over its 200-line or 25KB load limit | **gap** | probed | S | no start-up or /status text. CC: "Auto-memory’s MEMORY.md is over 200 lines · the end won’t load · ask Claude to move detail to topic files"; for bytes "is over its size limit"; /status: "… is over 200 lines, so the end won’t load" |
 | D354-22 | Added horizontal scrolling with the mouse for wide tables and code blocks in fullscreen, except on third-party providers; set … | **gap** | read code | M | no horizontal scrolling of wide tables and code; 2.1.354 did not switch it on against the stub, so its look is not captured |
 | D354-23 | Added image thumbnails to the fullscreen transcript in iTerm2 3.7.9 and later, except in tmux and on third-party providers | **gap** | changelog only | M | no iTerm2 image thumbnails (sxh draws `[Image #N]`) |
-| D354-24 | Fixed `claude -p --json-schema` and workflow agents with a schema reporting success when the content filter stopped the reply (regression in 2.1.353) | **gap** | probed | M | no `refusal` stop handling (internal/runtime/agent/loop.go): partial text, exit 0; with --json-schema five reminders, or a success when the refused reply called StructuredOutput. CC: API error, exit 1, is_error, no structured_output, no second request |
+| D354-24 | Fixed `claude -p --json-schema` and workflow agents with a schema reporting success when the content filter stopped the reply (regression in 2.1.353) | done | probed | M | a refused reply is asked once more, then the turn ends as in CC: API error text, exit 1, is_error, no structured_output; also in subagents, workflow agents and the terminal (internal/providers/refusal.go, loop.go; captures `print/refusal-*`) |
 | D354-26 | Fixed `/code-review --base <branch>` often reviewing that branch instead of your own changes (regression in 2.1.349) | matching | probed | - | `--base` is no flag in 2.1.354 either (read as part of the target); the prompts agree. The fix itself was not seen |
 | D354-27 | Fixed subagents limited to Read, Grep and Glob receiving your recent messages in auto mode (regression in 2.1.347) | matching | read code | - | recent user messages go to the classifier only (internal/application/automode.go) |
 | D354-28 | Fixed deleting a background session removing its worktree along with the uncommitted changes of another stopped session that was started inside it | matching | read code | - | `sxh rm` keeps a worktree another session uses or that holds work (internal/cli/bg.go) |
@@ -90,10 +90,10 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-32 | Fixed the late or missing warning in the terminal when a broken link or a file in `~/.claude/projects` stops a conversation from being saved: it … | **gap** | read code | M | a failed transcript write is only a daemon log line (internal/homestore/transcript.go). The conversation itself is safe in the database. CC: "Can't save conversation to <dir>" |
 | D354-33 | Fixed pressing Up after you queued a slash command such as `/clear` and then a message: it joined the two, so the message was never sent | **gap** | probed | S | Up joins a queued slash command and message into one draft (internal/tui/app/queue.go). CC takes back only the message |
 | D354-34 | Fixed `claude -p` sometimes exiting before a background subagent reported back, when its Monitor or background command ended or it got a message … | matching | probed | - | `-p` waits for a subagent's background command and report (Monitor variant not probed) |
-| D354-35 | Fixed `claude -p` stopping background subagents and workflows after 10 minutes while a scheduled wakeup still kept the run open | **gap** | probed | S | the background wait ceiling applies although a wakeup is pending (cmd/sxh/headless.go bgWait). CC stays |
-| D354-36 | Fixed `claude -p` sometimes staying open after background work had finished, and then ending on a second answer, because of a fallback timer that … | **gap** | probed | S | ScheduleWakeup's result lacks "If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. …"; `stop` on a wakeup of no loop: "Cancelled the pending wakeup." |
+| D354-35 | Fixed `claude -p` stopping background subagents and workflows after 10 minutes while a scheduled wakeup still kept the run open | done | probed | S | the ceiling waits while a wakeup is pending (cmd/sxh/headless.go bgWait.over) |
+| D354-36 | Fixed `claude -p` sometimes staying open after background work had finished, and then ending on a second answer, because of a fallback timer that … | done | probed | S | the 2.1.354 texts for loops and other prompts, stop texts, whole-minute times (internal/tools/builtin/schedule.go; captures `print/wakeup-texts.txt`) |
 | D354-37 | Fixed `claude -p` sometimes printing no reply when it was stopped by SIGTERM or Ctrl+C while waiting for background work | matching | probed | - | SIGTERM and SIGINT during the background wait print the reply |
-| D354-39 | Fixed `claude -p --json-schema` returning no structured output when `--agent` names an agent with a `tools` list | **gap** | probed | S | `--json-schema` with an `--agent` that has a `tools` list: StructuredOutput is not offered |
+| D354-39 | Fixed `claude -p --json-schema` returning no structured output when `--agent` names an agent with a `tools` list | done | probed | S | StructuredOutput stays with an agent's `tools` list (internal/application/agents.go filterTools) |
 | D354-40 | Fixed prompt cache misses after a restart in `claude -p` and Agent SDK sessions, caused by a hint about charts in the system prompt that came and … | n.a. | read code | - | sxh has no chart hint |
 | D354-43 | Fixed Claude stopping partway to ask what to do when you request more subagents than can run at once: it now starts the rest as others finish | **gap** | probed | S | new text: "Concurrent subagent limit reached: N are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first. …" (internal/application/agents.go:1346 has the 353 text) |
 | D354-44 | Fixed Claude sometimes launching the next batch of subagents right after you stop all agents with Ctrl+X Ctrl+K | **gap** | read code | M | after ctrl+x ctrl+k the notice lacks "The user stopped it by pressing the \"stop all agents\" shortcut. When told to continue, leave this one off, …" |
@@ -131,7 +131,7 @@ only), *changelog only*. Sizes: S, M, L.
 | D354-93 | Fixed Macs failing to connect with `NODE_OPTIONS=--use-system-ca`: on every OS it now keeps the built-in certificates, unless … | n.a. | read code | - | Go binary: system store plus extra CAs |
 | D354-95 | Fixed a queued message taking the lines you had selected in your IDE for your next message | **partial** | read code | S | a prompt held in the client's queue takes the IDE selection made later (internal/tui/app/ide_selection.go) |
 | D354-96 | Fixed CLAUDE.md imports that go through a link to a file outside the project being left out without asking (anthropics/claude-code#113267) | **gap** | probed | M | an import through a link to an outside file is left out with a diagnostic only; CC asks "Allow external CLAUDE.md file imports?" (sxh has no such question at all) |
-| D354-97 | Fixed background command and monitor output staying in the temp folder after a normal exit with `--no-session-persistence` or … | **gap** | probed | S | `-p --no-session-persistence` leaves the background command's log; CLAUDE_CODE_SKIP_PROMPT_HISTORY is not read |
+| D354-97 | Fixed background command and monitor output staying in the temp folder after a normal exit with `--no-session-persistence` or … | done | probed | S | the session's logs go with it; CLAUDE_CODE_SKIP_PROMPT_HISTORY is read in every mode (session.create no_persistence) |
 | D354-98 | Fixed the end of a long prompt being cut off below the task list in fullscreen mode | matching | probed | - | the end of a long draft stays visible below the task list |
 | D354-102 | Linux: Fixed some copied text, such as certificates and Perl code, not pasting in other apps on Wayland when `wl-copy` is installed | **gap** | read code | S | plain `wl-copy` (internal/tui/term/integration.go:110) guesses the type; CC's arguments not found |
 | D354-112 | Reverted letting `SubagentStop` hooks block structured output or read it in `last_assistant_message` (added in 2.1.353); use a `PreToolUse` hook … | matching | read code | - | sxh built only the part 2.1.354 keeps: no revert needed |
@@ -157,21 +157,22 @@ only), *changelog only*. Sizes: S, M, L.
 
 - **`sxh -p` does not wait for a running dynamic workflow** (probed):
   cmd/sxh/headless.go bgWork ignores workflows. Claude Code waits and
-  prints the follow-up answer.
+  prints the follow-up answer. **Done** (OWN-106): waits, in every format.
 - `--json-schema`: Claude Code ends the turn after a successful
   StructuredOutput call; sxh makes one more request. When the tool is
   never called Claude Code reminds once ("[structured-output-enforce] You
   MUST call the StructuredOutput tool …") and ends with success; sxh
-  reminds five times and reports an error, with exit 0.
+  reminds five times and reports an error, with exit 0. **Done**
+  (OWN-106): Claude Code's flow.
 - `--agent` with `tools: Read, Grep` offers only Read; Claude Code Read,
-  Grep and DeferredToolPlaceholder.
+  Grep and DeferredToolPlaceholder. **Done** (OWN-106).
 - No `gitStatus` block in a repository without commits; Claude Code
   sends one with an empty "Recent commits:".
 - sxh asks before `echo` and `ls` with quoted special characters
   (`echo 'a (b)'`).
 - A prompt hook that answers `ok: false` to UserPromptSubmit in `-p`:
   Claude Code ends with success and "Operation stopped by hook: …"; sxh
-  with error_during_execution.
+  with error_during_execution. **Done** (OWN-106).
 - After an image is removed sxh loses the "[Image removed: …]" note.
 - S353-11, the slow-command reminder, is live
   ([capture](captures/cc-2.1.354/slow-command-reminder/reminder.txt));

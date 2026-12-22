@@ -374,7 +374,9 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 		}
 		source = n.Source
 	case script == "":
-		return toolErr("Must provide script, name, or scriptPath")
+		// Claude Code 2.1.354's schema refinement
+		// (captures/cc-2.1.354/print/unavailable-tools.txt).
+		return toolErr("InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Must provide script, name, or scriptPath\"\n  }\n]")
 	}
 	if hasControlChar(script) {
 		what := fmt.Sprintf("The file of workflow %q", in.Name)

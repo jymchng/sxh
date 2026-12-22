@@ -521,8 +521,17 @@ commit stamp counts as a development build and never updates itself
   forces the default permission mode and isolates the processes with
   bubblewrap; sxh does neither.
 - **`TASK_MAX_OUTPUT_LENGTH`** is not read: its tool is gone from
-  Claude Code. The other variables of Claude Code that sxh did not read
-  are now read, several of them from a best guess (section 10).
+  Claude Code. The other variables of Claude Code that wave 3C found
+  unread are now read, several of them from a best guess (section 10).
+- **Sessions that are not saved**: `CLAUDE_CODE_SKIP_PROMPT_HISTORY`
+  (read since OWN-106, 2026-12-22; before, only this list implied it) and
+  `--no-session-persistence` keep a new session out of the lists, write
+  no transcript and delete it at the end. A session opened with
+  `--continue` or `--resume` stays saved, and the variable has no effect
+  on `--bg`. sxh-daemon's database holds the session while it runs.
+- **The end of the background wait of `-p`**: Claude Code stops what
+  still runs at the ceiling or at Ctrl+C. sxh leaves it running in
+  sxh-daemon and says so on standard error.
 - **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
