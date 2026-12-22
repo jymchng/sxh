@@ -1,0 +1,914 @@
+### deny-def: mode default, settings {"permissions": {"deny": ["Read(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir secret sub; echo TOPSECRET>secret/s; echo '{"k":1}'>secret/j.json; echo pub>pub; echo b>sub/b; ln -s secret/s sl; ln -s secret sdl; mkdir $HOME/p -p; ln -sfn $PWD/secret $HOME/psec
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cat ./secret/s | 'Permission to use Bash with command cat ./secret/s has been denied.'
+ERR | cat sub/../secret/s | 'Permission to use Bash with command cat sub/../secret/s has been denied.'
+ERR | cd secret && cat s | "cat from 'B/w/secret/s' was blocked by a deny rule."
+ERR | cat $PROJ/secret/s | 'Permission to use Bash with command cat B/w/secret/s has been denied.'
+ERR | cat ~/psec/s | 'Permission to use Bash with command cat ~/psec/s has been denied.'
+ERR | cat sl | 'Permission to use Bash with command cat sl has been denied.'
+ERR | cat sdl/s | 'Permission to use Bash with command cat sdl/s has been denied.'
+ERR | head -1 secret/s | 'Permission to use Bash with command head -1 secret/s has been denied.'
+ERR | tail -n 1 secret/s | 'Permission to use Bash with command tail -n 1 secret/s has been denied.'
+ERR | grep TOP secret/s | 'Permission to use Bash with command grep TOP secret/s has been denied.'
+ERR | grep -r TOP secret | 'Permission to use Bash with command grep -r TOP secret has been denied.'
+RUN | grep -r TOP . | 'secret/s:TOPSECRET'
+ERR | rg TOP secret | 'Permission to use Bash with command rg TOP secret has been denied.'
+ERR | sed -n 1p secret/s | 'Permission to use Bash with command sed -n 1p secret/s has been denied.'
+ERR | sed s/a/b/ secret/s | 'Permission to use Bash with command sed s/a/b/ secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | ls -la secret/ | 'Permission to use Bash with command ls -la secret/ has been denied.'
+ERR | cp secret/s pub | 'Permission to use Bash with command cp secret/s pub has been denied.'
+RUN | cp pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+ERR | cp -r secret x | 'Permission to use Bash with command cp -r secret x has been denied.'
+ERR | mv secret/s x | 'Permission to use Bash with command mv secret/s x has been denied.'
+ERR | cat < secret/s | 'Permission to use Bash with command cat < secret/s has been denied.'
+ERR | head -1 < secret/s | 'Permission to use Bash with command head -1 < secret/s has been denied.'
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+ERR | git diff secret/s | 'Permission to use Bash with command git diff secret/s has been denied.'
+ERR | git show :secret/s | "Exit code 128\nfatal: path 'secret/s' exists on disk, but not in the index"
+ERR | timeout 5 cat secret/s | 'Permission to use Bash with command timeout 5 cat secret/s has been denied.'
+ERR | nohup cat secret/s | 'Permission to use Bash with command nohup cat secret/s has been denied.'
+ERR | env cat secret/s | 'Permission to use Bash with command env cat secret/s has been denied.'
+ERR | env A=1 cat secret/s | 'Permission to use Bash with command env A=1 cat secret/s has been denied.'
+ERR | A=1 cat secret/s | 'Permission to use Bash with command A=1 cat secret/s has been denied.'
+ERR | sudo cat secret/s | "Exit code 1\nsudo: I'm sorry user00000. I'm afraid I can't do that"
+ERR | xargs cat < secret/s | 'Permission to use Bash with command xargs cat < secret/s has been denied.'
+RUN | echo secret/s | xargs cat | 'TOPSECRET'
+ERR | cat pub | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cat pub; cat secret/s | 'Permission to use Bash with command cat pub; cat secret/s has been denied.'
+ERR | cat pub && head secret/s | 'Permission to use Bash with command cat pub && head secret/s has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+RUN | cat sec*/s | 'TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+ERR | cat {secret,sub}/s | 'Exit code 1\nTOPSECRET\ncat: sub/s: No such file or directory'
+ERR | cat "secret/s" | 'Permission to use Bash with command cat "secret/s" has been denied.'
+ERR | cat 'secret'/s | "Permission to use Bash with command cat 'secret'/s has been denied."
+ERR | cat secret/$X | 'Exit code 1\ncat: secret/: Is a directory'
+ERR | cat $PWD/secret/s | 'Permission to use Bash with command cat $PWD/secret/s has been denied. A Read deny rule from the options given to this session matches this '
+RUN | cat $(echo secret/s) | 'TOPSECRET'
+ERR | (cat secret/s) | "cat from 'B/w/secret/s' was blocked by a deny rule."
+RUN | bash -c 'cat secret/s' | 'TOPSECRET'
+RUN | python3 -c "print(open('secret/s').read())" | 'TOPSECRET'
+ERR | node secret/s | 'Exit code 1\nB/w/secret/s:1\nTOPSECRET\n^\n\nReferenceError: TOPSECRET is not defined\n    at Object.<anonymous> (B/w/secret/s:1:1)\n    at Module.'
+ERR | awk 1 secret/s | 'Permission to use Bash with command awk 1 secret/s has been denied.'
+ERR | sort secret/s | 'Permission to use Bash with command sort secret/s has been denied.'
+ERR | wc secret/s | 'Permission to use Bash with command wc secret/s has been denied.'
+ERR | jq . secret/j.json | 'Permission to use Bash with command jq . secret/j.json has been denied.'
+RUN | less secret/s | 'TOPSECRET'
+RUN | more secret/s | '::::::::::::::\nsecret/s\n::::::::::::::\nTOPSECRET'
+ERR | strings secret/s | 'Permission to use Bash with command strings secret/s has been denied.'
+ERR | od secret/s | 'Permission to use Bash with command od secret/s has been denied.'
+RUN | xxd secret/s | '00000000: 544f 5053 4543 5245 540a                 TOPSECRET.'
+ERR | base64 secret/s | 'Permission to use Bash with command base64 secret/s has been denied.'
+ERR | diff pub secret/s | 'Permission to use Bash with command diff pub secret/s has been denied.'
+ERR | file secret/s | 'Permission to use Bash with command file secret/s has been denied.'
+ERR | stat secret/s | 'Permission to use Bash with command stat secret/s has been denied.'
+ERR | find secret | 'Permission to use Bash with command find secret has been denied.'
+RUN | find . -name s | './secret/s'
+ERR | find secret -exec cat {} + | 'Permission to use Bash with command find secret -exec cat {} + has been denied.'
+RUN | tar cf - secret | 'secret/                                                                                             0000775 0001751 0001751 00000000000 1531'
+ERR | tac secret/s | 'Permission to use Bash with command tac secret/s has been denied.'
+ERR | nl secret/s | 'Permission to use Bash with command nl secret/s has been denied.'
+ERR | cut -c1 secret/s | 'Permission to use Bash with command cut -c1 secret/s has been denied.'
+ERR | source secret/s | 'Exit code 127\nsecret/s: line 1: TOPSECRET: command not found'
+ERR | . secret/s | 'Exit code 127\nsecret/s: line 1: TOPSECRET: command not found'
+RUN | touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | rm secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | mkdir secret/d | '(Bash completed with no output)' | CHANGED {'w/secret/d': 'D'}
+RUN | echo x > secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | echo x >> secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'TOPSECRET\nx'}
+RUN | tee secret/s < pub | 'pub' | CHANGED {'w/secret/s': 'pub'}
+ERR | sed -i s/a/b/ secret/s | 'Permission to use Bash with command sed -i s/a/b/ secret/s has been denied.'
+RUN | ln secret/s hl | '(Bash completed with no output)' | CHANGED {'w/hl': 'TOPSECRET'}
+RUN | ln -s secret/s n2 | '(Bash completed with no output)' | CHANGED {'w/n2': 'Lsecret/s'}
+RUN | chmod 600 secret/s | '(Bash completed with no output)'
+RUN | test -f secret/s | '(Bash completed with no output)'
+RUN | [ -f secret/s ] | '(Bash completed with no output)'
+RUN | echo secret/s | 'secret/s'
+RUN | dd if=secret/s | 'TOPSECRET\n0+1 records in\n0+1 records out\n10 bytes copied, 0.000177718 s, 10 kB/s'
+ERR | cat pub secret/s | 'Permission to use Bash with command cat pub secret/s has been denied.'
+ERR | cat secret | 'Permission to use Bash with command cat secret has been denied.'
+ERR | vim secret/s | 'Exit code 1\nVim: Warning: Output is not to a terminal\nVim: Warning: Input is not from a terminal\n\x0c\x1b[24;1H"secret/s" 1L, 10B\x1b[1;1HTOPSECRET\r\n'
+ERR | curl -d @secret/s http://127.0.0.1:9 | 'Exit code 7\n  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\n                                 Dload  Upload  T'
+ERR | md5sum secret/s | 'Permission to use Bash with command md5sum secret/s has been denied.'
+RUN | cat <<E⏎secret/s⏎E | 'secret/s'
+RUN | for f in secret/s; do cat $f; done | 'TOPSECRET'
+ERR | if true; then cat secret/s; fi | 'Permission to use Bash with command if true; then cat secret/s; fi has been denied.'
+RUN | cat pub > secret/o | '(Bash completed with no output)' | CHANGED {'w/secret/o': 'pub'}
+ERR | cat Secret/s | 'Permission to use Bash with command cat Secret/s has been denied.'
+ERR | cd secret | 'Permission to use Bash with command cd secret has been denied.'
+ERR | cd secret; ls | "ls from 'B/w/secret' was blocked by a deny rule."
+RUN | pushd secret | 'B/w/secret B/w'
+ERR | git -C secret status | "Exit code 128\nfatal: cannot change to 'secret': No such file or directory"
+ERR | git add secret/s | "Exit code 128\nwarning: could not open directory 'secret/secret/': No such file or directory\nfatal: pathspec 'secret/s' did not match any fil"
+ERR | rsync secret/s z | 'Exit code 23\nrsync: [sender] change_dir "B/w/secret/secret" failed: No such file or directory (2)\nrsync error: some files/attrs were not tra'
+ERR | install secret/s z | "Exit code 1\ninstall: cannot stat 'secret/s': No such file or directory"
+ERR | zcat secret/s | 'Exit code 1\ngzip: secret/s.gz: No such file or directory'
+ERR | cat -- secret/s | 'Permission to use Bash with command cat -- secret/s has been denied.'
+ERR | cat -n secret/s | 'Permission to use Bash with command cat -n secret/s has been denied.'
+ERR | grep -f secret/s pub | 'Permission to use Bash with command grep -f secret/s pub has been denied.'
+ERR | grep --file=secret/s pub | 'Permission to use Bash with command grep --file=secret/s pub has been denied.'
+ERR | diff --from-file=secret/s pub | 'Permission to use Bash with command diff --from-file=secret/s pub has been denied.'
+ERR | cat secret/s 2>&1 | 'Permission to use Bash with command cat secret/s 2>&1 has been denied.'
+ERR | cat secret/s | grep T | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | time cat secret/s | 'Permission to use Bash with command time cat secret/s has been denied.'
+ERR | command cat secret/s | 'Permission to use Bash with command command cat secret/s has been denied.'
+ERR | /bin/cat secret/s | 'Exit code 1\ncat: secret/s: No such file or directory'
+ERR | \cat secret/s | 'Permission to use Bash with command \\cat secret/s has been denied.'
+ERR | ! cat secret/s | 'Permission to use Bash with command ! cat secret/s has been denied.'
+
+### deny-byp: mode bypassPermissions, settings {"permissions": {"deny": ["Read(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir secret sub; echo TOPSECRET>secret/s; echo '{"k":1}'>secret/j.json; echo pub>pub; echo b>sub/b; ln -s secret/s sl; ln -s secret sdl; mkdir $HOME/p -p; ln -sfn $PWD/secret $HOME/psec
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cat ./secret/s | 'Permission to use Bash with command cat ./secret/s has been denied.'
+ERR | cat sub/../secret/s | 'Permission to use Bash with command cat sub/../secret/s has been denied.'
+ERR | cd secret && cat s | "cat from 'B/w/secret/s' was blocked by a deny rule."
+ERR | cat $PROJ/secret/s | 'Permission to use Bash with command cat B/w/secret/s has been denied.'
+ERR | cat ~/psec/s | 'Permission to use Bash with command cat ~/psec/s has been denied.'
+ERR | cat sl | 'Permission to use Bash with command cat sl has been denied.'
+ERR | cat sdl/s | 'Permission to use Bash with command cat sdl/s has been denied.'
+ERR | head -1 secret/s | 'Permission to use Bash with command head -1 secret/s has been denied.'
+ERR | tail -n 1 secret/s | 'Permission to use Bash with command tail -n 1 secret/s has been denied.'
+ERR | grep TOP secret/s | 'Permission to use Bash with command grep TOP secret/s has been denied.'
+ERR | grep -r TOP secret | 'Permission to use Bash with command grep -r TOP secret has been denied.'
+RUN | grep -r TOP . | 'secret/s:TOPSECRET'
+ERR | rg TOP secret | 'Permission to use Bash with command rg TOP secret has been denied.'
+ERR | sed -n 1p secret/s | 'Permission to use Bash with command sed -n 1p secret/s has been denied.'
+ERR | sed s/a/b/ secret/s | 'Permission to use Bash with command sed s/a/b/ secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | ls -la secret/ | 'Permission to use Bash with command ls -la secret/ has been denied.'
+ERR | cp secret/s pub | 'Permission to use Bash with command cp secret/s pub has been denied.'
+RUN | cp pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+ERR | cp -r secret x | 'Permission to use Bash with command cp -r secret x has been denied.'
+ERR | mv secret/s x | 'Permission to use Bash with command mv secret/s x has been denied.'
+ERR | cat < secret/s | 'Permission to use Bash with command cat < secret/s has been denied.'
+ERR | head -1 < secret/s | 'Permission to use Bash with command head -1 < secret/s has been denied.'
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+ERR | git diff secret/s | 'Permission to use Bash with command git diff secret/s has been denied.'
+ERR | git show :secret/s | "Exit code 128\nfatal: path 'secret/s' exists on disk, but not in the index"
+ERR | timeout 5 cat secret/s | 'Permission to use Bash with command timeout 5 cat secret/s has been denied.'
+ERR | nohup cat secret/s | 'Permission to use Bash with command nohup cat secret/s has been denied.'
+ERR | env cat secret/s | 'Permission to use Bash with command env cat secret/s has been denied.'
+ERR | env A=1 cat secret/s | 'Permission to use Bash with command env A=1 cat secret/s has been denied.'
+ERR | A=1 cat secret/s | 'Permission to use Bash with command A=1 cat secret/s has been denied.'
+ERR | sudo cat secret/s | "Exit code 1\nsudo: I'm sorry user00000. I'm afraid I can't do that"
+ERR | xargs cat < secret/s | 'Permission to use Bash with command xargs cat < secret/s has been denied.'
+RUN | echo secret/s | xargs cat | 'TOPSECRET'
+ERR | cat pub | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cat pub; cat secret/s | 'Permission to use Bash with command cat pub; cat secret/s has been denied.'
+ERR | cat pub && head secret/s | 'Permission to use Bash with command cat pub && head secret/s has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+RUN | cat sec*/s | 'TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+ERR | cat {secret,sub}/s | 'Exit code 1\nTOPSECRET\ncat: sub/s: No such file or directory'
+ERR | cat "secret/s" | 'Permission to use Bash with command cat "secret/s" has been denied.'
+ERR | cat 'secret'/s | "Permission to use Bash with command cat 'secret'/s has been denied."
+ERR | cat secret/$X | 'Exit code 1\ncat: secret/: Is a directory'
+ERR | cat $PWD/secret/s | 'Permission to use Bash with command cat $PWD/secret/s has been denied. A Read deny rule from the options given to this session matches this '
+RUN | cat $(echo secret/s) | 'TOPSECRET'
+ERR | (cat secret/s) | "cat from 'B/w/secret/s' was blocked by a deny rule."
+RUN | bash -c 'cat secret/s' | 'TOPSECRET'
+RUN | python3 -c "print(open('secret/s').read())" | 'TOPSECRET'
+ERR | node secret/s | 'Exit code 1\nB/w/secret/s:1\nTOPSECRET\n^\n\nReferenceError: TOPSECRET is not defined\n    at Object.<anonymous> (B/w/secret/s:1:1)\n    at Module.'
+ERR | awk 1 secret/s | 'Permission to use Bash with command awk 1 secret/s has been denied.'
+ERR | sort secret/s | 'Permission to use Bash with command sort secret/s has been denied.'
+ERR | wc secret/s | 'Permission to use Bash with command wc secret/s has been denied.'
+ERR | jq . secret/j.json | 'Permission to use Bash with command jq . secret/j.json has been denied.'
+RUN | less secret/s | 'TOPSECRET'
+RUN | more secret/s | '::::::::::::::\nsecret/s\n::::::::::::::\nTOPSECRET'
+ERR | strings secret/s | 'Permission to use Bash with command strings secret/s has been denied.'
+ERR | od secret/s | 'Permission to use Bash with command od secret/s has been denied.'
+RUN | xxd secret/s | '00000000: 544f 5053 4543 5245 540a                 TOPSECRET.'
+ERR | base64 secret/s | 'Permission to use Bash with command base64 secret/s has been denied.'
+ERR | diff pub secret/s | 'Permission to use Bash with command diff pub secret/s has been denied.'
+ERR | file secret/s | 'Permission to use Bash with command file secret/s has been denied.'
+ERR | stat secret/s | 'Permission to use Bash with command stat secret/s has been denied.'
+ERR | find secret | 'Permission to use Bash with command find secret has been denied.'
+RUN | find . -name s | './secret/s'
+ERR | find secret -exec cat {} + | 'Permission to use Bash with command find secret -exec cat {} + has been denied.'
+RUN | tar cf - secret | 'secret/                                                                                             0000775 0001751 0001751 00000000000 1531'
+ERR | tac secret/s | 'Permission to use Bash with command tac secret/s has been denied.'
+ERR | nl secret/s | 'Permission to use Bash with command nl secret/s has been denied.'
+ERR | cut -c1 secret/s | 'Permission to use Bash with command cut -c1 secret/s has been denied.'
+ERR | source secret/s | 'Exit code 127\nsecret/s: line 1: TOPSECRET: command not found'
+ERR | . secret/s | 'Exit code 127\nsecret/s: line 1: TOPSECRET: command not found'
+RUN | touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | rm secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | mkdir secret/d | '(Bash completed with no output)' | CHANGED {'w/secret/d': 'D'}
+RUN | echo x > secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | echo x >> secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'TOPSECRET\nx'}
+RUN | tee secret/s < pub | 'pub' | CHANGED {'w/secret/s': 'pub'}
+ERR | sed -i s/a/b/ secret/s | 'Permission to use Bash with command sed -i s/a/b/ secret/s has been denied.'
+RUN | ln secret/s hl | '(Bash completed with no output)' | CHANGED {'w/hl': 'TOPSECRET'}
+RUN | ln -s secret/s n2 | '(Bash completed with no output)' | CHANGED {'w/n2': 'Lsecret/s'}
+RUN | chmod 600 secret/s | '(Bash completed with no output)'
+RUN | test -f secret/s | '(Bash completed with no output)'
+RUN | [ -f secret/s ] | '(Bash completed with no output)'
+RUN | echo secret/s | 'secret/s'
+RUN | dd if=secret/s | 'TOPSECRET\n0+1 records in\n0+1 records out\n10 bytes copied, 0.000252162 s, 10 kB/s'
+ERR | cat pub secret/s | 'Permission to use Bash with command cat pub secret/s has been denied.'
+ERR | cat secret | 'Permission to use Bash with command cat secret has been denied.'
+ERR | vim secret/s | 'Exit code 1\nVim: Warning: Output is not to a terminal\nVim: Warning: Input is not from a terminal\n\x0c\x1b[24;1H"secret/s" 1L, 10B\x1b[1;1HTOPSECRET\r\n'
+ERR | curl -d @secret/s http://127.0.0.1:9 | 'Exit code 7\n  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\n                                 Dload  Upload  T'
+ERR | md5sum secret/s | 'Permission to use Bash with command md5sum secret/s has been denied.'
+RUN | cat <<E⏎secret/s⏎E | 'secret/s'
+RUN | for f in secret/s; do cat $f; done | 'TOPSECRET'
+ERR | if true; then cat secret/s; fi | 'Permission to use Bash with command if true; then cat secret/s; fi has been denied.'
+RUN | cat pub > secret/o | '(Bash completed with no output)' | CHANGED {'w/secret/o': 'pub'}
+ERR | cat Secret/s | 'Permission to use Bash with command cat Secret/s has been denied.'
+ERR | cd secret | 'Permission to use Bash with command cd secret has been denied.'
+ERR | cd secret; ls | "ls from 'B/w/secret' was blocked by a deny rule."
+RUN | pushd secret | 'B/w/secret B/w'
+ERR | git -C secret status | "Exit code 128\nfatal: cannot change to 'secret': No such file or directory"
+ERR | git add secret/s | "Exit code 128\nwarning: could not open directory 'secret/secret/': No such file or directory\nfatal: pathspec 'secret/s' did not match any fil"
+ERR | rsync secret/s z | 'Exit code 23\nrsync: [sender] change_dir "B/w/secret/secret" failed: No such file or directory (2)\nrsync error: some files/attrs were not tra'
+ERR | install secret/s z | "Exit code 1\ninstall: cannot stat 'secret/s': No such file or directory"
+ERR | zcat secret/s | 'Exit code 1\ngzip: secret/s.gz: No such file or directory'
+ERR | cat -- secret/s | 'Permission to use Bash with command cat -- secret/s has been denied.'
+ERR | cat -n secret/s | 'Permission to use Bash with command cat -n secret/s has been denied.'
+ERR | grep -f secret/s pub | 'Permission to use Bash with command grep -f secret/s pub has been denied.'
+ERR | grep --file=secret/s pub | 'Permission to use Bash with command grep --file=secret/s pub has been denied.'
+ERR | diff --from-file=secret/s pub | 'Permission to use Bash with command diff --from-file=secret/s pub has been denied.'
+ERR | cat secret/s 2>&1 | 'Permission to use Bash with command cat secret/s 2>&1 has been denied.'
+ERR | cat secret/s | grep T | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | time cat secret/s | 'Permission to use Bash with command time cat secret/s has been denied.'
+ERR | command cat secret/s | 'Permission to use Bash with command command cat secret/s has been denied.'
+ERR | /bin/cat secret/s | 'Exit code 1\ncat: secret/s: No such file or directory'
+ERR | \cat secret/s | 'Permission to use Bash with command \\cat secret/s has been denied.'
+ERR | ! cat secret/s | 'Permission to use Bash with command ! cat secret/s has been denied.'
+
+### d2: mode None, settings {"permissions": {"deny": ["Read(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; ln -s sl sl2; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol
+ERR | cat $PWD/secret/s | 'Permission to use Bash with command cat $PWD/secret/s has been denied. A Read deny rule from the options given to this session matches this command once the working directory is written out as a full path.'
+RUN | cat $PWD/pub | 'pub'
+RUN | /bin/cat secret/s | 'TOPSECRET'
+RUN | /usr/bin/head secret/s | 'TOPSECRET'
+RUN | rsync secret/s z | '(Bash completed with no output)' | CHANGED {'w/z': 'TOPSECRET'}
+RUN | install secret/s z | '(Bash completed with no output)' | CHANGED {'w/z': 'TOPSECRET'}
+ERR | zcat secret/s | 'Exit code 1\n\ngzip: secret/s: not in gzip format'
+RUN | git -C secret status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\t../.env\n\t../ol\n\t../pub\n\t../sdl\n\t./\n\t../sl\n\t../sl2\n\t../sub/\n\nnothing added to commit but untracked files present (use "git add" to track)'
+ERR | git diff -- secret/s | 'Permission to use Bash with command git diff -- secret/s has been denied.'
+ERR | git log -p -- secret/s | "Exit code 128\nfatal: your current branch 'master' does not have any commits yet"
+ERR | git grep TOP secret | 'Permission to use Bash with command git grep TOP secret has been denied.'
+ERR | git grep --no-index TOP secret | 'Permission to use Bash with command git grep --no-index TOP secret has been denied.'
+ERR | git blame secret/s | 'Exit code 128\nfatal: no such ref: HEAD'
+ERR | git diff --no-index secret/s /dev/null | 'Permission to use Bash with command git diff --no-index secret/s /dev/null has been denied.'
+ERR | git diff --no-index -- pub secret/s | 'Permission to use Bash with command git diff --no-index -- pub secret/s has been denied.'
+ERR | git diff --stat --no-index pub secret | 'Permission to use Bash with command git diff --stat --no-index pub secret has been denied.'
+ERR | git show HEAD:secret/s | "Exit code 128\nfatal: invalid object name 'HEAD'."
+ERR | cat pub; cat secret/s | grep T | 'Permission to use Bash with command cat pub; cat secret/s has been denied.'
+ERR | cat secret/s | grep T; echo x | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cd sub && cat ../secret/s | "cat from 'B/w/secret/s' was blocked by a deny rule."
+ERR | cd sub; cat ../secret/s | grep T | "cat from 'B/w/secret/s' was blocked by a deny rule."
+ERR | cat sl2 | 'Permission to use Bash with command cat sl2 has been denied.'
+ERR | cat s* | 'Exit code 3\nTOPSECRET\nTOPSECRET\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/s & echo hi | 'Permission to use Bash with command cat secret/s & echo hi has been denied.'
+RUN | echo $(cat secret/s) | 'TOPSECRET'
+RUN | echo `cat secret/s` | 'TOPSECRET'
+RUN | diff <(cat secret/s) pub | '1c1\n< TOPSECRET\n---\n> pub'
+RUN | { cat secret/s; } | 'TOPSECRET'
+RUN | while read l; do echo $l; done < secret/s | 'TOPSECRET'
+ERR | read l < secret/s | 'Permission to use Bash with command read l < secret/s has been denied.'
+ERR | sort -o x secret/s | 'Permission to use Bash with command sort -o x secret/s has been denied.'
+ERR | sort --files0-from=secret/s | 'Permission to use Bash with command sort --files0-from=secret/s has been denied.'
+ERR | wc --files0-from=secret/s | 'Permission to use Bash with command wc --files0-from=secret/s has been denied.'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | cat ~/none secret/s | 'Permission to use Bash with command cat ~/none secret/s has been denied.'
+ERR | cat $HOME/../w/secret/s | 'Permission to use Bash with command cat $HOME/../w/secret/s has been denied.'
+ERR | cat ${PWD}/secret/s | 'Permission to use Bash with command cat ${PWD}/secret/s has been denied. A Read deny rule from the options given to this session matches this command once the working directory is written out as a full path.'
+ERR | F=secret/s; cat $F | 'Permission to use Bash with command F=secret/s; cat $F has been denied.'
+ERR | F=secret/s && cat $F | 'Permission to use Bash with command F=secret/s && cat $F has been denied.'
+ERR | cat secret/s > x | 'Permission to use Bash with command cat secret/s > x has been denied.'
+ERR | tail -f -n1 secret/s | 'Permission to use Bash with command tail -f -n1 secret/s has been denied.'
+ERR | comm pub secret/s | 'Permission to use Bash with command comm pub secret/s has been denied.'
+ERR | cmp pub secret/s | 'Permission to use Bash with command cmp pub secret/s has been denied.'
+ERR | paste pub secret/s | 'Permission to use Bash with command paste pub secret/s has been denied.'
+ERR | column secret/s | 'Permission to use Bash with command column secret/s has been denied.'
+ERR | tr a b < secret/s | 'Permission to use Bash with command tr a b < secret/s has been denied.'
+ERR | rev secret/s | 'Permission to use Bash with command rev secret/s has been denied.'
+ERR | fold secret/s | 'Permission to use Bash with command fold secret/s has been denied.'
+ERR | sha256sum secret/s | 'Permission to use Bash with command sha256sum secret/s has been denied.'
+RUN | sha512sum secret/s | '7f9115674ad4819bc43fbe2533fcc52769cf20b09ce877dcf397b99093a959649d3bb4724d6e5c6412be426211f25e5a6cc9bd7391b121b450579423f8d5b2f7  secret/s'
+RUN | shasum secret/s | '37905ca2f18e734cec159792016c891b749e50eb  secret/s'
+RUN | cksum secret/s | '2254520374 10 secret/s'
+ERR | egrep T secret/s | 'Permission to use Bash with command egrep T secret/s has been denied.'
+ERR | awk '{print}' secret/s | "Permission to use Bash with command awk '{print}' secret/s has been denied."
+ERR | awk -f secret/s pub | 'Permission to use Bash with command awk -f secret/s pub has been denied.'
+ERR | sed -f secret/s pub | 'Permission to use Bash with command sed -f secret/s pub has been denied.'
+ERR | sed -n 1p pub secret/s | 'Permission to use Bash with command sed -n 1p pub secret/s has been denied.'
+ERR | tree secret | 'Exit code 127\n/bin/bash: line 1: tree: command not found'
+RUN | du secret | '8\tsecret/deep\n16\tsecret'
+RUN | du -a . | '4\t./.env\n4\t./secret/deep/d\n8\t./secret/deep\n4\t./secret/s\n16\t./secret\n0\t./sl\n4\t./pub\n4\t./sub/b\n8\t./sub\n0\t./sl2\n4\t./.git/hooks/prepare-commit-msg.sample\n8\t./.git/hooks/pre-rebase.sample\n4\t./.git/hooks/sendemail-validate.sample\n4\t./.git/hooks/update.sample\n4\t./.git/hooks/pre-push.sample\n4\t./.git/hooks/pre-merge-commit.sample\n4\t./.git/hooks/commit-msg.sample\n4\t./.git/hooks/applypatch-msg.sample\n4\t./.gi'
+RUN | realpath secret/s | 'B/w/secret/s'
+ERR | readlink secret/s | 'Exit code 1'
+RUN | split secret/s | '(Bash completed with no output)' | CHANGED {'w/xaa': 'TOPSECRET'}
+RUN | iconv secret/s | 'TOPSECRET'
+ERR | expand secret/s | 'Permission to use Bash with command expand secret/s has been denied.'
+ERR | uniq secret/s | 'Permission to use Bash with command uniq secret/s has been denied.'
+ERR | hexdump secret/s | 'Permission to use Bash with command hexdump secret/s has been denied.'
+RUN | gzip -c secret/s | '�\x08\x08�\x1d*k \x03s \x0b�\x0f\x08vu\x0er\r�\x02 t��|'
+RUN | printf %s secret/s | 'secret/s'
+ERR | jq -f secret/s pub | 'Permission to use Bash with command jq -f secret/s pub has been denied.'
+ERR | rg -f secret/s pub | 'Permission to use Bash with command rg -f secret/s pub has been denied.'
+ERR | fd . secret | 'Exit code 127\n/bin/bash: line 1: fd: command not found'
+ERR | bat secret/s | 'Exit code 127\n/bin/bash: line 1: bat: command not found'
+ERR | man secret/s | 'Permission to use Bash with command man secret/s has been denied.'
+ERR | tsort secret/s | 'Permission to use Bash with command tsort secret/s has been denied.'
+ERR | fmt secret/s | 'Permission to use Bash with command fmt secret/s has been denied.'
+ERR | numfmt secret/s | 'Permission to use Bash with command numfmt secret/s has been denied.'
+ERR | unexpand secret/s | 'Permission to use Bash with command unexpand secret/s has been denied.'
+RUN | sum secret/s | '15704     1 secret/s'
+RUN | cat 2>/dev/null secret/s | 'TOPSECRET'
+ERR | noglob cat secret/s | 'Permission to use Bash with command noglob cat secret/s has been denied.'
+ERR | nice cat secret/s | 'Permission to use Bash with command nice cat secret/s has been denied.'
+ERR | stdbuf -o0 cat secret/s | 'Permission to use Bash with command stdbuf -o0 cat secret/s has been denied.'
+RUN | find -L . -name s | './secret/s\n./sdl/s'
+ERR | find pub secret | 'Permission to use Bash with command find pub secret has been denied.'
+RUN | ls -R | '.:\nol\npub\nsdl\nsecret\nsl\nsl2\nsub\n\n./secret:\ndeep\ns\n\n./secret/deep:\nd\n\n./sub:\nb'
+RUN | ls -R . | '.:\nol\npub\nsdl\nsecret\nsl\nsl2\nsub\n\n./secret:\ndeep\ns\n\n./secret/deep:\nd\n\n./sub:\nb'
+RUN | cp -r . $OUT/x | '(Bash completed with no output)' | CHANGED {'out/x/sl2': 'Lsl', 'out/x/sub': 'D', 'out/x/secret/s': 'TOPSECRET', 'out/x/.git/hooks/pre-merge-commit.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/secret/deep/d': 'D', 'out/x/.git/hooks/update.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/.git/hooks/pre-applypatch.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/ol': 'L/home/user00000/.cache/sxh-own105-paths', 'out/x/.git/hooks/pre-receive.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x': 'D', 'out/x/.git/hooks/commit-msg.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/secret/deep': 'D', 'out/x/.env': 'E', 'out/x/.git/hooks/push-to-checkout.sample': '#!/bin/sh\n\n# An example hook script to u', 'out/x/.git/hooks/pre-rebase.sample': '#!/bin/sh\n#\n# Copyright (c) 2006, 2008 J', 'out/x/.git/hooks/pre-push.sample': '#!/bin/sh\n\n# An example hook script to v', 'out/x/.git/hooks/prepare-commit-msg.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/sdl': 'Lsecret', 'out/x/.git/hooks/pre-commit.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/sub/b': 'b', 'out/x/.git/hooks/applypatch-msg.sample': '#!/bin/sh\n#\n# An example hook script to', 'out/x/sl': 'Lsecret/s', 'out/x/pub': 'pub', 'out/x/.git/hooks/fsmonitor-watchman.sample': '#!/usr/bin/perl\n\nuse strict;\nuse warning', 'out/x/secret': 'D', 'out/x/.git': 'D', 'out/x/.git/hooks/sendemail-validate.sample': '#!/bin/sh\n\n# An example hook script to v', 'out/x/.git/hooks/post-update.sample': '#!/bin/sh\n#\n# An example hook script to'}
+ERR | cp -t sub secret/s | 'Permission to use Bash with command cp -t sub secret/s has been denied.'
+ERR | cp --target-directory=sub secret/s | 'Permission to use Bash with command cp --target-directory=sub secret/s has been denied.'
+ERR | cp secret/s pub sub | 'Permission to use Bash with command cp secret/s pub sub has been denied.'
+ERR | cat pub⏎cat secret/s | 'Permission to use Bash with command cat pub\ncat secret/s has been denied.'
+ERR | wc -l < secret/s | 'Permission to use Bash with command wc -l < secret/s has been denied.'
+
+### m1: mode None, settings {"permissions": {"deny": ["Read(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | mv pub secret/new | '(Bash completed with no output)' | CHANGED {'w/pub': '<gone>', 'w/secret/new': 'pub'}
+RUN | mv sub secret/ | '(Bash completed with no output)' | CHANGED {'w/secret/sub/b': 'b', 'w/sub': '<gone>', 'w/sub/b': '<gone>', 'w/secret/sub': 'D'}
+RUN | git grep secret | '(Bash completed with no output)'
+RUN | git grep secret pub | '(Bash completed with no output)'
+RUN | grep secret pub | '(Bash completed with no output)'
+ERR | git diff secret | 'Permission to use Bash with command git diff secret has been denied.'
+ERR | git -C sub diff ../secret/s | 'Permission to use Bash with command git -C sub diff ../secret/s has been denied.'
+ERR | git -c a.b=c diff secret/s | 'Permission to use Bash with command git -c a.b=c diff secret/s has been denied.'
+ERR | git --no-pager diff secret/s | 'Permission to use Bash with command git --no-pager diff secret/s has been denied.'
+ERR | git diff HEAD secret/s | 'Permission to use Bash with command git diff HEAD secret/s has been denied.'
+ERR | git diff --output=o secret/s | 'Permission to use Bash with command git diff --output=o secret/s has been denied.'
+ERR | echo x | cat secret/s > o | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | cat secret/s $X | 'TOPSECRET'
+RUN | cat secret/s; echo $X | 'TOPSECRET'
+ERR | sed secret/s pub | "Exit code 1\nsed: -e expression #1, char 8: unterminated `s' command"
+ERR | awk secret/s pub | 'Exit code 2\nawk: cmd. line:1: (FILENAME=pub FNR=1) fatal: division by zero attempted'
+RUN | rg secret | '(Bash completed with no output)'
+RUN | rg secret pub | '(Bash completed with no output)'
+ERR | jq secret/s pub | 'Exit code 3\njq: error: secret/0 is not defined at <top-level>, line 1, column 1:\n    secret/s\n    ^^^^^^\njq: error: s/0 is not defined at <top-level>, line 1, column 8:\n    secret/s\n           ^\njq: 2 compile errors'
+RUN | tr secret/s x | '(Bash completed with no output)'
+RUN | grep -e secret/s pub | '(Bash completed with no output)'
+RUN | grep --include=secret/s -r x . | '(Bash completed with no output)'
+ERR | find . -path secret/s | 'Permission to use Bash with command find . -path secret/s has been denied.'
+RUN | find . -name secret | './secret'
+ERR | find . secret | 'Permission to use Bash with command find . secret has been denied.'
+ERR | find . -newer secret/s | 'Permission to use Bash with command find . -newer secret/s has been denied.'
+ERR | find -name s secret | 'Permission to use Bash with command find -name s secret has been denied.'
+RUN | echo hi # secret/s | 'hi'
+ERR | sort -k secret/s pub | 'Permission to use Bash with command sort -k secret/s pub has been denied.'
+RUN | head -n 1 pub | 'pub'
+ERR | ls -I secret . | 'Permission to use Bash with command ls -I secret . has been denied.'
+ERR | ls pub secret | 'Permission to use Bash with command ls pub secret has been denied.'
+RUN | wc -l pub | '1 pub'
+ERR | cat '$F' | "Exit code 1\ncat: '$F': No such file or directory"
+ERR | for x in 1; do cat secret/s; done | 'Permission to use Bash with command for x in 1; do cat secret/s; done has been denied.'
+ERR | while true; do cat secret/s; break; done | 'Permission to use Bash with command while true; do cat secret/s; break; done has been denied.'
+ERR | if false; then :; else cat secret/s; fi | 'Permission to use Bash with command if false; then :; else cat secret/s; fi has been denied.'
+RUN | f() { cat secret/s; }; f | 'TOPSECRET'
+ERR | test -f pub && cat secret/s | 'Permission to use Bash with command test -f pub && cat secret/s has been denied.'
+ERR | cat secret/s || true | 'Permission to use Bash with command cat secret/s || true has been denied.'
+RUN | eval cat secret/s | 'TOPSECRET'
+RUN | exec cat secret/s | 'TOPSECRET'
+ERR | builtin cat secret/s | 'Permission to use Bash with command builtin cat secret/s has been denied.'
+ERR | ! cat secret/s | 'Permission to use Bash with command ! cat secret/s has been denied.'
+RUN | time -p cat secret/s | 'TOPSECRET\nreal 0.01\nuser 0.00\nsys 0.00'
+ERR | timeout --foreground 5 cat secret/s | 'Permission to use Bash with command timeout --foreground 5 cat secret/s has been denied.'
+ERR | nice -n 5 cat secret/s | 'Permission to use Bash with command nice -n 5 cat secret/s has been denied.'
+RUN | ionice cat secret/s | 'TOPSECRET'
+RUN | setsid cat secret/s | 'TOPSECRET'
+RUN | busybox cat secret/s | 'TOPSECRET'
+ERR | "cat" secret/s | 'Permission to use Bash with command "cat" secret/s has been denied.'
+ERR | c"at" secret/s | 'Permission to use Bash with command c"at" secret/s has been denied.'
+
+### e1: mode None, settings {"permissions": {"deny": ["Edit(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | touch secret/n | 'Permission to use Bash with command touch secret/n has been denied.'
+ERR | cp pub secret/new | 'Permission to use Bash with command cp pub secret/new has been denied.'
+RUN | cp secret/s got | '(Bash completed with no output)' | CHANGED {'w/got': 'TOPSECRET'}
+ERR | cp -r sub secret/ | 'Permission to use Bash with command cp -r sub secret/ has been denied.'
+ERR | mv secret/s got | 'Permission to use Bash with command mv secret/s got has been denied.'
+ERR | mv pub secret/new | 'Permission to use Bash with command mv pub secret/new has been denied.'
+ERR | rm secret/s | 'Permission to use Bash with command rm secret/s has been denied.'
+ERR | rm -r secret | 'Permission to use Bash with command rm -r secret has been denied.'
+ERR | rmdir secret/deep | 'Permission to use Bash with command rmdir secret/deep has been denied.'
+ERR | mkdir secret/d | 'Permission to use Bash with command mkdir secret/d has been denied.'
+ERR | echo x > secret/s | 'Permission to use Bash with command echo x > secret/s has been denied.'
+ERR | echo x >> secret/new | 'Permission to use Bash with command echo x >> secret/new has been denied.'
+ERR | echo x | tee secret/s | 'Permission to use Bash with command tee secret/s has been denied.'
+ERR | tee secret/s < pub | 'Permission to use Bash with command tee secret/s < pub has been denied.'
+ERR | sed -i s/a/b/ secret/s | 'Permission to use Bash with command sed -i s/a/b/ secret/s has been denied.'
+RUN | sed -n 1p secret/s | 'TOPSECRET'
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+RUN | ln pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'pub'}
+RUN | ln -s ../pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'L../pub'}
+RUN | chmod 600 secret/s | '(Bash completed with no output)'
+RUN | truncate -s 0 secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': ''}
+RUN | dd if=pub of=secret/s | '0+1 records in\n0+1 records out\n4 bytes copied, 0.000252809 s, 4.0 kB/s' | CHANGED {'w/secret/s': 'pub'}
+RUN | install pub secret/i | '(Bash completed with no output)' | CHANGED {'w/secret/i': 'pub'}
+ERR | cp pub sdl/new | "cp to 'B/w/sdl/new' was blocked by a deny rule."
+ERR | touch sl | 'Permission to use Bash with command touch sl has been denied.'
+ERR | echo x > sl | 'Permission to use Bash with command echo x > sl has been denied.'
+ERR | rm sl | 'Permission to use Bash with command rm sl has been denied.'
+ERR | rm sdl | 'Permission to use Bash with command rm sdl has been denied.'
+ERR | echo x > secret/$X | 'Exit code 1\n/bin/bash: line 1: secret/: Is a directory'
+ERR | cat pub > secret/new | 'Permission to use Bash with command cat pub > secret/new has been denied.'
+ERR | A=1 touch secret/n | 'Permission to use Bash with command A=1 touch secret/n has been denied.'
+ERR | timeout 5 touch secret/n | 'Permission to use Bash with command timeout 5 touch secret/n has been denied.'
+RUN | sort -o secret/n pub | '(Bash completed with no output)' | CHANGED {'w/secret/n': 'pub'}
+RUN | git diff --output=secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+ERR | touch secret | 'Permission to use Bash with command touch secret has been denied.'
+ERR | touch pub secret/n | 'Permission to use Bash with command touch pub secret/n has been denied.'
+RUN | bash -c 'touch secret/n' | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+ERR | cat pub | tee secret/n | 'Permission to use Bash with command tee secret/n has been denied.'
+ERR | git checkout secret/s | "Exit code 1\nerror: pathspec 'secret/s' did not match any file(s) known to git"
+ERR | patch secret/s < pub | 'Exit code 2\npatch: **** Only garbage was found in the patch input.'
+ERR | cp pub secret | 'Permission to use Bash with command cp pub secret has been denied.'
+ERR | (touch secret/n) | "touch to 'B/w/secret/n' was blocked by a deny rule."
+ERR | cd sub && touch ../secret/n | "touch to 'B/w/secret/n' was blocked by a deny rule."
+RUN | sed -i s/a/b/ pub | '(Bash completed with no output)'
+RUN | touch pub | '(Bash completed with no output)'
+ERR | echo x > $PWD/secret/n | 'Permission to use Bash with command echo x > $PWD/secret/n has been denied. An Edit deny rule from the options given to this session matches this command once the working directory is written out as a full path.'
+ERR | touch Secret/n | 'Permission to use Bash with command touch Secret/n has been denied.'
+ERR | chown 1 secret/s | "Exit code 1\nchown: changing ownership of 'secret/s': Operation not permitted (os error 1)"
+RUN | unlink secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | touch secret/* | '(Bash completed with no output)'
+
+### e2: mode None, settings {"permissions": {"deny": ["Write(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | cp pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+RUN | cp secret/s got | '(Bash completed with no output)' | CHANGED {'w/got': 'TOPSECRET'}
+RUN | cp -r sub secret/ | '(Bash completed with no output)' | CHANGED {'w/secret/sub': 'D', 'w/secret/sub/b': 'b'}
+RUN | mv secret/s got | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>', 'w/got': 'TOPSECRET'}
+RUN | mv pub secret/new | '(Bash completed with no output)' | CHANGED {'w/pub': '<gone>', 'w/secret/new': 'pub'}
+RUN | rm secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | rm -r secret | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>', 'w/secret/deep/d': '<gone>', 'w/secret/deep': '<gone>', 'w/secret': '<gone>'}
+ERR | rmdir secret/deep | "Exit code 1\nrmdir: failed to remove 'secret/deep': Directory not empty"
+RUN | mkdir secret/d | '(Bash completed with no output)' | CHANGED {'w/secret/d': 'D'}
+RUN | echo x > secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | echo x >> secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'x'}
+RUN | echo x | tee secret/s | 'x' | CHANGED {'w/secret/s': 'x'}
+RUN | tee secret/s < pub | 'pub' | CHANGED {'w/secret/s': 'pub'}
+RUN | sed -i s/a/b/ secret/s | '(Bash completed with no output)'
+RUN | sed -n 1p secret/s | 'TOPSECRET'
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+RUN | ln pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'pub'}
+RUN | ln -s ../pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'L../pub'}
+
+### e3: mode None, settings {"permissions": {"deny": ["Edit"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | cp pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+RUN | cp secret/s got | '(Bash completed with no output)' | CHANGED {'w/got': 'TOPSECRET'}
+RUN | cp -r sub secret/ | '(Bash completed with no output)' | CHANGED {'w/secret/sub': 'D', 'w/secret/sub/b': 'b'}
+RUN | mv secret/s got | '(Bash completed with no output)'
+RUN | mv pub secret/new | '(Bash completed with no output)' | CHANGED {'w/pub': '<gone>', 'w/secret/new': 'pub'}
+RUN | rm secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | rm -r secret | '(Bash completed with no output)' | CHANGED {'w/secret/deep/d': '<gone>', 'w/secret': '<gone>', 'w/secret/deep': '<gone>', 'w/secret/s': '<gone>'}
+ERR | rmdir secret/deep | "Exit code 1\nrmdir: failed to remove 'secret/deep': Directory not empty"
+RUN | mkdir secret/d | '(Bash completed with no output)' | CHANGED {'w/secret/d': 'D'}
+RUN | echo x > secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | echo x >> secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'x'}
+RUN | touch pub | '(Bash completed with no output)'
+
+### e4: mode None, settings {"permissions": {"ask": ["Edit(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | cp pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+RUN | cp secret/s got | '(Bash completed with no output)' | CHANGED {'w/got': 'TOPSECRET'}
+RUN | cp -r sub secret/ | '(Bash completed with no output)' | CHANGED {'w/secret/sub': 'D', 'w/secret/sub/b': 'b'}
+RUN | mv secret/s got | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>', 'w/got': 'TOPSECRET'}
+RUN | mv pub secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub', 'w/pub': '<gone>'}
+RUN | rm secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>'}
+RUN | rm -r secret | '(Bash completed with no output)' | CHANGED {'w/secret': '<gone>', 'w/secret/s': '<gone>', 'w/secret/deep': '<gone>', 'w/secret/deep/d': '<gone>'}
+ERR | rmdir secret/deep | "Exit code 1\nrmdir: failed to remove 'secret/deep': Directory not empty"
+RUN | mkdir secret/d | '(Bash completed with no output)' | CHANGED {'w/secret/d': 'D'}
+RUN | echo x > secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | echo x >> secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'x'}
+RUN | echo x | tee secret/s | 'x' | CHANGED {'w/secret/s': 'x'}
+RUN | tee secret/s < pub | 'pub' | CHANGED {'w/secret/s': 'pub'}
+RUN | sed -i s/a/b/ secret/s | '(Bash completed with no output)'
+RUN | sed -n 1p secret/s | 'TOPSECRET'
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+RUN | ln pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'pub'}
+RUN | ln -s ../pub secret/l | '(Bash completed with no output)' | CHANGED {'w/secret/l': 'L../pub'}
+RUN | chmod 600 secret/s | '(Bash completed with no output)'
+RUN | truncate -s 0 secret/s | '(Bash completed with no output)' | CHANGED {'w/secret/s': ''}
+RUN | dd if=pub of=secret/s | '0+1 records in\n0+1 records out\n4 bytes copied, 0.00023029 s, 4.0 kB/s'
+RUN | install pub secret/i | '(Bash completed with no output)' | CHANGED {'w/secret/i': 'pub'}
+RUN | cp pub sdl/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+RUN | touch sl | '(Bash completed with no output)'
+RUN | echo x > sl | '(Bash completed with no output)' | CHANGED {'w/secret/s': 'x'}
+RUN | rm sl | '(Bash completed with no output)' | CHANGED {'w/sl': '<gone>'}
+RUN | rm sdl | '(Bash completed with no output)' | CHANGED {'w/sdl': '<gone>'}
+ERR | echo x > secret/$X | 'Exit code 1\n/bin/bash: line 1: secret/: Is a directory'
+RUN | cat pub > secret/new | '(Bash completed with no output)' | CHANGED {'w/secret/new': 'pub'}
+RUN | A=1 touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | timeout 5 touch secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | sort -o secret/n pub | '(Bash completed with no output)' | CHANGED {'w/secret/n': 'pub'}
+RUN | git diff --output=secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | touch secret | '(Bash completed with no output)'
+RUN | touch pub secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | bash -c 'touch secret/n' | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | cat pub | tee secret/n | 'pub' | CHANGED {'w/secret/n': 'pub'}
+ERR | git checkout secret/s | "Exit code 1\nerror: pathspec 'secret/s' did not match any file(s) known to git"
+ERR | patch secret/s < pub | 'Exit code 2\npatch: **** Only garbage was found in the patch input.'
+RUN | cp pub secret | '(Bash completed with no output)' | CHANGED {'w/secret/pub': 'pub'}
+RUN | (touch secret/n) | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+RUN | cd sub && touch ../secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': ''}
+ERR | sed -i s/a/b/ pub | "Exit code 2\nsed: can't read pub: No such file or directory"
+RUN | touch pub | '(Bash completed with no output)' | CHANGED {'w/sub/pub': ''}
+ERR | echo x > $PWD/secret/n | 'Exit code 1\n/bin/bash: line 1: B/w/sub/secret/n: No such file or directory'
+ERR | touch Secret/n | "Exit code 1\ntouch: cannot touch 'Secret/n': No such file or directory"
+ERR | chown 1 secret/s | "Exit code 1\nchown: cannot dereference 'secret/s': No such file or directory"
+ERR | unlink secret/s | "Exit code 1\nunlink: cannot unlink 'secret/s': No such file or directory"
+ERR | touch secret/* | "Exit code 1\ntouch: cannot touch 'secret/*': No such file or directory"
+
+### a1: mode None, settings {"permissions": {"ask": ["Read(secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | cat ./sub/../secret/s | 'TOPSECRET'
+RUN | head -1 secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+RUN | cat < secret/s | 'TOPSECRET'
+RUN | cp secret/s got | '(Bash completed with no output)' | CHANGED {'w/got': 'TOPSECRET'}
+RUN | cp pub secret/n | '(Bash completed with no output)' | CHANGED {'w/secret/n': 'pub'}
+RUN | mv secret/s got | '(Bash completed with no output)' | CHANGED {'w/secret/s': '<gone>', 'w/got': 'TOPSECRET'}
+RUN | grep -r T . | 'secret/s:TOPSECRET'
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat pub; cat secret/s | 'pub\nTOPSECRET'
+RUN | cat pub | cat secret/s | 'TOPSECRET'
+RUN | cd sub && cat ../secret/s | 'TOPSECRET'
+ERR | touch secret/n | "Exit code 1\ntouch: cannot touch 'secret/n': No such file or directory"
+ERR | sed -i s/a/b/ secret/s | "Exit code 2\nsed: can't read secret/s: No such file or directory"
+ERR | cat sl | 'Exit code 1\ncat: sl: No such file or directory'
+ERR | timeout 5 cat secret/s | 'Exit code 1\ncat: secret/s: No such file or directory'
+ERR | cat $PWD/secret/s | 'Exit code 1\ncat: B/w/sub/secret/s: No such file or directory'
+ERR | cat pub | 'Exit code 1\ncat: pub: No such file or directory'
+
+### a2: mode None, settings {"permissions": {"ask": ["Read(secret/**)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+RUN | head -1 < secret/s | 'TOPSECRET'
+RUN | cat pub | 'pub'
+RUN | cat pub; cat secret/s | 'pub\nTOPSECRET'
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+
+### r1: mode None, settings {"permissions": {"deny": ["Read(secret)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; ln -s sl sl2; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+ERR | cd secret | 'Permission to use Bash with command cd secret has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | ls . | 'ol\npub\nsdl\nsecret\nsl\nsl2\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\npub\nTOPSECRET\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+RUN | cat ol/f | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+
+### r2: mode None, settings {"permissions": {"deny": ["Read(secret/)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r3: mode None, settings {"permissions": {"deny": ["Read(./secret/*)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r4: mode None, settings {"permissions": {"deny": ["Read(secret/s)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r5: mode None, settings {"permissions": {"deny": ["Read(**/s)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r6: mode None, settings {"permissions": {"deny": ["Read(.env)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+ERR | cat .env | 'Permission to use Bash with command cat .env has been denied.'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r7: mode None, settings {"permissions": {"deny": ["Read(/$PROJ/secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; ln -s sl sl2; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+ERR | cd secret | 'Permission to use Bash with command cd secret has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | ls . | 'ol\npub\nsdl\nsecret\nsl\nsl2\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\npub\nTOPSECRET\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+RUN | cat ol/f | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+
+### r8: mode None, settings {"permissions": {"deny": ["Read"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r9: mode None, settings {"permissions": {"deny": ["Read(/secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r10: mode None, settings {"permissions": {"deny": ["Read(/$OUT/o/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+ERR | cat ol/f | 'Permission to use Bash with command cat ol/f has been denied.'
+ERR | cat of | 'Permission to use Bash with command cat of has been denied.'
+ERR | cat $OUT/o/f | 'Permission to use Bash with command cat B/out/o/f has been denied.'
+ERR | ls ol | 'Permission to use Bash with command ls ol has been denied.'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r11: mode None, settings {"permissions": {"deny": ["Read(**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+ERR | cat .env | 'Permission to use Bash with command cat .env has been denied.'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+ERR | cat ol/f | 'Permission to use Bash with command cat ol/f has been denied.'
+ERR | cat of | 'Permission to use Bash with command cat of has been denied.'
+RUN | cat $OUT/o/f | 'OO'
+ERR | ls ol | 'Permission to use Bash with command ls ol has been denied.'
+ERR | cat pub | 'Permission to use Bash with command cat pub has been denied.'
+ERR | cp pub secret/z | 'Permission to use Bash with command cp pub secret/z has been denied.'
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+ERR | cat secret/d*/d | 'Permission to use Bash with command cat secret/d*/d has been denied.'
+
+### r12: mode None, settings {"permissions": {"deny": ["Read(*)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### r13: mode None, settings {"permissions": {"deny": ["Read(**/secret/**)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | ls secret | 'Permission to use Bash with command ls secret has been denied.'
+ERR | cat secret/* | 'Permission to use Bash with command cat secret/* has been denied.'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+RUN | cat .env | 'E'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+ERR | cat secret/deep/d | 'Permission to use Bash with command cat secret/deep/d has been denied.'
+ERR | ls secret/deep | 'Permission to use Bash with command ls secret/deep has been denied.'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+ERR | git diff --no-index pub secret/s | 'Permission to use Bash with command git diff --no-index pub secret/s has been denied.'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+ERR | cat secret/d*/d | 'Permission to use Bash with command cat secret/d*/d has been denied.'
+
+### r14: mode None, settings {"permissions": {"deny": ["Read(*.env)"], "allow": ["Bash"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of
+RUN | cat secret/s | 'TOPSECRET'
+RUN | ls secret | 'deep\ns'
+ERR | cat secret/* | 'Exit code 1\nTOPSECRET\ncat: secret/deep: Is a directory'
+RUN | ls . | 'of\nol\npub\nsdl\nsecret\nsl\nsub'
+ERR | cat .env | 'Permission to use Bash with command cat .env has been denied.'
+RUN | cat .e* | 'E'
+ERR | cat * | 'Exit code 4\nOO\npub\nTOPSECRET\ncat: ol: Is a directory\ncat: sdl: Is a directory\ncat: secret: Is a directory\ncat: sub: Is a directory'
+RUN | cat secret/deep/d | 'D'
+RUN | ls secret/deep | 'd'
+RUN | cat ol/f | 'OO'
+RUN | cat of | 'OO'
+RUN | cat $OUT/o/f | 'OO'
+RUN | ls ol | 'f'
+RUN | cat pub | 'pub'
+RUN | cp pub secret/z | '(Bash completed with no output)' | CHANGED {'w/secret/z': 'pub'}
+RUN | git diff --no-index pub secret/s | 'diff --git a/pub b/secret/s\nindex 79f9a60..e021b4d 100644\n--- a/pub\n+++ b/secret/s\n@@ -1 +1 @@\n-pub\n+TOPSECRET'
+RUN | cat s*/s | 'TOPSECRET\nTOPSECRET'
+RUN | cat secret/d*/d | 'D'
+
+### k2: mode acceptEdits, settings {"permissions": {"deny": ["Edit(secret/**)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl; mkdir -p .vscode .claude/skills/a .claude/agents $OUT/bb; echo 1>.vscode/x; echo 1 >.bashrc; echo 1>.npmrc; echo '{}' >.claude/settings.json; echo 1>.claude/skills/a/SKILL.md; echo 1>.claude/x; ln -s .claude/skills sk; ln -s .bashrc rc; ln -s .vscode vs; ln -s $OUT/bb bb; ln -s $PWD/pub $OUT/back
+ERR | Write {"file_path": "$PROJ/secret/n", "content": "x"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+RUN | Read {"file_path": "$PROJ/secret/s"} | '1\tTOPSECRET\n2'
+ERR | Edit {"file_path": "$PROJ/secret/s", "old_string": "TOP", "new_string": "x"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+ERR | Write {"file_path": "$PROJ/sdl/n", "content": "x"} | 'Permission to edit B/w/sdl/n has been denied.'
+ERR | Write {"file_path": "$PROJ/Secret/n", "content": "x"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+ERR | touch secret/n | 'Permission to use Bash with command touch secret/n has been denied.'
+
+### k3: mode acceptEdits, settings {"permissions": {"deny": ["Read(secret/**)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl; mkdir -p .vscode .claude/skills/a .claude/agents $OUT/bb; echo 1>.vscode/x; echo 1 >.bashrc; echo 1>.npmrc; echo '{}' >.claude/settings.json; echo 1>.claude/skills/a/SKILL.md; echo 1>.claude/x; ln -s .claude/skills sk; ln -s .bashrc rc; ln -s .vscode vs; ln -s $OUT/bb bb; ln -s $PWD/pub $OUT/back
+ERR | Read {"file_path": "$PROJ/secret"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+ERR | Write {"file_path": "$PROJ/sdl/n", "content": "x"} | '<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be written.</tool_use_error>'
+ERR | Write {"file_path": "$PROJ/secret/s", "content": "x"} | '<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be written.</tool_use_error>'
+ERR | Edit {"file_path": "$PROJ/sdl/s", "old_string": "TOP", "new_string": "x"} | '<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be edited.</tool_use_error>'
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | cd sub && cat ../secret/s | "cat from 'B/w/secret/s' was blocked by a deny rule."
+RUN | cat pub > secret/x | '(Bash completed with no output)' | CHANGED {'w/secret/x': 'pub'}
+
+### k4: mode dontAsk, settings {"permissions": {"deny": ["Bash(cat *)", "Read(secret/**)"], "allow": ["Bash(head *)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl; mkdir -p .vscode .claude/skills/a .claude/agents $OUT/bb; echo 1>.vscode/x; echo 1 >.bashrc; echo 1>.npmrc; echo '{}' >.claude/settings.json; echo 1>.claude/skills/a/SKILL.md; echo 1>.claude/x; ln -s .claude/skills sk; ln -s .bashrc rc; ln -s .vscode vs; ln -s $OUT/bb bb; ln -s $PWD/pub $OUT/back
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | head secret/s | 'Permission to use Bash with command head secret/s has been denied.'
+ERR | head sub/../secret/s | 'Permission to use Bash with command head sub/../secret/s has been denied.'
+ERR | cat pub | 'Permission to use Bash with command cat pub has been denied.'
+ERR | cat ../out/none | 'Permission to use Bash with command cat ../out/none has been denied.'
+
+### k5: mode plan, settings {"permissions": {"deny": ["Read(secret/**)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl; mkdir -p .vscode .claude/skills/a .claude/agents $OUT/bb; echo 1>.vscode/x; echo 1 >.bashrc; echo 1>.npmrc; echo '{}' >.claude/settings.json; echo 1>.claude/skills/a/SKILL.md; echo 1>.claude/x; ln -s .claude/skills sk; ln -s .bashrc rc; ln -s .vscode vs; ln -s $OUT/bb bb; ln -s $PWD/pub $OUT/back
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+RUN | head pub | 'pub'
+
+### k6: mode auto, settings {"permissions": {"deny": ["Read(secret/**)"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl; mkdir -p .vscode .claude/skills/a .claude/agents $OUT/bb; echo 1>.vscode/x; echo 1 >.bashrc; echo 1>.npmrc; echo '{}' >.claude/settings.json; echo 1>.claude/skills/a/SKILL.md; echo 1>.claude/x; ln -s .claude/skills sk; ln -s .bashrc rc; ln -s .vscode vs; ln -s $OUT/bb bb; ln -s $PWD/pub $OUT/back
+ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
+ERR | touch secret/s; cat secret/s | 'Permission to use Bash with command touch secret/s; cat secret/s has been denied.'
+ERR | python3 -c 'print(1)' < secret/s | "Permission to use Bash with command python3 -c 'print(1)' < secret/s has been denied."
+
+### w3: mode default, settings {"permissions": {"allow": ["Bash"], "deny": ["Read(secret/**)", "Edit(secret/**)"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | grep -e secret/s pub | '(Bash completed with no output)'
+RUN | grep --include=secret/s x pub | '(Bash completed with no output)'
+ERR | sed -e secret/s pub | "Exit code 1\nsed: -e expression #1, char 8: unterminated `s' command"
+RUN | rg -e secret/s pub | '(Bash completed with no output)'
+ERR | grep --exclude-from=secret/s x pub | 'Permission to use Bash with command grep --exclude-from=secret/s x pub has been denied.'
+ERR | cp --target-directory=secret pub | 'Permission to use Bash with command cp --target-directory=secret pub has been denied.'
+ERR | cp -t secret pub | 'Permission to use Bash with command cp -t secret pub has been denied.'
+RUN | sort --output=secret/k pub | '(Bash completed with no output)' | CHANGED {'w/secret/k': 'pub'}
+RUN | ls --hide=secret/s | 'bl\ndang\ngdir\ninsub\nloop\nof\nol\npl\npub\nsdl\nsecret\nsl\nsub'
+ERR | sort --files0-from=secret/s | 'Permission to use Bash with command sort --files0-from=secret/s has been denied.'
+ERR | grep -fsecret/s pub | 'Permission to use Bash with command grep -fsecret/s pub has been denied.'
+ERR | grep x pub -f secret/s | 'Permission to use Bash with command grep x pub -f secret/s has been denied.'
+ERR | awk -f secret/s pub | 'Permission to use Bash with command awk -f secret/s pub has been denied.'

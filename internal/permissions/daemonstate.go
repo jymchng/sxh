@@ -1,8 +1,6 @@
 package permissions
 
 import (
-	"errors"
-	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -66,15 +64,15 @@ func (st *DaemonState) Reason(p, root, home string) string {
 		if home == "" {
 			return ""
 		}
-		p = filepath.Join(home, p[2:])
+		p = home + sep + p[2:]
 	case !filepath.IsAbs(p):
 		if root == "" {
 			return ""
 		}
-		p = filepath.Join(root, p)
+		p = root + sep + p // ".." is worked out behind the links on the way
 	}
 	clean := filepath.Clean(p)
-	cands := []string{clean, resolveLinks(clean)}
+	cands := []string{clean, resolveLinks(p)}
 	for _, cand := range cands {
 		for _, dir := range st.Open {
 			// Below an open folder, and not a link out of it.
@@ -117,23 +115,11 @@ func (st *DaemonState) Reason(p, root, home string) string {
 
 const sep = string(filepath.Separator)
 
-// resolveLinks follows the symlinks of the longest part of p that exists
-// and keeps the rest as written.
+// resolveLinks is where p leads once its links are followed, a dangling
+// one included (p itself when that cannot be told).
 func resolveLinks(p string) string {
-	rest := ""
-	for cur := p; ; {
-		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(real, rest)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return p
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		cur = parent
-	}
+	real, _ := followPath(p)
+	return real
 }
 
 func editsInPlace(args []string) bool {

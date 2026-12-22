@@ -1,10 +1,13 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Additional workspace roots ("/add-dir"). A session has one primary root
@@ -179,22 +182,73 @@ func (w *Workspace) realRoot() string {
 	return w.Root()
 }
 
-// RealPath resolves the symbolic links of the longest existing prefix of
-// an absolute path and keeps the rest as written (a file that does not
-// exist yet lands where its nearest existing ancestor really is).
-func RealPath(p string) string {
-	rest := ""
-	for cur := filepath.Clean(p); ; {
-		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(real, rest)
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return filepath.Clean(p)
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		cur = parent
+// maxLinks bounds the symbolic links FollowPath follows (the kernel's
+// limit).
+const maxLinks = 40
+
+// FollowPath resolves an absolute path the way the kernel does when a
+// program opens it: every symbolic link on the way is followed, the last
+// one included, a dangling link leads to its missing target, and ".."
+// leaves the folder a link led to, not the one that holds the link (so p
+// must not be cleaned first where that matters). What does not exist
+// yet is kept as written. ok is false when the path cannot be settled: a
+// loop of links (real is then p), or a folder that may not be examined
+// (real is as far as the links could be followed).
+func FollowPath(p string) (real string, ok bool) {
+	if !filepath.IsAbs(p) {
+		return filepath.Clean(p), false
 	}
+	sep := string(filepath.Separator)
+	vol := filepath.VolumeName(p)
+	root := vol + sep
+	cur, missing, links := root, false, 0
+	todo := strings.Split(p[len(vol):], sep)
+	for len(todo) > 0 {
+		name := todo[0]
+		todo = todo[1:]
+		switch name {
+		case "", ".":
+			continue
+		case "..":
+			if cur = filepath.Dir(cur); missing {
+				_, err := os.Lstat(cur)
+				missing = err != nil
+			}
+			continue
+		}
+		next := filepath.Join(cur, name)
+		if missing {
+			cur = next
+			continue
+		}
+		st, err := os.Lstat(next)
+		switch {
+		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+			return filepath.Join(append([]string{next}, todo...)...), false
+		case err != nil:
+			missing = true
+		case st.Mode()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(next)
+			if links++; err != nil || links > maxLinks {
+				return filepath.Clean(p), false
+			}
+			todo = append(strings.Split(target, sep), todo...)
+			if filepath.IsAbs(target) {
+				cur = root
+			}
+			continue
+		}
+		cur = next
+	}
+	return cur, true
+}
+
+// RealPath is where an absolute path leads once its symbolic links are
+// followed (FollowPath): a file that does not exist yet lands where its
+// nearest existing ancestor really is, or where a dangling link points.
+func RealPath(p string) string {
+	real, _ := FollowPath(filepath.Clean(p))
+	return real
 }
 
 // DisplayPath names an absolute path for tool output: relative to the

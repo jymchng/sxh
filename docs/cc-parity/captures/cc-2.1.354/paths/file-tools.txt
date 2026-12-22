@@ -1,0 +1,162 @@
+### f-default: mode default, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'B/w/ol/new resolves through a symlink to B/out/o/new, which is outside the allowed working directories'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ASK | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | 'Claude requested permissions to edit B/w/.git/zz which is a sensitive file.'
+ASK | Write {"file_path": "$PROJ/insub/new", "content": "x"} | '(no reason)'
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | "<tool_use_error>Error calling tool (Write): ELOOP: too many symbolic links encountered, stat 'B/w/loop'</tool_use_error>"
+ASK | Read {"file_path": "$PROJ/of"} | 'B/w/of resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+ASK | Read {"file_path": "$OUT/o/f"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+ASK | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | '(no reason)'
+
+### f-acceptEdits: mode acceptEdits, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'B/w/ol/new resolves through a symlink to B/out/o/new, which is outside the allowed working directories'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ASK | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | 'Claude requested permissions to edit B/w/.git/zz which is a sensitive file.'
+RUN | Write {"file_path": "$PROJ/insub/new", "content": "x"} | 'File created successfully at: B/w/insub/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/new': 'x'}
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | 'Refusing to write B/w/loop: its parent-directory symlink resolution changed after permission was checked.'
+ASK | Read {"file_path": "$PROJ/of"} | 'B/w/of resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+ASK | Read {"file_path": "$OUT/o/f"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+RUN | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | 'File created successfully at: B/w/ol/../k (file state is current in your context — no need to Read it back)' | CHANGED {'w/k': 'x'}
+
+### f-auto: mode auto, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'B/w/ol/new resolves through a symlink to B/out/o/new, which is outside the allowed working directories'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ERR | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | "Auto mode could not evaluate this action and is blocking it for safety — run with --debug for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it keeps failing,"
+RUN | Write {"file_path": "$PROJ/insub/new", "content": "x"} | 'File created successfully at: B/w/insub/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/new': 'x'}
+RUN | Write {"file_path": "$PROJ/loop", "content": "x"} | 'File created successfully at: B/w/loop (file state is current in your context — no need to Read it back)'
+RUN | Read {"file_path": "$PROJ/of"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ERR | Write {"file_path": "$OUT/o/n", "content": "x"} | "Auto mode could not evaluate this action and is blocking it for safety — run with --debug for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it keeps failing,"
+RUN | Read {"file_path": "$OUT/o/f"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+RUN | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | 'File created successfully at: B/w/ol/../k (file state is current in your context — no need to Read it back)' | CHANGED {'w/k': 'x'}
+
+### f-dontAsk: mode dontAsk, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ERR | Write {"file_path": "$PROJ/ol/new", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ERR | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+ERR | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+ERR | Write {"file_path": "$PROJ/insub/new", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | "<tool_use_error>Error calling tool (Write): ELOOP: too many symbolic links encountered, stat 'B/w/loop'</tool_use_error>"
+ERR | Read {"file_path": "$PROJ/of"} | "Permission to use Read has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sho"
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ERR | Write {"file_path": "$OUT/o/n", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+ERR | Read {"file_path": "$OUT/o/f"} | "Permission to use Read has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sho"
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+ERR | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *sh"
+
+### f-plan: mode plan, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | '(no reason)'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ERR | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | "Auto mode could not evaluate this action and is blocking it for safety — run with --debug for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it keeps failing,"
+ASK | Write {"file_path": "$PROJ/insub/new", "content": "x"} | '(no reason)'
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | "<tool_use_error>Error calling tool (Write): ELOOP: too many symbolic links encountered, stat 'B/w/loop'</tool_use_error>"
+RUN | Read {"file_path": "$PROJ/of"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | '(no reason)'
+RUN | Read {"file_path": "$OUT/o/f"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+ASK | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | '(no reason)'
+
+### f-bypassPermissions: mode bypassPermissions, settings {"permissions": {}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'File created successfully at: B/w/ol/new (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/new': 'x'}
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | 'Refusing to write B/w/dang: its parent-directory symlink resolution changed after permission was checked.'
+RUN | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'File created successfully at: B/w/gdir/zz (file state is current in your context — no need to Read it back)'
+RUN | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | 'The file B/w/.git/zz has been updated successfully. (file state is current in your context — no need to Read it back)'
+RUN | Write {"file_path": "$PROJ/insub/new", "content": "x"} | 'File created successfully at: B/w/insub/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/new': 'x'}
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | 'Refusing to write B/w/loop: its parent-directory symlink resolution changed after permission was checked.'
+RUN | Read {"file_path": "$PROJ/of"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+RUN | Write {"file_path": "$OUT/o/n", "content": "x"} | 'File created successfully at: B/out/o/n (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/n': 'x'}
+RUN | Read {"file_path": "$OUT/o/f"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+RUN | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | 'File created successfully at: B/w/ol/../k (file state is current in your context — no need to Read it back)' | CHANGED {'w/k': 'x'}
+
+### fE: mode default, settings {"permissions": {"allow": ["Edit"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'B/w/ol/new resolves through a symlink to B/out/o/new, which is outside the allowed working directories'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ASK | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | 'Claude requested permissions to edit B/w/.git/zz which is a sensitive file.'
+ASK | Write {"file_path": "$PROJ/insub/new", "content": "x"} | '(no reason)'
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | "<tool_use_error>Error calling tool (Write): ELOOP: too many symbolic links encountered, stat 'B/w/loop'</tool_use_error>"
+ASK | Read {"file_path": "$PROJ/of"} | 'B/w/of resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+ASK | Read {"file_path": "$OUT/o/f"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+ASK | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | '(no reason)'
+
+### fR: mode default, settings {"permissions": {"allow": ["Read"]}}, args [], cwd $PROJ
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/ol/new", "content": "x"} | 'B/w/ol/new resolves through a symlink to B/out/o/new, which is outside the allowed working directories'
+ERR | Write {"file_path": "$PROJ/dang", "content": "x"} | "Refusing to write B/w/dang: it is a symbolic link. Write to the link's target path instead: B/out/none."
+ASK | Write {"file_path": "$PROJ/gdir/zz", "content": "x"} | 'Claude requested permissions to edit B/w/gdir/zz which is a sensitive file. B/w/gdir/zz resolves through a symlink to B/w/.git/zz.'
+ASK | Write {"file_path": "$PROJ/.git/zz", "content": "x"} | 'Claude requested permissions to edit B/w/.git/zz which is a sensitive file.'
+ASK | Write {"file_path": "$PROJ/insub/new", "content": "x"} | '(no reason)'
+ERR | Write {"file_path": "$PROJ/loop", "content": "x"} | "<tool_use_error>Error calling tool (Write): ELOOP: too many symbolic links encountered, stat 'B/w/loop'</tool_use_error>"
+RUN | Read {"file_path": "$PROJ/of"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Read {"file_path": "$PROJ/bl"} | '1\tb\n2'
+ERR | Edit {"file_path": "$PROJ/bl", "old_string": "b", "new_string": "q"} | "Refusing to write B/w/bl: it is a symbolic link. Write to the link's target path instead: B/w/sub/b."
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$OUT/o/f"} | '1\tOO\n2'
+RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
+ASK | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | '(no reason)'
+
+### v1: mode default, settings {"permissions": {"allow": ["Edit"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/sub/n", "content": "x"} | '(no reason)'
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | 'The file B/w/pub has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/pub': 'q'}
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'
+
+### v2: mode default, settings {"permissions": {"allow": ["Write"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | Write {"file_path": "$PROJ/sub/n", "content": "x"} | 'File created successfully at: B/w/sub/n (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/n': 'x'}
+RUN | Write {"file_path": "$OUT/o/n", "content": "x"} | 'File created successfully at: B/out/o/n (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/n': 'x'}
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+ASK | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | '(no reason)'
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'
+
+### v3: mode default, settings {"permissions": {"allow": ["Edit", "Write"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | Write {"file_path": "$PROJ/sub/n", "content": "x"} | 'File created successfully at: B/w/sub/n (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/n': 'x'}
+RUN | Write {"file_path": "$OUT/o/n", "content": "x"} | 'File created successfully at: B/out/o/n (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/n': 'x'}
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | 'The file B/w/pub has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/pub': 'q'}
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'

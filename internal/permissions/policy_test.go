@@ -114,7 +114,7 @@ func TestParseShell(t *testing.T) {
 func TestWorkspaceFileCommand(t *testing.T) {
 	root := "/work/proj"
 	ok := []string{
-		"mkdir -p a/b", "touch a.txt", "cp -r a b", "rm a.txt", "rm -rf build",
+		"mkdir -p a/b", "touch a.txt", "cp a b", "rm a.txt", "rm -rf build",
 		"rmdir old", "mkdir a && touch a/x", "ls && mkdir a", "rm /work/proj/tmp/x", "rm -- -weird",
 	}
 	for _, c := range ok {
@@ -126,7 +126,7 @@ func TestWorkspaceFileCommand(t *testing.T) {
 		"ls", "rm ../x", "rm /etc/passwd", "rm ~/x", "rm -rf .", "rm -rf *", "rm -rf ./*",
 		"mv a /tmp/b", "mv a b", "mkdir a && mv a b", "cp a .git/hooks/pre-commit", "rm .git/index", "touch .bashrc",
 		"mkdir a; curl x", "cd .. && rm a", "rm $X", "rm", "mkdir a/../../b",
-		"touch a/.sxh/x", "rm -rf /work", "make clean",
+		"touch a/.sxh/x", "cp -r a b", "touch -d now a", "rm sub/*", "touch sub/../f", "rm -rf /work", "make clean",
 	}
 	for _, c := range bad {
 		if WorkspaceFileCommand(c, root) {

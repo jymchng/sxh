@@ -169,7 +169,7 @@ func TestFileRuleAnchors(t *testing.T) {
 		{"Read(.env)", "/work/proj/**/.env", []string{".env", "sub/.env", "a/b/.env"}, []string{".env.local", "/elsewhere/.env", "env"}},
 		{"Read(*.pem)", "/work/proj/**/*.pem", []string{"key.pem", "certs/key.pem"}, []string{"key.pem.bak"}},
 		{"Read(src/**)", "/work/proj/src/**", []string{"src/a", "src/a/b/c.go"}, []string{"srcx/a", "lib/src/a"}},
-		{"Read(build/)", "/work/proj/**/build", []string{"build/out.o", "pkg/build/out.o"}, []string{"builder/x"}},
+		{"Read(build/)", "/work/proj/**/build/*", []string{"build/out.o", "pkg/build/out.o"}, []string{"builder/x", "build"}},
 		{"Read(a?c.txt)", "/work/proj/**/a?c.txt", []string{"abc.txt", "x/a-c.txt"}, []string{"a/c.txt", "abbc.txt"}},
 	}
 	for _, c := range cases {

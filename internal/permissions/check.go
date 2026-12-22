@@ -296,7 +296,9 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	}
 	reason := v.Reason
 	if isShellTool(q.Effects) && genericReason(reason) {
-		if r := variableReason(q.Resource); r != "" {
+		if r := braceReason(q.Resource); r != "" {
+			reason = r
+		} else if r := variableReason(q.Resource); r != "" {
 			reason = r
 		}
 	}
@@ -347,6 +349,23 @@ const (
 	braceVariableReason = "A variable in braces in this command can't be checked before it runs"
 	tildeAssignReason   = "Tilde in assignment value — bash may expand at assignment time"
 )
+
+// The reason lines of a brace expansion (Claude Code 2.1.354, live:
+// capture cc-2.1.354/paths).
+const (
+	braceListReason  = "Brace expansion"
+	braceRangeReason = "A brace pattern in this command can't be checked before it runs"
+)
+
+func braceReason(cmd string) string {
+	switch parseShell(cmd).Brace {
+	case ",":
+		return braceListReason
+	case "..":
+		return braceRangeReason
+	}
+	return ""
+}
 
 // leadAssignRe is one assignment word whose value is plain text, $HOME
 // or a variable set before it (checked by variableReason).

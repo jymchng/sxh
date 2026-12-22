@@ -103,6 +103,9 @@ func askMessage(q Query, v Verdict) string {
 			// 2.1.351 -p, live: `touch /var/tmp/x; echo rc=$?` and
 			// `echo rc=$?` are refused with "A variable in this command
 			// can't be checked before it runs").
+			if why := braceReason(q.Resource); why != "" {
+				return why
+			}
 			if why := variableReason(q.Resource); why != "" {
 				return why
 			}
