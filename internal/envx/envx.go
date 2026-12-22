@@ -281,7 +281,7 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_BETAS", "ANTHROPIC_BETAS", Read, "comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management"},
 	{"SXH_ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", Read, "a token sent as \"Authorization: Bearer <token>\" by an anthropic provider that uses the environment's key or none (beside x-api-key when ANTHROPIC_API_KEY is set too); alone it selects the anthropic provider when none is configured"},
 	{"SXH_DISABLE_PROXY_SCHEME_REPAIR", "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR", Read, "1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL"},
-	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
+	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's and Glob's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.
 	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},
 	{"SXH_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", Read, "1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting"},

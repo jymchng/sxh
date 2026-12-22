@@ -115,7 +115,8 @@ func (e *env) wait(t *testing.T, turnID, want string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("turn %s is %s, want %s", turnID, last, want)
+	tr, _ := e.d.App.TurnGet(context.Background(), e.sid, turnID)
+	t.Fatalf("turn %s is %s, want %s (%s)", turnID, last, want, tr.Error)
 }
 
 func (e *env) run(t *testing.T, input string) string {

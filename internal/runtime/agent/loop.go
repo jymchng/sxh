@@ -701,7 +701,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
-		rejected, deferred := false, false
+		rejected, deferred, cutForMessage := false, false, false
 		refused := false  // the user said No to a call (not: stopped the turn)
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
@@ -883,6 +883,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 				out.Data["interrupted"] = true
 				refused = true
+			} else if saysMessageStop(ctx, out) {
+				// Its result stands, and the message follows it without
+				// "[Request interrupted …]" (Claude Code 2.1.354, live).
+				rejected, cutForMessage = true, true
 			} else if UserInterrupted(ctx) {
 				// The user stopped the turn while the call ran: Claude
 				// Code records the refusal, from 2.1.352 with a
@@ -1003,6 +1007,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			messages = appendSystemText(messages, n)
 		}
 		if rejected {
+			if cutForMessage {
+				return "", ErrInterrupted
+			}
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
 			record := map[string]any{"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt}

@@ -130,13 +130,22 @@ var (
 
 type sentNow struct{}
 
-func (sentNow) Error() string        { return "the turn was ended to deliver a message" }
-func (sentNow) Is(target error) bool { return target == ErrUserInterrupt }
+func (sentNow) Error() string { return "the turn was ended to deliver a message" }
+func (sentNow) Is(target error) bool {
+	return target == ErrUserInterrupt || target == tools.ErrMessageStop
+}
 
 // SentNow reports whether ctx was cancelled to deliver a message at
 // once.
 func SentNow(ctx context.Context) bool {
 	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrSendNow)
+}
+
+// saysMessageStop reports whether out, of a call cut for a message sent
+// now, says so itself (a Grep or Glob with what it had found, D354-85).
+func saysMessageStop(ctx context.Context, out tools.Result) bool {
+	by, _ := out.Data[tools.DataStoppedByMessage].(bool)
+	return by && SentNow(ctx)
 }
 
 type userStoppedTask struct{}

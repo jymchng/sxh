@@ -35,10 +35,6 @@ const grepDefaultHeadLimit = 250
 // longer line is replaced by a note.
 const grepMaxColumns = 500
 
-// grepTimedOut prefixes a result the search could not finish (Claude
-// Code ZUe).
-const grepTimedOut = "The search stopped before it finished, most likely at its time limit, so these results are incomplete: more matches may exist. Search a more specific path or pattern."
-
 func (t *searchText) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "Grep",
@@ -242,14 +238,8 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 		}
 		g.searchFile(f, !g.isDir)
 	}
-	if g.timedOut && len(g.files) == 0 && parent.Err() == nil {
-		// Nothing found in time: Claude Code's rg timeout error.
-		secs := int(limit / time.Second)
-		unit := "seconds"
-		if secs == 1 {
-			unit = "second"
-		}
-		return fail(fmt.Sprintf(grepTimeoutError, secs, unit))
+	if g.timedOut && len(g.files) == 0 {
+		return cutShort(parent, limit, false, "", nil), nil
 	}
 
 	headLimit := grepDefaultHeadLimit
@@ -263,8 +253,7 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	}
 	out, data := g.render(headLimit, unlimited, offset)
 	if g.timedOut {
-		out = grepTimedOut + "\n" + out
-		data["timed_out"] = true
+		return cutShort(parent, limit, true, out, data), nil
 	}
 	return tools.Result{Output: out, Data: data}, nil
 }
@@ -411,10 +400,6 @@ type grepFile struct {
 	lines []grepLine // content mode
 	count int        // matching lines (count mode)
 }
-
-// grepTimeoutError is Claude Code's error for a search that found
-// nothing before its time limit.
-const grepTimeoutError = "Ripgrep search timed out after %d %s. The search may have matched files but did not complete in time. Try searching a more specific path or pattern."
 
 // Grep's time limit (Claude Code 2.1.337, _tr): 20 seconds, 60 under
 // WSL; CLAUDE_CODE_GLOB_TIMEOUT_SECONDS sets it, up to 10 minutes.

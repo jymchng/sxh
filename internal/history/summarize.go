@@ -329,15 +329,22 @@ func CompleteStop(ctx context.Context, prov providers.Provider, req providers.Re
 	// asked again without them, as is any refusal of a picture or a
 	// document (Claude Code 2.1.354, D354-63: /compact after an image).
 	req.Messages, _ = providers.LeaveOutImages(req.Messages, req.Model)
-	stream, err := prov.CreateResponse(ctx, req)
-	for n := 0; err != nil && ctx.Err() == nil && n < agent.MaxMediaStrips; n++ {
+	for n := 0; ; n++ {
+		text, stop, usage, err := completeOnce(ctx, prov, req, onDelta)
+		if err == nil || ctx.Err() != nil || n >= agent.MaxMediaStrips {
+			return text, stop, usage, err
+		}
 		msgs, some := agent.WithoutRefusedMedia(ctx, prov, req, err)
 		if !some {
-			break
+			return text, stop, usage, err
 		}
 		req.Messages = msgs
-		stream, err = prov.CreateResponse(ctx, req)
 	}
+}
+
+// completeOnce is one model call of CompleteStop.
+func completeOnce(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, string, *providers.Usage, error) {
+	stream, err := prov.CreateResponse(ctx, req)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("history: provider %s: %w", prov.Name(), err)
 	}
