@@ -208,6 +208,72 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 	return tools.Result{}, false
 }
 
+// Claude Code 2.1.354's refusals outside a git repository. Its text for a
+// new worktree goes on about hooks for other version control systems,
+// which sxh does not have.
+const (
+	wtEnterNoGit  = "Cannot enter worktree: the current directory is not in a git repository."
+	wtCreateNoGit = "Cannot create a worktree: not in a git repository."
+)
+
+// RefuseEnterWorktree says why an EnterWorktree call cannot work, before
+// anybody is asked about it ("" when nothing speaks against it).
+func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.WorktreeEnter) string {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return ""
+	}
+	sess, err := m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil {
+		return ""
+	}
+	if req.Path == "" {
+		if worktreeSessionOf(sess) != nil && !isolated(sess) {
+			return wtAlreadyIn
+		}
+		return ""
+	}
+	if _, err := workspace.TopLevel(ctx, sess.WorkspacePath); err != nil && !gitRepositoryAt(sess.WorkspacePath) {
+		return wtEnterNoGit
+	}
+	return ""
+}
+
+// gitRepositoryAt reports a .git in dir or above it: git's own error says
+// more than that there is no repository.
+func gitRepositoryAt(dir string) bool {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return true
+		}
+		if d == filepath.Dir(d) {
+			return false
+		}
+	}
+}
+
+// unmanagedWorktree refuses what no answer allows (Claude Code 2.1.354,
+// live: docs/cc-parity/captures/cc-2.1.354/enter-worktree, wt8, wtd, wte):
+// a link in the managed folder that leads out of it, and a worktree
+// elsewhere for a session that is in a worktree already (switching). path
+// is as given, real where it leads.
+func unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
+	repo := top
+	if common, err := workspace.GitCommonDir(ctx, top); err == nil && filepath.Base(common) == ".git" {
+		repo = filepath.Dir(common)
+	}
+	managed := filepath.Join(repo, builtin.WorktreeDir)
+	in := func(p, dir string) bool { return strings.HasPrefix(p, dir+string(filepath.Separator)) }
+	inside := in(real, managed)
+	if m, err := filepath.EvalSymlinks(managed); err == nil {
+		inside = in(real, m)
+	}
+	if inside || !switching && !in(path, managed) {
+		return ""
+	}
+	return fmt.Sprintf("Cannot enter worktree: %s is not under %s. Switching from this session is limited to worktrees managed by sxh (created under %s/ of this repository).", path, managed, builtin.WorktreeDir)
+}
+
 // EnterWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
 	s := m.s
@@ -229,6 +295,12 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	cur := sess.WorkspacePath
 	top, err := workspace.TopLevel(ctx, cur)
 	if err != nil {
+		if !gitRepositoryAt(cur) {
+			if req.Path != "" {
+				return wtError("%s", wtEnterNoGit)
+			}
+			return wtError("%s", wtCreateNoGit)
+		}
 		if req.Path != "" {
 			return wtError("Cannot enter worktree: %s is not in a git repository (%s).", cur, strings.TrimPrefix(err.Error(), "workspace: "))
 		}
@@ -262,6 +334,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		}
 		if info.Path == cur {
 			return wtError("The session is already in %s: nothing moved.", info.Path)
+		}
+		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || isolated(sess)); why != "" {
+			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
 		verb = "Entered"
@@ -328,6 +403,31 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			"entered_existing": st.EnteredExisting,
 		},
 	}, nil
+}
+
+// worktreeLoss says what work ExitWorktree throws away when it removes
+// the session's worktree, for the question before it ("" for none, or
+// when the tool refuses anyway).
+func (m *workspaceModule) worktreeLoss(ctx context.Context, sessionID string) string {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || isolated(sess) {
+		return ""
+	}
+	st := worktreeSessionOf(sess)
+	if st == nil {
+		st = launchWorktreeOf(sess)
+	}
+	if st == nil || st.EnteredExisting {
+		return ""
+	}
+	files, commits, err := workspace.WorktreeChanges(ctx, st.WorktreePath, st.BaseCommit)
+	if err != nil || st.launched && st.BaseCommit == "" {
+		return fmt.Sprintf("Could not verify worktree state at %s. Removing may discard work permanently.", st.WorktreePath)
+	}
+	if files == 0 && commits == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Worktree has %s. Removing will discard this work permanently.", workSummary(files, commits, st.Branch, false))
 }
 
 // ExitWorktree implements builtin.WorktreeMover.

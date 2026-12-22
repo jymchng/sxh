@@ -396,6 +396,35 @@ func (c *Client) WorkspaceTrustSet(ctx context.Context, path string, trusted boo
 	return &out, nil
 }
 
+// ExternalImports are the files outside a folder that its instruction
+// files import, and whether the user lets them load.
+type ExternalImports struct {
+	Path     string   `json:"path"`
+	Files    []string `json:"files"`
+	Approved bool     `json:"approved"`
+	Asked    bool     `json:"asked"`
+}
+
+// WorkspaceImportsGet returns the external imports of a folder (feature
+// external_imports).
+func (c *Client) WorkspaceImportsGet(ctx context.Context, path string) (*ExternalImports, error) {
+	var out ExternalImports
+	if err := c.Do(ctx, "workspace.imports.get", map[string]any{"path": path}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// WorkspaceImportsSet records whether a folder's external imports load
+// (admin connection).
+func (c *Client) WorkspaceImportsSet(ctx context.Context, path string, approved bool) (*ExternalImports, error) {
+	var out ExternalImports
+	if err := c.Do(ctx, "workspace.imports.set", map[string]any{"path": path, "approved": approved}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CodeUntrustedWorkspace is the error code of session.create on an
 // untrusted workspace (workspace.require_trust); data is {path}.
 const CodeUntrustedWorkspace = -32006

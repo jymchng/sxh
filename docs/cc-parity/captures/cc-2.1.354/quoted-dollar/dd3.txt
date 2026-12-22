@@ -1,0 +1,62 @@
+settings (--settings): {}
+setup: git init -q .; echo 'a$$(b' > f; mkdir sub
+
+RUN | echo '$(' | '$('
+RUN | echo '$x' | '$x'
+RUN | echo '$HOME' | '$HOME'
+RUN | echo '`' | '`'
+RUN | echo '`ls`' | '`ls`'
+RUN | echo '(a)' | '(a)'
+RUN | echo 'a|b' | 'a|b'
+RUN | echo '{a}' | '{a}'
+RUN | echo '{a,b}' | '{a,b}'
+RUN | echo 'a;b' | 'a;b'
+RUN | echo 'a&b' | 'a&b'
+RUN | echo '<x>' | '<x>'
+RUN | echo 'a > b' | 'a > b'
+RUN | echo '$' | '$'
+RUN | echo 'a$' | 'a$'
+RUN | echo '$$' | '$$'
+RUN | echo '$$x' | '$$x'
+RUN | echo '$${x}' | '$${x}'
+RUN | echo '$(ls)' | '$(ls)'
+RUN | echo '${x}' | '${x}'
+RUN | echo '$((1))' | '$((1))'
+RUN | echo '$$(ls)' | '$$(ls)'
+RUN | echo 'cost: $5' | 'cost: $5'
+RUN | echo \$x | '$x'
+RUN | echo \$\(ls\) | '$(ls)'
+RUN | echo "\$x" | '$x'
+RUN | echo "(a)" | '(a)'
+RUN | echo "a|b;c&d<e>" | 'a|b;c&d<e>'
+RUN | echo "{a}" | '{a}'
+ASK | grep '$(' f | 'This command requires approval'
+ASK | grep '$x' f | 'This command requires approval'
+ASK | grep 'a$' f | 'This command requires approval'
+ASK | grep '^$' f | 'This command requires approval'
+ASK | grep '$$' f | 'This command requires approval'
+RUN | grep '(a|b)' f | '(Bash completed with no output)'
+ASK | grep -E '(a|b)$' f | 'This command requires approval'
+ASK | grep '`' f | 'This command requires approval'
+RUN | grep '{a}' f | '(Bash completed with no output)'
+RUN | grep 'a;b' f | '(Bash completed with no output)'
+ASK | grep "a\$" f | 'This command requires approval'
+ASK | grep '$a$$(' f | 'This command requires approval'
+ASK | cat 'a$$(b' | "A path in this command can't be checked before it runs"
+ASK | cat '$x' | "A path in this command can't be checked before it runs"
+ASK | ls '$$(' | "A path in this command can't be checked before it runs"
+ASK | head -1 'q$$(' | "A path in this command can't be checked before it runs"
+ASK | wc -l '$$(' | "A path in this command can't be checked before it runs"
+ASK | sort '$$(' | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+ASK | diff f '$$(' | "A path in this command can't be checked before it runs"
+RUN | echo 'a$$(b' | cat | 'a$$(b'
+ASK | echo 'a$$(b' > g1 | '(no reason)'
+ASK | rg '$$(' f | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+ASK | sed -n '/$$/p' f | '(no reason)'
+ASK | find . -name '$$(' | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+ASK | git log --grep '$$(' | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+ASK | git status '$$(' | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+ASK | echo $'a' | "Text with escape codes in this command can't be checked before it runs"
+RUN | echo 'it$$(' "x" | 'it$$( x'
+ASK | printf '$$(' | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read th"
+RUN | echo '$$(' '$$(' | '$$( $$('

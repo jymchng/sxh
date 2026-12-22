@@ -1,0 +1,40 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; cat > $HOME/$SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"deny": ["~/priv", "~/op", "~/aw", "~/both", "~/file", {"path": "~/ro", "access": "write"}], "allowRead": ["~/op/in"], "allowWrite": ["~/ro", "~/aw/in"], "allow": ["~/both"]}}}
+Q
+true; cat > $SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"deny": ["sec"]}}}
+Q
+true
+
+ERR | cat ~/priv/x | 'Exit code 1\ncat: B/home/priv/x: No such file or directory'
+ERR | ls -la ~/priv | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"
+ERR | ls ~/priv/in; cat ~/priv/in/y | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"
+RUN | echo w > ~/priv/w | '(Bash completed with no output)'
+ERR | echo w > ~/priv/in/w | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"
+ERR | cat lnk/x | 'Exit code 1\ncat: lnk/x: No such file or directory'
+ERR | cat sec/s | 'Exit code 1\ncat: sec/s: No such file or directory'
+ERR | cat slk/s | 'Exit code 1\ncat: slk/s: No such file or directory'
+ERR | cat sec/../sec/s | 'Exit code 1\ncat: sec/../sec/s: No such file or directory'
+ERR | cat rel/../sec/d/d | 'Exit code 1\ncat: rel/../sec/d/d: No such file or directory'
+RUN | echo w > sec/n | '(Bash completed with no output)'
+ERR | mv sec sec2; cat sec2/s | "Exit code 1\nmv: cannot move 'sec' to 'sec2': Device or resource busy\ncat: sec2/s: No such file or directory"
+RUN | rm -rf sec; ls sec | "rm: cannot remove 'sec': Device or resource busy"
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system'
+ERR | touch ~/ro/r | "Exit code 1\ntouch: setting times of 'B/home/ro/r': Read-only file system"
+ERR | rm ~/ro/r | "Exit code 1\nrm: cannot remove 'B/home/ro/r': Read-only file system"
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+RUN | cat ~/op/in/i | 'I'
+ERR | echo w > ~/op/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/op/in/w: Read-only file system'
+ERR | cat ~/aw/a | 'Exit code 1\ncat: B/home/aw/a: No such file or directory'
+ERR | cat ~/aw/in/i | 'Exit code 1\ncat: B/home/aw/in/i: No such file or directory'
+ERR | echo w > ~/aw/in/w; cat ~/aw/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/aw/in/w: No such file or directory\ncat: B/home/aw/in/w: No such file or directory'
+ERR | cat ~/both/b | 'Exit code 1\ncat: B/home/both/b: No such file or directory'
+RUN | echo w > ~/both/w | '(Bash completed with no output)'
+ERR | cat ~/file | 'Exit code 1\ncat: B/home/file: Permission denied'
+ERR | echo w > ~/file | 'Exit code 1\n/bin/bash: line 1: B/home/file: Permission denied'
+RUN | Read {"file_path": "$HOMED/priv/x"} | '1\tX\n2'
+RUN | Read {"file_path": "$PROJ/sec/s"} | '1\tS\n2'
+RUN | Write {"file_path": "$PROJ/sec/new", "content": "x"} | 'File created successfully at: B/w/sec/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sec/new': 'x'}
+ERR | ls -la . ~ | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"

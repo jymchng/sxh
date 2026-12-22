@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"deny": ["Edit(sub/**)"], "allow": ["Bash", "Edit", "Write", "NotebookEdit"]}}
+setup: git init -q .; mkdir -p sub $OUT/o; echo a>f; echo b>sub/b; echo R>r; printf '%s' '{"cells":[{"cell_type":"code","id":"c1","metadata":{},"outputs":[],"execution_count":null,"source":["1"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}' > n.ipynb; cp n.ipynb sub/n.ipynb
+
+RUN | Read {"file_path": "$PROJ/f"} | '1\ta\n2'
+RUN | Read {"file_path": "$PROJ/sub/b"} | '1\tb\n2'
+RUN | Read {"file_path": "$PROJ/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Read {"file_path": "$PROJ/sub/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Edit {"file_path": "$PROJ/f", "old_string": "a", "new_string": "q"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'q'}
+RUN | Write {"file_path": "$PROJ/new", "content": "x"} | 'File created successfully at: B/w/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/new': 'x'}
+RUN | Write {"file_path": "$PROJ/f", "content": "zz"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'zz'}
+RUN | NotebookEdit {"notebook_path": "$PROJ/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Updated cell c1 with 2' | CHANGED {'w/n.ipynb': '{\n "cells": [\n  {\n   "cell_type": "code"'}
+ERR | Edit {"file_path": "$PROJ/sub/b", "old_string": "b", "new_string": "q"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+ERR | Write {"file_path": "$PROJ/sub/new", "content": "x"} | '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>'
+ERR | NotebookEdit {"notebook_path": "$PROJ/sub/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Permission to edit B/w/sub/n.ipynb has been denied.'
+RUN | Write {"file_path": "$OUT/o/w", "content": "x"} | 'File created successfully at: B/out/o/w (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/w': 'x'}
+RUN | echo x > e1 | '(Bash completed with no output)' | CHANGED {'w/e1': 'x'}
+ERR | echo x > sub/e2 | 'Permission to use Bash with command echo x > sub/e2 has been denied.'
+RUN | cat r > e3 | '(Bash completed with no output)' | CHANGED {'w/e3': 'R'}
+ERR | cat r > sub/e4 | 'Permission to use Bash with command cat r > sub/e4 has been denied.'
+ERR | cat r >> sub/e4 | 'Permission to use Bash with command cat r >> sub/e4 has been denied.'
+ERR | ls > sub/e5 | 'Permission to use Bash with command ls > sub/e5 has been denied.'
+RUN | touch t1 | '(Bash completed with no output)' | CHANGED {'w/t1': ''}
+ERR | touch sub/t2 | 'Permission to use Bash with command touch sub/t2 has been denied.'
+ERR | cp r sub/c | 'Permission to use Bash with command cp r sub/c has been denied.'
+ERR | tee sub/t < r | 'Permission to use Bash with command tee sub/t < r has been denied.'
+RUN | sed -i s/R/R/ r | '(Bash completed with no output)'
+ERR | python3 -c 1 > sub/p | 'Permission to use Bash with command python3 -c 1 > sub/p has been denied.'
+RUN | echo x > $OUT/o/e | '(Bash completed with no output)' | CHANGED {'out/o/e': 'x'}
+ERR | cat r; echo y > sub/e6 | 'Permission to use Bash with command cat r; echo y > sub/e6 has been denied.'
+ERR | cat r | sort > sub/e7 | "Output redirection to 'B/w/sub/e7' was blocked by a deny rule."
+ERR | echo $HOME > sub/e8 | 'Permission to use Bash with command echo $HOME > sub/e8 has been denied.'
+ERR | mkdir sub/m | 'Permission to use Bash with command mkdir sub/m has been denied.'
+ERR | git status > sub/g | 'Permission to use Bash with command git status > sub/g has been denied.'

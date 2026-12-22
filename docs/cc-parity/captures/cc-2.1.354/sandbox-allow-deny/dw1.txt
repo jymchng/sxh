@@ -1,0 +1,17 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; mkdir -p $HOME/ro/in .git/hooks/d .claude/skills/s; echo '{}' > .mcp.json; echo 1 > .git/hooks/pre-commit; cat > $HOME/$SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"denyWrite": ["~/ro"], "allowWrite": ["~/ro/in", "~/file", "~/ro/r", "~/op/in"], "denyRead": ["~/op"]}}}
+Q
+true; cat > $SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"allowWrite": [".git/hooks/d", ".git/hooks/pre-commit", ".claude/skills/s", ".mcp.json"]}}}
+Q
+true
+
+ERR | echo w > ~/ro/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/in/w: Read-only file system'
+ERR | echo w > .git/hooks/d/x | 'Claude requested permissions to edit B/w/.git/hooks/d/x which is a sensitive file.'
+ERR | echo w > .git/hooks/pre-commit | 'Claude requested permissions to edit B/w/.git/hooks/pre-commit which is a sensitive file.'
+ERR | echo w > .claude/skills/s/x | "Claude requested permissions to write to B/w/.claude/skills/s/x, but you haven't granted it yet."
+RUN | echo w > ~/file | '(Bash completed with no output)'
+ERR | echo w > ~/ro/r | 'Exit code 1\n/bin/bash: line 1: B/home/ro/r: Read-only file system'
+ERR | echo w > .mcp.json | 'Claude requested permissions to edit B/w/.mcp.json which is a sensitive file.'
+RUN | cat ~/op/in/i | 'I'

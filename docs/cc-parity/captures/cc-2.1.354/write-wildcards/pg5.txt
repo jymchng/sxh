@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"allow": ["Bash(mkdir:*)", "Bash(touch s/a?)", "Bash(rmdir:*)", "Bash(mv:*)", "Bash(chmod:*)", "Bash(sed:*)", "Bash(tee:*)", "Bash(git -C:*)", "Bash(git status)"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+ASK | echo $HOME | '(no reason)'
+ASK | echo $HOME a | '(no reason)'
+ASK | echo a$HOME | '(no reason)'
+ASK | echo $HOME/x | '(no reason)'
+ASK | echo $HOME 'a b' | '(no reason)'
+ASK | echo $HOME "x" | '(no reason)'
+RUN | echo '(a)' b | '(a) b'
+ASK | echo $HOME; ls | '(no reason)'
+ASK | ls && echo $HOME | '(no reason)'
+ASK | echo $HOME 'x' | '(no reason)'
+ASK | echo $HOME a\ b | "A backslash before a space or line break in this command can't be checked before it runs"
+ASK | echo $HOME -n | '(no reason)'
+ASK | echo $HOME * | '(no reason)'
+RUN | echo * | 'f s'
+RUN | ls s* | '(Bash completed with no output)'
+ASK | echo $PWD | "A variable in this command can't be checked before it runs"
+ASK | echo $USER | "A variable in this command can't be checked before it runs"
+ASK | git --no-pager status | 'This command requires approval'
+RUN | git -C s/../ status | 'On branch master\n\nNo commits yet\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\tf\n\nnothing added to commit but untracked fi'
+ERR | git -C /tmp status | 'Exit code 128\nfatal: not a git repository (or any parent up to mount point /)\nStopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).'
+RUN | git -C . diff | '(Bash completed with no output)'
+ERR | git -C "$HOME" status | 'Exit code 128\nfatal: not a git repository (or any of the parent directories): .git'
+ASK | mkdir -p s/b* && ls | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | cd s && git status | 'This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory'
+ASK | touch s/a? | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | rmdir s* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | mv f* s | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+RUN | chmod 600 f* | '(Bash completed with no output)'
+ASK | sed -i s/a/b/ f* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | tee s/* < f | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."

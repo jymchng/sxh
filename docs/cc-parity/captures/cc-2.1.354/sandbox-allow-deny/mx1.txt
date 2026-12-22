@@ -1,0 +1,23 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; mkdir -p rr $HOME/$SF/rr; echo 1 > rr/x; echo 2 > $HOME/$SF/rr/x; cat > $HOME/$SF/settings.json <<Q
+{"sandbox": {"filesystem": {"deny": ["~/priv", "~/op", "~/bo*", "$PWD/new", "rr", "~/aw", {"path": ["~/ro", "~/nothere"], "access": "write"}], "ask": ["~/priv", "~/op/in"], "allow": ["~/op/in", "~/aw", "~/aw/in", "~/ro", {"path": "~/file"}], "allowRead": ["~/aw/in"]}}}
+Q
+true
+
+ERR | cat ~/priv/x | 'Exit code 1\ncat: B/home/priv/x: No such file or directory'
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+ERR | cat ~/op/in/i | 'Exit code 1\ncat: B/home/op/in/i: No such file or directory'
+ERR | echo w > ~/op/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/op/in/w: No such file or directory'
+ERR | cat ~/both/b | 'Exit code 1\ncat: B/home/both/b: No such file or directory'
+RUN | echo w > ~/both/w | '(Bash completed with no output)'
+ERR | cat ~/aw/a | 'Exit code 1\ncat: B/home/aw/a: No such file or directory'
+RUN | cat ~/aw/in/i | 'I'
+ERR | echo w > ~/aw/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/aw/in/w: Read-only file system'
+ERR | cat new/x; mkdir new; echo h > new/x; cat new/x | 'Exit code 1\ncat: new/x: Not a directory\nmkdir: new: File exists\n/bin/bash: line 1: new/x: Not a directory\ncat: new/x: Not a directory'
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system'
+ERR | cat ~/.claude/rr/x | 'Exit code 1\ncat: B/home/.claude/rr/x: No such file or directory'
+RUN | cat rr/x | '1'
+ERR | mv ~/op ~/op2 | "Exit code 1\nmv: cannot move 'B/home/op' to 'B/home/op2': Read-only file system"
+RUN | ls ~ | 'aw\nboth\nfile\nop\npriv\nro'
+RUN | cat ~/file | 'F'

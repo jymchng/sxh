@@ -1,0 +1,6 @@
+settings (--settings): {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true, "allowedDomains": ["a.test", "b.test"]}}}
+setup: mkdir .claude; cp $OUT/../pj.json .claude/settings.json 2>/dev/null; echo '{"sandbox":{"network":{"deny":["a.test"],"ask":["b.test"],"allow":["z.test"]}}}' > .claude/settings.json; git init -q .
+
+RUN | curl -s -m 5 http://a.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound a.test:80 (host is on the deny list)\n</sandbox_violations>'
+RUN | curl -s -m 5 http://b.test/ | head -c 200 | 'Bad Gateway'
+RUN | curl -s -m 5 http://z.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound z.test:80 (user denied)\n</sandbox_violations>'

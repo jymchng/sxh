@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -152,6 +153,30 @@ func TestRepairManagedSandboxWithholdsGrants(t *testing.T) {
 		want := `"` + g + `" was withheld because "denyWrite" and an entry of "denyRead" in the same block could not be read; it takes effect again once that is fixed.`
 		if msgs["sandbox.filesystem."+g] != want {
 			t.Errorf("%s: %q", g, msgs["sandbox.filesystem."+g])
+		}
+	}
+}
+
+// A deny entry of the managed settings that names no path is left out,
+// and the lists that open paths are withheld (Claude Code 2.1.354, live:
+// captures cc-2.1.354/sandbox-allow-deny, mg2 and mg3).
+func TestRepairManagedSandboxDeny(t *testing.T) {
+	fs := map[string]any{"deny": []any{"~/priv", json.Number("7"), map[string]any{"path": []any{}}}, "allow": []any{"~/a"}, "allowWrite": []any{"~/b"}, "allowRead": []any{"~/c"}}
+	repairs, _ := RepairManagedSandbox(map[string]any{"sandbox": map[string]any{"filesystem": fs}})
+	if len(fs) != 1 || !reflect.DeepEqual(fs["deny"], []any{"~/priv"}) {
+		t.Fatalf("left: %v", fs)
+	}
+	var got []string
+	for _, r := range repairs {
+		got = append(got, r.Path+": "+r.Message)
+	}
+	for _, want := range []string{
+		"sandbox.filesystem.deny[2]: Invalid entry was ignored (failed validation); it cannot take effect until it is fixed.",
+		"sandbox.filesystem.deny[3]: Invalid entry was ignored (nested value: failed validation); it cannot take effect until it is fixed.",
+		`sandbox.filesystem.allowWrite: "allowWrite" was withheld because an entry of "deny" in the same block could not be read; it takes effect again once that is fixed.`,
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("no %q in %q", want, got)
 		}
 	}
 }

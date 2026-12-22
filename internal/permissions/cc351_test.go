@@ -203,7 +203,7 @@ func TestGitReadsAskBelowUntrustedTop(t *testing.T) {
 		query.GitTopUntrusted = s.untrustedGitTop(context.Background(), query)
 		return Evaluate(query, rs)
 	}
-	for _, cmd := range []string{"git status", "git diff --stat", "git -C . log --oneline -3", "git status && ls"} {
+	for _, cmd := range []string{"git status", "git diff --stat", "git log --oneline -3", "git status && ls"} {
 		if v := eval(ModeDefault, cmd, sub); v.Effect != Ask {
 			t.Errorf("%q below an untrusted top: %+v", cmd, v)
 		}

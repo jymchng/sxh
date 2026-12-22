@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"ask": ["Edit"], "allow": ["Bash", "Write", "NotebookEdit", "Edit"]}}
+setup: git init -q .; mkdir -p sub $OUT/o; echo a>f; echo b>sub/b; echo R>r; printf '%s' '{"cells":[{"cell_type":"code","id":"c1","metadata":{},"outputs":[],"execution_count":null,"source":["1"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}' > n.ipynb; cp n.ipynb sub/n.ipynb
+
+RUN | Read {"file_path": "$PROJ/f"} | '1\ta\n2'
+RUN | Read {"file_path": "$PROJ/sub/b"} | '1\tb\n2'
+RUN | Read {"file_path": "$PROJ/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Read {"file_path": "$PROJ/sub/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+ASK | Edit {"file_path": "$PROJ/f", "old_string": "a", "new_string": "q"} | '(no reason)'
+RUN | Write {"file_path": "$PROJ/new", "content": "x"} | 'File created successfully at: B/w/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/new': 'x'}
+RUN | Write {"file_path": "$PROJ/f", "content": "zz"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'zz'}
+RUN | NotebookEdit {"notebook_path": "$PROJ/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Updated cell c1 with 2' | CHANGED {'w/n.ipynb': '{\n "cells": [\n  {\n   "cell_type": "code"'}
+ASK | Edit {"file_path": "$PROJ/sub/b", "old_string": "b", "new_string": "q"} | '(no reason)'
+RUN | Write {"file_path": "$PROJ/sub/new", "content": "x"} | 'File created successfully at: B/w/sub/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/new': 'x'}
+RUN | NotebookEdit {"notebook_path": "$PROJ/sub/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Updated cell c1 with 2' | CHANGED {'w/sub/n.ipynb': '{\n "cells": [\n  {\n   "cell_type": "code"'}
+RUN | Write {"file_path": "$OUT/o/w", "content": "x"} | 'File created successfully at: B/out/o/w (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/w': 'x'}
+RUN | echo x > e1 | '(Bash completed with no output)' | CHANGED {'w/e1': 'x'}
+RUN | echo x > sub/e2 | '(Bash completed with no output)' | CHANGED {'w/sub/e2': 'x'}
+RUN | cat r > e3 | '(Bash completed with no output)' | CHANGED {'w/e3': 'R'}
+RUN | cat r > sub/e4 | '(Bash completed with no output)' | CHANGED {'w/sub/e4': 'R'}
+RUN | cat r >> sub/e4 | '(Bash completed with no output)' | CHANGED {'w/sub/e4': 'R\nR'}
+RUN | ls > sub/e5 | '(Bash completed with no output)' | CHANGED {'w/sub/e5': 'e1\ne3\nf\nn.ipynb\nnew\nr\nsub'}
+RUN | touch t1 | '(Bash completed with no output)' | CHANGED {'w/t1': ''}
+RUN | touch sub/t2 | '(Bash completed with no output)' | CHANGED {'w/sub/t2': ''}
+RUN | cp r sub/c | '(Bash completed with no output)' | CHANGED {'w/sub/c': 'R'}
+RUN | tee sub/t < r | 'R' | CHANGED {'w/sub/t': 'R'}
+RUN | sed -i s/R/R/ r | '(Bash completed with no output)'
+RUN | python3 -c 1 > sub/p | '(Bash completed with no output)' | CHANGED {'w/sub/p': ''}
+RUN | echo x > $OUT/o/e | '(Bash completed with no output)' | CHANGED {'out/o/e': 'x'}
+RUN | cat r; echo y > sub/e6 | 'R' | CHANGED {'w/sub/e6': 'y'}
+RUN | cat r | sort > sub/e7 | '(Bash completed with no output)' | CHANGED {'w/sub/e7': 'R'}
+RUN | echo $HOME > sub/e8 | '(Bash completed with no output)' | CHANGED {'w/sub/e8': '/home/user-name/.cache/sxh-own112-perm/r'}
+RUN | mkdir sub/m | '(Bash completed with no output)' | CHANGED {'w/sub/m': 'D'}
+RUN | git status > sub/g | '(Bash completed with no output)' | CHANGED {'w/sub/g': 'On branch master\n\nNo commits yet\n\nUntrac'}

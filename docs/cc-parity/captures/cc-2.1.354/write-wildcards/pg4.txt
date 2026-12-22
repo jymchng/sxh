@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"allow": []}}
+setup: git init -q .; echo a > f; mkdir s
+
+ASK | echo $HOME | '(no reason)'
+ASK | echo $HOME a | '(no reason)'
+ASK | echo a$HOME | '(no reason)'
+ASK | echo $HOME/x | '(no reason)'
+ASK | echo $HOME 'a b' | '(no reason)'
+ASK | echo $HOME "x" | '(no reason)'
+RUN | echo '(a)' b | '(a) b'
+ASK | echo $HOME; ls | '(no reason)'
+ASK | ls && echo $HOME | '(no reason)'
+ASK | echo $HOME 'x' | '(no reason)'
+ASK | echo $HOME a\ b | "A backslash before a space or line break in this command can't be checked before it runs"
+ASK | echo $HOME -n | '(no reason)'
+ASK | echo $HOME * | '(no reason)'
+RUN | echo * | 'f s'
+RUN | ls s* | '(Bash completed with no output)'
+ASK | echo $PWD | "A variable in this command can't be checked before it runs"
+ASK | echo $USER | "A variable in this command can't be checked before it runs"
+ASK | git --no-pager status | 'This command requires approval'
+ASK | git -C s/../ status | 'This command requires approval'
+ASK | git -C /tmp status | 'This command requires approval'
+ASK | git -C . diff | 'This command requires approval'
+ASK | git -C "$HOME" status | 'This command requires approval'
+ASK | mkdir -p s/b* && ls | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | cd s && git status | 'This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory'
+ASK | touch s/a? | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | rmdir s* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | mv f* s | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | chmod 600 f* | 'This command requires approval'
+ASK | sed -i s/a/b/ f* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | tee s/* < f | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."

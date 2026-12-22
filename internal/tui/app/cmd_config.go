@@ -401,6 +401,7 @@ func configRows() []configRow {
 		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
 		withHidden(boolRow("autoInstallIdeExtension", "Auto-install IDE extension", AutoInstallIDE, true),
 			func(*Model) bool { in, _ := ideInTerminal(); return !in }),
+		externalImportsRow(),
 		{id: "dialogExpiry", label: "Dialog expiry", kind: cfgdlg.Enum, pref: prefs.DialogExpiry, def: "default",
 			opts: sameOpts("default", "60s", "5m", "10m", "never"), remove: "default", panelOnly: true, consent: true},
 		{id: "crossSessionInbound", label: "Messages from your other sessions", kind: cfgdlg.Menu, pref: prefs.CrossSession, def: "default",
@@ -653,6 +654,8 @@ func init() {
 					}
 					feature[modelPickState](m, "modelpick").from = pickFromConfig
 					return m.openModelPicker()
+				case "showExternalIncludesDialog":
+					return m.openExternalImports()
 				}
 				return nil
 			}
@@ -752,7 +755,7 @@ func (m *Model) openConfigWith(tab, notice string) tea.Cmd {
 	}
 	d := cfgdlg.New(tabs, tab)
 	d.Notice = notice
-	open := tea.Batch(m.Push(d), d.Activate(), m.pushConfigRows()) // mods: config.rows
+	open := tea.Batch(m.Push(d), d.Activate(), m.pushConfigRows(), m.readExternalImports()) // mods: config.rows
 	if !m.gate(string(daemonlink.GateOutputStyles)) {
 		return open
 	}

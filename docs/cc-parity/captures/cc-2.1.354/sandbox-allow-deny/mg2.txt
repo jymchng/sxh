@@ -1,0 +1,19 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+args: --managed-settings {"sandbox": {"filesystem": {"deny": [7, "~/priv"], "allowWrite": ["~/aw"], "allow": ["~/both"], "allowRead": ["~/op/in"], "denyRead": ["~/op"]}}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; cat > $HOME/$SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {}}}
+Q
+true
+
+ERR | cat ~/priv/x | 'Exit code 1\ncat: B/home/priv/x: No such file or directory'
+RUN | echo w > ~/priv/w | '(Bash completed with no output)'
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system'
+ERR | echo w > ~/aw/w | 'Exit code 1\n/bin/bash: line 1: B/home/aw/w: Read-only file system'
+ERR | echo w > ~/both/w | 'Exit code 1\n/bin/bash: line 1: B/home/both/w: Read-only file system'
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+ERR | cat ~/op/in/i | 'Exit code 1\ncat: B/home/op/in/i: No such file or directory'
+STDERR Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (sandbox.filesystem.deny[1]): Invalid entry was ignored (failed validation); it cannot take effect until it is fixed.
+  parent managed settings (sandbox.filesystem.allowWrite): "allowWrite" was withheld because an entry of "deny" in the same block could not be read; it takes effect again once that is fixed.
+  parent managed settings (sandbox.filesystem.allowRead): "allowRead" was withheld because an entry of "deny" in the same block could not be read; it takes effect again once tha

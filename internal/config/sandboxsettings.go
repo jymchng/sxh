@@ -92,6 +92,9 @@ func applySandboxSettings(cfg *Config, raw json.RawMessage) error {
 		if err != nil {
 			return fmt.Errorf("sandbox.%s: must be an object", obj)
 		}
+		if obj == "network" {
+			sk = takeNetworkRules(cfg, sk, sv)
+		}
 		values[obj] = encodeObject(dropStored(sk, sv, obj), sv)
 	}
 	for i, k := range keys {
@@ -115,7 +118,7 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 	cfg := Config{Sandbox: base}
 	lists := func(s *Sandbox) []*[]string {
 		return []*[]string{
-			&s.ExcludedCommands, &s.Network.AllowedDomains, &s.Network.DeniedDomains, &s.Network.AllowUnixSockets,
+			&s.ExcludedCommands, &s.Network.AllowedDomains, &s.Network.DeniedDomains, &s.Network.AskDomains, &s.Network.AllowUnixSockets,
 			&s.Network.AllowMachLookup, &s.Filesystem.AllowWrite, &s.Filesystem.DenyWrite, &s.Filesystem.DenyRead,
 			&s.Filesystem.AllowRead,
 		}
@@ -124,7 +127,7 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 		*l = nil
 	}
 	cfg.Sandbox.IgnoreViolations = nil
-	cfg.Sandbox.Filesystem.Ask = nil
+	cfg.Sandbox.Filesystem.Ask, cfg.Sandbox.Filesystem.Allow, cfg.Sandbox.Filesystem.Deny = nil, nil, nil
 	cfg.Sandbox.Credentials = SandboxCredentials{}
 	if err := applySandboxSettings(&cfg, raw); err != nil {
 		return base, err
@@ -145,6 +148,8 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 		out.IgnoreViolations = merged
 	}
 	out.Filesystem.Ask = append(append(SandboxAskList(nil), base.Filesystem.Ask...), out.Filesystem.Ask...)
+	out.Filesystem.Allow = UnionStrings(base.Filesystem.Allow, out.Filesystem.Allow)
+	out.Filesystem.Deny = append(append(SandboxDenyList(nil), base.Filesystem.Deny...), out.Filesystem.Deny...)
 	out.Credentials.Files = append(append([]SandboxCredentialFile(nil), base.Credentials.Files...), out.Credentials.Files...)
 	out.Credentials.EnvVars = append(append([]SandboxCredentialEnv(nil), base.Credentials.EnvVars...), out.Credentials.EnvVars...)
 	return out, nil

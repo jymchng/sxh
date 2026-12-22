@@ -151,6 +151,10 @@ type SandboxNetwork struct {
 	// DeniedDomains are always blocked, even when an allowed entry
 	// matches.
 	DeniedDomains []string `json:"denied_domains"`
+	// AskDomains are put to the user although an allowed entry covers
+	// them (sandbox.network.ask of the settings, which counts on macOS
+	// only; see sandboxnet.go).
+	AskDomains []string `json:"ask_domains,omitempty"`
 	// StrictAllowlist denies hosts that are not allowed without asking
 	// (without it the proxy puts such a host to the user), and leaves
 	// the project's settings files out of the allowed domains.
@@ -221,6 +225,11 @@ type SandboxFilesystem struct {
 	// Ask are paths sandboxed commands cannot open until the user allows
 	// them on a prompt (sandboxask.go).
 	Ask SandboxAskList `json:"ask,omitempty"`
+	// Allow are paths commands may write, as AllowWrite; Deny are paths
+	// they can neither read nor write, and nothing AllowWrite or Allow
+	// names inside them opens (sandboxask.go).
+	Allow SandboxAllowList `json:"allow,omitempty"`
+	Deny  SandboxDenyList  `json:"deny,omitempty"`
 	// AskAllowed and AskDenied are the paths of the
 	// SandboxNetworkAccess(file:…) rules, AskSession the ones the user
 	// allowed for the session.

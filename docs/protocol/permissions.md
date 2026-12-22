@@ -40,6 +40,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `repository_trust` | Trust is recorded per git repository as well as per folder (Claude Code 2.1.341). `workspace.trust.get` reports `repo_root` as the repository (its main worktree's folder, or a bare repository's folder), `repo_trusted`, `repo_holds_home` and `repo_higher_up`; `workspace.trust.set` on a repository's root covers its folders and its linked worktrees, and is accepted for a repository that holds the home folder. EnterWorktree asks with the `WorktreeTrust` approval before it uses a worktree of an untrusted repository nested in the launch directory. |
 | `trust_adds` | `workspace.trust.get` `disclosures.adds` lists what else the folder brings once trusted (Claude Code 2.1.351's "⚠ This folder adds skills or plugins, …" line). |
 | `inherited_trust_rules` | A folder trusted only through the decision of a folder above it (`workspace.trust.get` `inherited: true`) loads its project and local settings without `permissions.allow` and `permissions.additionalDirectories` until the folder itself is trusted (`workspace.trust.set` on it), as in Claude Code 2.1.341; each ignored list is a settings diagnostic. Clients ask about those rules when `disclosures` lists any (at start: "No, continue without these permissions"; after `/cd`: "Now in a new directory:"). |
+| `external_imports` | `workspace.imports.get` and `workspace.imports.set` exist: whether the instruction files of a project may import files outside it ([workspace.md](workspace.md)). |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
 ## Configuration
@@ -243,6 +244,15 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
+- A rule on a command (`Bash(touch:*)`) does not cover a wildcard in what
+  touch, mkdir, rm, rmdir, mv, cp, `sed -i` or tee write: such a call asks.
+  A rule on the whole tool (`Bash`) covers it.
+- **File edit tools** (settings rules, Claude Code 2.1.354): an allow rule
+  `Edit`, `Write` or `NotebookEdit` allows that tool alone; `Edit(path)`
+  allows every tool that writes the file, and a read-only command whose
+  output is redirected to it; `Write(path)`, `NotebookEdit(path)` and
+  `MultiEdit` allow nothing. In deny and ask rules `Edit` and `NotebookEdit`
+  cover every file edit tool and `Write(path)` covers `Write`.
 - **MCP parameter rules** (Claude Code 2.1.352): a deny or ask rule
   `mcp__<server>__<tool>(<param>:<pattern>)` in the settings names one
   parameter of one MCP tool's input. The text in parentheses is split at
@@ -1393,11 +1403,11 @@ t, ok := app.Module("trust").(interface {
 
 | Method | Transport | Attachment on the session |
 |---|---|---|
-| `permission.list`, `permission.get`, `permission.rules.list`, `permission.blocked.list`, `workspace.trust.get` | — | — (reads) |
+| `permission.list`, `permission.get`, `permission.rules.list`, `permission.blocked.list`, `workspace.trust.get`, `workspace.imports.get` | — | — (reads) |
 | `permission.approve`, `permission.deny` | — | approver (session of `approval_id`) |
 | `permission.rules.add`, `permission.rules.remove` | — | approver (`session_id`) |
 | `session.configure {permission_mode: bypassPermissions}` | — | controller, and admin unless `permissions.allow_bypass` |
-| `workspace.trust.set` | admin | — |
+| `workspace.trust.set`, `workspace.imports.set` | admin | — |
 
 ## Not implemented
 

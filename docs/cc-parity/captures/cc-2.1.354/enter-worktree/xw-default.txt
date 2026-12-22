@@ -1,0 +1,8 @@
+settings (--settings): {"permissions": {"allow": ["Bash"]}}
+mode: default
+setup: git init -q .; git -c user.name=a -c user.email=a@b commit -q --allow-empty -m x
+
+RUN | EnterWorktree {"name": "n1"} | 'Created worktree at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/n1': 'D', 'w/.claude/worktrees/n1/.git': 'gitdir: /home/user-name/.cache/sxh-own11', 'w/.claude': 'D', 'w/.claude/worktrees': 'D'}
+RUN | echo hi > new.txt | '(Bash completed with no output)' | CHANGED {'w/.claude/worktrees/n1/new.txt': 'hi'}
+ERR | ExitWorktree {"action": "remove"} | '<tool_use_error>Worktree has 1 uncommitted file. Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.</tool_use_error>'
+ASK | ExitWorktree {"action": "remove", "discard_changes": true} | 'Worktree has 1 uncommitted file. Removing will discard this work permanently.'

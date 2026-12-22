@@ -84,7 +84,7 @@ var sandboxRootLocks = []string{
 // standing alone.
 var sandboxGrants = map[string]GrantBlock{
 	"network":    {Restrictions: []string{"deniedDomains"}, Grants: []string{"allowedDomains"}, OnEntryDrop: true},
-	"filesystem": {Restrictions: []string{"denyWrite", "denyRead"}, Grants: []string{"allowWrite", "allowRead"}, OnEntryDrop: true},
+	"filesystem": {Restrictions: []string{"denyWrite", "denyRead", "deny"}, Grants: []string{"allowWrite", "allowRead", "allow"}, OnEntryDrop: true},
 }
 
 // GrantBlock is one object of the managed settings whose granting
@@ -219,6 +219,32 @@ func RepairManagedSandbox(top map[string]any) (repairs []SandboxRepair, onlyFail
 				state[name] = "trimmed"
 			}
 			m[name] = kept
+		}
+		if list, isList := m["deny"].([]any); isList && obj == "filesystem" {
+			// An entry that names no path (Claude Code 2.1.354, live:
+			// captures sandbox-allow-deny, mg2 and mg3). It counts them
+			// from 1. The other forms are RepairSandboxAsk's.
+			_, problems := ParseSandboxDeny(list)
+			bad := map[int]bool{}
+			for _, p := range problems {
+				if p.Pathless {
+					bad[p.Index] = true
+				}
+			}
+			kept := make([]any, 0, len(list))
+			for i, e := range list {
+				if !bad[i] {
+					kept = append(kept, e)
+					continue
+				}
+				why := "failed validation"
+				if _, isObj := e.(map[string]any); isObj {
+					why = "nested value: failed validation"
+				}
+				add(fmt.Sprintf("%s.deny[%d]", at, i+1), "Invalid entry was ignored (%s); it cannot take effect until it is fixed.", why)
+				state["deny"] = "trimmed"
+			}
+			m["deny"] = kept
 		}
 		for _, name := range sandboxNumbers[obj] {
 			v, has := m[name]

@@ -1,0 +1,11 @@
+settings (--settings): {}
+mode: bypassPermissions
+args: --allow-dangerously-skip-permissions
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; git worktree add -q $OUT/far; git worktree add -q sub/near; git worktree add -q .claude/worktrees/ok; ln -s $OUT/far .claude/worktrees/lk
+
+RUN | EnterWorktree {"path": "$OUT/far"} | 'Entered worktree at “B/out/far” on branch “far”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/out/far” on branch “far”. Session is now back in “B/w”.'
+ERR | EnterWorktree {"path": ".claude/worktrees/lk"} | 'Cannot enter worktree: B/w/.claude/worktrees/lk is not under B/w/.claude/worktrees. Switching from this session is limited to worktrees managed by Claude Code (created under .claude/worktrees/ of this repository).'
+ERR | ExitWorktree {"action": "keep"} | '<tool_use_error>No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.</tool_use_error>'
+RUN | EnterWorktree {"name": "n1"} | 'Created worktree at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/n1': 'D', 'w/.claude/worktrees/n1/.git': 'gitdir: /home/user-name/.cache/sxh-own11'}
+RUN | ExitWorktree {"action": "remove"} | 'Exited and removed worktree at “B/w/.claude/worktrees/n1”. Session is now back in “B/w”.' | CHANGED {'w/.claude/worktrees/n1/.git': '<gone>', 'w/.claude/worktrees/n1': '<gone>'}

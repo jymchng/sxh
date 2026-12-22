@@ -1,0 +1,9 @@
+settings (--settings): {}
+mode: bypassPermissions
+args: --allow-dangerously-skip-permissions
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; git worktree add -q $OUT/far; git worktree add -q sub/near; git worktree add -q .claude/worktrees/ok; ln -s $OUT/far .claude/worktrees/lk
+
+RUN | EnterWorktree {"name": "n1"} | 'Created worktree at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/n1/.git': 'gitdir: /home/user-name/.cache/sxh-own11', 'w/.claude/worktrees/n1': 'D'}
+ERR | EnterWorktree {"path": "sub/near"} | "Cannot enter worktree: B/w/.claude/worktrees/n1/sub/near: ENOENT: no such file or directory, realpath 'B/w/.claude/worktrees/n1/sub/near'"
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. Session is now back in “B/w”.'
+RUN | EnterWorktree {"path": "$OUT/far"} | 'Entered worktree at “B/out/far” on branch “far”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'

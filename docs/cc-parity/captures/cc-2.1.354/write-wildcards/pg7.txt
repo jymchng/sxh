@@ -1,0 +1,19 @@
+settings (--settings): {"permissions": {"allow": []}}
+setup: git init -q .; echo a > f; mkdir s
+
+RUN | echo $HOME | 'B/home'
+RUN | echo $HOME a | 'B/home a'
+RUN | echo a$HOME | 'aB/home'
+RUN | echo $HOME/x | 'B/home/x'
+RUN | echo $HOME 'a b' | 'B/home a b'
+RUN | echo $HOME "x" | 'B/home x'
+RUN | echo '(a)' b | '(a) b'
+RUN | echo "$HOME" | 'B/home'
+ERR | git --no-pager status | 'This command requires approval'
+ERR | git -C . status | 'This command requires approval'
+ERR | git --version | 'This command requires approval'
+ERR | git --no-optional-locks status | 'This command requires approval'
+ERR | git -P log | 'This command requires approval'
+RUN | echo $HOME | cat | 'B/home'
+RUN | ls | 'f\ns'
+RUN | echo hi | 'hi'

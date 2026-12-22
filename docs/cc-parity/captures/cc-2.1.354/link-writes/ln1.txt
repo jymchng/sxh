@@ -1,0 +1,14 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}, "filesystem": {}}, "permissions": {"allow": ["Bash"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF
+
+RUN | cat lnk/x | 'X'
+RUN | cat $HOME/priv/x | 'X'
+ERR | rm lnk; mkdir lnk; echo hi > lnk/x; cat lnk/x; cat $HOME/priv/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+ERR | echo hi > lnk/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+RUN | ls lnk | 'in\nx'
+RUN | cat < lnk/x | 'X'
+ERR | cp lnk/x got | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+RUN | cat lnk/x > got | '(Bash completed with no output)' | CHANGED {'w/got': 'X'}
+ERR | echo hi > lnk/x; cat lnk/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+RUN | mkdir -p q; echo hi > q/x; cat lnk/x | 'X' | CHANGED {'w/q/x': 'hi', 'w/q': 'D'}
+ERR | echo hi >> lnk/new | 'Exit code 1\n/bin/bash: line 1: lnk/new: Read-only file system'

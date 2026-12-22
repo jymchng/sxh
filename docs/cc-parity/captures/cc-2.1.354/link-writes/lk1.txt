@@ -1,0 +1,45 @@
+settings (--settings): {"permissions": {"allow": ["Bash"]}}
+setup: git init -q .; mkdir -p $OUT/d sub in; echo X>$OUT/d/x; echo I>in/i; ln -s $OUT/d lnk; ln -s $OUT/d/x fl; ln -s ../lnk sub/up; ln -s in ilk; mkdir -p .git/hooks; ln -s .git glk
+
+ERR | echo hi > lnk/x | 'B/w/lnk/x resolves through a symlink to B/out/d/x, which is outside the allowed working directories'
+ERR | echo $HOME > lnk/x | 'B/w/lnk/x resolves through a symlink to B/out/d/x, which is outside the allowed working directories'
+ERR | echo hi > lnk/x; cat $HOME/nope | 'B/w/lnk/x resolves through a symlink to B/out/d/x, which is outside the allowed working directories'
+RUN | echo $(date) > lnk/x | '(Bash completed with no output)' | CHANGED {'out/d/x': 'Tue Dec 22 18:02:05 CET 2026'}
+ERR | cat $HOME/nope; echo hi > lnk/x | 'B/w/lnk/x resolves through a symlink to B/out/d/x, which is outside the allowed working directories'
+ERR | A=1; echo hi > lnk/x | 'B/w/lnk/x resolves through a symlink to B/out/d/x, which is outside the allowed working directories'
+ERR | A=1 touch lnk/z | 'B/w/lnk/z resolves through a symlink to B/out/d/z, which is outside the allowed working directories'
+ERR | touch lnk/$HOME | 'B/w/lnkB/home resolves through a symlink to B/out/dB/home, which is outside the allowed working directories'
+RUN | touch $PWD/lnk/z | '(Bash completed with no output)' | CHANGED {'out/d/z': ''}
+RUN | D=lnk; touch $D/z | '(Bash completed with no output)'
+RUN | cd sub && touch ../lnk/z | '(Bash completed with no output)'
+ERR | cd sub && touch up/z | 'Exit code 1\n/bin/bash: line 1: cd: sub: No such file or directory'
+RUN | cd sub; echo hi > up/z | '/bin/bash: line 1: cd: sub: No such file or directory' | CHANGED {'out/d/z': 'hi'}
+ERR | cd lnk && touch z | 'Exit code 1\n/bin/bash: line 1: cd: lnk: No such file or directory'
+RUN | cd lnk; echo hi > z | '/bin/bash: line 1: cd: lnk: No such file or directory' | CHANGED {'w/sub/z': 'hi'}
+ERR | (echo hi > lnk/z) | 'Exit code 1\n/bin/bash: line 1: lnk/z: No such file or directory'
+ERR | { echo hi > lnk/z; } | 'Exit code 1\n/bin/bash: line 1: lnk/z: No such file or directory'
+ERR | if true; then echo hi > lnk/z; fi | 'Exit code 1\n/bin/bash: line 1: lnk/z: No such file or directory'
+ERR | for i in 1; do touch lnk/z; done | "Exit code 1\ntouch: cannot touch 'lnk/z': No such file or directory"
+ERR | echo hi | tee lnk/z | 'Exit code 1\nlnk/z: No such file or directory (os error 2)\nhi'
+ERR | bash -c 'echo hi > lnk/z' | 'Exit code 1\nbash: line 1: lnk/z: No such file or directory'
+ERR | touch {lnk,in}/z | "Exit code 1\ntouch: cannot touch 'lnk/z': No such file or directory\ntouch: cannot touch 'in/z': No such file or directory"
+ERR | cat <<E > lnk/z⏎hi⏎E | 'Exit code 1\n/bin/bash: line 1: lnk/z: No such file or directory'
+RUN | touch lnk/z & | "touch: cannot touch 'lnk/z': No such file or directory"
+RUN | rm lnk; echo hi > lnk | "rm: cannot remove 'lnk': No such file or directory" | CHANGED {'w/sub/lnk': 'hi'}
+RUN | rm lnk; mkdir lnk; touch lnk/z | "rm: cannot remove 'lnk': No such file or directory" | CHANGED {'w/sub/lnk/z': '', 'w/sub/lnk': 'D'}
+ERR | mv in/i lnk/ | "Exit code 1\nmv: cannot stat 'in/i': No such file or directory"
+ERR | ln -s x lnk/y | "Exit code 1\nln: failed to create symbolic link 'lnk/y': No such file or directory"
+ERR | python3 -c 1 > lnk/z | 'Exit code 1\n/bin/bash: line 1: lnk/z: No such file or directory'
+ERR | echo $HOME > glk/hooks/pre-commit | 'Exit code 1\n/bin/bash: line 1: glk/hooks/pre-commit: No such file or directory'
+RUN | touch glk/a; echo $HOME | "touch: cannot touch 'glk/a': No such file or directory\nB/home"
+RUN | cp fl got; echo $HOME | "cp: cannot stat 'fl': No such file or directory\nB/home"
+RUN | rm fl; echo $HOME | "rm: cannot remove 'fl': No such file or directory\nB/home"
+RUN | echo hi > ilk/z; echo $HOME | '/bin/bash: line 1: ilk/z: No such file or directory\nB/home'
+ERR | chmod 600 lnk/x | "Exit code 1\nchmod: cannot access 'lnk/x': No such file or directory"
+ERR | dd if=in/i of=lnk/z | "Exit code 1\ndd: failed to open 'in/i': No such file or directory"
+ERR | truncate -s 0 lnk/x | "Exit code 1\ntruncate: cannot open 'lnk/x' for writing: No such file or directory"
+ERR | echo hi > lnk/* | 'Exit code 1\n/bin/bash: line 1: lnk/*: No such file or directory'
+RUN | ! touch lnk/z | "touch: cannot touch 'lnk/z': No such file or directory"
+RUN | touch lnk/z 2>/dev/null || true | '(Bash completed with no output)'
+RUN | while false; do touch lnk/z; done; echo $HOME | 'B/home'
+RUN | echo hi > "lnk/z"; echo `date` | '/bin/bash: line 1: lnk/z: No such file or directory\nTue Dec 22 18:03:06 CET 2026'

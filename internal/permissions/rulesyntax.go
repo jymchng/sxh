@@ -59,6 +59,11 @@ const (
 	// "param:pattern", compared with one parameter of the call's input
 	// (mcpparam.go).
 	MatchParam = "param"
+	// MatchNone marks an allow rule that is listed but matches nothing:
+	// a path on a file tool that has no path rules of its own
+	// (Write(src/**): only Edit(path) and Read(path) are compared with
+	// files).
+	MatchNone = "none"
 )
 
 // SourceSettings is a rule from a settings file (user, project, local or
@@ -96,9 +101,18 @@ var toolAliases = map[string][]string{
 // them is a file rule.
 var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
 
+// pathRuleOf names the tool whose path rules a file tool follows; its
+// own "Tool(path)" allows nothing (Claude Code 2.1.354, live:
+// docs/cc-parity/captures/cc-2.1.354/edit-write-rules).
+var pathRuleOf = map[string]string{
+	"Write": "Edit", "NotebookEdit": "Edit", "MultiEdit": "Edit", "Glob": "Read",
+}
+
 // ToolAliases returns the Claude Code tool names accepted in settings
 // rules with the sxh tools each one stands for. "Edit" and
-// "NotebookEdit" stand for every registered file edit tool.
+// "NotebookEdit" stand for every registered file edit tool in deny and
+// ask rules and with a path; an allow rule on the tool alone is for that
+// tool only (allowTools).
 func ToolAliases() map[string][]string {
 	out := make(map[string][]string, len(toolAliases)+2)
 	for k, v := range toolAliases {
@@ -125,6 +139,17 @@ func resolveToolName(name string) []string {
 		}
 	}
 	return []string{name}
+}
+
+// allowTools maps the tool part of an allow rule to tool patterns.
+// Claude Code 2.1.354 (live): Edit, Write and NotebookEdit without a path
+// each allow that one tool, Edit(path) allows every tool that writes the
+// file, and MultiEdit allows none.
+func allowTools(name string, bare bool) []string {
+	if name == "MultiEdit" || bare && (name == "Edit" || name == "NotebookEdit") {
+		return []string{name}
+	}
+	return resolveToolName(name)
 }
 
 // SplitRule splits "Tool(specifier)" into its parts. The specifier of a
@@ -183,12 +208,22 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 		}
 		return []PolicyRule{r}, nil
 	}
-	tools := resolveToolName(name)
-	if len(tools) == 0 {
-		return nil, fmt.Errorf("%w: %q names no tool", ErrBadRule, text)
-	}
 	if spec == "*" {
 		spec = ""
+	}
+	if effect == Allow && spec != "" && pathRuleOf[name] != "" {
+		r := PolicyRule{Source: SourceSettings, ToolPattern: name, Effect: effect, Text: text, Match: MatchNone, ResourcePattern: spec}
+		if err := ValidateRule(r); err != nil {
+			return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
+		}
+		return []PolicyRule{r}, nil
+	}
+	tools := resolveToolName(name)
+	if effect == Allow {
+		tools = allowTools(name, spec == "")
+	}
+	if len(tools) == 0 {
+		return nil, fmt.Errorf("%w: %q names no tool", ErrBadRule, text)
 	}
 	_, isAlias := toolAliases[name]
 	isAlias = isAlias || name == "Edit" || name == "NotebookEdit"
@@ -233,8 +268,14 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 			// Shell commands and named resources. "prefix:*" is the
 			// prefix form: the command itself or the command followed by
 			// arguments.
-			if strings.HasSuffix(spec, ":*") {
-				spec = strings.TrimSuffix(spec, ":*") + " *"
+			if prefix, ok := strings.CutSuffix(spec, ":*"); ok {
+				if effect == Allow && hasWildcard(prefix) {
+					// Claude Code reads the prefix as it is: "*" is no
+					// wildcard in it (live, 2.1.354). Deny and ask rules
+					// keep the wider reading.
+					prefix = EscapeGlob(prefix)
+				}
+				spec = prefix + " *"
 			}
 			r.ResourcePattern = spec
 		}
