@@ -40,6 +40,9 @@ type Checkpoint struct {
 	FilesChanged []string          `json:"files_changed"`
 	Unrestorable []json.RawMessage `json:"unrestorable"`
 	CreatedAt    time.Time         `json:"created_at"`
+	// PermissionMode is the mode the prompt ran in ("" from a daemon that
+	// does not say).
+	PermissionMode string `json:"permission_mode"`
 	// Restore is what restoring the code to this point would change now
 	// (nil from a daemon that does not measure it).
 	Restore *RestoreStats `json:"restore"`

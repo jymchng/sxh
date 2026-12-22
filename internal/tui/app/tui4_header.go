@@ -57,6 +57,7 @@ func (m *Model) syncHeader() {
 	}
 	m.o.Header.Effort = m.headerEffort()
 	m.o.Header.AutoModeNotice = autoNoticeState(m).show
+	m.o.Header.MemoryOver = memoryLimit(feature[memoryOverUI](m, "memory_over").start)
 }
 
 // headerModelName is the model as the header names it: the catalog's

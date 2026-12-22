@@ -42,6 +42,9 @@ type Checkpoint struct {
 	FilesChanged []string
 	Unrestorable []string
 	CreatedAt    time.Time
+	// PermissionMode is the mode the turn started in ("" when it was not
+	// recorded).
+	PermissionMode string
 	// Restore says what restoring the code to this checkpoint would
 	// change now (Module.Checkpoints fills it; nil when not measured).
 	Restore *RestoreStats
@@ -88,6 +91,7 @@ func BuildCheckpoints(turns []*turn.Turn, bounds map[string]TurnBounds, snaps []
 			TurnID: tr.ID, Input: tr.Input, InputPreview: Preview(tr.Input, previewLen),
 			Source: src, Status: tr.Status.String(), HasPrompt: src == SourceUser,
 			FirstSeq: b.First, LastSeq: b.Last, CreatedAt: tr.CreatedAt,
+			PermissionMode: tr.Metadata[turn.MetaPermissionMode],
 		}
 		if fsn := files[tr.ID]; fsn != nil {
 			cp.FilesChanged = sortedKeys(fsn.all)

@@ -90,6 +90,58 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	f.mustContain("Rewind undone · 7 message(s) restored")
 }
 
+// D354-133, measured with Claude Code 2.1.354: a rewind to a prompt of
+// this run sets its mode again; to one from before a resume only plan
+// mode follows the prompt.
+func TestRewindPermissionMode(t *testing.T) {
+	for _, c := range []struct {
+		name, prompt string
+		ranHere      bool
+		modes        []string // the session's modes, in order
+		mode         string   // of the rewind; "" = conversation
+		want         string   // "" = no change asked for
+	}{
+		{"of this run", "auto", true, []string{"default"}, "", "auto"},
+		{"of this run, from plan", "default", true, []string{"auto", "plan"}, "", "default"},
+		{"of this run, same mode", "auto", true, []string{"auto"}, "", ""},
+		{"before a resume", "auto", false, []string{"default"}, "", ""},
+		{"plan prompt before a resume", "plan", false, []string{"default"}, "", "plan"},
+		{"before a resume, plan turned on here", "auto", false, []string{"acceptEdits", "plan"}, "", "acceptEdits"},
+		{"before a resume, plan since then", "auto", false, []string{"plan"}, "", ""},
+		{"code only", "plan", true, []string{"default"}, "code", ""},
+		{"an older daemon", "", true, []string{"default"}, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+				l.Respond("session.rewind", map[string]any{"rewind_id": "r"})
+			}, "session_rewind", "session_configure", "permission_modes")
+			for i, mode := range c.modes {
+				if i == 0 && mode == ModePlan { // as attached to
+					f.configChanged(ModeDefault)
+					f.m.s.Info().Config["permission_mode"] = mode
+					continue
+				}
+				f.configChanged(mode)
+			}
+			if c.ranHere {
+				f.turnStarted("t1", "x")
+			}
+			mode := c.mode
+			if mode == "" {
+				mode = "conversation"
+			}
+			f.run(f.m.rewindNow(rewind.Checkpoint{TurnID: "t1", PermissionMode: c.prompt}, mode, map[string]any{}), 0)
+			got := ""
+			if calls := f.link.CallsTo("session.configure"); len(calls) > 0 {
+				got, _ = calls[len(calls)-1].Args[1].(map[string]any)["permission_mode"].(string)
+			}
+			if got != c.want {
+				t.Fatalf("mode asked for %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 	f := rewindFixture(t)
 	f.link.Respond("session.compact", map[string]any{"id": "turn-c"})

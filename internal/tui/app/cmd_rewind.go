@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/rewind"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -220,8 +221,12 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 			return m.rewindFailed(c, mode, err)
 		}
 		m.s.SetExt(extLastRewind, r.RewindID)
-		if mode != "code" && r.Prompt != "" && m.comp.Empty() {
-			m.comp.SetValue(r.Prompt)
+		var after tea.Cmd
+		if mode != "code" {
+			if r.Prompt != "" && m.comp.Empty() {
+				m.comp.SetValue(r.Prompt)
+			}
+			after = m.rewindPermissionMode(c)
 		}
 		// Claude Code 2.1.336 shows nothing after a rewind: the cut
 		// conversation and the prompt back in the composer are the
@@ -230,10 +235,57 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 		// are reported, as Claude Code warns "Restored the code, but
 		// skipped …".
 		if w := rewindWarnings(r); len(w) > 0 {
-			return m.Push(kit.NewNotice("notice", theme.Warning, w...))
+			return tea.Batch(after, m.Push(kit.NewNotice("notice", theme.Warning, w...)))
+		}
+		return after
+	})
+}
+
+// rewindModes holds the turns that started while this client was
+// attached to their session.
+type rewindModes struct{ ran map[string]bool }
+
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "turn.started" {
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		if ev.Decode(&p) == nil && p.TurnID != "" {
+			st := feature[rewindModes](m, "rewind.modes")
+			if st.ran == nil {
+				st.ran = map[string]bool{}
+			}
+			st.ran[p.TurnID] = true
 		}
 		return nil
 	})
+}
+
+// rewindPermissionMode sets the permission mode after the conversation
+// went back to before c's prompt, as Claude Code 2.1.354 does (measured,
+// D354-133). A prompt sent in this run brings its own mode back. For one
+// from before a resume or a /branch the current mode stays, except that
+// plan mode follows the prompt: it is turned on for a prompt sent in plan
+// mode, and turned off, back to the mode it was entered from, for
+// another one when it was entered in this run.
+func (m *Model) rewindPermissionMode(c rewind.Checkpoint) tea.Cmd {
+	cur, want := m.s.PermissionMode(), c.PermissionMode
+	if want == "" {
+		return nil
+	}
+	if !feature[rewindModes](m, "rewind.modes").ran[c.TurnID] && want != ModePlan {
+		if cur != ModePlan {
+			return nil
+		}
+		want = m.s.ModeBeforePlan()
+	}
+	if want == "" || want == cur || (want == ModeDefault && cur == "") {
+		return nil
+	}
+	return m.setMode(want)
 }
 
 // rewindWarnings lists what a rewind could not do: files skipped, in

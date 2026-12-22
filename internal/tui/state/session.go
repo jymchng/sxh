@@ -11,27 +11,29 @@ import (
 // the accessors. It is not safe for concurrent use: the bubbletea Update
 // loop owns it.
 type Session struct {
-	info      SessionInfo
-	items     []*Item // ordered by Seq; stubs without Seq at the end
-	itemIndex map[string]*Item
-	turns     map[string]*Turn
-	turnOrder []*Turn // creation order; the pointers are the map values
-	approvals map[string]*Approval
-	apprOrder []string
-	workers   map[string]*Worker
-	tools     map[string]*ToolState // by call id
-	results   map[string]*Item      // tool_result items by call id
-	calls     map[string]*Item      // tool_call items by call id
-	streams   map[string]*Stream    // by turn id
-	usage     Usage
-	provider  string
-	model     string
-	cursor    int64
-	pending   map[int64]Event // out-of-order durable events awaiting a gap fill
-	conn      Conn
-	rev       int64
-	ext       map[string]any
-	loaded    bool
+	info SessionInfo
+	// beforePlan: see ModeBeforePlan.
+	beforePlan string
+	items      []*Item // ordered by Seq; stubs without Seq at the end
+	itemIndex  map[string]*Item
+	turns      map[string]*Turn
+	turnOrder  []*Turn // creation order; the pointers are the map values
+	approvals  map[string]*Approval
+	apprOrder  []string
+	workers    map[string]*Worker
+	tools      map[string]*ToolState // by call id
+	results    map[string]*Item      // tool_result items by call id
+	calls      map[string]*Item      // tool_call items by call id
+	streams    map[string]*Stream    // by turn id
+	usage      Usage
+	provider   string
+	model      string
+	cursor     int64
+	pending    map[int64]Event // out-of-order durable events awaiting a gap fill
+	conn       Conn
+	rev        int64
+	ext        map[string]any
+	loaded     bool
 
 	// Older history (older.go, PERF-HIST-05): olderFrom is the sequence
 	// before which items are not loaded (0: everything is), older the
@@ -321,6 +323,10 @@ func (s *Session) Cwd() string {
 }
 
 func (s *Session) PermissionMode() string { return s.info.Config["permission_mode"] }
+
+// ModeBeforePlan is the permission mode plan mode was entered from while
+// this client was attached ("" when it was entered before).
+func (s *Session) ModeBeforePlan() string { return s.beforePlan }
 
 // Config returns a session config value ("" when unset).
 func (s *Session) Config(key string) string { return s.info.Config[key] }

@@ -828,7 +828,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -883,6 +883,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 			sl = append(sl, sline{tokSpan(th, theme.Subtle, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.MemoryOver != "" {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, memoryOverRows(h.MemoryOver, c)...)
 	}
 	if h.Channels != "" {
 		if len(lines) > 0 {
@@ -944,6 +950,29 @@ func elideNarrow(p string, w int) string {
 		}
 	}
 	return p
+}
+
+// memoryOverRows renders Header.MemoryOver as Claude Code 2.1.354 draws
+// it (captures cc-2.1.354/memory-over-limit): the finding in the warning
+// colour with the file's name bold, what to do about it dimmed.
+func memoryOverRows(limit string, c RenderCtx) []string {
+	th := c.O.Theme
+	name := tokSpan(th, theme.Warning, "MEMORY.md")
+	name.sp.Bold = true
+	mark := tokSpan(th, theme.Warning, c.O.Glyphs.Warning+" ")
+	mw := term.Width(mark.text)
+	var out []sline
+	for i, l := range wrapSpans([]span{
+		tokSpan(th, theme.Warning, "Auto-memory\u2019s "), name, tokSpan(th, theme.Warning, " is over "+limit),
+		tokSpan(th, theme.Subtle, " \u00b7 the end won\u2019t load \u00b7 ask Claude to move detail to topic files"),
+	}, max(c.W-mw, 1), max(c.W-mw, 1)) {
+		lead := mark
+		if i > 0 {
+			lead = plainSpan(strings.Repeat(" ", mw))
+		}
+		out = append(out, append(sline{lead}, l...))
+	}
+	return fitLines(out, c.W)
 }
 
 // autoModeNoticeRows renders the auto-mode notice (Header.AutoModeNotice).

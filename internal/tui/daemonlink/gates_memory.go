@@ -10,10 +10,14 @@ const (
 	// GateMemoryView: the /memory pane, which shows instruction files,
 	// memory files or both.
 	GateMemoryView Gate = "memory_view"
+	// GateMemoryIndexOver: memory.list says which load limit a MEMORY.md
+	// is over.
+	GateMemoryIndexOver Gate = "memory_index_over"
 )
 
 func init() {
 	RegisterGate(GateMemoryView, []string{"instructions.list", "memory.list"}, "instructions", "memory")
+	RegisterGate(GateMemoryIndexOver, nil, "memory_index_over")
 	RegisterGate(GateInitPrompt, nil, "instructions")
 	RegisterGate(GateRemember, nil, "memory")
 	RegisterGate(GateRoots, []string{"session.remove_dir"})

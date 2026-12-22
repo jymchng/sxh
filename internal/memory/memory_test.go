@@ -426,3 +426,21 @@ func TestFileCountLimitAndConcurrency(t *testing.T) {
 		t.Fatalf("replace at the limit: %v", err)
 	}
 }
+
+// Claude Code 2.1.354 (D354-21): the limits of MEMORY.md, measured at
+// their edges; the lines are named when both are passed.
+func TestIndexOver(t *testing.T) {
+	line := strings.Repeat("x", 299) + "\n"
+	for _, c := range []struct{ name, content, want string }{
+		{"empty", "", ""},
+		{"200 lines", strings.Repeat("- m\n", 200), ""},
+		{"201 lines", strings.Repeat("- m\n", 201), "lines"},
+		{"25,000 bytes and the last newline", strings.Repeat(line, 83) + strings.Repeat("y", 100) + "\n", ""},
+		{"25,001 bytes", strings.Repeat(line, 83) + strings.Repeat("y", 101) + "\n", "size"},
+		{"both", strings.Repeat(line, 201), "lines"},
+	} {
+		if got := IndexOver(c.content); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

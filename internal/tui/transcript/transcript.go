@@ -82,6 +82,10 @@ type Header struct {
 	// "<entry> · no MCP server configured with that name".
 	// (One entry per line.)
 	ChannelsMissing string
+	// MemoryOver is the load limit the auto memory's MEMORY.md is over
+	// ("200 lines", "its size limit"; "" = none): one warning above the
+	// other notices (Claude Code 2.1.354, D354-21).
+	MemoryOver string
 	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
 	// the header (shown once per install; AutoModeNoticeLines).
 	AutoModeNotice bool

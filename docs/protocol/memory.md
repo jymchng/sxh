@@ -114,12 +114,18 @@ Role: observer. Params: `{session_id}`.
     {"scope": "project", "path": "topics/build.md", "bytes": 2048, "modified_at": "2026-12-01T09:30:00Z"}
   ],
   "roots": {"project": "/var/lib/sxh/projects/-home-u-my-app/memory", "user": "/var/lib/sxh/memory/user"},
-  "index_file": "MEMORY.md"
+  "index_file": "MEMORY.md",
+  "index_over": {"project": "lines"}
 }
 ```
 
 Entries are files only, `user` scope first, each scope sorted by path.
 `roots` are daemon-host paths, for display ("open folder").
+`index_over` (feature `memory_index_over`) names, by scope, the load limit
+a scope's `MEMORY.md` is over, so that its end does not reach the model:
+`lines` (more than 200) or `size` (more than 25,000 bytes). It is absent
+when no index is over a limit and while auto memory is off. The TUI warns
+at the start of a session and in `/status`.
 
 ### `memory.get`
 
