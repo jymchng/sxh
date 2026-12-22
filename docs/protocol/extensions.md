@@ -1082,7 +1082,8 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 - `status`: `idle` (known, not started: servers start lazily on the first
   turn that needs them), `connecting`, `connected`, `failed` (with `error`;
   retried with exponential backoff 1 s → 60 s, five automatic attempts,
-  `next_retry_at`), `needs_auth` (a remote server answered HTTP 401: not
+  `next_retry_at`; a tool call connects a server that was lost at once, and
+  an `mcp_tool` hook's call any failed server), `needs_auth` (a remote server answered HTTP 401: not
   retried until a sign-in), or a gate: `pending_approval`, `denied`,
   `disabled`.
 - `auth` (remote servers only): `none` (no grant stored), `needs_auth`,
