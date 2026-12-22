@@ -100,7 +100,7 @@ var statusTable = map[string]keyStatus{
 	"modelCatalogPublicKey":  stored(whyAccount),
 	"defaultMode":            applied("A top-level \"default\" (user and managed settings) starts interactive sessions in manual mode, as Claude Code 2.1.341; other values are ignored."),
 	"lockedEffortLevel":      applied("Managed settings only: the effort of every call (instead of /effort, --effort, the environment, effortLevel and the effort of skills and agents), under maxEffortLevel; /effort offers no other level."),
-	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model. As in Claude Code, the user settings' level is left out for the models whose default is medium (Opus, Sonnet and Haiku 5.5 and 5.6, Fable 5.2, Mythos 5.2)."),
+	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model. As in Claude Code, the user settings' level is left out for the models whose default is medium (Haiku 5.5, Opus and Sonnet 5.5 and 5.6, Fable 5.2, Mythos 5.2)."),
 	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model."),
 	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
 	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),

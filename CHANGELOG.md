@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.114 — 2026-12-22 — Opus 5.6 and Sonnet 5.6
+
+- **New models, as in Claude Code 2.1.354.** `opus` and the default model are now Opus 5.6, `sonnet` is Sonnet 5.6. Both start at medium effort and have a 1M context window. To stay on the previous model, name it: `/model claude-opus-5-5`.
+- **When an endpoint refuses the newest model**, a session on `opus`, `sonnet` or the default steps down through the two models before it (5.6, 5.5, 5), not one.
+- **Fast mode.** Opus 5.6 has no fast output: a new session with fast mode saved starts on Opus 5.5 unless you chose 5.6, and `/fast` on 5.6 switches to 5.5. `/model` and the start of a session say which speed you get. Fable 5.2 is fast only after `/fast` in that session. `sxh -p` ignores the `fastMode` of the user and project settings.
+- **Saved effort.** The `effortLevel` of your user settings no longer applies to models that start at medium (Opus, Sonnet and Haiku 5.5, Opus and Sonnet 5.6, Fable 5.2, Mythos 5.2); save it for the model with `modelSettings`, or use `--effort`. `maxEffortLevel` now caps a model's default effort too.
+- **Subagents.** Explore runs on Opus when the session is on a Fable or Mythos model.
+- **Prompt caching switches.** `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and `_HAIKU` name the current model of each family.
+- The `claude-api` skill and `/doctor prompt-audit` are those of 2.1.354.
+
 ## v0.1.113 — 2026-12-22 — security and permission fixes; please update
 
 This release fixes five problems in how sxh applies permissions and policy. They are in v0.1.112 and may be in earlier versions. Updating is advised for everyone, above all if you open repositories you did not write, use `Read(...)` deny rules, guard hooks or model allowlists. Each now behaves as in Claude Code 2.1.354.
