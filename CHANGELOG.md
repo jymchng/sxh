@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.114 — 2026-12-22 — Opus 5.6 and Sonnet 5.6
+## v0.1.114 — 2026-12-22 — Opus 5.6 and Sonnet 5.6; print mode
 
 - **New models, as in Claude Code 2.1.354.** `opus` and the default model are now Opus 5.6, `sonnet` is Sonnet 5.6. Both start at medium effort and have a 1M context window. To stay on the previous model, name it: `/model claude-opus-5-5`.
 - **When an endpoint refuses the newest model**, a session on `opus`, `sonnet` or the default steps down through the two models before it (5.6, 5.5, 5), not one.
@@ -10,6 +10,13 @@
 - **Prompt caching switches.** `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and `_HAIKU` name the current model of each family.
 - **MCP sign-ins.** A sign-in the model starts finishes from your browser again, without a second question in sxh. A redirect URL that the model submits instead now needs your approval each time, in every permission mode and whatever rule allows the tool; before, sxh accepted it without asking, and a URL from someone else could have connected the server to their account. The feature `mcp_sign_in_confirm` is gone; approvals have a new field `about.default_no`.
 - **MCP permission prompts** are titled "Tool use", show `&` in URLs as itself and draw no empty box for a call without arguments.
+- **`sxh -p` waits for workflows.** It left after the first reply while a dynamic workflow still ran; now it waits and prints the follow-up. The wait limit does not cut off a pending wakeup.
+- **Refused replies.** When a model's safeguards stop a reply, sxh asks it once to go on; a second refusal ends the turn with an error. `sxh -p` then exits 1; before, it printed the partial text and exited 0.
+- **`--json-schema`.** A valid answer ends the turn. A model that never gives one is reminded once, and the run then ends with success and no `structured_output`; five answers that do not match end it with an error (`MAX_STRUCTURED_OUTPUT_RETRIES` changes the number). An agent with a `tools` list can now give one too.
+- **Hooks that stop a prompt.** `sxh -p` prints the hook's text and exits 0; in the terminal, a blocked prompt goes back to the input box. A SubagentStop hook that continues a workflow's agent now changes what the agent returns.
+- **Sessions that are not saved.** `CLAUDE_CODE_SKIP_PROMPT_HISTORY` is read in the terminal and in `-p`. Deleting a session deletes the output files of its background commands.
+- **Subagents** get the same tools as in Claude Code 2.1.354, in the foreground and in the background. Fixed: starting a subagent could block all later ones when no model was large enough.
+- `sxh -p` reports the real `fast_mode_state`; `/fast on` there needs `fastMode` in `--settings`. Wakeups fire at whole minutes.
 - The `claude-api` skill and `/doctor prompt-audit` are those of 2.1.354.
 
 ## v0.1.113 — 2026-12-22 — security and permission fixes; please update

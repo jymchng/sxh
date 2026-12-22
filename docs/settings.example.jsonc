@@ -81,14 +81,14 @@
 
   // The default model: "provider/model", "provider/" (that provider's
   // default), an alias, or a bare model id.
-  "model": "anthropic/claude-opus-5-5",
+  "model": "anthropic/claude-opus-5-6",
 
   // Models tried in order when the main model stays overloaded.
   "fallbackModel": ["gateway/qwen3-coder"],
 
   // The models /model offers. With enforceAvailableModels the list is
   // also enforced for --model and the model setting.
-  "availableModels": ["anthropic/claude-opus-5-5", "gateway/qwen3-coder"],
+  "availableModels": ["anthropic/claude-opus-5-6", "gateway/qwen3-coder"],
   "enforceAvailableModels": false,
 
   // Extra rows of the /model picker (user, flag or managed only).
@@ -112,7 +112,7 @@
 
   // Per-model overrides, by model id.
   "modelSettings": {
-    "claude-opus-5-5": { "effortLevel": "high", "autoCompactWindow": "auto" }
+    "claude-opus-5-6": { "effortLevel": "high", "autoCompactWindow": "auto" }
   },
 
   // Extended thinking on by default (false turns it off).
@@ -125,7 +125,7 @@
   "fastMode": false,
   "fastModePerSessionOptIn": false,
   // Model of the Advisor tool; setting it offers the tool.
-  "advisorModel": "anthropic/claude-opus-5-5",
+  "advisorModel": "anthropic/claude-opus-5-6",
   // Prompt cache lifetime requested for the main session and for
   // subagents: "5m" or "1h".
   "promptCacheTtl": "5m",
