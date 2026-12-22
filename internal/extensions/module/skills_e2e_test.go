@@ -120,7 +120,7 @@ func TestSkillPaths(t *testing.T) {
 	if sys := modelContext(reqs[0]); !strings.Contains(sys, "always") || strings.Contains(sys, "gostyle") || strings.Contains(sys, "Docs rules") {
 		t.Fatalf("skills offered before any matching file:\n%s", sys)
 	}
-	if txt := reqText(reqs[1]); !strings.Contains(txt, `unknown skill \"gostyle\"`) || strings.Contains(txt, "GOSTYLE-BODY") {
+	if txt := reqText(reqs[1]); !strings.Contains(txt, `Unknown skill: gostyle`) || strings.Contains(txt, "GOSTYLE-BODY") {
 		t.Fatalf("inactive skill was loadable: %s", txt)
 	}
 

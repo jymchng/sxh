@@ -136,7 +136,7 @@ func TestSkillTool(t *testing.T) {
 	if txt := reqText(reqs[1]); !strings.Contains(txt, "GREETER-BODY") || !strings.Contains(txt, "Base directory for this skill") {
 		t.Fatalf("skill body not returned: %s", txt)
 	}
-	if txt := reqText(reqs[2]); strings.Contains(txt, "HIDDEN-BODY") || !strings.Contains(txt, `unknown skill \"hidden\"`) {
+	if txt := reqText(reqs[2]); strings.Contains(txt, "HIDDEN-BODY") || !strings.Contains(txt, `Skill hidden cannot be used with Skill tool due to disable-model-invocation`) {
 		t.Fatalf("hidden skill was loadable: %s", txt)
 	}
 	loaded := e.events(sid, "skill.loaded")

@@ -500,7 +500,7 @@ func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name stri
 	if !ok {
 		return ""
 	}
-	return NotLoadedText(d, input)
+	return tools.ToolUseError(NotLoadedText(d, input))
 }
 
 // notLoaded returns the definition of a deferred tool that the
