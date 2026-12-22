@@ -158,8 +158,8 @@ Rules for these files:
 ### Implementation agents
 
 - Implementation subagents run on the **Fable** model; when Fable is
-  rate-limited they are relaunched on **Opus 5.5** (owner instruction,
-  2026-12-02), taking over the stopped agent's worktree and branch.
+  rate-limited they are relaunched on the current **Opus** (owner
+  instructions, 2026-12-02 and 2026-12-22), taking over the stopped agent's worktree and branch.
   Research and review agents are not bound by this rule.
 - Every implementation brief includes the git rules above and the
   acceptance checks below.
