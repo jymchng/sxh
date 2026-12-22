@@ -1467,3 +1467,36 @@ func TestCompactJSONKeepsURLs(t *testing.T) {
 		t.Fatalf("args = %s", got)
 	}
 }
+
+// TestPermissionMCPNoArguments: an MCP call without arguments has no
+// box, and an answer too long for the row names "this tool" (Claude Code
+// 2.1.354, live: captures cc-2.1.354/mcp-signin/screens-browser.txt).
+func TestPermissionMCPNoArguments(t *testing.T) {
+	dir := "/home/user/" + strings.Repeat("long/", 14) + "ws"
+	s := richSession(t, "mcp__osrv__hello", map[string]any{}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Tool use",
+		About: &state.ToolAbout{Name: "osrv — Hello", Description: "Says hello"},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"},
+			{Scope: "local", Label: "Yes, and don't ask again for osrv — Hello commands in " + dir}},
+	}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	want := strings.Join([]string{
+		" Tool use",
+		" osrv — Hello Tool: (MCP)",
+		"",
+		" About the osrv — Hello Tool:",
+		" │ Says hello",
+		"",
+		" │ This tool: osrv — Hello",
+		" Do you want to proceed?",
+		" ❯ 1. Yes",
+		"   2. Yes, and don't ask again for this tool in this project",
+		"   3. No",
+		"",
+		" tab to amend · esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 120, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("view:\n%s\n--- want\n%s", got, want)
+	}
+}

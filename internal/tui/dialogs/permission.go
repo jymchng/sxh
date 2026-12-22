@@ -1,6 +1,7 @@
 package dialogs
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/codemode"
@@ -1362,6 +1363,7 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		if a.About != nil && a.About.Name != "" {
 			name = term.Sanitize(a.About.Name, term.Inline)
 			sp.about, sp.aboutText = name, a.About.Description
+			sp.thisTool = name
 		}
 		if defaultNo(a) {
 			// Claude Code 2.1.354's approval of a pasted sign-in URL
@@ -1377,6 +1379,11 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		}
 		if defaultNo(a) {
 			sp.args = args
+		}
+		if sp.aboutText != "" && string(bytes.TrimSpace(args)) == "{}" {
+			// A call without arguments has no box (Claude Code 2.1.354,
+			// live: captures cc-2.1.354/mcp-signin/screens-browser.txt).
+			sp.noBox = true
 		}
 		return sp
 	}

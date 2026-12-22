@@ -79,3 +79,36 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏸ manual mode on · ? for shortcuts
 
+===== default: second (the server's own tool asks)
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user00000/.cache/sxh-own106-signin/run/2.1.354/claude-code/osdef.tui/ws
+
+❯ probe os
+
+  Called osrv
+
+● Open the link please.
+
+✻ Cooked for 1s · done 11:01 AM
+
+❯ second try
+
+  Calling osrv…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ osrv — Hello Tool: (MCP)
+
+ About the osrv — Hello Tool:
+ │ Says hello
+
+ │ This tool: osrv — Hello
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for this tool in this project
+   3. No
+
+ tab to amend · esc to cancel
+
