@@ -3683,7 +3683,7 @@
   "CONF-70": {
     "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md; internal/application/execution.go CanonicalModel",
     "status": "done",
-    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors; internal/providers: TestDefaultFallbackAfterThird529",
+    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors; internal/providers: TestDefaultFallbackAfterThird529; internal/usage: TestStepDownTwoModels, TestNoStepBelowAnAnsweredModel",
     "notes": "2026-12-10 (worktree-agent-wire7): the fallback takes over after the third 529, as Claude Code 2.1.339 (DefaultFallbackAfter 3), and an alias is sent as the model id (sonnet -> claude-sonnet-5-5) with thinking and effort (parity harness model/fallback)."
   },
   "CONF-71": {
@@ -4484,12 +4484,12 @@
   "PROMPT-27": {
     "impl": "internal/providers/fastmode.go; internal/application/fastmode.go; internal/usage/fastmode.go; internal/tui/app/cmd_fast.go; cmd/sxh/headless.go",
     "status": "done",
-    "tests": "internal/usage: TestFastModeSameModel, TestFastModeSwitchesAnthropicModel; internal/providers/anthropic: TestFastModeSpeed; internal/providers/openai: TestFastModeServiceTier; internal/tui/app: TestFastCommandSavesChoice; cmd/sxh: TestHeadlessFastCommand"
+    "tests": "internal/usage: TestFastModeSameModel, TestFastModeSwitchesAnthropicModel; internal/providers/anthropic: TestFastModeSpeed; internal/providers/openai: TestFastModeServiceTier; internal/tui/app: TestFastCommandSavesChoice; cmd/sxh: TestHeadlessFastCommand; 2.1.354 (OWN-106): internal/application: TestFastModeModelAtTheStart, TestFastModeScopes; internal/usage: TestFastModeOpus55; internal/tui/app: TestFastNotes, TestFastStartNotice, TestFastPickerNote"
   },
   "PROMPT-28": {
     "impl": "internal/ccprompt/agents_cc.go, agents_cc_adapt.go; internal/agents/definition.go; internal/application/agents_builtin.go; internal/extensions/module/guide_setup.go; 2.1.351 guide agent prompt and /feedback off under the nonessential-traffic variable: internal/ccprompt/agents_cc_adapt.go, internal/application/agents_builtin.go, internal/extensions/module/guide_setup.go, internal/tui/app/cmd_feedback.go",
     "status": "done",
-    "tests": "internal/ccprompt: TestBuiltinAgentTextsAsClaudeCode; internal/agents: TestClaudeCodeBuiltinAgents; TestGuideFeedbackOff, TestGuideOrder, TestFeedbackOffWithoutNonessentialTraffic",
+    "tests": "internal/ccprompt: TestBuiltinAgentTextsAsClaudeCode; internal/agents: TestClaudeCodeBuiltinAgents; TestGuideFeedbackOff, TestGuideOrder, TestFeedbackOffWithoutNonessentialTraffic; internal/application: TestBuiltinAgentModels354",
     "notes": "close351: guide-prompt.txt, feedback-a..f.txt"
   },
   "PROMPT-29": {

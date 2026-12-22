@@ -21,7 +21,7 @@ const (
 	EnvAnthropicKey = "ANTHROPIC_API_KEY"
 	EnvOpenAIKey    = "OPENAI_API_KEY"
 
-	DefaultAnthropicModel = "claude-opus-5-5"
+	DefaultAnthropicModel = "claude-opus-5-6"
 	DefaultOpenAIModel    = "gpt-5"
 
 	// ProviderTypeUnconfigured is the type of the placeholder provider a

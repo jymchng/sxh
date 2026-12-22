@@ -19,7 +19,9 @@ import (
 // docs/cc-parity/captures/cc-2.1.346/bundled-skills; re-captured from
 // 2.1.353 on 2026-12-20, when claude-api, dataviz, debug, doctor,
 // plugin-authoring, run-skill-generator and update-config changed; see
-// docs/cc-parity/captures/cc-2.1.353/bundled-skills), with the parity
+// docs/cc-parity/captures/cc-2.1.353/bundled-skills; claude-api and
+// /doctor prompt-audit re-captured from 2.1.354 on 2026-12-22, see
+// docs/cc-parity/captures/cc-2.1.354/bundled-skills), with the parity
 // substitutions applied and
 // the paths written {{DIR}} (the skill's files), {{HOME}} (the user
 // configuration directory), {{WS}} (the workspace) and {{SID}} (the

@@ -38,21 +38,43 @@ type FastModeResult struct {
 // session's model has no fast output (Claude Code's czo: mainLoopModel
 // set to the fast model).
 func (m *Module) rewriteFastMode(ctx context.Context, sess *session.Session, changes map[string]string) {
-	if changes[application.ConfigFastMode] != "true" || sess == nil {
+	if sess == nil {
 		return
 	}
-	if _, ok := changes[application.ConfigModel]; ok {
+	mode, set := changes[application.ConfigFastMode]
+	_, newModel := changes[application.ConfigModel]
+	if _, ok := changes[application.ConfigProvider]; ok || newModel {
+		// Another model: Fable 5.2 is not fast until /fast is given on
+		// it ("Fast mode OFF (/fast turns it on)").
+		if sess.Config[application.ConfigFastModeModel] != "" {
+			changes[application.ConfigFastModeModel] = ""
+		}
 		return
 	}
-	if _, ok := changes[application.ConfigProvider]; ok {
+	if !set {
 		return
 	}
 	p, model := m.app.ModelSelection(sess)
+	if mode == "false" {
+		// The session started on fast mode's model instead of the
+		// default one: it stays there (Claude Code 2.1.354).
+		if sess.Config[application.ConfigModel] == "" && m.app.FastModeStartsOn(sess) {
+			changes[application.ConfigProvider], changes[application.ConfigModel] = p, model
+		}
+		changes[application.ConfigFastModeModel] = ""
+		return
+	}
+	if mode != "true" {
+		return
+	}
+	id := m.app.CanonicalModel(ctx, p, model)
 	spec, ok := m.catalog.Spec(p)
-	if !ok || providers.FastModeSupported(spec.Type, model) {
+	if !ok || providers.FastModeSupported(spec.Type, id) {
+		changes[application.ConfigFastModeModel] = id
 		return
 	}
 	changes[application.ConfigProvider], changes[application.ConfigModel] = p, providers.FastModeModel
+	changes[application.ConfigFastModeModel] = providers.FastModeModel
 }
 
 // fastModelAllowed reports whether the settings allow fast mode's model
@@ -72,12 +94,13 @@ func (m *Module) fastModelAllowed(ctx context.Context, sess *session.Session, p,
 		spec.Type != "anthropic"
 }
 
-// displayName is a model's catalog display name, else its id.
+// displayName is a model's catalog display name, else Claude Code's name
+// of it ("Opus 5.5"), else its id.
 func (m *Module) displayName(ctx context.Context, provider, model string) string {
 	if info, _, _ := m.catalog.Resolve(ctx, provider, model); info.Display != "" {
 		return info.Display
 	}
-	return model
+	return ccprompt.ModelName(model)
 }
 
 // fastPrice is Claude Code's A6s, mapped per provider type.
@@ -98,7 +121,10 @@ func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*Fast
 	if err != nil {
 		return nil, err
 	}
-	on := m.app.FastModeOn(ctx, sess)
+	p0, m0 := m.app.ModelSelection(sess)
+	// A model at standard speed is not in fast mode, whatever the
+	// setting says: /fast then turns it on.
+	on := m.app.FastModeActive(ctx, sess, p0, m.app.CanonicalModel(ctx, p0, m0))
 	refuse := func(text string) (*FastModeResult, error) {
 		return &FastModeResult{Enabled: on, Text: text}, nil
 	}
@@ -116,7 +142,6 @@ func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*Fast
 	default:
 		return refuse(`Unknown argument "` + arg + `". Use: /fast [on|off]`)
 	}
-	p0, m0 := m.app.ModelSelection(sess)
 	if enable && !m.fastModelAllowed(ctx, sess, p0, m0) {
 		name, _ := m.fastTarget(ctx, p0, m0)
 		return refuse("Fast mode unavailable: " + name + " is not in your organization's allowed models")
@@ -176,7 +201,7 @@ func fastModeRoute(s *server.Server, mod func() (*Module, *jsonrpc.Error)) serve
 func (m *Module) fastTarget(ctx context.Context, provider, model string) (display string, preview bool) {
 	spec, _ := m.catalog.Spec(provider)
 	target := model
-	if !providers.FastModeSupported(spec.Type, model) {
+	if !providers.FastModeSupported(spec.Type, m.app.CanonicalModel(ctx, provider, model)) {
 		target = providers.FastModeModel
 	}
 	display = "Opus"

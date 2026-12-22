@@ -22,7 +22,7 @@ type ClaudeWindows struct {
 
 // claudeTunedAuto are the 1M models whose "auto" window is 400k.
 var claudeTunedAuto = []string{
-	"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5",
+	"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5",
 	"claude-fable-5", "claude-mythos-5", "claude-opus-4-7", "claude-opus-4-8",
 }
 
@@ -58,7 +58,7 @@ func ClaudeContextWindows(model string) (ClaudeWindows, bool) {
 
 // claudeNoThinkingOff are the models of Claude Code 2.1.337's catalog
 // with the rejects_disabled_thinking capability.
-var claudeNoThinkingOff = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5"}
+var claudeNoThinkingOff = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5"}
 
 // RejectsDisabledThinking reports a Claude model that cannot turn
 // thinking off ("Thinking can't be turned off for Opus 5.5").
@@ -74,16 +74,37 @@ func RejectsDisabledThinking(model string) bool {
 
 // fastOutputModels are the Claude models with fast output (Claude Code's
 // /fast without a model switch, and its initialize answer's
-// supportsFastMode: Opus 4.8 and later, Fable 5.2, Mythos 5.2).
+// supportsFastMode: Opus 4.8, 5 and 5.5, Fable 5.2, Mythos 5.2; not Opus
+// 5.6, Claude Code 2.1.354).
 var fastOutputModels = []string{"opus-4-8", "opus-5", "fable-5-2", "mythos-5-2"}
+
+// FastModel is the model fast mode runs on when the session's has no
+// fast output.
+const FastModel = "claude-opus-5-5"
+
+// StandardSpeedOpus is the Opus without fast output that Claude Code
+// 2.1.354 names in its fast mode texts ("Opus 5.6 runs at standard
+// speed"): the family's newest model, newer than fast mode's.
+const StandardSpeedOpus = "claude-opus-5-6"
 
 // FastOutput reports a Claude model that gives fast output itself.
 func FastOutput(model string) bool {
 	m := strings.ToLower(model)
+	if strings.Contains(m, "opus-5-6") {
+		return false
+	}
 	for _, s := range fastOutputModels {
 		if strings.Contains(m, s) {
 			return true
 		}
 	}
 	return false
+}
+
+// FastOptIn reports a model with fast output that a saved fastMode does
+// not speed up: /fast turns it on in each session (Claude Code
+// 2.1.353 and 2.1.354, probes of 2026-12-22: Fable 5.2, Mythos 5.2).
+func FastOptIn(model string) bool {
+	m := strings.ToLower(model)
+	return FastOutput(m) && (strings.Contains(m, "fable-") || strings.Contains(m, "mythos-"))
 }

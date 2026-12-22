@@ -286,7 +286,7 @@ in the guide: [configuration.md, Providers](configuration.md#providers).
 
 ```json
 {
-  "model": "claude/claude-opus-5-5",
+  "model": "claude/claude-opus-5-6",
   "providers": {
     "claude":  { "type": "anthropic", "apiKeyEnv": "ANTHROPIC_API_KEY", "discoverModels": true },
     "gateway": { "type": "openai",
@@ -365,7 +365,7 @@ Every model call sends an explicit output limit (`max_tokens`, or
 `max_completion_tokens` per `maxTokensField`), as Claude Code 2.1.337
 does: the model's default output limit, capped at its upper limit.
 
-- Claude models: Claude Code's table (for example `claude-sonnet-5-5`
+- Claude models: Claude Code's table (for example `claude-sonnet-5-6`
   128000, `claude-sonnet-5` 64000/128000, `claude-sonnet-4-5` 32000/64000,
   `claude-opus-4-1` 32000), also when served through a gateway.
 - Other models: the limit the model catalog states (a model's
@@ -533,7 +533,7 @@ stored with `sxh auth set`:
 
 | Key found | Provider | Model | Base URL |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY`, or a key stored for `anthropic` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
+| `ANTHROPIC_API_KEY`, or a key stored for `anthropic` | `anthropic` | `claude-opus-5-6` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
 | `OPENAI_API_KEY`, or a key stored for `openai` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
 
 `SXH_PROVIDER_MODEL` selects another model. The key is referenced by the
@@ -898,8 +898,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ENABLE_TASKS` | `CLAUDE_CODE_ENABLE_TASKS` | reads | false offers TodoWrite in place of the task list tools (when they are offered) |
 | `SXH_TASK_LIST_ID` | `CLAUDE_CODE_TASK_LIST_ID` | reads | the task list a session works on (the directory under ~/.sxh/tasks/); by default the id of its main session, shared with its subagents |
 | `SXH_TODO_REMINDER_MODE` | `CLAUDE_CODE_TODO_REMINDER_MODE` | reads | off stops the reminder to use the task tools (or TodoWrite) after 10 assistant messages without them |
-| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the model of Claude Code's sonnet alias on an anthropic provider (sonnet, sonnet[1m], opusplan outside plan mode, haiku in plan mode; default claude-sonnet-5-5); the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6) |
-| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the model of Claude Code's opus alias on an anthropic provider (opus, opus[1m], best, default, opusplan in plan mode; default claude-opus-5-5), also the default model of the provider sxh sets up from the environment; the opus model DISABLE_PROMPT_CACHING_OPUS names |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the model of Claude Code's sonnet alias on an anthropic provider (sonnet, sonnet[1m], opusplan outside plan mode, haiku in plan mode; default claude-sonnet-5-6); the sonnet model DISABLE_PROMPT_CACHING_SONNET names |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the model of Claude Code's opus alias on an anthropic provider (opus, opus[1m], best, default, opusplan in plan mode; default claude-opus-5-6), also the default model of the provider sxh sets up from the environment; the opus model DISABLE_PROMPT_CACHING_OPUS names |
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the model of Claude Code's fable alias on an anthropic provider (fable, fable[1m]; default claude-fable-5-2); the fable model DISABLE_PROMPT_CACHING_FABLE names (any claude-fable- model counts too) |
 | `SXH_IS_SANDBOX` | `IS_SANDBOX` | reads | 1 says the machine is a sandbox: the superuser may use --dangerously-skip-permissions |
 | `SXH_SESSIONEND_HOOKS_TIMEOUT_MS` | `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | reads | time budget of SessionEnd hooks in milliseconds (default 1.5 s, or the largest hook timeout up to 60 s; at most an hour) |

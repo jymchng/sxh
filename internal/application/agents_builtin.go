@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -43,7 +44,24 @@ func (m *AgentsModule) builtinAgent(ctx context.Context, parent *session.Session
 		def.SystemPrompt = ccprompt.StatuslinePrompt(shownDir(settings.UserConfigDir()))
 	}
 	def.Model = m.builtinAgentModel(parent, cfg, def.Model)
+	if def.Name == agents.Explore && def.Model == "" && m.onFable(ctx, parent, cfg) {
+		def.Model = "opus"
+	}
 	return def
+}
+
+// onFable reports a child that would inherit a Fable or Mythos model of
+// an anthropic provider: Claude Code runs Explore on Opus then
+// (2.1.353 and 2.1.354, probes of 2026-12-22: Fable 5.1 and 5.2, Mythos
+// 5.2; the other built-ins and an Explore call that names a model keep
+// theirs).
+func (m *AgentsModule) onFable(ctx context.Context, parent *session.Session, cfg map[string]string) bool {
+	provName, model := m.s.ModelSelection(&session.Session{ID: parent.ID, WorkspacePath: parent.WorkspacePath, Config: cfg})
+	if m.s.ProviderType(provName) != "anthropic" {
+		return false
+	}
+	id := claudemodel.Canonical(m.s.canonicalModel(ctx, provName, model))
+	return strings.HasPrefix(id, "claude-fable-") || strings.HasPrefix(id, "claude-mythos-")
 }
 
 // builtinAgentModel resolves the built-ins' Claude Code aliases: "haiku"
@@ -63,7 +81,7 @@ func (m *AgentsModule) builtinAgentModel(parent *session.Session, cfg map[string
 		if restricted {
 			return model // the family's newest allowed model (childModel)
 		}
-		return "claude-sonnet-5-5"
+		return claudemodel.FamilyModel("sonnet")
 	}
 	if fast := m.s.smallFastModel(context.Background(), parent, prov, provName, current); fast != current {
 		if restricted && !m.s.settingsModelAllowed(parent, fast) {

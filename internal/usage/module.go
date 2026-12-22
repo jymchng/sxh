@@ -371,11 +371,21 @@ func (m *Module) afterModelCall(_ context.Context, cs *agent.CallState, res *age
 		return
 	}
 	m.mu.Lock()
+	var served fbTarget
 	steps := activeSteps(st.fbs)
+	if steps > 0 && steps <= len(st.chain) {
+		served = st.chain[steps-1]
+	}
 	m.mu.Unlock()
-	if steps == 0 && res != nil && cs.Request != nil {
+	switch {
+	case res == nil || cs.Request == nil:
+	case steps == 0:
 		// The call's own model answered (stepMemory).
 		m.noteAnswered(cs.SessionID, cs.ProviderName, cs.Request.Model)
+	case served.provider != "":
+		// A model stepped down to counts too: its own later refusal is
+		// the turn's error (capture cc-2.1.354/models56-step-down).
+		m.noteAnswered(cs.SessionID, served.provider, served.info.ID)
 	}
 	if _, wrapped := cs.Provider.(*providers.WithFallback); !wrapped {
 		return // already selected the fallback directly

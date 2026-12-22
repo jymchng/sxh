@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
@@ -30,6 +32,76 @@ type fastState struct {
 	model   string
 	preview bool
 	seen    string // the provider/model model.list was last asked for
+	noticed bool   // fastStartNotice had its turn
+	started string // the model the session started on
+}
+
+// fastSpeedNote is what Claude Code 2.1.354 adds to "Set model to …"
+// while fast mode is on (live, 2026-12-22): whether the new model runs
+// fast. "" with fast mode off.
+func (m *Model) fastSpeedNote(model string) string {
+	if !m.fastModeOn() {
+		return ""
+	}
+	id := claudemodel.Canonical(model)
+	switch {
+	case !strings.HasPrefix(id, "claude-"):
+		return " · Fast mode ON" // other providers speed every model up
+	case id == claudemodel.StandardSpeedOpus:
+		return " · Standard speed on this model (fast mode setting is on)"
+	case claudemodel.FastOptIn(id):
+		return " · Fast mode OFF (/fast turns it on)"
+	case claudemodel.FastOutput(id):
+		return " · Fast mode ON"
+	}
+	return " · Fast mode OFF"
+}
+
+// fastPickerNote is the line under the model picker's effort row while
+// fast mode is on ("" else).
+func (m *Model) fastPickerNote() string {
+	if !m.fastModeOn() {
+		return ""
+	}
+	id := claudemodel.Canonical(m.currentModelID())
+	switch {
+	case id == claudemodel.StandardSpeedOpus:
+		return "Fast mode setting is on (/fast). " + ccprompt.ModelName(id) + " runs at standard speed."
+	case !strings.HasPrefix(id, "claude-") || claudemodel.FastOutput(id) && (!claudemodel.FastOptIn(id) || m.s.Info().Config["fast_mode"] == "true"):
+		return "Fast mode is on (/fast). Switching models can turn it off."
+	}
+	return ""
+}
+
+// fastStartNotice is Claude Code 2.1.354's notification at the start of
+// a session with fastMode saved, once the effort notice has gone: the
+// default Opus has no fast output, so the session stays on the previous
+// one, or runs at standard speed when the user chose the new one.
+func (m *Model) fastStartNotice(waiting bool) {
+	fs := feature[fastState](m, "fast")
+	if fs.noticed || m.prefs == nil || m.s == nil || !m.s.Loaded() || state.ModelCatalog(m.s) == nil {
+		return
+	}
+	if fs.started == "" {
+		fs.started = m.currentModelID()
+	}
+	if waiting || m.toasts.Current(m.now) != "" {
+		return
+	}
+	fs.noticed = true
+	if !m.fastModeOn() || m.currentModelID() != fs.started { // switched since: said there
+		return
+	}
+	fast, newest := ccprompt.ModelName(claudemodel.FastModel), ccprompt.ModelName(claudemodel.StandardSpeedOpus)
+	switch claudemodel.Canonical(m.currentModelID()) {
+	case claudemodel.StandardSpeedOpus:
+		m.toasts.Show(newest+" runs at standard speed · /fast switches to "+fast, m.now, effortNoticeFor)
+	case claudemodel.FastModel:
+		saved := strings.TrimSuffix(strings.ToLower(m.prefs.String(prefs.Model)), claudemodel.Long)
+		if m.s.Info().Config["model"] == "" && (saved == "" || saved == "opus") {
+			m.toasts.Show("Staying on "+fast+" for fast mode · /model to try "+newest, m.now, effortNoticeFor)
+		}
+	}
 }
 
 // fastModelName is the model /fast uses (Claude Code's r5t), "Opus"

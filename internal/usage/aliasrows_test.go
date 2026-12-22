@@ -22,7 +22,7 @@ func TestFamilyRows(t *testing.T) {
 	t.Setenv("ANTHROPIC_DEFAULT_HAIKU_MODEL", "x-haiku")
 	t.Setenv("ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME", "Tiny")
 	e := start(t, func(c *config.Config) {
-		c.Providers.Registry["claude"] = config.ProviderConfig{Type: "anthropic", Model: "claude-opus-5-5",
+		c.Providers.Registry["claude"] = config.ProviderConfig{Type: "anthropic", Model: "claude-opus-5-6",
 			BaseURL: "http://127.0.0.1:1", APIKeyEnv: "SXH_TEST_NO_KEY"}
 	})
 	l, err := usage.FromServices(e.d.App).ModelList(context.Background(), e.sid)
@@ -42,7 +42,7 @@ func TestFamilyRows(t *testing.T) {
 		got = append(got, row{m.Model, m.Resolved, m.Display, m.Description})
 	}
 	want := []row{
-		{"opus", "claude-opus-5-5", "Opus", "Opus 5.5 · For complex work and everyday tasks"},
+		{"opus", "claude-opus-5-6", "Opus", "Opus 5.6 · For complex work and everyday tasks"},
 		{"fable", "claude-fable-5-2", "Fable", "Fable 5.2 · For your toughest challenges"},
 		{"sonnet", "claude-sonnet-4-6", "Sonnet 4.6", "Custom Sonnet model (claude-sonnet-4-6)"},
 		{"haiku", "x-haiku", "Tiny", "Custom Haiku model"},

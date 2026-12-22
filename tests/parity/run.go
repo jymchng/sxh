@@ -187,7 +187,7 @@ func (p Program) ownArgs(r Run) []string {
 func Env(p Program, r Run, home, short, stubURL, caPath string) []string {
 	m := map[string]string{
 		"HOME":    home,
-		"PATH":    "/usr/local/bin:/usr/bin:/bin",
+		"PATH":    runPath(),
 		"TERM":    "xterm-256color",
 		"LANG":    "C.UTF-8",
 		"SHELL":   "/bin/bash",
@@ -414,3 +414,13 @@ func runTUI(ctx context.Context, p Program, r Run, env []string, ws, short, sock
 }
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// runPath is the PATH of a run: the system's, after PARITY_PATH (a
+// directory with a tool the machine lacks there, such as socat for the
+// sandbox runs).
+func runPath() string {
+	if p := os.Getenv("PARITY_PATH"); p != "" {
+		return p + ":/usr/local/bin:/usr/bin:/bin"
+	}
+	return "/usr/local/bin:/usr/bin:/bin"
+}

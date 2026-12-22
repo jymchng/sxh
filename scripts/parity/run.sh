@@ -11,10 +11,11 @@
 #                                            # for the CI test (tests/parity/testdata/golden)
 #   scripts/parity/run.sh --compare-only     # rebuild the report from the last runs
 #
-# Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.353,
-# else ~/.local/share/claude-versions/2.1.353),
+# Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.354,
+# else ~/.local/share/claude-versions/2.1.354),
 # PARITY_OUT (default ~/.cache/sxh-parity: on disk, /tmp may be a small
-# tmpfs), PARITY_PARALLEL (default 3).
+# tmpfs), PARITY_PARALLEL (default 3), PARITY_PATH (a directory put before
+# the system's in the runs' PATH: Claude Code's sandbox needs socat).
 #
 # Isolation: each run has its own HOME and CLAUDE_CONFIG_DIR, a dummy
 # ANTHROPIC_API_KEY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, and
@@ -33,8 +34,8 @@ mkdir -p "$GOTMPDIR"
 
 claude=${CLAUDE_BIN:-}
 if [ -z "$claude" ]; then
-	claude=$HOME/.local/share/claude/versions/2.1.353
-	[ -x "$claude" ] || [ ! -x "$HOME/.local/share/claude-versions/2.1.353" ] || claude=$HOME/.local/share/claude-versions/2.1.353
+	claude=$HOME/.local/share/claude/versions/2.1.354
+	[ -x "$claude" ] || [ ! -x "$HOME/.local/share/claude-versions/2.1.354" ] || claude=$HOME/.local/share/claude-versions/2.1.354
 fi
 out=${PARITY_OUT:-$HOME/.cache/sxh-parity}
 parallel=${PARITY_PARALLEL:-3}

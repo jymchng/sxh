@@ -88,7 +88,7 @@ func Sections(m Main) []string {
 	if lead := ModelLead(m.Model); lead != "" {
 		out = append(out, lead)
 	}
-	out = append(out, Pronouns, ActionCaution, Privacy)
+	out = append(out, Pronouns, actionCaution(m.Model), Privacy)
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
 	}

@@ -1,6 +1,9 @@
 package claudemodel
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func only(ids ...string) func(string) bool {
 	return func(id string) bool {
@@ -46,7 +49,7 @@ func TestEntryModel(t *testing.T) {
 	for entry, want := range map[string]string{
 		"claude-sonnet-5": "claude-sonnet-5", "Claude-Sonnet-5-5": "claude-sonnet-5-5", "sonnet-4-6": "claude-sonnet-4-6",
 		"claude-sonnet-4-6[1m]": "claude-sonnet-4-6[1m]", "claude-sonnet-5-5[1m]": "claude-sonnet-5-5",
-		"sonnet": "claude-sonnet-5-5", "best": "claude-opus-5-5", "opusplan": "claude-sonnet-5-5",
+		"sonnet": "claude-sonnet-5-6", "best": "claude-opus-5-6", "opusplan": "claude-sonnet-5-6",
 		"default": "", "nonsense": "", "": "", "my-opus": "",
 	} {
 		if got := EntryModel(entry, all); got != want {
@@ -66,12 +69,12 @@ func TestModelTablesAgree(t *testing.T) {
 		if len(row) == 0 || row[0] != id {
 			t.Errorf("%s: catalog %v does not start with %s", f, row, id)
 		}
-		if p := familyPrevious[f]; p != "" && row[1] != p {
-			t.Errorf("%s: catalog %v, previous model %s", f, row, p)
+		if p := familyPrevious[f]; len(p) > 0 && !slices.Equal(row[1:1+len(p)], p) {
+			t.Errorf("%s: catalog %v, previous models %v", f, row, p)
 		}
 	}
 	def, _ := ResolveAlias("default", false, nil)
-	if got := ReplacedDefault(def); got == "" || got != familyPrevious["opus"] {
+	if got := ReplacedDefault(def); got == "" || got != familyPrevious["opus"][0] {
 		t.Errorf("the default %s replaced %q", def, got)
 	}
 }

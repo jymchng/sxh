@@ -454,11 +454,11 @@ func TestModelEntriesAsClaudeCode(t *testing.T) {
 		{`["claude-haiku-4-5"]`, "claude-haiku-4-5-20251001", true, true},
 		{`["claude-haiku-4-5-20251001"]`, "claude-haiku-4-5", false, false},
 		{`["claude-haiku-4-5-20251001"]`, "claude-haiku-4-5-20251001", false, true},
-		{`["best"]`, "claude-opus-5-5", false, true},
-		{`["best"]`, "claude-opus-5-5", true, false},
-		{`["opusplan"]`, "claude-sonnet-5-5", false, true},
-		{`["opusplan"]`, "claude-opus-5-5", false, false},
-		{`["default"]`, "claude-opus-5-5", false, false},
+		{`["best"]`, "claude-opus-5-6", false, true},
+		{`["best"]`, "claude-opus-5-6", true, false},
+		{`["opusplan"]`, "claude-sonnet-5-6", false, true},
+		{`["opusplan"]`, "claude-opus-5-6", false, false},
+		{`["default"]`, "claude-opus-5-6", false, false},
 	} {
 		f := newFixture(t)
 		match := "prefix"
@@ -486,6 +486,39 @@ func TestCheckResolvesHomeInRules(t *testing.T) {
 		}
 		if rep := Check(CheckOptions{Paths: Paths{User: user}, Home: home}); len(rep.Errors) != 0 {
 			t.Fatalf("home %q: %+v", home, rep.Errors)
+		}
+	}
+}
+
+// effortLevel by model and file (Claude Code 2.1.354, probes of
+// 2026-12-22): the models whose default is medium leave out the user
+// settings' effortLevel, not the project's or their own modelSettings;
+// maxEffortLevel caps the model's default too.
+func TestSavedEffortByModel(t *testing.T) {
+	for _, c := range []struct{ user, project, model, want, source string }{
+		{`{"effortLevel": "low"}`, "", "claude-opus-5-6", "", ""},
+		{`{"effortLevel": "low"}`, "", "claude-sonnet-5-6", "", ""},
+		{`{"effortLevel": "low"}`, "", "claude-opus-5-5", "", ""},
+		{`{"effortLevel": "low"}`, "", "claude-fable-5-2", "", ""},
+		{`{"effortLevel": "low"}`, "", "claude-opus-5", "low", EffortFromSetting},
+		{`{"effortLevel": "low"}`, "", "claude-sonnet-4-6", "low", EffortFromSetting},
+		{`{"effortLevel": "low"}`, "", "gpt-6-luna", "low", EffortFromSetting},
+		{"", `{"effortLevel": "low"}`, "claude-opus-5-6", "low", EffortFromSetting},
+		{`{"modelSettings": {"claude-opus-5-6": {"effortLevel": "low"}}}`, "", "claude-opus-5-6", "low", EffortFromModelSetting},
+		{`{"modelSettings": {"claude-opus-5-5": {"effortLevel": "low"}}}`, "", "claude-opus-5-6", "", ""},
+		{`{"maxEffortLevel": "low"}`, "", "claude-opus-5-6", "low", EffortFromCap},
+		{`{"maxEffortLevel": "medium"}`, "", "claude-opus-5-6", "", ""},
+		{`{"maxEffortLevel": "medium"}`, "", "claude-opus-5", "medium", EffortFromCap},
+	} {
+		f := newFixture(t)
+		if c.user != "" {
+			write(t, f.user, c.user)
+		}
+		if c.project != "" {
+			write(t, filepath.Join(f.ws, ProjectDir, ProjectFile), c.project)
+		}
+		if got, src := f.store.Snapshot(f.ws, true).EffortSource(c.model, ""); got != c.want || src != c.source {
+			t.Errorf("user %s project %s: %s = %q (%s), want %q (%s)", c.user, c.project, c.model, got, src, c.want, c.source)
 		}
 	}
 }

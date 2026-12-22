@@ -9,7 +9,6 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
-	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -140,12 +139,7 @@ func (m *Model) headerEffort() string {
 	}
 	level := state.Effort(m.s)
 	if level == "" && m.prefs != nil {
-		if known {
-			level = m.prefs.String(prefs.ModelEffort(info.Model))
-		}
-		if level == "" {
-			level = m.prefs.String(prefs.U("effortLevel"))
-		}
+		level = m.prefs.SavedEffort(m.currentModelID())
 	}
 	if level == "auto" || level == "unset" {
 		return ""

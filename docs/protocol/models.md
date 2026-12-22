@@ -207,11 +207,11 @@ Feature `model_aliases`. On a provider of type `anthropic`, every
 place that names a model
 (`session.configure {model}`, `--model`, the `model` setting,
 `ANTHROPIC_MODEL`, `fallbackModel`, an agent's `model`) takes Claude
-Code 2.1.351's aliases, and the request names the model id:
+Code 2.1.354's aliases, and the request names the model id:
 
 | Alias | Model |
 |---|---|
-| `opus`, `sonnet`, `haiku`, `fable` | `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, else `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` |
+| `opus`, `sonnet`, `haiku`, `fable` | `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, else `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2` |
 | `best` | `opus` |
 | `<family>[1m]` | the family's model with the 1M window (below) |
 | `default` | the provider's default model; for the provider sxh sets up from the environment, Claude Code's `opus[1m]` |
@@ -222,7 +222,7 @@ Code 2.1.351's aliases, and the request names the model id:
 Names are matched without regard to case. A model id with the `[1m]`
 tag (`claude-opus-4-6[1m]`, `x-opus[1m]`) is sent without it and with
 the `context-1m-2025-08-07` beta, unless the model's window is 1M
-already (the 5.5 models: `sonnet[1m]` sends `claude-sonnet-5-5` alone).
+already (the 5.5 and 5.6 models: `sonnet[1m]` sends `claude-sonnet-5-6` alone).
 A family alias a provider's models declare (`models[].aliases`:
 `opus`, `sonnet`, `haiku`, `fable`) is that model, on any provider: its
 `opus` and `sonnet` serve `best`, `opusplan` and the `[1m]` forms (the
@@ -236,9 +236,9 @@ its order (Opus, Fable, Sonnet, Haiku), and leaves out the row of the
 default model they stand for:
 
 ```json
-{"provider": "anthropic", "model": "sonnet", "resolved": "claude-sonnet-5-5",
+{"provider": "anthropic", "model": "sonnet", "resolved": "claude-sonnet-5-6",
  "source": "alias", "display": "Sonnet",
- "description": "Sonnet 5.5 · Most efficient for simpler tasks", "aliases": ["sonnet"], ...}
+ "description": "Sonnet 5.6 · Most efficient for simpler tasks", "aliases": ["sonnet"], ...}
 ```
 
 `model` is the alias (what a client sends to choose the row), `resolved`
@@ -558,7 +558,7 @@ The figures come from this daemon's own records: nothing is fetched.
   or, for `last_resort`, `Switched to <to> because <from> returned an
   error that could not be retried (<status> <message>)`. `notice` names
   the models by id; `notice_named` is the same text with their names
-  ("Switched to Opus 5 because Opus 5.5 is not available"), which
+  ("Switched to Opus 5.5 because Opus 5.6 is not available"), which
   `sxh -p --output-format stream-json` writes as `system/model_fallback`.
 - `last_resort` (Claude Code 2.1.352): an HTTP 400 the adapter does not
   recognize, once its own repairs of the request are used up (four
@@ -569,21 +569,27 @@ The figures come from this daemon's own records: nothing is fetched.
   `opus[1m]`, `sonnet`, `opusplan`, `fable`; the same for an agent
   definition's `model:` and a subagent's `model` argument, recorded in
   the child's `model_alias` setting) and that has no fallback chain
-  steps down once to the family's previous model when the provider
-  refuses the newest: `claude-opus-5-5` to `claude-opus-5`,
-  `claude-sonnet-5-5` to `claude-sonnet-5`, `claude-fable-5-2` to
-  `claude-fable-5-1` (`haiku` has none). It applies on HTTP 404
+  steps down to the family's previous model when the provider refuses
+  the newest, and once more when it refuses that one too (Claude Code
+  2.1.354): `claude-opus-5-6`, `claude-opus-5-5`, `claude-opus-5`;
+  `claude-sonnet-5-6`, `claude-sonnet-5-5`, `claude-sonnet-5`;
+  `claude-fable-5-2`, `claude-fable-5-1` (`haiku` has none). Each step
+  is a `model.fallback` event. A session fast mode started on
+  `claude-opus-5-5` goes on from there. It applies on HTTP 404
   (`model_not_found`), on any HTTP 403 and on an unrecognized HTTP 400
   after the repairs (both `last_resort`); not on 401, 413, 5xx, a credit
   balance or a too-long prompt. A model named by its id, or a family
   pinned with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, does not step down, and
-  a refusal of the previous model fails the turn. A fallback chain
+  a refusal of the last model fails the turn. A fallback chain
   replaces the step down.
-  A `last_resort` step down needs a newest model that has not answered
-  in the session yet: once it answered, a 403 or an unrecognized 400 is
-  the turn's error. And it is remembered while the daemon runs: the
+  A `last_resort` step down needs a model that has not answered in the
+  session yet: once it answered (the newest or one stepped down to), its
+  403 or unrecognized 400 is the turn's error. And it is remembered while the daemon runs: the
   session's later turns go to the previous model without asking the
-  newest, each with its own `model.fallback` event (the same notice). A
+  newest, each with its own `model.fallback` event (the same notice).
+  One model is remembered, the one the latest `last_resort` step left:
+  after two refusals the newest is asked again every turn and the second
+  one is passed over; a `model_not_found` step forgets it. A
   404 steps down in every turn, and each turn asks the newest first.
   The event is durable and stays in the session's log: a client that
   attaches later (a resume, a reconnect) reads the notices back with
@@ -729,13 +735,37 @@ only, as Claude Code's print mode does.
 `session.configure {fast_mode: "true" | "false" | ""}`; `""` follows the
 settings' `fastMode`, ignored under `fastModePerSessionOptIn`.
 `CLAUDE_CODE_DISABLE_FAST_MODE` (`SXH_DISABLE_FAST_MODE`) turns it off and
-refuses `"true"`.
+refuses `"true"`. A `sxh -p` session takes `fastMode` from `--settings` and
+the managed settings only.
+
+`fast_mode_model` is written by `session.fast_mode`: the model fast mode was
+turned on for. Fable 5.2 and Mythos 5.2 are fast only while it names them; a
+switch to another model ends that.
+
+### The model of a fast session (Claude Code 2.1.354)
+
+Opus 5.6 has no fast output. A session in fast mode on an `anthropic`
+provider therefore starts on `claude-opus-5-5` when nothing names a model, or
+the user settings say `"model": "opus"` or `"opus[1m]"`. A model named in any
+other way (`--model`, `/model`, `ANTHROPIC_MODEL`, `best`, an id, project,
+local or `--settings` settings), an Opus pinned with
+`ANTHROPIC_DEFAULT_OPUS_MODEL`, and an `availableModels` list without Opus 5.5
+keep it: `claude-opus-5-6` then runs at standard speed. `/fast` on a model
+without fast output switches to `claude-opus-5-5`; `/fast off` keeps the
+model.
+
+The TUI says so: about ten seconds after the start `Staying on Opus 5.5 for
+fast mode · /model to try Opus 5.6` or `Opus 5.6 runs at standard speed ·
+/fast switches to Opus 5.5`; after `/model` ` · Standard speed on this model
+(fast mode setting is on)`, ` · Fast mode ON`, ` · Fast mode OFF` or
+` · Fast mode OFF (/fast turns it on)`; and a line under the picker's effort
+row while the session's model has the setting on.
 
 ### Mapping per provider type
 
 | Provider type | Fast output | Without it | Price text |
 |---|---|---|---|
-| `anthropic` | `"speed": "fast"` after `output_config`, beta `fast-mode-2026-02-01`, on Opus 4.8, the Opus 5 family, Fable 5.2 and Mythos 5.2 (Claude Code's list) | turning fast mode on switches the session to `claude-opus-5-5` (Claude Code's `opus`), same provider | `2x <display> standard price` |
+| `anthropic` | `"speed": "fast"` after `output_config`, beta `fast-mode-2026-02-01`, on Opus 4.8, Opus 5, Opus 5.5, Fable 5.2 and Mythos 5.2 (Claude Code's list; not Opus 5.6) | turning fast mode on switches the session to `claude-opus-5-5`, same provider | `2x <display> standard price` |
 | `openai` (OpenAI-compatible) | `"service_tier": "priority"` on the same model | — | `priority service tier` |
 | `fake` and others | the same model; `Request.Speed` is `"fast"` | — | `faster output` |
 

@@ -101,8 +101,8 @@ session's provider (AGENT-31..33, `internal/application/agents_model.go`):
 1. a model of the provider whose `models[].aliases` lists the alias, on any
    provider kind;
 2. on an `anthropic` provider, `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` (or its
-   `SXH_` name), else Claude Code 2.1.337's alias table: `opus` =
-   `claude-opus-5-5`, `sonnet` = `claude-sonnet-5-5`, `haiku` =
+   `SXH_` name), else Claude Code 2.1.354's alias table: `opus` =
+   `claude-opus-5-6`, `sonnet` = `claude-sonnet-5-6`, `haiku` =
    `claude-haiku-5-5`, `fable` = `claude-fable-5-2`;
 3. on any other provider, nothing: the child keeps the parent's model.
 
@@ -1418,8 +1418,9 @@ Sources, highest precedence first:
    WebFetch, WebSearch, or Bash, Read, WebFetch, WebSearch when Glob and Grep
    are off; model `haiku`, mode `dontAsk`) and `statusline-setup` (Read, Edit;
    model `sonnet`; sxh's settings folder and status line input). `haiku` is the
-   small, fast model and `sonnet` `claude-sonnet-5-5` on an anthropic provider;
-   elsewhere both inherit the parent's model. The guide leaves out Claude
+   small, fast model and `sonnet` the newest Sonnet (`claude-sonnet-5-6`) on an
+   anthropic provider; elsewhere both inherit the parent's model. `Explore`
+   under a Fable or Mythos parent runs on `opus` (Claude Code 2.1.354). The guide leaves out Claude
    Code's `claude plugin eval` / `/skill-doctor` domain (sxh has neither).
 
 **Project files are read only when the workspace is trusted.** Trust is asked

@@ -16,7 +16,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
-	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -107,10 +106,16 @@ func (m *Model) appliedEffort() (string, bool) {
 	if e := m.savedEffort(); e != "" && slices.Contains(levels, e) {
 		return e, true
 	}
-	if def != "" && slices.Contains(levels, def) {
-		return def, true
+	if def == "" || !slices.Contains(levels, def) {
+		def = "high"
 	}
-	return "high", true
+	// maxEffortLevel caps the default as well.
+	if info, ok := m.currentModelInfo(); ok {
+		if i := slices.Index(levels, info.MaxEffort); i >= 0 && slices.Index(levels, def) > i {
+			def = info.MaxEffort
+		}
+	}
+	return def, true
 }
 
 // effortText is Claude Code's CD: "◐ medium · /effort".
@@ -172,6 +177,7 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 			m.toasts.Show(maxEffortReminderText, m.now, effortNoticeFor)
 		}
 	}
+	m.fastStartNotice(st.pending != "")
 	return nil
 }
 
@@ -192,17 +198,25 @@ func (m *Model) savedEffort() string {
 	if m.prefs == nil {
 		return ""
 	}
-	level := ""
+	return m.prefs.SavedEffort(m.currentModelID())
+}
+
+// currentModelID is the session's model id, also for a model the
+// provider's list leaves out; the id a Claude Code alias ("sonnet",
+// "opusplan" outside plan mode) names.
+func (m *Model) currentModelID() string {
+	p, name := state.EffectiveModel(m.s)
+	if claudemodel.IsAlias(name) {
+		l := modelList{Models: state.ModelCatalog(m.s)}
+		l.Default.Provider = p
+		if info, ok := l.claudeAliasModel(claudemodel.AliasFor(name, false)); ok {
+			return info.Model
+		}
+	}
 	if info, ok := m.currentModelInfo(); ok {
-		level = m.prefs.String(prefs.ModelEffort(info.Model))
+		return info.Model
 	}
-	if level == "" {
-		level = m.prefs.String(prefs.U("effortLevel"))
-	}
-	if level == "auto" || level == "unset" {
-		return ""
-	}
-	return level
+	return name
 }
 
 // effortRuleText is the composer rule's effort label: shown while the

@@ -420,3 +420,7 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 
 - 2.1.354: the `/goal` evaluator answers `parts`, `failing`, `ok`, `reason`, `impossible` and `unfinished`; a condition may have 8,000 characters<br>live: captures/cc-2.1.354/goal-evaluator/<br>source: [diff-2.1.353-2.1.354.md](../diff-2.1.353-2.1.354.md), D354-113<br>sxh: gap (internal/goals/goals.go, internal/tui/app/cmd_loop.go:54)
 - 2.1.354: the concurrent subagent limit text tells the model to launch the rest as others finish<br>live<br>source: [diff-2.1.353-2.1.354.md](../diff-2.1.353-2.1.354.md), D354-43<br>sxh: gap (internal/application/agents.go:1346)
+
+## Models 5.6 in 2.1.354 (OWN-106, recorded 2026-12-22)
+
+- 2.1.354: Explore started from Fable 5.1, Fable 5.2 or Mythos 5.2 runs on the `opus` alias (Opus 5.6; ANTHROPIC_DEFAULT_OPUS_MODEL applies), as in 2.1.353 with Opus 5.5; a model named in the call is kept. Plan and general-purpose inherit; statusline-setup runs on claude-sonnet-5-6.<br>live: [captures/cc-2.1.354/models56-requests](../captures/cc-2.1.354/models56-requests/)<br>sxh: done (internal/application/agents_builtin.go; TestBuiltinAgentModels354)
