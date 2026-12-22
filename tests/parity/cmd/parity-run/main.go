@@ -38,6 +38,7 @@ func main() {
 	diffsPath := flag.String("diffs", "", "JSON lines file to write every difference to (the report keeps one example per finding)")
 	golden := flag.String("golden", "", "directory to write Claude Code's normalized shapes of the CI runs to")
 	parallel := flag.Int("parallel", 3, "runs at a time")
+	ccFrom := flag.String("cc-from", "", "take Claude Code's results from this -out directory of an earlier run (linked into -out) and run sxh alone")
 	compareOnly := flag.Bool("compare-only", false, "do not run anything: compare the results already in -out")
 	flag.Parse()
 
@@ -79,7 +80,15 @@ func main() {
 				dir := filepath.Join(*out, p.Name, r.FileID())
 				var res *parity.Result
 				var err error
-				if *compareOnly {
+				if *ccFrom != "" && p.Name == parity.ClaudeCode {
+					from, _ := filepath.Abs(filepath.Join(*ccFrom, p.Name, r.FileID()))
+					if err = os.MkdirAll(filepath.Dir(dir), 0o755); err == nil {
+						err = os.Symlink(from, dir)
+					}
+					if err == nil || os.IsExist(err) {
+						res, err = load(filepath.Join(dir, "result.json"))
+					}
+				} else if *compareOnly {
 					res, err = load(filepath.Join(dir, "result.json"))
 				} else {
 					t0 := time.Now()

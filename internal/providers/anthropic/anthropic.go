@@ -585,7 +585,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				switch {
 				case tb.SendParts():
 					rb.Blocks = resultBlocks(tb.Parts)
-				case shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":
+				case toolNames[tb.CallID] == "Read" && !tb.IsError && strings.HasPrefix(rb.Content, "<cell id="),
+					// A notebook (2.1.354, live, yfiles/read).
+					shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
 				}
 				am.Content = append(am.Content, rb)
