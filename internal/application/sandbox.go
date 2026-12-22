@@ -396,6 +396,8 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 	}
 	key := proxyKey(sessionID, network)
 	ss := sb.session(sessionID)
+	// The user answers for a subagent in the main session.
+	main := sb.session(m.askSession(context.Background(), sessionID))
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	if px := sb.proxies[key]; px != nil {
@@ -417,7 +419,11 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 		px.p = sandbox.NewProxy(func() ([]string, []string) {
 			// The hosts the user allowed for the session count as
 			// entries of the allow list.
-			return append(ss.allowedHosts(), allowed...), denied
+			hosts := ss.allowedHosts()
+			if main != ss {
+				hosts = append(hosts, main.allowedHosts()...)
+			}
+			return append(hosts, allowed...), denied
 		})
 		// So do the ones the command named (allowed_domains, auto mode).
 		px.p.SetRunHosts(func(tag string) []string { return ss.run(tag).hosts })

@@ -1,0 +1,10 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["~/priv"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ mv .git .git2; ls -d .git .git2
+Claude requested permissions to edit /home/sxh-user1/probe/p6/w/.git which is a sensitive file.
+
+$ mv .claude c2; ls -d .claude c2
+Claude requested permissions to write to /home/sxh-user1/probe/p6/w/.claude, but you haven't granted it yet.
+
+$ rm -rf .git; ls -d .git
+Claude requested permissions to edit /home/sxh-user1/probe/p6/w/.git which is a sensitive file.

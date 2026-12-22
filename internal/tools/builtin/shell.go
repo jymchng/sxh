@@ -584,7 +584,10 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	}
 	if run.Sandboxed && run.OutputNote != nil {
 		if note := run.OutputNote(out, failed); note != "" {
-			out = strings.TrimRight(out, "\n") + "\n" + note
+			if out = strings.TrimRight(out, "\n"); out != "" || failed {
+				note = "\n" + note
+			}
+			out += note
 		}
 	}
 	outcome := tools.CommandOutcome{Failed: failed, Code: code, TimedOut: res.TimedOut, TimeoutMs: timeout.Milliseconds(), Output: out}

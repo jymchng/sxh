@@ -95,7 +95,7 @@ func (b *closedBox) project(filesystem string, allow ...string) {
 	})
 }
 
-// asked returns the paths the client was told to ask about since the last
+// asked returns the paths and sites the client was told to ask about since the last
 // call.
 func (b *closedBox) asked() (paths []string) {
 	b.t.Helper()
@@ -106,12 +106,13 @@ func (b *closedBox) asked() (paths []string) {
 		if !ok {
 			return paths
 		}
-		if env.Type == "sandbox.path_blocked" {
+		if env.Type == "sandbox.path_blocked" || env.Type == "sandbox.network_blocked" {
 			var p struct {
 				Path string `json:"path"`
+				Host string `json:"host"`
 			}
 			_ = json.Unmarshal(env.Payload, &p)
-			paths = append(paths, p.Path)
+			paths = append(paths, p.Path+p.Host)
 		}
 	}
 }
@@ -464,5 +465,44 @@ func TestSandboxAskPathBackground(t *testing.T) {
 	b.waitNotice("system", `<summary>Background command "bg" failed with exit code 1</summary>`, "<note>The sandbox keeps "+b.priv+askedNote)
 	if got := b.asked(); len(got) != 1 {
 		t.Fatalf("asked about %v", got)
+	}
+}
+
+// A path or site a subagent's command was refused is asked about in the
+// main session, and the answer there counts for its subagents.
+func TestSandboxAskPathSubagent(t *testing.T) {
+	b := startClosed(t, askPriv)
+	site := "curl -s --max-time 5 http://nope.invalid/ -o /dev/null -w 'code=%{http_code}'; "
+	agent := func(n int) string {
+		t.Helper()
+		child, main := fmt.Sprintf("Look at file %d", n), fmt.Sprintf("start %d", n)
+		b.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
+			Name: child, Match: "^" + child,
+			Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{toolCall("call_c", "Bash", map[string]any{"command": site + "cat " + b.file})}}, {Text: []string{"looked"}}},
+		}, {
+			Name: main, Match: "^" + main,
+			Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{toolCall("call_a", "Agent", map[string]any{"description": "Look", "prompt": child, "run_in_background": false})}}, {Text: []string{"done"}}},
+		}}})
+		b.submit(main)
+		reqs := b.d.Fake().RequestsFor(child)
+		if len(reqs) != 2 {
+			t.Fatalf("the subagent made %d requests", len(reqs))
+		}
+		return requestText(reqs[1])
+	}
+	if out := agent(1); strings.Contains(out, "SECRET") || !strings.Contains(out, "The sandbox keeps "+b.priv+askedNote) {
+		t.Fatalf("the subagent read: %q", out)
+	}
+	if got := fmt.Sprint(b.asked()); got != "[nope.invalid "+b.priv+"]" {
+		t.Fatalf("asked about %s", got)
+	}
+	if err := b.allow(b.priv, "session"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.c.Do(context.Background(), "sandbox.network.allow", map[string]any{"session_id": b.sid, "host": "nope.invalid", "scope": "session"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if out := agent(2); !strings.Contains(out, "SECRET") || strings.Contains(out, "code=403") {
+		t.Fatalf("after the answers: %q", out)
 	}
 }

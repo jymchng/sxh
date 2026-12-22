@@ -425,3 +425,8 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 ## Models 5.6 in 2.1.354 (OWN-106, recorded 2026-12-22)
 
 - 2.1.354: Explore started from Fable 5.1, Fable 5.2 or Mythos 5.2 runs on the `opus` alias (Opus 5.6; ANTHROPIC_DEFAULT_OPUS_MODEL applies), as in 2.1.353 with Opus 5.5; a model named in the call is kept. Plan and general-purpose inherit; statusline-setup runs on claude-sonnet-5-6.<br>live: [captures/cc-2.1.354/models56-requests](../captures/cc-2.1.354/models56-requests/)<br>sxh: done (internal/application/agents_builtin.go; TestBuiltinAgentModels354)
+
+## The sandbox in 2.1.354 (OWN-106, recorded 2026-12-22)
+
+- 2.1.354: the notice that a sandboxed background command ended counts the sites refused for good: `Background command "…" completed (exit code 0); the sandbox blocked 2 sites`, also in `stream-json`; sites the user is asked about are not counted. The note of a closed path follows the summary as `<note>…</note>`.<br>live<br>source: [captures/cc-2.1.354/sandbox-ask](../captures/cc-2.1.354/sandbox-ask/NOTES.md)<br>sxh: done (internal/procs/notification.go; TestSandboxBackgroundNoticeCountsSites, TestSandboxAskPathBackground)
+- 2.1.354: a site or path a subagent's command was refused is asked about in the main session, above the prompt input; the answer counts for the subagent's session.<br>live<br>source: [captures/cc-2.1.354/sandbox-ask](../captures/cc-2.1.354/sandbox-ask/NOTES.md)<br>sxh: done; before, the subagent's session got the event and nobody was asked (TestSandboxAskPathSubagent)

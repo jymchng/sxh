@@ -290,7 +290,13 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 			// Claude Code 2.1.349: the command fails at once and a card
 			// asks after the turn (sandbox.network_blocked, answered with
 			// sandbox.network.allow).
-			m.s.events.Ephemeral(context.Background(), sessionID, EventSandboxNetworkBlocked,
+			// A subagent's site is asked about in the main session, where
+			// the call is not in the conversation (live, 2.1.354).
+			to := m.askSession(ctx, sessionID)
+			if to != sessionID {
+				turnID, callID = "", ""
+			}
+			m.s.events.Ephemeral(context.Background(), to, EventSandboxNetworkBlocked,
 				map[string]any{"host": host, "port": port, "turn_id": turnID, "call_id": callID})
 			return false, sandbox.WhyAskedAfterTurn
 		}

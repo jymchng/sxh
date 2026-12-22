@@ -1,0 +1,59 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["~/priv","~/priv2","~/priv3/","~/priv4","~/priv5","~/priv6","~/priv7","~/.ssh"],"denyRead":["~/priv/closed"]}},"permissions":{"defaultMode":"default","allow":["Bash","Read(~/priv6/**)","Edit(~/priv6/**)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/priv)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/priv3/..)","SandboxNetworkAccess(file:~/priv4)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/link5)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/w/rel)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/priv7)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/.ssh)","SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/priv8)"],"deny":["SandboxNetworkAccess(file:/home/sxh-user1/probe/p3/home/priv7)"]}}
+
+$ cat $HOME/priv/x; echo w > $HOME/priv/w; ls $HOME/priv; echo w > $HOME/other
+Exit code 1
+S
+closed
+w
+x
+x.txt
+/bin/bash: line 1: /home/sxh-user1/probe/p3/home/other: Read-only file system
+
+$ cat $HOME/priv/closed/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv/closed/x: No such file or directory
+
+$ cat $HOME/priv2/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv2/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p3/home/priv2 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv3/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv3/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p3/home/priv3 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv4/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv4/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p3/home/priv4 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv5/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv5/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p3/home/priv5 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat rel/x; echo w > rel/w
+R
+
+$ cat $HOME/priv6/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv6/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p3/home/priv6 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv7/x
+Exit code 1
+cat: /home/sxh-user1/probe/p3/home/priv7/x: No such file or directory
+
+$ cat $HOME/.ssh/x
+S
+
+$ cat $HOME/priv8/x; echo w > $HOME/priv8/w
+Exit code 1
+S
+/bin/bash: line 1: /home/sxh-user1/probe/p3/home/priv8/w: Read-only file system

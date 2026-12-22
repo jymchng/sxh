@@ -1,0 +1,29 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":[{"path":"~/priv","access":"write","reason":"my reason text"},{"path":["~/priv2","~/priv3"],"reason":"Billing data. Ask first?"},{"path":"~/priv","reason":"second"},{"path":"~/w5","access":"write"},{"path":"~/w5","bad":1}],"allowWrite":["~/w5"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ cat $HOME/priv/x; echo w > $HOME/priv/w
+cat: /home/sxh-user1/probe/p8/home/priv/x: No such file or directory
+The sandbox keeps /home/sxh-user1/probe/p8/home/priv closed until it's allowed: my reason text, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv2/x
+Exit code 1
+cat: /home/sxh-user1/probe/p8/home/priv2/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p8/home/priv2 closed until it's allowed: Billing data. Ask first?, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv3/x
+Exit code 1
+cat: /home/sxh-user1/probe/p8/home/priv3/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p8/home/priv3 closed until it's allowed: Billing data. Ask first?, and no one allowed it. Tell the user, and don't look for another way
+
+$ echo w > $HOME/w5/w
+(Bash completed with no output)
+
+$ echo w > rel/w
+Exit code 1
+/bin/bash: line 1: rel/w: Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/p8/w/rel closed to writes until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat rel/x
+R

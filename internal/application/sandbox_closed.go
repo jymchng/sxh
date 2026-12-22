@@ -281,7 +281,7 @@ func (m *shellModule) closePaths(spec *sandbox.Spec, fs config.SandboxFilesystem
 			p.writeOnly = true // the user's allowRead opens it
 		}
 		switch yes := slices.Contains(fs.AskAllowed, p.path) && !p.session || slices.Contains(fs.AskSession, p.path); {
-		case slices.ContainsFunc(p.targets, func(t string) bool { return within(t, denied) }),
+		case slices.ContainsFunc(p.targets, func(t string) bool { return deniedTo(t, denied, c.roots) }),
 			slices.Contains(fs.AskDenied, p.path), p.writeOnly && !p.writes:
 			p.silent = true
 		case yes && !p.silent:
@@ -321,6 +321,17 @@ func (m *shellModule) closePaths(spec *sandbox.Spec, fs config.SandboxFilesystem
 		pinFolders(spec, t)
 	}
 	return closed
+}
+
+// deniedTo reports whether one of denied covers t. A directory of the
+// session in a denied one is open (the project in sxh's own directory,
+// say), and so is what lies in it.
+func deniedTo(t string, denied, roots []string) bool {
+	return slices.ContainsFunc(denied, func(d string) bool {
+		return within(t, []string{d}) && !slices.ContainsFunc(roots, func(r string) bool {
+			return within(r, []string{d}) && within(t, []string{r})
+		})
+	})
 }
 
 // writable reports whether the command may write at p: the deepest entry

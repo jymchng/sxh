@@ -1,0 +1,43 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":[{"path":"~/priv","access":"write","reason":"my reason text"},{"path":["~/priv2","~/priv3"],"reason":"Billing data. Ask first?"},{"path":"~/priv4","yesLasts":"session"},{"path":"~/w5","access":"write"}],"allowWrite":["~/w5"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ cat $HOME/priv/x; echo w > $HOME/priv/w
+Exit code 1
+S
+/bin/bash: line 1: /home/sxh-user1/probe/q10/home/priv/w: Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/q10/home/priv closed to writes until it's allowed: my reason text. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q10/home/priv" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ cat $HOME/priv2/x
+Exit code 1
+cat: /home/sxh-user1/probe/q10/home/priv2/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/q10/home/priv2 closed until it's allowed: Billing data. Ask first?. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q10/home/priv2" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ cat $HOME/priv4/x
+Exit code 1
+cat: /home/sxh-user1/probe/q10/home/priv4/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/q10/home/priv4 closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q10/home/priv4" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ cat rel/x; echo w > rel/w
+Exit code 1
+R
+/bin/bash: line 1: rel/w: Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/q10/w/rel closed to writes until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q10/w/rel" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ echo w > $HOME/w5/w
+Exit code 1
+/bin/bash: line 1: /home/sxh-user1/probe/q10/home/w5/w: Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/q10/home/w5 closed to writes until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q10/home/w5" closed. You may retry what it blocked. Part of a command may have run already.

@@ -833,7 +833,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 			notes = append(notes, n) // D352-53 (sandbox_nodehint.go)
 		}
 		if n := m.closedPathNote(req.SessionID, sr, closed, out, c.Dir); n != "" {
-			if failed && strings.TrimSpace(out) != "" && len(notes) == 0 {
+			if failed && len(notes) == 0 {
 				n = "\n" + n // as Claude Code: a blank row below an error
 			}
 			notes = append(notes, n)

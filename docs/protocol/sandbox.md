@@ -144,7 +144,7 @@ It is decided as any request:
 | `bypassPermissions`, or plan mode with bypass available (`permission_bypass_started`) | allowed |
 | `dontAsk`, or nobody can answer | refused |
 | `auto` | the classifier reviews `SandboxNetworkAccess {host, port}` |
-| otherwise, a person would be asked (feature `sandbox_network_card`) | refused at once, and the ephemeral event `sandbox.network_blocked {host, port, turn_id, call_id}`: the clients offer a card after the turn (below) |
+| otherwise, a person would be asked (feature `sandbox_network_card`) | refused at once, and the ephemeral event `sandbox.network_blocked {host, port, turn_id, call_id}` (a subagent's: in the main session, both ids empty; an answer there counts for its subagents too): the clients offer a card after the turn (below) |
 | otherwise, before `sandbox_network_card` (2.1.337 to 2.1.348) | an approval: title `Network request outside of sandbox`, grant options `once` ("Yes") and `local` ("Yes, and don't ask again for <host>": the rule `WebFetch(domain:<host>)` goes to the project's local settings; not offered for a host that is not a plain name or address) |
 
 **The card after the turn** (feature `sandbox_network_card`, Claude Code
