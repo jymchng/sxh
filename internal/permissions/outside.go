@@ -476,7 +476,7 @@ func realDirs(dirs []string) []string {
 // how the path is written (Claude Code 2.1.354, live:
 // docs/cc-parity/captures/cc-2.1.354/paths).
 func (sp shellPath) outsideOf(dirs, real []string) bool {
-	if !filepath.IsAbs(sp.Path) {
+	if !filepath.IsAbs(sp.Path) || sp.Unsettled {
 		return true
 	}
 	if !inWorkingDirs(real, sp.Real) {
@@ -566,7 +566,7 @@ func (sp shellPath) covered(rs RuleSet, q Query) bool {
 		return false
 	}
 	if !sp.Write {
-		return readRuleCovers(rs, q, sp.Real) || pathRuleCovering(rs, q, "Edit", sp.Real) != nil
+		return readRuleCovers(rs, q, sp.Real)
 	}
 	return pathRuleCovering(rs, q, "Edit", sp.Path) != nil && (sp.Real == sp.Path || pathRuleCovering(rs, q, "Edit", sp.Real) != nil)
 }
@@ -604,8 +604,8 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 	if h == nil {
 		return ""
 	}
-	if h.Write {
-		if h.Glob && h.Cmd != ">" {
+	if h.Write || h.Unsettled {
+		if h.Write && h.Glob && h.Cmd != ">" {
 			return wildcardText
 		}
 		if why := linkText(q, *h); why != "" {

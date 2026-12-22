@@ -138,7 +138,7 @@ func TestFileCommandsInsideRunInAcceptEdits(t *testing.T) {
 	for _, cmd := range []string{
 		"touch in.txt", "touch " + w + "/new", "cp in.txt sub", "cp in.txt inlink", "echo x > inlink", "touch insub/n",
 		"rm inlink", "rm insub/s", "mkdir -p a/b", "rm -rf sub", "sed -i s/a/b/ inlink", "cp sklink/x/a.md got", "touch ./sub/x",
-		"cat " + out + "/back/in.txt",
+		"cat " + out + "/back/in.txt", "cat inlink", "ls insub",
 	} {
 		if v := Evaluate(linkQuery(w, cmd, ModeAcceptEdits), defaultRules()); v.Effect != Allow {
 			t.Errorf("%s: %+v", cmd, v)
@@ -168,6 +168,23 @@ func TestFileCommandsInsideRunInAcceptEdits(t *testing.T) {
 	q.WorkingDirs = []string{w, out}
 	if v := Evaluate(q, defaultRules()); v.Effect != Allow {
 		t.Errorf("additional directory: %+v", v)
+	}
+}
+
+// A read is judged, and named, by the file it reaches.
+func TestShellReadsThroughLinks(t *testing.T) {
+	w, out := linkTree(t)
+	where := "cat in '" + out + "/target' was blocked. For security, sxh may only concatenate files from the allowed working directories for this session: '" + w + "'."
+	if v := Evaluate(linkQuery(w, "cat link", ModeAcceptEdits), defaultRules()); v.Effect != Ask || shellOutsideReason(linkQuery(w, "cat link", ModeAcceptEdits), defaultRules()) != where {
+		t.Errorf("cat link: %+v", v)
+	}
+	if v := Evaluate(linkQuery(w, "cat loop", ModeAcceptEdits), defaultRules()); v.Effect != Ask {
+		t.Errorf("cat loop: %+v", v)
+	}
+	for rule, want := range map[string]Effect{"Read(/" + out + "/**)": Allow, "Read(link)": Ask, "Edit(/" + out + "/**)": Ask, "Bash": Allow} {
+		if v := Evaluate(linkQuery(w, "cat link", ModeAcceptEdits), linkRules(t, w, Allow, rule)); v.Effect != want {
+			t.Errorf("cat link with %s: %+v", rule, v)
+		}
 	}
 }
 
