@@ -563,7 +563,7 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.fail_if_unavailable` | `false` | `failIfUnavailable` | refuse commands when enabled but unavailable |
 | `sandbox.excluded_commands` | `[]` | `excludedCommands` | command patterns that run unsandboxed |
 | `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty = no network |
-| `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused |
+| `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused; `network.deny` (Claude Code 2.1.354) adds its domains here |
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories and files (absolute or `~/`); `deny_write` beats it |
 | `sandbox.bwrap_path` | the system's `bwrap` | `bwrapPath` (managed settings only) | the bubblewrap binary. Without it the daemon starts the `bwrap` of a system directory (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`) whatever `PATH` says (Claude Code 2.1.346); a `bwrap` found only on `PATH` is used with a warning in `sandbox.status` |
 | — (settings files only) | `false` | `allowNewRepositories` | accepted and stored (Claude Code 2.1.346, macOS); no effect: sxh's sandbox already lets commands create repositories in the project |
@@ -647,7 +647,7 @@ settings.
 | `httpProxyPort`, `socksProxyPort` | the project's values are ignored under the strict sandbox, with `strictAllowlist`, or when the managed or `--settings` scope denies a domain; with `allowManagedDomainsOnly` only the managed settings set them |
 | `ask` | every file; a yes to a project's entry is not saved and opens no more than would be open without it, and its `reason` is not shown |
 | `allowRead`, `allowWrite` | a value of the project's files at or under a path the trusted files deny reading or ask about, or written as a glob while they deny one, is ignored |
-| `deniedDomains`, `denyRead`, `denyWrite` | every file counts |
+| `deniedDomains`, `network.deny`, `denyRead`, `denyWrite` | every file counts |
 
 ## Not covered
 

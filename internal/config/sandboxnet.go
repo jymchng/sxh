@@ -98,6 +98,9 @@ func parseNetworkRules(v any, ask, narrowToo bool) (out []string) {
 
 // narrowRule reports a valid entry about some requests of its domains.
 func narrowRule(m map[string]any, ask bool) bool {
+	if len(asList(m["domain"])) == 0 || m["domain"] == nil {
+		return false
+	}
 	narrow := false
 	text := func(v any) bool { s, ok := v.(string); return ok && s != "" }
 	for k, v := range m {

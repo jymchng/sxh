@@ -132,6 +132,13 @@
       "deniedDomains": [
         "evil.example"
       ],
+      "deny": [
+        {
+          "domain": "ads.example",
+          "reason": "Not needed here."
+        }
+      ],
+      "ask": [],
       "strictAllowlist": false,
       "allowUnixSockets": [
         "/var/run/docker.sock"

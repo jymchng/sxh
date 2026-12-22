@@ -1673,10 +1673,10 @@
     "tests": "internal/instructions: TestResolverFullOrder, TestNestedWorktreeSkipsMainRepositoryProjectFiles, TestOnDemandOrderForOneTouch, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryReadsParents, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestPathRulesAndNestedFiles; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt; internal/server: TestInstructionsStayAsFirstSentAndAreReReadAtResume"
   },
   "MEM-02": {
-    "impl": "internal/instructions imports",
-    "notes": "Depth 4 as Claude Code (files at depth 1 to 4 below a discovered file; jjs=5) and as the row; a deeper import is depth_exceeded. Imports leaving the repository or the session roots are never loaded (external_import_untrusted); Claude Code asks for approval instead, sxh has no workspace-trust override yet. A file already loaded is skipped (first occurrence wins). Wave 3D (2026-12-09): the @import token rules are Claude Code 2.1.337's (TestImportTokensAsClaudeCode), and a non-text import is skipped (TestNonTextImportSkipped).",
+    "impl": "internal/instructions imports; internal/trust/imports.go; internal/tui/dialogs/external_imports.go; internal/tui/app/external_imports.go",
+    "notes": "Depth 4 as Claude Code (files at depth 1 to 4 below a discovered file; jjs=5) and as the row; a deeper import is depth_exceeded. Imports leaving the repository or the session roots are never loaded (external_import_untrusted); Claude Code asks for approval instead, sxh has no workspace-trust override yet. A file already loaded is skipped (first occurrence wins). Wave 3D (2026-12-09): the @import token rules are Claude Code 2.1.337's (TestImportTokensAsClaudeCode), and a non-text import is skipped (TestNonTextImportSkipped).; Claude Code 2.1.354 (OWN-112, D354-96): imports outside the project load after the user allowed them (workspace.imports.get, .set)",
     "status": "done",
-    "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps; internal/instructions: TestImportTokensAsClaudeCode, TestNonTextImportSkipped"
+    "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps; internal/instructions: TestImportTokensAsClaudeCode, TestNonTextImportSkipped; internal/instructions: TestExternalImports; internal/trust: TestExternalImportsAnswer; internal/server: TestExternalImportsQuestion; internal/tui/dialogs: TestExternalImportsAsClaudeCode; internal/tui/app: TestConfigExternalImportsRow"
   },
   "MEM-03": {
     "impl": "AfterToolCall hook activateOnTouch; instruction_activations table (migration 0009)",
@@ -7637,10 +7637,10 @@
     "tests": "internal/agents: TestExitWorktreeKeepsAMountedWorktree; internal/application/settingskeys: TestSettingsWorktreeBgNoCommits; internal/workspace: TestMountedInside; internal/workflow: resume_continue_test.go"
   },
   "PERM-42": {
-    "impl": "internal/permissions/mcpparam.go, warningnote.go, gittrust.go, rules.go, modechange.go; internal/tui/dialogs/permission_rm.go",
-    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "impl": "internal/permissions/mcpparam.go, warningnote.go, gittrust.go, rules.go, modechange.go; internal/tui/dialogs/permission_rm.go; internal/permissions/rulenotes.go, readonly.go, links.go, worktree.go; internal/application/worktree_session.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094; Claude Code 2.1.354 (OWN-112, diff-2.1.353-2.1.354.md D354-73, -78, -80): notes on rules that cannot work, quoted dollars, writes through links, bare Edit and Write rules, when EnterWorktree and ExitWorktree ask",
     "status": "done",
-    "tests": "internal/permissions: TestMCPParamRuleMatching, TestMCPParamRuleEvaluate, TestRefusalCarriesThePromptWarning, TestCheckAskRuleRecursiveDelete, TestModeChangeAnswersWaitingCalls; internal/tui/dialogs: TestRmRunsIn, TestPermissionGitTopUntrustedNote"
+    "tests": "internal/permissions: TestMCPParamRuleMatching, TestMCPParamRuleEvaluate, TestRefusalCarriesThePromptWarning, TestCheckAskRuleRecursiveDelete, TestModeChangeAnswersWaitingCalls; internal/tui/dialogs: TestRmRunsIn, TestPermissionGitTopUntrustedNote; internal/permissions: TestRuleNote, TestPrefixRuleWithStar, TestQuotedDollar, TestLinkWritesBesideVariables, TestRedirectionUnderEditRules; internal/tools/builtin: TestRuleNotesOfAChange"
   },
   "PERM-43": {
     "impl": "internal/application/automode.go, mentions.go; internal/tui/app/aftercard.go; internal/tui/keymap",
@@ -7649,10 +7649,10 @@
     "tests": "internal/application: TestSubagentBlockWithoutReasonHasNoCard; internal/tui/app: TestAfterCardDescriptionReasonAndDeny; internal/tui/keymap: TestBlockedPromptActionsAndRebinding; internal/runtime/agent: TestWithDynamicKeepsAutoModeRulesFirst"
   },
   "PERM-44": {
-    "impl": "internal/application/sandbox*.go; internal/sandbox/proxy.go; internal/shellenv/findshadow.go; internal/tui/transcript/netprompt.go",
-    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "impl": "internal/application/sandbox*.go; internal/sandbox/proxy.go; internal/shellenv/findshadow.go; internal/tui/transcript/netprompt.go; internal/config/sandboxnet.go; internal/application/sandbox.go (adoptGuards); internal/sandbox/watch.go",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094; Claude Code 2.1.354 (OWN-112, D354-86): sandbox.filesystem.allow and deny, sandbox.network.deny, commands of several sessions at once, macOS commands end with the daemon (never run on a Mac)",
     "status": "done",
-    "tests": "internal/server: TestSandboxNetworkAllow; internal/tui/transcript: TestSandboxSitePrompt, TestNetHostDropsThePort; tests/tui: TestSandboxHostPrompt; internal/application: TestNodeProxyHint, TestSandboxExcludeUnderFlagSettings; internal/shellenv: TestFindShadowRefusesPruneWithDelete"
+    "tests": "internal/server: TestSandboxNetworkAllow; internal/tui/transcript: TestSandboxSitePrompt, TestNetHostDropsThePort; tests/tui: TestSandboxHostPrompt; internal/application: TestNodeProxyHint, TestSandboxExcludeUnderFlagSettings; internal/shellenv: TestFindShadowRefusesPruneWithDelete; internal/config: TestSandboxNetworkRules; internal/application: TestSharedGuards; internal/server: TestSandboxDenyPathClosed, TestSandboxNetworkDenyFromEveryFile, TestSandboxManySessionsAtOnce; internal/sandbox: TestProxyAskFirst, TestEndWith"
   },
   "CMD-131": {
     "impl": "internal/codereview; internal/bundledskills; internal/goals",
