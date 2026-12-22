@@ -140,6 +140,8 @@ var Aliases = []Alias{
 	{"SXH_TOTAL_TOKENS_REMINDER", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER", Read, "mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder"},
 	{"SXH_TOTAL_TOKENS_REMINDER_BUDGET", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET", Read, "starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget"},
 	{"SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", Read, "reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn"},
+	{"SXH_DISABLE_REFUSAL_RETRY", "CLAUDE_CODE_DISABLE_REFUSAL_RETRY", Read, "a turn ends at the first response the model's safeguards stop; by default the model is asked once to go on"},
+	{"SXH_SKIP_PROMPT_HISTORY", "CLAUDE_CODE_SKIP_PROMPT_HISTORY", Read, "1: neither the prompts nor the new sessions of this sxh are saved, in the terminal and with -p"},
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	{"SXH_ENABLE_PROMPT_SUGGESTION", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION", Read, "prompt suggestions in the terminal: true turns them on, false off, when promptSuggestionEnabled is not set (default off)"},
 	// Thinking (internal/usage/thinking.go, the terminal's Alt+T).

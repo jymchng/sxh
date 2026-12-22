@@ -848,6 +848,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER` | reads | mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder |
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
+| `SXH_DISABLE_REFUSAL_RETRY` | `CLAUDE_CODE_DISABLE_REFUSAL_RETRY` | reads | a turn ends at the first response the model's safeguards stop; by default the model is asked once to go on |
+| `SXH_SKIP_PROMPT_HISTORY` | `CLAUDE_CODE_SKIP_PROMPT_HISTORY` | reads | 1: neither the prompts nor the new sessions of this sxh are saved, in the terminal and with -p |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
 | `SXH_ENABLE_PROMPT_SUGGESTION` | `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION` | reads | prompt suggestions in the terminal: true turns them on, false off, when promptSuggestionEnabled is not set (default off) |
 | `SXH_EFFORT_LEVEL` | `CLAUDE_CODE_EFFORT_LEVEL` | reads | effort of every model call of the session, over the session's /effort and the settings (auto or unset: the model's default), clamped by maxEffortLevel; a per-turn effort (ultrathink) still wins; --effort does not set it |

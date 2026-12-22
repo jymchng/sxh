@@ -545,7 +545,7 @@ func launch(o *options) int {
 		link.SetInteractive(o.bgExec == nil)
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
-	if skipPromptHistory(os.Getenv) {
+	if skipPromptHistory(envx.Get) {
 		o.noPersist = true
 	}
 	link.SetNoPersistence(o.noPersist)
