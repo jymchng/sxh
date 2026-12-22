@@ -28,6 +28,7 @@ import (
 //	{"type":"assistant","message":{…},"parent_tool_use_id":null,…}  one per content block
 //	{"type":"user","message":{…tool_result…},"tool_use_result":…}
 //	{"type":"system","subtype":"permission_denied"|"api_retry",…}
+//	{"type":"system","subtype":"informational","tag":"hook_no_verdict",…}   a PreToolUse hook that did not check its call
 //	{"type":"stream_event","event":{…}}                              --include-partial-messages
 //	{"type":"result",…}
 //
@@ -97,6 +98,8 @@ type ccOut struct {
 	written map[string]bool
 	// init builds the init message (nil once written).
 	init func() any
+	// noVerdict: the hooks whose hook_no_verdict line was written.
+	noVerdict map[string]bool
 	// hooksOpen: the hook_id of a hook whose hook_started was written
 	// from hook.progress, by hookKey, until its hook.executed.
 	hooksOpen map[string]string
@@ -1256,9 +1259,27 @@ func (r headlessRun) ccHook(e state.Event) {
 		Stderr   string `json:"stderr"`
 		Tool     string `json:"tool"`
 		TurnID   string `json:"turn_id"`
+		CallID   string `json:"call_id"`
+		Hook     string `json:"hook"`
+		// NoVerdict: the hook did not check the call, which went on.
+		NoVerdict bool `json:"no_verdict"`
 	}
 	if e.Decode(&p) != nil || p.Event == "" {
 		return
+	}
+	if key := p.Matcher + "\x00" + p.Hook; p.NoVerdict && !r.cc.noVerdict[key] {
+		// Once per hook of the session (Claude Code 2.1.354).
+		if r.cc.noVerdict == nil {
+			r.cc.noVerdict = map[string]bool{}
+		}
+		r.cc.noVerdict[key] = true
+		text := "A hook gave no usable answer, so it didn't check this action."
+		if p.TimedOut {
+			text = "A hook didn't answer in time, so it didn't check this action."
+		}
+		r.emit(map[string]any{"type": "system", "subtype": "informational", "content": text, "level": "warning", "tag": "hook_no_verdict",
+			"hook_no_verdict": map[string]any{"hook_event": p.Event, "tool_use_id": p.CallID, "timed_out": p.TimedOut},
+			"uuid":            ccUUID(r.sid, "hook-no-verdict", fmt.Sprint(e.Sequence)), "session_id": r.sid, "written_at": ccTime(time.Now())})
 	}
 	if !r.hookEvents && !alwaysHookEvents[p.Event] {
 		return

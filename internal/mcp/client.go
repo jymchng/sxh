@@ -15,12 +15,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -61,6 +63,22 @@ var ErrSessionEnded = errors.New("mcp: the server ended the session")
 // over before the request went out, or the server refused it unread), so
 // sending it again cannot run it twice.
 var ErrNotRun = errors.New("mcp: the request did not reach the server")
+
+// CallErrorText is Claude Code's text of a call that failed in the
+// connection ("" for any other error): the connection ended under it,
+// the server refused the connection, or it was cut off (2.1.354; the
+// last two are its HTTP client's words).
+func CallErrorText(err error) string {
+	switch {
+	case errors.Is(err, ErrClosed), errors.Is(err, ErrSessionEnded):
+		return "Connection closed"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()"
+	}
+	return ""
+}
 
 // connError is a failed request's error with what is known about it;
 // its text is err's.

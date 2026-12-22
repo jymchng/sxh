@@ -168,6 +168,10 @@ func (m *Module) hookMCPTool(ctx context.Context, h hooks.Hook, p hooks.Payload,
 		return "", false, fmt.Errorf("MCP server '%s' not connected", h.Server)
 	}
 	if err != nil {
+		if s := mcp.CallErrorText(err); s != "" && ctx.Err() == nil {
+			m.app.Logger().Debug("extensions: mcp_tool hook error", "server", h.Server, "tool", h.Tool, "err", err)
+			err = errors.New(s)
+		}
 		return "", false, err
 	}
 	var text []string

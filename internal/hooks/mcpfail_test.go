@@ -41,3 +41,34 @@ func TestMCPToolOnFailureBlockText(t *testing.T) {
 		t.Errorf("command: %q", got)
 	}
 }
+
+// TestNoVerdict: which PreToolUse hooks did not check their call (Claude
+// Code 2.1.354, captures/cc-2.1.354/mcp-hook-reconnect).
+func TestNoVerdict(t *testing.T) {
+	mcpHook := func(event, onFailure string) Hook {
+		return Hook{Event: event, Type: "mcp_tool", Server: "s", Tool: "t", OnFailure: onFailure}
+	}
+	cmd := Hook{Event: PreToolUse, Command: "guard"}
+	for name, c := range map[string]struct {
+		o    Outcome
+		want bool
+	}{
+		"mcp call failed":     {Outcome{Hook: mcpHook(PreToolUse, ""), ExitCode: -1, Failed: true, Message: "Connection closed"}, true},
+		"mcp tool error":      {Outcome{Hook: mcpHook(PreToolUse, ""), ExitCode: 1, Stderr: "no"}, true},
+		"mcp answered":        {Outcome{Hook: mcpHook(PreToolUse, "")}, false},
+		"blocked":             {Outcome{Hook: mcpHook(PreToolUse, "block"), ExitCode: -1, Failed: true, Blocked: true}, false},
+		"other event":         {Outcome{Hook: mcpHook(PostToolUse, ""), ExitCode: -1, Failed: true}, false},
+		"command timed out":   {Outcome{Hook: cmd, ExitCode: -1, TimedOut: true}, true},
+		"command not found":   {Outcome{Hook: cmd, ExitCode: 127}, true},
+		"command not runable": {Outcome{Hook: cmd, ExitCode: 126}, true},
+		"command exit 1":      {Outcome{Hook: cmd, ExitCode: 1}, false},
+		"command exit 7":      {Outcome{Hook: cmd, ExitCode: 7}, false},
+		"invalid JSON":        {Outcome{Hook: cmd, Invalid: true}, true},
+		"async":               {Outcome{Hook: cmd, ExitCode: 127, Async: true}, false},
+		"cancelled":           {Outcome{Hook: cmd, ExitCode: -1, Failed: true, Message: "hook cancelled"}, false},
+	} {
+		if got := c.o.NoVerdict(); got != c.want {
+			t.Errorf("%s: NoVerdict = %v, want %v", name, got, c.want)
+		}
+	}
+}
