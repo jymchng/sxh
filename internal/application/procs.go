@@ -761,6 +761,13 @@ const (
 // (not --input-format stream-json): its background limit is 10 minutes.
 const ConfigPrintSingleShot = "print_single_shot"
 
+// printSingleShot reports whether the root of sessionID's tree is a -p
+// run of one text prompt.
+func (s *Services) printSingleShot(ctx context.Context, sessionID string) bool {
+	root, _ := s.unattendedRoot(ctx, sessionID)
+	return root != nil && root.Config[ConfigPrintSingleShot] == "true"
+}
+
 // backgroundLimits returns the default background time limit of the
 // session and its maximum; 0, 0 for a session someone watches.
 func (s *Services) backgroundLimits(sessionID string) (def, max time.Duration) {

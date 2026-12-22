@@ -101,6 +101,15 @@ func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, def
 	if info.SessionID == "" || info.Model == "" {
 		return defs
 	}
+	if s.simpleMode(ctx, info.SessionID) {
+		// --bare, CLAUDE_CODE_SIMPLE: Claude Code 2.1.354's one-line
+		// descriptions, on every model.
+		out := make([]tools.Definition, len(defs))
+		for i, d := range defs {
+			out[i] = builtin.SimpleWording(d)
+		}
+		return out
+	}
 	if claudemodel.Canonical(info.Model) == "claude-opus-4-8" {
 		// The current texts in the older words (builtin.ReminderWording).
 		out := make([]tools.Definition, len(defs))

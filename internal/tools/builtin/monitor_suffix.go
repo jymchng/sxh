@@ -1,6 +1,10 @@
 package builtin
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
 
 // MonitorHooks are what a daemon's modules add to its Monitor tool. They
 // belong to one daemon (Services), never to the process: a process that
@@ -18,6 +22,10 @@ type MonitorHooks struct {
 	// stopped at that subagent's final response (Claude Code 2.1.346:
 	// the result's endsWithFinalResponse, and another text).
 	EndsWithCaller []func(ctx context.Context, sessionID string) bool
+	// SingleShot reports a -p run of one text prompt: its monitors run
+	// at most 10 minutes, those of other sessions 30 (Claude Code
+	// 2.1.354, live).
+	SingleShot func(ctx context.Context, sessionID string) bool
 	// Shell prepares a Monitor command as a Bash command is prepared:
 	// the session's shell, environment and working directory, and the
 	// command sandbox when Bash's would run in it (Claude Code 2.1.349:
@@ -50,4 +58,28 @@ func (h MonitorHooks) endsWithCaller(ctx context.Context, sessionID string) bool
 		}
 	}
 	return false
+}
+
+// The longest monitor of a -p run of one prompt and of other sessions.
+const (
+	monitorMaxSingleShot = 10 * time.Minute
+	monitorMax           = 30 * time.Minute
+)
+
+// maxDeadline is the longest monitor of the session.
+func (h MonitorHooks) maxDeadline(ctx context.Context, sessionID string) time.Duration {
+	if sessionID != "" && h.SingleShot != nil && h.SingleShot(ctx, sessionID) {
+		return monitorMaxSingleShot
+	}
+	return monitorMax
+}
+
+// monitorTexts are Monitor's description and schema for a session whose
+// monitors run at most limit (tools.json holds those of a -p run).
+func monitorTexts(limit time.Duration) (string, json.RawMessage) {
+	if limit == monitorMax {
+		return ClaudeCodeDescription("Monitor", "at most 10 minutes", "at most 30 minutes"),
+			ClaudeCodeSchema("Monitor", "Deadlines above 600000ms are capped to 600000ms", "Deadlines above 1800000ms are capped to 1800000ms")
+	}
+	return ClaudeCodeDescription("Monitor"), ClaudeCodeSchema("Monitor")
 }

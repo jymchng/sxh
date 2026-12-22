@@ -221,7 +221,9 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			if f.perTurn {
 				head = append(head, betaPerTurnControl)
 			}
-			head = append(head, betaMidConvToolChanges)
+			if !req.Simple {
+				head = append(head, betaMidConvToolChanges)
+			}
 			if f.inlineTools {
 				head = append(head, betaInlineTools)
 			}

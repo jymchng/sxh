@@ -63,31 +63,21 @@ func WrapSystemMessages(msgs []Message) []Message {
 	return out
 }
 
-// noPerTurnControl are the models that take mid-conversation system
-// messages but whose calls Claude Code 2.1.351 sends without the
-// per-turn-control beta: the effort is in the body's output_config
-// only (live, 2026-12-20, same captures). claude-opus-5-5,
-// claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-1,
-// claude-fable-5-2 and claude-mythos-5-2 state it per turn.
-var noPerTurnControl = map[string]bool{
-	"claude-opus-4-8": true, "claude-opus-5": true, "claude-fable-5": true, "claude-mythos-5-1": true,
-}
-
-// NoPerTurnControl reports whether model is one of those.
-func NoPerTurnControl(model string) bool {
-	m := canonicalClaude(model)
-	return noPerTurnControl[m] || reminderSystemModels[m]
+// perTurnControl are the models whose calls Claude Code 2.1.354 sends
+// with the per-turn-control beta (live, 2026-12-22): the effort is
+// stated on the mid-conversation system message. Every other model,
+// one it does not know (claude-haiku-5, claude-unknown-9) included,
+// has it in the body's output_config only.
+var perTurnControl = map[string]bool{
+	"claude-opus-5-5": true, "claude-opus-5-6": true, "claude-sonnet-5-5": true, "claude-sonnet-5-6": true, "claude-haiku-5-5": true,
+	"claude-fable-5-1": true, "claude-fable-5-2": true, "claude-mythos-5-2": true,
 }
 
 // PerTurnControl reports whether model's calls state the effort per
-// turn (Claude Code's per-turn-control beta): a Claude model that
-// takes mid-conversation system messages, except noPerTurnControl.
+// turn (Claude Code's per-turn-control beta).
 func PerTurnControl(model string, lookup func(string) (string, bool)) bool {
-	m := canonicalClaude(model)
-	return strings.HasPrefix(m, "claude-") && AcceptsMidConversationSystem(model, lookup) && !noPerTurnControl[m] && !reminderSystemModels[m]
+	return perTurnControl[canonicalClaude(model)] && AcceptsMidConversationSystem(model, lookup)
 }
-
-var ()
 
 // canonicalClaude reduces a model id to Claude Code's canonical name:
 // case, a [1m] tag, a provider prefix (anthropic., us.anthropic.), a

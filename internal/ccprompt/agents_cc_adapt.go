@@ -160,77 +160,8 @@ func GuidePrompt(c GuideContext) string {
 
 // StatuslinePrompt is statusline-setup's system prompt; dir is sxh's
 // user configuration folder as shown (~/.sxh, or $SXH_CONFIG_DIR). The
-// stdin JSON it documents is sxh's (internal/tui/statusline.Input), and
-// the examples keep to its fields.
+// stdin JSON it documents is Claude Code's, which the status line
+// command of sxh gets too (internal/tui/statusline.Input).
 func StatuslinePrompt(dir string) string {
-	p := strings.NewReplacer("${o}", dir, "${uxs()}", "", "~/.claude", "~/.sxh").Replace(ccStatuslinePrompt)
-	p = splice(p, "1. The statusLine command will receive the following JSON input via stdin:\n", "   \n   You can use this JSON data in your command like:", statuslineInput)
-	p = splice(p, "   - $(cat | jq -r '.workspace.current_dir')\n", "\n\n   Or store it in a variable first:", "   - $(cat | jq -r '.sxh.permission_mode')")
-	p = splice(p, "   To display context remaining percentage", "2. For longer commands", statuslineExamples)
-	return Brand(p)
+	return Brand(strings.NewReplacer("${o}", dir, "${uxs()}", "", "~/.claude", "~/.sxh").Replace(ccStatuslinePrompt))
 }
-
-// splice replaces the text between from (kept) and to (kept) with text.
-func splice(s, from, to, text string) string {
-	i := strings.Index(s, from)
-	if i < 0 {
-		return s
-	}
-	i += len(from)
-	j := strings.Index(s[i:], to)
-	if j < 0 {
-		return s
-	}
-	return s[:i] + text + s[i+j:]
-}
-
-// statuslineInput is sxh's status line input, in Claude Code's layout.
-const statuslineInput = `   {
-     "session_id": "string", // Unique session ID
-     "session_name": "string", // Optional: Human-readable session name set via /rename
-     "cwd": "string",         // Current working directory
-     "model": {
-       "id": "string",           // Model ID (e.g., "claude-sonnet-5-5")
-       "display_name": "string", // Optional: Display name (e.g., "Sonnet 5.5")
-       "provider": "string"      // Optional: Provider the model is served by (e.g., "anthropic")
-     },
-     "effort": {                  // Optional, only present when the session has an effort level
-       "level": "low" | "medium" | "high" | "xhigh" | "max"  // Session effort level
-     },
-     "workspace": {
-       "current_dir": "string",  // Current working directory path
-       "project_dir": "string"   // Project root directory path
-     },
-     "version": "string",        // sxh app version (e.g., "0.1.0")
-     "cost": {                   // Optional: the session's cost so far
-       "total_cost_usd": number,         // Optional: cost in USD (absent for unpriced models)
-       "total_api_duration_ms": number   // Time spent in model calls
-     },
-     "context_window": {         // Optional: present after the first model call
-       "context_window_size": number,    // Context window size for current model (e.g., 200000)
-       "used_percentage": number,        // Optional: % of the context window used (0-100)
-       "total_input_tokens": number,     // Input tokens of the last model call
-       "total_output_tokens": number     // Output tokens of the last model call
-     },
-     "sxh": {
-       "session_state": "string",        // Optional: session state (e.g., "ACTIVE")
-       "permission_mode": "string",      // Optional: permission mode (e.g., "default", "plan")
-       "pending_approvals": number,      // Approvals waiting for an answer
-       "connection": "string",           // Optional: connection to the daemon (e.g., "connected")
-       "daemon_version": "string"        // Optional: daemon version
-     }
-   }
-`
-
-// statuslineExamples are Claude Code's further examples over sxh's
-// fields.
-const statuslineExamples = `   To display context used percentage:
-   - input=$(cat); used=$(echo "$input" | jq -r '.context_window.used_percentage // empty'); [ -n "$used" ] && echo "Context: $used% used"
-
-   To display the session's cost when it is known:
-   - input=$(cat); cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty'); [ -n "$cost" ] && printf 'Cost: $%.2f' "$cost"
-
-   To show waiting approvals:
-   - input=$(cat); n=$(echo "$input" | jq -r '.sxh.pending_approvals // 0'); [ "$n" -gt 0 ] && echo "$n approval(s) waiting"
-
-`

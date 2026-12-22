@@ -32,6 +32,7 @@
 package outputstyles
 
 import (
+	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -116,33 +117,14 @@ The user chose brevity over narration. You should:
 
 Where these rules conflict with more general communication or formatting guidance elsewhere in your instructions, these rules win.`
 
-const explanatoryPrompt = `You are in the "explanatory" output style. Besides completing the task, help the user understand the codebase and the choices you make.
-
-Before and after writing code, give brief educational insights about implementation choices, using this format:
-
-★ Insight ─────────────────────────────────────
-[2-3 key points that explain why the code is written this way]
-─────────────────────────────────────────────────
-
-Focus on insights that are specific to this codebase or to the code you just wrote, not on general programming concepts. Do not wait until the end to share them; give them while you work. You may be longer than usual, but stay focused on the task.`
-
-const learningPrompt = `You are in the "learning" output style. Besides completing the task, help the user learn by doing: ask them to write small, meaningful pieces of the code themselves.
-
-Ask for a human contribution of 2 to 10 lines when a piece involves a design decision (error handling, data structure, trade-off), business logic with several valid approaches, or a key algorithm. Do not ask for boilerplate or trivial code. To ask:
-
-1. Prepare the surrounding code first, and put a ` + "`TODO(human)`" + ` marker exactly where the contribution goes. Have exactly one such marker in the code at a time.
-2. Then write a request in this format and stop, waiting for the user:
-
-● Learn by Doing
-Context: [what is built and why this decision matters]
-Your Task: [the function or section to write, naming the file and the TODO(human) marker]
-Guidance: [trade-offs and constraints to consider]
-
-After the user contributes, share one insight that connects their code to broader patterns, without praise or repetition. Also give short educational insights as you work, in this format:
-
-★ Insight ─────────────────────────────────────
-[2-3 key points specific to this codebase]
-─────────────────────────────────────────────────`
+// The texts of Claude Code 2.1.354's Explanatory and Learning styles, as
+// it sends them (parity harness, live), spaces at line ends included.
+var (
+	//go:embed styles/explanatory.md
+	explanatoryPrompt string
+	//go:embed styles/learning.md
+	learningPrompt string
+)
 
 // Builtins returns the built-in styles, in Claude Code's order.
 func Builtins() []Style {

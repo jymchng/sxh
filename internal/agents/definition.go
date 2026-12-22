@@ -111,9 +111,10 @@ type Definition struct {
 	Background bool `json:"background,omitempty"`
 	// SystemPrompt is the file body.
 	SystemPrompt string `json:"system_prompt,omitempty"`
-	// AppendPrompt adds SystemPrompt to the end of the main system
-	// prompt instead of replacing it (Claude Code's appendSystemPrompt,
-	// its built-in "claude" agent).
+	// AppendPrompt: as a terminal session's main agent (setting "agent"),
+	// SystemPrompt follows the default system prompt instead of replacing
+	// it (Claude Code's built-in "claude" agent). A subagent of the type
+	// gets the ordinary subagent prompt (2.1.354, live).
 	AppendPrompt bool `json:"append_prompt,omitempty"`
 	// Source is builtin, user or project; Path is the file ("" for builtin).
 	Source string `json:"source"`

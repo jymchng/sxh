@@ -626,8 +626,8 @@ func gitState(ctx context.Context, dir string) json.RawMessage {
 	return b
 }
 
-// pushRemote names the remote a bare "git push" of the branch goes to
-// ("" when it is not configured).
+// pushRemote names the remote a bare "git push" of the branch goes to:
+// "origin" when none is configured.
 func pushRemote(ctx context.Context, dir, branch string) string {
 	keys := []string{"remote.pushDefault"}
 	if branch != "" && branch != "HEAD" {
@@ -638,10 +638,7 @@ func pushRemote(ctx context.Context, dir, branch string) string {
 			return strings.TrimSpace(v)
 		}
 	}
-	if _, ok := contextGit(ctx, dir, "config", "remote.origin.url"); ok {
-		return "origin"
-	}
-	return ""
+	return "origin" // also without any remote (Claude Code 2.1.354, live)
 }
 
 var scpRemoteURL = regexp.MustCompile(`^(?:[^@/]+@)?([^:/]+):(.+)$`)

@@ -55,10 +55,13 @@ var mediumDefaultEffort = map[string]bool{
 func IgnoresSavedEffort(model string) bool { return mediumDefaultEffort[Canonical(model)] }
 
 // DefaultEffort is the effort Claude Code sends for model when none is
-// chosen: "medium" or "high".
+// chosen: "medium", "high", or "xhigh" (claude-opus-4-7).
 func DefaultEffort(model string) string {
 	if mediumDefaultEffort[Canonical(model)] {
 		return "medium"
+	}
+	if Canonical(model) == "claude-opus-4-7" {
+		return "xhigh" // Claude Code 2.1.354, live -p
 	}
 	return "high"
 }

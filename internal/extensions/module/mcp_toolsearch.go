@@ -756,12 +756,8 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	matched, missing := searchTools(defs, a.Query, limit)
 	data := map[string]any{"query": a.Query}
 	if len(matched) == 0 {
-		msg := "No matching deferred tools found."
-		if len(missing) > 0 {
-			msg = "No deferred tool named " + strings.Join(missing, ", ") + "."
-		}
 		data["loaded"] = []string{}
-		return tools.Result{Output: msg, Data: data}, nil
+		return tools.Result{Output: "No matching deferred tools found", Data: data}, nil
 	}
 	names := make([]string, 0, len(matched))
 	var b strings.Builder
@@ -773,9 +769,6 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 		b.WriteString("</function>\n")
 	}
 	b.WriteString("</functions>")
-	if len(missing) > 0 {
-		fmt.Fprintf(&b, "\nNot found: %s", strings.Join(missing, ", "))
-	}
 	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
 		t.m.search.markLoaded(cc.SessionID, names)
 	}

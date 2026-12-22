@@ -798,7 +798,7 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
 		return "", announced, nil
 	}
-	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+	if !m.offersAgentTool(ctx, info) {
 		return "", announced, nil
 	}
 	// The state is the listing's lines; a state from before the delta
@@ -833,6 +833,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	return text, state, nil
 }
 
+// offersAgentTool reports whether the session's requests carry the Agent
+// tool: an agent's own tool list, --tools and the permission rules can
+// all leave it out, and the agent types are then not listed (Claude Code
+// 2.1.354, live: --tools "Read,Bash", --tools "").
+func (m *AgentsModule) offersAgentTool(ctx context.Context, info agent.TurnInfo) bool {
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return false
+	}
+	return slices.ContainsFunc(m.s.sessionToolsDefinitions(ctx, info), func(d tools.Definition) bool { return d.Name == builtin.TaskToolName })
+}
+
 // ListedAgentTypes are the agent types the session's agent listing
 // names ("Available agent types for the Agent tool"), in its order;
 // nil for a session that gets no listing (no Agent tool, the depth
@@ -845,7 +856,7 @@ func (m *AgentsModule) ListedAgentTypes(ctx context.Context, sessionID string) [
 	if m.depthOf(ctx, sessionID) >= m.s.cfg.Agents.Depth() {
 		return nil
 	}
-	if f := m.toolFilterOf(ctx, sessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+	if !m.offersAgentTool(ctx, agent.TurnInfo{SessionID: sessionID, WorkspacePath: sess.WorkspacePath}) {
 		return nil
 	}
 	return m.s.modsOfferFilter(ctx, sessionID, m.SessionDefinitions(ctx, sessionID, sess.WorkspacePath).Definitions)
@@ -1484,15 +1495,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if len(p) > maxSystemPrompt {
 			p = p[:maxSystemPrompt]
 		}
-		if def.AppendPrompt {
-			// Claude Code's appendSystemPrompt: the main prompt, then
-			// the agent's text.
-			cfg[ConfigAppendSystemPrompt] = p
-		} else {
-			cfg[ConfigSystemPrompt] = p
-		}
+		cfg[ConfigSystemPrompt] = p
 	}
-	if !fork && !def.AppendPrompt {
+	if !fork {
 		cfg[ConfigAgentPrompt] = AgentPromptSubagent
 	}
 	if len(def.Tools) > 0 {

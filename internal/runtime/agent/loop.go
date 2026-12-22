@@ -334,6 +334,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Interactive:     !settings.Headless,
 			AutoMode:        settings.AutoMode,
+			Simple:          settings.Bare,
 			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}
@@ -1668,6 +1669,9 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if settings.Subagent || settings.Headless || settings.Teammate {
 		if spec.identity == CodingIdentity {
 			spec.identity = ccprompt.IdentityAgent
+			if spec.appendix != "" && !settings.Subagent && !settings.Teammate {
+				spec.identity = ccprompt.IdentityAgentAppend
+			}
 		}
 	}
 	asm.system, asm.parts, asm.blocks = systemPrompt(spec, sections)
@@ -2213,41 +2217,29 @@ type promptSpec struct {
 // system blocks.
 //
 // With replace the user text stands in place of the whole default
-// prompt, identity and static part included (Claude Code's
-// --system-prompt): only the context sections follow it.
+// prompt (Claude Code's --system-prompt, or the main thread's agent):
+// the identity line, the text and what --append-system-prompt adds.
+// Claude Code 2.1.354 sends no "# Memory" section then (live, zsys);
+// an agent's own memory and the other context sections follow the text.
 func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
 	if spec.bare && !spec.replace && !spec.subagent {
 		// Claude Code's bare prompt (2.1.337 tUs, kind "bare"): the
 		// identity line and the place, nothing of the default prompt.
-		system := spec.identity
-		for i, e := range []string{spec.place, spec.user, spec.appendix} {
-			if strings.TrimSpace(e) == "" {
+		return identityPrompt(spec.identity, []SystemPart{
+			{Kind: "system", Text: spec.place}, {Kind: "system", Text: spec.user}, {Kind: "system", Text: spec.appendix}})
+	}
+	if spec.replace {
+		texts := []SystemPart{{Kind: "system", Text: spec.user}}
+		for _, s := range sections {
+			if s.Kind == "memory" && !strings.HasPrefix(s.Text, "# Persistent Agent Memory") {
 				continue
 			}
-			sep := "\n\n"
-			if i == 0 {
-				sep = "\n"
-			}
-			system += sep + strings.TrimRight(e, "\n")
+			texts = append(texts, s)
 		}
-		return system, []SystemPart{{Kind: "system", Text: system}}, providers.IdentityBlocks(system)
+		return identityPrompt(spec.identity, append(texts, SystemPart{Kind: "system", Text: spec.appendix}))
 	}
 	if spec.appendix != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: spec.appendix})
-	}
-	if spec.replace {
-		head := strings.TrimRight(spec.user, "\n") + "\n"
-		parts := []SystemPart{{Kind: "system", Text: head}}
-		system := head
-		for _, s := range sections {
-			text := "\n" + s.Text
-			if !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-			system += text
-			parts = addPart(parts, s.Kind, text)
-		}
-		return system, parts, providers.IdentityBlocks(system)
 	}
 	if spec.subagent {
 		// Claude Code's subagent prompt: the identity line, then the
@@ -2337,6 +2329,36 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 		return system, parts, providers.IdentityBlocks(system)
 	}
 	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
+}
+
+// identityPrompt is a prompt without Claude Code's static part: the
+// identity line in a block of its own and texts, a blank line between
+// them, in a second one (no newline at its start). Empty texts are left
+// out.
+func identityPrompt(identity string, texts []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+	parts := []SystemPart{{Kind: "system", Text: identity}}
+	rest := ""
+	for _, t := range texts {
+		if strings.TrimSpace(t.Text) == "" {
+			continue
+		}
+		text, sep := strings.TrimRight(t.Text, "\n"), "\n\n"
+		if rest == "" {
+			sep = ""
+		}
+		rest += sep + text
+		if rest == text {
+			sep = "\n"
+		}
+		parts = addPart(parts, t.Kind, sep+text)
+	}
+	if rest == "" {
+		return identity, parts, providers.IdentityBlocks(identity)
+	}
+	if identity == "" {
+		return rest, []SystemPart{{Kind: "system", Text: rest}}, providers.IdentityBlocks(rest)
+	}
+	return identity + "\n" + rest, parts, providers.SubagentBlocks(identity, rest)
 }
 
 // addPart appends text to the last part when it has the same kind.

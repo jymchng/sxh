@@ -1132,29 +1132,32 @@ var perTurnRefusalRE = regexp.MustCompile(`messages\.\d+\.output_config: Extra i
 // messagesPath is the Messages endpoint as Claude Code calls it.
 const messagesPath = "/v1/messages?beta=true"
 
-// thinkingBudgets maps effort levels to reasoning token budgets for
-// models that take an explicit budget.
-var thinkingBudgets = map[string]int{
-	providers.EffortLow:    2048,
-	providers.EffortMedium: 8192,
-	providers.EffortHigh:   16384,
-	providers.EffortXHigh:  32768,
-	providers.EffortMax:    60000,
-}
-
-// thinkingBudget is Claude Code's budget of a budgeted thinking request
-// (bundle 2.1.337, the request builder): the asked budget, else the one
-// of the effort, else everything under max_tokens; clamped to
-// max(1024, min(max_tokens - 1, budget)). max_tokens is never raised.
+// thinkingBudget is Claude Code's budget of a budgeted thinking request:
+// the asked budget (MAX_THINKING_TOKENS), else everything under
+// max_tokens, whatever the effort (2.1.354, live: 31999 for
+// claude-haiku-4-5, claude-sonnet-4-5 and claude-opus-4-5 at low, high
+// and max); clamped to max(1024, min(max_tokens - 1, budget)).
+// max_tokens is never raised.
 func thinkingBudget(req providers.Request, maxTokens int) int {
 	budget := req.ThinkingBudget
-	if budget <= 0 {
-		budget = thinkingBudgets[req.Effort]
-	}
 	if budget <= 0 {
 		budget = maxTokens - 1
 	}
 	return max(1024, min(maxTokens-1, budget))
+}
+
+// budgetEffort is the effort a model with budgeted thinking is sent
+// beside its budget: claude-opus-4-5 takes one, at most "high" and
+// "high" by default (Claude Code 2.1.354, live: low, max and no
+// choice); "" for the other models.
+func budgetEffort(model, effort string) string {
+	if providers.CanonicalClaude(model) != "claude-opus-4-5" {
+		return ""
+	}
+	if effort == "" || providers.EffortRank(effort) > providers.EffortRank(providers.EffortHigh) {
+		return providers.EffortHigh
+	}
+	return effort
 }
 
 // disabledEffortCap is the highest effort a model that caps effort
@@ -1216,6 +1219,9 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return
+	}
+	if e := budgetEffort(body.Model, req.Effort); e != "" {
+		body.OutputConfig = &outputConfig{Effort: e}
 	}
 	if !continuationHasThinking(body.Messages) {
 		return

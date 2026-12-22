@@ -175,8 +175,9 @@ func WithoutProperties(name string, schema json.RawMessage, props ...string) jso
 // models that take no mid-conversation system message (claude-sonnet-4-6,
 // claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5, ...; parity
 // harness model/id and model/id-tui, 2026-12-10): the older, longer
-// descriptions of Agent, Bash, Edit, Read and Write, for a headless (-p)
-// and an interactive session. Their schemas are the current ones.
+// descriptions of Agent, Bash, Edit, Read, Write, WebFetch and WebSearch
+// (the last two from 2.1.354), for a headless (-p) and an interactive
+// session. Their schemas are the current ones.
 //
 //go:embed legacy.json
 var legacyJSON []byte

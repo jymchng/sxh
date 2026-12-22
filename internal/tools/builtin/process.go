@@ -514,10 +514,11 @@ func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result,
 type monitorTool struct{ procTool }
 
 func (t *monitorTool) Definition() tools.Definition {
+	desc, schema := monitorTexts(t.mon.maxDeadline(context.Background(), t.sessionID))
 	return tools.Definition{
 		Name:        "Monitor",
-		Description: ClaudeCodeDescription("Monitor") + t.mon.promptSuffix(t.sessionID),
-		InputSchema: ClaudeCodeSchema("Monitor"),
+		Description: desc + t.mon.promptSuffix(t.sessionID),
+		InputSchema: schema,
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -573,6 +574,7 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	if sid == "" {
 		return tools.Result{Output: "monitor needs a session", IsError: true}, nil
 	}
+	deadline = min(deadline, t.mon.maxDeadline(ctx, sid))
 	cc, _ := tools.CallFrom(ctx)
 	spec := procs.MonitorSpec{
 		SessionID: sid, TurnID: cc.TurnID, Command: a.Command, ProcessID: a.ProcessID,

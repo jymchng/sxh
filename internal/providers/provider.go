@@ -272,6 +272,10 @@ type Request struct {
 	// AutoMode: the session is in auto permission mode. Claude Code sends
 	// dangerous-tool-use-2026-09-03 only then (parity harness, 2026-12-10).
 	AutoMode bool
+	// Simple: the session is in simple mode (--bare). Claude Code sends
+	// neither the deferred tool placeholder nor the
+	// mid-conversation-tool-changes beta then (2.1.354, live).
+	Simple bool
 	// Compaction: the call summarizes the conversation (a compaction).
 	// The Anthropic adapter adds Claude Code's fallback-credit beta.
 	Compaction bool

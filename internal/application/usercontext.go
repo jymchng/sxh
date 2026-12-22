@@ -74,7 +74,11 @@ func readGitStatus(ctx context.Context, dir string) string {
 	}
 	branch, ok := git("rev-parse", "--abbrev-ref", "HEAD")
 	if !ok {
-		return ""
+		// A repository without commits: the branch HEAD names, and an
+		// empty list of commits (Claude Code 2.1.354, live).
+		if branch, ok = git("symbolic-ref", "--short", "HEAD"); !ok {
+			return ""
+		}
 	}
 	g := ccprompt.GitStatus{Branch: strings.TrimSpace(branch), MainBranch: "main", ShellTool: "Bash"}
 	if ref, ok := git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); ok {

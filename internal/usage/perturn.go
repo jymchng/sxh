@@ -23,5 +23,5 @@ func (m *Module) perTurnEffort(provider, model string) bool {
 	if providers.EnvTruthy(os.LookupEnv, "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS") {
 		return false
 	}
-	return providers.AcceptsMidConversationSystem(model, os.LookupEnv) && !providers.NoPerTurnControl(model)
+	return providers.PerTurnControl(model, os.LookupEnv)
 }
