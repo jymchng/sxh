@@ -21,6 +21,10 @@ const (
 	// sandboxed command could not reach (sandbox.network_blocked): for
 	// the session or always (approver).
 	SandboxNetworkAllow = "sandbox.network.allow"
+	// SandboxPathAllow answers the question about a path of
+	// sandbox.filesystem.ask (sandbox.path_blocked): for the session or
+	// always (approver).
+	SandboxPathAllow = "sandbox.path.allow"
 	// SessionCwdSet moves the working directory of the session's shell
 	// commands ("/cd").
 	SessionCwdSet = "session.cwd.set"

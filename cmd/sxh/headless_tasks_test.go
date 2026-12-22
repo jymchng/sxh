@@ -38,7 +38,7 @@ func TestStreamJSONTaskMessages(t *testing.T) {
 	apply("subagent.completed", map[string]any{"child_session_id": "ses-c1", "call_id": "call-1", "status": "completed", "background": true,
 		"duration_ms": 4200, "usage": map[string]any{"input_tokens": 1000, "output_tokens": 200}})
 	code := 3
-	apply("process.exited", map[string]any{"process_id": "proc-1", "exit_code": code, "reason": "exited", "duration_ms": 900})
+	apply("process.exited", map[string]any{"process_id": "proc-1", "exit_code": code, "reason": "exited", "duration_ms": 900, "sandbox_blocked_sites": 2})
 	lines := ndjson(t, out.String())
 	want := "system/background_tasks_changed system/task_started system/task_progress system/background_tasks_changed system/task_started " +
 		"system/task_updated system/task_notification system/background_tasks_changed " +
@@ -76,7 +76,7 @@ func TestStreamJSONTaskMessages(t *testing.T) {
 	if p := lines[8]["patch"].(map[string]any); p["status"] != "failed" {
 		t.Fatalf("shell task_updated: %v", lines[8])
 	}
-	if n := lines[9]; n["status"] != "failed" || n["summary"] != `Background command "npm run dev" failed with exit code 3` || n["duration_ms"] != 900.0 {
+	if n := lines[9]; n["status"] != "failed" || n["summary"] != `Background command "npm run dev" failed with exit code 3; the sandbox blocked 2 sites` || n["duration_ms"] != 900.0 {
 		t.Fatalf("shell task_notification: %v", n)
 	}
 	if tasks := lines[10]["tasks"].([]any); len(tasks) != 0 {

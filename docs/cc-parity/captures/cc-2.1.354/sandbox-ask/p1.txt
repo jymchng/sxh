@@ -1,0 +1,107 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["~/priv","~/f.txt","~/glob*","~/later","rel"],"allowRead":["~/priv/open"],"allowWrite":["~/priv","~/later"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ cat ~/priv/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p1/home/priv/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cd $HOME/priv && cat x.txt
+Exit code 1
+cat: x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ ls $HOME/priv
+open
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ ls -la $HOME/priv; stat -c %a $HOME/priv
+total 8
+drwxr-xr-x 3 sxh-user1 sxh-user1   60 Dec 22 14:12 .
+drwxrwxr-x 9 sxh-user1 sxh-user1 4096 Dec 22 14:11 ..
+drwxrwxr-x 2 sxh-user1 sxh-user1 4096 Dec 22 14:11 open
+755
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ python3 -c "open('/home/sxh-user1/probe/p1/home/pr'+'iv/x.txt')"
+Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    open('/home/sxh-user1/probe/p1/home/pr'+'iv/x.txt')
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/sxh-user1/probe/p1/home/priv/x.txt'
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat link/x.txt
+Exit code 1
+cat: link/x.txt: No such file or directory
+
+$ cat ../home/priv/x.txt
+Exit code 1
+cat: ../home/priv/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ echo hi > $HOME/priv/new
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv/x.txt || true
+cat: /home/sxh-user1/probe/p1/home/priv/x.txt: No such file or directory
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/f.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p1/home/f.txt: Permission denied
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/f.txt closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv/../f.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p1/home/priv/../f.txt: Permission denied
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/f.txt closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/globa/x $HOME/globb/x
+Exit code 2
+cat: /home/sxh-user1/probe/p1/home/globa/x: No such file or directory
+cat: /home/sxh-user1/probe/p1/home/globb/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/glob* closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/later/x
+Exit code 1
+cat: /home/sxh-user1/probe/p1/home/later/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/later closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ mkdir -p $HOME/later && echo made > $HOME/later/x; cat $HOME/later/x
+Exit code 1
+mkdir: Read-only file system
+cat: /home/sxh-user1/probe/p1/home/later/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/later closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat rel/x
+R
+
+$ cat $HOME/priv/open/x
+O
+
+$ cat /proc/self/root/home/sxh-user1/probe/p1/home/priv/x.txt
+Exit code 1
+cat: /proc/self/root/home/sxh-user1/probe/p1/home/priv/x.txt: No such file or directory
+
+$ false
+Exit code 1
+
+$ cat $HOME/nosuch
+Exit code 1
+cat: /home/sxh-user1/probe/p1/home/nosuch: No such file or directory
+
+$ ls $HOME/priv/x.txt >/dev/null 2>&1
+Exit code 2
+
+
+The sandbox keeps /home/sxh-user1/probe/p1/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way

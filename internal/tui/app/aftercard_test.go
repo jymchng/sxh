@@ -17,7 +17,8 @@ func afterCardFixture(t *testing.T) *fixture {
 		l.Respond("permission.blocked.retry", map[string]any{"calls": []string{"curl x"}, "turn_id": "t9"})
 		l.Respond("settings.update", map[string]any{})
 		l.Respond("sandbox.network.allow", map[string]any{"host": "example.com", "scope": "session", "turn_id": "t9"})
-	}, "permission_blocked_retry", "permission_blocked_card", "sandbox_network_card")
+		l.Respond("sandbox.path.allow", map[string]any{"path": "/home/dev/priv", "scope": "session", "turn_id": "t9"})
+	}, "permission_blocked_retry", "permission_blocked_card", "sandbox_network_card", "sandbox_path_card")
 }
 
 func callParams(t *testing.T, c daemonlink.FakeCall) map[string]any {

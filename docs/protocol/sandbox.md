@@ -144,7 +144,7 @@ It is decided as any request:
 | `bypassPermissions`, or plan mode with bypass available (`permission_bypass_started`) | allowed |
 | `dontAsk`, or nobody can answer | refused |
 | `auto` | the classifier reviews `SandboxNetworkAccess {host, port}` |
-| otherwise, a person would be asked (feature `sandbox_network_card`) | refused at once, and the ephemeral event `sandbox.network_blocked {host, port, turn_id, call_id}`: the clients offer a card after the turn (below) |
+| otherwise, a person would be asked (feature `sandbox_network_card`) | refused at once, and the ephemeral event `sandbox.network_blocked {host, port, turn_id, call_id}` (a subagent's: in the main session, both ids empty; an answer there counts for its subagents too): the clients offer a card after the turn (below) |
 | otherwise, before `sandbox_network_card` (2.1.337 to 2.1.348) | an approval: title `Network request outside of sandbox`, grant options `once` ("Yes") and `local` ("Yes, and don't ask again for <host>": the rule `WebFetch(domain:<host>)` goes to the project's local settings; not offered for a host that is not a plain name or address) |
 
 **The card after the turn** (feature `sandbox_network_card`, Claude Code
@@ -180,6 +180,52 @@ Because unlisted hosts are asked about, a sandbox without allowed domains
 still has a network (`network.mode: "proxy"`); with `strict_allowlist` and
 no allowed domains it has none.
 
+### Paths closed until allowed (feature `sandbox_path_card`)
+
+`sandbox.filesystem.ask` lists paths sandboxed commands cannot open until
+the user allows them on a prompt (Claude Code 2.1.354). An entry is a path,
+written as in `denyRead`, or an object:
+
+```
+{path: string | [string], access?: "write", reason?: string, yesLasts?: "session"}
+```
+
+`access: "write"` closes writing only. `reason` is shown in the prompt and
+told to the model (not from a project's file). With `yesLasts: "session"`
+a yes is never saved. An entry that cannot be read closes the path it
+names with no prompt; one that names no path also makes the file's
+`allowRead` and `allowWrite` lists open nothing. Both are reported by
+`sxh doctor`.
+
+- The path is closed to every way there: links and `..` are followed before
+  the sandbox is built, and a folder above it that the command may write in
+  can be neither moved nor removed. A link that a command points elsewhere
+  does not open the place it led to before.
+- A deny beats an ask: under `denyRead`, a `Read(…)` or
+  `SandboxNetworkAccess(file:…)` deny rule, or a credential file, the path
+  stays closed and nobody is asked. An ask beats an allow: `allowWrite` and
+  `Edit(…)` rules open nothing in it. The user's own `allowRead` at or below
+  the path keeps that part readable; a project's is ignored.
+- A command that was about a closed path (an error in its output names it,
+  or else its words do) gets a note below its output: `The sandbox keeps
+  <path> closed until it's allowed. The user is asked once your turn ends,
+  …`. For a background command the note is the `<note>` of its notice.
+- The daemon then sends the ephemeral event `sandbox.path_blocked {path,
+  turn_id, call_id, always, write, reason?}`: `always`, a yes may be saved;
+  `write`, a yes opens the path for writing too. For a subagent's command
+  it goes to the main session, with empty `turn_id` and `call_id`. The
+  client asks after the turn and answers with `sandbox.path.allow`; for a
+  no it sends nothing.
+- Where nobody can be asked (print mode, `dontAsk`,
+  `permissions.denyInsteadOfPrompting`) there is no event, the note ends
+  `…, and no one allowed it. Tell the user, and don't look for another
+  way`, and `sandbox.path.allow` is refused. No permission mode opens a
+  path by itself: `bypassPermissions` and `auto` ask too.
+- A yes to an entry of the user's files opens that path for reading and
+  writing, except what `denyRead`, `denyWrite` or the sandbox's protected
+  paths close. A yes to a project's entry lasts for the session and gives
+  what the sandbox gives without the entry.
+
 ### Violations (feature `sandbox_violations`)
 
 A violation is one operation the sandbox refused, as a line in Claude
@@ -209,8 +255,13 @@ On Linux the result's block holds the proxy's lines only: Claude Code
 2.1.351 reports no file violation there (live: a refused write reads
 `Exit code 1` and the shell's `Read-only file system`, no block), so the
 observer's `deny openat` lines go to `sandbox.status` only: not to the
-model, and no `sandbox.violation` event (Claude Code's terminal shows no
-"Sandbox blocked" notice for a refused write on Linux).
+model, and no `sandbox.violation` event.
+
+A client shows a blocked site under the command that tried it. For a
+command that ran in the background the notice of its end gives their
+number, as Claude Code 2.1.354 does: `Background command "…" completed
+(exit code 0); the sandbox blocked 2 sites` (`process.exited`:
+`sandbox_blocked_sites`; feature `sandbox_blocked_sites`).
 
 ## Which commands are sandboxed
 
@@ -380,6 +431,8 @@ once). Result:
     allow_write: [string],
     deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
     disabled?: bool,          // no file-system isolation
+    ask?: [{path, write_only?, reason?, session_only?, never?, project?}],   // filesystem.ask; never: closed with no question
+    session_paths?: [string],        // with session_id: the ones the user allowed for the session
     protected: [string],      // read-only inside each root
     hidden: [string],         // the daemon's paths commands cannot see
     credential_stores?: [string],    // the credential stores hidden by credentials.preset "standard"
@@ -436,10 +489,24 @@ folder only, `untrusted_workspace` otherwise). With `retry` a system
 turn tells Claude it may retry (trigger `sandbox_network_allow`; queued
 behind a running turn). Result `{host, scope, turn_id?}`.
 
+### `sandbox.path.allow`
+
+Feature `sandbox_path_card`; approver. Params `{session_id, path, scope,
+retry?}`: `path` as `sandbox.path_blocked` named it, `scope` `session` or
+`user` (the rule `SandboxNetworkAccess(file:<path>)` in
+`permissions.allow` of the user settings; it counts in every session until
+it is deleted, and only from the user's, `--settings` and managed files).
+A path the sandbox does not ask about, `user` for one whose yes is not
+saved, and a session where nobody can be asked are refused
+(`invalid_params`). With `retry` a system turn tells Claude `The sandbox no
+longer keeps "<path>" closed. You may retry what it blocked. Part of a
+command may have run already.` (trigger `sandbox_path_allow`). Result
+`{path, scope, turn_id?}`.
+
 ### `runtime.capabilities`
 
 Features: `sandbox` (this area), `sandbox_update`, `sandbox_ask`,
-`sandbox_violations`, `sandbox_network_card`, `sandbox_section` (the
+`sandbox_violations`, `sandbox_network_card`, `sandbox_path_card`, `sandbox_section` (the
 model reads Claude Code 2.1.351's `## Bash command sandbox` section, the
 Bash description says nothing of the sandbox, escapes are titled
 `Bash command · unsandboxed` and auto-allowed calls carry `allowed_by:
@@ -470,6 +537,7 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.filesystem.deny_write` | `[]` | `filesystem.denyWrite` | paths commands cannot write, also inside a writable directory; one that does not exist yet cannot be created |
 | `sandbox.filesystem.deny_read` | `[]` | `filesystem.denyRead` | paths commands cannot read (a directory reads as empty, a file as empty); a glob names every match |
 | `sandbox.filesystem.allow_read` | `[]` | `filesystem.allowRead` | paths inside a denied one that stay readable |
+| `sandbox.filesystem.ask` | `[]` | `filesystem.ask` | paths closed until the user allows them on a prompt (above) |
 | `sandbox.filesystem.allow_managed_read_paths_only` | `false` | `filesystem.allowManagedReadPathsOnly` | only the managed settings' `allowRead` counts |
 | `sandbox.filesystem.disabled` | `false` | `filesystem.disabled` | no file-system isolation; network and Unix sockets stay confined, the daemon's state stays hidden |
 | `sandbox.network.strict_allowlist` | `false` | `network.strictAllowlist` | a host off the allow list is refused without a question, and the project's allowed domains and `WebFetch(domain:…)` allow rules are left out |
@@ -542,7 +610,8 @@ settings.
 | `allowAllUnixSockets`, `allowLocalBinding`, `enableWeakerNestedSandbox`, `enableWeakerNetworkIsolation` | under the same condition, `true` from the project's files is ignored |
 | `allowedDomains` | with `strictAllowlist` the project's are left out; with `allowManagedDomainsOnly` only the managed ones count |
 | `httpProxyPort`, `socksProxyPort` | the project's values are ignored under the strict sandbox, with `strictAllowlist`, or when the managed or `--settings` scope denies a domain; with `allowManagedDomainsOnly` only the managed settings set them |
-| `allowRead`, `allowWrite` | a value of the project's files at or under a path the trusted files deny reading, or written as a glob while they deny one, is ignored |
+| `ask` | every file; a yes to a project's entry is not saved and opens no more than would be open without it, and its `reason` is not shown |
+| `allowRead`, `allowWrite` | a value of the project's files at or under a path the trusted files deny reading or ask about, or written as a glob while they deny one, is ignored |
 | `deniedDomains`, `denyRead`, `denyWrite` | every file counts |
 
 ## Not covered

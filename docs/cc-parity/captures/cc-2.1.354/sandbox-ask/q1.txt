@@ -1,0 +1,63 @@
+settings: {
+  "permissions": {
+    "allow": [
+      "Bash",
+      "SandboxNetworkAccess(file:/home/sxh-user1/probe/q1/home/priv)"
+    ],
+    "defaultMode": "default"
+  },
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowAllUnixSockets": true
+    },
+    "filesystem": {
+      "ask": [
+        "~/priv",
+        "~/linkask",
+        "~/priv3",
+        "~/both",
+        "~/denied/in"
+      ],
+      "allowRead": [
+        "~/priv3"
+      ],
+      "denyRead": [
+        "~/both",
+        "~/denied"
+      ]
+    }
+  }
+}
+
+$ cat rel/x
+Exit code 1
+cat: rel/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/q1/w/rel closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q1/w/rel" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ cat $HOME/priv/x.txt $HOME/linkask/x.txt
+Exit code 2
+cat: /home/sxh-user1/probe/q1/home/priv/x.txt: No such file or directory
+cat: /home/sxh-user1/probe/q1/home/linkask/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/q1/home/priv closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+$ cat $HOME/priv/x.txt; cat rel/x; cat sub/x
+Exit code 1
+cat: /home/sxh-user1/probe/q1/home/priv/x.txt: No such file or directory
+R
+cat: sub/x: Permission denied
+
+The sandbox keeps /home/sxh-user1/probe/q1/home/priv closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/q1/home/priv" closed. You may retry what it blocked. Part of a command may have run already.
+
+$ cat $HOME/priv/x.txt; curl -sS -m 6 http://example.org/
+SECRET
+Connection blocked by network allowlist
+<sandbox_violations>
+deny network-outbound example.org:80 (Not on the network sandbox's allowlist. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. A message after your turn closes that, and a rerun asks again)
+</sandbox_violations>

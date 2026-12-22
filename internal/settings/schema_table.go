@@ -365,6 +365,8 @@ var schemaTable = []*Key{
 		Description: "Additional paths to deny reading within the sandbox. Merged with paths from Read(...) deny permission rules."},
 	{Name: "sandbox.filesystem.allowRead", schema: arr(str()), Origin: "claude-code",
 		Description: "Paths to re-allow reading within denyRead regions. Takes precedence over denyRead for matching paths. <sandbox-lock note>"},
+	{Name: "sandbox.filesystem.ask", schema: arr(anyv()), Origin: "claude-code",
+		Description: "Paths that stay closed to sandboxed commands until you allow them on a prompt, written as in denyRead, or as {path, access, reason, yesLasts}: access \"write\" closes writing only, reason is shown in the prompt (not from a project), yesLasts \"session\" keeps a yes from being saved. The prompt comes after a command failed on the path and its words or its error name it. Otherwise, or where nobody can be asked, the path stays closed. A yes opens the path for reading and writing, but one to a project's entry lasts for the session and opens no more than would be open without the entry. A deny beats an ask, and an ask beats an allow."},
 	{Name: "sandbox.filesystem.allowManagedReadPathsOnly", schema: boolean(), SourceNote: "When true (set in managed settings), only allowRead paths from policySettings are used.", Origin: "claude-code",
 		Description: "When true (set in managed settings), only allowRead paths from policySettings are used."},
 	{Name: "sandbox.filesystem.disabled", schema: boolean(), SourceNote: "Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (. json) are ignored.", Origin: "claude-code",

@@ -113,6 +113,11 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if cmd, ok := m.modsClick(msg.X, msg.Y); ok {
 			return cmd // mods: the band's [-] mark and Buttons
 		}
+		if msg.Mod == 0 {
+			if cmd, ok := m.netClick(msg.X, msg.Y); ok {
+				return cmd // a choice of the sandbox's question
+			}
+		}
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}
@@ -294,6 +299,9 @@ func (m *Model) mouseUp(x, y int) tea.Cmd {
 		return nil
 	}
 	// A plain click.
+	if _, _, ok := m.netRowAt(y); ok {
+		return nil // beside the choices of the sandbox's question
+	}
 	if h := m.tr.HitTest(y); h.Kind == transcript.HitBlock && h.Collapsible {
 		m.tr.Toggle(h.Key)
 	}

@@ -43,6 +43,9 @@ type ShellRequest struct {
 	Timeout        time.Duration
 	MaxOutputBytes int64
 	OnOutput       func(stream string, p []byte)
+	// OnExit is called when a command that ran in the background has
+	// ended (ShellRun.Exited).
+	OnExit func(rec procs.Process) procs.ExitNote
 }
 
 // BackgroundProcess identifies a managed process started or promoted by
@@ -119,7 +122,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 		return prepareFailed(err), nil
 	}
 	req := t.request(cc, a.Command, execution.Options{Dir: run.Dir, Env: run.Env})
-	req.Argv, req.Description = run.Argv, a.Description
+	req.Argv, req.Description, req.OnExit = run.Argv, a.Description, run.Exited
 	// With run_in_background the call's `timeout` is how long the
 	// command may run in the background (a session with a background
 	// time limit; the runner ignores it otherwise).
@@ -134,6 +137,9 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	}
 	bg, err := t.cfg.Runner.StartBackground(ctx, req)
 	if err != nil {
+		if run.Cleanup != nil {
+			run.Cleanup()
+		}
 		return tools.Result{Output: "could not start the background process: " + err.Error(), IsError: true}, nil
 	}
 	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "cwd": run.Dir}

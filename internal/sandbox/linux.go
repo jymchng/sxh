@@ -185,6 +185,22 @@ type mount struct {
 	args []string
 }
 
+// buried reports whether p cannot be read because it lies in a DenyRead
+// directory and nothing between the two opens it again.
+func (s Spec) buried(p string) bool {
+	deepest := func(dirs []string) int {
+		n := -1
+		for _, d := range dirs {
+			if within(p, []string{d}) && depth(d) > n {
+				n = depth(d)
+			}
+		}
+		return n
+	}
+	denied := deepest(s.DenyRead)
+	return denied >= 0 && denied > max(deepest(s.AllowRead), deepest(s.WriteDirs))
+}
+
 func (b *bubblewrap) proxyAddr(s Spec) string {
 	if s.ProxySocket == "" {
 		return ""
@@ -224,11 +240,18 @@ func (b *bubblewrap) wrap(s Spec) (Wrapped, error) {
 		for _, d := range s.WriteDirs {
 			ms = append(ms, mount{d, []string{"--bind", d, d}})
 		}
+		for _, d := range s.PinDirs {
+			// A mount point cannot be renamed or removed.
+			ms = append(ms, mount{d, []string{"--bind", d, d}})
+		}
 		for _, f := range s.WriteFiles {
 			ms = append(ms, mount{f, []string{"--bind", f, f}})
 		}
 		for _, p := range s.ReadOnly {
-			ms = append(ms, mount{p, []string{"--ro-bind", p, p}})
+			// Below a path that cannot be read, the bind would open it.
+			if !s.buried(p) {
+				ms = append(ms, mount{p, []string{"--ro-bind", p, p}})
+			}
 		}
 		for _, p := range s.DenyRead {
 			if st, err := os.Stat(p); err != nil {

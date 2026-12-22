@@ -502,9 +502,8 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			}
 			g.counts[k]++
 			if v.name == "Bash" && v.result != nil {
-				if hosts := resultOf(v.result).Shell.BlockedHosts; len(hosts) > 0 {
-					g.net = append(g.net, netCall{callID: v.callID, hosts: hosts})
-				}
+				// Also without a site: the sandbox may ask about a path.
+				g.net = append(g.net, netCall{callID: v.callID, hosts: resultOf(v.result).Shell.BlockedHosts})
 			}
 			if k == gkShell && v.name == "Bash" && v.result != nil {
 				g.addGitOps(parseGitOps(argString(v.args, "command"), v.output))

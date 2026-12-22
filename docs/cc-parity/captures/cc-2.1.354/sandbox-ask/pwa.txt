@@ -1,0 +1,14 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":[{"path":"~/priv","access":"write","reason":"my reason text"},{"path":["~/priv2","~/priv3"],"reason":"Billing data. Ask first?"},{"path":"~/priv","reason":"second"},{"path":"~/w5","access":"write"}],"allowWrite":["~/w5"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ echo w > $HOME/w5/w
+Exit code 1
+/bin/bash: line 1: /home/sxh-user1/probe/pwa/home/w5/w: Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/pwa/home/w5 closed to writes until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ ls -ld $HOME/w5; cat $HOME/priv/x
+Exit code 1
+drwxrwxr-x 2 sxh-user1 sxh-user1 4096 Dec 22 14:37 /home/sxh-user1/probe/pwa/home/w5
+cat: /home/sxh-user1/probe/pwa/home/priv/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/pwa/home/priv closed until it's allowed: my reason text, and no one allowed it. Tell the user, and don't look for another way

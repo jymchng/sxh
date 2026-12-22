@@ -35,6 +35,11 @@ import (
 // is cut to 500 + 300 characters past 1000 (Tpe) and XML-escaped (mn).
 // No output tail follows: the model reads the output file.
 //
+// A sandboxed command whose sites were blocked ends its summary with
+// "; the sandbox blocked 2 sites", and one that a closed path stopped
+// has a <note> about it after the summary (Claude Code 2.1.354, live:
+// docs/cc-parity/captures/cc-2.1.354/sandbox-ask).
+//
 // The model receives it inside Claude Code's system notification frame
 // (agent.TaskNotificationText); the conversation item keeps the bare XML.
 
@@ -178,9 +183,17 @@ func userStopNotification(taskID, toolUseID, outputFile, description string) Tas
 	}
 }
 
+// ExitNote is what the notice of a process's end adds.
+type ExitNote struct {
+	// BlockedSites is how many sites the sandbox blocked.
+	BlockedSites int
+	// Note is a paragraph for the model.
+	Note string
+}
+
 // exitNotification is the completion notice of a process that exited on
 // its own.
-func exitNotification(rec Process) TaskNotification {
+func exitNotification(rec Process, extra ExitNote) TaskNotification {
 	code := 0
 	if rec.ExitCode != nil {
 		code = *rec.ExitCode
@@ -203,10 +216,27 @@ func exitNotification(rec Process) TaskNotification {
 	if rec.StartedBy == StartedByAgent {
 		toolUseID = rec.CallID
 	}
+	summary := backgroundSummary(desc, status, code, note) + BlockedSitesText(extra.BlockedSites)
+	body := ""
+	if extra.Note != "" {
+		body = "\n<note>" + xmlEscape(extra.Note) + "</note>"
+	}
 	return TaskNotification{
 		TaskID: rec.ID, ToolUseID: toolUseID, OutputFile: rec.LogPath, Status: status,
-		Summary: xmlEscape(cutSummary(backgroundSummary(desc, status, code, note))),
+		Summary: xmlEscape(cutSummary(summary)), Body: body,
 	}
+}
+
+// BlockedSitesText is what the summary of a command says about the sites
+// the sandbox blocked ("" for none).
+func BlockedSitesText(n int) string {
+	switch {
+	case n == 1:
+		return "; the sandbox blocked 1 site"
+	case n > 1:
+		return fmt.Sprintf("; the sandbox blocked %d sites", n)
+	}
+	return ""
 }
 
 // backgroundSummary is Claude Code's mat for a shell task.

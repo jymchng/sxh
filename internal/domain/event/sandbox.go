@@ -12,9 +12,15 @@ const (
 	// it after the turn (docs/protocol/sandbox.md). Payload: {host,
 	// port, turn_id, call_id}.
 	SandboxNetworkBlocked = "sandbox.network_blocked"
+	// SandboxPathBlocked reports a path of sandbox.filesystem.ask that a
+	// sandboxed command was about (Claude Code 2.1.354): clients offer to
+	// allow it after the turn (docs/protocol/sandbox.md). Payload: {path,
+	// turn_id, call_id, always, write, reason?}.
+	SandboxPathBlocked = "sandbox.path_blocked"
 )
 
 func init() {
 	RegisterEphemeral(SandboxViolation)
 	RegisterEphemeral(SandboxNetworkBlocked)
+	RegisterEphemeral(SandboxPathBlocked)
 }

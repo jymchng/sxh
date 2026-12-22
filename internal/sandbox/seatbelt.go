@@ -71,6 +71,12 @@ func profile(s Spec) string {
 	for _, r := range rs {
 		sb.WriteString(r.text)
 	}
+	if !s.NoFilesystem {
+		// Renaming needs file-write-unlink on what moves.
+		for _, p := range s.PinDirs {
+			fmt.Fprintf(&sb, "(deny file-write-unlink (literal %s))\n", sbString(real(p)))
+		}
+	}
 	// Network, as Claude Code 2.1.337's profile.
 	sb.WriteString("(deny network*)\n")
 	if s.AllowLocalBinding {

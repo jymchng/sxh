@@ -3,11 +3,13 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/domain/event"
+	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -24,7 +26,9 @@ import (
 //     is a violation: kept per session (the last 100, with the total, as
 //     its SandboxViolationStore), added to the result of the command it
 //     belongs to (<sandbox_violations>), and announced to the clients
-//     (sandbox.violation) for the "Sandbox blocked N operations" notice.
+//     (sandbox.violation) for the list of transcript mode. The notice
+//     that a background command ended counts its sites (Claude Code
+//     2.1.354, which no longer shows a line about them above the input).
 
 // EventSandboxViolation is the ephemeral event of one violation:
 // {line, command?, at, total}.
@@ -61,11 +65,80 @@ type sandboxSession struct {
 	// hosts are the hosts the user allowed for the session (Claude
 	// Code's addSessionAllowedHost).
 	hosts []string
-	// turnID and callID name the sandboxed command started last: a
-	// question about a host belongs to it.
-	turnID, callID string
-	violations     []SandboxViolation
-	total          int
+	// paths are the paths of filesystem.ask the user allowed for it.
+	paths []string
+	// runs are the sandboxed commands that run, by tag; last is the one
+	// started last, which counts where the run is not known.
+	runs       map[string]*sandboxRun
+	last       *sandboxRun
+	violations []SandboxViolation
+	total      int
+}
+
+// sandboxRun is one sandboxed command.
+type sandboxRun struct {
+	// tag names it among the session's violations; turnID and callID are
+	// the call a question about it belongs to.
+	tag, turnID, callID, command string
+	// hosts are the entries it may reach beyond the allow list (the Bash
+	// call's allowed_domains, auto mode).
+	hosts []string
+
+	mu sync.Mutex
+	// refused are the sites it was refused, in order ("host:port").
+	refused []refusedSite
+}
+
+// refusedSite is a site a command was refused. asked: the user is asked
+// about it, so it is not refused for good.
+type refusedSite struct {
+	host  string // with its port
+	asked bool
+}
+
+const deniedSite = "deny network-outbound "
+
+// refuse counts the violation line of a refused connection.
+func (r *sandboxRun) refuse(line string) {
+	rest, ok := strings.CutPrefix(line, deniedSite)
+	if !ok {
+		return
+	}
+	host, why, _ := strings.Cut(rest, " ")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	site := refusedSite{host: host, asked: why == "("+sandbox.WhyAskedAfterTurn+")"}
+	if !slices.Contains(r.refused, site) {
+		r.refused = append(r.refused, site)
+	}
+}
+
+// refusals lists the sites the command was refused, with their ports.
+func (r *sandboxRun) refusals() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, s := range r.refused {
+		if !containsString(out, s.host) {
+			out = append(out, s.host)
+		}
+	}
+	return out
+}
+
+// blockedSites counts the sites the sandbox blocked for good, each once
+// whatever its ports. One the user is asked about is not among them
+// (Claude Code 2.1.354, live: captures cc-2.1.354/sandbox-ask).
+func (r *sandboxRun) blockedSites() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	hosts := map[string]bool{}
+	for _, s := range r.refused {
+		if h, _, err := net.SplitHostPort(s.host); err == nil && !s.asked {
+			hosts[h] = true
+		}
+	}
+	return len(hosts)
 }
 
 // session returns the state of a session, made on first use.
@@ -98,16 +171,33 @@ func (ss *sandboxSession) allowHost(host string) {
 	}
 }
 
-func (ss *sandboxSession) setCall(turnID, callID string) {
-	ss.mu.Lock()
-	ss.turnID, ss.callID = turnID, callID
-	ss.mu.Unlock()
-}
-
-func (ss *sandboxSession) call() (turnID, callID string) {
+// begin registers a command before it starts; end forgets it.
+func (ss *sandboxSession) begin(run *sandboxRun) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	return ss.turnID, ss.callID
+	if ss.runs == nil {
+		ss.runs = map[string]*sandboxRun{}
+	}
+	ss.runs[run.tag], ss.last = run, run
+}
+
+func (ss *sandboxSession) end(tag string) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	delete(ss.runs, tag)
+}
+
+// run is the command named by tag, else the one started last.
+func (ss *sandboxSession) run(tag string) *sandboxRun {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	switch {
+	case ss.runs[tag] != nil:
+		return ss.runs[tag]
+	case ss.last != nil:
+		return ss.last
+	}
+	return &sandboxRun{}
 }
 
 // add records a violation and returns the new total.
@@ -159,7 +249,9 @@ func (m *shellModule) recordViolationAs(sessionID, line, command, tag string, ig
 		return
 	}
 	v := SandboxViolation{Line: line, Command: command, At: time.Now().UTC(), tag: tag}
-	total := m.sb.session(sessionID).add(v)
+	ss := m.sb.session(sessionID)
+	ss.run(tag).refuse(line)
+	total := ss.add(v)
 	if !announce {
 		return
 	}
@@ -185,7 +277,8 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 			return false, sandbox.WhyNotAllowed
 		}
 		ss := m.sb.session(sessionID)
-		turnID, callID := ss.call()
+		run := ss.run(sandbox.RunOf(ctx))
+		turnID, callID := run.turnID, run.callID
 		input, _ := json.Marshal(map[string]any{"host": host, "port": port})
 		req := tools.CheckRequest{
 			SessionID: sessionID, TurnID: turnID, CallID: callID,
@@ -197,7 +290,13 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 			// Claude Code 2.1.349: the command fails at once and a card
 			// asks after the turn (sandbox.network_blocked, answered with
 			// sandbox.network.allow).
-			m.s.events.Ephemeral(context.Background(), sessionID, EventSandboxNetworkBlocked,
+			// A subagent's site is asked about in the main session, where
+			// the call is not in the conversation (live, 2.1.354).
+			to := m.askSession(ctx, sessionID)
+			if to != sessionID {
+				turnID, callID = "", ""
+			}
+			m.s.events.Ephemeral(context.Background(), to, EventSandboxNetworkBlocked,
 				map[string]any{"host": host, "port": port, "turn_id": turnID, "call_id": callID})
 			return false, sandbox.WhyAskedAfterTurn
 		}

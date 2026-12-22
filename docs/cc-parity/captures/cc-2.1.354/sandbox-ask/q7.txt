@@ -1,0 +1,26 @@
+settings: {
+  "permissions": {
+    "allow": [
+      "Bash"
+    ],
+    "defaultMode": "bypassPermissions"
+  },
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowAllUnixSockets": true
+    },
+    "filesystem": {
+      "ask": [
+        "~/priv"
+      ]
+    }
+  },
+  "skipDangerousModePermissionPrompt": true
+}
+
+$ cat $HOME/priv/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/q7/home/priv/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/q7/home/priv closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again

@@ -398,6 +398,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		var p struct {
 			ProcessID  string `json:"process_id"`
 			DurationMs int64  `json:"duration_ms"`
+			Sites      int    `json:"sandbox_blocked_sites"`
 		}
 		if e.Decode(&p) != nil || !ts.started[p.ProcessID] || ts.ended[p.ProcessID] {
 			return
@@ -413,14 +414,14 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			code = *proc.ExitCode
 		}
 		task, notif := "completed", "completed"
-		summary := fmt.Sprintf("Background command %q completed (exit code %d)", desc, code)
+		summary := fmt.Sprintf("Background command %q completed (exit code %d)", desc, code) + blockedSitesText(p.Sites)
 		switch {
 		case proc.Signal != "" || proc.Status == state.ProcKilled:
 			task, notif = "killed", "stopped"
 			summary = fmt.Sprintf("Background command %q was stopped", desc)
 		case code != 0:
 			task, notif = "failed", "failed"
-			summary = fmt.Sprintf("Background command %q failed with exit code %d", desc, code)
+			summary = fmt.Sprintf("Background command %q failed with exit code %d", desc, code) + blockedSitesText(p.Sites)
 		}
 		r.emit(r.taskMsg("task_updated", p.ProcessID, e, map[string]any{"patch": map[string]any{"status": task, "end_time": e.At().UnixMilli()}}))
 		msg := r.taskMsg("task_notification", p.ProcessID, e, map[string]any{"tool_use_id": proc.CallID, "status": notif, "summary": summary})
@@ -615,4 +616,16 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 	}
 	ts.wfRows[p.TaskID], ts.wfCalls[p.TaskID] = key, callKey
 	r.emit(r.taskMsg("task_progress", w.TaskID, e, f))
+}
+
+// blockedSitesText ends the summary of a background command whose sites
+// the sandbox blocked (Claude Code 2.1.354).
+func blockedSitesText(n int) string {
+	switch {
+	case n == 1:
+		return "; the sandbox blocked 1 site"
+	case n > 1:
+		return fmt.Sprintf("; the sandbox blocked %d sites", n)
+	}
+	return ""
 }

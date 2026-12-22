@@ -888,11 +888,9 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 		t = term.Sanitize(t, term.Inline)
 		rows = append(rows, resultBlock(wrapSpans([]span{{text: t, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)...)
 	}
-	// The sites the sandbox blocked, and the question about one
-	// (netprompt.go).
-	if len(sd.BlockedHosts) > 0 {
-		rows = append(rows, netRows([]netCall{{callID: v.callID, hosts: sd.BlockedHosts}}, c)...)
-	}
+	// The sites the sandbox blocked, and the question about one or about
+	// a path (netprompt.go).
+	rows = append(rows, netRows([]netCall{{callID: v.callID, hosts: sd.BlockedHosts}}, c)...)
 	return out, rows
 }
 

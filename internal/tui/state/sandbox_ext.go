@@ -1,8 +1,8 @@
 package state
 
 func init() {
-	// A sandbox violation of the session: the app shows Claude Code's
-	// "Sandbox blocked N operations" notice (app/sandbox_notice.go).
+	// A sandbox violation of the session: transcript mode lists the last
+	// ones (app/sandbox_notice.go).
 	Register("sandbox.violation", reduceNoop)
 	// A subagent's model request is retried; a headless tree stopped
 	// its background agents at the budget limit (print mode reports

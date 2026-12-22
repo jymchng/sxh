@@ -1,0 +1,23 @@
+settings: {"permissions":{"defaultMode":"default","allow":["Bash"]},"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["/home/sxh-user1/probe/p7"]}}}
+
+$ ls; cat a/secret/x; echo q > new; cat ../home/ro/x
+Exit code 1
+a
+deny
+lnk
+cat: a/secret/x: No such file or directory
+/bin/bash: line 1: new: Read-only file system
+cat: ../home/ro/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p7 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ pwd; ls ..
+/home/sxh-user1/probe/p7/w
+w
+The sandbox keeps /home/sxh-user1/probe/p7 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/ro/x
+Exit code 1
+cat: /home/sxh-user1/probe/p7/home/ro/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p7 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way

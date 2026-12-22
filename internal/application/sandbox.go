@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -89,6 +90,9 @@ type sandboxState struct {
 	// sandbox_observe.go).
 	observer       *sandboxObserver
 	observerFailed bool
+	// askTargets is where the entries of filesystem.ask have led
+	// (earlierTargets).
+	askTargets map[string][]string
 }
 
 // sandboxProxy is one filtering proxy and where it listens.
@@ -104,34 +108,21 @@ type sandboxProxy struct {
 	sock string
 	port int
 	err  error
-
-	mu           sync.Mutex
-	command, tag string
-	// hosts are the entries the current command may reach beyond the
-	// allow list (the Bash call's allowed_domains, auto mode).
-	hosts []string
 }
 
-// run names the command a proxy's refusals are counted to: the one
-// started last through it. hosts are that command's own allowed
-// domains.
-func (px *sandboxProxy) run(command, tag string, hosts []string) {
-	px.mu.Lock()
-	px.command, px.tag, px.hosts = command, tag, hosts
-	px.mu.Unlock()
-}
-
-// commandHosts returns the current command's own allowed domains.
-func (px *sandboxProxy) commandHosts() []string {
-	px.mu.Lock()
-	defer px.mu.Unlock()
-	return append([]string(nil), px.hosts...)
-}
-
-func (px *sandboxProxy) current() (command, tag string) {
-	px.mu.Lock()
-	defer px.mu.Unlock()
-	return px.command, px.tag
+// open is where the command of run enters the proxy: an entrance of its
+// own (sandbox.Proxy.OpenRun), closed by shut, or the common one where
+// the user's own proxy stands before the daemon's or none can be made.
+func (px *sandboxProxy) open(run *sandboxRun) (sock string, port int, shut func()) {
+	if px.p != nil && px.relay == nil {
+		if px.sock != "" {
+			sock = filepath.Join(filepath.Dir(px.sock), "r"+run.tag[:12]+".sock")
+		}
+		if port, shut, err := px.p.OpenRun(run.tag, sock); err == nil {
+			return sock, port, shut
+		}
+	}
+	return px.sock, px.port, func() {}
 }
 
 // close stops the proxy and its relay.
@@ -228,7 +219,11 @@ func (m *shellModule) confFor(ctx context.Context, sessionID string) config.Sand
 	if err != nil {
 		return base
 	}
-	return sandboxFromSettings(base, st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath))
+	out := sandboxFromSettings(base, st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath))
+	if len(out.Filesystem.Ask) > 0 {
+		out.Filesystem.AskSession = m.sb.session(m.askSession(ctx, sess.ID)).allowedPaths()
+	}
+	return out
 }
 
 // sandboxFromSettings applies the sandbox keys of merged settings to the
@@ -241,6 +236,7 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	if !ok {
 		// The rules count without a sandbox key too (a saved
 		// SandboxNetworkAccess(domain:...) "always" rule alone).
+		base.Filesystem.Ask = askEntries(base.Filesystem.Ask, snap)
 		return sandboxWithRules(base, snap)
 	}
 	raw, err := json.Marshal(v)
@@ -400,6 +396,8 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 	}
 	key := proxyKey(sessionID, network)
 	ss := sb.session(sessionID)
+	// The user answers for a subagent in the main session.
+	main := sb.session(m.askSession(context.Background(), sessionID))
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	if px := sb.proxies[key]; px != nil {
@@ -420,16 +418,21 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 		denied := append([]string(nil), network.DeniedDomains...)
 		px.p = sandbox.NewProxy(func() ([]string, []string) {
 			// The hosts the user allowed for the session count as
-			// entries of the allow list, and so do the ones the
-			// running command named (allowed_domains, auto mode).
-			return append(append(ss.allowedHosts(), px.commandHosts()...), allowed...), denied
+			// entries of the allow list.
+			hosts := ss.allowedHosts()
+			if main != ss {
+				hosts = append(hosts, main.allowedHosts()...)
+			}
+			return append(hosts, allowed...), denied
 		})
+		// So do the ones the command named (allowed_domains, auto mode).
+		px.p.SetRunHosts(func(tag string) []string { return ss.run(tag).hosts })
 		if network.Asks() {
 			px.p.SetAsk(m.askSandboxHost(sessionID))
 		}
-		px.p.OnViolation(func(line string) {
-			command, tag := px.current()
-			m.recordViolation(sessionID, line, command, tag, ignore)
+		px.p.OnViolation(func(line, tag string) {
+			run := ss.run(tag)
+			m.recordViolation(sessionID, line, run.command, run.tag, ignore)
 		})
 		if runtime.GOOS == "darwin" {
 			px.port, err = px.p.ListenTCP()
@@ -508,8 +511,9 @@ func expandHome(p string) string {
 	return p
 }
 
-// sandboxSpec builds the confinement of a session's command.
-func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp string) sandbox.Spec {
+// sandboxSpec builds the confinement of a session's command. closed are
+// the paths of filesystem.ask it keeps closed.
+func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp string) (_ sandbox.Spec, closed []closedPath) {
 	cfg := m.s.cfg
 	var spec sandbox.Spec
 	seen := map[string]bool{}
@@ -563,6 +567,8 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		spec.DenyRead = append(spec.DenyRead, sandboxPaths(p, workspace)...)
 	}
 	spec.DenyRead = append(spec.DenyRead, credentials...)
+	ask := askContext{workspace: workspace, roots: sessionRoots, denied: slices.Clone(spec.DenyRead)}
+	ask.tmp, _ = realPath(tmp)
 	var allowRead []string
 	// sandbox.credentials.preset "standard" (the default, Claude Code
 	// 2.1.341): the known credential stores are denied as denyRead
@@ -572,9 +578,10 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		stores, readable := config.CredentialStores(home)
 		for _, p := range stores {
 			if r, ok := realPath(p); ok {
-				spec.DenyRead = append(spec.DenyRead, r)
+				ask.stores = append(ask.stores, r)
 			}
 		}
+		spec.DenyRead = append(spec.DenyRead, ask.stores...)
 		for _, p := range readable {
 			if r, ok := realPath(p); ok && !containsString(credentials, r) {
 				allowRead = append(allowRead, r)
@@ -586,6 +593,7 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 			// A credential file stays hidden.
 			if !containsString(credentials, q) && !withinAny(q, credentials) {
 				allowRead = append(allowRead, q)
+				ask.allowRead = append(ask.allowRead, q)
 			}
 		}
 	}
@@ -639,7 +647,8 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 			spec.AllowRead = append(spec.AllowRead, p)
 		}
 	}
-	return spec
+	closed = m.closePaths(&spec, fs, ask)
+	return spec, closed
 }
 
 // withOwnExecutables adds sxh's own programs that lie in a writable
@@ -869,6 +878,10 @@ type SandboxStatus struct {
 		DenyRead  []string `json:"deny_read,omitempty"`
 		AllowRead []string `json:"allow_read,omitempty"`
 		Disabled  bool     `json:"disabled,omitempty"`
+		// Ask are the entries of filesystem.ask, SessionPaths the ones
+		// the user allowed for the named session.
+		Ask          config.SandboxAskList `json:"ask,omitempty"`
+		SessionPaths []string              `json:"session_paths,omitempty"`
 		// CredentialStores are the credential stores hidden from
 		// sandboxed commands (sandbox.credentials.preset "standard")
 		// and CredentialReadable the files inside them that stay
@@ -940,6 +953,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Network.AllowLocalBinding, out.Network.AllowMachLookup = n.AllowLocalBinding, n.AllowMachLookup
 	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
 	out.Filesystem.Disabled = f.Disabled
+	out.Filesystem.Ask, out.Filesystem.SessionPaths = f.Ask, f.AskSession
 	if cfg.Credentials.HidesStores() && !f.Disabled {
 		home, _ := os.UserHomeDir()
 		out.Filesystem.CredentialStores, out.Filesystem.CredentialReadable = config.CredentialStores(home)

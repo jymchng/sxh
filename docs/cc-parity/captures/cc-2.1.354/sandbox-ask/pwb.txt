@@ -1,0 +1,11 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":[{"path":"~/priv","access":"write","reason":"my reason text"},{"path":["~/priv2","~/priv3"],"reason":"Billing data. Ask first?"},{"path":"~/priv","reason":"second"},{"path":"~/w5","bad":1}],"allowWrite":["~/w5"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ echo w > $HOME/w5/w
+(Bash completed with no output)
+
+$ ls -ld $HOME/w5; cat $HOME/priv/x
+Exit code 1
+drwxr-xr-x 2 sxh-user1 sxh-user1 40 Dec 22 14:38 /home/sxh-user1/probe/pwb/home/w5
+cat: /home/sxh-user1/probe/pwb/home/priv/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/pwb/home/priv closed until it's allowed: my reason text, and no one allowed it. Tell the user, and don't look for another way

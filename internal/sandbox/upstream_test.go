@@ -197,7 +197,7 @@ func TestProxySOCKS5(t *testing.T) {
 	if code != socksNotAllowed {
 		t.Fatalf("unlisted SOCKS connect: code %d", code)
 	}
-	if b := p.BlockedSince(time.Time{}); len(b) != 2 {
+	if b := p.ViolationsSince(time.Time{}); len(b) != 2 {
 		t.Fatalf("blocked = %v", b)
 	}
 	// HTTP still works on the same port.

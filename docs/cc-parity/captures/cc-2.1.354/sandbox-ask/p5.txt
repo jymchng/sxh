@@ -1,0 +1,58 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["~/priv"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ cat $HOME/priv/open/x $HOME/priv/x.txt
+Exit code 2
+cat: /home/sxh-user1/probe/p5/home/priv/open/x: No such file or directory
+cat: /home/sxh-user1/probe/p5/home/priv/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p5/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ mv a b; cat b/secret/x
+Exit code 1
+mv: cannot move 'a' to 'b': Device or resource busy
+cat: b/secret/x: No such file or directory
+
+$ cat b/secret/x
+Exit code 1
+cat: b/secret/x: No such file or directory
+
+$ ls a b; mkdir -p a/secret; cat b/secret/x
+Exit code 1
+ls: cannot access 'b': No such file or directory
+a:
+secret
+cat: b/secret/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p5/w/a/secret closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ rm lnk; mkdir lnk; echo hi > lnk/x; cat lnk/x; cat $HOME/out/x
+/home/sxh-user1/probe/p5/w/lnk/x resolves through a symlink to /home/sxh-user1/probe/p5/home/out/x, which is outside the allowed working directories
+
+$ cat $HOME/out/x
+Exit code 1
+cat: /home/sxh-user1/probe/p5/home/out/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p5/home/out closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ mkdir -p notyet && echo n > notyet/x; cat notyet/x
+Exit code 1
+mkdir: Already exists
+cat: notyet/x: Not a directory
+
+The sandbox keeps /home/sxh-user1/probe/p5/w/notyet closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ ls -la notyet; cat notyet/x
+Exit code 1
+crw-rw-rw- 1 nobody nogroup 1, 3 Nov 12 11:48 notyet
+cat: notyet/x: Not a directory
+
+The sandbox keeps /home/sxh-user1/probe/p5/w/notyet closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ mv deny deny2; cat deny2/in/x
+Exit code 1
+mv: cannot move 'deny' to 'deny2': Device or resource busy
+cat: deny2/in/x: No such file or directory
+
+$ cat deny2/in/x
+Exit code 1
+cat: deny2/in/x: No such file or directory

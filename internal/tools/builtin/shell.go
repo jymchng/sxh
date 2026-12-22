@@ -172,6 +172,10 @@ type ShellRun struct {
 	// a sandboxed command ("" for none), such as Claude Code's hint
 	// about a write the sandbox refused in a hidden credential folder.
 	OutputNote func(output string, failed bool) string
+	// Exited, when set, is called instead of Cleanup when a command that
+	// ran in the background has ended; it returns what the notice of its
+	// end adds.
+	Exited func(rec procs.Process) procs.ExitNote
 }
 
 // ShellRefused is a ShellEnv's refusal to run a command; Text is the
@@ -445,9 +449,11 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	if err != nil {
 		return prepareFailed(err), nil
 	}
-	if run.Cleanup != nil {
-		defer run.Cleanup()
-	}
+	defer func() {
+		if run.Cleanup != nil {
+			run.Cleanup()
+		}
+	}()
 	meta := map[string]any{"cwd": run.Dir, "timeout_ms": timeout.Milliseconds()}
 	if run.Sandboxed {
 		meta["sandboxed"] = true
@@ -485,7 +491,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		// background while it runs (tool.background).
 		var bg *BackgroundProcess
 		req := t.request(cc, a.Command, opts)
-		req.Argv, req.Description = run.Argv, a.Description
+		req.Argv, req.Description, req.OnExit = run.Argv, a.Description, run.Exited
 		res, bg, err = t.cfg.Runner.RunShell(ctx, req)
 		if err == nil && bg != nil {
 			live.flush()
@@ -493,7 +499,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			if run.Abandon != nil {
 				run.Abandon()
 			}
-			run.Cleanup = nil // the command still runs
+			run.Cleanup = nil // the command still runs: Exited does it
 			out := backgroundedResult(res, t.withLimit(bg))
 			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
@@ -578,7 +584,10 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	}
 	if run.Sandboxed && run.OutputNote != nil {
 		if note := run.OutputNote(out, failed); note != "" {
-			out = strings.TrimRight(out, "\n") + "\n" + note
+			if out = strings.TrimRight(out, "\n"); out != "" || failed {
+				note = "\n" + note
+			}
+			out += note
 		}
 	}
 	outcome := tools.CommandOutcome{Failed: failed, Code: code, TimedOut: res.TimedOut, TimeoutMs: timeout.Milliseconds(), Output: out}

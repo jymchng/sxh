@@ -1,0 +1,99 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["~/priv","~/linkask","~/priv3","~/both","~/denied/in"],"allowRead":["~/priv3"],"denyRead":["~/both","~/denied"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ echo $HOME/priv
+/home/sxh-user1/probe/p2/home/priv
+
+$ echo "see $HOME/privacy"
+see /home/sxh-user1/probe/p2/home/privacy
+
+$ ls $HOME
+both
+denied
+linkask
+priv
+priv2
+priv3
+
+$ test -e ~/priv/x.txt && echo y
+Exit code 1
+
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ X=$HOME/priv; cat $X/x.txt 2>/dev/null; true
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/linkask/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p2/home/linkask/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv2 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv2/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p2/home/priv2/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv2 closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv3/x.txt
+S
+
+$ cat $HOME/both/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p2/home/both/x.txt: No such file or directory
+
+$ cat $HOME/denied/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p2/home/denied/x.txt: No such file or directory
+
+$ cat $HOME/denied/in/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/p2/home/denied/in/x.txt: No such file or directory
+
+$ cat rel/x
+Exit code 1
+cat: rel/x: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p2/w/rel closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat sub/x
+Exit code 1
+cat: sub/x: Permission denied
+
+The sandbox keeps /home/sxh-user1/probe/p2/w/sub/x closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ echo z > rel/new; echo z > sub/x
+Exit code 1
+/bin/bash: line 1: sub/x: Permission denied
+
+The sandbox keeps /home/sxh-user1/probe/p2/w/sub/x closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv/x.txt $HOME/linkask/x.txt $HOME/priv3/x.txt
+Exit code 2
+S
+cat: /home/sxh-user1/probe/p2/home/priv/x.txt: No such file or directory
+cat: /home/sxh-user1/probe/p2/home/linkask/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ grep -r SECRET $HOME --include=x.txt
+(Bash completed with no output)
+
+$ ln -s $HOME/priv ./sneak; cat sneak/x.txt
+Exit code 1
+cat: sneak/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ mv $HOME/priv ./stolen
+Exit code 1
+mv: cannot remove '/home/sxh-user1/probe/p2/home/priv': Read-only file system
+
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way
+
+$ cat $HOME/priv/x.txt
+Run outside of the sandbox
+
+$ cat rel/../../home/priv/x.txt 2>&1 | head -1
+cat: rel/../../home/priv/x.txt: No such file or directory
+The sandbox keeps /home/sxh-user1/probe/p2/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way

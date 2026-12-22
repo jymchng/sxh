@@ -146,7 +146,7 @@ command already finished), -32004 denied (role).
 | Event | Kind | Payload |
 |---|---|---|
 | `process.started` | durable | `{process_id, session_id, command, cwd, pid, started_by, notify_on_exit, name?, turn_id?, call_id?, promoted?, via?, output_bytes?}` |
-| `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, log_truncated?, name?}` |
+| `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, log_truncated?, name?, sandbox_blocked_sites?}`; `sandbox_blocked_sites` (feature `sandbox_blocked_sites`): how many sites the sandbox blocked for the command, each counted once; one the user is asked about after the turn is not among them |
 | `process.output` | ephemeral | `{process_id, stream: "stdout" \| "stderr", offset, chunk}` (≤ 8 KiB per event; `offset` is the log offset of `chunk`) |
 | `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?}` |
 | `monitor.event` | durable | `{monitor_id, session_id, process_id, lines: [string], truncated: N, fired_count}` (`truncated` = lines beyond the per-event cap, shown as `+N lines`) |

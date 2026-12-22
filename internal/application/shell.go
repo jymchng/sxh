@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -734,10 +735,8 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	}
 	// tag names this run among the session's violations.
 	tag := newSandboxTag()
-	sb.session(req.SessionID).setCall(req.TurnID, req.CallID)
-	if px != nil {
-		px.run(req.Command, tag, m.commandHosts(ctx, req, cfg))
-	}
+	ss := sb.session(req.SessionID)
+	sr := &sandboxRun{tag: tag, turnID: req.TurnID, callID: req.CallID, command: req.Command, hosts: m.commandHosts(ctx, req, cfg)}
 	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), req.SessionID)
 	if err != nil {
 		return nil, ErrNotFound
@@ -746,10 +745,14 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if roots == nil {
 		roots = ExtraRoots(sess)
 	}
-	spec := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
+	spec, closed := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
+	shut := func() {}
 	if px != nil {
-		spec.ProxySocket, spec.ProxyPort = px.sock, px.port
+		spec.ProxySocket, spec.ProxyPort, shut = px.open(sr)
 	}
+	ss.begin(sr)
+	// ended releases what the run holds here.
+	ended := func() { shut(); ss.end(tag) }
 	env := append(withoutEnv(req.Env, spec.UnsetEnv), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1",
 		// Claude Code names the sandbox's temporary folder in CLAUDE_TMPDIR
 		// (2.1.337: set when a sandboxed command runs; fact 16:33).
@@ -757,6 +760,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	env = append(env, sb.backend.Env(spec)...)
 	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, env, roots, filepath.Join(root, "cwd"))
 	if err != nil {
+		ended()
 		return nil, err
 	}
 	if f := c.CwdFile(); f != "" {
@@ -775,6 +779,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	w, err := sb.backend.Wrap(spec)
 	if err != nil {
 		c.Abandon()
+		ended()
 		if observe != nil {
 			observe.forget(tag)
 		}
@@ -788,6 +793,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	var quarantined []string
 	run.Cleanup = func() {
 		once.Do(func() {
+			ended()
 			quarantined = sb.releaseGuards(w.Guards)
 			for _, q := range quarantined {
 				m.s.log.Warn("sandbox: a guard entry was renamed, not deleted", "path", q)
@@ -803,9 +809,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		})
 	}
 	if px != nil && px.p != nil {
-		proxy := px.p
-		since := time.Now()
-		run.Blocked = func() []string { return proxy.BlockedSince(since) }
+		run.Blocked = sr.refusals
 	}
 	// The violations of this run: the hosts its proxy refused and the
 	// file writes the sandbox refused (sandbox.ignoreViolations already
@@ -828,9 +832,14 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		if n := nodeProxyHint(req.Command, out, failed); n != "" {
 			notes = append(notes, n) // D352-53 (sandbox_nodehint.go)
 		}
+		if n := m.closedPathNote(req.SessionID, sr, closed, out, c.Dir); n != "" {
+			if failed && len(notes) == 0 {
+				n = "\n" + n // as Claude Code: a blank row below an error
+			}
+			notes = append(notes, n)
+		}
 		return strings.Join(notes, "\n")
 	}
-	ss := sb.session(req.SessionID)
 	run.Violations = func() []string {
 		if observe != nil {
 			observe.wait(tag)
@@ -852,6 +861,19 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 			}
 		}
 		return out
+	}
+	// A command that ran in the background: the notice of its end says
+	// how many sites were blocked (Claude Code 2.1.354).
+	run.Exited = func(p procs.Process) procs.ExitNote {
+		if observe != nil {
+			observe.wait(tag)
+		}
+		cleanup()
+		note := procs.ExitNote{BlockedSites: sr.blockedSites()}
+		if len(closed) > 0 {
+			note.Note = m.closedPathNote(req.SessionID, sr, closed, logTail(p.LogPath), c.Dir)
+		}
+		return note
 	}
 	return run, nil
 }

@@ -1,0 +1,9 @@
+settings: {"sandbox":{"enabled":true,"network":{"allowAllUnixSockets":true},"filesystem":{"ask":["/home/sxh-user1/probe/a1/home/priv"]}},"permissions":{"defaultMode":"default","allow":["Bash"]}}
+
+$ cat /home/sxh-user1/probe/a1/home/priv/x.txt
+Exit code 1
+cat: /home/sxh-user1/probe/a1/home/priv/x.txt: No such file or directory
+
+The sandbox keeps /home/sxh-user1/probe/a1/home/priv closed until it's allowed. The user is asked once your turn ends, and you're told if they allow it. Don't retry it outside the sandbox, look for another way or suggest they run it. Go on with what doesn't need it. If you need it, end with one line telling them to allow it on the sandbox prompt. Say that this prompt is in the terminal, since no app shows it. A message after your turn closes that, and a rerun asks again
+
+[user] The sandbox no longer keeps "/home/sxh-user1/probe/a1/home/priv" closed. You may retry what it blocked. Part of a command may have run already.
