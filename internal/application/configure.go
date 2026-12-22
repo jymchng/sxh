@@ -573,6 +573,9 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 	_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		return s.repos.Sessions.UpdateTx(ctx, tx, sess)
 	}, evm(event.SessionConfigChanged, map[string]any{"session_id": sess.ID, "changed": changed, "by": by}))
+	if m := s.settingsMod(); m != nil && err == nil {
+		m.selectionSaved(changed)
+	}
 	return nil, err
 }
 

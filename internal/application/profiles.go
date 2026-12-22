@@ -87,10 +87,14 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		return c.sel
 	}
 	var sel sessionSel
+	whole := true
 	id := sessionID
 	for depth := 0; id != "" && depth < 16; depth++ {
 		sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), id)
 		if err != nil {
+			// Not kept: the session may not be stored yet, or the read
+			// failed (a cancelled call).
+			whole = false
 			break
 		}
 		if sel.profile == "" {
@@ -122,13 +126,30 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 	if len(m.sel) > 4096 {
 		m.sel = map[string]selAnswer{}
 	}
-	if gen == m.selGen {
+	if whole && gen == m.selGen {
 		// (Read before a session.configure dropped the answers, it may
 		// be the old configuration: not kept.)
 		m.sel[sessionID] = selAnswer{sel: sel, at: time.Now()}
 	}
 	m.mu.Unlock()
 	return sel
+}
+
+// selectionKeys are the configuration keys selection reads.
+var selectionKeys = []string{ConfigProfile, ConfigSettings, ConfigSettingSources, ConfigManagedSettings,
+	ConfigIgnoreTrust, ConfigNonInteractive, ConfigProjectConfigRoot, ConfigCLIPermissionRules}
+
+// selectionSaved drops the cached selections once changed keys that
+// selection reads are stored. The validators drop them too, but before
+// the change is stored: a read in between kept the old values for
+// selCacheTTL.
+func (m *settingsModule) selectionSaved(changed map[string]any) {
+	for _, k := range selectionKeys {
+		if _, ok := changed[k]; ok {
+			m.forget()
+			return
+		}
+	}
 }
 
 // forget drops every cached selection (children inherit, so one change

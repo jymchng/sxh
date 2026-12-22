@@ -18,6 +18,7 @@
 - **Subagents** get the same tools as in Claude Code 2.1.354, in the foreground and in the background. Fixed: starting a subagent could block all later ones when no model was large enough.
 - `sxh -p` reports the real `fast_mode_state`; `/fast on` there needs `fastMode` in `--settings`. Wakeups fire at whole minutes.
 - **Fixed a crash in linear (screen-reader) mode.** A slash command that changed the session, such as `/model default`, could end sxh with "concurrent map read and map write".
+- **Fixed session options that were briefly ignored.** For up to 0.2 seconds after a session's options changed, sxh could still use the old ones: trust, setting sources, managed settings or print mode. A permission request could then lack "don't ask again".
 - The `claude-api` skill and `/doctor prompt-audit` are those of 2.1.354.
 
 ## v0.1.113 — 2026-12-22 — security and permission fixes; please update
