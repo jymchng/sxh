@@ -140,3 +140,38 @@ func TestMainAgentToolsList(t *testing.T) {
 		}
 	}
 }
+
+// OWN-106: the tools of foreground and background subagents and the
+// texts of calls to tools they do not have (Claude Code 2.1.354,
+// captures cc-2.1.354/print/unavailable-tools.txt).
+func TestSubagentToolsAndUnavailableTexts(t *testing.T) {
+	t.Parallel()
+	for _, background := range []bool{false, true} {
+		e := fullEnv(t, nil, nil)
+		sid := e.session(e.c, "admin")
+		args, _ := json.Marshal(map[string]any{"description": "child", "prompt": "CHILD task", "subagent_type": "general-purpose", "run_in_background": background})
+		e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+			{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "a1", Name: "Agent", Args: args}}}, {Text: []string{"launched"}}}},
+			{Name: "child", Match: "CHILD task", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{
+				{ID: "c1", Name: "AskUserQuestion", Args: []byte(`{}`)}, {ID: "c2", Name: "Workflow", Args: []byte(`{}`)}}}, {Text: []string{"child done"}}}},
+			{Name: "notice", Match: "task-notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+		}})
+		e.run(e.c, sid, "go")
+		waitFor(t, "the child's second request", func() bool { return len(e.d.Fake().RequestsFor("child")) > 1 })
+		reqs := e.d.Fake().RequestsFor("child")
+		offered := map[string]bool{}
+		for _, d := range reqs[0].Tools {
+			offered[d.Name] = true
+		}
+		if offered["ListAgents"] == background || offered["ReportFindings"] == background || !offered["Bash"] || offered["Workflow"] || offered["AskUserQuestion"] {
+			t.Errorf("background %v: tools %v", background, offered)
+		}
+		got := reqText(reqs[1])
+		for _, name := range []string{"AskUserQuestion", "Workflow"} {
+			want := "Error: No such tool available: " + name + ". " + name + " is not available inside subagents. Complete the task with the tools provided and return findings to the orchestrator."
+			if !strings.Contains(got, want) {
+				t.Errorf("background %v: no %q in %s", background, want, got)
+			}
+		}
+	}
+}

@@ -229,3 +229,39 @@ func TestHeadlessAPIErrorMessage(t *testing.T) {
 		}
 	}
 }
+
+// D354-35: the background wait ceiling does not end the run while a
+// wakeup is pending.
+func TestHeadlessCeilingWaitsForWakeup(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "150")
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+	var out, errw bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, waitBackground: true}
+	done := make(chan int, 1)
+	go func() { done <- r.run(context.Background(), "start it", make(chan os.Signal)) }()
+	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+		time.Sleep(time.Millisecond)
+	}
+	started := f.Event("turn.started", map[string]any{"turn_id": "turn-1"})
+	started.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnRunning}
+	completed := f.Event("turn.completed", map[string]any{"turn_id": "turn-1"})
+	completed.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnCompleted}
+	f.Emit(started, f.Event("subagent.started", map[string]any{"child_session_id": "ses-c", "call_id": "c1", "turn_id": "turn-1", "description": "Look", "background": true}),
+		f.Event("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{"id": "sch_1", "prompt": "check", "kind": "once",
+			"created_by": "agent", "enabled": true, "next_run_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}), completed)
+	select {
+	case code := <-done:
+		t.Fatalf("the run ended (%d) with a wakeup pending: %q", code, errw.String())
+	case <-time.After(900 * time.Millisecond):
+	}
+	f.Emit(f.Event("schedule.ended", map[string]any{"schedule_id": "sch_1", "reason": "cancelled"}))
+	select {
+	case code := <-done:
+		if code != exitOK || !strings.Contains(errw.String(), "keeps running in sxh-daemon") {
+			t.Errorf("code %d stderr %q", code, errw.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait did not end after the wakeup was gone")
+	}
+}
