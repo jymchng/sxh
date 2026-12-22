@@ -31,6 +31,11 @@ const ContextSourceCommand = "command"
 // of /b); its prompt follows with ContextSourceCommand.
 const ContextSourceCommandStacked = "command_stacked"
 
+// ContextSourcePromptHook is the source of the context item after a
+// prompt a hook stopped: the hook's text, which the next request carries
+// with the prompt.
+const ContextSourcePromptHook = "prompt_hook"
+
 // ContextSourceReminder is the source of the context item a
 // BeforeFinish hook adds to keep a turn going.
 const ContextSourceReminder = "reminder"

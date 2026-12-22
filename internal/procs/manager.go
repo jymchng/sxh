@@ -920,6 +920,33 @@ func (m *Manager) List(ctx context.Context, sessionID string) ([]*Process, error
 	return list, nil
 }
 
+// SessionLogs lists the output files of the processes of a session.
+func (m *Manager) SessionLogs(ctx context.Context, sessionID string) []string {
+	list, err := m.deps.Store.ListProcesses(ctx, sessionID)
+	if err != nil || sessionID == "" {
+		return nil
+	}
+	var out []string
+	for _, rec := range list {
+		if rec.LogPath != "" && filepath.Dir(filepath.Clean(rec.LogPath)) == filepath.Clean(m.cfg.Dir) {
+			out = append(out, rec.LogPath)
+		}
+	}
+	return out
+}
+
+// RemoveLogs deletes the output files SessionLogs listed, with the files
+// kept next to them: their session was deleted (Claude Code 2.1.354
+// removes the output of background commands and monitors with a session
+// it does not save, D354-97).
+func (m *Manager) RemoveLogs(paths []string) {
+	for _, p := range paths {
+		_ = os.Remove(p)
+		_ = os.Remove(p + ".base")
+		removeShimFiles(p)
+	}
+}
+
 // LogsRequest selects a part of a process log.
 type LogsRequest struct {
 	// Offset is the logical byte offset to read from. Ignored when

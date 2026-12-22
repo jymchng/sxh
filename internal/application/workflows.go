@@ -465,6 +465,11 @@ func (m *workflowsModule) relayText(ctx context.Context, turnID string) string {
 	if src := tr.Metadata["source"]; src != "" && src != SourceUser {
 		return ""
 	}
+	if sess, err := m.s.SessionGet(ctx, tr.SessionID); err == nil && (sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true") {
+		// Nobody typed a print run's prompt: Claude Code 2.1.354 relays
+		// none there (probes captures/cc-2.1.354/print/workflow-*.txt).
+		return ""
+	}
 	return workflow.FrameUserRequest(tr.Input, "")
 }
 

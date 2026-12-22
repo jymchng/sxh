@@ -82,6 +82,10 @@ type Client struct {
 	untrusted map[string]bool
 	// interactive: a person sits at this client (SetInteractive).
 	interactive bool
+	// unsaved: the sessions this client creates are not saved
+	// (SetNoPersistence); created are their ids.
+	unsaved bool
+	created []string
 	// prefsChanged carries the keys of client.prefs.changed
 	// notifications (PrefsChanges).
 	prefsChanged chan string
@@ -338,7 +342,37 @@ func UserNamed(ctx context.Context, named bool) context.Context {
 func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error) {
 	var s state.SessionInfo
 	err := l.do(ctx, "session.create", l.createParams(ctx, name, workspace, idemKey), &s)
+	if err == nil {
+		l.noteCreated(s.ID)
+	}
 	return s, err
+}
+
+// SetNoPersistence makes the sessions this client creates from now on
+// unsaved ones (session.create {no_persistence}, feature
+// session_no_persistence): Claude Code's --no-session-persistence and
+// CLAUDE_CODE_SKIP_PROMPT_HISTORY. The caller deletes them when it
+// leaves (Unsaved).
+func (l *Client) SetNoPersistence(v bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.unsaved = v
+}
+
+// Unsaved are the sessions this client created unsaved.
+func (l *Client) Unsaved() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.created...)
+}
+
+// noteCreated records a session this client created unsaved.
+func (l *Client) noteCreated(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.unsaved && id != "" {
+		l.created = append(l.created, id)
+	}
 }
 
 // createParams are the params of CreateSession's session.create.
@@ -360,6 +394,9 @@ func (l *Client) createParams(ctx context.Context, name, workspace, idemKey stri
 	}
 	if l.interactive {
 		params["interactive"] = true
+	}
+	if l.unsaved {
+		params["no_persistence"] = true
 	}
 	l.mu.Unlock()
 	return params

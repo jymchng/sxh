@@ -771,7 +771,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	}
 	m.applySessionHookFields(ctx, t, res)
 	if res.Blocked {
-		return application.TurnStartDecision{Block: true, Reason: promptBlockedText(res, t)}
+		return promptBlocked(res, t)
 	}
 	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptSubmit, "", res), "\n\n")}
 }

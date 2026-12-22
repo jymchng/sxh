@@ -85,10 +85,13 @@ type Options struct {
 	Clock       anim.Clock
 	Header      transcript.Header
 	HistoryPath string
-	Workspace   string
-	Version     string
-	Socket      string
-	PlainVerbs  bool
+	// NoHistory: the prompts are not recorded (Claude Code's
+	// CLAUDE_CODE_SKIP_PROMPT_HISTORY).
+	NoHistory  bool
+	Workspace  string
+	Version    string
+	Socket     string
+	PlainVerbs bool
 	// SpinnerVerbs is Claude Code's spinnerVerbs {mode, verbs}; it wins
 	// over sxhTui.spinnerVerbs.
 	SpinnerVerbs anim.VerbSet
@@ -289,7 +292,7 @@ func New(o Options) *Model {
 	ch := m.s.Load(o.Snapshot)
 	m.s.SetConn(state.Conn{State: state.ConnConnecting})
 	m.comp = composer.New(composer.Options{
-		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, Workspace: o.Workspace,
+		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, NoHistory: o.NoHistory, Workspace: o.Workspace,
 		SessionID: m.s.ID(), Commands: m.menuItems, Now: m.clock.Now,
 		IsCommand: func(n string) bool { _, ok := commands.Lookup(n); return ok },
 	})

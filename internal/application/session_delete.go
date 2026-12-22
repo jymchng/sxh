@@ -83,6 +83,13 @@ func (s *Services) SessionDeleteTree(ctx context.Context, id, clientID string) (
 		return nil, err
 	}
 	deleted := append([]*session.Session{sess}, kids...)
+	var logs []string
+	mgr := ProcsOf(s)
+	if mgr != nil {
+		for _, id := range ids {
+			logs = append(logs, mgr.SessionLogs(ctx, id)...)
+		}
+	}
 	err = s.db.WithTx(ctx, func(tx *sqlTx) error {
 		for i := len(ids) - 1; i >= 0; i-- {
 			if err := s.deleteSessionRowsTx(ctx, tx, ids[i]); err != nil {
@@ -93,6 +100,9 @@ func (s *Services) SessionDeleteTree(ctx context.Context, id, clientID string) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if mgr != nil {
+		mgr.RemoveLogs(logs)
 	}
 	for _, id := range ids {
 		s.dropSessionState(id)

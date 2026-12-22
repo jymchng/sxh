@@ -288,13 +288,12 @@ func (m *Module) userPromptExpansion(ctx context.Context, snap *snapshot, t appl
 	if res.Blocked {
 		o := res.Outcomes[len(res.Outcomes)-1]
 		if o.Stopped {
-			return application.TurnStartDecision{Block: true, Reason: "Operation stopped by hook: " + o.StopReason}
+			return promptStopped(o.StopReason)
 		}
-		reason := "UserPromptExpansion operation blocked by hook:\n" + o.Message
-		if !o.SuppressOriginalPrompt {
-			reason += "\n\nOriginal prompt: " + line
+		if o.SuppressOriginalPrompt {
+			line = ""
 		}
-		return application.TurnStartDecision{Block: true, Reason: reason}
+		return promptRefused("UserPromptExpansion", o.Message, o.Message, line)
 	}
 	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptExpansion, "", res), "\n\n")}
 }

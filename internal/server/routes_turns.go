@@ -20,7 +20,7 @@ import (
 
 func init() {
 	RegisterRoutes("turns", turnRoutes)
-	RegisterFeatures("turn_steer", "tool_output_stream", "artifacts_read", "edit_hunks", "usage_estimates", "provider_retry_events", "turn_error_codes", "turn_error_messages", "turn_error_class", "turn_error_request_id", "turn_error_refusal", "item_api_ids", "item_start_usage", "message_started", "tool_allowed_by", "tool_allowed_by_rule", "tool_result_media", "item_thinking_replay")
+	RegisterFeatures("turn_steer", "tool_output_stream", "artifacts_read", "edit_hunks", "usage_estimates", "provider_retry_events", "turn_error_codes", "turn_error_messages", "turn_error_class", "turn_error_request_id", "turn_error_refusal", "turn_prompt_hook", "item_api_ids", "item_start_usage", "message_started", "tool_allowed_by", "tool_allowed_by_rule", "tool_result_media", "item_thinking_replay")
 }
 
 // artifact.get limits.

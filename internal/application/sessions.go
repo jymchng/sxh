@@ -283,6 +283,27 @@ func (s *Services) SessionListFiltered(ctx context.Context, f SessionFilter) ([]
 	return s.repos.Sessions.ListFilteredTx(ctx, s.db.SQL(), f)
 }
 
+// ConfigNoPersistence marks a session that is not saved (session.create
+// no_persistence): no transcript or job files are written for it or its
+// subagents, session.list leaves it out, and its client deletes it.
+const ConfigNoPersistence = "no_persistence"
+
+// NoPersistence reports a session that is not saved, or a subagent of
+// one.
+func (s *Services) NoPersistence(ctx context.Context, sessionID string) bool {
+	for i := 0; i < 16 && sessionID != ""; i++ {
+		sess, err := s.SessionGet(ctx, sessionID)
+		if err != nil {
+			return false
+		}
+		if sess.Config[ConfigNoPersistence] == "true" {
+			return true
+		}
+		sessionID = sess.ParentSessionID
+	}
+	return false
+}
+
 // SessionGet loads one session.
 func (s *Services) SessionGet(ctx context.Context, id string) (*session.Session, error) {
 	// A live session's row is read once per write of the session rows

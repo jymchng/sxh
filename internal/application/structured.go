@@ -89,6 +89,20 @@ func (s *Services) takeStructured(turnID string) (any, bool) {
 	return o.v, ok
 }
 
+// StructuredGiven reports a turn that gave its structured output: it is
+// over, a blocking Stop or SubagentStop hook does not continue it
+// (Claude Code 2.1.354, D354-112; the hook runs).
+func (s *Services) StructuredGiven(turnID string) bool {
+	m, _ := s.Module(StructuredModuleName).(*structuredModule)
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.outputs[turnID]
+	return ok
+}
+
 type structuredTurn struct {
 	done     bool
 	reminded bool

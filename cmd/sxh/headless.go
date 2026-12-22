@@ -777,6 +777,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
+			if h, text := promptHookOf(s, turn.ID); h != nil {
+				h.result(&res, text)
+			}
 			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}
 			}
@@ -1110,6 +1113,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				return exitTurnFailed
 			default:
+				if h, text := promptHookOf(s, turn.ID); h != nil {
+					r.promptHooked(text, finish)
+					return exitOK
+				}
 				// Interrupted by another client.
 				r.interrupted(s, turn.ID, finish)
 				return exitOK

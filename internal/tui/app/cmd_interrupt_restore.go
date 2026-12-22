@@ -46,6 +46,24 @@ func init() {
 		m.comp.SetValue(input)
 		return nil
 	})
+	// A prompt a hook blocked is not in the conversation: it goes back
+	// into the composer (Claude Code 2.1.354).
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "turn.cancelled" {
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"turn_id"`
+			Hook   string `json:"prompt_hook"`
+		}
+		if ev.Decode(&p) != nil || p.Hook != "blocked" || !m.comp.Empty() {
+			return nil
+		}
+		if t := m.s.Turn(p.TurnID); t != nil && t.FromUser() && strings.TrimSpace(t.Input) != "" {
+			m.comp.SetValue(t.Input)
+		}
+		return nil
+	})
 	// The daemon took a cancelled turn out of the conversation
 	// (session.rewound, reason cancelled_before_output): its prompt is
 	// no longer in the transcript, so it must be in the composer, also

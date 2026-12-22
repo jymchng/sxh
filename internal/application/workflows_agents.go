@@ -228,7 +228,7 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 			model = ms.Model
 		}
 	}
-	meta := map[string]string{"subagent_type": def.Name, "description": req.Label,
+	meta := map[string]string{"subagent_type": def.Name, "description": req.Label, MetaForeground: "1",
 		MetaWorkflowRunID: spec.RunID, MetaWorkflowTaskID: spec.TaskID, MetaWorkflowIndex: strconv.Itoa(req.Index)}
 	wsPath := parent.WorkspacePath
 	if req.Isolation == "worktree" {
@@ -292,7 +292,7 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 		return workflow.AgentOutcome{Err: fmt.Errorf("could not start the agent: %v", err)}
 	}
 	ev.Started(child.ID, model)
-	ended, err := m.waitWorkflowAgent(ctx, child.ID, tr.ID)
+	turns, ended, err := m.waitWorkflowAgent(ctx, child.ID, tr.ID)
 	out := workflow.AgentOutcome{AgentID: child.ID, DurationMs: time.Since(start).Milliseconds()}
 	track.mu.Lock()
 	out.Tokens, out.ToolCalls, out.ToolsUsed = track.tokens, track.calls, slices.Clone(track.tools)
@@ -301,17 +301,20 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 		out.Err = err
 		return out
 	}
-	m.finishRun(context.WithoutCancel(ctx), child.ID, tr.ID, false)
 	switch ended.Status {
 	case turn.Completed:
 		out.Text = ended.Result
 		if schema {
-			if v, ok := m.s.takeStructured(tr.ID); ok {
-				b, _ := json.Marshal(v)
-				out.Structured = b
-				if !slices.Contains(out.ToolsUsed, StructuredOutputTool) {
-					out.ToolsUsed = append(out.ToolsUsed, StructuredOutputTool)
+			// The last output given: a turn a hook continued need not
+			// give it again.
+			for _, id := range turns {
+				if v, ok := m.s.takeStructured(id); ok {
+					b, _ := json.Marshal(v)
+					out.Structured = b
 				}
+			}
+			if out.Structured != nil && !slices.Contains(out.ToolsUsed, StructuredOutputTool) {
+				out.ToolsUsed = append(out.ToolsUsed, StructuredOutputTool)
 			}
 		}
 	case turn.Cancelled, turn.Interrupted:
@@ -332,9 +335,13 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	return out
 }
 
-// waitWorkflowAgent waits for a workflow agent's turn to end; a
-// cancelled ctx stops the agent.
-func (m *AgentsModule) waitWorkflowAgent(ctx context.Context, childID, turnID string) (*turn.Turn, error) {
+// waitWorkflowAgent waits for a workflow agent's run to end, through the
+// turns a blocking SubagentStop hook continues it with (Claude Code
+// 2.1.354: agent() returns the last one's text), and finishes it; a
+// cancelled ctx stops the agent. It returns the run's turns and how the
+// last one ended.
+func (m *AgentsModule) waitWorkflowAgent(ctx context.Context, childID, turnID string) ([]string, *turn.Turn, error) {
+	turns := []string{turnID}
 	ch := make(chan struct{}, 1)
 	m.mu.Lock()
 	m.waiters[childID] = append(m.waiters[childID], ch)
@@ -347,14 +354,25 @@ func (m *AgentsModule) waitWorkflowAgent(ctx context.Context, childID, turnID st
 	for {
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
 		if err == nil && turnEnded(tr.Status) {
-			return tr, nil
+			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
+			run, rerr := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID)
+			switch {
+			case rerr == nil && m.followedTo(turnID) != "":
+				turnID = m.takeFollowed(turnID)
+				turns = append(turns, turnID)
+				continue
+			case rerr == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
+				// Continued; its next turn is not bound yet: wait for it.
+			default:
+				return turns, tr, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
 			if !m.s.ShuttingDown() {
 				m.cascadeCancel(childID, turnID)
 			}
-			return nil, fmt.Errorf("%s", workflow.ErrAborted)
+			return turns, nil, fmt.Errorf("%s", workflow.ErrAborted)
 		case <-ch:
 		case <-poll.C:
 		}

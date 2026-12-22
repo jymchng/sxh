@@ -923,13 +923,16 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 			out = append(out, d)
 		}
 	}
-	if f.order != nil {
+	if f.order != nil || f.outputLast {
 		// Claude Code sends the tools of an agent's `tools` list in the
 		// list's order (2.1.354, captures/cc-2.1.354/print/agent-tools.txt),
 		// the tools the list does not name after them.
 		rank := func(d tools.Definition) int {
 			if i, ok := f.order[d.Name]; ok {
 				return i
+			}
+			if d.Name == StructuredOutputTool {
+				return len(f.order) + 1
 			}
 			return len(f.order)
 		}
@@ -973,6 +976,9 @@ type toolFilter struct {
 	// order is the place of each tool in the agent's own tools list
 	// (nil: no list).
 	order map[string]int
+	// outputLast: StructuredOutput goes after every other tool (a
+	// workflow's agent, as Claude Code 2.1.354 sends it).
+	outputLast bool
 	// subagent: the session is a subagent (SubagentWithheldTools are in
 	// deny; ExitPlanMode depends on its mode).
 	subagent bool
@@ -1011,12 +1017,17 @@ const noticeDeferredTools = "deferred_tools"
 // EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
 // propose_skills, ScheduleWakeup, WaitForMcpServers, Workflow, and
 // Agent at the depth limit"). ExitPlanMode is filtered by mode
-// (filterTools) and Agent by depth (toolProvider). ListAgents too:
-// 2.1.339's subagents and teammates have none (live requests).
+// (filterTools) and Agent by depth (toolProvider). What a subagent
+// started in the background goes without besides these: toolFilterOf.
 var SubagentWithheldTools = []string{
 	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
-	"ScheduleWakeup", "WaitForMcpServers", "Workflow", builtin.ListAgentsToolName,
+	"ScheduleWakeup", "WaitForMcpServers", "Workflow",
 }
+
+// MetaForeground marks a subagent session started in the foreground
+// (its caller waits for it) or by a workflow: it gets more tools than a
+// background one (toolFilterOf).
+const MetaForeground = "foreground"
 
 // subagentCronTools are the scheduled-task tools a subagent that is not
 // a teammate goes without.
@@ -1147,14 +1158,26 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		for _, n := range SubagentWithheldTools {
 			f.deny[n] = true
 		}
+		// A subagent started in the foreground (a workflow's agents
+		// included) also has ListAgents, ReportFindings and the
+		// scheduled-task tools; one started in the background has not
+		// (2.1.353 and 2.1.354,
+		// captures/cc-2.1.354/print/agent-tools.txt).
+		foreground := sess.Metadata[MetaForeground] != ""
+		if !foreground {
+			f.deny[builtin.ListAgentsToolName] = true
+			f.deny[builtin.ToolReportFindings] = true
+		}
+		f.outputLast = sess.Metadata[MetaWorkflowRunID] != ""
 		// Claude Code 2.1.351 lists McpTaskCheck to the main session
 		// only: neither a subagent's nor a teammate's deferred tools
 		// have it (parity harness agentbg.tui, teams.tui).
 		f.deny[toolMcpTaskCheck] = true
-		if sess.Config[ConfigTeammate] == "" {
-			// Claude Code 2.1.351's subagents have no scheduled tasks;
-			// its teammates do (parity harness agent.stream-json,
-			// agentbg.tui, teams.stream-json against teams.tui).
+		if sess.Config[ConfigTeammate] == "" && !foreground {
+			// Claude Code 2.1.351's background subagents have no
+			// scheduled tasks; its teammates do (parity harness
+			// agent.stream-json, agentbg.tui, teams.stream-json against
+			// teams.tui).
 			for _, n := range subagentCronTools {
 				f.deny[n] = true
 			}
@@ -1497,6 +1520,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	if !req.Background {
+		meta[MetaForeground] = "1"
+	}
 	dream := dreamSpawn(ctx)
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir

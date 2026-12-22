@@ -47,10 +47,11 @@ func refusalOf(t *state.Turn) *turnRefusal {
 // withdrawn prompt, the structured output reminder.
 func (r headlessRun) ccNoteItem(it *state.Item, parent any, base func(string, map[string]any) map[string]any) {
 	var c struct {
-		Text    string `json:"text"`
-		Kind    string `json:"kind"`
-		Source  string `json:"source"`
-		Refused string `json:"refused_message_id"`
+		Text    string      `json:"text"`
+		Kind    string      `json:"kind"`
+		Source  string      `json:"source"`
+		Refused string      `json:"refused_message_id"`
+		Hook    *promptHook `json:"prompt_hook"`
 	}
 	if json.Unmarshal(it.Content, &c) != nil {
 		return
@@ -79,6 +80,13 @@ func (r headlessRun) ccNoteItem(it *state.Item, parent any, base func(string, ma
 	switch {
 	case strings.HasPrefix(c.Text, structuredEnforce) && c.Source == "reminder":
 		r.emit(synthetic(c.Text))
+	case c.Kind == kindPromptHook && c.Hook != nil:
+		if parent == nil {
+			m := c.Hook.message(c.Text)
+			m["uuid"], m["session_id"], m["written_at"] = ccUUID(it.ID), r.sid, ccTime(it.CreatedAt)
+			r.cc.written[it.ID] = true
+			r.emit(m)
+		}
 	case c.Kind == kindRefusalRetry:
 		notice("notice", "")
 	case c.Kind == kindPromptWithdrawn:

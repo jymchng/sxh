@@ -177,6 +177,9 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	if gone {
 		return
 	}
+	if m.app.NoPersistence(ctx, env.SessionID) {
+		return // not saved: no file is kept for it
+	}
 	switch env.Type {
 	case event.SubagentCompleted:
 		// The run ended: the child's .meta.json says so.
@@ -254,6 +257,9 @@ func (m *Module) backfill(ctx context.Context) {
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return
+		}
+		if m.app.NoPersistence(ctx, id) {
+			continue
 		}
 		m.syncSession(ctx, id, nil)
 	}

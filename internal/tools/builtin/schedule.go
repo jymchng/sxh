@@ -29,6 +29,10 @@ type ScheduleToolOptions struct {
 	// Subagent reports a session that is not a main conversation (a
 	// subagent or a teammate): ScheduleWakeup is refused there.
 	Subagent func(ctx context.Context, sessionID string) bool
+	// Owner is the session whose jobs a session's Cron tools manage: a
+	// subagent's are its main conversation's (Claude Code keeps one list
+	// for the session; only a teammate has its own).
+	Owner func(ctx context.Context, sessionID string) string
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
@@ -38,12 +42,12 @@ func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOp
 	if svc == nil {
 		return nil
 	}
-	b := cronBase{svc: svc, sessionID: info.SessionID, disabled: opts.Disabled}
+	b := cronBase{svc: svc, sessionID: info.SessionID, disabled: opts.Disabled, owner: opts.Owner}
 	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents, disabled: opts.Disabled, subagent: opts.Subagent}
 	if b.off(context.Background(), info.SessionID) {
 		// Claude Code's LO() and _Jo(): no CronCreate; the other two
 		// stay while there is a job to list or remove.
-		if list, err := svc.List(context.Background(), info.SessionID, false); err != nil || len(list) == 0 {
+		if list, err := svc.List(context.Background(), b.session(context.Background()), false); err != nil || len(list) == 0 {
 			return []tools.Tool{wake}
 		}
 		return []tools.Tool{wake, &cronList{b}, &cronDelete{b}}

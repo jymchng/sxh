@@ -35,6 +35,9 @@ func init() {
 	// size_bytes, what the /resume picker shows and filters on.
 	RegisterFeatures("session_list_facts")
 	RegisterFeatures("session_create_cleared_from")
+	// session.create {no_persistence: true}: a session its client deletes
+	// when it leaves; no transcript, not in session.list.
+	RegisterFeatures("session_no_persistence")
 	RegisterFeatures("session_detach_reason", "detach_on_disconnect")
 	RegisterFeatures("session_attach_load_mods")
 	// session.configure keys for Claude Code's --system-prompt,
@@ -108,6 +111,11 @@ func coreRoutes(s *Server) []RouteSpec {
 				// session.end with reason "clear" (feature
 				// session_create_cleared_from; docs/protocol/mods.md).
 				ClearedFrom string `json:"cleared_from"`
+				// NoPersistence: the session is not saved (Claude Code's
+				// --no-session-persistence and
+				// CLAUDE_CODE_SKIP_PROMPT_HISTORY; feature
+				// session_no_persistence).
+				NoPersistence bool `json:"no_persistence"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -148,6 +156,12 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			if p.ClearedFrom != "" {
 				envCfg = app.ClearedConfig(ctx, p.ClearedFrom, envCfg)
+			}
+			if delete(envCfg, application.ConfigNoPersistence); p.NoPersistence {
+				if envCfg == nil {
+					envCfg = map[string]string{}
+				}
+				envCfg[application.ConfigNoPersistence] = "true"
 			}
 			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,
@@ -194,6 +208,10 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
+			// A session that is not saved is not offered to resume.
+			list = slices.DeleteFunc(slices.Clone(list), func(sess *session.Session) bool {
+				return sess.Config[application.ConfigNoPersistence] == "true"
+			})
 			if p.Facts {
 				return map[string]any{"sessions": sessionsWithFacts(ctx, app, list)}, nil
 			}

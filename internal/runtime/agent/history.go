@@ -364,7 +364,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		m.flush()
 		if last := len(m.out) - 1; last >= 0 && (m.out[last].Role == providers.RoleUser ||
 			(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit || content.Source == ContextSourceRefusal || content.Source == ContextSourceApprovalNote || content.Source == ContextSourceResume) && m.out[last].Role == providers.RoleTool) {
-			if content.Source == ContextSourceCommand {
+			if content.Source == ContextSourceCommand || content.Source == ContextSourcePromptHook {
 				// Claude Code joins the command message and its prompt
 				// message with a newline after the tags.
 				if n := len(m.out[last].Blocks) - 1; n >= 0 {

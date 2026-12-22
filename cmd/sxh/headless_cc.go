@@ -1917,6 +1917,9 @@ type ccResult struct {
 	// StructuredOutput is the input of the turn's successful
 	// StructuredOutput call (--json-schema).
 	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
+	// PromptEnding: a hook ended the prompt before the model saw it
+	// (Claude Code 2.1.354).
+	PromptEnding map[string]any `json:"prompt_ending,omitempty"`
 	// LocalCommand names the local command that answered (no model call).
 	LocalCommand string `json:"local_command,omitempty"`
 	UUID         string `json:"uuid"`

@@ -27,6 +27,7 @@ type cronBase struct {
 	svc       *scheduler.Service
 	sessionID string
 	disabled  func(ctx context.Context, sessionID string) bool
+	owner     func(ctx context.Context, sessionID string) string
 }
 
 // off reports scheduled tasks turned off in the session.
@@ -46,7 +47,14 @@ func newCronID() string {
 	return hex.EncodeToString(b[:])
 }
 
-func (b cronBase) session(ctx context.Context) string { return callSession(ctx, b.sessionID) }
+// session is the session whose jobs the call manages.
+func (b cronBase) session(ctx context.Context) string {
+	sid := callSession(ctx, b.sessionID)
+	if b.owner != nil && sid != "" {
+		return b.owner(ctx, sid)
+	}
+	return sid
+}
 
 // cronNextRun is the text of a next run time, in the daemon's zone.
 func cronNextRun(t *time.Time) string {
