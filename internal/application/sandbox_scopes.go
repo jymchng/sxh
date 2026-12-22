@@ -178,7 +178,7 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 	// file ("an admin who deployed filesystem restrictions must not have
 	// them switched off by a user-writable file").
 	disabledFrom := sandboxTrusted
-	for _, key := range []string{"allowWrite", "denyWrite", "denyRead", "allowRead", "ask", "allowManagedReadPathsOnly", "disabled"} {
+	for _, key := range []string{"allowWrite", "denyWrite", "denyRead", "allowRead", "allow", "deny", "ask", "allowManagedReadPathsOnly", "disabled"} {
 		if s.sets("sandbox.filesystem."+key, sandboxManagedScope) {
 			disabledFrom = sandboxManagedScope
 		}
@@ -210,7 +210,9 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 	// or --settings scope) and allowManagedDomainsOnly: the project's
 	// lists are ignored, and so is a true of its switches.
 	strict := sandboxStrict(snap)
-	if strict || n.AllowManagedDomainsOnly {
+	locked := strict || n.AllowManagedDomainsOnly
+	if locked {
+		f.AllowWrite = s.list("sandbox.filesystem.allowWrite", base.Filesystem.AllowWrite, sandboxTrusted)
 		out.ExcludedCommands = s.list("sandbox.excludedCommands", base.ExcludedCommands, sandboxTrusted)
 		n.AllowedDomains = s.list("sandbox.network.allowedDomains", base.Network.AllowedDomains, sandboxTrusted)
 		n.AllowUnixSockets = s.list("sandbox.network.allowUnixSockets", base.Network.AllowUnixSockets, sandboxTrusted)
@@ -279,6 +281,13 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		stores, _ := config.CredentialStores(home)
 		denied = config.UnionStrings(denied, stores)
 	}
+	var closed []string
+	f.Deny, closed = denyEntries(base.Filesystem.Deny, snap)
+	denied = append(denied, closed...)
+	allow, projectAllow := allowEntries(base.Filesystem.Allow, snap)
+	if locked {
+		projectAllow = nil
+	}
 	f.Ask = askEntries(base.Filesystem.Ask, snap)
 	for _, a := range f.Ask {
 		if !a.Project {
@@ -318,7 +327,9 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		projectWrite, _ := snap.StringsFrom("sandbox.filesystem.allowWrite", sandboxUntrusted)
 		trustedWrite, _ := snap.StringsFrom("sandbox.filesystem.allowWrite", sandboxTrusted)
 		f.AllowWrite = drop(f.AllowWrite, without(projectWrite, trustedWrite))
+		projectAllow = drop(projectAllow, projectAllow)
 	}
+	f.Allow = append(allow, projectAllow...)
 	return out
 }
 

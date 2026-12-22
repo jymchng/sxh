@@ -236,7 +236,10 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	if !ok {
 		// The rules count without a sandbox key too (a saved
 		// SandboxNetworkAccess(domain:...) "always" rule alone).
-		base.Filesystem.Ask = askEntries(base.Filesystem.Ask, snap)
+		f := &base.Filesystem
+		f.Ask = askEntries(f.Ask, snap)
+		f.Deny, _ = denyEntries(f.Deny, snap)
+		f.Allow, _ = allowEntries(f.Allow, snap)
 		return sandboxWithRules(base, snap)
 	}
 	raw, err := json.Marshal(v)
@@ -530,12 +533,19 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	}
 	sessionRoots := append([]string(nil), spec.WriteDirs...)
 	addDir(tmp)
-	for _, p := range sbCfg.Filesystem.AllowWrite {
-		addDir(expandHome(p))
-	}
 	workspace := ""
 	if len(roots) > 0 {
 		workspace = roots[0]
+	}
+	settingsDirs := len(spec.WriteDirs)
+	var writeFiles []string
+	for _, p := range append(slices.Clone(sbCfg.Filesystem.AllowWrite), sbCfg.Filesystem.Allow...) {
+		q := sandboxPath(p, workspace)
+		if st, err := os.Stat(q); err != nil || !st.Mode().IsRegular() {
+			addDir(q)
+		} else if r, ok := realPath(q); ok {
+			writeFiles = append(writeFiles, r)
+		}
 	}
 	fs, net := sbCfg.Filesystem, sbCfg.Network
 	spec.NoFilesystem = fs.Disabled
@@ -620,6 +630,14 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	// Linux to keep Claude Code's own program read-only"): a sandboxed
 	// command must not replace what runs outside the sandbox next.
 	spec.ReadOnly = withOwnExecutables(spec.ReadOnly, spec.WriteDirs)
+	// What may not be written stays so whatever the settings allow in it.
+	allowed := slices.Clone(spec.WriteDirs[settingsDirs:])
+	spec.WriteDirs = append(spec.WriteDirs[:settingsDirs:settingsDirs], slices.DeleteFunc(allowed, func(d string) bool { return within(d, spec.ReadOnly) })...)
+	for _, f := range writeFiles {
+		if !within(f, spec.ReadOnly) {
+			spec.WriteFiles = append(spec.WriteFiles, f)
+		}
+	}
 	// The daemon's own state: its database, tokens and control socket
 	// (a sandboxed command must not reach the daemon to approve itself),
 	// and the other sessions' temporary directories.
@@ -954,6 +972,13 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
 	out.Filesystem.Disabled = f.Disabled
 	out.Filesystem.Ask, out.Filesystem.SessionPaths = f.Ask, f.AskSession
+	// filesystem.allow and deny, with the lists they work as.
+	for _, d := range f.Deny {
+		out.Filesystem.DenyWrite = config.UnionStrings(out.Filesystem.DenyWrite, []string{d.Path})
+		if !d.WriteOnly {
+			out.Filesystem.DenyRead = config.UnionStrings(out.Filesystem.DenyRead, []string{d.Path})
+		}
+	}
 	if cfg.Credentials.HidesStores() && !f.Disabled {
 		home, _ := os.UserHomeDir()
 		out.Filesystem.CredentialStores, out.Filesystem.CredentialReadable = config.CredentialStores(home)
@@ -994,7 +1019,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 		out.Network.SessionHosts = ss.allowedHosts()
 		out.Violations, out.ViolationsTotal = ss.list(0)
 	}
-	out.Filesystem.AllowWrite = orEmpty(cfg.Filesystem.AllowWrite)
+	out.Filesystem.AllowWrite = orEmpty(config.UnionStrings(cfg.Filesystem.AllowWrite, cfg.Filesystem.Allow))
 	out.Filesystem.Protected = append([]string(nil), protectedInRoot...)
 	hiddenDirs, hiddenFiles := daemonStatePaths(s.cfg)
 	out.Filesystem.Hidden = append(append(hiddenDirs, hiddenFiles...), s.cfg.Socket.Path, s.cfg.Database.Path, s.cfg.Artifacts.Dir)
@@ -1011,7 +1036,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 				dirs = append(dirs, tmp)
 			}
 		}
-		for _, p := range cfg.Filesystem.AllowWrite {
+		for _, p := range out.Filesystem.AllowWrite {
 			dirs = append(dirs, expandHome(p))
 		}
 		out.WritableDirs = dirs

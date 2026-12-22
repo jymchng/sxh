@@ -855,6 +855,11 @@ decision 2026-12-11: these stay, recorded with their reasons):
   with exit code 0 and the file is lost when the command ends (live,
   captures/cc-2.1.354/sandbox-ask, `p1`, `p8`). In sxh the write ends in
   `Read-only file system`, as it does in both elsewhere.
+- **A project's file opens nothing the user's settings close** in the
+  sandbox (OWN-112): in Claude Code 2.1.354 a project's `allowRead` opens a
+  path of the user's own `filesystem.deny` unless managed settings or
+  `--settings` set a policy (live, captures/cc-2.1.354/sandbox-allow-deny,
+  `pr1`). In sxh it is ignored, as for `denyRead`.
 - **`/sandbox` opens on Mode**: Claude Code opens on Dependencies because
   its Linux sandbox needs socat; sxh's sandbox does not use socat.
 - **`/rewind`'s restore points are the prompts**: Claude Code lists

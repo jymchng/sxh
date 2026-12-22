@@ -180,6 +180,39 @@ Because unlisted hosts are asked about, a sandbox without allowed domains
 still has a network (`network.mode: "proxy"`); with `strict_allowlist` and
 no allowed domains it has none.
 
+### Paths closed for good, and opened for writing
+
+`sandbox.filesystem.deny` lists paths sandboxed commands may neither read
+nor write, `sandbox.filesystem.allow` paths they may write (Claude Code
+2.1.354). An entry is a path or an object:
+
+```
+deny:  {path: string | [string], access?: "write"}
+allow: {path: string | [string]}
+```
+
+- A deny works as `denyRead` and `denyWrite` together, `access: "write"`
+  as `denyWrite` alone. It closes every way there (links, `..`), as `ask`
+  does below; nobody is asked, no yes, rule or `ask` opens it, and there is
+  no note. A path that does not exist yet cannot be made.
+- `allow` works as `allowWrite`. Inside a deny neither opens anything; only
+  `allowRead` does, for reading. A session's own directory inside a deny
+  stays readable, and is not writable.
+- A relative path is taken from the project in a project's file, from
+  `~/.sxh` in the user's.
+- A project's file may close more and may allow paths outside the
+  workspace, as with `allowWrite`; it opens nothing the user's, managed or
+  `--settings` file closes (its `allowRead` included), and its `allow` and
+  `allowWrite` are ignored in the strict sandbox
+  (`allowUnsandboxedCommands: false` there) and with
+  `allowManagedDomainsOnly`.
+- A deny entry that cannot be read closes the path it names, for reading
+  too; one that names no path makes the file's `allow`, `allowRead` and
+  `allowWrite` open nothing. An allow entry that cannot be read opens
+  nothing. `sxh doctor` reports them.
+- `sandbox.status` lists them in `allow_write`, `deny_write` and
+  `deny_read`.
+
 ### Paths closed until allowed (feature `sandbox_path_card`)
 
 `sandbox.filesystem.ask` lists paths sandboxed commands cannot open until
@@ -429,7 +462,7 @@ once). Result:
   },
   filesystem: {
     allow_write: [string],
-    deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
+    deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings; filesystem.allow and deny are in them too
     disabled?: bool,          // no file-system isolation
     ask?: [{path, write_only?, reason?, session_only?, never?, project?}],   // filesystem.ask; never: closed with no question
     session_paths?: [string],        // with session_id: the ones the user allowed for the session
@@ -531,12 +564,14 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.excluded_commands` | `[]` | `excludedCommands` | command patterns that run unsandboxed |
 | `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty = no network |
 | `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused |
-| `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
+| `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories and files (absolute or `~/`); `deny_write` beats it |
 | `sandbox.bwrap_path` | the system's `bwrap` | `bwrapPath` (managed settings only) | the bubblewrap binary. Without it the daemon starts the `bwrap` of a system directory (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`) whatever `PATH` says (Claude Code 2.1.346); a `bwrap` found only on `PATH` is used with a warning in `sandbox.status` |
 | — (settings files only) | `false` | `allowNewRepositories` | accepted and stored (Claude Code 2.1.346, macOS); no effect: sxh's sandbox already lets commands create repositories in the project |
 | `sandbox.filesystem.deny_write` | `[]` | `filesystem.denyWrite` | paths commands cannot write, also inside a writable directory; one that does not exist yet cannot be created |
 | `sandbox.filesystem.deny_read` | `[]` | `filesystem.denyRead` | paths commands cannot read (a directory reads as empty, a file as empty); a glob names every match |
 | `sandbox.filesystem.allow_read` | `[]` | `filesystem.allowRead` | paths inside a denied one that stay readable |
+| `sandbox.filesystem.allow` | `[]` | `filesystem.allow` | paths commands may write, as `allow_write` (above) |
+| `sandbox.filesystem.deny` | `[]` | `filesystem.deny` | paths commands can neither read nor write; `access: "write"` leaves reads (above) |
 | `sandbox.filesystem.ask` | `[]` | `filesystem.ask` | paths closed until the user allows them on a prompt (above) |
 | `sandbox.filesystem.allow_managed_read_paths_only` | `false` | `filesystem.allowManagedReadPathsOnly` | only the managed settings' `allowRead` counts |
 | `sandbox.filesystem.disabled` | `false` | `filesystem.disabled` | no file-system isolation; network and Unix sockets stay confined, the daemon's state stays hidden |

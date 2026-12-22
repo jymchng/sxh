@@ -221,6 +221,11 @@ type SandboxFilesystem struct {
 	// Ask are paths sandboxed commands cannot open until the user allows
 	// them on a prompt (sandboxask.go).
 	Ask SandboxAskList `json:"ask,omitempty"`
+	// Allow are paths commands may write, as AllowWrite; Deny are paths
+	// they can neither read nor write, and nothing AllowWrite or Allow
+	// names inside them opens (sandboxask.go).
+	Allow SandboxAllowList `json:"allow,omitempty"`
+	Deny  SandboxDenyList  `json:"deny,omitempty"`
 	// AskAllowed and AskDenied are the paths of the
 	// SandboxNetworkAccess(file:…) rules, AskSession the ones the user
 	// allowed for the session.

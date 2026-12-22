@@ -23,7 +23,7 @@ func TestParseSandboxAsk(t *testing.T) {
 		{in: `[{"path": ["a", 1]}]`, want: SandboxAskList{{Path: "a", Never: true}}, problems: []AskProblem{{}}},
 		{in: `["a", 7, {"path": []}, {}, " "]`, want: SandboxAskList{{Path: "a"}},
 			problems: []AskProblem{{Index: 1, Pathless: true}, {Index: 2, Pathless: true}, {Index: 3, Pathless: true}, {Index: 4, Pathless: true}}},
-		{in: `"~/a"`, problems: []AskProblem{{Index: -1, Pathless: true}}},
+		{in: `"~/a"`, want: SandboxAskList{{Path: "~/a"}}, problems: []AskProblem{{Index: -1, Pathless: true}}},
 	} {
 		var v any
 		if err := json.Unmarshal([]byte(c.in), &v); err != nil {
@@ -59,5 +59,54 @@ func TestRepairSandboxAsk(t *testing.T) {
 	m = top(`[1]`)
 	if r := RepairSandboxAsk(m); len(r) != 1 || r[0].Path != "sandbox.filesystem.ask" || fs(m)["allowRead"] != nil || fs(m)["allowWrite"] != nil || fs(m)["denyRead"] == nil {
 		t.Fatalf("without a path: %v %v", r, m)
+	}
+}
+
+// The entry forms of sandbox.filesystem.deny and allow (Claude Code
+// 2.1.354): a deny that cannot be read closes its path for reading too,
+// an allow that cannot be read opens nothing.
+func TestParseSandboxDenyAndAllow(t *testing.T) {
+	var v any
+	in := `["~/a", {"path": ["b", "c"], "access": "write"}, {"path": "d", "access": "read"}, {"path": "e", "reason": "x"}, {"path": "f"}, 7]`
+	if err := json.Unmarshal([]byte(in), &v); err != nil {
+		t.Fatal(err)
+	}
+	deny, problems := ParseSandboxDeny(v)
+	if want := (SandboxDenyList{{Path: "~/a"}, {Path: "b", WriteOnly: true}, {Path: "c", WriteOnly: true}, {Path: "d"}, {Path: "e"}, {Path: "f"}}); !reflect.DeepEqual(deny, want) {
+		t.Errorf("deny: %+v", deny)
+	}
+	if want := []AskProblem{{Index: 2}, {Index: 3}, {Index: 5, Pathless: true}}; !reflect.DeepEqual(problems, want) {
+		t.Errorf("deny problems: %+v", problems)
+	}
+	allow, problems := ParseSandboxAllow(v)
+	if want := (SandboxAllowList{"~/a", "f"}); !reflect.DeepEqual(allow, want) || len(problems) != 4 {
+		t.Errorf("allow: %+v %+v", allow, problems)
+	}
+	// Not a list: a path is closed all the same, and opened not at all.
+	if deny, problems := ParseSandboxDeny("~/a"); len(deny) != 1 || deny[0].Path != "~/a" || len(problems) != 1 || !problems[0].Pathless {
+		t.Errorf("no list: %+v %+v", deny, problems)
+	}
+	if allow, problems := ParseSandboxAllow("~/a"); allow != nil || len(problems) != 1 {
+		t.Errorf("no list: %+v %+v", allow, problems)
+	}
+}
+
+// A deny that names no path withholds the file's allow lists; an allow
+// that cannot be read withholds nothing.
+func TestRepairSandboxDeny(t *testing.T) {
+	for in, keep := range map[string]bool{
+		`{"deny": [7], "allow": ["x"], "allowRead": ["x"], "allowWrite": ["y"], "denyRead": ["z"]}`:                      false,
+		`{"deny": "~/p", "allow": ["x"], "allowRead": ["x"], "allowWrite": ["y"], "denyRead": ["z"]}`:                    false,
+		`{"deny": [{"path": "a", "x": 1}], "allow": ["x"], "allowRead": ["x"], "allowWrite": ["y"], "denyRead": ["z"]}`:  true,
+		`{"allow": ["x", {"path": "a", "access": "write"}], "allowRead": ["x"], "allowWrite": ["y"], "denyRead": ["z"]}`: true,
+	} {
+		var fs map[string]any
+		if err := json.Unmarshal([]byte(in), &fs); err != nil {
+			t.Fatal(err)
+		}
+		r := RepairSandboxAsk(map[string]any{"sandbox": map[string]any{"filesystem": fs}})
+		if len(r) != 1 || (fs["allow"] != nil) != keep || (fs["allowRead"] != nil) != keep || (fs["allowWrite"] != nil) != keep || fs["denyRead"] == nil {
+			t.Errorf("%s: %v %v", in, r, fs)
+		}
 	}
 }

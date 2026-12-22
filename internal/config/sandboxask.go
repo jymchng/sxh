@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -42,9 +43,48 @@ func (l *SandboxAskList) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// AskProblem is an entry of sandbox.filesystem.ask that cannot be read:
-// its place in the list (-1 for the value itself), and whether it names
-// no path, so that what it was to close is not known.
+// SandboxDeny is one path of sandbox.filesystem.deny (Claude Code
+// 2.1.354): sandboxed commands can neither read nor write it.
+type SandboxDeny struct {
+	// Path is as written, as SandboxAsk.Path.
+	Path string `json:"path"`
+	// WriteOnly: reading is open (access: "write").
+	WriteOnly bool `json:"write_only,omitempty"`
+}
+
+// SandboxDenyList is the value of sandbox.filesystem.deny.
+type SandboxDenyList []SandboxDeny
+
+// UnmarshalJSON reads a settings value. An entry that cannot be read
+// closes the path it names.
+func (l *SandboxDenyList) UnmarshalJSON(b []byte) error {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*l, _ = ParseSandboxDeny(v)
+	return nil
+}
+
+// SandboxAllowList is the value of sandbox.filesystem.allow (Claude Code
+// 2.1.354): the paths sandboxed commands may write, as allowWrite names
+// them.
+type SandboxAllowList []string
+
+// UnmarshalJSON reads a settings value. An entry that cannot be read
+// opens nothing.
+func (l *SandboxAllowList) UnmarshalJSON(b []byte) error {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*l, _ = ParseSandboxAllow(v)
+	return nil
+}
+
+// AskProblem is an entry of sandbox.filesystem.ask, deny or allow that
+// cannot be read: its place in the list (-1 for the value itself), and
+// whether it names no path, so that what it was to close is not known.
 type AskProblem struct {
 	Index    int
 	Pathless bool
@@ -52,31 +92,66 @@ type AskProblem struct {
 
 // ParseSandboxAsk reads the value of sandbox.filesystem.ask.
 func ParseSandboxAsk(v any) (list SandboxAskList, problems []AskProblem) {
-	if v == nil {
-		return nil, nil
-	}
-	items, ok := v.([]any)
-	if !ok {
-		return nil, []AskProblem{{Index: -1, Pathless: true}}
-	}
-	for i, it := range items {
-		entry, paths, ok := parseAsk(it)
+	problems = eachEntry(v, "access yesLasts reason", func(e SandboxAsk, ok bool) {
 		if !ok {
-			problems = append(problems, AskProblem{Index: i, Pathless: len(paths) == 0})
-			entry = SandboxAsk{Never: true}
+			e = SandboxAsk{Path: e.Path, Never: true}
 		}
-		for _, p := range paths {
-			e := entry
-			e.Path = p
-			list = append(list, e)
+		list = append(list, e)
+	})
+	return list, problems
+}
+
+// ParseSandboxDeny reads the value of sandbox.filesystem.deny.
+func ParseSandboxDeny(v any) (list SandboxDenyList, problems []AskProblem) {
+	problems = eachEntry(v, "access", func(e SandboxAsk, ok bool) {
+		list = append(list, SandboxDeny{Path: e.Path, WriteOnly: ok && e.WriteOnly})
+	})
+	return list, problems
+}
+
+// ParseSandboxAllow reads the value of sandbox.filesystem.allow.
+func ParseSandboxAllow(v any) (list SandboxAllowList, problems []AskProblem) {
+	problems = eachEntry(v, "", func(e SandboxAsk, ok bool) {
+		if ok {
+			list = append(list, e.Path)
 		}
+	})
+	if len(problems) > 0 && problems[0].Index < 0 {
+		list = nil
 	}
 	return list, problems
 }
 
+// eachEntry calls f with every path the entries of the list v name, with
+// what its entry says of it; ok is false when the entry as a whole is not
+// valid. keys are the keys an entry may have besides path.
+func eachEntry(v any, keys string, f func(e SandboxAsk, ok bool)) (problems []AskProblem) {
+	if v == nil {
+		return nil
+	}
+	items, ok := v.([]any)
+	if !ok {
+		// An entry without its list still closes its path, but is not
+		// what the file should say.
+		problems, items = []AskProblem{{Index: -1, Pathless: true}}, []any{v}
+	}
+	allowed := strings.Fields(keys)
+	for i, it := range items {
+		entry, paths, ok := parseAsk(it, allowed)
+		if !ok && len(problems) == 0 || !ok && problems[0].Index >= 0 {
+			problems = append(problems, AskProblem{Index: i, Pathless: len(paths) == 0})
+		}
+		for _, p := range paths {
+			entry.Path = p
+			f(entry, ok)
+		}
+	}
+	return problems
+}
+
 // parseAsk reads one entry. paths are those it names, also when the
 // entry as a whole is not valid (ok false).
-func parseAsk(v any) (e SandboxAsk, paths []string, ok bool) {
+func parseAsk(v any, allowed []string) (e SandboxAsk, paths []string, ok bool) {
 	ok = true
 	path := func(v any) {
 		if s, isStr := v.(string); isStr && strings.TrimSpace(s) != "" {
@@ -102,6 +177,8 @@ func parseAsk(v any) (e SandboxAsk, paths []string, ok bool) {
 		s, isStr := v.(string)
 		switch {
 		case k == "path":
+		case !slices.Contains(allowed, k):
+			ok = false
 		case k == "access" && s == "write":
 			e.WriteOnly = true
 		case k == "yesLasts" && s == "session":
@@ -115,33 +192,53 @@ func parseAsk(v any) (e SandboxAsk, paths []string, ok bool) {
 	return e, paths, ok
 }
 
-// Claude Code 2.1.354's words for an entry that cannot be read (its
-// allow and deny lists of filesystem are not sxh's keys).
+// Claude Code 2.1.354's words for an entry that cannot be read.
 const askUnreadable = "An entry here can't be read, so its path stays closed with no prompt. If the entry names no path, this file's allow, allowRead and allowWrite lists open nothing."
 
-// RepairSandboxAsk checks sandbox.filesystem.ask of a settings document.
-// The path of an entry that cannot be read stays closed. When one names
-// no path, the lists of the same file that open paths are taken out of
-// top: what the entry was to close must not be open through them.
-func RepairSandboxAsk(top map[string]any) []SandboxRepair {
+// allowUnreadable is Claude Code 2.1.354's too.
+const allowUnreadable = "Something here can't be read, so it opens nothing."
+
+// RepairSandboxAsk checks sandbox.filesystem.ask, deny and allow of a
+// settings document. The path of an entry of ask or deny that cannot be
+// read stays closed. When one names no path, the lists of the same file
+// that open paths are taken out of top: what the entry was to close must
+// not be open through them.
+func RepairSandboxAsk(top map[string]any) (repairs []SandboxRepair) {
 	sb, _ := top[KeySandbox].(map[string]any)
 	fs, _ := sb["filesystem"].(map[string]any)
-	v, has := fs["ask"]
-	if !has {
-		return nil
-	}
-	_, problems := ParseSandboxAsk(v)
-	if len(problems) == 0 {
-		return nil
-	}
-	for _, p := range problems {
-		if p.Pathless {
-			delete(fs, "allowRead")
-			delete(fs, "allowWrite")
+	for _, key := range []string{"deny", "ask"} {
+		v, has := fs[key]
+		if !has {
+			continue
 		}
-		if p.Index < 0 {
-			delete(fs, "ask")
+		var problems []AskProblem
+		if key == "deny" {
+			_, problems = ParseSandboxDeny(v)
+		} else {
+			_, problems = ParseSandboxAsk(v)
+		}
+		if len(problems) == 0 {
+			continue
+		}
+		for _, p := range problems {
+			if p.Pathless {
+				delete(fs, "allow")
+				delete(fs, "allowRead")
+				delete(fs, "allowWrite")
+			}
+			if p.Index < 0 {
+				fs[key] = []any{v}
+			}
+		}
+		repairs = append(repairs, SandboxRepair{Path: "sandbox.filesystem." + key, Message: askUnreadable})
+	}
+	if v, has := fs["allow"]; has {
+		if _, problems := ParseSandboxAllow(v); len(problems) > 0 {
+			if problems[0].Index < 0 {
+				delete(fs, "allow")
+			}
+			repairs = append(repairs, SandboxRepair{Path: "sandbox.filesystem.allow", Message: allowUnreadable})
 		}
 	}
-	return []SandboxRepair{{Path: "sandbox.filesystem.ask", Message: askUnreadable}}
+	return repairs
 }

@@ -242,6 +242,10 @@
       "denyWrite": ["~/.bashrc"],
       "denyRead": ["~/.aws"],
       "allowRead": ["~/.aws/config"],
+      // As allowWrite, and closed to reads and writes ("access": "write"
+      // leaves reads): each a path, or an object.
+      "allow": [{ "path": ["~/.npm", "~/.cargo/registry"] }],
+      "deny": ["~/Secrets", { "path": "~/bin", "access": "write" }],
       // Closed until you allow it on a prompt: a path, or an object.
       "ask": ["~/Documents", { "path": "~/.kube", "reason": "Cluster access." }]
     },
