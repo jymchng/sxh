@@ -84,6 +84,17 @@ func ClassifyMediaRefusal(err error) (MediaRefusal, bool) {
 	return m, true
 }
 
+// RefusesMedia reports whether the body of an error answer refuses a
+// picture or a document (ClassifyMediaRefusal before the error exists).
+func RefusesMedia(body []byte) bool {
+	raw := string(body)
+	if refusesImages(jsonMessage(raw)) {
+		return true
+	}
+	_, ok := classifyMediaText(raw)
+	return ok
+}
+
 func classifyMediaText(text string) (MediaRefusal, bool) {
 	lower := strings.ToLower(text)
 	contains := func(list []string) bool {

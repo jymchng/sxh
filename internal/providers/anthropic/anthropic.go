@@ -1096,6 +1096,12 @@ func unrecognized400(status int, body []byte) bool {
 	if status != http.StatusBadRequest {
 		return false
 	}
+	if providers.RefusesMedia(body) {
+		// A picture or document the agent loop leaves out: Claude Code
+		// sends that request next, not this one again (2.1.354, captures
+		// image-refusing-model and damaged-images).
+		return false
+	}
 	t := strings.ToLower(string(body))
 	if !strings.Contains(t, "invalid_request_error") {
 		return false
