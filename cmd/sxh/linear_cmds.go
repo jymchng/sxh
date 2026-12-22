@@ -165,7 +165,7 @@ func (d *linearDriver) options() app.Options {
 	if tc.Glyphs == nil {
 		tc.Glyphs = term.Unicode
 	}
-	o := app.Options{Link: d.link, Caps: d.dcaps, Role: d.role, Snapshot: d.snapshot(), Term: tc,
+	o := app.Options{Link: d.link, Caps: d.dcaps, Role: d.role, Snapshot: d.s.Snapshot(), Term: tc,
 		Workspace: ws, Version: version.String(), Linear: true,
 		KeysPath: filepath.Join(sxhConfigDir(), "keybindings.json")}
 	store := prefStore(d.link, ws)
@@ -174,24 +174,6 @@ func (d *linearDriver) options() app.Options {
 		o.Prefs, o.PrefValues = store, pv
 	}
 	return o
-}
-
-// snapshot is the session mirror as the snapshot a model starts from.
-func (d *linearDriver) snapshot() state.Snapshot {
-	snap := state.Snapshot{Session: d.s.Info(), Cursor: d.s.Cursor(), HasMore: d.s.HasOlder(), FirstSeq: d.s.OlderBefore()}
-	for _, it := range d.s.Items() {
-		snap.Items = append(snap.Items, *it)
-	}
-	for _, t := range d.s.Turns() {
-		snap.Turns = append(snap.Turns, *t)
-	}
-	for _, a := range d.s.PendingApprovals() {
-		snap.Approvals = append(snap.Approvals, *a)
-	}
-	for _, w := range d.s.Workers() {
-		snap.Workers = append(snap.Workers, *w)
-	}
-	return snap
 }
 
 // run runs "/name args" through the terminal UI's command table in its
