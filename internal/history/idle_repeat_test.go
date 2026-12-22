@@ -98,6 +98,9 @@ func TestL3IdleCompactionDoesNotRepeat(t *testing.T) {
 	if c := e.compacted(t); len(c) != 1 || c[0]["trigger"] != history.TriggerIdle {
 		t.Fatalf("session.compacted = %v", c)
 	}
+	// The event comes before its turn ends: a prompt sent in between is
+	// refused (the session is busy).
+	waitIdle(t, e, e.sid)
 	take()
 	// The next request is nearly as large as before: the compaction
 	// freed almost nothing, and another one would free nothing more.
