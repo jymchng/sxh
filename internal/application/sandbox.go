@@ -84,6 +84,9 @@ type sandboxState struct {
 	// session whose command reached for it (sandbox_ask.go).
 	proxies map[string]*sandboxProxy
 	guards  map[string]int // guard mount point -> running commands using it
+	// guardMu is held while a command reads the project and takes its
+	// guards, and while guards are removed (adoptGuards).
+	guardMu sync.Mutex
 	// sessions holds the hosts allowed for a session and its violations.
 	sessions map[string]*sandboxSession
 	// observer hears the file writes the sandbox refused (Linux,
@@ -490,10 +493,38 @@ func (sb *sandboxState) holdGuards(dirs []string) {
 	}
 }
 
+// adoptGuards makes spec share the mount points of commands that run now.
+// Such a point is an empty directory on the disk while they run, so the
+// next command's spec takes it for one of the project's and binds it
+// read-only; when the other command ended first, the bind found nothing
+// and the command did not start (Claude Code 2.1.354 fixed the same,
+// D354-86). The caller holds sb.guardMu from the reading of the disk to
+// holdGuards.
+func (sb *sandboxState) adoptGuards(spec *sandbox.Spec) {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	shared := func(p string) bool {
+		if sb.guards[p] == 0 {
+			return false
+		}
+		if entries, err := os.ReadDir(p); err != nil || len(entries) > 0 {
+			return false // somebody filled it: it stays
+		}
+		if !slices.Contains(spec.GuardDirs, p) {
+			spec.GuardDirs = append(spec.GuardDirs, p)
+		}
+		return true
+	}
+	spec.ReadOnly = slices.DeleteFunc(slices.Clone(spec.ReadOnly), shared)
+	spec.DenyRead = slices.DeleteFunc(slices.Clone(spec.DenyRead), shared)
+}
+
 // releaseGuards removes the guard mount points no running command uses
 // any more.
 // It returns what it renamed rather than deleted (sandbox.RemoveGuards).
 func (sb *sandboxState) releaseGuards(dirs []string) []string {
+	sb.guardMu.Lock()
+	defer sb.guardMu.Unlock()
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	var free []string
