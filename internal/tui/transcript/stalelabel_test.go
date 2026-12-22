@@ -27,7 +27,7 @@ func freshDiff(m *Model) string {
 			continue
 		}
 		got := strings.Join(m.renderCached(b, m.key(b)), "\n")
-		if want := strings.Join(m.render(b), "\n"); got != want {
+		if want := strings.Join(m.rendered(b), "\n"); got != want {
 			return fmt.Sprintf("block %s renders from its cache\n%s\na fresh render draws\n%s", b.key, got, want)
 		}
 	}

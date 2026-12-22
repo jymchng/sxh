@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -66,10 +67,28 @@ func readBody(call, result *state.Item, c RenderCtx) []string {
 		showContent = n > 0
 	}
 	rows := fitLines(resultBlock([]sline{{head}}, c), c.W)
+	rows = append(rows, readThumb(call, result, c)...)
 	if c.O.ShowAll && showContent && out != "" {
 		return append(rows, OutputPreview(out, false, c)...)
 	}
 	return rows
+}
+
+// readThumb is the thumbnail of the image a Read loaded.
+func readThumb(call, result *state.Item, c RenderCtx) []string {
+	if c.O.Thumbs == nil || call == nil || result == nil {
+		return nil
+	}
+	var rs readSummary
+	if json.Unmarshal(resultOf(result).Read, &rs) != nil || rs.Type != "image" {
+		return nil
+	}
+	_, _, args := call.ToolCall()
+	path := filePathArg(args)
+	if path != "" && !filepath.IsAbs(path) {
+		path = filepath.Join(c.O.Workspace, path)
+	}
+	return thumbBox(path, c)
 }
 
 // ccBytes formats a size as Claude Code does ("512 bytes", "3KB",

@@ -435,6 +435,7 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 			p, mod = l.Session.Provider, l.Session.Model
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
+		m.noteProviders(l)
 		if l.Session != nil {
 			fs := feature[fastState](m, "fast")
 			fs.model, fs.preview = l.Session.FastModel, l.Session.FastPreview

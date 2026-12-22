@@ -88,12 +88,18 @@ type cacheKey struct {
 	// the rows that read them.
 	trev int64
 	tn   int
-	res  int64 // tool call: its result's revision (0: none)
+	// sideways, wideGen, thumbs: Options.Sideways, the sideways scrolling
+	// done and the thumbnails' generation.
+	sideways bool
+	wideGen  int
+	thumbs   int
+	res      int64 // tool call: its result's revision (0: none)
 }
 
 type cacheEntry struct {
 	k     cacheKey
 	lines []string
+	wide  map[int]wideRow // the rows of wide tables and code blocks, by line
 }
 
 // pos is a line position: block index and line offset in its slot (the
@@ -109,6 +115,10 @@ type Model struct {
 	blocks []block
 	index  map[string]int
 	cache  map[string]*cacheEntry
+	// wideOffs: how far the wide tables and code blocks of each block are
+	// scrolled sideways; wideGen counts the changes.
+	wideOffs map[string][]int
+	wideGen  int
 
 	// The incremental block list (blocks.go, PERF-TUI-12): all is the
 	// list before the focus view (blocks is all, or the focus view's
@@ -416,15 +426,18 @@ func (m *Model) renderCached(b *block, k cacheKey) []string {
 	if e := m.cache[b.key]; e != nil && e.k == k {
 		return e.lines
 	}
-	ls := m.render(b)
-	m.cache[b.key] = &cacheEntry{k: k, lines: ls}
+	ls, sites := m.render(b)
+	m.cache[b.key] = &cacheEntry{k: k, wide: sites.takeWide(ls), lines: ls}
 	return ls
 }
 
-func (m *Model) render(b *block) []string {
+func (m *Model) render(b *block) ([]string, *wideSites) {
 	m.renders++
 	c := RenderCtx{S: m.s, W: m.w, O: m.o}
 	c.O.Detailed = c.O.Detailed || m.expanded[b.key]
+	if m.o.Sideways {
+		c.wide = &wideSites{offs: m.wideOffs[b.key], mark: b.kind != blockStream}
+	}
 	c.flash = b.kind == blockItem && m.flashing(b.item)
 	var ls []string
 	switch b.kind {
@@ -447,7 +460,7 @@ func (m *Model) render(b *block) []string {
 		// fitLines built every row (one line, at most m.w cells) and the
 		// closed part is cached: re-measuring it on every delta would
 		// make streaming quadratic again (TestRenderersRespectWidth).
-		return m.renderStream(m.s.Stream(b.turnID), c)
+		return m.renderStream(m.s.Stream(b.turnID), c), nil
 	case blockThought:
 		ls = renderThought(b.thought, c)
 	case blockGroup:
@@ -460,7 +473,7 @@ func (m *Model) render(b *block) []string {
 	for _, l := range ls {
 		out = append(out, strings.Split(l, "\n")...)
 	}
-	return fitStrings(out, m.w)
+	return fitStrings(out, m.w), c.wide
 }
 
 // key is a block's cache key under the current width and options.
@@ -471,7 +484,10 @@ func (m *Model) key(b *block) cacheKey {
 		clock: o.Clock, stamps: o.Timestamps, prose: o.MaxProseWidth, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
 		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint, auto: o.Auto.Gen(),
-		chat: m.chat,
+		chat: m.chat, sideways: o.Sideways, thumbs: o.Thumbs.Gen(),
+	}
+	if len(m.wideOffs[b.key]) > 0 {
+		k.wideGen = m.wideGen
 	}
 	if m.chat {
 		k.day = o.Now.YearDay() + 400*o.Now.Year()

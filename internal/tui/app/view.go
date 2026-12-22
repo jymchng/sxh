@@ -55,6 +55,7 @@ func (m *Model) drawView() tea.View {
 		return v
 	}
 	lines, cur := m.Render(m.w, m.h)
+	m.placeThumbs(lines)
 	v.Content = strings.Join(lines, "\n")
 	if cur != nil {
 		v.Cursor = tea.NewCursor(cur[0], cur[1])
@@ -89,6 +90,8 @@ func (m *Model) trOptions() transcript.Options {
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 		AutoCompactOff: !m.prefs.Bool(prefs.AutoCompact, true),
 		Workspace:      m.s.Cwd(),
+		Sideways:       m.sidewaysOn(),
+		Thumbs:         m.thumbs(),
 	}
 }
 

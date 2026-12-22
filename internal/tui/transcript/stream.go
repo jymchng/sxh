@@ -47,13 +47,14 @@ type streamKey struct {
 	links    bool
 	noSyntax bool
 	prose    int
+	sideways bool
 	// hl: the highlighting worker's generation (hl.go): the closed
 	// region is rendered again once its code blocks have their colours.
 	hl uint64
 }
 
 func streamKeyOf(c RenderCtx) streamKey {
-	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, hl: hlGen.Load()}
+	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, sideways: c.wide != nil, hl: hlGen.Load()}
 }
 
 // renderStream renders the active turn's streaming text as assistant

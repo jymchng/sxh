@@ -228,14 +228,15 @@ func unusableImageRows(it *state.Item, c RenderCtx) []string {
 // imageRows are the rows Claude Code 2.1.351 shows right under a prompt
 // sent with images (live, captures cc-2.1.351/r3-tui): one
 // "  ⎿  [Image #N]" row per image, the connector dim and the chip in
-// the text colour, a link to the file the image was saved to.
+// the text colour, a link to the file the image was saved to. Where
+// thumbnails are on, the picture's box follows its row.
 func imageRows(it *state.Item, c RenderCtx) []string {
 	images := it.PromptImages()
 	if len(images) == 0 {
 		return nil
 	}
 	th := c.O.withDefaults().Theme
-	var lines []sline
+	var rows []string
 	for _, im := range images {
 		if im.Error != "" {
 			continue
@@ -244,9 +245,10 @@ func imageRows(it *state.Item, c RenderCtx) []string {
 		if c.O.Hyperlinks && strings.HasPrefix(im.Path, "/") {
 			chip.link = linkTarget((&url.URL{Scheme: "file", Path: im.Path}).String())
 		}
-		lines = append(lines, sline{chip}.prefixed(connector(c)...))
+		rows = append(rows, fitLines([]sline{sline{chip}.prefixed(connector(c)...)}, c.W)...)
+		rows = append(rows, thumbBox(im.Path, c)...)
 	}
-	return fitLines(lines, c.W)
+	return rows
 }
 
 // mentionRows are the rows Claude Code 2.1.339 shows right under a prompt
@@ -525,7 +527,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live})
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live, wide: c.wide})
 }
 
 // bulletLines puts the bullet before the first line (when first) and
@@ -573,7 +575,7 @@ func thinkingRows(text string, c RenderCtx) []string {
 		return nil
 	}
 	gw := term.Width(g.Reasoning) + 1
-	md := renderMarkdown(txt, c.W-gw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, cols: c.W})
+	md := renderMarkdown(txt, c.W-gw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, cols: c.W, wide: c.wide})
 	out := make([]string, len(md))
 	lead := th.Render(theme.Subtle, g.Reasoning) + " "
 	for i, l := range md {

@@ -139,6 +139,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			break
 		}
+		if m.wheelSideways(msg) {
+			break
+		}
 		if msg.Button == tea.MouseWheelUp {
 			m.tr.ScrollBy(-m.wheelStep(-1))
 		} else if msg.Button == tea.MouseWheelDown {

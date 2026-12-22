@@ -151,6 +151,12 @@ type Options struct {
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool
+	// Sideways keeps the lines of wide tables and code blocks whole, for
+	// the mouse's sideways wheel (ScrollSideways), instead of wrapping.
+	Sideways bool
+	// Thumbs draws pictures under the images of prompts and image reads
+	// (nil: none).
+	Thumbs *Thumbs
 	// Workspace is the session's working directory: the detailed view
 	// shows a refused write with its absolute path, as Claude Code's.
 	Workspace string
@@ -190,6 +196,8 @@ type RenderCtx struct {
 	flash bool
 	// live: the text rendered is the open end of the streaming message.
 	live bool
+	// wide: wide tables and code blocks are cut, not wrapped (wide.go).
+	wide *wideSites
 }
 
 // ItemRenderer renders one item as lines of at most c.W cells, without a
