@@ -1,0 +1,120 @@
+### sd {"modes": ["stream-json"], "prompt": "parity model: which model"}
+- sd_o404.stream-json {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "Switched to Opus 5 because Opus 5.5 is not available"
+- sd_s404.stream-json {"args": ["--model", "sonnet"], "script": {"rules": [{"name": "claude-sonnet-5-6", "match": {"model": "claude-sonnet-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-sonnet-5-6"}}, {"name": "claude-sonnet-5-5", "match": {"model": "claude-sonnet-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-sonnet-5-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-sonnet-5-6 medium 128000
+    -> claude-sonnet-5-5 medium 128000
+    -> claude-sonnet-5 high 64000
+    "Switched to Sonnet 5.5 because Sonnet 5.6 is not available"
+    "Switched to Sonnet 5 because Sonnet 5.5 is not available"
+- sd_o404all.stream-json {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}}, {"name": "claude-opus-5", "match": {"model": "claude-opus-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "Switched to Opus 5 because Opus 5.5 is not available"
+- sd_f404.stream-json {"args": ["--model", "fable"], "script": {"rules": [{"name": "claude-fable-5-2", "match": {"model": "claude-fable-5-2"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-fable-5-2"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-fable-5-2 medium 128000
+    -> claude-fable-5-1 high 64000
+    "Switched to Fable 5.1 because Fable 5.2 is not available"
+- sd_f404b.stream-json {"args": ["--model", "fable"], "script": {"rules": [{"name": "claude-fable-5-2", "match": {"model": "claude-fable-5-2"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-fable-5-2"}}, {"name": "claude-fable-5-1", "match": {"model": "claude-fable-5-1"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-fable-5-1"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-fable-5-2 medium 128000
+    -> claude-fable-5-1 high 64000
+    -> claude-fable-5-1 high 64000
+    "Switched to Fable 5.1 because Fable 5.2 is not available"
+- sd_o403.stream-json {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+    "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)"
+- sd_mix.stream-json {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)"
+- sd_mix2.stream-json {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+    "Switched to Opus 5 because Opus 5.5 is not available"
+- sd_id404.stream-json {"args": ["--model", "claude-opus-5-6"], "script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-6 medium 64000
+- sd_plan404.stream-json {"args": ["--model", "opusplan", "--permission-mode", "plan"], "script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+### se {"modes": ["sdk"], "sdk": [{"send": {"type": "user", "message": {"role": "user", "content": "parity one"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 500}, {"send": {"type": "user", "message": {"role": "user", "content": "parity two"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 1500}, {"close": true}], "prompt": "parity model: which model"}
+- se_o404.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "Switched to Opus 5 because Opus 5.5 is not available"
+- se_o403.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+    "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)"
+- se_o403one.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-5 medium 128000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+- se_mix.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "Switched to Opus 5 because Opus 5.5 returned an error that could not be retried (403 nope)"
+- se_mix2.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-5"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5 high 64000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+    "Switched to Opus 5 because Opus 5.5 is not available"
+### sg {"modes": ["sdk"], "sdk": [{"send": {"type": "user", "message": {"role": "user", "content": "parity one"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 2500}, {"send": {"type": "user", "message": {"role": "user", "content": "parity two"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 2500}, {"send": {"type": "user", "message": {"role": "user", "content": "parity three"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 2500}, {"send": {"type": "user", "message": {"role": "user", "content": "parity four"}}}, {"wait": "\"type\":\"result\"", "timeout": 60}, {"sleep": 2500}, {"close": true}], "prompt": "parity model: which model"}
+- sg_a55-404.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 404, "error_type": "not_found_error", "message": "model: claude-opus-5-6"}}, {"name": "ok-claude-opus-5-5", "match": {"model": "claude-opus-5-5", "tools": true}, "times": 1, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    "Switched to Opus 5.5 because Opus 5.6 is not available"
+    "API Error: 403 nope"
+- sg_a55-403.sdk {"script": {"rules": [{"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "ok-claude-opus-5-5", "match": {"model": "claude-opus-5-5", "tools": true}, "times": 1, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}, {"name": "claude-opus-5-5", "match": {"model": "claude-opus-5-5"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-5 medium 128000
+    -> claude-opus-5-5 medium 128000
+    "Switched to Opus 5.5 because Opus 5.6 returned an error that could not be retried (403 nope)"
+    "API Error: 403 nope"
+- sg_a56.sdk {"script": {"rules": [{"name": "ok-claude-opus-5-6", "match": {"model": "claude-opus-5-6", "tools": true}, "times": 1, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}, {"name": "claude-opus-5-6", "match": {"model": "claude-opus-5-6"}, "reply": {"status": 403, "error_type": "permission_error", "message": "nope"}}, {"name": "main", "match": {"tools": true}, "reply": {"content": [{"type": "text", "text": "Model answer."}]}}]}}
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-6 medium 128000
+    -> claude-opus-5-6 medium 128000
+    "API Error: 403 nope"

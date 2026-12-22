@@ -33,6 +33,7 @@ type fastState struct {
 	preview bool
 	seen    string // the provider/model model.list was last asked for
 	noticed bool   // fastStartNotice had its turn
+	started string // the model the session started on
 }
 
 // fastSpeedNote is what Claude Code 2.1.354 adds to "Set model to …"
@@ -78,11 +79,17 @@ func (m *Model) fastPickerNote() string {
 // one, or runs at standard speed when the user chose the new one.
 func (m *Model) fastStartNotice(waiting bool) {
 	fs := feature[fastState](m, "fast")
-	if fs.noticed || waiting || m.prefs == nil || m.s == nil || !m.s.Loaded() || state.ModelCatalog(m.s) == nil || m.toasts.Current(m.now) != "" {
+	if fs.noticed || m.prefs == nil || m.s == nil || !m.s.Loaded() || state.ModelCatalog(m.s) == nil {
+		return
+	}
+	if fs.started == "" {
+		fs.started = m.currentModelID()
+	}
+	if waiting || m.toasts.Current(m.now) != "" {
 		return
 	}
 	fs.noticed = true
-	if !m.fastModeOn() {
+	if !m.fastModeOn() || m.currentModelID() != fs.started { // switched since: said there
 		return
 	}
 	fast, newest := ccprompt.ModelName(claudemodel.FastModel), ccprompt.ModelName(claudemodel.StandardSpeedOpus)

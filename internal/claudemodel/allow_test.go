@@ -49,7 +49,7 @@ func TestEntryModel(t *testing.T) {
 	for entry, want := range map[string]string{
 		"claude-sonnet-5": "claude-sonnet-5", "Claude-Sonnet-5-5": "claude-sonnet-5-5", "sonnet-4-6": "claude-sonnet-4-6",
 		"claude-sonnet-4-6[1m]": "claude-sonnet-4-6[1m]", "claude-sonnet-5-5[1m]": "claude-sonnet-5-5",
-		"sonnet": "claude-sonnet-5-5", "best": "claude-opus-5-5", "opusplan": "claude-sonnet-5-5",
+		"sonnet": "claude-sonnet-5-6", "best": "claude-opus-5-6", "opusplan": "claude-sonnet-5-6",
 		"default": "", "nonsense": "", "": "", "my-opus": "",
 	} {
 		if got := EntryModel(entry, all); got != want {

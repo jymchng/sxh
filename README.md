@@ -146,7 +146,7 @@ sxh needs a model provider. The quickest way is an environment variable
 in the shell that starts sxh:
 
 ```sh
-export ANTHROPIC_API_KEY=sk-ant-...     # Anthropic, model claude-opus-5-5
+export ANTHROPIC_API_KEY=sk-ant-...     # Anthropic, model claude-opus-5-6
 # or
 export OPENAI_API_KEY=sk-...            # OpenAI, model gpt-5
 ```
@@ -296,7 +296,7 @@ Settings files are strict JSON: comments are not allowed in them.
 
 ```json
 {
-  "model": "anthropic/claude-opus-5-5",
+  "model": "anthropic/claude-opus-5-6",
   "providers": {
     "anthropic": { "type": "anthropic", "apiKeyEnv": "ANTHROPIC_API_KEY", "discoverModels": true }
   },

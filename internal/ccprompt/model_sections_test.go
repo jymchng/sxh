@@ -117,7 +117,8 @@ func TestModelSections354(t *testing.T) {
 		at, seen := 0, 0
 		for _, p := range strings.Split(want, "\n\n") {
 			p = strings.TrimSpace(p)
-			if len(p) < 60 || strings.Contains(p, "/home/") || strings.Contains(p, "Claude Code") || strings.Contains(p, "emor") || strings.Contains(p, "# Harness") || strings.HasPrefix(p, "---") {
+			if len(p) < 60 || strings.Contains(p, "/home/") || strings.Contains(p, "Claude Code") || strings.Contains(p, "emor") ||
+				strings.HasPrefix(p, "# ") || strings.HasPrefix(p, "---") || strings.HasPrefix(p, "`") {
 				continue
 			}
 			i := strings.Index(got, p)

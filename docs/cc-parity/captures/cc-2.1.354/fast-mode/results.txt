@@ -1,0 +1,95 @@
+### gp-local {"modes": ["json"], "files": {".claude/settings.local.json": "{\"model\": \"opus\"}", ".sxh/settings.local.json": "{\"model\": \"opus\"}"}, "args": ["--settings", "{\"fastMode\":true}"], "prompt": "parity model: which model"}
+- gp-local.json {}
+    -> claude-opus-5-6 medium 128000
+### gp-proj {"modes": ["json"], "files": {".claude/settings.json": "{\"model\": \"opus\"}", ".sxh/settings.json": "{\"model\": \"opus\"}"}, "args": ["--settings", "{\"fastMode\":true}"], "prompt": "parity model: which model"}
+- gp-proj.json {}
+    -> claude-opus-5-6 medium 128000
+### gp-projfast {"modes": ["json"], "files": {".claude/settings.json": "{\"fastMode\": true}", ".sxh/settings.json": "{\"fastMode\": true}"}, "args": [], "prompt": "parity model: which model"}
+- gp-projfast.json {}
+    -> claude-opus-5-6 medium 128000
+### el {"modes": ["json"], "args": ["--model", "opus"], "files": {".claude/settings.local.json": "{\"effortLevel\":\"low\"}", ".sxh/settings.local.json": "{\"effortLevel\":\"low\"}"}, "prompt": "parity model: which model"}
+- el.json {}
+    -> claude-opus-5-6 low 128000
+### em {"modes": ["json"], "args": ["--model", "opus", "--managed-settings", "{\"effortLevel\":\"low\"}"], "prompt": "parity model: which model"}
+- em.json {}
+    -> claude-opus-5-6 medium 128000
+### en {"modes": ["json"], "settings": {"maxEffortLevel": "low"}, "prompt": "parity model: which model"}
+- en_claude-opus-4-8.json {"args": ["--model", "claude-opus-4-8"]}
+    -> claude-opus-4-8 low 64000
+- en_claude-sonnet-4-6.json {"args": ["--model", "claude-sonnet-4-6"]}
+    -> claude-sonnet-4-6 low 32000
+- en_x-model.json {"args": ["--model", "x-model"]}
+    -> x-model low 32000
+### fm {"modes": ["tui"], "env": {"CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""}, "settings": {"fastMode": true}, "prompt": "parity model: which model"}
+- fm_t-flag.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"settle": 300}, {"since": 4}, {"capture": "t4"}, {"settle": 300}, {"since": 7}, {"capture": "t7"}, {"settle": 300}, {"since": 10}, {"capture": "t10"}, {"settle": 300}, {"since": 13}, {"capture": "t13"}, {"settle": 300}, {"since": 16}, {"capture": "t16"}, {"settle": 300}, {"since": 20}, {"capture": "t20"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}, {"capture": "later"}]}
+    -> claude-opus-5-6 medium 128000
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fm_t-saved.tui {"settings": {"fastMode": true, "model": "claude-opus-5-6"}, "tui": [{"preset": "start"}, {"settle": 300}, {"since": 4}, {"capture": "t4"}, {"settle": 300}, {"since": 7}, {"capture": "t7"}, {"settle": 300}, {"since": 10}, {"capture": "t10"}, {"settle": 300}, {"since": 13}, {"capture": "t13"}, {"settle": 300}, {"since": 16}, {"capture": "t16"}, {"settle": 300}, {"since": 20}, {"capture": "t20"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}, {"capture": "later"}]}
+    -> claude-opus-5-6 medium 128000
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fm_t-sonnet.tui {"args": ["--model", "sonnet"], "tui": [{"preset": "start"}, {"settle": 300}, {"since": 4}, {"capture": "t4"}, {"settle": 300}, {"since": 7}, {"capture": "t7"}, {"settle": 300}, {"since": 10}, {"capture": "t10"}, {"settle": 300}, {"since": 13}, {"capture": "t13"}, {"settle": 300}, {"since": 16}, {"capture": "t16"}, {"settle": 300}, {"since": 20}, {"capture": "t20"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}, {"capture": "later"}]}
+    -> claude-sonnet-5-6 medium 128000
+- fm_t-none.tui {"tui": [{"preset": "start"}, {"settle": 300}, {"since": 4}, {"capture": "t4"}, {"settle": 300}, {"since": 7}, {"capture": "t7"}, {"settle": 300}, {"since": 10}, {"capture": "t10"}, {"settle": 300}, {"since": 13}, {"capture": "t13"}, {"settle": 300}, {"since": 16}, {"capture": "t16"}, {"settle": 300}, {"since": 20}, {"capture": "t20"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}, {"capture": "later"}]}
+    -> claude-opus-5-5 medium 128000 fast
+    "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"
+- fm_pick56.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"type": "/model"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "picker"}, {"key": "Down"}, {"key": "Down"}, {"settle": 700}, {"capture": "p2"}, {"key": "Escape"}]}
+    "Fast mode setting is on (/fast). Opus 5.6 runs at standard speed."
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fm_picks.tui {"args": ["--model", "sonnet"], "tui": [{"preset": "start"}, {"type": "/model"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "picker"}, {"key": "Down"}, {"key": "Down"}, {"settle": 700}, {"capture": "p2"}, {"key": "Escape"}]}
+    "Use /fast to turn on fast mode (Opus 5.5)."
+- fm_sws.tui {"tui": [{"preset": "start"}, {"type": "/model claude-opus-5"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "to-claude-opus-5"}, {"type": "/model sonnet"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "to-sonnet"}, {"type": "/model claude-opus-5-5"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "to-claude-opus-5-5"}, {"type": "/model claude-opus-5-6"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "to-claude-opus-5-6"}, {"type": "/model fable"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "to-fable"}]}
+    "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"
+    "Set model to Opus 5 and saved as your default for new sessions · Fast mode ON"
+    "Set model to Sonnet 5.6 and saved as your default for new sessions · Fast mode OFF"
+    "Set model to Opus 5.5 and saved as your default for new sessions · Fast mode ON"
+    "Set model to Opus 5.6 and saved as your default for new sessions · Standard speed on this model (fast mode setting"
+    "Set model to Fable 5.2 and saved as your default for new sessions · Fast mode OFF (/fast turns it on)"
+- fm_fast56.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"type": "/fast"}, {"settle": 1000}, {"capture": "menu"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "panel"}, {"key": "Enter"}, {"settle": 1500}, {"capture": "after"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}]}
+    -> claude-opus-5-5 medium 128000 fast
+    "Fast mode ON · model set to `Opus 5.5` · $8/$40 per Mtok"
+    "↯ Fast mode ON · model set to Opus 5.5 · $8/$40 per Mtok"
+    "↯ Fast mode"
+    "Fast mode  ON   $8/$40 per Mtok"
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fm_faston56.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"type": "/fast on"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "after"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}]}
+    -> claude-opus-5-5 medium 128000 fast
+    "Fast mode ON · model set to `Opus 5.5` · $8/$40 per Mtok"
+    "↯ Fast mode ON · model set to Opus 5.5 · $8/$40 per Mtok"
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fm_fastoff56.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"type": "/fast off"}, {"key": "Enter"}, {"settle": 2500}, {"capture": "after"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}]}
+    -> claude-opus-5-6 medium 128000
+    "Fast mode OFF"
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+### fq {"modes": ["json"], "prompt": "parity model: which model"}
+- fq_s-opus.json {"settings": {"fastMode": true, "model": "opus"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-5 medium 128000 fast
+- fq_s-opus1m.json {"settings": {"fastMode": true, "model": "opus[1m]"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-5 medium 128000 fast
+- fq_s-best.json {"settings": {"fastMode": true, "model": "best"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-6 medium 128000
+- fq_s-opusplan.json {"settings": {"fastMode": true, "model": "opusplan"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-sonnet-5-6 medium 128000
+- fq_s-sonnet.json {"settings": {"fastMode": true, "model": "sonnet"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-sonnet-5-6 medium 128000
+- fq_s-claude-opus-5-6.json {"settings": {"fastMode": true, "model": "claude-opus-5-6"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-6 medium 128000
+- fq_s-fable.json {"settings": {"fastMode": true, "model": "fable"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-fable-5-2 medium 128000
+- fq_e-opus.json {"env": {"ANTHROPIC_MODEL": "opus"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-6 medium 128000
+- fq_e-claude-opus-5-6.json {"env": {"ANTHROPIC_MODEL": "claude-opus-5-6"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-6 medium 128000
+- fq_pin.json {"env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6"}, "args": ["--settings", "{\"fastMode\":true}"]}
+    -> claude-opus-5-6 medium 128000
+- fq_flagmodel.json {"args": ["--settings", "{\"fastMode\":true,\"model\":\"opus\"}"]}
+    -> claude-opus-5-6 medium 128000
+### fw {"modes": ["tui"], "env": {"CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""}, "settings": {"fastMode": true}, "prompt": "parity model: which model"}
+- fw_flag.tui {"args": ["--model", "claude-opus-5-6"], "tui": [{"preset": "start"}, {"settle": 300}, {"since": 12}, {"capture": "t12"}, {"settle": 300}, {"since": 18}, {"capture": "t18"}, {"settle": 300}, {"since": 22}, {"capture": "t22"}, {"settle": 300}, {"since": 26}, {"capture": "t26"}, {"settle": 300}, {"since": 30}, {"capture": "t30"}, {"settle": 300}, {"since": 36}, {"capture": "t36"}, {"settle": 300}, {"since": 45}, {"capture": "t45"}]}
+    "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"
+- fw_none.tui {"tui": [{"preset": "start"}, {"settle": 300}, {"since": 12}, {"capture": "t12"}, {"settle": 300}, {"since": 18}, {"capture": "t18"}, {"settle": 300}, {"since": 22}, {"capture": "t22"}, {"settle": 300}, {"since": 26}, {"capture": "t26"}, {"settle": 300}, {"since": 30}, {"capture": "t30"}, {"settle": 300}, {"since": 36}, {"capture": "t36"}, {"settle": 300}, {"since": 45}, {"capture": "t45"}]}
+    "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"
+- fw_savedopus.tui {"settings": {"fastMode": true, "model": "opus"}, "tui": [{"preset": "start"}, {"settle": 300}, {"since": 12}, {"capture": "t12"}, {"settle": 300}, {"since": 18}, {"capture": "t18"}, {"settle": 300}, {"since": 22}, {"capture": "t22"}, {"settle": 300}, {"since": 26}, {"capture": "t26"}, {"settle": 300}, {"since": 30}, {"capture": "t30"}, {"settle": 300}, {"since": 36}, {"capture": "t36"}, {"settle": 300}, {"since": 45}, {"capture": "t45"}]}
+    "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"
+- fw_quick.tui {"tui": [{"preset": "start"}, {"preset": "ask"}, {"wait": "Model answer", "timeout": 30}, {"settle": 2000}, {"capture": "answered"}, {"settle": 300}, {"since": 25}, {"capture": "t25"}]}
+    -> claude-opus-5-5 medium 128000 fast
+    "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"

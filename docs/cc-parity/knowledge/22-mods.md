@@ -139,3 +139,7 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 - 2.1.353: `$.mcp.call(server, tool, args, { asApp: true })` reaches a tool marked `_meta.ui.visibility: ["app"]`; `$.tool.list` and `$.tool.call` lack it, `$.tool.check` says `deny`; the `mcp.call` argument has `asApp?: boolean`<br>bundle: 2.1.353 `claude-code.d.ts`<br>source: D353-10<br>sxh: done (internal/extensions/module/mcp_modcall.go; TestModsMCPCallWholeAndAppOnly)
 - 2.1.353: `McpToolResult` gains `serverContent` and `_meta` (less `anthropic/`, `claude/` keys); a structured result's JSON is the last `content` block; where a hook may redact it, it is the model's copy; an optional field over a million characters may be left out<br>bundle: `claude-code.d.ts`<br>source: D353-84<br>sxh: done (internal/application/mods_nouns.go; TestModsMCPCallWholeAndAppOnly)
 - 2.1.353: `ToastOptions.position` `'top' | 'bottom'` (desktop and web only); `SessionInfo.draftsDir`<br>bundle: `claude-code.d.ts`<br>source: type diff<br>sxh: position done (internal/mods/nouns/ui.go; TestBackendNounEdges), draftsDir absent
+
+## Models 5.6 in 2.1.354 (OWN-106, recorded 2026-12-22)
+
+- 2.1.354: section ids of the main prompt: claude-opus-5-6 lean_body, pronouns, action_caution, user_privacy, llm_rnd_capabilities, session_guidance, memory, env_info_simple, context_management, act_dont_rederive; claude-sonnet-5-6 adds original_works and legitimate_work.<br>live: [captures/cc-2.1.354/models](../captures/cc-2.1.354/models/)<br>sxh: done (internal/mods/events; prompt_test.go)

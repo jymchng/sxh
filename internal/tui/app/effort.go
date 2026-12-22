@@ -202,12 +202,20 @@ func (m *Model) savedEffort() string {
 }
 
 // currentModelID is the session's model id, also for a model the
-// provider's list leaves out.
+// provider's list leaves out; the id a Claude Code alias ("sonnet",
+// "opusplan" outside plan mode) names.
 func (m *Model) currentModelID() string {
+	p, name := state.EffectiveModel(m.s)
+	if claudemodel.IsAlias(name) {
+		l := modelList{Models: state.ModelCatalog(m.s)}
+		l.Default.Provider = p
+		if info, ok := l.claudeAliasModel(claudemodel.AliasFor(name, false)); ok {
+			return info.Model
+		}
+	}
 	if info, ok := m.currentModelInfo(); ok {
 		return info.Model
 	}
-	_, name := state.EffectiveModel(m.s)
 	return name
 }
 

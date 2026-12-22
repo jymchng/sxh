@@ -192,3 +192,25 @@ func TestFastStartNotice(t *testing.T) {
 		}
 	}
 }
+
+// The picker's fast mode line follows the session's model, also when an
+// alias names it: a model without fast output has none.
+func TestFastPickerNote(t *testing.T) {
+	for model, want := range map[string]string{
+		"claude-opus-5-5": "Fast mode is on (/fast). Switching models can turn it off.",
+		"claude-opus-5-6": "Fast mode setting is on (/fast). Opus 5.6 runs at standard speed.",
+		"opus":            "Fast mode setting is on (/fast). Opus 5.6 runs at standard speed.",
+		"sonnet":          "",
+	} {
+		f := cfgFixture(t, map[string]string{"settings.json": `{"fastMode": true}`}, func(l *daemonlink.FakeLink) {
+			r := sessionOn(l, "anthropic", model)
+			r["models"] = append(r["models"].([]map[string]any),
+				map[string]any{"provider": "anthropic", "model": "opus", "source": "alias", "resolved": "claude-opus-5-6"},
+				map[string]any{"provider": "anthropic", "model": "sonnet", "source": "alias", "resolved": "claude-sonnet-5-6"})
+			l.Respond("model.list", r)
+		}, "fast_mode")
+		if got := f.m.fastPickerNote(); got != want {
+			t.Errorf("%s: %q, want %q", model, got, want)
+		}
+	}
+}
