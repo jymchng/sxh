@@ -22,7 +22,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
-	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache", "api_key_fingerprint", "per_turn_effort",
+	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "model_notice", "prompt_cache", "api_key_fingerprint", "per_turn_effort",
 	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution", "usage_web_search", "usage_default_max_tokens", "model_aliases", "usage_until_turn"}
 
 // controllerRole is the role of the session-changing methods.
@@ -172,12 +172,15 @@ const refreshTimeout = 15 * time.Second
 // first (of one provider, or of all when provider is "").
 func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, provider string) (*dto.ModelListResult, error) {
 	var sessCfg map[string]string
+	// The default model of a provider under the session's settings.
+	policy := func(_, def string) string { return def }
 	chosen := false
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return nil, err
 		}
+		policy = func(prov, def string) string { return m.app.PolicyDefault(sess, prov, def) }
 		// What the next call uses: the session's configuration, then
 		// the "model" of its settings files.
 		sessCfg = map[string]string{application.ConfigEffort: sess.Config[application.ConfigEffort]}
@@ -202,6 +205,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	defer cancel()
 	levels := m.app.EffortLevels()
 	defProv, defModel := m.catalog.DefaultFor(ctx)
+	defModel = policy(defProv, defModel)
 	out := &dto.ModelListResult{
 		Default:      dto.ModelRef{Provider: defProv, Model: defModel},
 		Models:       []dto.Model{},
@@ -216,6 +220,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		if def == "" && len(ms) > 0 {
 			def = ms[0].ID // a provider that only discovers its models
 		}
+		def = policy(name, def)
 		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: def, Authoritative: auth,
 			BaseURL: publicBaseURL(spec.Type, pc.BaseURL), AllowedModels: pc.AllowedModels, Auth: authSource(pc)}
 		if mp.Auth == "env" {

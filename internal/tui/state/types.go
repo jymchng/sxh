@@ -86,9 +86,12 @@ type SessionInfo struct {
 	CurrentTurnID string            `json:"current_turn_id,omitempty"`
 	Config        map[string]string `json:"config"`
 	Metadata      map[string]string `json:"metadata"`
-	Version       int64             `json:"version"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	// ModelNotice: the settings do not allow the model the session names
+	// (session.get, session.configure; feature model_notice).
+	ModelNotice string    `json:"model_notice,omitempty"`
+	Version     int64     `json:"version"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // Turn is the daemon's Turn DTO plus fields the reducer derives.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/agents"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -84,20 +83,47 @@ func (s *Services) ModelAlias(sess *session.Session) string {
 // modelSelection is ModelSelection; byDefault reports the model of
 // Claude Code's "default" alias, taken because nothing names a model.
 func (s *Services) modelSelection(sess *session.Session) (provider, model string, byDefault bool) {
-	provider = sess.Config[ConfigProvider]
-	model = sess.Config[ConfigModel]
-	if model == "" {
+	c := s.chooseModel(sess)
+	return c.provider, c.model, c.byDefault
+}
+
+// modelChoice is the model chosen for a session.
+type modelChoice struct {
+	provider, model string
+	// byDefault: Claude Code's "default" alias chose the model.
+	byDefault bool
+	// refused is the name the settings did not allow (model is what runs
+	// instead).
+	refused string
+	// blocked is why no model may run: the settings block the default
+	// model and everything it could give way to.
+	blocked string
+}
+
+// chooseModel resolves a session's model under the settings that
+// restrict the models (modelRule).
+func (s *Services) chooseModel(sess *session.Session) modelChoice {
+	provider, model := sess.Config[ConfigProvider], sess.Config[ConfigModel]
+	c := modelChoice{}
+	rule := s.modelRule(sess)
+	useDefault := false // the settings refused the session's own model
+	if rule != nil && model != "" {
+		prov := provider
+		if prov == "" {
+			prov = s.provReg.DefaultName()
+		}
+		if strings.EqualFold(strings.TrimSpace(model), "default") {
+			model, useDefault = "", true
+		} else if m, ok := rule.named(prov, model); !ok || m != model {
+			c.refused, model, useDefault = model, m, !ok
+		}
+	}
+	if model == "" && !useDefault {
 		// Claude Code's order below /model and --model (the session's
 		// own model): ANTHROPIC_MODEL, the model setting, then
 		// ANTHROPIC_DEFAULT_MODEL; each from the session's environment
 		// (the settings' env over the daemon's own), SXH_ names first.
-		var lookup netx.Lookup
-		if e := s.SessionNetEnv(context.Background(), sess); e != nil {
-			lookup = e.Lookup()
-		}
-		if lookup == nil {
-			lookup = netx.Aliased(os.LookupEnv)
-		}
+		lookup := s.sessionLookup(context.Background(), sess)
 		env := func(name string) string {
 			v, _ := lookup(name)
 			if v = strings.TrimSpace(v); v == "default" || v == "inherit" {
@@ -105,15 +131,29 @@ func (s *Services) modelSelection(sess *session.Session) (provider, model string
 			}
 			return v
 		}
-		for _, ref := range []string{env("ANTHROPIC_MODEL"), s.settingsDefault(sess, ConfigModel), env("ANTHROPIC_DEFAULT_MODEL")} {
-			if ref == "" {
+		// ANTHROPIC_DEFAULT_MODEL moves the default model; it does not
+		// apply when the settings choose the default from their list,
+		// and one they refuse is left out without a notice.
+		for i, ref := range []string{env("ANTHROPIC_MODEL"), s.settingsDefault(sess, ConfigModel), env("ANTHROPIC_DEFAULT_MODEL")} {
+			if ref == "" || i == 2 && rule != nil && rule.snap.DefaultModelEnforced() {
 				continue
 			}
 			p, m := s.resolveModelRef(context.Background(), provider, ref)
-			if !s.settingsModelAllowed(sess, m, false) {
-				// availableModels or deniedModels refuse it: the
-				// provider's default model applies.
-				p, m = "", ""
+			if rule != nil {
+				prov := p
+				if prov == "" {
+					prov = s.provReg.DefaultName()
+				}
+				if use, ok := rule.named(prov, m); !ok || use != m {
+					if i < 2 {
+						c.refused = ref
+					}
+					if m = use; !ok {
+						// availableModels or deniedModels refuse it: the
+						// provider's default model applies.
+						p = ""
+					}
+				}
 			}
 			switch {
 			case p == "" && m == "":
@@ -127,29 +167,34 @@ func (s *Services) modelSelection(sess *session.Session) (provider, model string
 			break
 		}
 	}
-	if provider == "" {
+	pinned := provider != ""
+	if !pinned {
 		provider = s.provReg.DefaultName()
 	}
 	if model == "" {
-		model = s.providerModel(provider)
-		if s.claudeDefault(provider) {
-			// The provider set up from the environment: Claude Code's
-			// "default" (opus[1m], ANTHROPIC_DEFAULT_OPUS_MODEL from the
-			// session's environment).
-			var lookup netx.Lookup
-			if e := s.SessionNetEnv(context.Background(), sess); e != nil {
-				lookup = e.Lookup()
-			}
-			if lookup == nil {
-				lookup = netx.Aliased(os.LookupEnv)
-			}
-			if id, ok := claudemodel.ResolveAlias("default", false, lookup); ok {
-				model = id
-				byDefault = true
-			}
+		model, c.byDefault = s.unrestrictedDefault(sess, provider)
+		if rule != nil {
+			p, m, blocked := rule.defaultModel(provider, pinned)
+			c.byDefault = c.byDefault && p == provider && m == model
+			provider, model, c.blocked = p, m, blocked
 		}
 	}
-	return provider, model, byDefault
+	c.provider, c.model = provider, model
+	return c
+}
+
+// unrestrictedDefault is a provider's default model before the settings
+// that restrict the models; byDefault: Claude Code's "default" alias.
+func (s *Services) unrestrictedDefault(sess *session.Session, provider string) (model string, byDefault bool) {
+	if s.claudeDefault(provider) {
+		// The provider set up from the environment: Claude Code's
+		// "default" (opus[1m], ANTHROPIC_DEFAULT_OPUS_MODEL from the
+		// session's environment).
+		if id, ok := claudemodel.ResolveAlias("default", false, s.sessionLookup(context.Background(), sess)); ok {
+			return id, true
+		}
+	}
+	return s.providerModel(provider), false
 }
 
 // claudeDefault reports the anthropic provider sxh set up from the
@@ -255,7 +300,11 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	// The main-thread agent (setting "agent", agents_main.go) brings its
 	// model, effort and a system prompt that replaces the base one.
 	sess, agentPrompt := s.withMainAgent(sess)
-	provName, model := s.ModelSelection(sess)
+	choice := s.chooseModel(sess)
+	if choice.blocked != "" {
+		return agent.ModelSettings{}, errors.New(choice.blocked)
+	}
+	provName, model := choice.provider, choice.model
 	raw := model
 	model = s.canonicalModel(context.Background(), provName, model)
 	if claudemodel.ModeDependent(raw) && s.inPlanMode(sess) {
@@ -265,7 +314,9 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		// model/opusplan-plan, model/haiku-plan). usage moves each call
 		// with the mode (planModel).
 		if id := s.aliasModelFor(context.Background(), provName, strings.ToLower(strings.TrimSpace(raw)), true); id != "" {
-			model = id
+			if id = s.AllowedPlanModel(sess, provName, raw, id); id != "" {
+				model = id
+			}
 		}
 	}
 	prov, err := s.provReg.Get(provName)

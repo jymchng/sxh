@@ -200,6 +200,9 @@ func (m *AgentsModule) runRemoteTask(ctx context.Context, cc tools.CallContext, 
 	// Model, effort and permission mode as a local child gets them; the
 	// remote daemon maps an alias onto its own provider.
 	model := m.subagentModelChoice(req.Model, def.Model)
+	if m.s.modelRule(parent) != nil {
+		model, _ = m.childModel(ctx, parent, parent.Config, req.Model, def.Model)
+	}
 	effort := req.Effort
 	if effort == "" {
 		effort = def.Effort

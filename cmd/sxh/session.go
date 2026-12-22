@@ -376,8 +376,10 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			_, _ = link.Configure(ctx, sid, map[string]any{"permission_bypass_started": "true"})
 		}
 	}
+	noted := false // the model's notice was printed
 	if len(changes) > 0 {
 		var err error
+		var info state.SessionInfo
 		switch {
 		case !caps.Gate(daemonlink.GateSessionConfigure):
 			err = errors.New("needs daemon support (session.configure)")
@@ -385,7 +387,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			// session.configure needs a controller attachment; the caller's
 			// own attach later replaces this one.
 			if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err == nil {
-				_, err = link.Configure(ctx, sid, changes)
+				info, err = link.Configure(ctx, sid, changes)
 			}
 		}
 		var rpcErr *daemonlink.RPCError
@@ -395,18 +397,21 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			delete(changes, "permission_mode")
 			mode, err = "", nil
 			if len(changes) > 0 {
-				_, err = link.Configure(ctx, sid, changes)
+				info, err = link.Configure(ctx, sid, changes)
 			}
+		}
+		if err == nil && o.model != "" && info.ModelNotice != "" {
+			// An alias whose newest model is not allowed runs on an
+			// older one of its family.
+			fmt.Fprintln(os.Stderr, term.Sanitize(info.ModelNotice, term.Prose))
+			noted = true
 		}
 		if notice, ok := restrictedModel(err); ok && o.model != "" {
 			// A model the organization's settings do not allow: Claude
 			// Code prints its notice and goes on with the default model
-			// (on stdout in print mode).
-			if o.print {
-				fmt.Fprintln(os.Stdout, notice)
-			} else {
-				fmt.Fprintln(os.Stderr, notice)
-			}
+			// (on stderr, measured with 2.1.353 and 2.1.354).
+			fmt.Fprintln(os.Stderr, notice)
+			noted = true
 			delete(changes, "model")
 			err = nil
 			if len(changes) > 0 {
@@ -422,6 +427,14 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 				return exitError
 			}
 			fmt.Fprintln(os.Stderr, "sxh: warning: --model ignored:", err)
+		}
+	}
+	if o.print && !noted && caps.Features["model_notice"] {
+		// A model of the settings or of ANTHROPIC_MODEL gets the same
+		// notice.
+		var info state.SessionInfo
+		if err := link.Call(ctx, "session.get", map[string]any{"session_id": sid}, &info); err == nil && info.ModelNotice != "" {
+			fmt.Fprintln(os.Stderr, term.Sanitize(info.ModelNotice, term.Prose))
 		}
 	}
 	if o.effort != "" {

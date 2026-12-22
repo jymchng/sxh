@@ -46,6 +46,12 @@ func (m *Module) planModel(ctx context.Context, sessionID, provider, model strin
 		return model
 	}
 	plan, planOK := m.catalog.ResolveAlias(ctx, provider, raw, true)
+	if planOK {
+		// The settings may not allow the plan model: an older one of its
+		// family, else the working model, plans.
+		plan = m.app.AllowedPlanModel(sess, provider, raw, plan)
+		planOK = plan != ""
+	}
 	if working != model && raw != model && (!planOK || plan != model) {
 		return model
 	}

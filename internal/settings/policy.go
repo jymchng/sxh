@@ -3,6 +3,8 @@ package settings
 import (
 	"regexp"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/claudemodel"
 )
 
 // What the daemon reads from a session's merged settings beyond single
@@ -166,49 +168,86 @@ func (s *Snapshot) AutoModeDisabled() (bool, Scope, string) {
 }
 
 // releaseAliases are the aliases whose model depends on the release or
-// the settings: availableModels and deniedModels ignore them.
+// the settings. deniedModels ignores them, and so does availableModels
+// with availableModelsMatch "exact"; otherwise best and opusplan allow
+// the one model they stand for (Claude Code 2.1.354).
 var releaseAliases = map[string]bool{"best": true, "opusplan": true, "default": true}
 
-// familyAliases are the model families an entry may name.
-var familyAliases = map[string]bool{"opus": true, "sonnet": true, "haiku": true, "fable": true}
+// normalEntry is an entry or a model name as they are compared: lower
+// case, without the [1m] tag.
+func normalEntry(name string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), claudemodel.Long)
+}
+
+// entryFamily is the model family an entry names ("opus",
+// "claude-opus"), or "".
+func entryFamily(entry string) string {
+	if f := strings.TrimPrefix(entry, "claude-"); claudemodel.IsFamily(f) {
+		return f
+	}
+	return ""
+}
+
+// inFamily reports a model of a family.
+func inFamily(model, family string) bool {
+	c := canonicalModel(model)
+	return strings.Contains(c, "-"+family) || strings.HasPrefix(c, family)
+}
+
+// narrowed reports a family entry that the list narrows: beside "opus",
+// an entry such as "claude-opus-4-8" leaves only the versions named
+// (Claude Code 2.1.354).
+func narrowed(family string, entries []string) bool {
+	for _, e := range entries {
+		e = normalEntry(e)
+		if e != "" && !releaseAliases[e] && entryFamily(e) == "" && inFamily(e, family) {
+			return true
+		}
+	}
+	return false
+}
 
 // matchesModel reports whether an availableModels or deniedModels entry
 // covers a model id. exact stops a model id entry from allowing longer
 // ids (other versions).
 func matchesModel(entry, model string, exact, deny bool) bool {
-	entry = strings.ToLower(strings.TrimSpace(entry))
-	if entry == "" || releaseAliases[entry] {
+	entry = normalEntry(entry)
+	if entry == "" {
 		return false
 	}
-	id := strings.ToLower(strings.TrimSpace(model))
+	id := normalEntry(model)
+	if releaseAliases[entry] {
+		if deny || exact || entry == "default" {
+			return false
+		}
+		stands, _ := claudemodel.ResolveAlias(entry, false, nil)
+		return normalEntry(stands) == id
+	}
 	if entry == id {
 		return true
 	}
-	if familyAliases[entry] {
-		return strings.Contains(canonicalModel(id), "-"+entry) || strings.HasPrefix(canonicalModel(id), entry)
+	if f := entryFamily(entry); f != "" {
+		return inFamily(id, f)
 	}
 	// An entry with a route before the model allows only that route.
 	if strings.Contains(entry, "/") {
 		return strings.HasPrefix(id, entry) && !exact
 	}
-	ce, cm := canonicalModel(entry), canonicalModel(id)
 	if strings.Contains(id, "/") && !deny {
 		// A routed id is not allowed by a plain entry.
 		return false
 	}
-	if ce == cm {
-		return true
+	if !deny && modelDateRE.MatchString(entry) {
+		// A dated entry allows that release, not the undated id.
+		return strings.HasPrefix(id, entry+"-")
 	}
-	if exact && !deny {
-		return false
-	}
-	// A prefix allows (or blocks) the ids that extend it: "claude-opus-5"
-	// covers "claude-opus-5-5".
-	if strings.HasPrefix(cm, ce+"-") {
-		return true
-	}
-	if !strings.HasPrefix(ce, "claude-") && strings.HasPrefix(cm, "claude-"+ce) {
-		return true
+	ce, cm := canonicalModel(entry), canonicalModel(id)
+	for _, e := range []string{ce, "claude-" + ce} {
+		// A prefix allows (or blocks) the ids that extend it:
+		// "claude-opus-5" covers "claude-opus-5-5".
+		if e == cm || (deny || !exact) && strings.HasPrefix(cm, e+"-") {
+			return true
+		}
 	}
 	return false
 }
@@ -225,43 +264,118 @@ func ModelRestrictedNotice(model, def string) string {
 	return "Model \"" + model + "\" is restricted by your organization's settings. Using " + def + " instead."
 }
 
+// ModelsRestricted reports whether the settings restrict the models at
+// all: without availableModels and deniedModels every choice of a model
+// stays as it is.
+func (s *Snapshot) ModelsRestricted() bool {
+	e := s.Entry(KeyAvailable)
+	return e != nil && e.Set || len(s.Strings(KeyDeniedModels)) > 0
+}
+
+// exactModels reports availableModelsMatch "exact".
+func (s *Snapshot) exactModels() bool {
+	v, _ := s.String(KeyAvailMatch)
+	return v == "exact"
+}
+
+// ModelDenied reports a model deniedModels blocks.
+func (s *Snapshot) ModelDenied(model string) bool {
+	for _, d := range s.Strings(KeyDeniedModels) {
+		if matchesModel(d, model, false, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// AvailableModels is the availableModels list.
+func (s *Snapshot) AvailableModels() []string { return s.Strings(KeyAvailable) }
+
+// DefaultModelEnforced reports enforceAvailableModels with a list that
+// is not empty: the default model is chosen from the list.
+func (s *Snapshot) DefaultModelEnforced() bool {
+	v, _ := s.Bool(KeyEnforceAvail)
+	return v && len(s.AvailableModels()) > 0
+}
+
+// DefaultModelListed reports that the default model must be on the
+// availableModels list: enforceAvailableModels, or an "exact" list that
+// names at least one model.
+func (s *Snapshot) DefaultModelListed() bool {
+	return s.DefaultModelEnforced() || s.exactModelListed()
+}
+
+// exactModelListed reports an "exact" list that names at least one
+// model.
+func (s *Snapshot) exactModelListed() bool {
+	if !s.exactModels() {
+		return false
+	}
+	for _, a := range s.AvailableModels() {
+		if a = normalEntry(a); a != "" && !releaseAliases[a] {
+			return true
+		}
+	}
+	return false
+}
+
+// DefaultModelBarred reports a default model no session may start on:
+// deniedModels blocks it, or an "exact" list does not name it.
+func (s *Snapshot) DefaultModelBarred(model string) bool {
+	if s.ModelDenied(model) {
+		return true
+	}
+	ok, _ := s.ModelAllowed(model, false)
+	return !ok && s.exactModelListed()
+}
+
+// EntryAllows reports whether one availableModels entry covers model.
+func (s *Snapshot) EntryAllows(entry, model string) bool {
+	return matchesModel(entry, model, s.exactModels(), false)
+}
+
 // ModelAllowed reports whether a session may select model, with Claude
 // Code's refusal when it may not (study §8.6): deniedModels (managed
 // only) blocks it whatever availableModels says; availableModels unset
 // allows everything, a list allows what it names (family aliases the
-// whole family, a version prefix the ids that extend it, exactly with
-// availableModelsMatch "exact"), an empty list only the default model.
-// isDefault marks the default model, exempt from availableModels unless
-// enforceAvailableModels is true.
+// whole family unless another entry names a version of it, a version
+// prefix the ids that extend it, exactly with availableModelsMatch
+// "exact"), an empty list only the default model. isDefault marks the
+// default model, exempt from availableModels unless the default must be
+// listed too (DefaultModelListed).
 func (s *Snapshot) ModelAllowed(model string, isDefault bool) (bool, string) {
 	if model == "" {
 		return true, ""
 	}
-	exact := false
-	if v, _ := s.String(KeyAvailMatch); v == "exact" {
-		exact = true
-	}
-	for _, d := range s.Strings(KeyDeniedModels) {
-		if matchesModel(d, model, exact, true) {
-			return false, ModelRestricted(model)
-		}
+	if s.ModelDenied(model) {
+		return false, ModelRestricted(model)
 	}
 	e := s.Entry(KeyAvailable)
-	if e == nil || !e.Set {
+	if e == nil || !e.Set || isDefault && !s.DefaultModelListed() {
 		return true, ""
 	}
-	avail := s.Strings(KeyAvailable)
-	if isDefault {
-		if v, set := s.Bool(KeyEnforceAvail); !set || !v || len(avail) == 0 {
-			return true, ""
-		}
-	}
+	avail, exact := s.AvailableModels(), s.exactModels()
 	for _, a := range avail {
+		if f := entryFamily(normalEntry(a)); f != "" && narrowed(f, avail) {
+			continue
+		}
 		if matchesModel(a, model, exact, false) {
 			return true, ""
 		}
 	}
 	return false, ModelRestricted(model)
+}
+
+// DefaultModelBlocked is Claude Code's refusal to start when the
+// settings block the default model and every model it could give way to.
+func (s *Snapshot) DefaultModelBlocked(def string) string {
+	def = canonicalModel(def)
+	if !s.ModelDenied(def) {
+		return "sxh can't start: your organization allows only the models listed in \"availableModels\", and none of them can be used as the default model (" + def +
+			" isn't listed). Ask your administrator to update \"availableModels\"."
+	}
+	return "sxh can't start: your organization's managed settings block the default model (" + def +
+		") in \"deniedModels\", and none of the models they allow can be used as the default instead. Ask your administrator to update \"deniedModels\" or \"availableModels\"."
 }
 
 // FallbackModels lists fallbackModel: the models tried in order when the

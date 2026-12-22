@@ -187,6 +187,17 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	if req.Model != "" {
 		cfg[ConfigModel] = req.Model
 	}
+	if m.s.modelRule(parent) != nil && (req.Model != "" || !inheritsModel(def.Model)) {
+		// The settings restrict the models: a choice they do not allow
+		// is replaced as a subagent's is (childModel).
+		delete(cfg, ConfigModel)
+		if own := parent.Config[ConfigModel]; own != "" {
+			cfg[ConfigModel] = own
+		}
+		if id, _ := m.childModel(ctx, parent, cfg, req.Model, def.Model); id != "" {
+			cfg[ConfigModel] = id
+		}
+	}
 	if req.Effort != "" && m.s.knownEffort(req.Effort) {
 		cfg[ConfigEffort] = req.Effort
 	}

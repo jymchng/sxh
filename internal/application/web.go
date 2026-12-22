@@ -333,6 +333,9 @@ func (m *WebModule) webModel(sessionID, provName, model string) (providers.Provi
 	if model != "" {
 		mod = model
 	}
+	if use := m.s.helperModel(sess, mod, ms.Model); use != mod {
+		return ms.Provider, ms.ProviderName, use, nil
+	}
 	return prov, name, mod, nil
 }
 
@@ -349,7 +352,9 @@ func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 			return "", err
 		}
 		if c.Model == "" {
-			model = m.s.smallFastModel(ctx, prov, provName, model)
+			if sess, err := m.s.SessionGet(ctx, sessionID); err == nil {
+				model = m.s.smallFastModel(ctx, sess, prov, provName, model)
+			}
 		}
 		return completeText(ctx, prov, providers.Request{
 			Model:    model, // max_tokens: the model's default output limit (Claude Code: no override)
@@ -585,7 +590,7 @@ func (m *WebModule) envSearchModel(sess *session.Session) string {
 	}
 	provName, _ := m.s.ModelSelection(sess)
 	id := m.s.canonicalModel(context.Background(), provName, v)
-	if !m.s.settingsModelAllowed(sess, id, false) {
+	if !m.s.settingsModelAllowed(sess, id) {
 		m.s.log.Warn("Ignoring " + EnvWebSearchModel + " because " + v + " isn't allowed by your organization's model settings")
 		return ""
 	}

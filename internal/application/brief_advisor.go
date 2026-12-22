@@ -183,6 +183,9 @@ func (t *advisorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		return tools.Result{Output: "advisor: " + err.Error(), IsError: true}, nil
 	}
 	provName, model := s.resolveModelRef(ctx, own.ProviderName, t.model)
+	if id := s.canonicalModel(ctx, provName, model); s.helperModel(sess, id, own.Model) != id {
+		provName, model = own.ProviderName, own.Model // deniedModels blocks it
+	}
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("advisor: model %s: %v", t.model, err), IsError: true}, nil

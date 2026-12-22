@@ -214,6 +214,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			out := dto.FromSession(sess)
 			out.SocketPath = s.socks.Path(sess.ID)
+			out.ModelNotice = app.ModelRestriction(sess)
 			return out, nil
 		}},
 		{Method: methods.SessionUpdate, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -301,7 +302,9 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
-			return dto.FromSession(sess), nil
+			out := dto.FromSession(sess)
+			out.ModelNotice = app.ModelRestriction(sess)
+			return out, nil
 		}},
 		{Method: methods.SessionArchive, Role: adm, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			p, perr := sessionParams(params)
