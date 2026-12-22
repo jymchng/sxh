@@ -163,7 +163,11 @@ func TestSubagentToolsAndUnavailableTexts(t *testing.T) {
 		for _, d := range reqs[0].Tools {
 			offered[d.Name] = true
 		}
-		if offered["ListAgents"] == background || offered["ReportFindings"] == background || !offered["Bash"] || offered["Workflow"] || offered["AskUserQuestion"] {
+		parent := map[string]bool{}
+		for _, d := range e.d.Fake().RequestsFor("parent")[0].Tools {
+			parent[d.Name] = true
+		}
+		if offered["ListAgents"] != (parent["ListAgents"] && !background) || offered["ReportFindings"] != (parent["ReportFindings"] && !background) || !offered["Bash"] || offered["Workflow"] || offered["AskUserQuestion"] {
 			t.Errorf("background %v: tools %v", background, offered)
 		}
 		got := reqText(reqs[1])

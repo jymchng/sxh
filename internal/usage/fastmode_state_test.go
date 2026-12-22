@@ -24,9 +24,8 @@ func TestPrintSessionFastMode(t *testing.T) {
 		b, _ := json.Marshal([]any{list.Session["fast_mode_state"], list.Session["fast_mode_disabled_reason"]})
 		return string(b)
 	}
-	set := func(kv map[string]any) {
-		kv["session_id"] = e.sid
-		if err := e.c.Do(ctx, "session.configure", kv, nil); err != nil {
+	set := func(kv map[string]string) {
+		if _, err := e.d.App.SessionConfigure(ctx, e.sid, kv, "test"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,12 +36,12 @@ func TestPrintSessionFastMode(t *testing.T) {
 		}
 	}
 	is(`["off",null]`)
-	set(map[string]any{"entrypoint": "sdk-cli"})
+	set(map[string]string{"entrypoint": "sdk-cli"})
 	is(`["off","sdk_opt_in_required"]`)
 	if res := e.fast(t, "on"); res.Changed || res.Text != "Fast mode unavailable: Fast mode is not available in the Agent SDK" {
 		t.Errorf("/fast on: %+v", res)
 	}
-	set(map[string]any{"settings": `{"fastMode":true}`})
+	set(map[string]string{"settings": `{"fastMode":true}`})
 	is(`["on",null]`)
 	if res := e.fast(t, "on"); !res.Changed || !strings.Contains(res.Text, "Fast mode ON") {
 		t.Errorf("/fast on with the opt-in: %+v", res)

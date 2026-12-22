@@ -187,7 +187,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		msg := printModeErrorText(t.ErrorMessage)
 		res.Result = &msg
 		if res.APIErrorKind = t.Metadata["error_api"]; res.APIErrorKind == "request_too_large" {
-			res.Terminal = "image_error"
+			res.Terminal, res.Errors = "image_error", nil
 		}
 		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
