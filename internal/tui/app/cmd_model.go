@@ -839,7 +839,7 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
 	allow := m.availableModels()
-	if name != "default" && !allow.allowsName(name, l) {
+	if name != "default" && !allow.allowsTyped(name, l) {
 		text := modelNotAvailable(name)
 		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
@@ -898,10 +898,19 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		}
 		changes["effort"] = effort
 	}
-	return m.configureThen(changes, func(m *Model) tea.Cmd {
+	if m.gate("model_notice") {
+		changes["typed_model"] = true
+	}
+	return m.configureModel(changes, func(m *Model, notice string) tea.Cmd {
 		shown := ccprompt.ModelName(name) // "Sonnet 4.6 (1M context)"
 		if info, ok := findModelRef(l, name); ok {
 			shown = displayName(info)
+		}
+		if id := noticeModel(notice); id != "" {
+			shown = ccprompt.ModelName(id)
+			if info, ok := findModelRef(l, id); ok {
+				shown = displayName(info)
+			}
 		}
 		tail := " and saved as your default for new sessions"
 		save := []prefs.Change{{Pref: prefs.Model, Value: name}}
@@ -917,6 +926,9 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 			tail += " with " + effortWord(effort) + " effort"
 		}
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail+modelEnvNote(save != nil)
+		if notice != "" {
+			rec = kit.Clean(notice) + "\n" + rec
+		}
 		// While a turn runs the notice shows the name without the code
 		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
 		// as your default for new sessions").
@@ -1338,6 +1350,23 @@ func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
 // configureThen sends session.configure and runs done or fail with the
 // outcome.
 func (m *Model) configureThen(changes map[string]any, done func(m *Model) tea.Cmd, fail func(m *Model, err error) tea.Cmd) tea.Cmd {
+	return m.configureModel(changes, func(m *Model, _ string) tea.Cmd { return done(m) }, fail)
+}
+
+// noticeModel is the model a notice of sxh-daemon says runs instead of
+// the one named ("… Using claude-sonnet-4-6 instead.").
+func noticeModel(notice string) string {
+	_, rest, ok := strings.Cut(notice, " settings. Using ")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSuffix(rest, " instead.")
+}
+
+// configureModel is configureThen for a change of model: done also gets
+// the daemon's notice that the settings give another model than the one
+// named ("" when they do not).
+func (m *Model) configureModel(changes map[string]any, done func(m *Model, notice string) tea.Cmd, fail func(m *Model, err error) tea.Cmd) tea.Cmd {
 	if len(changes) == 0 {
 		return nil
 	}
@@ -1346,12 +1375,12 @@ func (m *Model) configureThen(changes map[string]any, done func(m *Model) tea.Cm
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.sid()
 	return func() tea.Msg {
-		_, err := link.Configure(ctx, sid, changes)
+		info, err := link.Configure(ctx, sid, changes)
 		return later(func(m *Model) tea.Cmd {
 			if err != nil {
 				return fail(m, err)
 			}
-			return done(m)
+			return done(m, info.ModelNotice)
 		})
 	}
 }

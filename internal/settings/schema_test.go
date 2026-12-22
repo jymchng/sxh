@@ -435,6 +435,43 @@ func TestAvailableModelsAsClaudeCode(t *testing.T) {
 	}
 }
 
+// OWN-105: how availableModels and deniedModels entries match (Claude
+// Code 2.1.354, captures/cc-2.1.354/model-allowlist).
+func TestModelEntriesAsClaudeCode(t *testing.T) {
+	for _, c := range []struct {
+		entries, model string
+		exact, ok      bool
+	}{
+		{`["opus"]`, "claude-opus-4-7", false, true},
+		{`["opus", "claude-opus-4-8"]`, "claude-opus-4-7", false, false}, // the version narrows the family
+		{`["opus", "claude-opus-4-8"]`, "claude-opus-4-8", false, true},
+		{`["claude-opus"]`, "claude-opus-4-8", true, true},
+		{`["sonnet[1m]"]`, "claude-sonnet-4-6", true, true},
+		{`["claude-sonnet-4-6[1m]"]`, "claude-sonnet-4-6", false, true},
+		{`["sonnet-4-6"]`, "claude-sonnet-4-6", true, true},
+		{`["claude-sonnet-4"]`, "claude-sonnet-4-6", false, true},
+		{`["claude-sonnet-4"]`, "claude-sonnet-4-6", true, false},
+		{`["claude-haiku-4-5"]`, "claude-haiku-4-5-20251001", true, true},
+		{`["claude-haiku-4-5-20251001"]`, "claude-haiku-4-5", false, false},
+		{`["claude-haiku-4-5-20251001"]`, "claude-haiku-4-5-20251001", false, true},
+		{`["best"]`, "claude-opus-5-5", false, true},
+		{`["best"]`, "claude-opus-5-5", true, false},
+		{`["opusplan"]`, "claude-sonnet-5-5", false, true},
+		{`["opusplan"]`, "claude-opus-5-5", false, false},
+		{`["default"]`, "claude-opus-5-5", false, false},
+	} {
+		f := newFixture(t)
+		match := "prefix"
+		if c.exact {
+			match = "exact"
+		}
+		write(t, f.managed, `{"availableModels": `+c.entries+`, "availableModelsMatch": "`+match+`"}`)
+		if ok, _ := f.store.Snapshot("", false).ModelAllowed(c.model, false); ok != c.ok {
+			t.Errorf("%s (%s): %s allowed %v, want %v", c.entries, match, c.model, ok, c.ok)
+		}
+	}
+}
+
 // sxh doctor (Check) resolves `~/` in permission rules against the home
 // directory: Read(~/.ssh/**) is a valid rule, not "no home directory".
 func TestCheckResolvesHomeInRules(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -44,8 +45,10 @@ type HookVerdict struct {
 	Impossible bool   `json:"impossible"`
 }
 
-// hookModel is the model of a prompt or agent hook: its own, else the
-// small, fast model of the session's provider.
+// hookModel is the model of a prompt or agent hook: its own (an alias or
+// a model id), else the small, fast model of the session's provider.
+// availableModels does not restrict it; a model deniedModels blocks is
+// replaced by the session's (Claude Code 2.1.354).
 func (s *Services) hookModel(ctx context.Context, sessionID, model string) (providers.Provider, string, error) {
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
@@ -55,10 +58,17 @@ func (s *Services) hookModel(ctx context.Context, sessionID, model string) (prov
 	if err != nil {
 		return nil, "", err
 	}
-	if strings.TrimSpace(model) != "" {
-		return ms.Provider, s.aliasModel(ctx, ms.ProviderName, strings.TrimSpace(model)), nil
+	if model = strings.TrimSpace(model); model != "" {
+		name := model
+		if model = s.aliasModel(ctx, ms.ProviderName, name); model == "" && !claudemodel.IsAlias(name) {
+			model = s.canonicalModel(ctx, ms.ProviderName, name)
+		}
+		if model == "" && s.modelRule(sess) != nil {
+			model = ms.Model // not the provider's default, which may be blocked
+		}
+		return ms.Provider, s.helperModel(sess, model, ms.Model), nil
 	}
-	return ms.Provider, s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model), nil
+	return ms.Provider, s.smallFastModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model), nil
 }
 
 // HookPrompt evaluates a prompt hook (Claude Code's k8o): one request to

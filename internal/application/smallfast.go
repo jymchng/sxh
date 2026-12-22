@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -22,15 +23,18 @@ const firstPartyHaiku = "claude-haiku-5-5"
 //     (Claude Code 2.1.339 sends its title request to a base URL with
 //     claude-haiku-5-5);
 //   - another kind of provider: the session's model.
-func (s *Services) smallFastModel(ctx context.Context, prov providers.Provider, provName, model string) string {
+//
+// availableModels does not restrict it; a model deniedModels blocks is
+// replaced by the session's (helperModel).
+func (s *Services) smallFastModel(ctx context.Context, sess *session.Session, prov providers.Provider, provName, model string) string {
 	if providerKind(prov) != "anthropic" {
 		return model
 	}
 	lookup := netx.LookupFor(ctx)
 	for _, k := range []string{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL"} {
 		if v, ok := lookup(k); ok && strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
+			return s.helperModel(sess, strings.TrimSpace(v), model)
 		}
 	}
-	return firstPartyHaiku
+	return s.helperModel(sess, firstPartyHaiku, model)
 }

@@ -119,3 +119,32 @@ func (a modelAllow) allowsName(name string, l modelList) bool {
 	}
 	return false
 }
+
+// allowsTyped is allowsName for a name typed after /model. The default
+// model has no exemption there ("/model opus" is refused when the list
+// leaves Opus out; "/model default" is not), and a family alias whose
+// newest model is left out goes to sxh-daemon, which gives the newest
+// allowed model of the family or refuses it (Claude Code 2.1.354). A list
+// this client does not read (--settings) is the daemon's to apply
+// (session.configure typed_model).
+func (a modelAllow) allowsTyped(name string, l modelList) bool {
+	family := strings.TrimSuffix(strings.ToLower(name), "[1m]")
+	strict := a
+	strict.enforce = true
+	if strict.allowsName(name, l) {
+		return true
+	}
+	for _, f := range families {
+		if family != f {
+			continue
+		}
+		for _, e := range a.entries {
+			e = strings.ToLower(strings.TrimSpace(e))
+			if e == f || strings.Contains(e, f+"-") {
+				return true
+			}
+		}
+		return !a.set
+	}
+	return false
+}

@@ -55,6 +55,23 @@ func (m *Module) rewriteFastMode(ctx context.Context, sess *session.Session, cha
 	changes[application.ConfigProvider], changes[application.ConfigModel] = p, providers.FastModeModel
 }
 
+// fastModelAllowed reports whether the settings allow fast mode's model
+// for a session on provider p and model: the session's own when it has
+// fast output, else the model /fast switches to. The default model is
+// not exempt here (Claude Code's YW, model_not_allowed).
+func (m *Module) fastModelAllowed(ctx context.Context, sess *session.Session, p, model string) bool {
+	spec, ok := m.catalog.Spec(p)
+	if !ok {
+		return true
+	}
+	id := m.app.CanonicalModel(ctx, p, model)
+	if spec.Type == "anthropic" && m.app.AllowedModel(sess, p, providers.FastModeModel, providers.FastModeModel) != "" {
+		return true
+	}
+	return providers.FastModeSupported(spec.Type, id) && m.app.AllowedModel(sess, p, id, id) != "" ||
+		spec.Type != "anthropic"
+}
+
 // displayName is a model's catalog display name, else its id.
 func (m *Module) displayName(ctx context.Context, provider, model string) string {
 	if info, _, _ := m.catalog.Resolve(ctx, provider, model); info.Display != "" {
@@ -100,6 +117,10 @@ func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*Fast
 		return refuse(`Unknown argument "` + arg + `". Use: /fast [on|off]`)
 	}
 	p0, m0 := m.app.ModelSelection(sess)
+	if enable && !m.fastModelAllowed(ctx, sess, p0, m0) {
+		name, _ := m.fastTarget(ctx, p0, m0)
+		return refuse("Fast mode unavailable: " + name + " is not in your organization's allowed models")
+	}
 	value := "false"
 	if enable {
 		value = "true"

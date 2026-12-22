@@ -792,6 +792,9 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 	if c.Model != "" {
 		ms.Model = m.s.canonicalModel(ctx, ms.ProviderName, c.Model)
 	}
+	if m.s.helperModel(sess, ms.Model, own.Model) != ms.Model {
+		ms, dedicated = own, false // deniedModels blocks the classifier's model
+	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
 	call := func(ms agent.ModelSettings, dedicated bool) (string, error) {
 		start := time.Now()

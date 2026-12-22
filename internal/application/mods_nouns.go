@@ -213,11 +213,15 @@ func (s *Services) ModsComplete(ctx context.Context, sessionID string, req event
 		return events.CompleteResult{}, err
 	}
 	provName, model := s.ModelSelection(sess)
+	ownProv, own := provName, model
 	if req.Model != "" {
 		if p, m := s.resolveModelRef(ctx, model, req.Model); m != "" {
 			provName, model = p, m
 		} else {
 			model = req.Model
+		}
+		if id := s.canonicalModel(ctx, provName, model); s.helperModel(sess, id, own) != id {
+			provName, model = ownProv, own // deniedModels blocks it
 		}
 	}
 	prov, err := s.Providers().Get(provName)

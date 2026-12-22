@@ -7,6 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -86,9 +87,10 @@ func activeSteps(fbs []*providers.FallbackState) int {
 // primary on provider: fallbackModel of the settings (the flag scope,
 // i.e. --fallback-model, first), else the provider's fallback_model.
 // References are "provider/model", aliases or ids, and "default";
+// an alias stands for its family's newest allowed model;
 // the primary itself, duplicates, unknown providers and models the
 // settings do not allow (availableModels, deniedModels) are left out.
-func (m *Module) fallbackChain(ctx context.Context, provider string, primary providers.ModelInfo, snap *settings.Snapshot) []fbTarget {
+func (m *Module) fallbackChain(ctx context.Context, sess *session.Session, provider string, primary providers.ModelInfo, snap *settings.Snapshot) []fbTarget {
 	var refs []string
 	if snap != nil {
 		refs = snap.FallbackModels()
@@ -108,6 +110,9 @@ func (m *Module) fallbackChain(ctx context.Context, provider string, primary pro
 			if mod == "" {
 				mod = m.catalog.DefaultModel(p)
 			}
+			if m.app != nil {
+				mod = m.app.PolicyDefault(sess, p, mod)
+			}
 		} else {
 			p, mod = m.catalog.ResolveRef(ctx, provider, r)
 		}
@@ -118,6 +123,11 @@ func (m *Module) fallbackChain(ctx context.Context, provider string, primary pro
 			// "sonnet" is sent as the model id (Claude Code 2.1.339
 			// falls back to claude-sonnet-5-5, parity harness).
 			mod = m.app.CanonicalModel(ctx, p, mod)
+			// An alias whose newest model is not allowed: the newest
+			// allowed one of its family (Claude Code 2.1.354).
+			if mod = m.app.AllowedModel(sess, p, r, mod); mod == "" {
+				continue
+			}
 		}
 		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 		info, _, _ := m.catalog.Resolve(rctx, p, mod)
@@ -142,8 +152,8 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 	if m.app == nil || cs.SessionID == "" {
 		return nil
 	}
-	sess, err := m.app.SessionGet(ctx, cs.SessionID)
-	if err != nil || sess == nil {
+	sess := m.callSession(ctx, cs)
+	if sess == nil {
 		return nil
 	}
 	alias := m.app.ModelAlias(sess)
@@ -164,9 +174,26 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 		info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, to)
 		cancel()
+		if m.app.ReplacedDefaultAllowed(sess, cs.ProviderName, from, to) {
+			// The default model is exempt from availableModels, and so
+			// is the one it replaced.
+			snap = nil
+		}
 		return m.keepTargets(cs.ProviderName, primary, snap, []fbTarget{{provider: cs.ProviderName, info: info, stepDown: true}})
 	}
 	return nil
+}
+
+// callSession is the session of a call (nil when it has none).
+func (m *Module) callSession(ctx context.Context, cs *agent.CallState) *session.Session {
+	if m.app == nil || cs.SessionID == "" {
+		return nil
+	}
+	sess, err := m.app.SessionGet(ctx, cs.SessionID)
+	if err != nil {
+		return nil
+	}
+	return sess
 }
 
 func (m *Module) keepTargets(provider string, primary providers.ModelInfo, snap *settings.Snapshot, in []fbTarget) []fbTarget {
@@ -216,7 +243,7 @@ func FallbackNotice(reason, from, to, detail string) string {
 // Steps that took over earlier in the turn are skipped: the call goes
 // to the last of them directly.
 func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *turnState, snap *settings.Snapshot, primary providers.ModelInfo, want string, think thinking) {
-	chain := m.fallbackChain(ctx, cs.ProviderName, primary, snap)
+	chain := m.fallbackChain(ctx, m.callSession(ctx, cs), cs.ProviderName, primary, snap)
 	if len(chain) == 0 {
 		chain = m.stepDown(ctx, cs, primary, snap)
 	}

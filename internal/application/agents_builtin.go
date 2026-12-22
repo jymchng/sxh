@@ -58,10 +58,17 @@ func (m *AgentsModule) builtinAgentModel(parent *session.Session, cfg map[string
 	if err != nil || providerKind(prov) != "anthropic" {
 		return ""
 	}
+	restricted := m.s.modelRule(parent) != nil
 	if model == "sonnet" {
+		if restricted {
+			return model // the family's newest allowed model (childModel)
+		}
 		return "claude-sonnet-5-5"
 	}
-	if fast := m.s.smallFastModel(context.Background(), prov, provName, current); fast != current {
+	if fast := m.s.smallFastModel(context.Background(), parent, prov, provName, current); fast != current {
+		if restricted && !m.s.settingsModelAllowed(parent, fast) {
+			return model
+		}
 		return fast
 	}
 	return ""

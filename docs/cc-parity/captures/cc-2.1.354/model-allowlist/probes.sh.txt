@@ -1,0 +1,361 @@
+### def.sh
+#!/bin/bash
+# def.sh WHO : default-model matrix
+cd $(dirname $0); w=$1; i=0
+run(){ # label settings managed args
+ l=$1; s=$2; m=$3; shift 3; S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 &
+ i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1,\"enforceAvailableModels\":true}"; }
+run a01-sonnet55 "$(A '["claude-sonnet-5-5"]')" ""
+run a02-opus55 "$(A '["claude-sonnet-5-5","claude-opus-5-5"]')" ""
+run a03-opus5 "$(A '["claude-sonnet-5-5","claude-opus-5"]')" ""
+run a04-opus48 "$(A '["claude-sonnet-5-5","claude-opus-4-8"]')" ""
+run a05-alias-sonnet "$(A '["sonnet"]')" ""
+run a06-alias-opus "$(A '["sonnet","opus"]')" ""
+run a07-prefix-sonnet5 "$(A '["claude-sonnet-5","claude-haiku-5-5"]')" ""
+run a08-short-sonnet46 "$(A '["sonnet-4-6"]')" ""
+run a09-empty "$(A '[]')" ""
+run a10-noenforce '{"availableModels":["claude-sonnet-5-5"]}' ""
+run a11-best "$(A '["best","claude-haiku-5-5"]')" ""
+run a12-junk "$(A '["nonsense","claude-haiku-5-5"]')" ""
+run a13-onlyjunk "$(A '["nonsense"]')" ""
+run a14-firstdenied "$(A '["claude-sonnet-5-5","claude-haiku-5-5"]')" '{"deniedModels":["claude-sonnet-5-5"]}'
+run a15-deny-opusfam '{}' '{"deniedModels":["opus"]}'
+run a16-deny-opus5 '{}' '{"deniedModels":["claude-opus-5"]}'
+run a17-deny-opus56-55 '{}' '{"deniedModels":["claude-opus-5-6","claude-opus-5-5"]}'
+run a18-deny-opus-sonnet '{}' '{"deniedModels":["opus","sonnet"]}'
+run a19-deny-all '{}' '{"deniedModels":["opus","sonnet","haiku","fable"]}'
+run a20-exact '{}' '{"availableModels":["claude-sonnet-5","claude-haiku-5-5"],"availableModelsMatch":"exact"}'
+run a21-exact-enf '{}' '{"availableModels":["claude-opus-5"],"availableModelsMatch":"exact","enforceAvailableModels":true}'
+run a22-exact-aliasonly '{}' '{"availableModels":["sonnet"],"availableModelsMatch":"exact"}'
+run a23-exact-nonmodel '{}' '{"availableModels":["foo-bar"],"availableModelsMatch":"exact"}'
+run a24-exact-ignored '{}' '{"availableModels":["opusplan"],"availableModelsMatch":"exact"}'
+run a25-custom "$(A '["gpt-6-luna","claude-haiku-5-5"]')" ""
+run a26-1m "$(A '["claude-sonnet-4-6[1m]"]')" ""
+run a27-dated "$(A '["claude-haiku-4-5-20251001"]')" ""
+run a28-named-bad "$(A '["claude-sonnet-5-5"]')" "" --model claude-opus-5-5
+run a29-model-setting-bad '{"availableModels":["claude-sonnet-5-5"],"enforceAvailableModels":true,"model":"haiku"}' ""
+run a30-haiku "$(A '["haiku"]')" ""
+run a31-fable "$(A '["fable"]')" ""
+run a32-managed-enf '{}' '{"availableModels":["claude-sonnet-5-5"],"enforceAvailableModels":true}'
+run a33-opusplan "$(A '["opusplan","claude-haiku-5-5"]')" ""
+run a34-sonnet1m "$(A '["sonnet[1m]"]')" ""
+run a35-denied-named '{}' '{"deniedModels":["sonnet"]}' --model sonnet
+run a36-denied-default-allowed-list '{"availableModels":["claude-sonnet-5-5"]}' '{"deniedModels":["opus"]}'
+run a37-dated-noexist "$(A '["claude-sonnet-9-9","claude-haiku-5-5"]')" ""
+run a38-uppercase "$(A '["Claude-Sonnet-5-5"]')" ""
+wait; cat out/a[0-9]*-$w.txt | grep -v Starting
+
+### sk.sh
+#!/bin/bash
+# sk.sh WHO : model: of commands and skills
+cd $(dirname $0); w=$1; i=0; export SETUP=cmds.sh
+run(){ l=$1; cm=$2; s=$3; m=$4; pre=$5; shift 5; f=$(echo $cm|tr -d '[]'); CM="$cm" PROMPT="/$pre-$f" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+L='{"availableModels":["claude-opus-5-5","claude-sonnet-4-6"]}'
+O="--model claude-opus-5-5"
+run b01-sonnet-46 sonnet "$L" "" c $O
+run b02-sonnet-46-skill sonnet "$L" "" s $O
+run b03-sonnet-55 sonnet '{"availableModels":["claude-opus-5-5","claude-sonnet-5-5"]}' "" c $O
+run b04-sonnet-5exact sonnet '{}' '{"availableModels":["claude-opus-5-5","claude-sonnet-5"],"availableModelsMatch":"exact"}' c $O
+run b05-sonnet-none sonnet '{"availableModels":["claude-opus-5-5"]}' "" c $O
+run b06-full-bad claude-sonnet-5-5 "$L" "" c $O
+run b07-full-ok claude-sonnet-4-6 "$L" "" c $O
+run b08-full-bad-skill claude-haiku-5-5 "$L" "" s $O
+run b09-short-ok sonnet-4-6 "$L" "" c $O
+run b10-opus-55 opus "$L" "" c --model claude-sonnet-4-6
+run b11-haiku haiku "$L" "" c $O
+run b12-best best "$L" "" c --model claude-sonnet-4-6
+run b13-default default "$L" "" c --model claude-sonnet-4-6
+run b14-opusplan opusplan "$L" "" c $O
+run b15-fable fable "$L" "" c $O
+run b16-denied-sonnet sonnet '{}' '{"deniedModels":["claude-sonnet-5-6"]}' c $O
+run b17-denied-sonnet2 sonnet '{}' '{"deniedModels":["claude-sonnet-5-6","claude-sonnet-5-5"]}' c $O
+run b18-denied-full claude-sonnet-5-5 '{}' '{"deniedModels":["claude-sonnet-5-5"]}' c $O
+run b19-sonnet1m 'sonnet[1m]' "$L" "" c $O
+run b20-empty sonnet '{"availableModels":[]}' "" c
+run b21-nolist-sonnet sonnet '{}' "" c $O
+run b22-nolist-short sonnet-4-6 '{}' "" c $O
+run b23-nolist-best best '{}' "" c --model claude-sonnet-4-6
+run b24-nolist-opusplan opusplan '{}' "" c --model claude-opus-4-8
+run b25-nolist-default default '{}' "" c --model claude-sonnet-4-6
+run b26-haiku55 haiku '{"availableModels":["claude-opus-5-5","claude-haiku-4-5"]}' "" c $O
+run b27-fable51 fable '{"availableModels":["claude-opus-5-5","claude-fable-5-1"]}' "" c $O
+run b28-opus-5 opus '{}' '{"availableModels":["claude-sonnet-4-6","claude-opus-5"],"availableModelsMatch":"exact"}' c --model claude-sonnet-4-6
+run b29-nolist-1m 'sonnet[1m]' '{}' "" c $O
+run b30-dflt-session sonnet '{"availableModels":["claude-sonnet-4-6"]}' "" c
+wait; cat out/b[0-9]*-$w.txt | grep '^b'
+
+### ex.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0; export SETUP=cmds.sh
+run(){ l=$1; cm=$2; s=$3; m=$4; pre=$5; shift 5; f=$(echo $cm|tr -d '[]'); CM="$cm" PROMPT="/$pre-$f" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+O="--model claude-opus-5-5"; D(){ echo "{\"deniedModels\":$1}"; }; S4="--model claude-sonnet-4-6"
+run e01 sonnet '{}' "$(D '["claude-sonnet-5"]')" c $O
+run e02 opus '{}' "$(D '["claude-opus-5"]')" c $S4
+run e03 opus '{}' "$(D '["claude-opus-5-6","claude-opus-5-5"]')" c $S4
+run e04 fable '{}' "$(D '["claude-fable-5-2","claude-fable-5-1"]')" c $O
+run e05 haiku '{}' "$(D '["claude-haiku-5-5"]')" c $O
+run e06 'sonnet[1m]' '{}' "$(D '["claude-sonnet-5"]')" c $O
+run e07 'opus[1m]' '{"availableModels":["claude-sonnet-4-6","claude-opus-4-7"]}' '' c $S4
+run e08 best '{"availableModels":["claude-sonnet-4-6"]}' '' c $S4
+run e09 best '{}' "$(D '["opus"]')" c $S4
+run e10 opusplan '{"availableModels":["claude-opus-4-8","claude-sonnet-5-5"]}' '' c --model claude-opus-4-8
+run e11 opusplan '{"availableModels":["claude-opus-4-8","claude-sonnet-4-6"]}' '' c --model claude-opus-4-8
+run e12 'haiku[1m]' '{"availableModels":["claude-opus-4-8","claude-haiku-4-5"]}' '' c --model claude-opus-4-8
+run e13 best '{}' '{"availableModels":["claude-sonnet-4-6"],"availableModelsMatch":"exact"}' c $S4
+run e14 'sonnet[1m]' '{"availableModels":["claude-opus-4-8"]}' '' c --model claude-opus-4-8
+run e15 default '{"availableModels":["claude-sonnet-4-6"]}' '' c $S4
+run e16 sonnet '{"availableModels":["sonnet"]}' '' c $O
+run e17 opusplan '{}' "$(D '["claude-sonnet-5-6"]')" c --model claude-opus-4-8
+wait; cat out/e[0-9]*-$w.txt | grep '^e'
+
+### f.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0; export SETUP=cmds.sh
+run(){ l=$1; cm=$2; s=$3; m=$4; pre=$5; shift 5; f=$(echo $cm|tr -d '[]'); CM="$cm" PROMPT="/$pre-$f" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; AE(){ echo "{\"availableModels\":$1,\"enforceAvailableModels\":true}"; }
+F="--model claude-fable-5-2"; H="--model claude-haiku-5-5"
+for v in 4-8 4-7 4-6 4-5 4-1; do run f-opus-$v opus "$(A "[\"claude-haiku-5-5\",\"claude-opus-$v\"]")" '' c $H; done
+for v in 4-7 4-6 4-5; do run f-opus1m-$v 'opus[1m]' "$(A "[\"claude-haiku-5-5\",\"claude-opus-$v\"]")" '' c $H; done
+for v in 4-6 4-5; do run f-sonnet1m-$v 'sonnet[1m]' "$(A "[\"claude-haiku-5-5\",\"claude-sonnet-$v\"]")" '' c $H; done
+run f-fable-5 fable '{}' '{"availableModels":["claude-haiku-5-5","claude-fable-5"],"availableModelsMatch":"exact"}' c $H
+run f-haiku1m-45 'haiku[1m]' "$(A '["claude-fable-5-2","claude-haiku-4-5"]')" '' c $F
+run g01-opus-dflt opus "$(A '["claude-sonnet-4-6"]')" '' c --model claude-sonnet-4-6
+run g02-full-dflt claude-opus-5-6 "$(A '["claude-sonnet-4-6"]')" '' c --model claude-sonnet-4-6
+run g03-best-enf best "$(AE '["claude-sonnet-4-6"]')" '' c --model claude-sonnet-4-6
+run g04-opus-enf opus "$(AE '["claude-sonnet-4-6"]')" '' c --model claude-sonnet-4-6
+run g05-opus1m-dflt 'opus[1m]' "$(A '["claude-sonnet-4-6"]')" '' c --model claude-sonnet-4-6
+run g06-best-list best "$(A '["claude-sonnet-4-6","claude-opus-5-5"]')" '' c --model claude-sonnet-4-6
+run g07-best-enf best "$(AE '["claude-sonnet-4-6","claude-opus-5-5"]')" '' c --model claude-sonnet-4-6
+run g08-named-dflt sonnet "$(A '["claude-sonnet-4-6"]')" '' c --model claude-opus-5-6
+run g09-named-opus sonnet "$(A '["claude-sonnet-4-6"]')" '' c --model opus
+run g10-pinned sonnet "$(A '["claude-opus-5-5"]')" '' c --model claude-opus-5-5
+X=ANTHROPIC_DEFAULT_SONNET_MODEL=my-sonnet run g11-env sonnet "$(A '["claude-opus-5-5"]')" '' c --model claude-opus-5-5
+X=ANTHROPIC_DEFAULT_SONNET_MODEL=my-sonnet run g12-env sonnet "$(A '["claude-opus-5-5","claude-sonnet-5-5"]')" '' c --model claude-opus-5-5
+X=ANTHROPIC_DEFAULT_SONNET_MODEL=my-sonnet run g13-env sonnet "$(A '["claude-opus-5-5","my-sonnet"]')" '' c --model claude-opus-5-5
+X=ANTHROPIC_DEFAULT_SONNET_MODEL=my-sonnet run g14-env sonnet "$(A '["claude-opus-5-5","sonnet"]')" '' c --model claude-opus-5-5
+wait; cat out/[fg]-*-$w.txt out/g[0-9]*-$w.txt | grep '^[fg]\|estrict'
+
+### nm.sh
+#!/bin/bash
+# --model NAME under a list
+cd $(dirname $0); w=$1; i=0
+run(){ l=$1; mo=$2; s=$3; m=$4; shift 4; S="$s" M="$m" ./p.sh $l $w --model "$mo" "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }
+run n01 sonnet "$(A '["claude-sonnet-5-5"]')" ''
+run n02 sonnet "$(A '["claude-sonnet-4-6"]')" ''
+run n03 sonnet '{}' "$(D '["claude-sonnet-5-6"]')"
+run n04 sonnet '{}' "$(D '["claude-sonnet-5-6","claude-sonnet-5-5"]')"
+run n05 sonnet '{}' "$(D '["claude-sonnet-5"]')"
+run n06 opus "$(A '["claude-opus-5-5"]')" ''
+run n07 opus "$(A '["claude-sonnet-5-5"]')" ''
+run n08 claude-opus-5-6 "$(A '["claude-sonnet-5-5"]')" ''
+run n09 best "$(A '["claude-sonnet-5-5"]')" ''
+run n10 best "$(A '["claude-opus-5-5"]')" ''
+run n11 opusplan "$(A '["claude-sonnet-5-5"]')" ''
+run n12 opusplan "$(A '["claude-sonnet-5-5","claude-opus-5-5"]')" ''
+run n13 haiku "$(A '["claude-sonnet-5-5","claude-haiku-4-5"]')" ''
+run n14 'sonnet[1m]' "$(A '["claude-sonnet-4-6"]')" ''
+run n15 default "$(A '["claude-sonnet-4-6"]')" ''
+run n16 sonnet "$(A '[]')" ''
+run n17 opus "$(A '[]')" ''
+run n18 claude-opus-5-6 "$(A '[]')" ''
+run n19 fable '{}' "$(D '["claude-fable-5-2"]')"
+run n20 opusplan '{}' "$(D '["claude-sonnet-5-6"]')"
+run n21 opusplan "$(A '["claude-sonnet-5-5"]')" '' --permission-mode plan
+run n22 opusplan "$(A '["sonnet"]')" '' --permission-mode plan
+run n23 opusplan "$(A '["sonnet","claude-opus-4-8"]')" '' --permission-mode plan
+run n24 haiku "$(A '["haiku"]')" '' --permission-mode plan
+run n25 haiku "$(A '["haiku","claude-sonnet-4-6"]')" '' --permission-mode plan
+run n26 opusplan '{}' "$(D '["opus"]')" --permission-mode plan
+run n27 opusplan '{}' "$(D '["claude-opus-5-6","claude-opus-5-5"]')" --permission-mode plan
+run n28 haiku '{}' "$(D '["sonnet"]')" --permission-mode plan
+run n29 opus '{"availableModels":["claude-sonnet-5-5"],"enforceAvailableModels":true}' ''
+wait; cat out/n[0-9]*-$w.txt | grep '^n\|estrict'
+
+### h.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0
+run(){ l=$1; s=$2; m=$3; shift 3; S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }; AE(){ echo "{\"availableModels\":$1,\"enforceAvailableModels\":true}"; }
+XE(){ echo "{\"availableModels\":$1,\"enforceAvailableModels\":true,\"availableModelsMatch\":\"exact\"}"; }
+run h01-exact-opus5 '{}' "$(XE '["claude-sonnet-5-5","claude-opus-5"]')"
+run h02-exact-opus5-first '{}' "$(XE '["claude-opus-5-5","claude-opus-5"]')"
+run h03-deny-junk "$(AE '["nonsense"]')" "$(D '["claude-opus-5-5"]')"
+run h04-deny-prev "$(AE '["claude-sonnet-5-5","claude-opus-5-5"]')" "$(D '["claude-opus-5-5"]')"
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h05-env-other "$(AE '["claude-sonnet-5-5"]')" ''
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h06-env-builtin "$(AE '["claude-sonnet-5-5","claude-opus-5-6"]')" ''
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h07-env-listed "$(AE '["claude-sonnet-5-5","my-opus"]')" ''
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h08-env-alias "$(AE '["sonnet","opus"]')" ''
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h09-env-noenf "$(A '["claude-sonnet-5-5"]')" ''
+X="ANTHROPIC_DEFAULT_MODEL=claude-haiku-5-5" run h10-dm-enf "$(AE '["claude-sonnet-5-5","claude-haiku-5-5"]')" ''
+X="ANTHROPIC_DEFAULT_MODEL=claude-haiku-5-5" run h11-dm "$(A '["claude-sonnet-5-5","claude-haiku-5-5"]')" ''
+X="ANTHROPIC_DEFAULT_MODEL=claude-haiku-5-5" run h12-dm-bad "$(A '["claude-sonnet-5-5"]')" ''
+X="ANTHROPIC_MODEL=sonnet" run h13-em-step "$(A '["claude-sonnet-4-6"]')" ''
+X="ANTHROPIC_MODEL=claude-haiku-5-5" run h14-em-bad "$(A '["claude-sonnet-4-6"]')" ''
+run h15-set-step '{"availableModels":["claude-sonnet-4-6"],"model":"sonnet"}' ''
+run h16-set-bad '{"availableModels":["claude-sonnet-4-6"],"model":"claude-haiku-5-5"}' ''
+X="ANTHROPIC_DEFAULT_SONNET_MODEL=my-sonnet" run h17-enf-sonnet-env "$(AE '["sonnet"]')" ''
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h18-env-deny '{}' "$(D '["my-opus"]')"
+X="ANTHROPIC_DEFAULT_OPUS_MODEL=my-opus" run h19-env-deny '{}' "$(D '["opus"]')"
+for v in 4-7 4-6 4-5 4-1 4; do run i-opus-$v "$(A "[\"claude-opus-$v\"]")" '' --model opus; done
+for v in 4-5 4 3-7; do run i-sonnet-$v "$(A "[\"claude-sonnet-$v\"]")" '' --model sonnet; done
+for v in 4-7 4-6 4-5; do run i-opus1m-$v "$(A "[\"claude-opus-$v\"]")" '' --model 'opus[1m]'; done
+run i-sonnet1m-4-5 "$(A '["claude-sonnet-4-5"]')" '' --model 'sonnet[1m]'
+run i-haiku-3-5 "$(A '["claude-3-5-haiku"]')" '' --model haiku
+run i-haiku1m "$(A '["claude-haiku-4-5"]')" '' --model 'haiku[1m]'
+run i-fable-5 '{}' "$(D '["claude-fable-5-2","claude-fable-5-1"]')" --model fable
+run i-fable-none '{}' "$(D '["claude-fable-5"]')" --model fable
+for v in 4-8 4-7 4-6; do run j-dopus-$v '{}' "$(D "[\"claude-opus-5\",\"claude-opus-4-8\",\"claude-opus-4-$((${v#4-}))\"]")"; done
+PROMPT="/model sonnet" run k01-slash "$(A '["claude-sonnet-4-6"]')" ''
+PROMPT="/model claude-haiku-5-5" run k02-slash "$(A '["claude-sonnet-4-6"]')" ''
+PROMPT="/model opus" run k03-slash "$(A '["claude-sonnet-4-6"]')" ''
+PROMPT="/model default" run k04-slash "$(AE '["claude-sonnet-4-6"]')" ''
+PROMPT="/model best" run k05-slash "$(A '["claude-sonnet-4-6"]')" ''
+PROMPT="/model sonnet" run k06-slash '{}' "$(D '["claude-sonnet-5-6"]')"
+PROMPT="/model haiku" run k07-slash "$(A '["claude-sonnet-4-6"]')" ''
+wait; cat out/[h][0-9]*-$w.txt out/[ijk]*-$w.txt | grep -v 'OK.$'
+
+### ag.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0; export SETUP=agent.sh TL=12
+# label callmodel defmodel settings managed args
+run(){ l=$1; cm=$2; export AM="$3"; s=$4; m=$5; shift 5
+[ -n "$cm" ] && cm=",\"model\":\"$cm\""
+SCR='{"rules":[{"name":"sub","match":{"prompt":"zsub","step":0},"reply":{"content":[{"type":"text","text":"sub done"}]}},{"name":"call","match":{"prompt":"say hi","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","name":"Agent","input":{"description":"probe","prompt":"zsub: go","subagent_type":"probe-ag","run_in_background":false'$cm'}}]}},{"name":"fin","match":{"prompt":"say hi","step":1},"reply":{"content":[{"type":"text","text":"Done."}]}}]}'
+SCR="$SCR" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }; O="--model claude-opus-5-5"; F="--model claude-haiku-5-5"
+L='{"availableModels":["claude-opus-5-5","claude-sonnet-4-6"]}'
+run p01-call sonnet '' '{}' '' $O
+run p02-call sonnet '' "$L" '' $O
+run p03-call-55 sonnet '' "$(A '["claude-opus-5-5","claude-sonnet-5-5"]')" '' $O
+run p04-call-none sonnet '' "$(A '["claude-opus-5-5"]')" '' $O
+run p05-call-deny sonnet '' '{}' "$(D '["claude-sonnet-5-6","claude-sonnet-5-5"]')" $O
+run p06-call-denyfam sonnet '' '{}' "$(D '["sonnet"]')" $O
+run p07-def sonnet-none sonnet '{}' '' $O
+run p08-def '' sonnet "$L" '' $O
+run p09-def-55 '' sonnet "$(A '["claude-opus-5-5","claude-sonnet-5-5"]')" '' $O
+run p10-def-none '' sonnet "$(A '["claude-opus-5-5"]')" '' $O
+run p11-def-full '' claude-sonnet-5-5 "$L" '' $O
+run p12-def-fullok '' claude-sonnet-4-6 "$L" '' $O
+run p13-def-short '' sonnet-4-6 "$L" '' $O
+run p14-def-deny '' claude-sonnet-5-5 '{}' "$(D '["sonnet"]')" $O
+run p15-haiku haiku '' "$(A '["claude-opus-5-5","claude-haiku-4-5"]')" '' $O
+run p16-opus opus '' "$(A '["claude-haiku-5-5","claude-opus-4-6"]')" '' $F
+run p17-opus-dflt opus '' "$(A '["claude-haiku-5-5"]')" '' $F
+run p18-def-best '' best "$(A '["claude-haiku-5-5"]')" '' $F
+run p19-def-opusplan '' opusplan "$(A '["claude-haiku-5-5","claude-sonnet-5-5"]')" '' $F
+run p20-def-1m '' 'sonnet[1m]' "$L" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=sonnet run q01-env '' '' "$L" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5 run q02-env '' '' "$L" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=claude-sonnet-4-6 run q03-env '' '' "$L" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=sonnet run q04-env '' '' '{}' "$(D '["sonnet"]')" $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5 run q05-env-call sonnet '' "$(A '["claude-opus-5-5","claude-sonnet-5-5"]')" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5 run q06-env-callbad sonnet '' "$(A '["claude-opus-5-5","claude-haiku-5-5"]')" '' $O
+X=CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5 run q07-env-defbad '' claude-sonnet-5-5 "$(A '["claude-opus-5-5","claude-haiku-5-5"]')" '' $O
+run q08-callbad-defok sonnet claude-haiku-5-5 "$(A '["claude-opus-5-5","claude-haiku-5-5"]')" '' $O
+wait; cat out/[pq][0-9]*-$w.txt | grep '^[pq]\|estrict\|allow'
+
+### hk.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0; export TL=30
+run(){ l=$1; t=$2; hm=$3; s=$4; m=$5; shift 5; [ -n "$hm" ] && hm=",\"model\":\"$hm\""
+S="{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"$t\",\"prompt\":\"zhook check\"$hm}]}]}$s}"
+SCR='{"rules":[{"name":"h","match":{"last":"zhook"},"times":3,"reply":{"content":[{"type":"text","text":"{\"ok\": true}"}]}}]}'
+SCR="$SCR" S="$S" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo ",\"availableModels\":$1"; }; D(){ echo "{\"deniedModels\":$1}"; }; O="--model claude-opus-5-5"
+run r01-none prompt '' '' '' $O
+run r02-none-list prompt '' "$(A '["claude-opus-5-5"]')" '' $O
+run r03-none-deny prompt '' '' "$(D '["haiku"]')" $O
+run r04-sonnet-list prompt sonnet "$(A '["claude-opus-5-5"]')" '' $O
+run r05-full-list prompt claude-sonnet-5-5 "$(A '["claude-opus-5-5"]')" '' $O
+run r06-full-deny prompt claude-sonnet-5-5 '' "$(D '["sonnet"]')" $O
+run r07-alias-deny prompt sonnet '' "$(D '["sonnet"]')" $O
+run r08-alias-denynew prompt sonnet '' "$(D '["claude-sonnet-5-6","claude-sonnet-5-5"]')" $O
+run r11-agent-none agent '' "$(A '["claude-opus-5-5"]')" '' $O
+run r12-agent-none-deny agent '' '' "$(D '["haiku"]')" $O
+run r13-agent-full-list agent claude-sonnet-5-5 "$(A '["claude-opus-5-5"]')" '' $O
+run r14-agent-full-deny agent claude-sonnet-5-5 '' "$(D '["sonnet"]')" $O
+run r15-agent-alias-deny agent sonnet '' "$(D '["sonnet"]')" $O
+X="ANTHROPIC_SMALL_FAST_MODEL=claude-sonnet-5-5" run r21-sf-list prompt '' "$(A '["claude-opus-5-5"]')" '' $O
+X="ANTHROPIC_SMALL_FAST_MODEL=claude-sonnet-5-5" run r22-sf-deny prompt '' '' "$(D '["sonnet"]')" $O
+X="ANTHROPIC_DEFAULT_HAIKU_MODEL=my-haiku" run r23-haiku-deny prompt '' '' "$(D '["my-haiku"]')" $O
+run r24-exact prompt '' '' '{"availableModels":["claude-opus-5-5"],"availableModelsMatch":"exact"}' $O
+wait; cat out/r[0-9]*-$w.txt | grep '^r'
+
+### fb.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0
+run(){ l=$1; s=$2; m=$3; shift 3
+SCR='{"rules":[{"name":"x","match":{"model":"claude-opus-5-5"},"reply":{"status":404,"error_type":"not_found_error","message":"model: claude-opus-5-5"}},{"name":"y","match":{"model":"claude-opus-5-6"},"reply":{"status":404,"error_type":"not_found_error","message":"model: claude-opus-5-6"}}]}'
+SCR="$SCR" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }; O="--model claude-opus-5-5"
+run s01 '{}' '' $O --fallback-model sonnet
+run s02 "$(A '["claude-opus-5-5","claude-sonnet-4-6"]')" '' $O --fallback-model sonnet
+run s03 "$(A '["claude-opus-5-5"]')" '' $O --fallback-model sonnet
+run s04 "$(A '["claude-opus-5-5"]')" '' $O --fallback-model claude-haiku-5-5,claude-sonnet-5-5
+run s05 "$(A '["claude-opus-5-5","claude-sonnet-5-5"]')" '' $O --fallback-model claude-haiku-5-5,claude-sonnet-5-5
+run s06 '{}' "$(D '["claude-sonnet-5-6"]')" $O --fallback-model sonnet
+run s07 '{}' "$(D '["sonnet"]')" $O --fallback-model claude-sonnet-5-5
+run s08 '{"availableModels":["claude-opus-5-5","claude-haiku-5-5"],"fallbackModel":["claude-sonnet-5-5","haiku"]}' '' $O
+run s09 "$(A '["claude-opus-5-5"]')" '' $O --fallback-model default
+run s10 '{"availableModels":["claude-opus-5-5","claude-sonnet-4-6"],"enforceAvailableModels":true}' '' $O --fallback-model default
+run s11 "$(A '["claude-sonnet-5-5"]')" ''
+run s12 '{}' "$(D '["claude-opus-5"]')" --model opus
+run s13 "$(A '["claude-opus-5-5","claude-opus-5-6"]')" '' --model opus
+wait; cat out/s[0-9]*-$w.txt | cut -c1-330
+
+### fb2.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0
+run(){ l=$1; s=$2; m=$3; shift 3
+R(){ echo "{\"name\":\"$1\",\"match\":{\"model\":\"$1\"},\"reply\":{\"status\":404,\"error_type\":\"not_found_error\",\"message\":\"model: $1\"}}"; }
+SCR="{\"rules\":[$(R claude-opus-5-6),$(R claude-opus-5-5),$(R claude-sonnet-5-6),$(R claude-sonnet-5-5)]}"
+SCR="$SCR" S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }
+run t01 '{}' ''
+run t02 '{}' "$(D '["claude-opus-5-5"]')"
+run t03 "$(A '["claude-sonnet-5-6"]')" '' --model sonnet
+run t04 "$(A '["claude-sonnet-5-6","claude-sonnet-4-6"]')" '' --model sonnet
+run t05 '{}' '' --model sonnet
+run t06 '{}' "$(D '["claude-sonnet-5-5"]')" --model sonnet
+run t07 "$(A '["claude-sonnet-5-5","claude-sonnet-5"]')" '' --model sonnet
+run t08 '{"availableModels":["claude-sonnet-5-5"],"enforceAvailableModels":true}' ''
+run t09 '{"availableModels":["claude-opus-5-6"],"enforceAvailableModels":true}' ''
+run t10 "$(A '["claude-haiku-5-5"]')" '' 
+wait; cat out/t[0-9]*-$w.txt | grep ^t;
+
+### u.sh
+#!/bin/bash
+cd $(dirname $0); w=$1; i=0
+run(){ l=$1; s=$2; m=$3; shift 3; S="$s" M="$m" ./p.sh $l $w "$@" >out/$l-$w.txt 2>&1 & i=$((i+1)); [ $((i%6)) = 0 ] && wait; }
+A(){ echo "{\"availableModels\":$1}"; }; D(){ echo "{\"deniedModels\":$1}"; }; AE(){ echo "{\"availableModels\":$1,\"enforceAvailableModels\":true}"; }
+X_(){ echo "{\"availableModels\":$1,\"availableModelsMatch\":\"exact\"}"; }
+run u01-narrow "$(A '["opus","claude-opus-4-8","claude-haiku-5-5"]')" '' --model claude-opus-4-7
+run u02-narrow-alias "$(A '["sonnet","claude-sonnet-4-6"]')" '' --model sonnet
+run u03-narrow-enf "$(AE '["sonnet","claude-sonnet-4-6"]')" ''
+run u04-default-entry "$(AE '["default","claude-haiku-5-5"]')" ''
+run u05-best-entry "$(A '["best","claude-haiku-5-5"]')" '' --model claude-opus-5-5
+run u06-opusplan-entry "$(A '["opusplan"]')" '' --model claude-sonnet-5-6
+run u07-opusplan-entry "$(A '["opusplan"]')" '' --model sonnet
+run u08-opusplan-entry "$(A '["opusplan"]')" '' --model claude-sonnet-5-5
+run u09-haiku45 "$(AE '["claude-haiku-4-5"]')" ''
+run u10-exact-short '{}' "$(X_ '["sonnet-4-6"]')" --model claude-sonnet-4-6
+run u11-exact-1m '{}' "$(X_ '["sonnet[1m]"]')" --model claude-sonnet-4-6
+run u12-claude-opus-fam '{}' "$(X_ '["claude-opus"]')" --model claude-opus-4-8
+run u13-dated "$(A '["claude-haiku-4-5"]')" '' --model claude-haiku-4-5-20251001
+run u14-dated2 "$(A '["claude-haiku-4-5-20251001"]')" '' --model claude-haiku-4-5
+run u15-fast "$(D '["x"]')" "$(D '["claude-opus-5-5"]')" --model claude-opus-5-5-20260901
+run u16-name-route "$(A '["claude-sonnet-5-5"]')" '' --model anthropic/claude-sonnet-5-5
+run u17-short-model "$(A '["claude-sonnet-4-6"]')" '' --model sonnet-4-6
+run u18-short-deny '{}' "$(D '["claude-sonnet-4-6"]')" --model sonnet-4-6
+run u19-deny-short '{}' "$(D '["sonnet-4-6"]')" --model claude-sonnet-4-6
+run u20-prefix-46 "$(A '["claude-sonnet-4"]')" '' --model claude-sonnet-4-6
+run u21-nobound "$(A '["opus-4"]')" '' --model claude-opus-4-8
+run u22-1m-named "$(A '["claude-sonnet-4-6"]')" '' --model 'claude-sonnet-4-6[1m]'
+run u23-1m-entry "$(A '["claude-sonnet-4-6[1m]"]')" '' --model claude-sonnet-4-6
+run u24-user-deny "$(D '["sonnet"]')" '' --model claude-sonnet-5-5
+run u25-deny-best '{}' "$(D '["best"]')"
+run u26-exact-user "$(X_ '["claude-sonnet-5"]')" '' --model claude-sonnet-5-5
+wait; cat out/u[0-9]*-$w.txt | grep '^u\|estrict'
+

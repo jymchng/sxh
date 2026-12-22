@@ -214,6 +214,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			out := dto.FromSession(sess)
 			out.SocketPath = s.socks.Path(sess.ID)
+			out.ModelNotice = app.ModelRestriction(sess)
 			return out, nil
 		}},
 		{Method: methods.SessionUpdate, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -274,10 +275,17 @@ func coreRoutes(s *Server) []RouteSpec {
 					return nil, jsonrpc.InvalidParams("confirm_model_switch: " + err.Error())
 				}
 			}
+			// typed_model is not a key either: a user typed the model's
+			// name after /model.
+			if v, ok := raw["typed_model"]; ok {
+				if err := json.Unmarshal(v, &opts.TypedModel); err != nil {
+					return nil, jsonrpc.InvalidParams("typed_model: " + err.Error())
+				}
+			}
 			known := app.ConfigKeys()
 			changes := map[string]string{}
 			for key, v := range raw {
-				if key == "session_id" || key == "confirm_model_switch" || len(v) == 0 || string(v) == "null" {
+				if key == "session_id" || key == "confirm_model_switch" || key == "typed_model" || len(v) == 0 || string(v) == "null" {
 					continue
 				}
 				if !slices.Contains(known, key) {
@@ -301,7 +309,9 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
-			return dto.FromSession(sess), nil
+			out := dto.FromSession(sess)
+			out.ModelNotice = app.ModelRestriction(sess)
+			return out, nil
 		}},
 		{Method: methods.SessionArchive, Role: adm, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			p, perr := sessionParams(params)

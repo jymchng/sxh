@@ -755,7 +755,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if turn.ID == "" {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown})
 		if err != nil {
-			fmt.Fprintln(r.errw, "sxh: submit:", err)
+			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
 		}
 	}

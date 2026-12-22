@@ -73,6 +73,50 @@ func (m *AgentsModule) subagentModelChoice(call, def string) string {
 	return ""
 }
 
+// childModel is the model a child of parent asks for (subagentModelChoice)
+// on its provider, "" for the parent's, and the family alias that chose
+// it. cfg is the child's configuration so far. Under availableModels or
+// deniedModels a choice that is not allowed gives the newest allowed
+// model of its family, else the configured default subagent model when
+// that is allowed, else the parent's model; a definition's model is not
+// tried after the call's (Claude Code 2.1.354).
+func (m *AgentsModule) childModel(ctx context.Context, parent *session.Session, cfg map[string]string, call, def string) (id, alias string) {
+	choice := m.subagentModelChoice(call, def)
+	if choice == "" {
+		return "", ""
+	}
+	id = m.s.agentModel(ctx, parent, cfg, choice)
+	rule := m.s.modelRule(parent)
+	if rule == nil {
+		if id != "" && isAgentModelAlias(choice) {
+			alias = strings.ToLower(choice)
+		}
+		return id, alias
+	}
+	prov, _ := m.s.ModelSelection(&session.Session{ID: parent.ID, WorkspacePath: parent.WorkspacePath, Config: cfg})
+	for _, c := range []string{choice, strings.TrimSpace(m.s.cfg.Agents.SubagentModel)} {
+		if inheritsModel(c) {
+			break
+		}
+		id := m.s.agentModel(ctx, parent, cfg, c)
+		if id == "" {
+			continue
+		}
+		want := m.s.canonicalModel(ctx, prov, id)
+		switch use := rule.agent(prov, c, want); use {
+		case "":
+		case want:
+			if isAgentModelAlias(c) {
+				alias = strings.ToLower(c)
+			}
+			return id, alias
+		default:
+			return use, ""
+		}
+	}
+	return "", ""
+}
+
 // agentModel maps a model choice onto the child's provider: an alias to
 // a model id ("" when the provider has no model for it: inherit), any
 // other name unchanged. cfg is the child's configuration so far (the
@@ -165,7 +209,8 @@ func (s *Services) largeEnoughModel(ctx context.Context, parent *session.Session
 		return "", true
 	}
 	_, parentModel := s.ModelSelection(parent)
-	for _, c := range []string{s.aliasModel(ctx, prov, "opus"), parentModel} {
+	opus := s.AllowedModel(parent, prov, "opus", s.aliasModel(ctx, prov, "opus"))
+	for _, c := range []string{opus, parentModel} {
 		if c != "" && !s.smallModel(prov, c) {
 			return c, true
 		}

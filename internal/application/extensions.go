@@ -737,13 +737,24 @@ func (s *Services) RunSessionTool(ctx context.Context, sessionID, turnID, callID
 // SkillModel maps a skill's frontmatter "model" onto the session's
 // provider, as a subagent's model choice is: an alias ("haiku",
 // "sonnet", "opus") to a model id, "inherit" and "" to "" (the session's
-// model), any other name unchanged.
+// model), any other name unchanged. A model the settings do not allow
+// gives way to an allowed one of its family, else to the session's
+// (modelRule.skill).
 func (s *Services) SkillModel(ctx context.Context, sessionID, choice string) string {
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return ""
 	}
-	return s.agentModel(ctx, sess, sess.Config, choice)
+	id := s.agentModel(ctx, sess, sess.Config, choice)
+	if rule := s.modelRule(sess); rule != nil && id != "" {
+		prov, _ := s.ModelSelection(sess)
+		choice = strings.TrimSpace(choice)
+		want := s.canonicalModel(ctx, prov, id)
+		if use := rule.skill(prov, choice, want); use != want {
+			return use
+		}
+	}
+	return id
 }
 
 // CommandDescriber returns the description of a skill of a session ("":

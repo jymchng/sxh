@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -765,4 +766,34 @@ func TestModelEnvNote(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
 	f.command("/model default")
 	wantRecord(t, f, "model", "default", "Set model to `gpt-6-luna (default)` and saved as your default for new sessions\n     ANTHROPIC_MODEL is set to `gpt-6-luna` — new sessions use that while it is set", "", false)
+}
+
+// OWN-105 (Claude Code 2.1.354): a typed name of the default model is
+// refused when the list leaves it out, a family alias with an older
+// model on the list goes to the daemon, and "default" always does.
+func TestModelTypedUnderAvailableModels(t *testing.T) {
+	a := modelAllow{set: true, entries: []string{"claude-sonnet-4-6"}}
+	l := modelList{}
+	for name, want := range map[string]bool{"sonnet": true, "sonnet[1m]": true, "opus": false, "haiku": false, "claude-sonnet-5-5": false} {
+		if got := a.allowsTyped(name, l); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	if d := (modelAllow{denied: []string{"claude-sonnet-5-5"}}); !d.allowsTyped("sonnet", l) {
+		t.Error("deniedModels: the daemon chooses the family's allowed model")
+	}
+	if got := noticeModel(`Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.`); got != "claude-sonnet-4-6" {
+		t.Errorf("notice model %q", got)
+	}
+}
+
+// A typed name is the daemon's to judge (typed_model), whose refusal is
+// shown as it is.
+func TestModelTypedIsMarked(t *testing.T) {
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort", "model_notice")
+	f.command("/model claude-opus-5-5")
+	calls := f.link.CallsTo("session.configure")
+	if len(calls) == 0 || !strings.Contains(fmt.Sprint(calls[len(calls)-1]), "typed_model") {
+		t.Fatalf("session.configure calls %v", calls)
+	}
 }

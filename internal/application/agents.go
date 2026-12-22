@@ -1372,13 +1372,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	// Model (AGENT-30..33, agents_model.go): the call's, else the
 	// definition's, else agents.subagent_model, else the parent's
 	// (inherited above); an alias maps onto the session's provider.
-	if choice := m.subagentModelChoice(req.Model, def.Model); choice != "" {
-		if id := m.s.agentModel(ctx, parent, cfg, choice); id != "" {
-			cfg[ConfigModel] = id
-			if isAgentModelAlias(choice) {
-				// The family alias that chose it (its step down).
-				cfg[ConfigModelAlias] = strings.ToLower(strings.TrimSpace(choice))
-			}
+	if id, alias := m.childModel(ctx, parent, cfg, req.Model, def.Model); id != "" {
+		cfg[ConfigModel] = id
+		if alias != "" {
+			cfg[ConfigModelAlias] = alias // its step down
 		}
 	}
 	// agents.subagent_no_small_models (AGENT-34): a fork may run small.

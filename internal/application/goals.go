@@ -238,7 +238,7 @@ func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user stri
 		return goals.Completion{}, err
 	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
-	c := m.s.cfg.Goals
+	c, own := m.s.cfg.Goals, ms
 	if c.Provider != "" {
 		prov, err := m.s.provReg.Get(c.Provider)
 		if err != nil {
@@ -251,7 +251,10 @@ func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user stri
 	} else {
 		// Claude Code's goal check is a prompt hook: without a model of
 		// its own it runs on the small, fast model.
-		ms.Model = m.s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model)
+		ms.Model = m.s.smallFastModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model)
+	}
+	if use := m.s.helperModel(sess, ms.Model, own.Model); use != ms.Model {
+		ms = own
 	}
 	out := goals.Completion{Provider: ms.ProviderName, Model: ms.Model}
 	stream, err := ms.Provider.CreateResponse(ctx, providers.Request{
