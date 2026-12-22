@@ -380,16 +380,44 @@ func (s *Services) midTurnBoundary(ctx context.Context, cs *agent.CallState) ([]
 		s.log.Warn("midturn: list queued", "session", cs.SessionID, "err", err)
 		return nil, nil
 	}
-	found := false
+	var foldable []*turn.Turn
 	for _, q := range queued {
 		if midTurnFoldable(q) {
-			found = true
-			break
+			foldable = append(foldable, q)
 		}
 	}
-	if !found {
+	if len(foldable) == 0 {
 		return nil, nil
 	}
+	if deliver := s.messagesBefore.Load(); deliver != nil {
+		// Queued input and the messages of agents are read in the order
+		// they came (2.1.354: an agent's message before the notice that
+		// it finished).
+		var out []providers.Message
+		for _, q := range foldable {
+			msgs, err := (*deliver)(ctx, cs.SessionID, cs.TurnID, cs.Iteration, q.CreatedAt)
+			if err != nil {
+				return out, err
+			}
+			out = append(out, msgs...)
+			msgs, err = s.takeMidTurn(ctx, cs, q.ID)
+			if err != nil {
+				return out, nil
+			}
+			out = append(out, msgs...)
+		}
+		return out, nil
+	}
+	out, err := s.takeMidTurn(ctx, cs, "")
+	if err != nil {
+		return nil, nil // they stay queued: a later boundary or the turn's end
+	}
+	return out, nil
+}
+
+// takeMidTurn hands the queued prompts, or only the prompt only, to the
+// running turn; a failure is logged.
+func (s *Services) takeMidTurn(ctx context.Context, cs *agent.CallState, only string) ([]providers.Message, error) {
 	s.ext.mu.RLock()
 	hooked := len(s.ext.midTurn) > 0
 	s.ext.mu.RUnlock()
@@ -397,12 +425,12 @@ func (s *Services) midTurnBoundary(ctx context.Context, cs *agent.CallState) ([]
 	if hooked {
 		timeout += TurnStartHookTimeout
 	}
-	res, err := s.askActorWithin(ctx, cs.SessionID, cmdMidTurn{turnID: cs.TurnID, iteration: cs.Iteration, workspace: cs.WorkspacePath}, timeout)
+	res, err := s.askActorWithin(ctx, cs.SessionID, cmdMidTurn{turnID: cs.TurnID, iteration: cs.Iteration, workspace: cs.WorkspacePath, only: only}, timeout)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("midturn: deliver queued prompts", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
 		}
-		return nil, nil // they stay queued: a later boundary or the turn's end
+		return nil, err
 	}
 	out, _ := res.([]providers.Message)
 	return out, nil
@@ -415,6 +443,7 @@ type cmdMidTurn struct {
 	turnID    string
 	iteration int
 	workspace string
+	only      string // take just this queued turn
 }
 
 func (cmdMidTurn) Type() string { return "session/mid-turn" }
@@ -445,7 +474,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		runningMeta bool // the running turn took a command's allowedTools rules
 	)
 	for _, q := range queued {
-		if !midTurnFoldable(q) {
+		if !midTurnFoldable(q) || c.only != "" && q.ID != c.only {
 			continue
 		}
 		dec, herr := s.runMidTurnPromptHooks(ctx, TurnStart{

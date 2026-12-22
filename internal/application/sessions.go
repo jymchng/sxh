@@ -44,6 +44,9 @@ type Services struct {
 	// request (SetCommandDescriber).
 	describerMu sync.Mutex
 	describer   CommandDescriber
+	// messagesBefore delivers the messages of other agents sent to a
+	// running turn before a moment (the agents module's).
+	messagesBefore atomic.Pointer[func(ctx context.Context, sessionID, turnID string, round int, before time.Time) ([]providers.Message, error)]
 
 	cfg Config
 	// states are the live sessions' runtime states (sessionstate.go).

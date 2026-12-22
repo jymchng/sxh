@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/settings"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -838,7 +839,9 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 		case s.ParentSessionID == from.ID && s.Kind == session.KindSubagent:
 			rel = messaging.RelationChild
 		}
-		out = append(out, candidateOf(s, rel))
+		c := candidateOf(s, rel)
+		c.Main = s.ID == root && from.Kind == session.KindSubagent
+		out = append(out, c)
 	}
 	all, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{})
 	if err != nil {
@@ -959,12 +962,20 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	if res.Outcome == messaging.OutcomeResumed && !res.Duplicate {
 		text, out.Resumed = "Resuming agent "+out.Pin.Name, res.ToSessionID
 	}
+	if from, err := m.s.SessionGet(ctx, cc.SessionID); err == nil && from.Kind == session.KindSubagent && !res.Duplicate &&
+		messaging.TargetKeyword(req.To) == messaging.TargetParent && !o.await && res.ToSessionID == m.rootOf(ctx, cc.SessionID) {
+		// To the main conversation, idle or not (2.1.354, live).
+		text, out.Pin = "Message queued for the main conversation's next turn.", nil
+	}
 	if res.Duplicate {
 		text = "Not sent again: an identical message to " + name + " is still waiting to be read (" + res.MessageID + "). " + text
 	}
 	out.Message = text
 	return tools.Result{Output: out.String(), Data: data}, nil
 }
+
+// agentID is the form of an agent's id: sxh's, and Claude Code's.
+var agentID = regexp.MustCompile(`^(?:ses_[0-9a-f]{24}|a[0-9a-f]{16})$`)
 
 // unreachable answers a message to nobody as Claude Code 2.1.354 does
 // (live, zextra): a result that says so, not an error.
@@ -974,6 +985,10 @@ func (m *AgentsModule) unreachable(ctx context.Context, from, to string) tools.R
 		if sess, err := m.s.SessionGet(ctx, from); err == nil && sess.Kind != session.KindSubagent {
 			text = `You are the main conversation — "main" addresses you. Send to a named agent instead.`
 		}
+	}
+	if id := strings.TrimSpace(to); agentID.MatchString(id) {
+		text = `Agent "` + id + `" could not be resumed: No transcript found for agent ID: ` + id +
+			`. If you read this id in a message from another sxh process (e.g. the lead's subagent, seen from a teammate pane), it never ran in this session — reply through "team-lead" or the session that sent it instead of the raw id.`
 	}
 	return tools.Result{Output: sendOutcomeJSON{Message: text}.String(),
 		Data: map[string]any{"reason": messaging.ReasonUnknownTarget, "outcome": "unreachable", "to_name": strings.TrimPrefix(strings.TrimSpace(to), "@")}}
@@ -1124,6 +1139,7 @@ type inboundContent struct {
 	MessageID     string `json:"message_id"`
 	FromSessionID string `json:"from_session_id,omitempty"`
 	FromLabel     string `json:"from_label,omitempty"`
+	FromAgent     string `json:"from_agent,omitempty"` // an agent's name, as SendMessage takes it
 	Relation      string `json:"relation"`
 	Kind          string `json:"kind,omitempty"`
 	Text          string `json:"text"`
@@ -1136,6 +1152,9 @@ type inboundContent struct {
 	// ResumedAfterStop: the message resumed an agent the user had
 	// stopped (Claude Code 2.1.349, ResumedAfterStopText).
 	ResumedAfterStop bool `json:"resumed_after_stop,omitempty"`
+	// Tools are the tools the sender had used that the recipient's
+	// requests did not name yet (handback.ToolsNote).
+	Tools []string `json:"tools_used,omitempty"`
 }
 
 // MetaResumedAfterStop marks a message wake that resumes a subagent the
@@ -1153,6 +1172,12 @@ const ResumedAfterStopText = "The user stopped the background agents, including 
 // previous round is stored, never between a tool call and its result. Errors are logged and
 // leave the messages pending (a delivery problem never fails the turn).
 func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string, round int) ([]providers.Message, error) {
+	return m.deliverSentBefore(ctx, sessionID, turnID, round, time.Time{})
+}
+
+// deliverSentBefore is DeliverAtBoundary for the messages sent before a
+// moment (zero: all of them).
+func (m *AgentsModule) deliverSentBefore(ctx context.Context, sessionID, turnID string, round int, before time.Time) ([]providers.Message, error) {
 	m.expireDue(ctx, sessionID)
 	pending, err := m.msgs.PendingForTx(ctx, m.s.db.SQL(), sessionID)
 	if err != nil || len(pending) == 0 {
@@ -1169,11 +1194,18 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 		}
 	}
 	for i, msg := range pending {
+		if !before.IsZero() && !msg.CreatedAt.Before(before) {
+			break
+		}
 		content := inboundContent{
 			MessageID: msg.ID, FromSessionID: msg.FromSessionID, FromLabel: msg.FromLabel,
 			Relation: msg.Relation, Kind: msg.Kind, Text: msg.Body, Summary: msg.Summary, InReplyTo: msg.InReplyTo,
 			SentAt: msg.CreatedAt.Format(time.RFC3339Nano), Round: round,
 			ResumedAfterStop: resumedAfterStop && len(out) == 0,
+		}
+		if msg.Relation == messaging.RelationChild || msg.Relation == messaging.RelationTree {
+			content.FromAgent = m.agentNameOf(ctx, msg.FromSessionID)
+			content.Tools = m.toolsUnnamed(ctx, sessionID, msg.FromSessionID)
 		}
 		raw, _ := json.Marshal(content)
 		item, err := conversation.New(sessionID, turnID, conversation.InboundMessage, raw)
@@ -1231,11 +1263,32 @@ func (m *AgentsModule) resetHops(sessionID string) {
 	delete(m.loopNoticed, sessionID)
 }
 
+// agentNameOf is the name a session was started with as an agent, "" for
+// none.
+func (m *AgentsModule) agentNameOf(ctx context.Context, sessionID string) string {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return ""
+	}
+	return sess.Metadata[MetaAgentName]
+}
+
+// frameMessage is what the model reads of a message. One that arrives
+// while the model works is a reminder after the tool results, one that
+// starts a turn is the user's message (Claude Code 2.1.354, live:
+// captures cc-2.1.354/told/agent-messages).
 func frameMessage(c inboundContent) providers.Message {
-	blocks := []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
-		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, Relation: c.Relation, Body: c.Text,
+	text := messaging.Frame(messaging.Envelope{
+		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, FromAgent: c.FromAgent, Relation: c.Relation, Body: c.Text,
 		Kind: c.Kind, InReplyTo: c.InReplyTo, MidTurn: c.Round > 1,
-	})}}
+	})
+	if c.Round > 1 && c.Relation != messaging.RelationClient {
+		text = systemReminder(text)
+	}
+	blocks := []providers.ContentBlock{providers.TextBlock{Text: text}}
+	if t := toolsNotice(c.Tools); t != "" {
+		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: t}}, blocks...)
+	}
 	if c.ResumedAfterStop {
 		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: "<system-reminder>\n" + ResumedAfterStopText + "\n</system-reminder>"}}, blocks...)
 	}

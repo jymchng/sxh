@@ -139,16 +139,20 @@ func LegacyReminders(msgs []Message) []Message {
 		}
 		return -1
 	}
+	var names map[string]string
 	toResult := func(n int, reminders []string) {
 		m := out[n]
 		m.Blocks = append([]ContentBlock(nil), m.Blocks...)
 		tr := m.Blocks[len(m.Blocks)-1].(ToolResultBlock)
-		for _, r := range reminders {
-			if tr.Content == "" {
-				tr.Content = r
-			} else {
-				tr.Content += "\n\n" + r
+		if strings.TrimSpace(tr.Content) == "" {
+			// A result without output keeps its own text (2.1.354, live).
+			if names == nil {
+				names = ToolNames(msgs)
 			}
+			tr.Content = tr.ModelText(names[tr.CallID])
+		}
+		for _, r := range reminders {
+			tr.Content += "\n\n" + strings.TrimSuffix(r, "\n")
 		}
 		m.Blocks[len(m.Blocks)-1] = tr
 		out[n] = m
@@ -373,15 +377,21 @@ func hoistReminders(msgs []Message) []Message {
 			n := len(m.Blocks)
 			for n > 0 {
 				tb, ok := m.Blocks[n-1].(TextBlock)
-				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(tb.Text, reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) {
+				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) {
 					break
 				}
 				n--
 			}
 			if m.Role == RoleTool || n == 0 {
 				for _, b := range m.Blocks[n:] {
-					text := strings.TrimSuffix(strings.TrimPrefix(b.(TextBlock).Text, reminderHead), reminderTail)
+					text := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(b.(TextBlock).Text, "\n"), reminderHead), reminderTail)
 					for _, t := range strings.Split(text, reminderTail+"\n"+reminderHead) {
+						if n := len(notes) - 1; n >= 0 && isToolsNote(notes[n].(TextBlock).Text) {
+							// The tools an agent used stand on the line above
+							// what it says.
+							notes[n] = TextBlock{Text: notes[n].(TextBlock).Text + "\n" + t}
+							continue
+						}
 						notes = append(notes, TextBlock{Text: t})
 					}
 				}
@@ -415,6 +425,12 @@ func hoistReminders(msgs []Message) []Message {
 		return msgs
 	}
 	return out
+}
+
+// isToolsNote tells whether a note is just the line that names the tools
+// an agent used (handback.ToolsNote).
+func isToolsNote(s string) bool {
+	return strings.HasPrefix(s, "<tools-used-before-summary>") && strings.HasSuffix(s, "</tools-used-before-summary>") && !strings.Contains(s, "\n")
 }
 
 // afterResults reports whether message i follows tool results, system

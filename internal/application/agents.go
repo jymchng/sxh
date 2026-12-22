@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/codemode"
 	"maps"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -329,6 +330,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 	// Message delivery at tool-round boundaries (after core steering);
 	// the SubagentHandback reminder joins a subagent's first prompt.
+	before := m.deliverSentBefore
+	s.messagesBefore.Store(&before)
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.handbackRemind, m.atBoundary}
 	s.AddHooks(hooks)
 
@@ -2175,7 +2178,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
 	blocks := []string{tn.XML()}
 	if status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "" {
-		if used := m.toolsUsed(ctx, turnID); len(used) > 0 {
+		if used := m.toolsUnnamed(ctx, run.ParentSessionID, childID); len(used) > 0 {
 			blocks = []string{toolsNotice(used), agent.TaskNotificationText(blocks[0])}
 		}
 	}
@@ -2923,8 +2926,9 @@ func RosterReminderText(names []string) string {
 }
 
 // rosterReminder is the roster for the child childID of parentID: "main"
-// and the named agents of the same parent that are running, oldest
-// first; "" when there is no named one.
+// and the named agents of the same parent that are running, by name
+// (2.1.354, live, captures cc-2.1.354/told/agent-messages); "" when
+// there is no named one.
 func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID string) string {
 	runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), parentID)
 	if err != nil {
@@ -2942,6 +2946,7 @@ func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID str
 	if len(names) == 1 {
 		return ""
 	}
+	sort.Strings(names[1:])
 	return RosterReminderText(names)
 }
 

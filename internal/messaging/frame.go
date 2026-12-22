@@ -59,8 +59,11 @@ type Envelope struct {
 	MessageID     string
 	FromSessionID string // "" for a client relay
 	FromLabel     string // untrusted display text chosen at send time
-	Relation      string
-	Body          string
+	// FromAgent is the name, or without one the id, by which an agent of
+	// the recipient's own tree is addressed (the agent-message envelope).
+	FromAgent string
+	Relation  string
+	Body      string
 	// Kind and InReplyTo are kept with the message (message.list); the
 	// model is not shown them, as Claude Code shows no such fields.
 	Kind      string
@@ -76,6 +79,11 @@ type Envelope struct {
 const (
 	// TagCrossSession is the envelope of a peer's message.
 	TagCrossSession = "cross-session-message"
+
+	// TagAgent is the envelope of a message from an agent of the
+	// recipient's own tree (2.1.354, live: captures
+	// cc-2.1.354/told/agent-messages).
+	TagAgent = "agent-message"
 
 	coordinatorHead = "The coordinator sent a message while you were working:\n"
 	coordinatorTail = "\n\nAddress this before completing your current task."
@@ -118,6 +126,19 @@ func CrossSession(from, name, body string) string {
 	return open + ">\n" + closingTag.ReplaceAllString(body, `<\$1`) + "\n</" + TagCrossSession + ">"
 }
 
+// AgentMessage is Claude Code's envelope of a message from an agent of
+// the recipient's own tree:
+//
+//	<agent-message from="<name or id>">
+//	…body…
+//	</agent-message>
+func AgentMessage(from, body string) string {
+	from = CleanLabel(strings.NewReplacer(`"`, "", "<", "", ">", "").Replace(from))
+	return "<" + TagAgent + ` from="` + from + `">` + "\n" + closingAgentTag.ReplaceAllString(body, `<\$1`) + "\n</" + TagAgent + ">"
+}
+
+var closingAgentTag = regexp.MustCompile(`(?i)<(/\s*agent-message)`)
+
 var closingTag = regexp.MustCompile(`(?i)<(/\s*cross-session-message)`)
 
 // Frame renders the model-visible form of a message, as Claude Code
@@ -138,10 +159,18 @@ func Frame(e Envelope) string {
 	if e.MidTurn {
 		head, tail = peerHeadWorking, peerReply
 	}
+	envelope := ""
 	if e.Relation == RelationChild || e.Relation == RelationTree {
 		rule = peerTree
+		from := e.FromAgent
+		if from == "" {
+			from = e.FromSessionID
+		}
+		envelope = AgentMessage(from, body)
+	} else {
+		envelope = CrossSession(e.FromSessionID, e.FromLabel, body)
 	}
-	return head + "\n" + CrossSession(e.FromSessionID, e.FromLabel, body) + "\n\n" + rule + tail
+	return head + "\n" + envelope + "\n\n" + rule + tail
 }
 
 // PeerFrame is Claude Code's frame of messages that reach a team lead

@@ -92,6 +92,10 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 		data["web_fetch"] = webFetch
 	}
 	used := m.toolsUsed(ctx, tr.ID)
+	unnamed := used
+	if child, err := m.s.SessionGet(ctx, childID); err == nil && child.ParentSessionID != "" {
+		unnamed = m.toolsUnnamed(ctx, child.ParentSessionID, childID)
+	}
 	res := handback.Result{}
 	if !resumed {
 		res.Trailer = m.resultTrailer(ctx, childID, tr.ID)
@@ -122,7 +126,7 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 			report, notes := scannedReport(text)
 			data["partial"] = true
 			res.Notes = append([]string{apiErr + "\n\n" + AgentPartialNote}, notes...)
-			res.Tools, res.Report, res.Framed = used, bound(report), true
+			res.Tools, res.Report, res.Framed = unnamed, bound(report), true
 			data["report"] = res.Report
 			return tools.Result{Output: res.Text(), Data: data}
 		}
@@ -159,7 +163,7 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 	}
 	res.Notes = append(res.Notes, marks...)
 	if written || !framed {
-		res.Tools = used // not named beside an empty report
+		res.Tools = unnamed // not named beside an empty report
 	}
 	data["truncated"] = false
 	if framed {
@@ -178,14 +182,20 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 // toolsUsed names the tools a turn called, sorted: Claude Code's
 // tools-used note leaves out a name that is no tool.
 func (m *AgentsModule) toolsUsed(ctx context.Context, turnID string) []string {
+	return m.calledTools(ctx, "turn_id", turnID)
+}
+
+// calledTools names the tools called in a turn or a session (column
+// turn_id or session_id), sorted; a call that still runs is not counted.
+func (m *AgentsModule) calledTools(ctx context.Context, column, id string) []string {
 	rows, err := m.s.db.SQL().QueryContext(ctx,
-		`SELECT content FROM conversation_items WHERE turn_id = ? AND type IN (?, ?) ORDER BY seq`,
-		turnID, string(conversation.ToolCall), string(conversation.ToolResult))
+		`SELECT content FROM conversation_items WHERE `+column+` = ? AND rewound_at IS NULL AND type IN (?, ?) ORDER BY seq`,
+		id, string(conversation.ToolCall), string(conversation.ToolResult))
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
-	names := map[string]string{}
+	names, done := map[string]string{}, map[string]bool{}
 	for rows.Next() {
 		var raw string
 		if rows.Scan(&raw) != nil {
@@ -200,6 +210,7 @@ func (m *AgentsModule) toolsUsed(ctx context.Context, turnID string) []string {
 			continue
 		}
 		if out, ok := c.Output.(string); ok {
+			done[c.CallID] = true
 			if strings.Contains(out[:min(len(out), 80)], "No such tool available") {
 				delete(names, c.CallID)
 			}
@@ -209,14 +220,99 @@ func (m *AgentsModule) toolsUsed(ctx context.Context, turnID string) []string {
 	}
 	seen := map[string]bool{}
 	var out []string
-	for _, n := range names {
-		if !seen[n] {
+	for id, n := range names {
+		if done[id] && !seen[n] {
 			seen[n] = true
 			out = append(out, n)
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// toolsUnnamed names the tools the agent childID used that the requests
+// of the conversation that reads of it did not name yet, by a call of
+// its own or by an earlier line of this kind (Claude Code 2.1.354: "the
+// tools the sub-agent called that this conversation's requests did not
+// yet name"; live, captures cc-2.1.354/told/agent-messages).
+func (m *AgentsModule) toolsUnnamed(ctx context.Context, readerID, childID string) []string {
+	used := m.calledTools(ctx, "session_id", childID)
+	if len(used) == 0 {
+		return nil
+	}
+	named := m.namedTools(ctx, readerID)
+	var out []string
+	for _, n := range used {
+		if !named[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// namedTools are the tool names in the requests a session has sent: the
+// calls of its latest response are in none while they run.
+func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[string]bool {
+	named := map[string]bool{}
+	rows, err := m.s.db.SQL().QueryContext(ctx,
+		`SELECT type, content FROM conversation_items WHERE session_id = ? AND rewound_at IS NULL
+		 AND (type IN (?, ?) OR content LIKE '%tools-used-before-summary%' OR content LIKE '%"tools_used"%') ORDER BY seq`,
+		sessionID, string(conversation.ToolCall), string(conversation.AssistantMessage))
+	if err != nil {
+		return named
+	}
+	defer rows.Close()
+	latest, pending := "", []string(nil)
+	flush := func() {
+		for _, n := range pending {
+			named[n] = true
+		}
+		pending = nil
+	}
+	for rows.Next() {
+		var typ, raw string
+		if rows.Scan(&typ, &raw) != nil {
+			break
+		}
+		var c struct {
+			Name       string   `json:"name"`
+			ResponseID string   `json:"response_id"`
+			Text       string   `json:"text"`
+			Output     any      `json:"output"`
+			Blocks     []string `json:"blocks"`
+			ToolsUsed  []string `json:"tools_used"`
+		}
+		if json.Unmarshal([]byte(raw), &c) != nil {
+			continue
+		}
+		switch conversation.ItemType(typ) {
+		case conversation.ToolCall:
+			if c.ResponseID != latest {
+				flush()
+				latest = c.ResponseID
+			}
+			pending = append(pending, c.Name)
+		case conversation.AssistantMessage:
+			flush()
+		case conversation.ToolResult:
+			if out, ok := c.Output.(string); ok {
+				if p, ok := handback.Parse(out); ok {
+					for _, n := range p.Tools {
+						named[n] = true
+					}
+				}
+			}
+		default:
+			names := c.ToolsUsed
+			for _, b := range append(c.Blocks, c.Text) {
+				names = append(names, handback.NotedTools(b)...)
+			}
+			for _, n := range names {
+				named[n] = true
+			}
+		}
+	}
+	return named
 }
 
 // toolsNotice is the reminder ahead of a background subagent's notice
