@@ -94,7 +94,7 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 	used := m.toolsUsed(ctx, tr.ID)
 	unnamed := used
 	if child, err := m.s.SessionGet(ctx, childID); err == nil && child.ParentSessionID != "" {
-		unnamed = m.toolsUnnamed(ctx, child.ParentSessionID, childID)
+		unnamed = m.toolsUnnamed(ctx, child.ParentSessionID, childID, time.Time{})
 	}
 	res := handback.Result{}
 	if !resumed {
@@ -182,14 +182,15 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 // toolsUsed names the tools a turn called, sorted: Claude Code's
 // tools-used note leaves out a name that is no tool.
 func (m *AgentsModule) toolsUsed(ctx context.Context, turnID string) []string {
-	return m.calledTools(ctx, "turn_id", turnID)
+	return m.calledTools(ctx, "turn_id", turnID, time.Time{})
 }
 
 // calledTools names the tools called in a turn or a session (column
-// turn_id or session_id), sorted; a call that still runs is not counted.
-func (m *AgentsModule) calledTools(ctx context.Context, column, id string) []string {
+// turn_id or session_id), sorted; a call that still ran at the moment before (zero: now) is not
+// counted.
+func (m *AgentsModule) calledTools(ctx context.Context, column, id string, before time.Time) []string {
 	rows, err := m.s.db.SQL().QueryContext(ctx,
-		`SELECT content FROM conversation_items WHERE `+column+` = ? AND rewound_at IS NULL AND type IN (?, ?) ORDER BY seq`,
+		`SELECT created_at, content FROM conversation_items WHERE `+column+` = ? AND rewound_at IS NULL AND type IN (?, ?) ORDER BY seq`,
 		id, string(conversation.ToolCall), string(conversation.ToolResult))
 	if err != nil {
 		return nil
@@ -197,8 +198,12 @@ func (m *AgentsModule) calledTools(ctx context.Context, column, id string) []str
 	defer rows.Close()
 	names, done := map[string]string{}, map[string]bool{}
 	for rows.Next() {
+		var at int64
 		var raw string
-		if rows.Scan(&raw) != nil {
+		if rows.Scan(&at, &raw) != nil {
+			break
+		}
+		if !before.IsZero() && at > before.UnixNano() {
 			break
 		}
 		var c struct {
@@ -235,8 +240,8 @@ func (m *AgentsModule) calledTools(ctx context.Context, column, id string) []str
 // its own or by an earlier line of this kind (Claude Code 2.1.354: "the
 // tools the sub-agent called that this conversation's requests did not
 // yet name"; live, captures cc-2.1.354/told/agent-messages).
-func (m *AgentsModule) toolsUnnamed(ctx context.Context, readerID, childID string) []string {
-	used := m.calledTools(ctx, "session_id", childID)
+func (m *AgentsModule) toolsUnnamed(ctx context.Context, readerID, childID string, before time.Time) []string {
+	used := m.calledTools(ctx, "session_id", childID, before)
 	if len(used) == 0 {
 		return nil
 	}

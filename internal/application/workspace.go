@@ -85,8 +85,6 @@ func init() {
 type workspaceModule struct {
 	s   *Services
 	mem *memory.Manager
-	// slow are the sessions whose model is to hear of a slow command.
-	slow slowCommands
 
 	mu       sync.Mutex
 	repoKeys map[string]string        // workspace path -> repository key
@@ -120,7 +118,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		ContextBuilders:     []agent.ContextBuilder{s.doneMeansMergedSection},
 		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.autoMemoryContext, m.gitStatusContext},
 		Notices:             m.notices(),
-		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook, m.slow.afterCall},
+		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook, m.s.slow.afterCall},
 		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.recallBoundary},
 		BeforeToolCall:      []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{

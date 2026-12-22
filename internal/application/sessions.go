@@ -44,6 +44,8 @@ type Services struct {
 	// request (SetCommandDescriber).
 	describerMu sync.Mutex
 	describer   CommandDescriber
+	// slow are the sessions whose model is to hear of a slow command.
+	slow slowCommands
 	// messagesBefore delivers the messages of other agents sent to a
 	// running turn before a moment (the agents module's).
 	messagesBefore atomic.Pointer[func(ctx context.Context, sessionID, turnID string, round int, before time.Time) ([]providers.Message, error)]

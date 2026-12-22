@@ -277,6 +277,13 @@ func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID 
 	return u, u.ModelCalls > 0, nil
 }
 
+// ToolCallsTx counts the tool calls of a session, over all its turns.
+func (AgentRepo) ToolCallsTx(ctx context.Context, r Runner, sessionID string) (int64, error) {
+	var n int64
+	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_items WHERE session_id=? AND type='tool_call'`, sessionID).Scan(&n)
+	return n, err
+}
+
 // LastEventTimesTx returns the time of every session's newest durable
 // event.
 func (AgentRepo) LastEventTimesTx(ctx context.Context, r Runner) (map[string]time.Time, error) {

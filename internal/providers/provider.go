@@ -70,6 +70,10 @@ type ToolResultBlock struct {
 	// cannot put images in a tool result send them in a user message
 	// right after the results (see the openai adapter).
 	Parts []ResultPart
+	// Notes are the reminders LegacyReminders added to the end of
+	// Content, each after a blank line: a result that is sent as text
+	// blocks has them as blocks of their own.
+	Notes []string
 }
 
 // ResultPart is one content block of a tool result.

@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -45,7 +46,9 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 	}
 	sections := []string{"This session is " + name(p.Self) + " — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself)."}
 	var rows []string
-	for _, e := range p.Children {
+	children := append([]Peer(nil), p.Children...)
+	sort.SliceStable(children, func(i, j int) bool { return children[i].CreatedAt.Before(children[j].CreatedAt) })
+	for _, e := range children { // in the order they were started
 		kind := e.SubagentType
 		if kind == "" {
 			kind = agents.GeneralPurpose

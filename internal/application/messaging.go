@@ -1205,7 +1205,7 @@ func (m *AgentsModule) deliverSentBefore(ctx context.Context, sessionID, turnID 
 		}
 		if msg.Relation == messaging.RelationChild || msg.Relation == messaging.RelationTree {
 			content.FromAgent = m.agentNameOf(ctx, msg.FromSessionID)
-			content.Tools = m.toolsUnnamed(ctx, sessionID, msg.FromSessionID)
+			content.Tools = m.toolsUnnamed(ctx, sessionID, msg.FromSessionID, msg.CreatedAt)
 		}
 		raw, _ := json.Marshal(content)
 		item, err := conversation.New(sessionID, turnID, conversation.InboundMessage, raw)
@@ -1235,6 +1235,7 @@ func (m *AgentsModule) deliverSentBefore(ctx context.Context, sessionID, turnID 
 			break
 		}
 		m.raiseHops(sessionID, msg.Hops)
+		m.s.slow.drop(sessionID)
 		out = append(out, frameMessage(content))
 	}
 	return out, nil

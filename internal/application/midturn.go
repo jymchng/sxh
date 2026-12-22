@@ -433,6 +433,9 @@ func (s *Services) takeMidTurn(ctx context.Context, cs *agent.CallState, only st
 		return nil, err
 	}
 	out, _ := res.([]providers.Message)
+	if len(out) > 0 {
+		s.slow.drop(cs.SessionID)
+	}
 	return out, nil
 }
 

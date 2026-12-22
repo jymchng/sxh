@@ -589,6 +589,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 					// A notebook (2.1.354, live, yfiles/read).
 					shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
+					if said, ok := strings.CutSuffix(rb.Content, "\n\n"+strings.Join(tb.Notes, "\n\n")); ok && len(tb.Notes) > 0 {
+						// A model without mid-conversation system messages
+						// (2.1.354, live, claude-opus-4-6): the reminders
+						// are blocks after the result's text.
+						rb.Blocks[0].Text = said + "\n"
+						for _, n := range tb.Notes {
+							rb.Blocks = append(rb.Blocks, block{Type: "text", Text: n})
+						}
+					}
 				}
 				am.Content = append(am.Content, rb)
 			}

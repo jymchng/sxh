@@ -1009,7 +1009,7 @@ type toolFilter struct {
 // teammate's too) as Claude Code 2.1.351 writes it (parity harness:
 // agent.stream-json, agentbg.tui, teams.stream-json, teams.tui): the
 // deferred tools come first, before the environment, and there is no
-// agent types listing (the Agent tool's own text lists them).
+// agent types listing: that comes after its first tool results.
 func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo, afterCompaction bool) func(string, int) (int, bool) {
 	if afterCompaction {
 		return nil
@@ -1021,7 +1021,9 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 	return func(kind string, order int) (int, bool) {
 		switch kind {
 		case NoticeAgentTypes:
-			return order, false
+			// A subagent reads them after its first tool results
+			// (2.1.354, live, captures cc-2.1.354/told/agent-messages).
+			return order, info.Iteration > 1
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
 		}
@@ -1640,7 +1642,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		// Claude Code 2.1.346: a child that starts while other named
 		// agents run is told who they are (knowledge 06:133).
 		if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
-			blocks = []string{input, roster}
+			blocks = []string{strings.TrimSuffix(input, "\n") + "\n", roster} // two texts of one message
 		}
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -2145,6 +2147,14 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		if known {
 			_, tokens := m.requestTokens(ctx, childID)
 			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds()}
+			if child, err := m.s.SessionGet(ctx, childID); err == nil && run.Runs > 1 {
+				// A resumed agent's figures count from its launch
+				// (2.1.354, live, zsend).
+				an.Usage.DurationMs = now.Sub(child.CreatedAt).Milliseconds()
+				if n, err := m.runs.ToolCallsTx(ctx, m.s.db.SQL(), childID); err == nil {
+					an.Usage.ToolUses = n
+				}
+			}
 		}
 	case agents.StatusFailed:
 		an.Status, an.Error, an.Result = procs.TaskFailed, errText, ""
@@ -2178,7 +2188,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
 	blocks := []string{tn.XML()}
 	if status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "" {
-		if used := m.toolsUnnamed(ctx, run.ParentSessionID, childID); len(used) > 0 {
+		if used := m.toolsUnnamed(ctx, run.ParentSessionID, childID, time.Time{}); len(used) > 0 {
 			blocks = []string{toolsNotice(used), agent.TaskNotificationText(blocks[0])}
 		}
 	}

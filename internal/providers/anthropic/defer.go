@@ -146,18 +146,31 @@ func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map
 				b.Blocks = append(b.Blocks, block{Type: "tool_reference", ToolName: n})
 				referenced[n] = true
 			}
-			if rest != "" {
+			added := []block{{Type: "text", Text: toolLoadedText}}
+			if strings.HasPrefix(rest, "<system-reminder>\n") {
+				// The reminders of a model without mid-conversation system
+				// messages follow "Tool loaded." (2.1.354, live,
+				// claude-opus-4-6).
+				for i, r := range strings.Split(rest, "\n\n<system-reminder>\n") {
+					if i > 0 {
+						r = "<system-reminder>\n" + r
+					}
+					added = append(added, block{Type: "text", Text: r})
+				}
+			} else if rest != "" {
 				b.Blocks = append(b.Blocks, block{Type: "text", Text: rest})
 			}
 			out = append(out, b)
 			k := len(out) - 1 // the result's index in the new content
-			inserted = append(inserted, k+1)
-			out = append(out, block{Type: "text", Text: toolLoadedText})
-			// The blocks after the result move one place; a breakpoint
-			// on the result moves to "Tool loaded.".
+			for i := range added {
+				inserted = append(inserted, k+1+i)
+			}
+			out = append(out, added...)
+			// The blocks after the result move; a breakpoint on the
+			// result moves to the last block after it.
 			for i := range marked {
 				if marked[i][0] == mi && marked[i][1] >= k {
-					marked[i][1]++
+					marked[i][1] += len(added)
 				}
 			}
 		}

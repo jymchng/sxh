@@ -45,7 +45,7 @@ func ReminderSystemMessages(model string) bool { return reminderSystemModels[can
 // inside <system-reminder> tags (ReminderSystemMessages). msgs is not
 // modified.
 func WrapSystemMessages(msgs []Message) []Message {
-	msgs = hoistReminders(msgs) // before the tags go on
+	msgs = hoistReminders(orderNotes(msgs)) // before the tags go on
 	out := make([]Message, len(msgs))
 	for i, m := range msgs {
 		if m.Role == RoleSystem {
@@ -126,6 +126,7 @@ const SystemSeparator = "\n\n"
 //
 // msgs is not modified.
 func LegacyReminders(msgs []Message) []Message {
+	msgs = orderNotes(msgs)
 	out := make([]Message, 0, len(msgs))
 	// lastResult returns the index in out of the message whose last
 	// block is a plain tool result, or -1.
@@ -152,7 +153,9 @@ func LegacyReminders(msgs []Message) []Message {
 			tr.Content = tr.ModelText(names[tr.CallID])
 		}
 		for _, r := range reminders {
-			tr.Content += "\n\n" + strings.TrimSuffix(r, "\n")
+			r = strings.TrimSuffix(r, "\n")
+			tr.Content += "\n\n" + r
+			tr.Notes = append(tr.Notes[:len(tr.Notes):len(tr.Notes)], r)
 		}
 		m.Blocks[len(m.Blocks)-1] = tr
 		out[n] = m
@@ -314,7 +317,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = hoistReminders(joinInterrupted(msgs))
+	msgs = hoistReminders(orderNotes(joinInterrupted(msgs)))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {
@@ -434,12 +437,13 @@ func isToolsNote(s string) bool {
 }
 
 // afterResults reports whether message i follows tool results, system
-// messages aside.
+// messages and reminders aside.
 func afterResults(msgs []Message, i int) bool {
 	for i--; i >= 0; i-- {
-		if msgs[i].Role != RoleSystem {
-			return msgs[i].Role == RoleTool
+		if msgs[i].Role == RoleSystem || msgs[i].Role == RoleUser && allReminders(msgs[i].Blocks) {
+			continue
 		}
+		return msgs[i].Role == RoleTool
 	}
 	return false
 }
