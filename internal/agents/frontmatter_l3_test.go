@@ -38,8 +38,9 @@ func TestDefinitionKeysShapeTheRun(t *testing.T) {
 		t.Fatalf("maxTurns 1: the child made %d model calls", n)
 	}
 	// D346-19 (Claude Code 2.1.346): the result says that the agent
-	// stopped at its turn limit.
-	note, found := "NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report. Send the agent a message (SendMessage) to let it continue from where it stopped.", false
+	// stopped at its turn limit; indented, as every note above a result
+	// (Claude Code 2.1.354, captures/cc-2.1.354/subagent-results/max-turns.txt).
+	note, found := "  NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report. Send the agent a message (SendMessage) to let it continue from where it stopped.", false
 	for _, m := range h.req("parent", 1).Messages {
 		for _, b := range m.Blocks {
 			if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == "t1" {

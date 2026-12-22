@@ -1,0 +1,10 @@
+######## a foreground agent with maxTurns: 2 that only called tools: the Agent result
+
+  NOTE: this agent stopped at its 2-turn limit before finishing. It was still calling tools and had produced no report. Send the agent a message (SendMessage) to let it continue from where it stopped.
+  
+  <tools-used-before-summary>Bash</tools-used-before-summary>
+  
+agentId: aa2a434a22a67762a (use SendMessage with to: 'aa2a434a22a67762a', summary: '<5-10 word recap>' to continue this agent)
+<usage>subagent_tokens: 1050
+tool_uses: 2
+duration_ms: 2994</usage>

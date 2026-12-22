@@ -9,6 +9,8 @@ user name in paths is replaced by a placeholder.
 - `foreground.txt`, `background.txt`: results and notifications.
   `subagent_tokens` is the last request's input, output and cache.
 - `limit.txt`: the third agent with a limit of two.
+- `max-turns.txt`: the result of an agent stopped at its `maxTurns`
+  before it wrote anything (run t3).
 - `declined.txt`: a declined call of a subagent. The bundle's longer
   text (" Carry on with the rest of your task, and say in your report
   that the user declined this.") did not appear in eight probes.
