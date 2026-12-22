@@ -84,6 +84,9 @@ type Module struct {
 	// deleted holds the sessions deleted while the daemon runs: their
 	// events are ignored, so no listener writes their files again.
 	deleted map[string]bool
+	// unsaved holds the sessions whose transcript cannot be written
+	// (health.go), under mu.
+	unsaved map[string]bool
 	// jobs is what the state.json writer remembers per session
 	// (jobstate.go).
 	jobs jobTracker

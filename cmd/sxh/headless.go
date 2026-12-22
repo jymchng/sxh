@@ -407,6 +407,8 @@ type headlessRun struct {
 	out    io.Writer
 	errw   io.Writer
 	format string // text (""), json or stream-json
+	// unsavedTold: stderr said that the transcript cannot be written.
+	unsavedTold bool
 	// hookWarned: the managed-hook failures already named on stderr.
 	hookWarned map[string]bool
 
@@ -977,6 +979,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						r.hookWarned = map[string]bool{}
 					}
 					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
+						fmt.Fprintln(r.errw, msg)
+					}
+				}
+				if e.Type == "session.transcript_health" && !r.unsavedTold {
+					if msg := transcriptUnsaved(e); msg != "" {
+						r.unsavedTold = true
 						fmt.Fprintln(r.errw, msg)
 					}
 				}
