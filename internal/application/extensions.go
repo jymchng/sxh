@@ -374,9 +374,9 @@ func (s *Services) RegisterAgentFolderReader(r AgentFolderReader) {
 // agentLoader is the agents.Loader of a workspace: through the
 // registered AgentFolderReader, else from disk.
 func (s *Services) agentLoader(workspace string) agents.Loader {
-	s.ext.mu.Lock()
+	s.ext.mu.RLock()
 	r := s.ext.agentFolders
-	s.ext.mu.Unlock()
+	s.ext.mu.RUnlock()
 	if r == nil || workspace == "" {
 		return nil
 	}
@@ -402,9 +402,9 @@ func (s *Services) RegisterStyleFolderReader(r StyleFolderReader) {
 
 // styleLoader is the outputstyles.Loader of a workspace.
 func (s *Services) styleLoader(workspace string) outputstyles.Loader {
-	s.ext.mu.Lock()
+	s.ext.mu.RLock()
 	r := s.ext.styleFolders
-	s.ext.mu.Unlock()
+	s.ext.mu.RUnlock()
 	if r == nil || workspace == "" {
 		return nil
 	}
@@ -647,12 +647,13 @@ func (s *Services) RegisterMonitorEndsWithCaller(fn func(ctx context.Context, se
 
 // monitorHookList returns the daemon's additions to the Monitor tool.
 func (s *Services) monitorHookList() builtin.MonitorHooks {
+	shell := s.shellMod() // takes the lock itself: never under it
 	s.ext.mu.RLock()
 	defer s.ext.mu.RUnlock()
 	h := s.ext.monitorHooks
 	out := builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller)}
-	if m := s.shellMod(); m != nil {
-		out.Shell = m // the model's Monitor commands run as Bash's (sandbox.go)
+	if shell != nil {
+		out.Shell = shell // the model's Monitor commands run as Bash's (sandbox.go)
 	}
 	return out
 }

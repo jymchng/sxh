@@ -10,6 +10,7 @@
 - **Usage limits in subagents** are not retried. You see when the limit resets, and an agent resumed later is told that files may have changed.
 - **Prompt hooks** step down to an older model when the endpoint does not serve the newest one.
 - Subagent results, the ListAgents listing and the feedback of Stop hooks reach the model as in Claude Code 2.1.354. The token total of an agent is that of its last request.
+- **Fixed: the daemon could freeze.** When one session started a turn at the moment another looked up its agents, every session could stop answering until the daemon was restarted. This was in the releases since 17 December.
 
 ## v0.1.114 — 2026-12-22 — Opus 5.6 and Sonnet 5.6; print mode
 
