@@ -619,7 +619,11 @@ func readOnlySegment(argv []string) bool {
 // commands with cd and git require permission checks for enhanced
 // security"). The paths it names are checked by the caller.
 func ReadOnlyShellCommand(cmd string) bool {
-	p := parseShell(cmd)
+	return readOnlyParse(cmd, parseShell(cmd))
+}
+
+// readOnlyParse is ReadOnlyShellCommand of a command already read.
+func readOnlyParse(cmd string, p shellParse) bool {
 	// A plain variable whose value is known ($HOME) does not stop the
 	// check where only echo prints it: Claude Code 2.1.351 runs
 	// `echo $HOME` as a read-only command (live, -p: permission_decision
@@ -693,10 +697,59 @@ const readOnlyReason = tools.ReadOnlyAllowReason
 // indicators, and not under a daemon configuration that denies by
 // default (sxh's own stricter policy).
 func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
+	return ReadOnlyShellCommand(q.Resource) && runsUnasked(q, rs, floor)
+}
+
+// redirectAllowed is the allow rule for a read-only command whose output
+// is redirected to files, when Edit(path) allow rules cover every one of
+// them, as written and where it leads: Claude Code 2.1.354 runs it
+// (live: docs/cc-parity/captures/cc-2.1.354/edit-write-rules). A bare
+// Edit rule covers no redirection, and neither do rules for a command
+// with a variable in it.
+func redirectAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
+	if !isShellTool(q.Effects) {
+		return nil
+	}
+	p := parseShell(q.Resource)
+	if p.Opaque || len(p.Redirects) == 0 {
+		return nil
+	}
+	for _, seg := range p.Segments {
+		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == "cd" {
+			return nil // the file may lie elsewhere
+		}
+	}
+	var rule *PolicyRule
+	found := 0
+	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		if sp.Cmd != ">" {
+			continue
+		}
+		if sp.Glob || sp.Var || strings.ContainsAny(sp.Path, "{}") || climbs(sp.Given) || !sp.covered(rs, q) {
+			return nil
+		}
+		found++
+		if rule == nil {
+			rule = pathRuleCovering(rs, q, "Edit", sp.Path)
+		}
+	}
+	if found != len(p.Redirects) {
+		return nil
+	}
+	p.Redirects = nil
+	if !readOnlyParse(q.Resource, p) || !runsUnasked(q, rs, floor) {
+		return nil
+	}
+	return rule
+}
+
+// runsUnasked are the conditions of readOnlyShellCall on the call around
+// a command that only reads.
+func runsUnasked(q Query, rs RuleSet, floor string) bool {
 	if !isShellTool(q.Effects) || hasClass(q.Effects, EffectClassWrite) || floor != "" || rs.Default == Deny {
 		return false
 	}
-	if !ReadOnlyShellCommand(q.Resource) || shellOutsideReason(q, rs) != "" {
+	if shellOutsideReason(q, rs) != "" {
 		return false
 	}
 	if runsGit(q.Resource) && bareRepoIndicators(shellCwd(q)) {

@@ -414,7 +414,7 @@ func matchCommand(pattern, cmd string) bool {
 // unreadable or redirected to a file; an ask or deny rule applies as soon
 // as the whole command or any part of it matches.
 func ruleMatches(r PolicyRule, q Query) bool {
-	if r.NotInEffect {
+	if r.NotInEffect || r.Match == MatchNone {
 		return false
 	}
 	if ok, err := path.Match(r.ToolPattern, q.Tool); err != nil || !ok {
@@ -884,6 +884,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			reason = autoFastReason
 		}
 		return finish(Allow, SourceMode, "", reason)
+	}
+	// A read-only command whose output goes to files that Edit(path) allow
+	// rules cover (Claude Code 2.1.354).
+	if r := redirectAllowed(q, rs, floor); r != nil {
+		return finish(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 	}
 	if classifiable {
 		rs = withoutClassifierBypass(rs, q)

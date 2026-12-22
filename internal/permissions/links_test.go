@@ -312,3 +312,36 @@ func TestArithmeticEnd(t *testing.T) {
 		}
 	}
 }
+
+// The output of a read-only command may go to files that Edit(path) allow
+// rules cover (Claude Code 2.1.354, live).
+func TestRedirectionUnderEditRules(t *testing.T) {
+	w, out := linkTree(t)
+	for _, c := range []struct {
+		rule, cmd string
+		want      Effect
+	}{
+		{"Edit(sub/**)", "echo x > sub/e", Allow}, {"Edit(sub/**)", "cat in.txt >> sub/e", Allow}, {"Edit(sub/**)", "ls > sub/e", Allow},
+		{"Edit(sub/**)", "cat in.txt; echo y > sub/e", Allow}, {"Edit(sub/**)", "cat in.txt | sort > sub/e", Allow},
+		{"Edit(sub/**)", "git status > sub/g", Allow}, {"Edit(/" + out + "/**)", "echo x > " + out + "/e", Allow},
+		{"Edit(sub/**)", "echo x > e", Ask}, {"Edit(sub/**)", "echo x > sub/e > e", Ask}, {"Edit(sub/**)", "echo x > " + out + "/e", Ask},
+		{"Edit(sub/**)", "python3 -c 1 > sub/p", Ask}, {"Edit(sub/**)", "tee sub/t < in.txt", Ask}, {"Edit(sub/**)", "touch sub/t", Ask},
+		{"Edit(sub/**)", "echo $HOME > sub/e", Ask}, {"Edit(sub/**)", "echo $(id) > sub/e", Ask},
+		{"Edit(sub/**)", "cd " + out + "; ls > sub/e", Ask}, {"Edit(sub/**)", "echo x > sub/../e", Ask}, {"Edit(sub/**)", "echo x > sub/*", Ask},
+		{"Edit(dlink/**)", "echo x > dlink/e", Ask}, {"Edit(.git/**)", "echo x > .git/hooks/pre-commit", Ask},
+		{"Edit(sub/**)", "cat " + out + "/target > sub/e", Ask},
+		{"Edit", "echo x > sub/e", Ask}, {"Write", "echo x > sub/e", Ask}, {"Write(sub/**)", "echo x > sub/e", Ask},
+	} {
+		if v := Evaluate(linkQuery(w, c.cmd, ModeDefault), linkRules(t, w, Allow, c.rule)); v.Effect != c.want {
+			t.Errorf("%s with %s: %+v", c.cmd, c.rule, v)
+		}
+	}
+	both := linkRules(t, w, Allow, "Edit(sub/**)")
+	both.Settings = append(both.Settings, linkRules(t, w, Ask, "Bash(echo *)").Settings...)
+	if v := Evaluate(linkQuery(w, "echo x > sub/e", ModeDefault), both); v.Effect != Ask {
+		t.Errorf("an ask rule: %+v", v)
+	}
+	if v := Evaluate(linkQuery(w, "echo x > sub/e", ModePlan), linkRules(t, w, Allow, "Edit(sub/**)")); v.Effect != Deny {
+		t.Errorf("plan mode: %+v", v)
+	}
+}
