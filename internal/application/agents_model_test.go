@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
 )
@@ -111,6 +112,30 @@ func TestSubagentNoSmallModels(t *testing.T) {
 		id, ok := s.largeEnoughModel(ctx, parent, child(c.prov, c.model))
 		if id != c.want || ok != c.ok {
 			t.Errorf("%s/%s (parent %s): %q %v, want %q %v", c.prov, c.model, c.parentModel, id, ok, c.want, c.ok)
+		}
+	}
+}
+
+// OWN-106: Explore runs on Opus when it would inherit a Fable or Mythos
+// model (Claude Code 2.1.353 and 2.1.354), and statusline-setup on the
+// newest Sonnet; the other built-ins inherit.
+func TestBuiltinAgentModels354(t *testing.T) {
+	s := modelsSvc(t)
+	m := &AgentsModule{s: s}
+	for _, c := range []struct{ agent, model, parent, want string }{
+		{agents.Explore, "", "claude-fable-5-2", "opus"},
+		{agents.Explore, "", "claude-fable-5-1", "opus"},
+		{agents.Explore, "", "claude-mythos-5-2", "opus"},
+		{agents.Explore, "", "claude-opus-5-6", ""},
+		{agents.Explore, "", "claude-sonnet-5-6", ""},
+		{agents.Explore, "claude-fable-5-1", "claude-fable-5-2", "claude-fable-5-1"},
+		{agents.Plan, "", "claude-fable-5-2", ""},
+		{agents.Statusline, "sonnet", "claude-fable-5-2", "claude-sonnet-5-6"},
+	} {
+		sess := modelsSession(t, s, "", "", "", c.parent)
+		def := m.builtinAgent(context.Background(), sess, sess.Config, agents.Definition{Name: c.agent, Model: c.model})
+		if def.Model != c.want {
+			t.Errorf("%s (%q) under %s: model %q, want %q", c.agent, c.model, c.parent, def.Model, c.want)
 		}
 	}
 }

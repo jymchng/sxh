@@ -1,6 +1,9 @@
 package claudemodel
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Claude Code 2.1.351's aliases (probes of 2026-12-18 against the parity
 // stub, docs/cc-parity/captures/cc-2.1.351/aliases/NOTES.md).
@@ -79,30 +82,30 @@ func TestStepDown(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		plan     bool
-		from, to string
+		from, to string // to: the steps, space-separated
 	}{
-		{"default", false, "claude-opus-5-5", "claude-opus-5"},
-		{"Opus", false, "claude-opus-5-5", "claude-opus-5"},
-		{"best", false, "claude-opus-5-5", "claude-opus-5"},
-		{"opus[1m]", false, "claude-opus-5-5", "claude-opus-5"},
-		{"sonnet", false, "claude-sonnet-5-5", "claude-sonnet-5"},
-		{"sonnet[1m]", false, "claude-sonnet-5-5", "claude-sonnet-5"},
-		{"opusplan", false, "claude-sonnet-5-5", "claude-sonnet-5"},
-		{"opusplan", true, "claude-opus-5-5", "claude-opus-5"},
+		{"default", false, "claude-opus-5-6", "claude-opus-5-5 claude-opus-5"},
+		{"Opus", false, "claude-opus-5-6", "claude-opus-5-5 claude-opus-5"},
+		{"best", false, "claude-opus-5-6", "claude-opus-5-5 claude-opus-5"},
+		{"opus[1m]", false, "claude-opus-5-6", "claude-opus-5-5 claude-opus-5"},
+		{"sonnet", false, "claude-sonnet-5-6", "claude-sonnet-5-5 claude-sonnet-5"},
+		{"sonnet[1m]", false, "claude-sonnet-5-6", "claude-sonnet-5-5 claude-sonnet-5"},
+		{"opusplan", false, "claude-sonnet-5-6", "claude-sonnet-5-5 claude-sonnet-5"},
+		{"opusplan", true, "claude-opus-5-6", "claude-opus-5-5 claude-opus-5"},
 		{"fable", false, "claude-fable-5-2", "claude-fable-5-1"},
 		{"haiku", false, "", ""},
-		{"haiku", true, "claude-sonnet-5-5", "claude-sonnet-5"},
+		{"haiku", true, "claude-sonnet-5-6", "claude-sonnet-5-5 claude-sonnet-5"},
 		{"claude-opus-5-5", false, "", ""},
 	} {
 		from, to, ok := StepDown(c.name, c.plan, nil)
-		if from != c.from || to != c.to || ok != (c.to != "") {
+		if from != c.from || strings.Join(to, " ") != c.to || ok != (c.to != "") {
 			t.Errorf("StepDown(%q, plan %v) = %q %q %v, want %q %q", c.name, c.plan, from, to, ok, c.from, c.to)
 		}
 	}
 	if _, _, ok := StepDown("opus", false, pin); ok {
 		t.Error("a pinned family steps down")
 	}
-	if _, to, ok := StepDown("sonnet", false, pin); !ok || to != "claude-sonnet-5" {
+	if _, to, ok := StepDown("sonnet", false, pin); !ok || len(to) != 2 || to[0] != "claude-sonnet-5-5" {
 		t.Error("another family's pin stops the step")
 	}
 }

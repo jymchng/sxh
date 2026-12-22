@@ -10,7 +10,8 @@ import (
 )
 
 // Claude Code's keybindings-help, claude-api and plugin-authoring
-// skills. claude-api's text and files and plugin-authoring's are
+// skills. claude-api's text and files are 2.1.354's
+// (docs/cc-parity/captures/cc-2.1.354/bundled-skills), plugin-authoring's
 // 2.1.353's (docs/cc-parity/captures/cc-2.1.353/bundled-skills).
 
 func keybindingsHelp() Skill {

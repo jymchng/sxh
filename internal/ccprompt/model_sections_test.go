@@ -1,6 +1,7 @@
 package ccprompt
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -92,5 +93,58 @@ func TestLegacySonnet5(t *testing.T) {
 	if !strings.Contains(old, legacyTaskCreateBullet) || strings.Contains(s5, "TaskCreate") || len(s5) != len(old)-len(legacyTaskCreateBullet) ||
 		!strings.Contains(s5, "reserve Bash for shell-only operations.\n - You can call multiple tools in a single response.") {
 		t.Fatalf("claude-sonnet-5 prompt:\n%s", s5)
+	}
+}
+
+// The prompts of Claude Code 2.1.354's newest models (OWN-106, D354-02):
+// every paragraph of the captured prompts is in sxh's, in the same
+// order, but for those about the environment, memory and the product.
+func TestModelSections354(t *testing.T) {
+	for model, file := range map[string]string{
+		"claude-opus-5-6": "opus-5-6", "claude-sonnet-5-6": "sonnet-5-6",
+		"claude-fable-5-2": "fable-5-2", "claude-mythos-5-2": "mythos-5-2",
+	} {
+		b, err := os.ReadFile("../../docs/cc-parity/captures/cc-2.1.354/models/" + file + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, want, ok := strings.Cut(string(b), "\n----\n")
+		if !ok {
+			t.Fatalf("%s: no system prompt in the capture", model)
+		}
+		_, session := MainPrompt(Main{Model: model, SystemTurns: true})
+		got := Static(Main{Model: model, SystemTurns: true}) + "\n\n" + session
+		at, seen := 0, 0
+		for _, p := range strings.Split(want, "\n\n") {
+			p = strings.TrimSpace(p)
+			if len(p) < 60 || strings.Contains(p, "/home/") || strings.Contains(p, "Claude Code") || strings.Contains(p, "emor") || strings.Contains(p, "# Harness") || strings.HasPrefix(p, "---") {
+				continue
+			}
+			i := strings.Index(got, p)
+			switch {
+			case i < 0:
+				t.Errorf("%s: missing %q", model, p)
+			case i < at:
+				t.Errorf("%s: out of order %q", model, p)
+			default:
+				at, seen = i, seen+1
+			}
+		}
+		if seen < 6 {
+			t.Errorf("%s: only %d paragraphs compared", model, seen)
+		}
+	}
+	// What the earlier models have and the 5.6 models do not.
+	for _, m := range []string{"claude-opus-5-6", "claude-sonnet-5-6"} {
+		_, s := MainPrompt(Main{Model: m, SystemTurns: true})
+		if s += Static(Main{Model: m, SystemTurns: true}); strings.Contains(s, GamesNote) || strings.Contains(s, ActionCaution) {
+			t.Errorf("%s has a paragraph of the 5.5 models", m)
+		}
+		if !SilenceNudge(m) {
+			t.Errorf("%s: no silence nudge", m)
+		}
+	}
+	if AutoModeBashParagraph("claude-opus-5-6") != AutoModeBashParagraph("claude-opus-5-5") || AutoModeBashParagraph("claude-sonnet-5-6") != "" {
+		t.Error("auto mode's Bash paragraph of the 5.6 models")
 	}
 }

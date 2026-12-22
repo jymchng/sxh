@@ -144,3 +144,51 @@ func TestVimIsUnknown(t *testing.T) {
 		t.Fatalf("vim command %+v", c)
 	}
 }
+
+// OWN-106: fast mode and the models without fast output, as Claude Code
+// 2.1.354 words them.
+func TestFastNotes(t *testing.T) {
+	f := cfgFixture(t, nil, scriptFast, "fast_mode")
+	if n := f.m.fastSpeedNote("claude-opus-5-6"); n != "" {
+		t.Fatalf("fast mode off: %q", n)
+	}
+	f.command("/fast on")
+	for model, want := range map[string]string{
+		"claude-opus-5-6":   " · Standard speed on this model (fast mode setting is on)",
+		"claude-opus-5-5":   " · Fast mode ON",
+		"claude-opus-5":     " · Fast mode ON",
+		"claude-sonnet-5-6": " · Fast mode OFF",
+		"claude-fable-5-2":  " · Fast mode OFF (/fast turns it on)",
+		"gpt-6-luna":        " · Fast mode ON",
+	} {
+		if n := f.m.fastSpeedNote(model); n != want {
+			t.Errorf("%s: %q, want %q", model, n, want)
+		}
+	}
+}
+
+// The notice once a session with fastMode saved has started (Claude Code
+// 2.1.354, capture cc-2.1.354/fast-mode).
+func TestFastStartNotice(t *testing.T) {
+	for _, c := range []struct{ saved, model, want string }{
+		{"", "claude-opus-5-5", "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"},
+		{"opus", "claude-opus-5-5", "Staying on Opus 5.5 for fast mode · /model to try Opus 5.6"},
+		{"claude-opus-5-5", "claude-opus-5-5", ""},
+		{"claude-opus-5-6", "claude-opus-5-6", "Opus 5.6 runs at standard speed · /fast switches to Opus 5.5"},
+		{"sonnet", "claude-sonnet-5-6", ""},
+	} {
+		saved := `{"fastMode": true}`
+		if c.saved != "" {
+			saved = `{"fastMode": true, "model": "` + c.saved + `"}`
+		}
+		f := cfgFixture(t, map[string]string{"settings.json": saved}, func(l *daemonlink.FakeLink) {
+			l.Respond("model.list", sessionOn(l, "anthropic", c.model))
+		}, "fast_mode")
+		f.m.toasts.Clear()
+		f.m.feat["fast"] = &fastState{}
+		f.m.fastStartNotice(false)
+		if got := f.toastText(); got != c.want {
+			t.Errorf("model setting %q on %s: %q, want %q", c.saved, c.model, got, c.want)
+		}
+	}
+}
