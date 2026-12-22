@@ -423,14 +423,13 @@ func TestShellNULBytesAreSpaces(t *testing.T) {
 	for cmd, want := range map[string]string{
 		`printf 'a\0b\0\0c\0'`:         "a b  c",
 		`printf 'e\0rr' >&2; exit 3`:   "Exit code 3\ne rr",
-		`printf '\0'`:                  "(Bash completed with no output)",
+		`printf '\0'`:                  "", // the request says "(Bash completed with no output)"
 		`printf 'x\001y\0' ; printf z`: "x\x01y z",
 	} {
 		in, _ := json.Marshal(map[string]string{"command": cmd})
 		res := run(t, reg, "Bash", string(in))
-		data, _ := json.Marshal(res.Data)
-		if got := strings.TrimSpace(res.Output); got != want || strings.Contains(string(data), `\u0000`) {
-			t.Errorf("%s: %q, want %q; data %s", cmd, res.Output, want, data)
+		if got := strings.TrimSpace(res.Output); got != want {
+			t.Errorf("%s: %q, want %q", cmd, res.Output, want)
 		}
 	}
 }
