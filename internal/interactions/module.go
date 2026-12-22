@@ -322,6 +322,10 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 			// images pasted into the dialog.
 			res.Parts = []tools.Part{{Type: tools.PartText, Text: res.Output}}
 			for _, im := range a.Images {
+				if im.Error != "" {
+					res.Parts = append(res.Parts, tools.Part{Type: tools.PartText, Text: tools.UnusableImageText(im.Error)})
+					continue
+				}
 				res.Parts = append(res.Parts, tools.Part{Type: tools.PartImage, MediaType: im.MediaType, Data: im.Data})
 			}
 			data["images"] = len(a.Images)

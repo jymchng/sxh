@@ -37,6 +37,11 @@ const FeatureImageInput = "image_input"
 // (docs/protocol/turns.md §8.1; Claude Code 2.1.347, D347-24).
 const FeatureImageFiles = "image_files"
 
+// FeatureImageErrors: a damaged image is taken with the prompt; its
+// upload's result and its entry in the user_message item carry "error",
+// and the model gets a text in its place (Claude Code 2.1.354, D354-64).
+const FeatureImageErrors = "image_errors"
+
 const (
 	// maxInputImages is the most images of one prompt (the API's limit
 	// of a request).
@@ -134,6 +139,11 @@ func (st *imageStore) take(sessionID, id string) (turn.InputImage, bool) {
 // fitInputImage checks raw image bytes and fits them to the limits.
 func fitInputImage(raw []byte) (turn.InputImage, error) {
 	out, mediaType, err := builtin.FitInputImage(raw)
+	if builtin.ImageUnusable(err) {
+		// Claude Code 2.1.354 sends the prompt all the same, with a text
+		// that says what is wrong with the image (D354-64).
+		return turn.InputImage{MediaType: builtin.ImageMediaType(raw), Data: base64.StdEncoding.EncodeToString(raw), Error: err.Error()}, nil
+	}
 	if err != nil {
 		return turn.InputImage{}, err
 	}
@@ -233,6 +243,9 @@ func inputImageRoutes(_ *Server) []RouteSpec {
 			if u.done {
 				out["media_type"] = u.image.MediaType
 				out["size"] = base64.StdEncoding.DecodedLen(len(u.image.Data))
+				if u.image.Error != "" {
+					out["error"] = u.image.Error
+				}
 			} else {
 				out["received"] = len(u.raw)
 			}
@@ -243,5 +256,5 @@ func inputImageRoutes(_ *Server) []RouteSpec {
 
 func init() {
 	RegisterRoutes("input_images", inputImageRoutes)
-	RegisterFeatures("mention_attachments", FeatureImageInput, FeatureImageFiles, FeatureQuestionImages)
+	RegisterFeatures("mention_attachments", FeatureImageInput, FeatureImageFiles, FeatureImageErrors, FeatureQuestionImages)
 }

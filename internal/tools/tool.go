@@ -77,6 +77,13 @@ const (
 	PartDocument = "document" // MediaType application/pdf, Data base64
 )
 
+// UnusableImageText stands in the place of an image the model does not
+// get, because it is damaged or cannot be made to fit (Claude Code
+// 2.1.354, D354-64).
+func UnusableImageText(problem string) string {
+	return "[Image could not be processed: " + problem + "]"
+}
+
 // Part is one block of a tool result's content.
 type Part struct {
 	Type      string `json:"type"`

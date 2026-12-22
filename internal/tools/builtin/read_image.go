@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/draw"
@@ -14,7 +16,7 @@ import (
 	"os"
 	"strings"
 
-	// Decoders for image.Decode / DecodeConfig.
+	// Decoders for image.Decode.
 	_ "image/gif"
 	_ "image/png"
 
@@ -32,9 +34,9 @@ const (
 	imageReadLimit     = 128 << 20
 )
 
-// imageMediaType detects PNG, JPEG, GIF and WebP by their magic bytes
+// ImageMediaType detects PNG, JPEG, GIF and WebP by their magic bytes
 // ("" for anything else).
-func imageMediaType(b []byte) string {
+func ImageMediaType(b []byte) string {
 	switch {
 	case len(b) >= 8 && bytes.Equal(b[:8], []byte("\x89PNG\r\n\x1a\n")):
 		return "image/png"
@@ -94,9 +96,10 @@ func detectedKind(b []byte) string {
 }
 
 // imageDims reads an image's size from its header (ok=false when it
-// cannot).
+// cannot). A size of 0 is returned as such.
 func imageDims(b []byte, mediaType string) (w, h int, ok bool) {
-	if mediaType == "image/webp" {
+	switch mediaType {
+	case "image/webp":
 		if len(b) < 30 {
 			return 0, 0, false
 		}
@@ -111,13 +114,124 @@ func imageDims(b []byte, mediaType string) (w, h int, ok bool) {
 			h := int(b[27]) | int(b[28])<<8 | int(b[29])<<16
 			return w + 1, h + 1, true
 		}
-		return 0, 0, false
+	case "image/png":
+		if len(b) >= 24 {
+			return int(binary.BigEndian.Uint32(b[16:])), int(binary.BigEndian.Uint32(b[20:])), true
+		}
+	case "image/gif":
+		if len(b) >= 10 {
+			return int(binary.LittleEndian.Uint16(b[6:])), int(binary.LittleEndian.Uint16(b[8:])), true
+		}
+	case "image/jpeg":
+		return jpegDims(b)
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
-	if err != nil {
-		return 0, 0, false
+	return 0, 0, false
+}
+
+// jpegDims reads the size from a JPEG's frame header (SOF marker).
+func jpegDims(b []byte) (w, h int, ok bool) {
+	for i := 2; i+9 <= len(b); {
+		if b[i] != 0xFF {
+			i++
+			continue
+		}
+		m := b[i+1]
+		switch {
+		case m == 0xFF: // fill byte
+			i++
+		case m == 0x00 || m == 0x01 || m >= 0xD0 && m <= 0xD8:
+			i += 2
+		case m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC:
+			return int(binary.BigEndian.Uint16(b[i+7:])), int(binary.BigEndian.Uint16(b[i+5:])), true
+		case m == 0xDA || m == 0xD9: // the pixels, or the end
+			return 0, 0, false
+		default:
+			i += 2 + int(binary.BigEndian.Uint16(b[i+2:]))
+		}
 	}
-	return cfg.Width, cfg.Height, true
+	return 0, 0, false
+}
+
+// Claude Code 2.1.354's refusals of an image that would make the API
+// refuse the request it is in, and every later one (D354-64; probes of
+// 40 files, docs/cc-parity/captures/cc-2.1.354/damaged-images/).
+const (
+	imageDamagedText    = "Unable to resize image \u2014 the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy."
+	imageUnreadableText = "Unable to resize image \u2014 image processing is unavailable and dimensions could not be read from the file header. Please convert the image to PNG, JPEG, GIF, or WebP."
+	imageOverText       = "Unable to resize image \u2014 dimensions exceed the 2000x2000px limit and image processing failed. Please resize the image to reduce its pixel dimensions."
+)
+
+// imageUndecodableText refuses an image over the pixel limit whose
+// pixels cannot be read, so no smaller copy can be made.
+func imageUndecodableText(w, h int) string {
+	return fmt.Sprintf("Unable to resize image \u2014 its pixels could not be decoded (the file may be damaged, or use an encoding sxh cannot read), and at %dx%dpx it is over the %dx%dpx limit, so it cannot be sent. Re-save it as a PNG or JPEG and try again.", w, h, imageMaxWidth, imageMaxHeight)
+}
+
+// pngIntact reports whether a PNG is complete, by its chunks, as Claude
+// Code 2.1.354 checks it: every IHDR, PLTE and IDAT chunk whole with a
+// right checksum, pixel data, and an IEND chunk (its own checksum and
+// what follows it do not matter). The pixels are not decoded, and the
+// other chunks are not checked; a cut one after the pixels passes.
+func pngIntact(b []byte) bool {
+	pixels := false
+	for i := 8; ; {
+		if len(b)-i < 8 {
+			return false
+		}
+		n, typ := int64(binary.BigEndian.Uint32(b[i:])), string(b[i+4:i+8])
+		if typ == "IEND" {
+			return pixels
+		}
+		end := int64(i) + 12 + n
+		switch typ {
+		case "IHDR", "PLTE", "IDAT":
+			if end > int64(len(b)) || crc32.ChecksumIEEE(b[i+4:end-4]) != binary.BigEndian.Uint32(b[end-4:]) {
+				return false
+			}
+			pixels = pixels || typ == "IDAT"
+		}
+		if end > int64(len(b)) {
+			return pixels
+		}
+		i = int(end)
+	}
+}
+
+// ImageUnusable reports whether err of FitInputImage is about an image
+// that is one, but cannot be sent (damaged, or too large to make
+// smaller): Claude Code then sends the prompt with a text in its place.
+func ImageUnusable(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "Unable to ")
+}
+
+// decodeImage decodes an image to make a smaller copy. A PNG with a
+// damaged chunk that does not matter is read without it, and a cut JPEG
+// as far as it goes, as Claude Code's decoder does.
+func decodeImage(b []byte, mediaType string) (image.Image, error) {
+	src, _, err := image.Decode(bytes.NewReader(b))
+	switch {
+	case err == nil:
+	case mediaType == "image/png" && pngIntact(b):
+		out := append([]byte(nil), b[:8]...)
+		for i := 8; len(b)-i >= 12; {
+			end := int64(i) + 12 + int64(binary.BigEndian.Uint32(b[i:]))
+			if end > int64(len(b)) {
+				break
+			}
+			if b[i+4]&0x20 == 0 && string(b[i+4:i+8]) != "IEND" {
+				out = append(out, b[i:end]...)
+			}
+			i = int(end)
+		}
+		out = append(out, "\x00\x00\x00\x00IEND\xaeB`\x82"...)
+		src, _, err = image.Decode(bytes.NewReader(out))
+	case mediaType == "image/jpeg":
+		w, h, _ := jpegDims(b)
+		pad := make([]byte, min(int64(w)*int64(h), 1<<26)+2)
+		copy(pad[len(pad)-2:], "\xff\xd9")
+		src, _, err = image.Decode(io.MultiReader(bytes.NewReader(b), bytes.NewReader(pad)))
+	}
+	return src, err
 }
 
 // image reads an image file: one image block, made to fit Claude
@@ -145,7 +259,7 @@ func (r *reader) image() (tools.Result, error) {
 	if len(data) == 0 {
 		return r.fail("Image file is empty: " + r.abs)
 	}
-	mt := imageMediaType(data)
+	mt := ImageMediaType(data)
 	if mt == "" {
 		return r.fail(fmt.Sprintf("File has an image extension but its content is not a valid PNG/JPEG/GIF/WebP. Detected: %s. This usually means a download saved an error/login page instead of the image. Use `file \"%s\"` to confirm, or read it as text with Bash (e.g. `head -c 500`).", detectedKind(data), r.abs))
 	}
@@ -173,11 +287,23 @@ func (r *reader) image() (tools.Result, error) {
 func fitImage(data []byte, mediaType string) ([]byte, string, string, error) {
 	w, h, ok := imageDims(data, mediaType)
 	within := ok && w <= imageMaxWidth && h <= imageMaxHeight
+	png := mediaType == "image/png"
+	switch {
+	case !ok:
+		return nil, "", "", errors.New(imageUnreadableText)
+	case png && string(data[12:16]) != "IHDR" && !within:
+		return nil, "", "", errors.New(imageOverText)
+	case w == 0 || h == 0, png && within && !pngIntact(data):
+		return nil, "", "", errors.New(imageDamagedText)
+	}
 	if within && base64.StdEncoding.EncodedLen(len(data)) <= imageMaxBase64 {
 		return data, mediaType, "", nil
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := decodeImage(data, mediaType)
 	if err != nil {
+		if !within && mediaType != "image/webp" { // sxh decodes no WebP: it goes as it is
+			return nil, "", "", errors.New(imageUndecodableText(w, h))
+		}
 		if len(data) > imageTargetRawSize {
 			return nil, "", "", fmt.Errorf("Unable to compress image (%s) to under %.1fMB. Resize it or use a smaller image.", humanBytes(int64(len(data))), float64(imageTargetRawSize)/1024/1024)
 		}
@@ -251,7 +377,7 @@ func FitInputImage(data []byte) (out []byte, mediaType string, err error) {
 	if len(data) == 0 {
 		return nil, "", fmt.Errorf("Image file is empty (0 bytes)")
 	}
-	mediaType = imageMediaType(data)
+	mediaType = ImageMediaType(data)
 	if mediaType == "" {
 		return nil, "", fmt.Errorf("not a PNG, JPEG, GIF or WebP image (%s)", detectedKind(data))
 	}

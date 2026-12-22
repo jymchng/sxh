@@ -320,6 +320,8 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			Data      string `json:"data"`
 			// Path: the file the image was saved to (D347-24).
 			Path string `json:"path"`
+			// Error: why the model gets no picture (InputImageBlock).
+			Error string `json:"error"`
 		} `json:"images"`
 	}
 	switch it.Type {
@@ -398,10 +400,15 @@ func (m *historyMapper) addItem(it conversation.Item) {
 				return
 			}
 			var paths []string
+			var sources []providers.ContentBlock
 			for _, im := range content.Images {
-				if im.Data != "" {
-					m.out[last].Blocks = append(m.out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
-					if im.Path != "" {
+				if im.Data == "" && im.Error == "" {
+					continue
+				}
+				m.out[last].Blocks = append(m.out[last].Blocks, InputImageBlock(im.MediaType, im.Data, im.Error))
+				if im.Path != "" {
+					sources = append(sources, providers.TextBlock{Text: InputImageSource(im.Path, im.Error)})
+					if im.Error == "" {
 						paths = append(paths, im.Path)
 					}
 				}
@@ -410,9 +417,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 				savedNote = ImagesSavedNote(paths)
 				return
 			}
-			for _, p := range paths {
-				m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: ImageSourceText(p)})
-			}
+			m.out[last].Blocks = append(m.out[last].Blocks, sources...)
 		}
 		// What the prompt's "@" mentions name comes before its text:
 		// the reminders, then the mentioned images; the notes follow

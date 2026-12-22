@@ -49,6 +49,25 @@ func MidTurnMessage(text string) providers.Message {
 // "[Image: source: <path>]" (live capture, D347-24).
 func ImageSourceText(path string) string { return "[Image: source: " + path + "]" }
 
+// InputImageBlock is the block of an image sent with a prompt; an image
+// that cannot be sent (turn.InputImage.Error) is a text that says why.
+func InputImageBlock(mediaType, data, problem string) providers.ContentBlock {
+	if problem != "" {
+		return providers.TextBlock{Text: tools.UnusableImageText(problem)}
+	}
+	return providers.ImageBlock{MediaType: mediaType, Data: data}
+}
+
+// InputImageSource names the file of an image sent with a prompt; Claude
+// Code 2.1.354 writes it without the colon when the model did not get
+// the picture.
+func InputImageSource(path, problem string) string {
+	if problem != "" {
+		return "[Image source: " + path + "]"
+	}
+	return ImageSourceText(path)
+}
+
 // ImagesSavedNote is the mid-conversation system message that follows a
 // prompt with images taken while the model works: the files the images
 // were saved to (Claude Code 2.1.351, live capture, D347-24). "" without
