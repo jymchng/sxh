@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/hookfeedback"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
@@ -62,7 +63,7 @@ func (m *Module) stopChain(ctx context.Context, turnID string) (active bool, blo
 // ({"decision": "block", "reason": …}) gives its reason alone, and errs
 // has a line of it that names the command, for the turn's announcements.
 func stopFeedback(res hooks.Result) (blocks, errs []string) {
-	add := func(text string) { blocks = append(blocks, hooks.FeedbackReminder("Stop hook feedback:\n"+text)) }
+	add := func(text string) { blocks = append(blocks, hookfeedback.Reminder("Stop hook feedback:\n"+text)) }
 	for _, o := range res.Outcomes {
 		if !o.Blocked {
 			continue

@@ -13,7 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
-	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/hookfeedback"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -253,7 +253,7 @@ func StopBlockCap(lookup envx.Source) int {
 	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
 		return n
 	}
-	return hooks.DefaultStopBlockCap
+	return hookfeedback.DefaultStopBlockCap
 }
 
 // StopHookInputFunc builds the Stop event's JSON of a session's turn.

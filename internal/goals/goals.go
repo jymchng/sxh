@@ -26,7 +26,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/domain/turn"
-	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/hookfeedback"
 )
 
 // Goal is the durable goal of one session (at most one per session).
@@ -207,7 +207,7 @@ type Deps struct {
 	// session offers one (may be nil or return "").
 	PauseTool func(ctx context.Context, sessionID string) string
 	// BlockCap is the session's CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (0 or
-	// less: no cap). May be nil: hooks.DefaultStopBlockCap.
+	// less: no cap). May be nil: hookfeedback.DefaultStopBlockCap.
 	BlockCap func(sessionID string) int
 	// Enqueue injects an input into a session (Services.EnqueueInput).
 	Enqueue func(ctx context.Context, sessionID, input, source string, meta map[string]string) (turnID string, err error)
@@ -740,7 +740,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		s.log.Warn("goals: record evaluation", "session", g.SessionID, "err", err)
 		return OutcomeEvalFailed
 	}
-	turnID, err := s.deps.Enqueue(ctx, g.SessionID, hooks.FeedbackReminder(FeedbackText(g.Condition, reason)),
+	turnID, err := s.deps.Enqueue(ctx, g.SessionID, hookfeedback.Reminder(FeedbackText(g.Condition, reason)),
 		SourceSystem, map[string]string{MetaKind: KindGoalContinue, MetaCondition: g.Condition, MetaReason: reason})
 	if err != nil {
 		s.clear(ctx, g, ClearedUndeliverable, err.Error())
@@ -789,7 +789,7 @@ func (s *Service) setBlocks(sessionID string, n int) {
 // the count anew (Claude Code 2.1.354, probes of 2026-12-22: nine checks
 // without a tool call end the turn, more than sixty with one went on).
 func (s *Service) countBlock(sessionID string, end TurnEnd) (n int, capped bool) {
-	limit := hooks.DefaultStopBlockCap
+	limit := hookfeedback.DefaultStopBlockCap
 	if s.deps.BlockCap != nil {
 		limit = s.deps.BlockCap(sessionID)
 	}
