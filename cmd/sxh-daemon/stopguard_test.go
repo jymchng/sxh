@@ -88,8 +88,9 @@ func TestStopBoundedWhenShutdownHangs(t *testing.T) {
 func TestSecondSignalEndsAHungStop(t *testing.T) {
 	d, e, log := startStuckDaemon(t, "60s")
 	_ = d.Process.Signal(syscall.SIGTERM)
-	// The stop is bounded from before its first log line.
-	waitFor(t, d, log, "stop begun", func() bool { return strings.Contains(log(), `"msg":"shutting down"`) })
+	// Not at "shutting down": the steps before the stuck Close still run
+	// then, and the forced stop would name one of them.
+	waitFor(t, d, log, "stop hung", func() bool { return strings.Contains(log(), stuckCloseMark) })
 	_ = d.Process.Signal(syscall.SIGTERM)
 	err := waitExit(t, d, log, "", 20*time.Second)
 	forcedStop(t, err, e, log(), "second signal")

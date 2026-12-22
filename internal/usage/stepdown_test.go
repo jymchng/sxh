@@ -98,7 +98,7 @@ func (e *env) model(t *testing.T, name string) {
 func refuseNewest(status int, typ, msg string) func(string) (int, string, string) {
 	return func(model string) (int, string, string) {
 		switch model {
-		case "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5":
+		case "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5":
 			return status, typ, msg
 		}
 		return 0, "", ""
@@ -113,11 +113,11 @@ func refuseNewest(status int, typ, msg string) func(string) (int, string, string
 // turn tries the newest again.
 func TestFamilyAliasStepsDown(t *testing.T) {
 	for _, c := range []struct{ alias, want string }{
-		{"opus", "claude-opus-5-5 claude-opus-5"},
-		{"best", "claude-opus-5-5 claude-opus-5"},
-		{"opus[1m]", "claude-opus-5-5 claude-opus-5"},
-		{"sonnet", "claude-sonnet-5-5 claude-sonnet-5"},
-		{"opusplan", "claude-sonnet-5-5 claude-sonnet-5"},
+		{"opus", "claude-opus-5-6 claude-opus-5-5"},
+		{"best", "claude-opus-5-6 claude-opus-5-5"},
+		{"opus[1m]", "claude-opus-5-6 claude-opus-5-5"},
+		{"sonnet", "claude-sonnet-5-6 claude-sonnet-5-5"},
+		{"opusplan", "claude-sonnet-5-6 claude-sonnet-5-5"},
 		{"fable", "claude-fable-5-2 claude-fable-5-1"},
 	} {
 		t.Run(c.alias, func(t *testing.T) {
@@ -155,8 +155,8 @@ func TestFamilyAliasStepsDown(t *testing.T) {
 func TestNoStepDown(t *testing.T) {
 	for _, c := range []struct{ name, model, pin string }{
 		{"haiku", "haiku", ""},
-		{"id", "claude-opus-5-5", ""},
-		{"pinned", "opus", "claude-opus-5-5"},
+		{"id", "claude-opus-5-6", ""},
+		{"pinned", "opus", "claude-opus-5-6"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			g := &stepGateway{refuse: refuseNewest(404, "not_found_error", "model: x")}
@@ -191,13 +191,13 @@ func TestStepDownLastResort(t *testing.T) {
 		typ, msg      string
 		first, notice string
 	}{
-		{"403", 403, "permission_error", "nope", "claude-opus-5-5",
-			"Switched to claude-opus-5 because claude-opus-5-5 returned an error that could not be retried (403 nope)"},
+		{"403", 403, "permission_error", "nope", "claude-opus-5-6",
+			"Switched to claude-opus-5-5 because claude-opus-5-6 returned an error that could not be retried (403 nope)"},
 		{"400", 400, "invalid_request_error", "messages: text content blocks must be non-empty",
-			"claude-opus-5-5 claude-opus-5-5 claude-opus-5-5 claude-opus-5-5",
-			"Switched to claude-opus-5 because claude-opus-5-5 returned an error that could not be retried (400 messages: text content blocks must be non-empty)"},
-		{"credit", 400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", "claude-opus-5-5", ""},
-		{"401", 401, "authentication_error", "invalid x-api-key", "claude-opus-5-5", ""},
+			"claude-opus-5-6 claude-opus-5-6 claude-opus-5-6 claude-opus-5-6",
+			"Switched to claude-opus-5-5 because claude-opus-5-6 returned an error that could not be retried (400 messages: text content blocks must be non-empty)"},
+		{"credit", 400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", "claude-opus-5-6", ""},
+		{"401", 401, "authentication_error", "invalid x-api-key", "claude-opus-5-6", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			g := &stepGateway{refuse: refuseNewest(c.status, c.typ, c.msg)}
@@ -211,7 +211,7 @@ func TestStepDownLastResort(t *testing.T) {
 				}
 				return
 			}
-			if tr.Status != "COMPLETED" || tr.Result != "served by claude-opus-5" || g.asked() != c.first+" claude-opus-5" {
+			if tr.Status != "COMPLETED" || tr.Result != "served by claude-opus-5-5" || g.asked() != c.first+" claude-opus-5-5" {
 				t.Fatalf("turn = %s %q %q, asked %q", tr.Status, tr.Result, tr.Error, g.asked())
 			}
 			if len(fbs) != 1 || fbs[0]["fallback_reason"] != "last_resort" || fbs[0]["notice"] != c.notice {
@@ -229,7 +229,7 @@ func TestStepDownLastResort(t *testing.T) {
 func TestStepDownAndFallbackModel(t *testing.T) {
 	only := func(status int, typ, msg string) func(string) (int, string, string) {
 		return func(model string) (int, string, string) {
-			if model == "claude-opus-5-5" {
+			if model == "claude-opus-5-6" {
 				return status, typ, msg
 			}
 			return 0, "", ""
@@ -242,11 +242,11 @@ func TestStepDownAndFallbackModel(t *testing.T) {
 		asked    string
 		reason   string
 	}{
-		{"404", "sonnet", only(404, "not_found_error", "model: x"), "claude-opus-5-5 claude-sonnet-5-5", "model_not_found"},
+		{"404", "sonnet", only(404, "not_found_error", "model: x"), "claude-opus-5-6 claude-sonnet-5-6", "model_not_found"},
 		{"400", "sonnet", only(400, "invalid_request_error", "messages: text content blocks must be non-empty"),
-			"claude-opus-5-5 claude-opus-5-5 claude-opus-5-5 claude-opus-5-5 claude-sonnet-5-5", "last_resort"},
-		{"403", "sonnet", only(403, "permission_error", "nope"), "claude-opus-5-5", ""},
-		{"same", "opus", only(404, "not_found_error", "model: x"), "claude-opus-5-5 claude-opus-5", "model_not_found"},
+			"claude-opus-5-6 claude-opus-5-6 claude-opus-5-6 claude-opus-5-6 claude-sonnet-5-6", "last_resort"},
+		{"403", "sonnet", only(403, "permission_error", "nope"), "claude-opus-5-6", ""},
+		{"same", "opus", only(404, "not_found_error", "model: x"), "claude-opus-5-6 claude-opus-5-5", "model_not_found"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			g := &stepGateway{refuse: c.refuse}
@@ -280,14 +280,14 @@ func TestStepDownLastResortIsRemembered(t *testing.T) {
 	g := &stepGateway{refuse: refuseNewest(403, "permission_error", "nope")}
 	e := stepEnv(t, g)
 	e.model(t, "opus")
-	for i, want := range []string{"claude-opus-5-5 claude-opus-5", "claude-opus-5-5 claude-opus-5 claude-opus-5"} {
+	for i, want := range []string{"claude-opus-5-6 claude-opus-5-5", "claude-opus-5-6 claude-opus-5-5 claude-opus-5-5"} {
 		tr := e.runTurn(t, "hello", client.SubmitOptions{})
-		if tr.Status != "COMPLETED" || tr.Result != "served by claude-opus-5" || g.asked() != want {
+		if tr.Status != "COMPLETED" || tr.Result != "served by claude-opus-5-5" || g.asked() != want {
 			t.Fatalf("turn %d = %s %q, asked %q, want %q", i+1, tr.Status, tr.Result, g.asked(), want)
 		}
 	}
 	fbs := fallbackEvents(t, e)
-	notice := "Switched to claude-opus-5 because claude-opus-5-5 returned an error that could not be retried (403 nope)"
+	notice := "Switched to claude-opus-5-5 because claude-opus-5-6 returned an error that could not be retried (403 nope)"
 	if len(fbs) != 2 || fbs[1]["fallback_reason"] != "last_resort" || fbs[1]["notice"] != notice || fbs[0]["notice"] != notice {
 		t.Fatalf("fallback events %v", fbs)
 	}
@@ -310,33 +310,33 @@ func TestNoLastResortStepDownAfterAnAnswer(t *testing.T) {
 	g := &stepGateway{refuse: func(model string) (int, string, string) {
 		mu.Lock()
 		defer mu.Unlock()
-		if model != "claude-opus-5-5" {
+		if model != "claude-opus-5-6" {
 			return 0, "", ""
 		}
 		return status, typ, msg
 	}}
 	e := stepEnv(t, g)
 	e.model(t, "opus")
-	if tr := e.runTurn(t, "one", client.SubmitOptions{}); tr.Result != "served by claude-opus-5-5" {
+	if tr := e.runTurn(t, "one", client.SubmitOptions{}); tr.Result != "served by claude-opus-5-6" {
 		t.Fatalf("turn 1 = %s %q", tr.Status, tr.Result)
 	}
-	asked := "claude-opus-5-5"
+	asked := "claude-opus-5-6"
 	set(403, "permission_error", "nope")
-	asked += " claude-opus-5-5"
+	asked += " claude-opus-5-6"
 	if tr := e.runTurn(t, "two", client.SubmitOptions{}); tr.Status == "COMPLETED" || g.asked() != asked {
 		t.Fatalf("after a 403: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
 	}
 	set(400, "invalid_request_error", "messages: something is wrong")
-	asked += strings.Repeat(" claude-opus-5-5", 4)
+	asked += strings.Repeat(" claude-opus-5-6", 4)
 	if tr := e.runTurn(t, "three", client.SubmitOptions{}); tr.Status == "COMPLETED" || g.asked() != asked {
 		t.Fatalf("after a 400: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
 	}
 	if fbs := fallbackEvents(t, e); len(fbs) != 0 {
 		t.Fatalf("fallback events %v", fbs)
 	}
-	set(404, "not_found_error", "model: claude-opus-5-5")
-	asked += " claude-opus-5-5 claude-opus-5"
-	if tr := e.runTurn(t, "four", client.SubmitOptions{}); tr.Result != "served by claude-opus-5" || g.asked() != asked {
+	set(404, "not_found_error", "model: claude-opus-5-6")
+	asked += " claude-opus-5-6 claude-opus-5-5"
+	if tr := e.runTurn(t, "four", client.SubmitOptions{}); tr.Result != "served by claude-opus-5-5" || g.asked() != asked {
 		t.Fatalf("after a 404: turn = %s %q, asked %q, want %q", tr.Status, tr.Result, g.asked(), asked)
 	}
 	if fbs := fallbackEvents(t, e); len(fbs) != 1 || fbs[0]["fallback_reason"] != "model_not_found" {
@@ -354,9 +354,9 @@ func TestStepDownUnderModelSettings(t *testing.T) {
 		settings    map[string]any
 		want        string
 	}{
-		{"not allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "claude-sonnet-5-5"}}, "claude-sonnet-5-5 claude-sonnet-5-5"},
-		{"allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "sonnet"}}, "claude-sonnet-5-5 claude-sonnet-5"},
-		{"fallback alias", "sonnet", map[string]any{"availableModels": []string{"claude-sonnet-5-5", "claude-opus-4-8"}, "fallbackModel": []string{"haiku", "opus"}}, "claude-sonnet-5-5 claude-opus-4-8"},
+		{"not allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "claude-sonnet-5-6"}}, "claude-sonnet-5-6 claude-sonnet-5-6"},
+		{"allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "sonnet"}}, "claude-sonnet-5-6 claude-sonnet-5-5"},
+		{"fallback alias", "sonnet", map[string]any{"availableModels": []string{"claude-sonnet-5-6", "claude-opus-4-8"}, "fallbackModel": []string{"haiku", "opus"}}, "claude-sonnet-5-6 claude-opus-4-8"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			g := &stepGateway{refuse: refuseNewest(404, "not_found_error", "model: x")}

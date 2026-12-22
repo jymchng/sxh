@@ -110,6 +110,8 @@ type Options struct {
 	// session.configured: an alias such as "opusplan", or an id); Model
 	// is what it resolves to.
 	Setting string
+	// FastNote is the fast mode line under the effort row ("" = none).
+	FastNote string
 }
 
 type rowKind uint8
@@ -789,6 +791,12 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 				name = nameOf(p.defaultInfo())
 			}
 			out = append(out, "", "  "+th.Render(theme.Subtle, EffortGlyph("", g.ASCII)+" Effort not supported for "+name))
+		}
+	}
+	if p.o.FastNote != "" {
+		out = append(out, "")
+		for _, l := range term.WrapWords(p.o.FastNote, max(w-4, 1)) {
+			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 	}
 	return out

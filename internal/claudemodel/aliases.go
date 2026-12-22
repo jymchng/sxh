@@ -30,48 +30,49 @@ var Aliases = []string{"sonnet", "opus", "haiku", "fable", "best", "sonnet[1m]",
 var Families = []string{"opus", "fable", "sonnet", "haiku"}
 
 // familyModels is the model of each family alias when no
-// ANTHROPIC_DEFAULT_<FAMILY>_MODEL names one (Claude Code 2.1.351's
+// ANTHROPIC_DEFAULT_<FAMILY>_MODEL names one (Claude Code 2.1.354's
 // model catalog, aliases.<alias>.default).
 var familyModels = map[string]string{
-	"opus":   "claude-opus-5-5",
-	"sonnet": "claude-sonnet-5-5",
+	"opus":   "claude-opus-5-6",
+	"sonnet": "claude-sonnet-5-6",
 	"haiku":  "claude-haiku-5-5",
 	"fable":  "claude-fable-5-2",
 }
 
-// familyPrevious is the model a family alias steps down to when the
-// endpoint refuses the family's newest model (Claude Code 2.1.353,
-// probes of 2026-12-20 against the parity stub: claude-opus-5-5 →
-// claude-opus-5, claude-sonnet-5-5 → claude-sonnet-5, claude-fable-5-2
-// → claude-fable-5-1; haiku has none). One step: the previous model's
-// refusal is the turn's error.
-var familyPrevious = map[string]string{
-	"opus":   "claude-opus-5",
-	"sonnet": "claude-sonnet-5",
-	"fable":  "claude-fable-5-1",
+// familyPrevious are the models a family alias steps down to, in order,
+// when the endpoint refuses the family's newest model (Claude Code
+// 2.1.354, probes of 2026-12-22 against the parity stub: claude-opus-5-6
+// → claude-opus-5-5 → claude-opus-5, claude-sonnet-5-6 →
+// claude-sonnet-5-5 → claude-sonnet-5, claude-fable-5-2 →
+// claude-fable-5-1; haiku has none). The last one's refusal is the
+// turn's error.
+var familyPrevious = map[string][]string{
+	"opus":   {"claude-opus-5-5", "claude-opus-5"},
+	"sonnet": {"claude-sonnet-5-5", "claude-sonnet-5"},
+	"fable":  {"claude-fable-5-1"},
 }
 
-// StepDown is the model the alias name steps down to when the endpoint
-// refuses the model it stands for (ResolveAlias): the previous model
-// of its family. ok is false for a name that is not an alias, for a
+// StepDown are the models the alias name steps down to, in order, when
+// the endpoint refuses the model it stands for (ResolveAlias): the
+// previous models of its family. ok is false for a name that is not an alias, for a
 // family ANTHROPIC_DEFAULT_<FAMILY>_MODEL pins (the user chose that
 // model: its refusal is shown) and for a family with no previous model.
 // Claude Code 2.1.352: "Default, opus and sonnet failed every turn when
 // an ANTHROPIC_BASE_URL gateway refuses the newest model; turns now
 // move to the previous one"; an agent's `model: opus` the same way.
-func StepDown(name string, plan bool, lookup func(string) (string, bool)) (from, to string, ok bool) {
+func StepDown(name string, plan bool, lookup func(string) (string, bool)) (from string, to []string, ok bool) {
 	if !IsAlias(name) {
-		return "", "", false
+		return "", nil, false
 	}
 	family, _ := strings.CutSuffix(AliasFor(name, plan), Long)
 	if lookup != nil {
 		if v, set := lookup(FamilyEnv(family)); set && strings.TrimSpace(v) != "" {
-			return "", "", false
+			return "", nil, false
 		}
 	}
 	to = familyPrevious[family]
-	if to == "" {
-		return "", "", false
+	if len(to) == 0 {
+		return "", nil, false
 	}
 	return familyModels[family], to, true
 }
@@ -183,7 +184,7 @@ func ResolveAlias(name string, plan bool, lookup func(string) (string, bool)) (s
 
 // NativeLong reports a Claude model whose context window is 1M without
 // the [1m] tag: Claude Code drops the tag and sends no context-1m beta
-// for it (probe: sonnet[1m] sends claude-sonnet-5-5 without the beta,
+// for it (probe: sonnet[1m] sends claude-sonnet-5-6 without the beta,
 // claude-opus-4-6[1m] sends claude-opus-4-6 with it).
 func NativeLong(model string) bool {
 	m := Canonical(model)

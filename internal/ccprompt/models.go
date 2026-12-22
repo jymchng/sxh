@@ -20,6 +20,7 @@ var claudeModels = [][4]string{
 	{"claude-sonnet-4-6", "claude-sonnet-4-6", "Sonnet 4.6", "August 2025"},
 	{"claude-sonnet-5", "claude-sonnet-5", "Sonnet 5", "January 2026"},
 	{"claude-sonnet-5-5", "claude-sonnet-5-5", "Sonnet 5.5", "June 2026"},
+	{"claude-sonnet-5-6", "claude-sonnet-5-6", "Sonnet 5.6", "October 2026"},
 	{"claude-opus-4-0", "claude-opus-4-20250514", "Opus 4", "January 2025"},
 	{"claude-opus-4-1", "claude-opus-4-1-20250805", "Opus 4.1", "January 2025"},
 	{"claude-opus-4-5", "claude-opus-4-5-20251101", "Opus 4.5", "May 2025"},
@@ -28,6 +29,7 @@ var claudeModels = [][4]string{
 	{"claude-opus-4-8", "claude-opus-4-8", "Opus 4.8", "January 2026"},
 	{"claude-opus-5", "claude-opus-5", "Opus 5", "May 2026"},
 	{"claude-opus-5-5", "claude-opus-5-5", "Opus 5.5", "June 2026"},
+	{"claude-opus-5-6", "claude-opus-5-6", "Opus 5.6", "October 2026"},
 	{"claude-fable-5", "claude-fable-5", "Fable 5", "January 2026"},
 	{"claude-fable-5-1", "claude-fable-5-1", "Fable 5.1", "June 2026"},
 	{"claude-fable-5-2", "claude-fable-5-2", "Fable 5.2", "June 2026"},
@@ -118,8 +120,9 @@ func ParallelNudge(model string) bool {
 // heard from it (live: Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1
 // do; Opus 4.8, Opus 5, Sonnet 5, Haiku 5.5, Fable 5, Fable 5.2,
 // Mythos 5, Mythos 5.2, older models and other providers' models do
-// not).
+// not; 2.1.354, 2026-12-22: Opus 5.6 and Sonnet 5.6 do).
 var silenceNudgeModels = map[string]bool{
+	"claude-opus-5-6": true, "claude-sonnet-5-6": true,
 	"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-fable-5-1": true, "claude-mythos-5-1": true,
 }
 
@@ -138,12 +141,16 @@ func SilenceNudge(model string) bool {
 // tool…", claude-fable-5-1 and claude-mythos-5-1 "Do your work through
 // the Bash tool…"; claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5,
 // claude-opus-4-8, claude-fable-5, claude-fable-5-2 and
-// claude-mythos-5-2 get none.
+// claude-mythos-5-2 get none. 2.1.354 (2026-12-22): claude-opus-5-6 gets
+// claude-opus-5-5's, claude-sonnet-5-6 none.
 var autoModeBashParagraphs = map[string]string{
-	"claude-opus-5-5":   "You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.",
+	"claude-opus-5-6":   autoModeBashSimple,
+	"claude-opus-5-5":   autoModeBashSimple,
 	"claude-fable-5-1":  autoModeBashEverywhere,
 	"claude-mythos-5-1": autoModeBashEverywhere,
 }
+
+const autoModeBashSimple = "You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS."
 
 const autoModeBashEverywhere = "Do your work through the Bash tool wherever it can accomplish the job: read files with cat, head, or sed -n, search with grep and find, and make file changes with sed, heredocs, or short scripts, rather than using the dedicated Read, Edit, or Write tools. Fall back to a dedicated tool only when Bash genuinely cannot do the job."
 

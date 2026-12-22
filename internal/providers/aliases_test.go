@@ -15,7 +15,7 @@ func TestCatalogClaudeAliases(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	c := NewCatalog("claude",
-		ProviderSpec{Name: "claude", Type: "anthropic", DefaultModel: "claude-opus-5-5", ClaudeDefault: true},
+		ProviderSpec{Name: "claude", Type: "anthropic", DefaultModel: "claude-opus-5-6", ClaudeDefault: true},
 		ProviderSpec{Name: "own", Type: "anthropic", DefaultModel: "big",
 			Models: []ModelInfo{{ID: "big", Aliases: []string{"opus"}}, {ID: "mid", Aliases: []string{"sonnet"}}}},
 		ProviderSpec{Name: "gw", Type: "openai", DefaultModel: "gpt-6-luna"},
@@ -25,12 +25,12 @@ func TestCatalogClaudeAliases(t *testing.T) {
 		prov, name, want string
 		known            bool
 	}{
-		{"claude", "sonnet", "claude-sonnet-5-5", true},
-		{"claude", "Best", "claude-opus-5-5", true},
-		{"claude", "sonnet[1m]", "claude-sonnet-5-5", true},
-		{"claude", "opusplan", "claude-sonnet-5-5", true},
-		{"claude", "default", "claude-opus-5-5", true},
-		{"claude", "", "claude-opus-5-5", true},
+		{"claude", "sonnet", "claude-sonnet-5-6", true},
+		{"claude", "Best", "claude-opus-5-6", true},
+		{"claude", "sonnet[1m]", "claude-sonnet-5-6", true},
+		{"claude", "opusplan", "claude-sonnet-5-6", true},
+		{"claude", "default", "claude-opus-5-6", true},
+		{"claude", "", "claude-opus-5-6", true},
 		{"own", "best", "big", true},
 		{"own", "opusplan", "mid", true},
 		{"own", "haiku", "claude-haiku-5-5", true},     // a family it does not name: Claude Code's
@@ -47,8 +47,8 @@ func TestCatalogClaudeAliases(t *testing.T) {
 		plan       bool
 		want       string
 	}{
-		{"claude", "opusplan", true, "claude-opus-5-5"},
-		{"claude", "haiku", true, "claude-sonnet-5-5"},
+		{"claude", "opusplan", true, "claude-opus-5-6"},
+		{"claude", "haiku", true, "claude-sonnet-5-6"},
 		{"own", "opusplan", true, "big"},
 	} {
 		if got, _ := c.ResolveAlias(ctx, tc.prov, tc.name, tc.plan); got != tc.want {

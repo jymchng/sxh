@@ -11,10 +11,10 @@
  {
   "id": "b-attribution-shift",
   "class": "b",
-  "run": "^errors/invalid\\.text$",
-  "field": "^body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.cache_control$",
+  "run": "^(errors/invalid\\.text|model/switch\\.tui|sdk353/failed\\.sdk)$",
+  "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.cache_control|content\\(len\\)|content\\[[2-8]\\]\\.text)$",
   "title": "Block positions shifted by Claude Code's attribution reminder (owner decision, see b-attribution)",
-  "note": "Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh. Same cause as b-attribution.",
+  "note": "Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh; the comparer then pairs neighbouring blocks (content(len), text). Same cause as b-attribution.",
   "location": "internal/application (prompt blocks)"
  },
  {

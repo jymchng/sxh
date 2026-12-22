@@ -47,13 +47,21 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// stuckCloseMark is what stuckCloseModule writes to stderr once its Close
+// is reached: from then on the stop hangs in it.
+const stuckCloseMark = "test_stuck_close: closing"
+
 // stuckCloseModule's Close blocks for good.
 type stuckCloseModule struct{}
 
 func (stuckCloseModule) Name() string                     { return "test_stuck_close" }
 func (stuckCloseModule) Init(*application.Services) error { return nil }
 func (stuckCloseModule) Recover(context.Context) error    { return nil }
-func (stuckCloseModule) Close(context.Context) error      { <-make(chan struct{}); return nil }
+func (stuckCloseModule) Close(context.Context) error {
+	fmt.Fprintln(os.Stderr, stuckCloseMark)
+	<-make(chan struct{})
+	return nil
+}
 
 // readyGateModule's Recover blocks until the Ready phase is cancelled.
 type readyGateModule struct{ entered string }

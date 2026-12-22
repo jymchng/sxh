@@ -12,6 +12,7 @@ import (
 func TestSplitSectionsClaudeCodeIDs(t *testing.T) {
 	const tokens = "<total_tokens>15000000 tokens left</total_tokens>"
 	lean := "lean_body pronouns action_caution user_privacy session_guidance memory env_info_simple context_management act_dont_rederive"
+	rnd := "lean_body pronouns action_caution user_privacy llm_rnd_capabilities session_guidance memory env_info_simple context_management act_dont_rederive"
 	cases := []struct {
 		model  string
 		legacy bool
@@ -20,6 +21,9 @@ func TestSplitSectionsClaudeCodeIDs(t *testing.T) {
 	}{
 		{"claude-opus-5-5", false, "", lean + " original_games"},
 		{"claude-sonnet-5-5", false, "", lean},
+		// Claude Code 2.1.354 (a prompt.compose mod, 2026-12-22).
+		{"claude-opus-5-6", false, "", rnd},
+		{"claude-sonnet-5-6", false, "", rnd + " original_works legitimate_work"},
 		{"claude-haiku-5-5", false, tokens, lean + " heron_brook total_tokens"},
 		{"claude-opus-5", false, tokens, lean + " delivering_work_max overcorrection opus5_reduced_delegation total_tokens"},
 		{"claude-fable-5-2", false, "", "lean_body pronouns action_caution user_privacy fable_identity llm_rnd_capabilities session_guidance memory env_info_simple context_management act_dont_rederive original_games finishing_work notes_and_feedback"},

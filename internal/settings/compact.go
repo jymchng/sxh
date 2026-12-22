@@ -250,8 +250,8 @@ func (s *Snapshot) TotalTokensReminder(lookup func(string) (string, bool), model
 // tokensReminderModels are the models of Claude Code 2.1.337's catalog
 // with the total_tokens_reminder capability, by canonical id (and the
 // dated first-party id's canonical form where it differs). The newest
-// models of each family (claude-sonnet-5-5, claude-opus-5-5,
-// claude-fable-5-2, claude-mythos-5-2) lack it, and so does any model the
+// models of each family (claude-sonnet-5-5 and -5-6,
+// claude-opus-5-5 and -5-6, claude-fable-5-2, claude-mythos-5-2) lack it, and so does any model the
 // catalog does not know: Claude Code sends them no reminder by default.
 var tokensReminderModels = map[string]bool{
 	"claude-3-5-haiku": true, "claude-haiku-4-5": true, "claude-haiku-5-5": true,

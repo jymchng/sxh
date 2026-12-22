@@ -32,3 +32,21 @@ func TestRejectsDisabledThinking(t *testing.T) {
 		}
 	}
 }
+
+// Fast output in Claude Code 2.1.354 (OWN-106): Opus 5.6 and the Sonnet
+// and Haiku models have none; Fable 5.2 and Mythos 5.2 only once /fast
+// asked for it.
+func TestFastOutput(t *testing.T) {
+	for m, want := range map[string][2]bool{
+		"claude-opus-5-6": {false, false}, "claude-sonnet-5-6": {false, false}, "claude-haiku-5-5": {false, false}, "claude-fable-5-1": {false, false},
+		"claude-opus-5-5": {true, false}, "claude-opus-5-5[1m]": {true, false}, "claude-opus-5": {true, false}, "claude-opus-4-8": {true, false},
+		"claude-fable-5-2": {true, true}, "claude-mythos-5-2": {true, true},
+	} {
+		if got := [2]bool{FastOutput(m), FastOptIn(m)}; got != want {
+			t.Errorf("%s: fast output, opt-in = %v, want %v", m, got, want)
+		}
+	}
+	if FastOutput(StandardSpeedOpus) || !FastOutput(FastModel) {
+		t.Error("the fast model and the standard-speed one are swapped")
+	}
+}

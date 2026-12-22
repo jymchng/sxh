@@ -504,6 +504,7 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 		Effort: effort, Levels: l.EffortLevels,
 		FromConfig: feature[modelPickState](m, "modelpick").from == pickFromConfig,
 		CanRefresh: m.gate(string(daemonlink.GateModelRefresh)),
+		FastNote:   m.fastPickerNote(),
 		Ultracode:  m.ultracodeOn() && m.gate(string(GateUltracode)) && m.gate(string(GateWorkflows)),
 	}
 }
@@ -925,6 +926,7 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		if withEffort {
 			tail += " with " + effortWord(effort) + " effort"
 		}
+		tail += m.fastSpeedNote(m.switchedModelID(l, name))
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail+modelEnvNote(save != nil)
 		if notice != "" {
 			rec = kit.Clean(notice) + "\n" + rec
@@ -938,6 +940,14 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		text := modelNotChanged(err)
 		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	})
+}
+
+// switchedModelID is the id of the model a typed name switches to.
+func (m *Model) switchedModelID(l modelList, name string) string {
+	if info, ok := findModelRef(l, name); ok {
+		return info.Model
+	}
+	return name
 }
 
 // modelEnvNote is Claude Code 2.1.341's second line when a saved default
@@ -972,6 +982,7 @@ func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 		} else {
 			save = []prefs.Change{{Pref: prefs.Model}}
 		}
+		tail += m.fastSpeedNote(l.Default.Model)
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail+modelEnvNote(m.o.Prefs != nil)
 		// While a turn runs the notice shows the name without the code
 		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
@@ -1202,6 +1213,11 @@ func (m *Model) applyModelChoiceNow(c modelpick.Chosen, from pickFrom) tea.Cmd {
 	if c.EffortChanged {
 		tail += " with " + effortWord(c.Effort) + " effort"
 	}
+	id := c.ID
+	if id == "" {
+		id = c.Model
+	}
+	tail += m.fastSpeedNote(id)
 	text, rec := "Set model to "+c.Name+tail, "Set model to "+codeSpan(c.Name)+tail
 	var applied func(m *Model) tea.Cmd
 	failed := func(m *Model, err error) tea.Cmd {

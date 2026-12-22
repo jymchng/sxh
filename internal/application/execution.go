@@ -67,8 +67,11 @@ const ConfigModelAlias = "model_alias"
 // setting, or the alias a subagent was started with
 // (ConfigModelAlias).
 func (s *Services) ModelAlias(sess *session.Session) string {
-	_, model, byDefault := s.modelSelection(sess)
+	c := s.chooseModel(sess)
+	model, byDefault := c.model, c.byDefault
 	switch {
+	case c.fast != "":
+		return c.fast
 	case byDefault:
 		return "default"
 	case claudemodel.IsAlias(model):
@@ -95,6 +98,9 @@ type modelChoice struct {
 	// refused is the name the settings did not allow (model is what runs
 	// instead).
 	refused string
+	// fast is the alias whose model gave way to fast mode's (fastDefault;
+	// "" = none).
+	fast string
 	// blocked is why no model may run: the settings block the default
 	// model and everything it could give way to.
 	blocked string
@@ -107,6 +113,7 @@ func (s *Services) chooseModel(sess *session.Session) modelChoice {
 	c := modelChoice{}
 	rule := s.modelRule(sess)
 	useDefault := false // the settings refused the session's own model
+	saved := false      // the user settings' alias opus names the model
 	if rule != nil && model != "" {
 		prov := provider
 		if prov == "" {
@@ -155,6 +162,7 @@ func (s *Services) chooseModel(sess *session.Session) modelChoice {
 					}
 				}
 			}
+			saved = i == 1 && s.savedOpus(sess, ref)
 			switch {
 			case p == "" && m == "":
 			case provider == "":
@@ -177,6 +185,14 @@ func (s *Services) chooseModel(sess *session.Session) modelChoice {
 			p, m, blocked := rule.defaultModel(provider, pinned)
 			c.byDefault = c.byDefault && p == provider && m == model
 			provider, model, c.blocked = p, m, blocked
+		}
+	}
+	if c.blocked == "" && (c.byDefault || saved) {
+		if id, ok := s.fastDefault(sess, rule, provider, model); ok {
+			c.fast, model = "opus", id
+			if c.byDefault {
+				c.fast = "default"
+			}
 		}
 	}
 	c.provider, c.model = provider, model

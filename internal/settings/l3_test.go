@@ -348,7 +348,7 @@ func TestL3RulesApplyAndHotReload(t *testing.T) {
 	}
 	e.d.Fake().SetSteps(shell("c2", "echo two"), say("done"))
 	e.run(t, c, sid, "again", "COMPLETED")
-	if r := toolResult(t, e.d.Fake(), "c2"); !r.IsError || r.Content != "Permission to use Bash with echo:* has been denied." {
+	if r := toolResult(t, e.d.Fake(), "c2"); !r.IsError || r.Content != "Permission to use Bash with command echo two has been denied." {
 		t.Fatalf("denied command result: %+v", r)
 	}
 

@@ -59,7 +59,7 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   model and mode: claude-code-guide's fifth domain (plugin eval,\n" +
 	"   /skill-doctor) and its embedded reference, the code-review filter\n" +
 	"   sentence in every terminal listing, the auto-mode notice's Bash\n" +
-	"   paragraph for claude-opus-5-5 only (another for claude-fable-5-1\n" +
+	"   paragraph for claude-opus-5-5 and 5-6 only (another for claude-fable-5-1\n" +
 	"   and claude-mythos-5-1), \"Opus 4.6 (1M context)\", the plan model's\n" +
 	"   prompt for opusplan and haiku in plan mode, and no skill listing\n" +
 	"   for an agent without the Skill tool (finding a-attribution, now\n" +

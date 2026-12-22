@@ -500,9 +500,9 @@ requests keep them where they were sent. N is:
 Unset, the mode is `padded-countdown` for a model with the
 `total_tokens_reminder` capability of Claude Code 2.1.337's catalog (the
 server-side default of the feature is `padded-countdown`) and `off` for
-any other model. The newest model of each family (`claude-sonnet-5-5`,
-`claude-opus-5-5`, `claude-fable-5-2`, `claude-mythos-5-2`) lacks the
-capability, as does any model outside the catalog. `CLAUDE_CODE_TOTAL_TOKENS_REMINDER`, `_BUDGET` and
+any other model. The newest models of each family (`claude-sonnet-5-5` and `-5-6`,
+`claude-opus-5-5` and `-5-6`, `claude-fable-5-2`, `claude-mythos-5-2`) lack the
+capability, and so does any model outside the catalog. `CLAUDE_CODE_TOTAL_TOKENS_REMINDER`, `_BUDGET` and
 `_AFTER_USER_TURN` (or their `SXH_` names) win over the settings; an
 invalid value is ignored.
 

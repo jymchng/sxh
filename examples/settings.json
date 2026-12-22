@@ -28,12 +28,12 @@
       "timeout": "10m"
     }
   },
-  "model": "anthropic/claude-opus-5-5",
+  "model": "anthropic/claude-opus-5-6",
   "fallbackModel": [
     "gateway/qwen3-coder"
   ],
   "availableModels": [
-    "anthropic/claude-opus-5-5",
+    "anthropic/claude-opus-5-6",
     "gateway/qwen3-coder"
   ],
   "enforceAvailableModels": false,
@@ -51,7 +51,7 @@
   "effortLevel": "high",
   "maxEffortLevel": "xhigh",
   "modelSettings": {
-    "claude-opus-5-5": {
+    "claude-opus-5-6": {
       "effortLevel": "high",
       "autoCompactWindow": "auto"
     }
@@ -61,7 +61,7 @@
   "ultracode": false,
   "fastMode": false,
   "fastModePerSessionOptIn": false,
-  "advisorModel": "anthropic/claude-opus-5-5",
+  "advisorModel": "anthropic/claude-opus-5-6",
   "promptCacheTtl": "5m",
   "subagentPromptCacheTtl": "5m",
   "autoCompactWindow": 200000,

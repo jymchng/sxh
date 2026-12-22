@@ -352,7 +352,7 @@ The keys are Claude Code's. The ones you will use most:
 
 | Key | Type | Default | Example |
 |---|---|---|---|
-| `model` | string | the first provider's default model | `"work/fast"`, `"claude-opus-5-5"` |
+| `model` | string | the first provider's default model | `"work/fast"`, `"claude-opus-5-6"` |
 | `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | the model's default | `"high"` |
 | `permissions.allow` | list of rules | `[]` | `["Bash(npm test:*)"]` |
 | `permissions.ask` | list of rules | `[]` | `["Bash(git push:*)"]` |
@@ -784,7 +784,7 @@ endpoint is slow; **r** in `/model` fetches it again.
 
 ```json
 {
-  "model": "claude/claude-opus-5-5",
+  "model": "claude/claude-opus-5-6",
   "providers": {
     "claude": {
       "type": "anthropic",
@@ -849,7 +849,7 @@ Two cases on an `openai` provider need sxh to send more:
       "type": "openai",
       "baseUrl": "https://openrouter.ai/api/v1",
       "apiKeyEnv": "OPENROUTER_API_KEY",
-      "models": ["anthropic/claude-opus-5-5"]
+      "models": ["anthropic/claude-opus-5-6"]
     },
     "openai": {
       "type": "openai",
