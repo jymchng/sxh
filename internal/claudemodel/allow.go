@@ -19,8 +19,8 @@ import (
 // are left out as Claude Code leaves them out: a list that allows only
 // one of them gives no model for the alias.
 var familyCatalog = map[string][]string{
-	"opus":   {"claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5-20251101"},
-	"sonnet": {"claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6"},
+	"opus":   {"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5-20251101"},
+	"sonnet": {"claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6"},
 	"haiku":  {"claude-haiku-5-5", "claude-haiku-4-5-20251001"},
 	"fable":  {"claude-fable-5-2", "claude-fable-5-1", "claude-fable-5"},
 }
@@ -29,7 +29,7 @@ var familyCatalog = map[string][]string{
 // default: an enforced list that allows only the older one keeps it
 // (Claude Code 2.1.354, where claude-opus-5-6 replaced claude-opus-5-5).
 var replacedDefault = map[string]string{
-	"claude-opus-5-5": "claude-opus-5",
+	"claude-opus-5-6": "claude-opus-5-5",
 }
 
 // EnforcedDefault is the default model under an enforced list none of

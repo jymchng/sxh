@@ -37,8 +37,10 @@ func Canonical(model string) string {
 // "high"; 2026-12-10: claude-fable-5-2 "medium", claude-opus-5 and
 // claude-opus-4-8 "high"; 2.1.351, 2026-12-20: claude-mythos-5-2 "medium",
 // claude-fable-5, claude-fable-5-1, claude-mythos-5-1 and
-// claude-sonnet-5 "high"). Canonical names.
+// claude-sonnet-5 "high"; 2.1.354, 2026-12-22: claude-opus-5-6 and
+// claude-sonnet-5-6 "medium"). Canonical names.
 var mediumDefaultEffort = map[string]bool{
+	"claude-opus-5-6": true, "claude-sonnet-5-6": true,
 	"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-haiku-5-5": true,
 	"claude-fable-5-2": true, "claude-mythos-5-2": true,
 }

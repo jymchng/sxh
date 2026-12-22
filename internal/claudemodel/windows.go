@@ -22,7 +22,7 @@ type ClaudeWindows struct {
 
 // claudeTunedAuto are the 1M models whose "auto" window is 400k.
 var claudeTunedAuto = []string{
-	"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5",
+	"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5",
 	"claude-fable-5", "claude-mythos-5", "claude-opus-4-7", "claude-opus-4-8",
 }
 
@@ -58,7 +58,7 @@ func ClaudeContextWindows(model string) (ClaudeWindows, bool) {
 
 // claudeNoThinkingOff are the models of Claude Code 2.1.337's catalog
 // with the rejects_disabled_thinking capability.
-var claudeNoThinkingOff = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5"}
+var claudeNoThinkingOff = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5"}
 
 // RejectsDisabledThinking reports a Claude model that cannot turn
 // thinking off ("Thinking can't be turned off for Opus 5.5").

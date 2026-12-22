@@ -29,6 +29,8 @@ type fbTarget struct {
 	stepDown bool
 }
 
+func (t fbTarget) key() string { return t.provider + "/" + t.info.ID }
+
 // stepMemory is what a session knows about the newest model of its
 // family alias (Claude Code 2.1.353, probes of 2026-12-21, capture
 // cc-2.1.353/model-step-down "after an answered turn"):
@@ -36,18 +38,26 @@ type fbTarget struct {
 //     an unrecognized 400) no longer steps down: it is the turn's error.
 //     A 404 still steps down, every turn;
 //   - after a last-resort step down the later turns go to the previous
-//     model without asking the newest again, and each writes the notice
-//     again.
+//     model without asking the refused one again, and each writes the
+//     notice again.
+//
+// Only one model is remembered as refused: the one the latest step down
+// left, and only when that step was a last resort (a model that is not
+// available clears it). Two refusals in a turn (Claude Code 2.1.354,
+// claude-opus-5-6 then claude-opus-5-5 with a 403) hence ask the newest
+// again every turn and skip the second (capture
+// cc-2.1.354/models56-step-down).
 //
 // A configured fallback model has no such memory. The memory lasts as
 // long as the daemon runs, as Claude Code's lasts for its process.
 type stepMemory struct {
 	answered map[string]bool
-	refused  map[string]stepRefusal
+	refused  stepRefusal
 }
 
-// stepRefusal is a remembered last-resort refusal.
-type stepRefusal struct{ kind, cause, detail string }
+// stepRefusal is a remembered last-resort refusal of the model key
+// ("provider/model"; "" = none).
+type stepRefusal struct{ key, kind, cause, detail string }
 
 func (m *Module) stepMem(sessionID string) *stepMemory {
 	if m.steps == nil {
@@ -55,7 +65,7 @@ func (m *Module) stepMem(sessionID string) *stepMemory {
 	}
 	sm := m.steps[sessionID]
 	if sm == nil {
-		sm = &stepMemory{answered: map[string]bool{}, refused: map[string]stepRefusal{}}
+		sm = &stepMemory{answered: map[string]bool{}}
 		m.steps[sessionID] = sm
 	}
 	return sm
@@ -69,6 +79,16 @@ func (m *Module) noteAnswered(sessionID, provider, model string) {
 	m.mu.Lock()
 	m.stepMem(sessionID).answered[provider+"/"+model] = true
 	m.mu.Unlock()
+}
+
+// setRefused remembers r as the session's refused model and returns the
+// one remembered before.
+func (m *Module) setRefused(sessionID string, r stepRefusal) (old stepRefusal) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sm := m.stepMem(sessionID)
+	old, sm.refused = sm.refused, r
+	return old
 }
 
 // activeSteps is the number of leading fallback steps that took over.
@@ -140,8 +160,9 @@ func (m *Module) fallbackChain(ctx context.Context, sess *session.Session, provi
 // stepDown is the fallback of a call whose model a Claude Code family
 // alias chose, when no fallback model is configured (or none is left
 // after the primary and the models the settings refuse are taken out):
-// the previous model of the family (claudemodel.StepDown). Claude Code
-// 2.1.352: "Default, opus and sonnet failed every turn when an
+// the previous models of the family, in order (claudemodel.StepDown;
+// Claude Code 2.1.354: claude-opus-5-6, claude-opus-5-5,
+// claude-opus-5). Claude Code 2.1.352: "Default, opus and sonnet failed every turn when an
 // ANTHROPIC_BASE_URL gateway refuses the newest model; turns now move
 // to the previous one", and an agent's `model: opus` likewise; probes
 // of 2.1.353 (2026-12-20): default, opus, best, opus[1m], sonnet,
@@ -162,7 +183,7 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 	}
 	lookup := netx.LookupFor(ctx)
 	for _, plan := range []bool{false, true} {
-		from, to, ok := claudemodel.StepDown(alias, plan, lookup)
+		from, older, ok := claudemodel.StepDown(alias, plan, lookup)
 		if !ok || from != primary.ID {
 			continue
 		}
@@ -171,15 +192,20 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 		if id, ok := m.catalog.ResolveAlias(ctx, cs.ProviderName, alias, plan); !ok || id != from {
 			continue
 		}
-		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
-		info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, to)
-		cancel()
-		if m.app.ReplacedDefaultAllowed(sess, cs.ProviderName, from, to) {
-			// The default model is exempt from availableModels, and so
-			// is the one it replaced.
-			snap = nil
+		var out []fbTarget
+		for _, to := range older {
+			rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+			info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, to)
+			cancel()
+			rules := snap
+			if m.app.ReplacedDefaultAllowed(sess, cs.ProviderName, from, to) {
+				// The default model is exempt from availableModels, and
+				// so is the one it replaced (not the ones before).
+				rules = nil
+			}
+			out = append(out, m.keepTargets(cs.ProviderName, primary, rules, []fbTarget{{provider: cs.ProviderName, info: info, stepDown: true}})...)
 		}
-		return m.keepTargets(cs.ProviderName, primary, snap, []fbTarget{{provider: cs.ProviderName, info: info, stepDown: true}})
+		return out
 	}
 	return nil
 }
@@ -274,12 +300,15 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 		})
 	}
 	primaryKey := cs.ProviderName + "/" + primary.ID
-	answered := false
+	answered := map[string]bool{}
 	if chain[0].stepDown && sessionID != "" {
 		m.mu.Lock()
 		sm := m.stepMem(sessionID)
-		refusal, refused := sm.refused[primaryKey]
-		answered = sm.answered[primaryKey]
+		refusal := sm.refused
+		refused := refusal.key == primaryKey
+		for k := range sm.answered {
+			answered[k] = true
+		}
 		m.mu.Unlock()
 		// The session's newest model was refused as a last resort: this
 		// turn goes to the previous one at once, with the notice.
@@ -328,7 +357,7 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 			Fallback:     fb,
 			State:        states[i],
 			StepDown:     t.stepDown,
-			NoLastResort: t.stepDown && i == 0 && answered,
+			NoLastResort: t.stepDown && answered[prev.key()],
 			Rewrite: func(req *providers.Request) {
 				c := agent.CallState{Request: req}
 				m.apply(&c, t.provider, t.info, want, think)
@@ -345,12 +374,22 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 						detail = d
 					}
 				}
-				if t.stepDown && reason == providers.FallbackLastResort && sessionID != "" {
-					m.mu.Lock()
-					m.stepMem(sessionID).refused[prev.provider+"/"+prev.info.ID] = stepRefusal{kind: kind, cause: cause.Error(), detail: detail}
-					m.mu.Unlock()
+				if !t.stepDown || sessionID == "" {
+					announce(prev, t, reason, kind, cause.Error(), detail)
+					return
 				}
+				now := stepRefusal{}
+				if reason == providers.FallbackLastResort {
+					now = stepRefusal{key: prev.key(), kind: kind, cause: cause.Error(), detail: detail}
+				}
+				old := m.setRefused(sessionID, now)
 				announce(prev, t, reason, kind, cause.Error(), detail)
+				// The model stepped down to is the remembered one: it is
+				// passed over, with its notice, and stays remembered.
+				if old.key == t.key() && i+1 < len(chain) && states[i+1].Trip() {
+					m.setRefused(sessionID, old)
+					announce(t, chain[i+1], providers.FallbackLastResort, old.kind, old.cause, old.detail)
+				}
 			},
 		}
 	}

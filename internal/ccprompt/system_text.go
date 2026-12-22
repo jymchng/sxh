@@ -44,8 +44,11 @@ const PastedContentNote = "Text inside <pasted_content> tags was pasted into the
 
 // Session sections (bundle qoo).
 const (
-	Pronouns            = "When you use a pronoun for someone — the user or anyone else you mention — and their pronouns haven't been stated, use they/them. A name doesn't tell you someone's pronouns; a wrong guess misgenders a real person in a way the neutral default never does, so never infer pronouns from a name. This applies to all user-visible text, including visible thinking."
-	ActionCaution       = "For actions that are hard to reverse or outward-facing, confirm first unless durably authorized or explicitly told to proceed without asking; approval in one context doesn't extend to the next. Sending content to an external service publishes it; it may be cached or indexed even if later deleted. Before deleting or overwriting, look at the target. Report outcomes faithfully: if tests fail, say so with the output; if a step was skipped, say that; when something is done and verified, state it plainly without hedging."
+	Pronouns      = "When you use a pronoun for someone — the user or anyone else you mention — and their pronouns haven't been stated, use they/them. A name doesn't tell you someone's pronouns; a wrong guess misgenders a real person in a way the neutral default never does, so never infer pronouns from a name. This applies to all user-visible text, including visible thinking."
+	ActionCaution = "For actions that are hard to reverse or outward-facing, confirm first unless durably authorized or explicitly told to proceed without asking; approval in one context doesn't extend to the next. " + PublishCaution
+	// PublishCaution is what the 5.6 models get of ActionCaution (Claude
+	// Code 2.1.354).
+	PublishCaution      = "Sending content to an external service publishes it; it may be cached or indexed even if later deleted. Before deleting or overwriting, look at the target. Report outcomes faithfully: if tests fail, say so with the output; if a step was skipped, say that; when something is done and verified, state it plainly without hedging."
 	Privacy             = "You must treat information you learn about the user and their project as private. Never include the user's name, project, email address or other personal details in requests to outside services, such as in a header, URL, or payload, unless the user explicitly asks you to do so. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the user."
 	sessionGuidanceHead = "# Session-specific guidance"
 	// GuidanceShellEscape is offered to an interactive session only
@@ -55,8 +58,8 @@ const (
 	GuidanceSkills  = "When the user types `/<skill-name>`, invoke it via Skill. Only use skills listed in the user-invocable skills section — don't guess."
 	environmentHead = "# Environment"
 	// LatestModels is Claude Code's model list (bundle o$s over the
-	// 2.1.337 model catalog's latest_per_family).
-	LatestModels = "The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.5: 'claude-opus-5-5', Sonnet 5.5: 'claude-sonnet-5-5', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models."
+	// model catalog's latest_per_family; the 5.6 models since 2.1.354).
+	LatestModels = "The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.6: 'claude-opus-5-6', Sonnet 5.6: 'claude-sonnet-5-6', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models."
 	// ProductAvailability adapts "Claude Code is available as a CLI in
 	// the terminal, desktop app (Mac/Windows), web app (claude.ai/code),
 	// and IDE extensions (VS Code, JetBrains)." to the one form sxh has.
