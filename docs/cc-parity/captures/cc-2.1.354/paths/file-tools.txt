@@ -133,3 +133,30 @@ ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed
 RUN | Read {"file_path": "$OUT/o/f"} | '1\tOO\n2'
 RUN | Read {"file_path": "$PROJ/gdir/desc"} | '1\thi\n2'
 ASK | Write {"file_path": "$PROJ/ol/../k", "content": "x"} | '(no reason)'
+
+### v1: mode default, settings {"permissions": {"allow": ["Edit"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | Write {"file_path": "$PROJ/sub/n", "content": "x"} | '(no reason)'
+ASK | Write {"file_path": "$OUT/o/n", "content": "x"} | 'Path is outside allowed working directories'
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | 'The file B/w/pub has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/pub': 'q'}
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'
+
+### v2: mode default, settings {"permissions": {"allow": ["Write"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | Write {"file_path": "$PROJ/sub/n", "content": "x"} | 'File created successfully at: B/w/sub/n (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/n': 'x'}
+RUN | Write {"file_path": "$OUT/o/n", "content": "x"} | 'File created successfully at: B/out/o/n (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/n': 'x'}
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+ASK | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | '(no reason)'
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'
+
+### v3: mode default, settings {"permissions": {"allow": ["Edit", "Write"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | Write {"file_path": "$PROJ/sub/n", "content": "x"} | 'File created successfully at: B/w/sub/n (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/n': 'x'}
+RUN | Write {"file_path": "$OUT/o/n", "content": "x"} | 'File created successfully at: B/out/o/n (file state is current in your context — no need to Read it back)' | CHANGED {'out/o/n': 'x'}
+RUN | Read {"file_path": "$PROJ/pub"} | '1\tpub\n2'
+RUN | Edit {"file_path": "$PROJ/pub", "old_string": "pub", "new_string": "q"} | 'The file B/w/pub has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/pub': 'q'}
+ASK | Read {"file_path": "$PROJ/ol/f"} | 'B/w/ol/f resolves through a symlink to B/out/o/f, which is outside the allowed working directories'
+ASK | Write {"file_path": "$PROJ/ol/n", "content": "x"} | 'B/w/ol/n resolves through a symlink to B/out/o/n, which is outside the allowed working directories'

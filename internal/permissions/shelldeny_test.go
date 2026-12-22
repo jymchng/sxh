@@ -14,7 +14,7 @@ func TestReadDenyBindsShell(t *testing.T) {
 	denied := []string{
 		"cat secret/s", "head -1 secret/s", "tail secret/s", "grep x secret/s", "sed -n 1p secret/s", "sort -k 1 secret/s", "wc -l secret/s",
 		"awk '{print}' secret/s", "jq . secret/s", "base64 secret/s", "diff in.txt secret/s", "ls secret", "find secret", "stat secret/s",
-		"cp secret/s x", "mv secret/s x", "sed -i s/a/b/ secret/s", "head < secret/s", "tr a b < secret/s", "wc --files0-from=secret/s", "grep -f secret/s in.txt",
+		"cp secret/s x", "mv secret/s x", "sed -i s/a/b/ secret/s", "head < secret/s", "tr a b < secret/s", "wc --files0-from=secret/s", "grep -f secret/s in.txt", "grep -fsecret/s in.txt", "awk -f secret/s in.txt", "grep --exclude-from=secret/s x in.txt",
 		"cat ./secret/s", "cat sub/../secret/s", "cat " + w + "/secret/s", "cat 'secret/s'", "cat secret/*", "cat {in.txt,secret/s}", "cat secret/{x,s}", "cat Secret/s", "cat sl", "cat sdl/s", "cat " + out + "/back/secret/s",
 		"cat $PWD/secret/s", "F=secret/s; cat $F", "cd secret && cat s", "(cat secret/s)", "timeout 5 cat secret/s", "nohup cat secret/s", "A=1 cat secret/s", "env A=1 cat secret/s", "! cat secret/s",
 		"cat in.txt; cat secret/s", "ls && cat secret/s", "cat secret/s | grep x", "if true; then cat secret/s; fi", "echo a\ncat secret/s",
@@ -29,7 +29,7 @@ func TestReadDenyBindsShell(t *testing.T) {
 		}
 	}
 	for _, cmd := range []string{
-		"cat in.txt", "grep secret/s in.txt", "touch secret/n", "echo x > secret/n", "rm secret/s", "mkdir secret/d", "cp in.txt secret/n",
+		"cat in.txt", "grep secret/s in.txt", "grep -e secret/s in.txt", "sed -e secret/s in.txt", "grep --include=secret/s -r x sub", "touch secret/n", "echo x > secret/n", "rm secret/s", "mkdir secret/d", "cp in.txt secret/n",
 		"find . -name secret", "git grep secret/s", "git status", "echo secret/s", "python3 secret/s", "ls",
 	} {
 		if v := Evaluate(linkQuery(w, cmd, ModeDefault), rs); v.Effect != Allow {

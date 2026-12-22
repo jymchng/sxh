@@ -403,7 +403,7 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 		if skip && name != "tr" {
 			// -e and -f give the pattern or script: every operand is a path.
 			for _, a := range argv[1:] {
-				if a == "-f" || strings.HasPrefix(a, "--file") || a == "--from-file" ||
+				if strings.HasPrefix(a, "-f") || strings.HasPrefix(a, "--file") || a == "--from-file" ||
 					name != "awk" && name != "jq" && (a == "-e" || strings.HasPrefix(a, "--regexp") || strings.HasPrefix(a, "--expression")) {
 					skip = false
 				}
@@ -427,7 +427,14 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 				if name == "find" && findValues[a] {
 					i++
 				} else if j := strings.IndexByte(a, '='); j > 0 {
+					if !oneOf(a[:j], "--file", "--files0-from", "--from-file", "--exclude-from", "--target-directory") {
+						sp.Reads, sp.Edits = false, false // --include=*.go
+					}
 					check(a[j+1:], sp) // --file=/etc/x
+				} else if patternFirst[name] && name != "tr" && strings.HasPrefix(a, "-f") && len(a) > 2 {
+					check(a[2:], sp) // -f/etc/x
+				} else if a == "-e" && oneOf(name, "grep", "egrep", "fgrep", "rg", "sed") {
+					i++ // the pattern or script
 				}
 				continue
 			}
@@ -675,9 +682,11 @@ func shellInsideWriteReason(q Query) string {
 const (
 	wildcardText  = "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
 	cpOptionsText = "cp with flags requires manual approval to ensure path safety. For security, sxh cannot automatically validate cp commands that use flags, as some flags like --target-directory=PATH can bypass path validation."
-	approvalText  = "This command requires approval"
-	braceText     = "Brace characters in write target require manual approval — bash may brace-expand to paths outside the working directory"
-	climbText     = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
+	// The prompt's words for it, where a rule on the command allows cp.
+	cpOptionsAskText = "With these options, the files cp changes can't be checked before it runs"
+	approvalText     = "This command requires approval"
+	braceText        = "Brace characters in write target require manual approval — bash may brace-expand to paths outside the working directory"
+	climbText        = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
 )
 
 // uncheckedWrite is the question about a file command inside the working

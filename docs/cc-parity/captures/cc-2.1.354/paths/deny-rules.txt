@@ -896,3 +896,19 @@ RUN | head pub | 'pub'
 ERR | cat secret/s | 'Permission to use Bash with command cat secret/s has been denied.'
 ERR | touch secret/s; cat secret/s | 'Permission to use Bash with command touch secret/s; cat secret/s has been denied.'
 ERR | python3 -c 'print(1)' < secret/s | "Permission to use Bash with command python3 -c 'print(1)' < secret/s has been denied."
+
+### w3: mode default, settings {"permissions": {"allow": ["Bash"], "deny": ["Read(secret/**)", "Edit(secret/**)"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | grep -e secret/s pub | '(Bash completed with no output)'
+RUN | grep --include=secret/s x pub | '(Bash completed with no output)'
+ERR | sed -e secret/s pub | "Exit code 1\nsed: -e expression #1, char 8: unterminated `s' command"
+RUN | rg -e secret/s pub | '(Bash completed with no output)'
+ERR | grep --exclude-from=secret/s x pub | 'Permission to use Bash with command grep --exclude-from=secret/s x pub has been denied.'
+ERR | cp --target-directory=secret pub | 'Permission to use Bash with command cp --target-directory=secret pub has been denied.'
+ERR | cp -t secret pub | 'Permission to use Bash with command cp -t secret pub has been denied.'
+RUN | sort --output=secret/k pub | '(Bash completed with no output)' | CHANGED {'w/secret/k': 'pub'}
+RUN | ls --hide=secret/s | 'bl\ndang\ngdir\ninsub\nloop\nof\nol\npl\npub\nsdl\nsecret\nsl\nsub'
+ERR | sort --files0-from=secret/s | 'Permission to use Bash with command sort --files0-from=secret/s has been denied.'
+ERR | grep -fsecret/s pub | 'Permission to use Bash with command grep -fsecret/s pub has been denied.'
+ERR | grep x pub -f secret/s | 'Permission to use Bash with command grep x pub -f secret/s has been denied.'
+ERR | awk -f secret/s pub | 'Permission to use Bash with command awk -f secret/s pub has been denied.'

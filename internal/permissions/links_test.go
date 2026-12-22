@@ -171,6 +171,25 @@ func TestFileCommandsInsideRunInAcceptEdits(t *testing.T) {
 	}
 }
 
+// An option of cp asks under every rule but one on the whole tool.
+func TestCpOptionsAskUnderCommandRules(t *testing.T) {
+	w, _ := linkTree(t)
+	for rule, want := range map[string]Effect{"Bash(cp:*)": Ask, "Bash(cp -r *)": Ask, "Bash(cp -r sub x)": Ask, "Bash": Allow} {
+		v := Evaluate(linkQuery(w, "cp -r sub x", ModeDefault), linkRules(t, w, Allow, rule))
+		if v.Effect != want || want == Ask && v.Reason != "With these options, the files cp changes can't be checked before it runs" {
+			t.Errorf("%s: %+v", rule, v)
+		}
+	}
+	if v := Evaluate(linkQuery(w, "cp in.txt x", ModeDefault), linkRules(t, w, Allow, "Bash(cp:*)")); v.Effect != Allow {
+		t.Errorf("without options: %+v", v)
+	}
+	for _, cmd := range []string{"python3 -c 1 > link", "python3 -c 1 >> dlink/new"} {
+		if v := Evaluate(linkQuery(w, cmd, ModeDefault), linkRules(t, w, Allow, "Bash")); v.Effect != Ask {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+	}
+}
+
 // A read is judged, and named, by the file it reaches.
 func TestShellReadsThroughLinks(t *testing.T) {
 	w, out := linkTree(t)

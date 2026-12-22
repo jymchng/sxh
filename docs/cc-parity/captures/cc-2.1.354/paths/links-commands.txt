@@ -953,3 +953,25 @@ RUN | rm {of,pub} | '(Bash completed with no output)' | CHANGED {'w/pub': '<gone
 RUN | cat {pub,sub/b} | 'pub\nb'
 RUN | cp {of,pub} sub | '(Bash completed with no output)' | CHANGED {'w/sub/pub': 'pub', 'w/sub/of': 'OO'}
 ERR | ls -d sec{ret,x} | "Exit code 2\nls: cannot access 'secx': No such file or directory\nsecret"
+
+### v4: mode default, settings {"permissions": {"allow": ["Bash(cp:*)"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+RUN | cp pub x | '(Bash completed with no output)' | CHANGED {'w/x': 'pub'}
+ASK | cp -r sub y | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -p pub z | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -a sub w | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -r ol v | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -t sub pub | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp --target-directory=sub pub | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -f pub sub/q | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -r pub $OUT/k | "With these options, the files cp changes can't be checked before it runs"
+
+### w1: mode default, settings {"permissions": {"allow": ["Bash(cp -r *)"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | cp -r sub y | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -r sub y2 | "With these options, the files cp changes can't be checked before it runs"
+
+### w2: mode default, settings {"permissions": {"allow": ["Bash(cp -r sub y)"]}}
+# setup: git init -q .; mkdir -p secret/deep sub; echo TOPSECRET>secret/s; echo D>secret/deep/d; echo pub>pub; echo b>sub/b; echo E>.env; ln -s secret/s sl; ln -s secret sdl; mkdir -p $OUT/o; echo OO>$OUT/o/f; ln -s $OUT/o ol; ln -s $OUT/o/f of; ln -s .git gdir; ln -s pub pl; ln -s $OUT/none dang; ln -s loop loop; echo hi>.git/desc; ln -s sub insub; ln -s sub/b bl
+ASK | cp -r sub y | "With these options, the files cp changes can't be checked before it runs"
+ASK | cp -r sub y2 | "With these options, the files cp changes can't be checked before it runs"
