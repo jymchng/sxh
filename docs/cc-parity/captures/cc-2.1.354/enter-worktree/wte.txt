@@ -1,0 +1,14 @@
+settings (--settings): {}
+mode: bypassPermissions
+args: --allow-dangerously-skip-permissions
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; git worktree add -q $OUT/far; git worktree add -q sub/near; git worktree add -q .claude/worktrees/ok; ln -s $OUT/far .claude/worktrees/lk
+
+RUN | EnterWorktree {"path": "$OUT/far"} | 'Entered worktree at “B/out/far” on branch “far”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/out/far” on branch “far”. Session is now back in “B/w”.'
+RUN | EnterWorktree {"path": "$OUT/far"} | 'Entered worktree at “B/out/far” on branch “far”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/out/far” on branch “far”. Session is now back in “B/w”.'
+RUN | EnterWorktree {"path": "sub/near"} | 'Entered worktree at “B/w/sub/near” on branch “near”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/w/sub/near” on branch “near”. Session is now back in “B/w”.'
+RUN | EnterWorktree {"path": ".claude/worktrees/ok"} | 'Entered worktree at “B/w/.claude/worktrees/ok” on branch “ok”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+ERR | EnterWorktree {"path": "$OUT/far"} | 'Cannot enter worktree: B/out/far is not under B/w/.claude/worktrees. Switching from this session is limited to worktrees managed by Claude Code (created under .claude/worktrees/ of this repository).'
+RUN | ExitWorktree {"action": "keep"} | 'Exited worktree. Your work is preserved at “B/w/.claude/worktrees/ok” on branch “ok”. Session is now back in “B/w”.'

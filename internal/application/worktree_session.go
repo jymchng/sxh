@@ -252,6 +252,28 @@ func gitRepositoryAt(dir string) bool {
 	}
 }
 
+// unmanagedWorktree refuses what no answer allows (Claude Code 2.1.354,
+// live: docs/cc-parity/captures/cc-2.1.354/enter-worktree, wt8, wtd, wte):
+// a link in the managed folder that leads out of it, and a worktree
+// elsewhere for a session that is in a worktree already (switching). path
+// is as given, real where it leads.
+func unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
+	repo := top
+	if common, err := workspace.GitCommonDir(ctx, top); err == nil && filepath.Base(common) == ".git" {
+		repo = filepath.Dir(common)
+	}
+	managed := filepath.Join(repo, builtin.WorktreeDir)
+	in := func(p, dir string) bool { return strings.HasPrefix(p, dir+string(filepath.Separator)) }
+	inside := in(real, managed)
+	if m, err := filepath.EvalSymlinks(managed); err == nil {
+		inside = in(real, m)
+	}
+	if inside || !switching && !in(path, managed) {
+		return ""
+	}
+	return fmt.Sprintf("Cannot enter worktree: %s is not under %s. Switching from this session is limited to worktrees managed by sxh (created under %s/ of this repository).", path, managed, builtin.WorktreeDir)
+}
+
 // EnterWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
 	s := m.s
@@ -312,6 +334,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		}
 		if info.Path == cur {
 			return wtError("The session is already in %s: nothing moved.", info.Path)
+		}
+		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || isolated(sess)); why != "" {
+			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
 		verb = "Entered"

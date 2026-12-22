@@ -188,11 +188,21 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	other = realPath(t, other)
+	if out, err := exec.Command("git", "-C", root, "worktree", "add", "-q", "-b", "side2", other+"2").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	link := filepath.Join(root, ".sxh-worktrees", "lk")
+	mkdirAll(t, filepath.Dir(link))
+	if err := os.Symlink(other, link); err != nil {
+		t.Fatal(err)
+	}
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
 		calls(toolCall("e0", "EnterWorktree", map[string]any{"name": "a", "path": other})),
 		calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "bad/../x"})),
 		calls(toolCall("e2", "EnterWorktree", map[string]any{"path": h.d.Dir})),
+		calls(toolCall("e4", "EnterWorktree", map[string]any{"path": link})),
 		calls(toolCall("e3", "EnterWorktree", map[string]any{"path": other})),
+		calls(toolCall("e5", "EnterWorktree", map[string]any{"path": other + "2"})),
 		calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
 		calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "keep"})),
 		text("done"),
@@ -217,7 +227,7 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 			}
 		}
 	}
-	if asked != 2 {
+	if asked != 4 {
 		t.Fatalf("asked %d times", asked)
 	}
 	res := allToolResults(h.d.Fake())
@@ -225,6 +235,8 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 		"Provide at most one of `name` or `path`, not both.",
 		`Invalid worktree name "bad/../x": must not contain "." or ".." path segments`,
 		"is not a registered worktree of " + root,
+		"Cannot enter worktree: " + link + " is not under " + filepath.Dir(link) + ". Switching from this session is limited to worktrees managed by sxh (created under .sxh-worktrees/ of this repository).",
+		"Cannot enter worktree: " + other + "2 is not under " + filepath.Dir(link) + ".",
 		"Entered worktree at \u201c" + other + "\u201d on branch \u201cside\u201d.",
 		"This session is not the owner of the worktree at " + other,
 		"Exited worktree. Your work is preserved at \u201c" + other + "\u201d on branch \u201cside\u201d. Session is now back in \u201c" + root + "\u201d.",

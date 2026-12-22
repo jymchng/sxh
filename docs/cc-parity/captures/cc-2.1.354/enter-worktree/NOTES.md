@@ -11,3 +11,6 @@ Made as in [../edit-write-rules](../edit-write-rules/NOTES.md).
 - `xw-*.txt`, `xa.txt` to `xe.txt`: ExitWorktree with `discard_changes`.
   It asks only when work would be lost, naming it; an allow rule for the
   tool (`xa`) and bypassPermissions (`xb`) run it, dontAsk refuses.
+- `wt8`, `wtd`, `wte`, `wtf` (bypassPermissions): a link below the managed
+  folder that leads out of it is refused, and so is a worktree elsewhere for
+  a session that is in a worktree; after ExitWorktree it is entered again.

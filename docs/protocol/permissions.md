@@ -244,6 +244,9 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
+- A rule on a command (`Bash(touch:*)`) does not cover a wildcard in what
+  touch, mkdir, rm, rmdir, mv, cp, `sed -i` or tee write: such a call asks.
+  A rule on the whole tool (`Bash`) covers it.
 - **File edit tools** (settings rules, Claude Code 2.1.354): an allow rule
   `Edit`, `Write` or `NotebookEdit` allows that tool alone; `Edit(path)`
   allows every tool that writes the file, and a read-only command whose

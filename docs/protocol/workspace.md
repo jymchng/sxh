@@ -437,7 +437,9 @@ Approvals (Claude Code 2.1.354): outside a git repository `EnterWorktree` is
 refused before anybody is asked. Creating a worktree, or entering one below
 `.sxh-worktrees/`, asks in no mode; a `path` elsewhere asks whatever the
 allow rules say (`permission-root relocation to "<path>" …`), except in
-`bypassPermissions`. `ExitWorktree` asks only when `discard_changes` would
+`bypassPermissions`. A link below `.sxh-worktrees/` that leads elsewhere,
+and a worktree elsewhere for a session that is in a worktree already, are
+refused in every mode. `ExitWorktree` asks only when `discard_changes` would
 throw work away, unless a rule allows the tool.
 
 **Worktree settings** (Claude Code 2.1.337's `worktree` object, read from
