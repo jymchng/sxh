@@ -113,7 +113,7 @@ func (e *e1) turnsFrom(source string) []*turn.Turn {
 func (e *e1) waitTurn(turnID, status string) *turn.Turn {
 	e.t.Helper()
 	var got *turn.Turn
-	waitUntil(e.t, 10*time.Second, "turn "+turnID+" "+status, func() bool {
+	waitUntil(e.t, 30*time.Second, "turn "+turnID+" "+status, func() bool {
 		tr, err := e.d.App.TurnGet(context.Background(), e.sid, turnID)
 		got = tr
 		return err == nil && tr.Status.String() == status

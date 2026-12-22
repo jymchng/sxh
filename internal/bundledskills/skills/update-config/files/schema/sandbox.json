@@ -584,6 +584,53 @@
             ]
           }
         },
+        "ask": {
+          "description": "Paths that stay closed to sandboxed commands until you allow them on a prompt, written as in deny. The prompt comes after a command failed on the path and its words or its error name it. Otherwise, on Windows, or where nobody can be asked, the path stays closed. A yes opens the path for reading and writing, but one to a project's entry lasts for the session and opens no more than would be open without the entry. A deny beats an ask, and an ask beats an allow.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "access": {
+                    "type": "string",
+                    "const": "write"
+                  },
+                  "reason": {
+                    "description": "Why, for the prompt. Not shown from a project.",
+                    "type": "string"
+                  },
+                  "yesLasts": {
+                    "description": "A yes is never saved, and covers this session.",
+                    "type": "string",
+                    "const": "session"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
         "disabled": {
           "description": "macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem; network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to false, so sandboxed commands keep going through the permission flow unless it is set to true. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, list any sandbox.credentials.files deny entry, or set sandbox.credentials.preset to \"standard\", only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on.",
           "type": "boolean"

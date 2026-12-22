@@ -241,7 +241,9 @@
       "allowWrite": ["~/.cache/go-build", "~/go/pkg/mod"],
       "denyWrite": ["~/.bashrc"],
       "denyRead": ["~/.aws"],
-      "allowRead": ["~/.aws/config"]
+      "allowRead": ["~/.aws/config"],
+      // Closed until you allow it on a prompt: a path, or an object.
+      "ask": ["~/Documents", { "path": "~/.kube", "reason": "Cluster access." }]
     },
     // Credentials hidden from sandboxed commands.
     "credentials": {

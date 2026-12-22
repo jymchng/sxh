@@ -152,9 +152,9 @@ func (s *Services) SandboxPathAllow(ctx context.Context, sessionID, path, scope 
 	cfg := m.confFor(ctx, sess.ID)
 	tmp, _ := m.sb.sessionTmp(sess.ID)
 	_, closed := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, ExtraRoots(sess)...), tmp)
-	i := slices.IndexFunc(closed, func(c closedPath) bool { return c.path == path && !c.silent })
+	i := slices.IndexFunc(closed, func(c closedPath) bool { return c.path == path })
 	switch {
-	case i < 0 && !slices.Contains(cfg.Filesystem.AskSession, path) && !slices.Contains(cfg.Filesystem.AskAllowed, path):
+	case i >= 0 && closed[i].silent, i < 0 && !slices.Contains(cfg.Filesystem.AskSession, path) && !slices.Contains(cfg.Filesystem.AskAllowed, path):
 		return nil, invalidParams("path is not one the sandbox asks about")
 	case i >= 0 && scope == "user" && !closed[i].always():
 		return nil, invalidParams("this path can be allowed for the session only")
