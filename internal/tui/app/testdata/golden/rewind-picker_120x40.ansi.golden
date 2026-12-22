@@ -21,20 +21,20 @@
 
 
 
-
-
-
-
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mRewind[m
-  [38;5;248mRestore the code and/or conversation to the point before…[m
+
+  Restore the code and/or conversation to the point before…
 
     write a calculator
     [38;5;248m2 files changed[m
+
     run the tests
     [38;5;248mNo code changes · 1 side effect(s) can't be undone[m
-  [38;5;153m❯[m [38;5;153mfix the parser[m
+
+    fix the parser
     [38;5;248mparse.go[m
 
-  [38;5;248mesc to cancel[m
+  [38;5;153m❯[m [3;38;5;153m(current)[m
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[m

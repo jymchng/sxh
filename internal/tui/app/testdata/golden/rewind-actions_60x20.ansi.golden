@@ -5,7 +5,7 @@
 
   Restore to the point before you sent this message:
 
-  [38;5;248m│[m run the tests
+  [2m│[m run the tests
 
   [38;5;248mThe conversation goes back to before this message.[m
   [38;5;248mThe code will be restored in parse.go.[m

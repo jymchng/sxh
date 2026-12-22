@@ -1,12 +1,12 @@
-▄▀▀▀ ▀▄ ▄▀ █     gpt-6-luna
  ▀▀▄   █   █▀▀▄  API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Rewind
+
   Restore the code and/or conversation
   to the point before…
 
-  ❯ fix the parser
-    parse.go
+    ↑ 3 more
+  ❯ (current)
 
-  esc to cancel
+  enter to continue · esc to cancel

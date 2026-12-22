@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/rewind"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -60,7 +61,9 @@ func init() {
 		case rewind.Back:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
-				return m.Push(rewind.New(pts))
+				p := m.rewindPicker(pts)
+				p.Select(msg.(rewind.Back).Index) // stays on the prompt it was left for
+				return m.Push(p)
 			}
 		}
 		return nil
@@ -92,7 +95,7 @@ func (m *Model) openRewind() tea.Cmd {
 		}
 		pts := r.Checkpoints
 		m.s.SetExt("tui4.checkpoints", pts)
-		return m.Push(rewind.New(pts))
+		return m.Push(m.rewindPicker(pts))
 	})
 }
 
@@ -130,7 +133,20 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 		warn = rewind.WarnCommands
 	}
 	return m.Push(&rewind.Confirm{Index: c.Index, Point: c.Point, Files: files,
-		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn, NoBackup: nobackup})
+		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn, NoBackup: nobackup,
+		ConversationOnly: !m.fileCheckpoints()})
+}
+
+// rewindPicker is the list of the points to go back to.
+func (m *Model) rewindPicker(pts []rewind.Checkpoint) *rewind.Picker {
+	p := rewind.New(pts)
+	p.ConversationOnly = !m.fileCheckpoints()
+	return p
+}
+
+// fileCheckpoints reports whether file changes are kept for a restore.
+func (m *Model) fileCheckpoints() bool {
+	return m.o.Caps.Gate(daemonlink.GateFileSnapshots) && m.prefs.Bool(prefs.Checkpointing, true)
 }
 
 // rewindAction runs the chosen option. A running turn is interrupted
