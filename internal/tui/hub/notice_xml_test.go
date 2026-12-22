@@ -92,8 +92,8 @@ func TestStoppedAgentRows(t *testing.T) {
 		t.Errorf("one: %q", got)
 	}
 	text := heldFrameOpen + "\n" + k1 + "\n" + heldFrameClose + "\n" + heldFrameOpen + "\n" + k2 + "\n" + heldFrameClose
-	raw, _ := json.Marshal(map[string]any{"text": text})
-	rows, ok := renderHeldNotices(&state.Item{Content: raw}, c)
+	raw, _ := json.Marshal(map[string]any{"text": text, "source": "turn_start_hook"})
+	rows, ok := renderHeldNotices(&state.Item{ID: "it", Type: ItemContext, Content: raw}, c)
 	if got := plain(rows); !ok || got != want {
 		t.Errorf("held: %v %q", ok, got)
 	}

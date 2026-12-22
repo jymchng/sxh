@@ -20,11 +20,11 @@ func TestSubagentResumedAfterAUsageLimit(t *testing.T) {
 			h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 				{Name: "parent", Match: "^bg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "the job", "LIMITED go", true)), text("started")}},
 				{Name: "child", Match: "^LIMITED", Steps: []fake.ScriptStep{
-					calls(fake.ToolCall{ID: "g1", Name: "Glob", Args: []byte(`{"pattern":"*.none"}`)}),
+					calls(fake.ToolCall{ID: "g1", Name: "Read", Args: []byte(`{"path":"."}`)}),
 					{Error: &fake.ErrorSpec{Kind: kind, Message: "no more"}},
 				}},
 				{Name: "resumed", Match: "carry on now", Steps: []fake.ScriptStep{
-					calls(fake.ToolCall{ID: "g2", Name: "Glob", Args: []byte(`{"pattern":"*.none"}`)}), text("done now"),
+					calls(fake.ToolCall{ID: "g2", Name: "Read", Args: []byte(`{"path":"."}`)}), text("done now"),
 				}},
 				{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 			}})
@@ -39,7 +39,7 @@ func TestSubagentResumedAfterAUsageLimit(t *testing.T) {
 				}
 			}
 			all := strings.Join(blocks, "")
-			if !strings.Contains(all, "<system-reminder>\n<tools-used-before-summary>Glob</tools-used-before-summary>\n</system-reminder>\n<system-reminder>\n[SYSTEM NOTIFICATION") {
+			if !strings.Contains(all, "<system-reminder>\n<tools-used-before-summary>Read</tools-used-before-summary>\n</system-reminder>\n<system-reminder>\n[SYSTEM NOTIFICATION") {
 				t.Errorf("no note on the tools ahead of the notice: %q", all)
 			}
 			if strings.Contains(all, "<usage>") {
@@ -53,7 +53,7 @@ func TestSubagentResumedAfterAUsageLimit(t *testing.T) {
 			}
 			child := h.children(sid)[0]
 			h.eventually("the child is idle", func() bool { return len(h.events(sid, "subagent.completed")) == 1 })
-			if _, err := h.sendRaw(map[string]any{"session_id": sid, "to": child, "message": "carry on now"}); err != nil {
+			if _, err := h.sendRaw(map[string]any{"from_session_id": sid, "to": child, "wake": true, "text": "carry on now"}); err != nil {
 				t.Fatal(err)
 			}
 			h.eventually("the resumed run", func() bool { return len(h.events(sid, "subagent.completed")) == 2 })

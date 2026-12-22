@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -2347,13 +2348,26 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if p, ok := handback.Parse(out); ok {
 			// Claude Code's content holds the harness's notes and the
 			// report, each a text of its own.
-			content := []any{}
-			for _, t := range []string{p.Notes, p.Report} {
-				if t != "" {
-					content = append(content, map[string]any{"type": "text", "text": t})
+			notes, advice, content := p.NoteTexts(), []string{}, []any{}
+			texts := notes
+			if p.Report != "" {
+				texts = append(notes[:len(notes):len(notes)], p.Report)
+			}
+			for _, t := range texts {
+				content = append(content, map[string]any{"type": "text", "text": t})
+			}
+			for _, n := range notes {
+				if !handback.CutOff(n) {
+					advice = append(advice, n)
+				}
+				if m := turnLimitNote.FindStringSubmatch(n); m != nil {
+					turns, _ := strconv.Atoi(m[1])
+					res["turnLimit"] = map[string]any{"turns": turns, "note": strings.TrimSuffix(n, "\n")}
 				}
 			}
 			res["content"], res["canContinueAgent"] = content, true
+			res["harnessNoteCount"], res["harnessTailCount"], res["adviceNotes"] = len(notes), 0, advice
+			res["harnessSectionHash"] = handback.SectionHash(texts)
 			if len(p.Tools) > 0 {
 				res["toolsUsedLine"] = handback.ToolsNote(p.Tools)
 			}
@@ -3020,3 +3034,6 @@ func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
 	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	return slash, skills
 }
+
+// turnLimitNote is the note of a subagent that stopped at its maxTurns.
+var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-turn limit before finishing\.`)

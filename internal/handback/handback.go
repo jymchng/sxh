@@ -16,8 +16,12 @@
 package handback
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 const (
@@ -158,4 +162,46 @@ func Parse(text string) (p Parsed, ok bool) {
 	}
 	p.Notes = notes
 	return p, true
+}
+
+// partialMark is the second paragraph of the note above a report an API
+// error cut off, the one note that ends without a line break.
+const partialMark = "Everything below is PARTIAL output"
+
+// NoteTexts are the harness's notes one by one, as the harness wrote
+// them.
+func (p Parsed) NoteTexts() []string {
+	if p.Notes == "" {
+		return nil
+	}
+	var out []string
+	for _, s := range strings.Split(p.Notes, "\n\n") {
+		if n := len(out); n > 0 && strings.HasPrefix(s, partialMark) {
+			first, rest, more := strings.Cut(s, "\n")
+			out[n-1] = strings.TrimSuffix(out[n-1], "\n") + "\n\n" + first
+			if more {
+				out = append(out, rest+"\n")
+			}
+			continue
+		}
+		out = append(out, s+"\n")
+	}
+	return out
+}
+
+// CutOff tells whether a note is the one above a report an API error cut
+// off; every other note is advice on the report.
+func CutOff(note string) bool { return strings.Contains(note, "\n\n"+partialMark) }
+
+// SectionHash is Claude Code 2.1.354's harnessSectionHash of a result's
+// texts: their number, then ":<UTF-16 length>:<text>" for each, hashed
+// with SHA-256, the first 16 hex digits.
+func SectionHash(texts []string) string {
+	var b strings.Builder
+	b.WriteString(strconv.Itoa(len(texts)))
+	for _, t := range texts {
+		fmt.Fprintf(&b, ":%d:%s", len(utf16.Encode([]rune(t))), t)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:8])
 }

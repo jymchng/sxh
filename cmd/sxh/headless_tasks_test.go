@@ -222,14 +222,19 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 // those of the last request (captures cc-2.1.354/subagent-results).
 func TestAgentToolUseResultContent(t *testing.T) {
 	in := json.RawMessage(`{"description":"Review","prompt":"review it"}`)
-	text := handback.Result{Notes: []string{"NOTE: cut off."}, Tools: []string{"Bash"}, Report: "All\ngood.", Framed: true,
+	text := handback.Result{Notes: []string{"NOTE: this agent stopped at its 2-turn limit before finishing.\n"}, Tools: []string{"Bash"}, Report: "All\ngood.", Framed: true,
 		Trailer: handback.Trailer("ses-c1", "", "", handback.Usage{Tokens: 7, ToolUses: 1, DurationMs: 5}, true)}.Text()
 	res := ccToolUseResult("Agent", in, text).(map[string]any)
 	ccAgentResult(res, &state.Subagent{ChildID: "ses-c1", Usage: &state.TokenUsage{InputTokens: 1000, OutputTokens: 200},
 		LastUsage: &state.TokenUsage{InputTokens: 5, OutputTokens: 2, CacheReadTokens: 40}})
 	raw, _ := json.Marshal(res["content"])
-	if string(raw) != `[{"text":"NOTE: cut off.","type":"text"},{"text":"All\ngood.","type":"text"}]` {
+	if string(raw) != `[{"text":"NOTE: this agent stopped at its 2-turn limit before finishing.\n","type":"text"},{"text":"All\ngood.","type":"text"}]` {
 		t.Errorf("content: %s", raw)
+	}
+	limit, _ := res["turnLimit"].(map[string]any)
+	if res["harnessNoteCount"] != 1 || res["harnessTailCount"] != 0 || len(res["adviceNotes"].([]string)) != 1 || limit["turns"] != 2 ||
+		limit["note"] != "NOTE: this agent stopped at its 2-turn limit before finishing." || len(res["harnessSectionHash"].(string)) != 16 {
+		t.Errorf("harness keys: %v", res)
 	}
 	if res["totalTokens"] != int64(47) || res["usage"].(map[string]any)["output_tokens"] != int64(2) {
 		t.Errorf("counts: %v", res)
