@@ -1102,6 +1102,8 @@ func sentMessageRows(call, result *state.Item, c transcript.RenderCtx) []string 
 		line = "Delivered: " + who + " started a turn"
 	case "resumed":
 		line = "Resumed " + who
+	case "unreachable":
+		line = "Not sent: " + who + " is not reachable"
 	default:
 		return nil
 	}

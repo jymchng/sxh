@@ -284,8 +284,12 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	if v, ok := tool.(Validator); ok {
 		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 		if refusal := v.Validate(vctx, c.Input); refusal != "" {
-			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			text, bare := CutBare(refusal)
+			if !bare {
+				text = ToolUseError(refusal)
+			}
+			audit("tool.execution.failed", map[string]any{"reason": text, "is_error": true})
+			return Result{Output: text, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 		}
 	}
 

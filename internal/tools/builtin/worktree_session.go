@@ -207,6 +207,16 @@ func (t *exitWorktree) Summary(input json.RawMessage) string {
 	return "leave the worktree and keep it"
 }
 
+// Validate implements tools.Validator.
+func (t *exitWorktree) Validate(ctx context.Context, _ json.RawMessage) string {
+	if r, ok := t.m.(interface {
+		RefuseExitWorktree(ctx context.Context) string
+	}); ok {
+		return r.RefuseExitWorktree(ctx)
+	}
+	return ""
+}
+
 func (t *exitWorktree) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var in struct {
 		Action         string `json:"action"`

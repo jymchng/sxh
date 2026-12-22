@@ -231,12 +231,29 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if worktreeSessionOf(sess) != nil && !isolated(sess) {
 			return wtAlreadyIn
 		}
+		if !isolated(sess) && !gitRepositoryAt(sess.WorkspacePath) {
+			return tools.Bare(wtCreateNoGit) // live, yfiles/web: without the tags
+		}
 		return ""
 	}
 	if _, err := workspace.TopLevel(ctx, sess.WorkspacePath); err != nil && !gitRepositoryAt(sess.WorkspacePath) {
 		return wtEnterNoGit
 	}
 	return ""
+}
+
+// RefuseExitWorktree says before anybody is asked that there is no
+// worktree to leave (Claude Code 2.1.354, live, yfiles/web).
+func (m *workspaceModule) RefuseExitWorktree(ctx context.Context) string {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return ""
+	}
+	sess, err := m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil || isolated(sess) || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
+		return ""
+	}
+	return wtNoop
 }
 
 // gitRepositoryAt reports a .git in dir or above it: git's own error says

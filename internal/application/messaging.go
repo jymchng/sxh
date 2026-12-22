@@ -924,6 +924,9 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	}
 	o.await = m.s.backgroundTasksDisabled(cc.SessionID)
 	res, err := m.SendMessage(ctx, o)
+	if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget {
+		return m.unreachable(ctx, cc.SessionID, req.To), nil
+	}
 	if err != nil {
 		return refusalResult(err)
 	}
@@ -945,17 +948,58 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 		// Claude Code's answer for a running subagent: its running
 		// command moves out of the message's way (MSG-03).
 		moved, ran := m.s.forwardAgentMessage(ctx, cc.SessionID, res.ToSessionID)
-		text = messaging.QueuedForAgentText(name, ForwardText(moved, ran))
+		text = messaging.QueuedForAgentText(strings.TrimPrefix(name, "@"), ForwardText(moved, ran))
 		if ran {
 			data["moved_to_background"] = moved
 		} else {
 			data["queuedForAgent"] = true // Claude Code's output field
 		}
 	}
+	out := sendOutcomeJSON{Success: true, Pin: &sendPin{ID: res.ToSessionID, Name: strings.TrimPrefix(name, "@"), Ref: messaging.Ref(res.ToSessionID)}}
+	if res.Outcome == messaging.OutcomeResumed && !res.Duplicate {
+		text, out.Resumed = "Resuming agent "+out.Pin.Name, res.ToSessionID
+	}
 	if res.Duplicate {
 		text = "Not sent again: an identical message to " + name + " is still waiting to be read (" + res.MessageID + "). " + text
 	}
-	return tools.Result{Output: text, Data: data}, nil
+	out.Message = text
+	return tools.Result{Output: out.String(), Data: data}, nil
+}
+
+// unreachable answers a message to nobody as Claude Code 2.1.354 does
+// (live, zextra): a result that says so, not an error.
+func (m *AgentsModule) unreachable(ctx context.Context, from, to string) tools.Result {
+	text := "No agent named '" + strings.TrimPrefix(strings.TrimSpace(to), "@") + "' is reachable.\nUse " + builtin.ListAgentsToolName + " to see everyone you can message."
+	if strings.EqualFold(strings.TrimSpace(to), messaging.TargetMain) {
+		if sess, err := m.s.SessionGet(ctx, from); err == nil && sess.Kind != session.KindSubagent {
+			text = `You are the main conversation — "main" addresses you. Send to a named agent instead.`
+		}
+	}
+	return tools.Result{Output: sendOutcomeJSON{Message: text}.String(),
+		Data: map[string]any{"reason": messaging.ReasonUnknownTarget, "outcome": "unreachable", "to_name": strings.TrimPrefix(strings.TrimSpace(to), "@")}}
+}
+
+// sendOutcomeJSON is Claude Code's SendMessage result (2.1.354, live,
+// zsend).
+type sendOutcomeJSON struct {
+	Success bool     `json:"success"`
+	Message string   `json:"message"`
+	Resumed string   `json:"resumedAgentId,omitempty"`
+	Pin     *sendPin `json:"pin,omitempty"`
+}
+
+type sendPin struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Ref  string `json:"ref"`
+}
+
+func (o sendOutcomeJSON) String() string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(o)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 func refusalResult(err error) (tools.Result, error) {
