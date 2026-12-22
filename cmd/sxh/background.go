@@ -77,7 +77,7 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	}
 	if prompt != "" {
 		if _, err := link.Submit(ctx, sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()}); err != nil {
-			fmt.Fprintln(stderr, "sxh: submit:", err)
+			fmt.Fprintln(stderr, submitFailure(err))
 			return exitError
 		}
 	}

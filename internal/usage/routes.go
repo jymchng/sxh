@@ -184,14 +184,12 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		// What the next call uses: the session's configuration, then
 		// the "model" of its settings files.
 		sessCfg = map[string]string{application.ConfigEffort: sess.Config[application.ConfigEffort]}
-		sessCfg[application.ConfigProvider], sessCfg[application.ConfigModel] = m.app.ModelSelection(sess)
-		if raw := sess.Config[application.ConfigModel]; raw != "" {
-			sessCfg[application.ConfigModel] = raw // keeps "configured" (an alias)
-		}
+		sessCfg[application.ConfigProvider], sessCfg[application.ConfigModel] = m.app.ModelSelection(sess) // an alias stays one ("configured")
 		// A model the session, ANTHROPIC_MODEL or the settings chose,
 		// not the provider's default: reported as configured.
 		chosen = sess.Config[application.ConfigModel] != "" ||
-			sessCfg[application.ConfigModel] != m.catalog.EffectiveDefault(m.app.WithSessionEnv(ctx, sess), sessCfg[application.ConfigProvider])
+			sessCfg[application.ConfigModel] != policy(sessCfg[application.ConfigProvider],
+				m.catalog.EffectiveDefault(m.app.WithSessionEnv(ctx, sess), sessCfg[application.ConfigProvider]))
 		// Discovery for a session goes through its project's settings
 		// env (proxy, key, base URL; NET-23).
 		ctx = m.app.WithSessionEnv(ctx, sess)

@@ -110,7 +110,7 @@ func TestDefaultModelUnderPolicy(t *testing.T) {
 		{"family denied", "", denied("opus"), "claude-sonnet-5-5"},
 		{"two families denied", "", denied("opus", "sonnet"), "claude-haiku-5-5"},
 		{"release alias denied", "", denied("best"), "claude-opus-5-5"},
-		{"denied beside a list", avail("claude-sonnet-5"), denied("opus"), "claude-sonnet-5"},
+		{"denied beside a list", avail("claude-sonnet-4-6"), denied("opus"), "claude-sonnet-4-6"},
 	} {
 		sess := modelsSession(t, s, c.user, c.managed, "", "")
 		if _, got := s.ModelSelection(sess); got != c.want {
@@ -152,7 +152,7 @@ func TestNamedModelUnderPolicy(t *testing.T) {
 		{"opus", enforced("claude-sonnet-5-5"), "", "claude-sonnet-5-5"},
 		{"claude-haiku-5-5", enforced("claude-sonnet-5-5"), "", "claude-sonnet-5-5"},
 		{"opusplan", avail("claude-sonnet-5-5"), "", "opusplan"},
-		{"opusplan", avail("claude-sonnet-5"), "", "claude-opus-5-5"},
+		{"opusplan", avail("claude-sonnet-4-6"), "", "claude-opus-5-5"},
 		{"claude-sonnet-5", "", denied("sonnet"), "claude-opus-5-5"},
 		{"default", enforced("claude-sonnet-5-5"), "", "claude-sonnet-5-5"},
 	} {
@@ -214,7 +214,7 @@ func TestSkillModelUnderPolicy(t *testing.T) {
 // definition and CLAUDE_CODE_SUBAGENT_MODEL.
 func TestSubagentModelUnderPolicy(t *testing.T) {
 	s := modelsSvc(t)
-	m, _ := s.Module(AgentsModuleName).(*AgentsModule)
+	m := &AgentsModule{s: s}
 	list := avail("claude-opus-5-5", "claude-sonnet-4-6")
 	for _, c := range []struct{ call, def, conf, user, managed, want string }{
 		{"sonnet", "", "", "", "", "claude-sonnet-5-5"},

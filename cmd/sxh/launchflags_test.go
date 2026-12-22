@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -265,6 +266,16 @@ func TestRestrictedModelNotice(t *testing.T) {
 	}
 	if _, ok := restrictedModel(&daemonlink.RPCError{Code: -32602, Message: "unknown model"}); ok {
 		t.Fatal("another refusal taken for a restriction")
+	}
+}
+
+func TestSubmitFailure(t *testing.T) {
+	line := `sxh can't start: your organization allows only the models listed in "availableModels"`
+	if got := submitFailure(&daemonlink.RPCError{Code: -32602, Message: line}); got != line {
+		t.Fatalf("blocked default model: %q", got)
+	}
+	if got := submitFailure(errors.New("boom")); got != "sxh: submit: boom" {
+		t.Fatalf("other failure: %q", got)
 	}
 }
 

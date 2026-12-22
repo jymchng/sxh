@@ -147,7 +147,15 @@ is `-32602`.
   Your organization restricts model selection.` and, as `data`, the line
   Claude Code's print mode shows before it runs on the default model:
   `Model "x" is restricted by your organization's settings. Using
-  <default> instead.` (`sxh -p` prints it and continues).
+  <default> instead.` (`sxh` prints it on stderr and continues). A family
+  alias whose newest model is not allowed is accepted when an older one
+  is. With feature `model_notice`, `session.configure` and `session.get`
+  return `model_notice`: that line, whenever the session runs on another
+  model than the one its configuration, `ANTHROPIC_MODEL` or the `model`
+  setting names (absent otherwise).
+- When `deniedModels` or an `"exact"` list leaves no model that can be
+  the default, a turn is refused with code `-32602` and a message that
+  starts with `sxh can't start: `.
 - The `global` scope is the `env` of `~/.sxh.json`, the lowest source of
   `env` (Claude Code reads `env` from `~/.claude.json`). It is listed in
   `scopes` only when the file exists and is never writable.

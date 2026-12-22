@@ -27,6 +27,8 @@ func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResu
 			mod.MaxEffort = snap.MaxEffort(id)
 		}
 		if ok, _ := snap.ModelAllowed(id, isDef); ok {
+			named, _ := snap.ModelAllowed(id, false)
+			mod.DefaultOnly = !named
 			kept = append(kept, mod)
 		}
 	}

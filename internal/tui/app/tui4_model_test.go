@@ -766,3 +766,31 @@ func TestModelEnvNote(t *testing.T) {
 	f.command("/model default")
 	wantRecord(t, f, "model", "default", "Set model to `gpt-6-luna (default)` and saved as your default for new sessions\n     ANTHROPIC_MODEL is set to `gpt-6-luna` — new sessions use that while it is set", "", false)
 }
+
+// OWN-105 (Claude Code 2.1.354): a typed name of the default model is
+// refused when the list leaves it out, a family alias with an older
+// model on the list goes to the daemon, and "default" always does.
+func TestModelTypedUnderAvailableModels(t *testing.T) {
+	a := modelAllow{set: true, entries: []string{"claude-sonnet-4-6"}}
+	l := modelList{}
+	for name, want := range map[string]bool{"sonnet": true, "sonnet[1m]": true, "opus": false, "haiku": false, "claude-sonnet-5-5": false} {
+		if got := a.allowsTyped(name, l); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	// The daemon's list alone (--settings): the exempt default's row.
+	def := state.ModelInfo{Provider: "anthropic", Model: "claude-opus-5-5", Aliases: []string{"opus"}, Default: true, DefaultOnly: true}
+	old := state.ModelInfo{Provider: "anthropic", Model: "claude-opus-4-8"}
+	if (modelAllow{}).allowsTyped("opus", modelList{Models: []state.ModelInfo{def}}) {
+		t.Error("the exempt default model was accepted by name")
+	}
+	if !(modelAllow{}).allowsTyped("opus", modelList{Models: []state.ModelInfo{def, old}}) {
+		t.Error("an alias with an older allowed model was refused")
+	}
+	if d := (modelAllow{denied: []string{"claude-sonnet-5-5"}}); !d.allowsTyped("sonnet", l) {
+		t.Error("deniedModels: the daemon chooses the family's allowed model")
+	}
+	if got := noticeModel(`Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.`); got != "claude-sonnet-4-6" {
+		t.Errorf("notice model %q", got)
+	}
+}

@@ -519,6 +519,17 @@ func restrictedModel(err error) (string, bool) {
 	return line, true
 }
 
+// submitFailure is the line for a prompt sxh-daemon did not take. The
+// refusal of a session whose settings leave no model to run is the whole
+// line, as Claude Code prints it.
+func submitFailure(err error) string {
+	var rpcErr *daemonlink.RPCError
+	if errors.As(err, &rpcErr) && strings.HasPrefix(rpcErr.Message, "sxh can't start: ") {
+		return term.Sanitize(rpcErr.Message, term.Prose)
+	}
+	return "sxh: submit: " + err.Error()
+}
+
 // runSetupHooks runs the session's Setup hooks for --init, --init-only
 // (trigger init) and --maintenance (trigger maintenance). A hook that
 // blocks stops the launch.

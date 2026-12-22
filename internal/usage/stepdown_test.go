@@ -343,3 +343,69 @@ func TestNoLastResortStepDownAfterAnAnswer(t *testing.T) {
 		t.Fatalf("fallback events %v", fbs)
 	}
 }
+
+// OWN-105: steps under availableModels and deniedModels (Claude Code
+// 2.1.354): a step's model must be allowed, except that the default
+// model, exempt from the list, may go to the one it replaced; an alias
+// in fallbackModel stands for its family's newest allowed model.
+func TestStepDownUnderModelSettings(t *testing.T) {
+	for _, c := range []struct {
+		name, model string
+		settings    map[string]any
+		want        string
+	}{
+		{"not allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "claude-sonnet-5-5"}}, "claude-sonnet-5-5 claude-sonnet-5-5"},
+		{"allowed", "sonnet", map[string]any{"availableModels": []string{"claude-haiku-4-5", "sonnet"}}, "claude-sonnet-5-5 claude-sonnet-5"},
+		{"fallback alias", "sonnet", map[string]any{"availableModels": []string{"claude-sonnet-5-5", "claude-opus-4-8"}, "fallbackModel": []string{"haiku", "opus"}}, "claude-sonnet-5-5 claude-opus-4-8"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := &stepGateway{refuse: refuseNewest(404, "not_found_error", "model: x")}
+			e := stepEnv(t, g)
+			e.sessionSettings(t, c.settings)
+			e.model(t, c.model)
+			e.runTurn(t, "hello", client.SubmitOptions{})
+			if g.asked() != c.want {
+				t.Fatalf("asked %q, want %q", g.asked(), c.want)
+			}
+		})
+	}
+}
+
+// model.list's default row is the one the settings give, and
+// session.configure and session.get say when another model runs than the
+// one named (feature model_notice).
+func TestModelListAndNoticeUnderModelSettings(t *testing.T) {
+	g := &stepGateway{refuse: func(string) (int, string, string) { return 0, "", "" }}
+	e := stepEnv(t, g)
+	ctx := context.Background()
+	e.sessionSettings(t, map[string]any{"availableModels": []string{"claude-sonnet-4-6"}, "enforceAvailableModels": true})
+	e.model(t, "sonnet")
+	var got struct {
+		ModelNotice string `json:"model_notice"`
+	}
+	if err := e.c.Do(ctx, "session.get", map[string]any{"session_id": e.sid}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ModelNotice != `Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.` {
+		t.Fatalf("notice %q", got.ModelNotice)
+	}
+	var list struct {
+		Providers []struct {
+			Name    string `json:"name"`
+			Default string `json:"default_model"`
+		} `json:"providers"`
+		Session struct {
+			Model string `json:"model"`
+		} `json:"session"`
+	}
+	if err := e.c.Do(ctx, "model.list", map[string]any{"session_id": e.sid}, &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Session.Model != "claude-sonnet-4-6" {
+		t.Fatalf("list %+v", list)
+	}
+	e.runTurn(t, "hello", client.SubmitOptions{})
+	if g.asked() != "claude-sonnet-4-6" {
+		t.Fatalf("asked %q", g.asked())
+	}
+}

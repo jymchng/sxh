@@ -302,7 +302,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	sess, agentPrompt := s.withMainAgent(sess)
 	choice := s.chooseModel(sess)
 	if choice.blocked != "" {
-		return agent.ModelSettings{}, errors.New(choice.blocked)
+		return agent.ModelSettings{}, NewCodedError(codeInvalidParams, choice.blocked, nil)
 	}
 	provName, model := choice.provider, choice.model
 	raw := model

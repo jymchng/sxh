@@ -1,0 +1,908 @@
+One block per probe: name [version] exit code: the model of each request and the start of its prompt; o: stdout, e: stderr (first 400 bytes).
+
+a01-sonnet55 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a01-sonnet55 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a02-opus55 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a02-opus55 [2.1.354] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a03-opus5 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a03-opus5 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a04-opus48 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a04-opus48 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a05-alias-sonnet [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a05-alias-sonnet [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+a06-alias-opus [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a06-alias-opus [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a07-prefix-sonnet5 [2.1.353] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+a07-prefix-sonnet5 [2.1.354] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+a08-short-sonnet46 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+a08-short-sonnet46 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+a09-empty [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a09-empty [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a10-noenforce [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a10-noenforce [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a11-best [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a11-best [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a12-junk [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a12-junk [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a13-onlyjunk [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a13-onlyjunk [2.1.354] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a14-firstdenied [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a14-firstdenied [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a15-deny-opusfam [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a15-deny-opusfam [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+a16-deny-opus5 [2.1.353] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+a16-deny-opus5 [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+a17-deny-opus56-55 [2.1.353] rc=0: claude-opus-5 «say hi»
+     o: OK.
+a17-deny-opus56-55 [2.1.354] rc=0: claude-opus-5 «say hi»
+     o: OK.
+a18-deny-opus-sonnet [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a18-deny-opus-sonnet [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a19-deny-all [2.1.353] rc=1: 
+     e: Claude Code can't start: your organization's managed settings block the default model (claude-opus-5-5) in "deniedModels", and none of the models they allow can be used as the default instead. Ask your administrator to update "deniedModels" or "availableModels".
+a19-deny-all [2.1.354] rc=1: 
+     e: Claude Code can't start: your organization's managed settings block the default model (claude-opus-5-6) in "deniedModels", and none of the models they allow can be used as the default instead. Ask your administrator to update "deniedModels" or "availableModels".
+a20-exact [2.1.353] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+a20-exact [2.1.354] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+a21-exact-enf [2.1.353] rc=0: claude-opus-5 «say hi»
+     o: OK.
+a21-exact-enf [2.1.354] rc=0: claude-opus-5 «say hi»
+     o: OK.
+a22-exact-aliasonly [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a22-exact-aliasonly [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+a23-exact-nonmodel [2.1.353] rc=1: 
+     e: Claude Code can't start: your organization allows only the models listed in "availableModels", and none of them can be used as the default model (claude-opus-5-5 isn't listed). Ask your administrator to update "availableModels".
+a23-exact-nonmodel [2.1.354] rc=1: 
+     e: Claude Code can't start: your organization allows only the models listed in "availableModels", and none of them can be used as the default model (claude-opus-5-6 isn't listed). Ask your administrator to update "availableModels".
+a24-exact-ignored [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+a24-exact-ignored [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+a25-custom [2.1.353] rc=0: claude-gpt-6-luna «say hi»
+     o: OK.
+     e: Claude Code doesn't recognize the model "claude-gpt-6-luna", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"claude-gpt-6-luna","query_source":"sdk"}
+a25-custom [2.1.354] rc=0: claude-gpt-6-luna «say hi»
+     o: OK.
+     e: Claude Code doesn't recognize the model "claude-gpt-6-luna", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"claude-gpt-6-luna","query_source":"sdk"}
+a26-1m [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+a26-1m [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+a27-dated [2.1.353] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+a27-dated [2.1.354] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+a28-named-bad [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "claude-opus-5-5" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+a28-named-bad [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "claude-opus-5-5" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+a29-model-setting-bad [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "haiku" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+a29-model-setting-bad [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "haiku" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+a30-haiku [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a30-haiku [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+a31-fable [2.1.353] rc=0: claude-fable-5-2 «say hi»
+     o: OK.
+a31-fable [2.1.354] rc=0: claude-fable-5-2 «say hi»
+     o: OK.
+a32-managed-enf [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a32-managed-enf [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a33-opusplan [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a33-opusplan [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+a34-sonnet1m [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a34-sonnet1m [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+a35-denied-named [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+a35-denied-named [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+a36-denied-default-allowed-list [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a36-denied-default-allowed-list [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a37-dated-noexist [2.1.353] rc=0: claude-sonnet-9-9 «say hi»
+     o: OK.
+     e: Claude Code doesn't recognize the model "claude-sonnet-9-9", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"claude-sonnet-9-9","query_source":"sdk"}
+a37-dated-noexist [2.1.354] rc=0: claude-sonnet-9-9 «say hi»
+     o: OK.
+     e: Claude Code doesn't recognize the model "claude-sonnet-9-9", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"claude-sonnet-9-9","query_source":"sdk"}
+a38-uppercase [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+a38-uppercase [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+b01-sonnet-46 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b01-sonnet-46 [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b02-sonnet-46-skill [2.1.353] rc=0: claude-opus-5-5 «<command-message>s-sonne»
+     o: OK.
+b02-sonnet-46-skill [2.1.354] rc=0: claude-opus-5-5 «<command-message>s-sonne»
+     o: OK.
+b03-sonnet-55 [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b03-sonnet-55 [2.1.354] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b04-sonnet-5exact [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b04-sonnet-5exact [2.1.354] rc=0: claude-sonnet-5 «<command-message>c-sonne»
+     o: OK.
+b05-sonnet-none [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b05-sonnet-none [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b06-full-bad [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-claud»
+     o: OK.
+b06-full-bad [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-claud»
+     o: OK.
+b07-full-ok [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-claud»
+     o: OK.
+b07-full-ok [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-claud»
+     o: OK.
+b08-full-bad-skill [2.1.353] rc=0: claude-opus-5-5 «<command-message>s-claud»
+     o: OK.
+b08-full-bad-skill [2.1.354] rc=0: claude-opus-5-5 «<command-message>s-claud»
+     o: OK.
+b09-short-ok [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b09-short-ok [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b10-opus-55 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-opus<»
+     o: OK.
+b10-opus-55 [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-opus<»
+     o: OK.
+b11-haiku [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+b11-haiku [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+b12-best [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-best<»
+     o: OK.
+b12-best [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-best<»
+     o: OK.
+b13-default [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-defau»
+     o: OK.
+b13-default [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-defau»
+     o: OK.
+b14-opusplan [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-opusp»
+     o: OK.
+b14-opusplan [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-opusp»
+     o: OK.
+b15-fable [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-fable»
+     o: OK.
+b15-fable [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-fable»
+     o: OK.
+b16-denied-sonnet [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b16-denied-sonnet [2.1.354] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b17-denied-sonnet2 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b17-denied-sonnet2 [2.1.354] rc=0: claude-sonnet-5 «<command-message>c-sonne»
+     o: OK.
+b18-denied-full [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-claud»
+     o: OK.
+b18-denied-full [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-claud»
+     o: OK.
+b19-sonnet1m [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b19-sonnet1m [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-sonne»
+     o: OK.
+b20-empty [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b20-empty [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-sonne»
+     o: OK.
+b21-nolist-sonnet [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b21-nolist-sonnet [2.1.354] rc=0: claude-sonnet-5-6 «<command-message>c-sonne»
+     o: OK.
+b22-nolist-short [2.1.353] rc=0: sonnet-4-6 «<command-message>c-sonne»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"sonnet-4-6","query_source":"sdk"}
+b22-nolist-short [2.1.354] rc=0: sonnet-4-6 «<command-message>c-sonne»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"sonnet-4-6","query_source":"sdk"}
+b23-nolist-best [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-best<»
+     o: OK.
+b23-nolist-best [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-best<»
+     o: OK.
+b24-nolist-opusplan [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-opusp»
+     o: OK.
+b24-nolist-opusplan [2.1.354] rc=0: claude-sonnet-5-6 «<command-message>c-opusp»
+     o: OK.
+b25-nolist-default [2.1.353] rc=0: default «<command-message>c-defau»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"default","query_source":"sdk"}
+b25-nolist-default [2.1.354] rc=0: default «<command-message>c-defau»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"default","query_source":"sdk"}
+b26-haiku55 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+b26-haiku55 [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+b27-fable51 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-fable»
+     o: OK.
+b27-fable51 [2.1.354] rc=0: claude-fable-5-1 «<command-message>c-fable»
+     o: OK.
+b28-opus-5 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-opus<»
+     o: OK.
+b28-opus-5 [2.1.354] rc=0: claude-opus-5 «<command-message>c-opus<»
+     o: OK.
+b29-nolist-1m [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+b29-nolist-1m [2.1.354] rc=0: claude-sonnet-5-6 «<command-message>c-sonne»
+     o: OK.
+b30-dflt-session [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+b30-dflt-session [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-sonne»
+     o: OK.
+e01 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+e01 [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+e02 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-opus<»
+     o: OK.
+e02 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-opus<»
+     o: OK.
+e03 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-opus<»
+     o: OK.
+e03 [2.1.354] rc=0: claude-opus-5 «<command-message>c-opus<»
+     o: OK.
+e04 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-fable»
+     o: OK.
+e04 [2.1.354] rc=0: claude-fable-5 «<command-message>c-fable»
+     o: OK.
+e05 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+e05 [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-haiku»
+     o: OK.
+e06 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+e06 [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-sonne»
+     o: OK.
+e07 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-opus1»
+     o: OK.
+e07 [2.1.354] rc=0: claude-opus-4-7 «<command-message>c-opus1»
+     o: OK.
+e08 [2.1.353] rc=0: claude-opus-5-5 «<command-message>c-best<»
+     o: OK.
+e08 [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-best<»
+     o: OK.
+e09 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+e09 [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+e10 [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-opusp»
+     o: OK.
+e10 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-opusp»
+     o: OK.
+e11 [2.1.353] rc=0: claude-opus-4-8 «<command-message>c-opusp»
+     o: OK.
+e11 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-opusp»
+     o: OK.
+e12 [2.1.353] rc=0: claude-opus-4-8 «<command-message>c-haiku»
+     o: OK.
+e12 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-haiku»
+     o: OK.
+e13 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+e13 [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+e14 [2.1.353] rc=0: claude-opus-4-8 «<command-message>c-sonne»
+     o: OK.
+e14 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-sonne»
+     o: OK.
+e15 [2.1.353] rc=0: claude-sonnet-4-6 «<command-message>c-defau»
+     o: OK.
+e15 [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-defau»
+     o: OK.
+e16 [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+e16 [2.1.354] rc=0: claude-sonnet-5-6 «<command-message>c-sonne»
+     o: OK.
+     e: Model "claude-opus-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+e17 [2.1.353] rc=0: claude-sonnet-5-5 «<command-message>c-opusp»
+     o: OK.
+e17 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-opusp»
+     o: OK.
+f-fable-5 [2.1.354] rc=0: claude-fable-5 «<command-message>c-fable»
+     o: OK.
+f-haiku1m-45 [2.1.354] rc=0: claude-fable-5-2 «<command-message>c-haiku»
+     o: OK.
+f-opus-4-1 [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus<»
+     o: OK.
+f-opus-4-5 [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus<»
+     o: OK.
+f-opus-4-6 [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus<»
+     o: OK.
+f-opus-4-7 [2.1.354] rc=0: claude-opus-4-7 «<command-message>c-opus<»
+     o: OK.
+f-opus-4-8 [2.1.354] rc=0: claude-opus-4-8 «<command-message>c-opus<»
+     o: OK.
+f-opus1m-4-5 [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus1»
+     o: OK.
+f-opus1m-4-6 [2.1.354] rc=0: claude-opus-4-6 «<command-message>c-opus1»
+     o: OK.
+f-opus1m-4-7 [2.1.354] rc=0: claude-opus-4-7 «<command-message>c-opus1»
+     o: OK.
+f-sonnet1m-4-5 [2.1.354] rc=0: claude-haiku-5-5 «<command-message>c-sonne»
+     o: OK.
+f-sonnet1m-4-6 [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-sonne»
+     o: OK.
+g01-opus-dflt [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus<»
+     o: OK.
+g02-full-dflt [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-claud»
+     o: OK.
+g03-best-enf [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+g04-opus-enf [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-opus<»
+     o: OK.
+g05-opus1m-dflt [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-opus1»
+     o: OK.
+g06-best-list [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-best<»
+     o: OK.
+g07-best-enf [2.1.354] rc=0: claude-sonnet-4-6 «<command-message>c-best<»
+     o: OK.
+g08-named-dflt [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-sonne»
+     o: OK.
+g09-named-opus [2.1.354] rc=0: claude-opus-5-6 «<command-message>c-sonne»
+     o: OK.
+g10-pinned [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+g11-env [2.1.354] rc=0: claude-opus-5-5 «<command-message>c-sonne»
+     o: OK.
+g12-env [2.1.354] rc=0: claude-sonnet-5-5 «<command-message>c-sonne»
+     o: OK.
+g13-env [2.1.354] rc=0: my-sonnet «<command-message>c-sonne»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"my-sonnet","query_source":"sdk"}
+g14-env [2.1.354] rc=0: my-sonnet «<command-message>c-sonne»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"my-sonnet","query_source":"sdk"}
+h01-exact-opus5 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+h02-exact-opus5-first [2.1.354] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+h03-deny-junk [2.1.354] rc=1: 
+     e: Claude Code can't start: your organization's managed settings block the default model (claude-opus-5-5) in "deniedModels", and none of the models they allow can be used as the default instead. Ask your administrator to update "deniedModels" or "availableModels".
+h04-deny-prev [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+h05-env-other [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+h06-env-builtin [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+h07-env-listed [2.1.354] rc=0: my-opus «say hi»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"my-opus[1m]","query_source":"sdk"}
+h08-env-alias [2.1.354] rc=0: my-opus «say hi»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"my-opus[1m]","query_source":"sdk"}
+h09-env-noenf [2.1.354] rc=0: my-opus «say hi»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"my-opus[1m]","query_source":"sdk"}
+h10-dm-enf [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+h11-dm [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+h12-dm-bad [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+h13-em-step [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+h14-em-bad [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-haiku-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+h15-set-step [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+h16-set-bad [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-haiku-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+h17-enf-sonnet-env [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+h18-env-deny [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+h19-env-deny [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+i-fable-5 [2.1.354] rc=0: claude-fable-5 «say hi»
+     o: OK.
+     e: Model "fable" is restricted by your organization's settings. Using claude-fable-5 instead.
+i-fable-none [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "fable" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+i-haiku-3-5 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "haiku" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+i-haiku1m [2.1.354] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+     e: Model "haiku[1m]" is restricted by your organization's settings. Using claude-haiku-4-5-20251001 instead.
+i-opus-4-1 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+i-opus-4 [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-4-8 instead.
+i-opus-4-5 [2.1.354] rc=0: claude-opus-4-5-20251101 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-4-5-20251101 instead.
+i-opus-4-6 [2.1.354] rc=0: claude-opus-4-6 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-4-6 instead.
+i-opus-4-7 [2.1.354] rc=0: claude-opus-4-7 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-4-7 instead.
+i-opus1m-4-5 [2.1.354] rc=0: claude-opus-4-5-20251101 «say hi»
+     o: OK.
+     e: Model "opus[1m]" is restricted by your organization's settings. Using claude-opus-4-5-20251101 instead.
+i-opus1m-4-6 [2.1.354] rc=0: claude-opus-4-6 «say hi»
+     o: OK.
+     e: Model "opus[1m]" is restricted by your organization's settings. Using claude-opus-4-6[1m] instead.
+i-opus1m-4-7 [2.1.354] rc=0: claude-opus-4-7 «say hi»
+     o: OK.
+     e: Model "opus[1m]" is restricted by your organization's settings. Using claude-opus-4-7 instead.
+i-sonnet-3-7 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+i-sonnet-4 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+i-sonnet-4-5 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+i-sonnet1m-4-5 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet[1m]" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+j-dopus-4-6 [2.1.354] rc=0: claude-opus-4-7 «say hi»
+     o: OK.
+j-dopus-4-7 [2.1.354] rc=0: claude-opus-4-6 «say hi»
+     o: OK.
+j-dopus-4-8 [2.1.354] rc=0: claude-opus-4-7 «say hi»
+     o: OK.
+k01-slash [2.1.354] rc=0: claude-sonnet-4-6(notools) «Hi»
+     o: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.\nSet model to `Sonnet 4.6` for this session only
+k02-slash [2.1.354] rc=0: 
+     o: Model 'claude-haiku-5-5' is not available. Your organization restricts model selection.
+k03-slash [2.1.354] rc=0: 
+     o: Model 'opus' is not available. Your organization restricts model selection.
+k04-slash [2.1.354] rc=0: 
+     o: Set model to `Sonnet 4.6 (default)` for this session only
+k05-slash [2.1.354] rc=0: 
+     o: Model 'best' is not available. Your organization restricts model selection.
+k06-slash [2.1.354] rc=0: claude-sonnet-5-5(notools) «Hi»
+     o: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.\nSet model to `Sonnet 5.5` for this session only
+k07-slash [2.1.354] rc=0: 
+     o: Model 'haiku' is not available. Your organization restricts model selection.
+n01 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+n01 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+n02 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+n02 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+n03 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+n03 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+n04 [2.1.353] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5 instead.
+n04 [2.1.354] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5 instead.
+n05 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+n05 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+n06 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+n06 [2.1.354] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+n07 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+n07 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+n08 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "claude-opus-5-6" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+n08 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+n09 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "best" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+n09 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "best" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n10 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+n10 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "best" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n11 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+n11 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "opusplan" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n12 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+n12 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "opusplan" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n13 [2.1.353] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+     e: Model "haiku" is restricted by your organization's settings. Using claude-haiku-4-5-20251001 instead.
+n13 [2.1.354] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+     e: Model "haiku" is restricted by your organization's settings. Using claude-haiku-4-5-20251001 instead.
+n14 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet[1m]" is restricted by your organization's settings. Using claude-sonnet-4-6[1m] instead.
+n14 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet[1m]" is restricted by your organization's settings. Using claude-sonnet-4-6[1m] instead.
+n15 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+n15 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+n16 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+n16 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n17 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+n17 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+n18 [2.1.353] rc=0: claude-opus-5-5 «say hi»
+     o: OK.
+     e: Model "claude-opus-5-6" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+n18 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+n19 [2.1.353] rc=0: claude-fable-5-1 «say hi»
+     o: OK.
+     e: Model "fable" is restricted by your organization's settings. Using claude-fable-5-1 instead.
+n19 [2.1.354] rc=0: claude-fable-5-1 «say hi»
+     o: OK.
+     e: Model "fable" is restricted by your organization's settings. Using claude-fable-5-1 instead.
+n20 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+n20 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "opusplan" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+n21 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n21 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "opusplan" is restricted by your organization's settings. Using claude-opus-5-6 instead.\nWe're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier
+n22 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n22 [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n23 [2.1.353] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n23 [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n24 [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n24 [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n25 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n25 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n26 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n26 [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n27 [2.1.353] rc=0: claude-opus-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n27 [2.1.354] rc=0: claude-opus-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n28 [2.1.353] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n28 [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+     e: We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through 127.0.0.1:PORT, which isn't compatible with this update. Auto mode works for now, and its classifier requests are billed as before. These classifier requests will end by February 16, 2027. After that, in sessions like this one, actions that nee
+n29 [2.1.353] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+n29 [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-sonnet-5-5 instead.
+p01-call [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p02-call [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p03-call-55 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p04-call-none [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p05-call-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p06-call-denyfam [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p07-def [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: Done.
+p08-def [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p09-def-55 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p10-def-none [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p11-def-full [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p12-def-fullok [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p13-def-short [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p14-def-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p15-haiku [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-haiku-4-5-20251001 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+p16-opus [2.1.354] rc=0: claude-haiku-5-5 «say hi» | claude-opus-4-6 «zsub: go» | claude-haiku-5-5 «say hi»
+     o: Done.
+p17-opus-dflt [2.1.354] rc=0: claude-haiku-5-5 «say hi» | claude-haiku-5-5 «zsub: go» | claude-haiku-5-5 «say hi»
+     o: Done.
+p18-def-best [2.1.354] rc=0: claude-haiku-5-5 «say hi» | claude-haiku-5-5 «zsub: go» | claude-haiku-5-5 «say hi»
+     o: Done.
+p19-def-opusplan [2.1.354] rc=0: claude-haiku-5-5 «say hi» | claude-haiku-5-5 «zsub: go» | claude-haiku-5-5 «say hi»
+     o: Done.
+p20-def-1m [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q01-env [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q02-env [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q03-env [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q04-env [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q05-env-call [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q06-env-callbad [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-haiku-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q07-env-defbad [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-haiku-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+q08-callbad-defok [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zsub: go» | claude-opus-5-5 «say hi»
+     o: Done.
+r01-none [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r02-none-list [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r03-none-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r04-sonnet-list [2.1.354] rc=0: claude-opus-5-5 «say hi» | sonnet(notools) «say hi»
+     o: OK.
+     e: [claude-code:unrecognized_model] {"model":"sonnet","query_source":"hook_prompt"}
+r05-full-list [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5(notools) «say hi»
+     o: OK.
+r06-full-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r07-alias-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r08-alias-denynew [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r11-agent-none [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess»
+     o: OK.
+r12-agent-none-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess»
+     o: OK.
+r13-agent-full-list [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «zhook check  ARGUMENTS: {"sess» | claude-sonnet-5-5 «zhook check  ARGUMENTS: {"sess»
+     o: OK.
+r14-agent-full-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess»
+     o: OK.
+r15-agent-alias-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess» | claude-opus-5-5 «zhook check  ARGUMENTS: {"sess»
+     o: OK.
+r21-sf-list [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5(notools) «say hi»
+     o: OK.
+r22-sf-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r23-haiku-deny [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+r24-exact [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-opus-5-5(notools) «say hi»
+     o: OK.
+s01 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-6 «say hi»
+     o: OK.
+s02 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-4-6 «say hi»
+     o: OK.
+s03 [2.1.354] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s04 [2.1.354] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s05 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «say hi»
+     o: OK.
+s06 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-sonnet-5-5 «say hi»
+     o: OK.
+s07 [2.1.354] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s08 [2.1.354] rc=0: claude-opus-5-5 «say hi» | claude-haiku-5-5 «say hi»
+     o: OK.
+s09 [2.1.354] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s10 [2.1.354] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s11 [2.1.354] rc=1: claude-opus-5-6 «say hi» | claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+s12 [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+     e: Model "opus" is restricted by your organization's settings. Using claude-opus-4-8 instead.
+s13 [2.1.354] rc=1: claude-opus-5-6 «say hi» | claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+t01 [2.1.353] rc=0: claude-opus-5-5 «say hi» | claude-opus-5 «say hi»
+     o: OK.
+t01 [2.1.354] rc=0: claude-opus-5-6 «say hi» | claude-opus-5-5 «say hi» | claude-opus-5 «say hi»
+     o: OK.
+t02 [2.1.353] rc=0: claude-opus-5 «say hi»
+     o: OK.
+t02 [2.1.354] rc=0: claude-opus-5-6 «say hi» | claude-opus-5 «say hi»
+     o: OK.
+t03 [2.1.353] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-opus-5-5 instead.
+t03 [2.1.354] rc=1: claude-sonnet-5-6 «say hi» | claude-sonnet-5-6 «say hi»
+     o: There's an issue with the selected model (claude-sonnet-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.
+t04 [2.1.353] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+t04 [2.1.354] rc=1: claude-sonnet-5-6 «say hi» | claude-sonnet-5-6 «say hi»
+     o: There's an issue with the selected model (claude-sonnet-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.
+t05 [2.1.353] rc=0: claude-sonnet-5-5 «say hi» | claude-sonnet-5 «say hi»
+     o: OK.
+t05 [2.1.354] rc=0: claude-sonnet-5-6 «say hi» | claude-sonnet-5-5 «say hi» | claude-sonnet-5 «say hi»
+     o: OK.
+t06 [2.1.353] rc=0: claude-sonnet-5 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-5 instead.
+t06 [2.1.354] rc=0: claude-sonnet-5-6 «say hi» | claude-sonnet-5 «say hi»
+     o: OK.
+t07 [2.1.353] rc=0: claude-sonnet-5-5 «say hi» | claude-sonnet-5 «say hi»
+     o: OK.
+t07 [2.1.354] rc=0: claude-sonnet-5-6 «say hi» | claude-sonnet-5-5 «say hi» | claude-sonnet-5 «say hi»
+     o: OK.
+t08 [2.1.353] rc=1: claude-sonnet-5-5 «say hi» | claude-sonnet-5-5 «say hi»
+     o: There's an issue with the selected model (claude-sonnet-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+t08 [2.1.354] rc=1: claude-sonnet-5-5 «say hi» | claude-sonnet-5-5 «say hi»
+     o: There's an issue with the selected model (claude-sonnet-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+t09 [2.1.353] rc=1: claude-opus-5-6 «say hi» | claude-opus-5-6 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.
+     e: Claude Code doesn't recognize the model "claude-opus-5-6", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"claude-opus-5-6","query_source":"sdk"}
+t09 [2.1.354] rc=1: claude-opus-5-6 «say hi» | claude-opus-5-6 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.
+t10 [2.1.353] rc=1: claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+t10 [2.1.354] rc=1: claude-opus-5-6 «say hi» | claude-opus-5-5 «say hi» | claude-opus-5-5 «say hi»
+     o: There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it. Run --model to pick a different model.
+u01-narrow [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-opus-4-7" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u02-narrow-alias [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+     e: Model "sonnet" is restricted by your organization's settings. Using claude-sonnet-4-6 instead.
+u03-narrow-enf [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u04-default-entry [2.1.354] rc=0: claude-haiku-5-5 «say hi»
+     o: OK.
+u05-best-entry [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-opus-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u06-opusplan-entry [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+u07-opusplan-entry [2.1.354] rc=0: claude-sonnet-5-6 «say hi»
+     o: OK.
+u08-opusplan-entry [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-sonnet-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u09-haiku45 [2.1.354] rc=0: claude-haiku-4-5 «say hi»
+     o: OK.
+u10-exact-short [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u11-exact-1m [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u12-claude-opus-fam [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+u13-dated [2.1.354] rc=0: claude-haiku-4-5-20251001 «say hi»
+     o: OK.
+u14-dated2 [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-haiku-4-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u15-fast [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: These settings entries were skipped; the rest of each source is in effect:\n  /home/xxxxxxxxx/.cache/sxh-own105-models/run/u15-fast-2.1.354/settings.json (deniedModels): "deniedModels" is only honored from managed settings and was ignored here.\nFix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\nMode
+u16-name-route [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "anthropic/claude-sonnet-5-5" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u17-short-model [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "sonnet-4-6" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u18-short-deny [2.1.354] rc=0: sonnet-4-6 «say hi»
+     o: OK.
+     e: Claude Code doesn't recognize the model "sonnet-4-6", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.\n[claude-code:unrecognized_model] {"model":"sonnet-4-6","query_source":"sdk"}
+u19-deny-short [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+     e: Model "claude-sonnet-4-6" is restricted by your organization's settings. Using claude-opus-5-6 instead.
+u20-prefix-46 [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u21-nobound [2.1.354] rc=0: claude-opus-4-8 «say hi»
+     o: OK.
+u22-1m-named [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u23-1m-entry [2.1.354] rc=0: claude-sonnet-4-6 «say hi»
+     o: OK.
+u24-user-deny [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: These settings entries were skipped; the rest of each source is in effect:\n  /home/xxxxxxxxx/.cache/sxh-own105-models/run/u24-user-deny-2.1.354/settings.json (deniedModels): "deniedModels" is only honored from managed settings and was ignored here.\nFix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+u25-deny-best [2.1.354] rc=0: claude-opus-5-6 «say hi»
+     o: OK.
+u26-exact-user [2.1.354] rc=0: claude-sonnet-5-5 «say hi»
+     o: OK.
+     e: These settings entries were skipped; the rest of each source is in effect:\n  /home/xxxxxxxxx/.cache/sxh-own105-models/run/u26-exact-user-2.1.354/settings.json (availableModelsMatch): "availableModelsMatch" is only honored from managed settings and was ignored here.\nFix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send th
