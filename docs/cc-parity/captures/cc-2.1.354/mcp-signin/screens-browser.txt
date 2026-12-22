@@ -1,0 +1,81 @@
+===== default: asked
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user00000/.cache/sxh-own106-signin/run/2.1.354/claude-code/osdef.tui/ws
+
+⚠ 1 MCP server needs authentication · run /mcp
+
+❯ probe os
+
+  Called osrv
+
+● Open the link please.
+
+✻ Cooked for 1s · done 11:01 AM
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+
+===== default: after
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user00000/.cache/sxh-own106-signin/run/2.1.354/claude-code/osdef.tui/ws
+
+❯ probe os
+
+  Called osrv
+
+● Open the link please.
+
+✻ Cooked for 1s · done 11:01 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+
+===== dontAsk: after
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user00000/.cache/sxh-own106-signin/run/2.1.354/claude-code/osdont.tui/ws
+
+❯ probe os
+
+  Called osrv
+
+● Open the link please.
+
+✻ Baked for 5s · done 11:04 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle)
+
+===== refused-by-server: after
+
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user00000/.cache/sxh-own106-signin/run/den/claude-code/osden.tui/ws
+
+⚠ 1 MCP server needs authentication · run /mcp
+
+❯ probe os
+
+  Called osrv
+
+● Open the link please.
+
+✻ Sautéed for 15s · done 11:29 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+
