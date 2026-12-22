@@ -28,6 +28,10 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 		// Claude Code's screen-reader mode reads each image of the prompt
 		// on its own line under it (2.1.351, live).
 		for _, im := range it.PromptImages() {
+			if im.Error != "" {
+				p.line("", "[Image could not be processed: "+im.Error+"]")
+				continue
+			}
 			p.line("", fmt.Sprintf("[Image #%d]", im.N))
 		}
 	case state.ItemAssistant:

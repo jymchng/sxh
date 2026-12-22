@@ -462,6 +462,9 @@ func (it *Item) Text() string {
 type PromptImage struct {
 	N    int
 	Path string
+	// Error: why the model got a text instead of the picture (daemon
+	// feature image_errors).
+	Error string
 }
 
 var promptImageChip = regexp.MustCompile(`\[Image #(\d+)\]`)
@@ -476,7 +479,8 @@ func (it *Item) PromptImages() []PromptImage {
 	var c struct {
 		Text   string `json:"text"`
 		Images []struct {
-			Path string `json:"path"`
+			Path  string `json:"path"`
+			Error string `json:"error"`
 		} `json:"images"`
 	}
 	if json.Unmarshal(it.Content, &c) != nil || len(c.Images) == 0 {
@@ -485,7 +489,7 @@ func (it *Item) PromptImages() []PromptImage {
 	ms := promptImageChip.FindAllStringSubmatch(c.Text, -1)
 	out := make([]PromptImage, len(c.Images))
 	for i, im := range c.Images {
-		out[i] = PromptImage{N: i + 1, Path: im.Path}
+		out[i] = PromptImage{N: i + 1, Path: im.Path, Error: im.Error}
 		if i < len(ms) {
 			if v, err := strconv.Atoi(ms[i][1]); err == nil {
 				out[i].N = v

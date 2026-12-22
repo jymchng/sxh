@@ -197,6 +197,9 @@ func (m *historyMapper) mark(it conversation.Item) {
 			}
 			m.removed[r.SHA256] = r
 		}
+		if model := imagesRefusedBy(it); model != "" && len(m.out) > 0 {
+			m.out[len(m.out)-1].ImagesRefusedBy = model
+		}
 	}
 }
 
@@ -284,6 +287,8 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// ThinkingReplay: the response's signed thinking blocks,
 		// on its first item (agent.thinkingContent).
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
+		// ImagesLeftOutFor: the model the images were left out for.
+		ImagesLeftOutFor string `json:"images_left_out_for"`
 		Delivered      string                    `json:"delivered"`
 		// Joined: JoinedLine when the prompt continues the one
 		// before it on a new line.
@@ -543,7 +548,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		m.flush()
 		m.out = append(m.out, providers.Message{Role: providers.RoleAssistant,
 			Blocks:   []providers.ContentBlock{providers.TextBlock{Text: content.Text}},
-			Thinking: content.ThinkingReplay})
+			Thinking: content.ThinkingReplay, ImagesLeftOutFor: content.ImagesLeftOutFor})
 		m.openAssistant, m.openResp = true, it.ID
 	case conversation.ToolCall:
 		use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
@@ -560,7 +565,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			}
 		} else {
 			m.flush()
-			m.out = append(m.out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay})
+			m.out = append(m.out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay, ImagesLeftOutFor: content.ImagesLeftOutFor})
 			m.openAssistant, m.openResp = true, content.ResponseID
 		}
 		m.pending = append(m.pending, content.CallID)

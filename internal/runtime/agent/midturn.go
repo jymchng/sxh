@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Mid-turn delivery of queued prompts (COMP-31; Claude Code 2.1.335,

@@ -132,6 +132,11 @@ type Message struct {
 	// daemon restart, as Claude Code reads them back from its transcript
 	// (knowledge 01:113, D346-21).
 	Thinking *ThinkingReplay
+	// ImagesRefusedBy is the model that refused the conversation's images
+	// right after this message; ImagesLeftOutFor, on an assistant message,
+	// the model whose request had its images left out (LeaveOutImages).
+	// Neither is sent.
+	ImagesRefusedBy, ImagesLeftOutFor string
 }
 
 // ThinkingReplay is the signed thinking of an assistant message: the
