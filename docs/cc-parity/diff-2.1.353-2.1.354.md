@@ -10,8 +10,8 @@ option list (58 pages, identical); offline requests of both versions
 ([captures/cc-2.1.354/](captures/cc-2.1.354/NOTES.md)); the side-by-side
 harness against both versions.
 
-**Result.** 82 rows below: gap 33, partial 6, matching 25, to probe 1, n.a. 6, done 11. Of the done
-items, five shipped in v0.1.113 (OWN-105), the 5.6 models and skills in v0.1.114 (OWN-106). The other 78 items do not apply: Bedrock,
+**Result.** 82 rows below: gap 32, partial 6, matching 25, to probe 1, n.a. 6, done 12. Of the done
+items, five shipped in v0.1.113 (OWN-105), the 5.6 models, skills and MCP sign-ins in v0.1.114 (OWN-106). The other 78 items do not apply: Bedrock,
 Vertex, Foundry, the Claude apps gateway, claude.ai accounts, cloud,
 Remote Control, Claude Desktop, VS Code, Windows, connectors, the
 self-hosted runner, OpenTelemetry, the npm updater, Claude in Chrome,

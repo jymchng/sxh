@@ -7665,10 +7665,10 @@
     "tests": "internal/tui/app: TestDiffDockRepositoryTabs, TestDiffDockFolderOfRepositories, TestGoldenDiffDockTabs, TestMCPPendingServerDoesNotOpen; internal/workspace: TestSessionRepos"
   },
   "EXT-32": {
-    "impl": "internal/extensions/module/mcp_authtool.go, mcp_auth.go, mcp.go; internal/mcp/oauth.go; internal/interactions (PurposeSignInConfirm)",
-    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
+    "impl": "internal/extensions/module/mcp_authtool.go, mcp_auth.go, mcp_resource_tools.go, mcp.go; internal/mcp/oauth.go; internal/permissions/service.go; internal/tui/dialogs/permission.go",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md D354-127); OWN-106",
     "status": "done",
-    "tests": "internal/extensions/module: TestMCPAuthenticateToolConfirm, TestMCPAuthenticateToolCannotAsk, TestAuthToolTexts; internal/interactions: TestElicitationSignInConfirmPurpose; internal/tui/dialogs: TestSignInConfirmPayload"
+    "tests": "internal/extensions/module: TestMCPAuthenticateToolBrowser, TestMCPCompleteAuthenticationAsks, TestMCPSignInToolsPrintMode, TestMCPAuthenticateTool, TestAuthToolTexts; internal/interactions: TestElicitationPurpose; internal/mcp: TestOAuthCallbackPageSurvivesShutdown; internal/tui/dialogs: TestPermissionPastedSignInURL, TestPermissionMCPNoArguments"
   },
   "EXT-33": {
     "impl": "internal/mcp/pool.go, http.go; internal/extensions/module/mcp_modcall.go; internal/application/mods_nouns.go",

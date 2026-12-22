@@ -8,6 +8,8 @@
 - **Saved effort.** The `effortLevel` of your user settings no longer applies to models that start at medium (Opus, Sonnet and Haiku 5.5, Opus and Sonnet 5.6, Fable 5.2, Mythos 5.2); save it for the model with `modelSettings`, or use `--effort`. `maxEffortLevel` now caps a model's default effort too.
 - **Subagents.** Explore runs on Opus when the session is on a Fable or Mythos model.
 - **Prompt caching switches.** `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and `_HAIKU` name the current model of each family.
+- **MCP sign-ins.** A sign-in the model starts finishes from your browser again, without a second question in sxh. A redirect URL that the model submits instead now needs your approval each time, in every permission mode and whatever rule allows the tool; before, sxh accepted it without asking, and a URL from someone else could have connected the server to their account. The feature `mcp_sign_in_confirm` is gone; approvals have a new field `about.default_no`.
+- **MCP permission prompts** are titled "Tool use", show `&` in URLs as itself and draw no empty box for a call without arguments.
 - The `claude-api` skill and `/doctor prompt-audit` are those of 2.1.354.
 
 ## v0.1.113 — 2026-12-22 — security and permission fixes; please update
