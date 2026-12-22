@@ -17,3 +17,5 @@ key, `ANTHROPIC_BASE_URL` on the local parity stub (`tests/parity/stub`),
   session. The duration that triggers it was not measured.
 - `print/`: print mode, its refusals, structured output, workflows, hooks
   and errors ([notes](print/NOTES.md), OWN-106).
+- `goal/`, `stop-hooks/`, `prompt-hook-models/`, `subagent-results/`,
+  `stop-all-agents/`: each with its own notes (OWN-106).

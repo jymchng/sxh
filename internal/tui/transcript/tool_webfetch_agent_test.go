@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -15,8 +16,8 @@ import (
 func TestWebFetchAgentIsOneToolCall(t *testing.T) {
 	args := map[string]any{"description": "Read probe page", "subagent_type": "web-fetch",
 		"prompt": "wfsub read http://127.0.0.1:18591/x.html and http://127.0.0.1:18591/y.html, then tell me the answer"}
-	report := "The page says the answer is 42."
-	footer := "\n\n[subagent session ses_child, status completed, 10 input tokens, 9 output tokens, 2 model calls, 1 tool calls]"
+	report := handback.Result{Tools: []string{"WebFetch"}, Report: "The page says the answer is 42.", Framed: true}.Text()
+	footer := "\n" + handback.Trailer("ses_child", "", "", handback.Usage{Tokens: 19, ToolUses: 1, DurationMs: 900}, true)
 	start := func() (*Model, *fx) {
 		m := New()
 		f := newFx(t).withModel(m)

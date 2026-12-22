@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -781,14 +782,21 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 }
 
 // foregroundText is the final text of a subagent that ran in the
-// foreground: its result without sxh's footer line, "Command completed"
-// when it returned none (Claude Code's lao).
+// foreground: its notes and its report without the hand-back frame,
+// "Command completed" when it returned none (Claude Code's lao).
 func foregroundText(output string) string {
-	if i := strings.LastIndex(output, "\n\n[subagent session "); i >= 0 {
-		output = output[:i]
-	}
-	if strings.TrimSpace(output) == "" || output == "(the subagent returned no text)" {
+	if output = agentReportText(output); strings.TrimSpace(output) == "" {
 		return "Command completed"
+	}
+	return output
+}
+
+// agentReportText is the text of an Agent result a person or a forked
+// skill's caller reads: without the hand-back frame and the trailer, ""
+// for a subagent that wrote nothing.
+func agentReportText(output string) string {
+	if p, ok := handback.Parse(output); ok {
+		return p.Text()
 	}
 	return output
 }

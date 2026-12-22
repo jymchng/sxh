@@ -3,6 +3,8 @@ package providers
 import (
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -285,4 +287,69 @@ func headerInt(h http.Header, name string) (int64, bool) {
 		return 0, false
 	}
 	return int64(f), true
+}
+
+// rejectedUsageLimit is the plan's limit a 429 names in Anthropic's
+// unified headers (status rejected), nil when it names none.
+func rejectedUsageLimit(resp *http.Response) *RateLimit {
+	h := resp.Header
+	const pre = "anthropic-ratelimit-unified-"
+	if resp.StatusCode != http.StatusTooManyRequests || !strings.EqualFold(strings.TrimSpace(h.Get(pre+"status")), "rejected") {
+		return nil
+	}
+	l := RateLimit{Name: strings.TrimSpace(h.Get(pre + "representative-claim")), Status: "rejected", ObservedAt: rateLimitNow()}
+	if l.Name == "" {
+		l.Name = "usage"
+	}
+	for _, w := range unifiedWindows {
+		if w[0] != l.Name {
+			continue
+		}
+		if at, ok := headerFloat(h, pre+w[1]+"-reset"); ok {
+			l.ResetsAt = time.Unix(int64(math.Round(at)), 0)
+		}
+	}
+	if at, ok := headerFloat(h, pre+"reset"); ok && l.ResetsAt.IsZero() {
+		l.ResetsAt = time.Unix(int64(math.Round(at)), 0)
+	}
+	return &l
+}
+
+// ResetTime is Claude Code's wording of a limit's reset: "3pm" or
+// "3:30pm" within a day, else "Dec 10, 3pm" (with the year when it
+// differs), then the time zone in parentheses.
+func ResetTime(at, now time.Time) string {
+	at = at.In(now.Location())
+	layout := "3:04PM"
+	if at.Minute() == 0 {
+		layout = "3PM"
+	}
+	out := strings.ToLower(at.Format(layout))
+	if at.Sub(now) > 24*time.Hour {
+		day := at.Format("Jan 2")
+		if at.Year() != now.Year() {
+			day += ", " + at.Format("2006")
+		}
+		out = day + ", " + out
+	}
+	zone := now.Location().String()
+	if zone == "Local" || zone == "" {
+		zone = localZone(at)
+	}
+	return out + " (" + zone + ")"
+}
+
+// localZone is the name of the local time zone, "Europe/Berlin" as
+// Node names it, else its abbreviation at that time.
+func localZone(at time.Time) string {
+	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); tz != "" && !strings.HasPrefix(tz, "/") {
+		return tz
+	}
+	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(filepath.ToSlash(p), "/zoneinfo/"); ok {
+			return name
+		}
+	}
+	name, _ := at.Zone()
+	return name
 }

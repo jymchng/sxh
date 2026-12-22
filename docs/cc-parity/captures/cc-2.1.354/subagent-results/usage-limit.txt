@@ -1,0 +1,86 @@
+######## terminal: a background agent meets a 429 with anthropic-ratelimit-unified-status: rejected; then a SendMessage
+
+== request 1, claude-opus-5-5
+[user: text]
+go
+
+== request 2, claude-opus-5-5
+[assistant: tool_use Agent]
+{"description": "kid1", "prompt": "child task 1", "subagent_type": "general-purpose", "name": "kidone", "run_in_background": true}
+[user: tool_result]
+Async agent launched successfully. […]
+
+== request 3, claude-opus-5-5
+[user: text]
+child task 1
+
+== request 4, claude-opus-5-5
+[assistant: tool_use Bash]
+{"command": "echo a", "description": "echo a"}
+[user: tool_result]
+a
+
+== request 5, claude-opus-5-5
+[assistant: text]
+Hi.
+[user: text]
+<system-reminder>
+<tools-used-before-summary>Bash</tools-used-before-summary>
+</system-reminder>
+
+[user: text]
+<system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>a128b986c1589c578</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-home-uuuuuuuuu--cache-sxh-own106-goal-r-ul-2-1-354-w/9e43047f-4136-49c1-a500-f75fa131207e/tasks/a128b986c1589c578.output</output-file>
+<status>failed</status>
+<summary>Agent "kid1" failed: Agent terminated early due to an API error: You've hit your 5-hour limit · resets 2:21pm (Europe/Berlin) (error type rate_limit, HTTP 429, request id req_stub, model sent to the API: claude-opus-5-5)</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once. This agent's work so far is saved. The limit resets at 2:21pm (Europe/Berlin). Once its requests are accepted again, send the agent a message (SendMessage) to let it continue from where it stopped instead of starting a new agent.</note>
+</task-notification>
+</system-reminder>
+
+== request 6, claude-opus-5-5
+[user: text]
+wake it
+
+== request 7, claude-opus-5-5
+[user: text]
+The coordinator sent a message while you were working:
+carry on now
+
+Address this before completing your current task.
+[system: text]
+[…]
+You were paused, maybe for hours, and can go on now. Files and anything else you looked at before the pause may have changed since. Tool calls that failed at a usage limit can be made again.
+
+== request 8, claude-opus-5-5
+[assistant: tool_use SendMessage]
+{"to": "kidone", "summary": "go on", "message": "carry on now"}
+[user: tool_result]
+{"success":true,"message":"Resuming agent kidone","resumedAgentId":"a128b986c1589c578","pin":{"id":"a128b986c1589c578","name":"kidone","ref":"84c8b3"}}
+
+== request 9, claude-opus-5-5
+[user: text]
+<system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>a128b986c1589c578</task-id>
+<tool-use-id>toolu_stub0007</tool-use-id>
+<output-file>/tmp/claude-1001/-home-uuuuuuuuu--cache-sxh-own106-goal-r-ul-2-1-354-w/9e43047f-4136-49c1-a500-f75fa131207e/tasks/a128b986c1589c578.output</output-file>
+<status>completed</status>
+<summary>Agent "kid1" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Hi.</result>
+<usage><subagent_tokens>110</subagent_tokens><tool_uses>1</tool_uses><duration_ms>14403</duration_ms></usage>
+</task-notification>
+</system-reminder>

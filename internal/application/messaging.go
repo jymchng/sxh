@@ -999,79 +999,15 @@ func (m *AgentsModule) listFromTool(ctx context.Context, cursor string) (tools.R
 	if err != nil {
 		return tools.Result{}, err
 	}
-	var b strings.Builder
-	now := time.Now()
-	line := func(e Peer) {
-		name := e.Handle
-		if name == "" {
-			name = e.SessionID
-		}
-		b.WriteString("- @" + name)
-		if e.Ref != "" {
-			b.WriteString(" [" + e.Ref + "]")
-		}
-		if title := messaging.CleanLabel(e.Name); title != "" && title != e.Handle {
-			fmt.Fprintf(&b, " %q", title)
-		}
-		fmt.Fprintf(&b, " (%s): %s, %s", e.SessionID, e.Relation, e.Status)
-		if e.Relation == messaging.RelationOther && e.Workspace != "" {
-			fmt.Fprintf(&b, ", workspace %s", e.Workspace)
-		}
-		if !e.LastActivityAt.IsZero() {
-			fmt.Fprintf(&b, ", last active %s", ago(now.Sub(e.LastActivityAt)))
-		}
-		if e.Description != "" {
-			fmt.Fprintf(&b, ", task: %s", messaging.Preview(e.Description))
-		}
-		if e.QueuedMessages > 0 {
-			fmt.Fprintf(&b, ", %d undelivered messages", e.QueuedMessages)
-		}
-		b.WriteString("\n")
-	}
-	fmt.Fprintf(&b, "You are @%s %q (%s). Sessions you can message: pass the name after @ as SendMessage `to` (with \" [ref]\" when shown), or a session id, \"parent\", \"children\" or \"@reply\":\n",
-		orStr(p.Self.Handle, p.Self.SessionID), messaging.CleanLabel(p.Self.Name), p.Self.SessionID)
-	n := 0
-	if p.Parent != nil {
-		line(*p.Parent)
-		n++
-	}
-	for _, list := range [][]Peer{p.Children, p.Tree} {
-		for _, e := range list {
-			line(e)
-			n++
-		}
-	}
 	// Claude Code's pages: the rows an earlier page listed are left out,
 	// and a long listing ends with the cursor of the next page.
 	listed := m.listCursors.take(cc.SessionID, cursor)
-	var others []Peer
-	for _, e := range p.Peers {
-		if !listed[e.SessionID] {
-			others = append(others, e)
-		}
-	}
-	if len(others) > 0 {
-		b.WriteString("Other sessions on this daemon (most recently active first):\n")
-		for i, e := range others {
-			if i == listAgentsOthersMax {
-				next := m.listCursors.issue(cc.SessionID, listed, others[:i])
-				fmt.Fprintf(&b, "\n(\u2026 %d more not shown \u2014 call again with cursor=%q for the next page)\n", len(others)-i, next)
-				break
-			}
-			line(e)
-			n++
-		}
-	} else if cursor != "" {
-		b.WriteString("(nothing more to list: every agent this call found is on an earlier page \u2014 call again with no cursor to list them from the start)\n")
-		n++
-	}
-	if n == 0 {
-		b.WriteString("(none: no other live session on this daemon)\n")
-	}
+	next := func(shown []Peer) string { return m.listCursors.issue(cc.SessionID, listed, shown) }
+	text := listAgentsText(p, listed, cursor != "", next, time.Now())
 	data := map[string]any{}
 	raw, _ := json.Marshal(p)
 	_ = json.Unmarshal(raw, &data)
-	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: data}, nil
+	return tools.Result{Output: text, Data: data}, nil
 }
 
 // listAgentsOthersMax bounds the unrelated sessions ListAgents prints
@@ -1125,20 +1061,6 @@ func orStr(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// ago renders an age for ListAgents ("just now", "4m ago", "3h ago",
-// "2d ago").
-func ago(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d/time.Minute))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d/time.Hour))
-	}
-	return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 }
 
 // ---- delivery ----

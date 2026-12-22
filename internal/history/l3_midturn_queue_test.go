@@ -135,7 +135,7 @@ func TestL3GoalSetMidTurnFoldsIntoRunningTurn(t *testing.T) {
 	f.SetSteps(
 		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: writeArgs("a.txt", "one")}}},
 		fake.TextStep{Chunks: []string{"two printed"}},
-		fake.TextStep{Chunks: []string{`{"met": true, "reason": "two was printed"}`}},
+		fake.TextStep{Chunks: []string{`{"ok": true, "reason": "two was printed"}`}},
 	)
 	turnID := e.submit(t, "print one then two")
 	if err := f.WaitHeld(ctx(t), "g1"); err != nil {

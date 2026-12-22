@@ -259,11 +259,11 @@ func TestE1ScheduleWakeupTool(t *testing.T) {
 	})
 }
 
-// judge scripts the goal evaluator (its system prompt names it a
-// "strict completion checker") to always answer verdict.
+// judge scripts the goal evaluator (its system prompt says it is
+// "evaluating a stop-condition hook") to always answer verdict.
 func judge(met bool, reason string) fake.Rule {
-	v, _ := json.Marshal(map[string]any{"met": met, "reason": reason})
-	return fake.Rule{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+	v, _ := json.Marshal(map[string]any{"ok": met, "reason": reason})
+	return fake.Rule{Name: "judge", MatchSystem: "evaluating a stop-condition hook", Then: "repeat_last",
 		Steps: []fake.ScriptStep{{Text: []string{string(v)}, Usage: &fake.UsageSpec{Input: 40, Output: 9}}}}
 }
 
@@ -300,7 +300,7 @@ func TestE1GoalAchieved(t *testing.T) {
 	if err := json.Unmarshal(evs[1].Payload, &ev); err != nil || !ev.Met || ev.Provider != "fake" || ev.Model == "" || ev.Usage["output_tokens"] != 9 {
 		t.Fatalf("goal.evaluated: %s %v", evs[1].Payload, err)
 	}
-	if reqs := e.d.Fake().RequestsFor("judge"); len(reqs) != 1 || !strings.Contains(requestText(reqs[0]), "the build is green") || len(reqs[0].Tools) != 0 {
+	if reqs := e.d.Fake().RequestsFor("judge"); len(reqs) != 1 || !strings.Contains(requestText(reqs[0]), "the build is green") || !strings.Contains(requestText(reqs[0]), "\"hook_event_name\":\"Stop\"") || len(reqs[0].Messages) < 3 || len(reqs[0].Tools) != 0 {
 		t.Fatalf("evaluator requests: %d", len(reqs))
 	}
 }
@@ -326,8 +326,8 @@ func TestE1GoalContinuesUntilTheIterationCap(t *testing.T) {
 	if kinds["goal_start"] != 1 || kinds["goal_continue"] != 2 || len(e.turns()) != 3 {
 		t.Fatalf("goal turns: %v (start turn %s)", kinds, g.TurnID)
 	}
-	cont := e.waitSourceTurn("system", "Continue toward the goal: tests pass", "no evidence yet")
-	if !strings.Contains(cont.Input, "not a message from the user") {
+	cont := e.waitSourceTurn("system", "Stop hook feedback:\n[tests pass]: no evidence yet")
+	if !strings.Contains(cont.Input, "It carries no message, answer or approval from the user.") {
 		t.Fatalf("continuation input: %q", cont.Input)
 	}
 	evs, err := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.evaluated", "goal.cleared"})
@@ -514,21 +514,21 @@ func TestE1RecurringScheduleTools(t *testing.T) {
 	}
 }
 
-// BG-26 over the socket: the evaluator finds the agent blocked on the
-// user, the goal pauses (goal.paused, goal.get paused), no continuation
-// is sent, and the user's next turn resumes it (goal.resumed) and is
-// evaluated.
+// BG-26 over the socket: the checks keep finding the goal unmet while the
+// agent uses no tool, past the cap: the goal pauses (goal.paused,
+// goal.get paused), no continuation is sent, and the user's next turn
+// resumes it (goal.resumed) and is evaluated.
 func TestE1GoalPausedUntilTheUserReplies(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", "1")
 	e := startE1(t, nil)
 	ctx := context.Background()
-	blocked, _ := json.Marshal(map[string]any{"met": false, "blocked": true, "reason": "the agent asked which region to deploy to"})
-	met, _ := json.Marshal(map[string]any{"met": true, "reason": "deployed to eu-west"})
-	// The verdict turns to met once the transcript holds the user's answer.
+	unmet, _ := json.Marshal(map[string]any{"ok": false, "reason": "the agent asked which region to deploy to"})
+	met, _ := json.Marshal(map[string]any{"ok": true, "reason": "deployed to eu-west"})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "judge-met", MatchSystem: "strict completion checker", Match: "eu-west", Then: "repeat_last",
+		{Name: "judge-met", MatchSystem: "evaluating a stop-condition hook", Match: "eu-west", Then: "repeat_last",
 			Steps: []fake.ScriptStep{{Text: []string{string(met)}}}},
-		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
-			Steps: []fake.ScriptStep{{Text: []string{string(blocked)}}}},
+		{Name: "judge", MatchSystem: "evaluating a stop-condition hook", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(unmet)}}}},
 	}})
 	g, err := e.c.GoalSet(ctx, e.sid, "the app is deployed", 0)
 	if err != nil {
@@ -544,15 +544,15 @@ func TestE1GoalPausedUntilTheUserReplies(t *testing.T) {
 		t.Fatalf("paused goal: %+v", cur)
 	}
 	e.assertQuiet(400*time.Millisecond, "paused goal")
-	if n := len(e.turns()); n != 1 {
-		t.Fatalf("%d turns while paused, want 1", n)
+	if n := len(e.turns()); n != 2 {
+		t.Fatalf("%d turns while paused, want 2", n)
 	}
 	e.submit("eu-west")
 	waitUntil(t, 10*time.Second, "the goal to be achieved", func() bool {
 		cur, err := e.c.GoalGet(ctx, e.sid)
 		return err == nil && cur == nil
 	})
-	if n := e.eventTypes("goal.paused", "goal.resumed", "goal.achieved"); n["goal.paused"] != 1 || n["goal.resumed"] != 1 || n["goal.achieved"] != 1 {
+	if n := e.eventTypes("goal.paused", "goal.resumed", "goal.achieved", "hook.stop_overridden"); n["hook.stop_overridden"] != 1 || n["goal.paused"] != 1 || n["goal.resumed"] != 1 || n["goal.achieved"] != 1 {
 		t.Fatalf("goal events: %v", n)
 	}
 }

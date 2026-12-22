@@ -26,6 +26,19 @@ const (
 	AgentIdle        = "idle"
 )
 
+// TotalTokens is the token count of a subagent, as Claude Code counts
+// it: its last request with the answer (else the sum of the run, or what
+// its progress said).
+func (a *Subagent) TotalTokens() int64 {
+	if u := a.LastUsage; u != nil {
+		return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+	}
+	if n := a.Usage.Total(); n > 0 {
+		return n
+	}
+	return a.Tokens
+}
+
 // TokenUsage is the daemon's usage object (absent when unknown).
 type TokenUsage struct {
 	InputTokens      int64 `json:"input_tokens"`
@@ -95,6 +108,10 @@ type Subagent struct {
 	ResultPrev string      `json:"result_preview,omitempty"`
 	Error      string      `json:"error,omitempty"`
 	Usage      *TokenUsage `json:"usage,omitempty"`
+	// LastUsage is the usage of the finished run's last request, whose
+	// total is Claude Code's token count of a subagent (nil from an
+	// older daemon).
+	LastUsage  *TokenUsage `json:"last_usage,omitempty"`
 	DurationMs int64       `json:"duration_ms,omitempty"`
 	StartedAt  time.Time   `json:"-"`
 	EndedAt    time.Time   `json:"-"`
@@ -775,6 +792,7 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 		Preview    string        `json:"result_preview"`
 		Error      string        `json:"error"`
 		Usage      *TokenUsage   `json:"usage"`
+		LastUsage  *TokenUsage   `json:"last_usage"`
 		Background bool          `json:"background"`
 		DurationMs int64         `json:"duration_ms"`
 		Run        int           `json:"run"`
@@ -802,6 +820,7 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 		c.Status = AgentCompleted
 	}
 	c.ResultPrev, c.Error, c.StoppedBy, c.Failure = p.Preview, p.Error, p.StoppedBy, p.Failure
+	c.LastUsage = p.LastUsage
 	if p.Usage != nil {
 		c.Usage = p.Usage
 		if p.Usage.OutputTokens > 0 {

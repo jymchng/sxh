@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/handback"
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -1140,6 +1143,8 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.ccHook(e)
 	case "hook.progress":
 		r.ccHookProgress(e)
+	case goals.EventStopOverridden:
+		r.ccStopOverridden(e)
 	default:
 		if e.Type == "subagent.started" || e.Type == "subagent.completed" {
 			c.countSubagent(s, e)
@@ -2340,6 +2345,33 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 				"prompt": str("prompt"), "outputFile": lineValue(out, "output_file: "), "canReadOutputFile": true, "canContinueAgent": true}
 		}
 		res := map[string]any{"status": "completed", "prompt": str("prompt"), "content": []any{map[string]any{"type": "text", "text": out}}}
+		if p, ok := handback.Parse(out); ok {
+			// Claude Code's content holds the harness's notes and the
+			// report, each a text of its own.
+			notes, advice, content := p.NoteTexts(), []string{}, []any{}
+			texts := notes
+			if p.Report != "" {
+				texts = append(notes[:len(notes):len(notes)], p.Report)
+			}
+			for _, t := range texts {
+				content = append(content, map[string]any{"type": "text", "text": t})
+			}
+			for _, n := range notes {
+				if !handback.CutOff(n) {
+					advice = append(advice, n)
+				}
+				if m := turnLimitNote.FindStringSubmatch(n); m != nil {
+					turns, _ := strconv.Atoi(m[1])
+					res["turnLimit"] = map[string]any{"turns": turns, "note": strings.TrimSuffix(n, "\n")}
+				}
+			}
+			res["content"], res["canContinueAgent"] = content, true
+			res["harnessNoteCount"], res["harnessTailCount"], res["adviceNotes"] = len(notes), 0, advice
+			res["harnessSectionHash"] = handback.SectionHash(texts)
+			if len(p.Tools) > 0 {
+				res["toolsUsedLine"] = handback.ToolsNote(p.Tools)
+			}
+		}
 		if agentID != "" {
 			res["agentId"] = agentID
 		}
@@ -2456,8 +2488,11 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 	res["totalDurationMs"] = a.DurationMs
 	res["totalToolUseCount"] = a.ToolUseCount
 	if u := a.Usage; u != nil {
-		res["totalTokens"] = u.Total()
+		res["totalTokens"] = a.TotalTokens()
 		res["totalToolUseCount"] = max(u.ToolCalls, a.ToolUseCount)
+		if a.LastUsage != nil {
+			u = a.LastUsage // Claude Code's usage is the last request's
+		}
 		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
 			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard"}
@@ -2999,3 +3034,6 @@ func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
 	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	return slash, skills
 }
+
+// turnLimitNote is the note of a subagent that stopped at its maxTurns.
+var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-turn limit before finishing\.`)

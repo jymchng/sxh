@@ -237,19 +237,25 @@ is the same object as the method result:
 ### 3.2.1 Tool `ListAgents`
 
 Effects: `agent`, no parameters, allowed by default like `SendMessage`. It
-returns the list of `session.peers` (§7) as text, one line per session,
-led by the address (Claude Code's `name [ref]` rows):
+returns the list of `session.peers` (§7) as Claude Code 2.1.354's text:
 
 ```
-- @<handle>[ [<ref>]][ "<title>"] (<id>): <relation>, <status>[, workspace <path>][, last active 4m ago][, task: …][, N undelivered messages]
+This session is <handle> [<ref>] — the name other sessions use to message it (…).
+
+Subagents (2):
+  <handle> [<ref>]  ·  general-purpose  ·  running  ·  started 21s ago
+  …
+
+Peer sessions (1):
+  <handle> [<ref>]  ·  interactive  ·  idle  ·  started 34s ago
 ```
 
-The tree comes first (parent, children, other members), then
-`Other sessions on this daemon (most recently active first):` with the
-unrelated sessions (relation `other`, with their workspace), at most 50 (a
-last line counts the rest). ` [<ref>]` is shown only when two listed sessions
-share the handle (or, without one, the title). With nobody to list it says
-`(none: no other live session on this daemon)`. The structured
+A session without a handle is listed by its title, or by its id alone.
+The subagents are the session's children. The peer sessions are its
+parent and the rest of its tree (`parent` or `tree` in the place of
+`interactive`), then the unrelated sessions, most recently active first,
+50 on a page; a longer list ends with the `cursor` of the next page. With
+nobody to list it says `No reachable agents — …`. The structured
 `session.peers` result is the data.
 
 ### 3.3 Refusals

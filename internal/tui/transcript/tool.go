@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -710,6 +711,13 @@ func rejectedRows(c RenderCtx, n int, whole bool) []sline {
 // fetch ("Loading the full output…", why it failed, where it was cut).
 func (v toolView) fullOutput(c RenderCtx) (out string, note []sline) {
 	out = v.output
+	if v.name == "Agent" {
+		// The notes and the report, without the frame and the trailer
+		// the model reads around them.
+		if p, ok := handback.Parse(out); ok {
+			out = p.Text()
+		}
+	}
 	if !c.O.Detailed || v.result == nil || v.ts == nil {
 		return out, nil
 	}

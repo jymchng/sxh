@@ -13,6 +13,9 @@ import (
 // on the Anthropic API (its model catalog's aliases.haiku.default).
 const firstPartyHaiku = "claude-haiku-5-5"
 
+// smallFastVars name the small, fast model in the environment.
+var smallFastVars = []string{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL"}
+
 // smallFastModel is the model of Claude Code's helper calls (QP: session
 // titles, plan names, WebFetch's reading, agent progress summaries) on
 // the provider provName, whose session model is model:
@@ -31,7 +34,7 @@ func (s *Services) smallFastModel(ctx context.Context, sess *session.Session, pr
 		return model
 	}
 	lookup := netx.LookupFor(ctx)
-	for _, k := range []string{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL"} {
+	for _, k := range smallFastVars {
 		if v, ok := lookup(k); ok && strings.TrimSpace(v) != "" {
 			return s.helperModel(sess, strings.TrimSpace(v), model)
 		}

@@ -181,9 +181,9 @@ func TestGoalRecordsAsClaudeCode(t *testing.T) {
 		f.command("/goal " + w)
 		wantRecord(t, f, "goal", w, "No goal set", "system", false)
 	}
-	long := strings.Repeat("x", 4001)
+	long := strings.Repeat("x", 8001)
 	f.command("/goal " + long)
-	wantRecord(t, f, "goal", long, "Goal condition is limited to 4000 characters (got 4001)", "system", false)
+	wantRecord(t, f, "goal", long, "Goal condition is limited to 8000 characters (got 8001)", "system", false)
 	f.command("/goal tests pass")
 	wantRecord(t, f, "goal", "tests pass", "Goals are turned off in this workspace", "system", false)
 }

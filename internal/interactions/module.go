@@ -380,14 +380,15 @@ func (m *Module) questionDeclined(ctx context.Context, sessionID string, p Quest
 	case out.Note == ReasonChatAboutThis:
 		return tools.Result{Output: PlanRejectedSaid + ClarifyText(p), Data: data, IsError: true, NotRun: true}
 	case sub:
-		return tools.Result{Output: SubagentDenied, Data: data, IsError: true, NotRun: true}
+		return tools.Result{Output: SubagentDeclined, Data: data, IsError: true, NotRun: true}
 	}
 	return tools.Result{Output: PlanRejected, Data: data, IsError: true, NotRun: true}
 }
 
-// Claude Code 2.1.337's results of a call refused in a subagent.
+// Claude Code's results of a call the user refused in a subagent (the
+// first 2.1.354's, the second since 2.1.337).
 const (
-	SubagentDenied     = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Try a different approach or report the limitation to complete your task."
+	SubagentDeclined   = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user declined it."
 	SubagentDeniedSaid = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n"
 )
 

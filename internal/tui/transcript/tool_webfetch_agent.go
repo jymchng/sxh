@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -87,8 +88,12 @@ func webFetchAgentDataOf(result *state.Item) (webFetchAgentData, bool) {
 }
 
 // agentReportBytes is the size of the report in an Agent result: the
-// text before the daemon's footer.
+// text under the hand-back frame (before the daemon's footer in a result
+// written before 2026-12-22).
 func agentReportBytes(out string) int64 {
+	if p, ok := handback.Parse(out); ok {
+		return int64(len(strings.TrimSpace(p.Report)))
+	}
 	if i := strings.LastIndex(out, "\n\n[subagent session "); i >= 0 {
 		out = out[:i]
 	}

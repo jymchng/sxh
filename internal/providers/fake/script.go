@@ -109,7 +109,7 @@ type UsageSpec struct {
 
 // ErrorSpec injects a typed provider error.
 type ErrorSpec struct {
-	// Kind: rate_limit|overloaded|auth|context_length|network|timeout|
+	// Kind: rate_limit|usage_limit|overloaded|auth|context_length|network|timeout|
 	// server|bad_request|other.
 	Kind      string `json:"kind"`
 	Retryable bool   `json:"retryable,omitempty"`
@@ -149,13 +149,14 @@ var errorKinds = map[string]providers.ErrorKind{
 	"network":        providers.ErrNetwork,
 	"timeout":        providers.ErrTimeout,
 	"server":         providers.ErrServer,
+	"usage_limit":    providers.ErrRateLimit,
 	"bad_request":    providers.ErrBadRequest,
 	"other":          providers.ErrUnknown,
 	"":               providers.ErrUnknown,
 }
 
 var errorStatus = map[string]int{
-	"rate_limit": 429, "overloaded": 529, "auth": 401, "context_length": 400,
+	"rate_limit": 429, "usage_limit": 429, "overloaded": 529, "auth": 401, "context_length": 400,
 	"timeout": 408, "server": 500, "bad_request": 400,
 }
 
@@ -168,13 +169,17 @@ func (e *ErrorSpec) toError(provider string) error {
 		}
 		msg = "fake: injected " + kind + " error"
 	}
-	return &providers.Error{
+	pe := &providers.Error{
 		Provider:   provider,
 		Kind:       errorKinds[e.Kind],
 		StatusCode: errorStatus[e.Kind],
 		Retryable:  e.Retryable,
 		Msg:        msg,
 	}
+	if e.Kind == "usage_limit" { // the plan's 5-hour limit
+		pe.UsageLimit = &providers.RateLimit{Name: "five_hour", Status: "rejected", ResetsAt: time.Now().Add(time.Hour)}
+	}
+	return pe
 }
 
 // ParseScript decodes a JSON script strictly (unknown fields are errors)

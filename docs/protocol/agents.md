@@ -187,10 +187,26 @@ What happens:
    run even when `workers.max_concurrent` parents are all waiting. The result
    is the child's final text, bounded to 16 KiB with a pointer to the child
    session when cut, plus status and usage.
-   The result text ends with a footer
-   `[subagent session ses_…, status completed, N input tokens, M output tokens, K model calls]`
-   (token counts only when usage was recorded). A child that did not complete
-   gives an error result: `The subagent did not complete (<status>): <error>`.
+   The result text is Claude Code 2.1.354's (`internal/handback`): the
+   harness's notes and the report, each line indented by two spaces, and
+   what follows at column zero:
+
+   ```text
+     <notes: the turn limit, a cut-off, a model switch, …>
+     <tools-used-before-summary>Read, Bash</tools-used-before-summary>
+   [Subagent hand-back] The text below is the final report of a subagent … The report follows:
+     <the report>
+   agentId: ses_… (use SendMessage with to: 'ses_…', summary: '<5-10 word recap>' to continue this agent)
+   <usage>subagent_tokens: N
+   tool_uses: N
+   duration_ms: N</usage>
+   ```
+
+   `subagent_tokens` counts the child's last model request (input, output
+   and cache). The Explore and Plan agents have no lines after the report.
+   A report without text reads `(Subagent completed but returned no
+   output.)`. A child that did not complete gives an error result, or what
+   it had written under a note (§6, "provider error").
    **Background** (the default): the tool returns at once with
    the child session id; the parent's turn usually ends right after, and its
    clients show `Waiting for N background agents to finish` while the session
@@ -214,7 +230,7 @@ printer maps the keys onto Claude Code's names):
 | key | Claude Code's | when |
 |---|---|---|
 | `resolved_model` | `resolvedModel` | a start (also in the background) and a finished run: the model the child runs on |
-| `total_tokens` | `totalTokens` | a finished foreground run with recorded usage: input + output + cache read + cache write tokens |
+| `total_tokens` | `totalTokens` | a finished foreground run with recorded usage: input + output + cache read + cache write tokens of its last model request |
 | `total_tool_use_count` | `totalToolUseCount` | as `total_tokens`: the run's tool calls |
 | `total_duration_ms` | `totalDurationMs` | a finished foreground run: from the run's start to the end of its turn |
 | `tools_used` | `toolsUsed` | the names of the tools the child itself called, sorted; absent when none |
@@ -234,7 +250,9 @@ partial:
   Send the agent a message (SendMessage) to let it continue from where it
   stopped.`
 - without text: `NOTE: this agent stopped at its <N>-turn limit before
-  finishing. It was still calling tools and had produced no report.`
+  finishing. It was still calling tools and had produced no report. Send
+  the agent a message (SendMessage) to let it continue from where it
+  stopped.`
 
 A background run's `<task-notification>` carries the same note in its
 `<result>`, and its summary reads `Agent "<description>" stopped at its
@@ -304,7 +322,10 @@ status is `failed` and its summary `Agent "<description>" failed: <error>`;
 a cancelled run's status is `killed` and its summary `… was stopped by user`
 (a human stop), `… was stopped by Claude` (the parent's turn was stopped) or
 `… was stopped`. `<result>` is left out when the child wrote no text,
-`<usage>` when no usage was recorded; an isolated child whose worktree is
+`<usage>` of a run that did not complete or has no recorded usage. Its
+`subagent_tokens` counts the run's last model request. When the run called
+tools and completed with a text, or failed, a `<system-reminder>` that
+names the tools comes first, as a block of its own in the same turn; an isolated child whose worktree is
 kept adds `<worktree><worktreePath>…</worktreePath><worktreeBranch>…</worktreeBranch></worktree>`.
 The model receives it in Claude Code's system notification frame
 (`docs/protocol/turns.md`, task notifications).
@@ -692,16 +713,18 @@ unauthorized/denied (no controller attachment on the child or any ancestor).
 Feature `agent_cancel_all`. Stops every running subagent below a session
 (Claude Code's "stop all agents": Ctrl+X Ctrl+K twice, or stopping the
 background work with Esc). Each run is recorded as a human stop like
-`agent.cancel`. The stopped background agents get **one** notice between
-them in place of one each (Claude Code's words):
+`agent.cancel`. The model reads one `<task-notification>` per stopped
+background agent, all in one turn (Claude Code 2.1.354): status `killed`,
+summary `Task "<description>" was stopped by the user`, no result, usage
+or output file, and a note that says what the stop means. The shortcut's
+note asks to leave the agent off when told to continue; the note of a
+passive stop, that a "continue" of the user means to resume it by a
+message.
 
-- one agent: `Background agent "<description>" was stopped by the user.`
-- several: `<N> background agents were stopped by the user: "<a>", "<b>".`
-
-`passive: false` (the default, the keyboard chord) hands the notice to the
-session now: it starts a turn, or is queued behind the running one.
-`passive: true` (Esc) holds it for the session's next turn. `stopped` lists
-the children that were running; `notice` is the text, absent when no
+`passive: false` (the default, the keyboard chord) hands the notices to
+the session now: they start a turn, or are queued behind the running one.
+`passive: true` (Ctrl+C or Esc) holds them for the session's next turn. `stopped` lists
+the children that were running; `notice` holds the summaries, one per line, absent when no
 background agent was stopped. A foreground child returns its ordinary
 `cancelled` tool result.
 
@@ -1497,7 +1520,7 @@ is read before every model call.
 | Key | Default | Meaning |
 |---|---|---|
 | `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn. Refusal: `Subagent nesting limit reached (depth D of N). …` |
-| `agents.max_parallel` | `64` (`32` with 4 GB of memory or less) | running children per session tree, as Claude Code 2.1.349 (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal: `Concurrent subagent limit reached. You can run N subagents at once. Do not retry. …` |
+| `agents.max_parallel` | `64` (`32` with 4 GB of memory or less) | running children per session tree, as Claude Code 2.1.349 (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal (Claude Code 2.1.354's text): `Concurrent subagent limit reached: N are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first. …` |
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_subagent_handback` | `false` | subagents of interactive sessions report with their final text instead of `SubagentHandback` (§2.6; env `SXH_DISABLE_SUBAGENT_HANDBACK`, Claude Code's `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`, also from a session's settings env) |
 | `agents.disable_fork` | `false` | fork mode off (env `SXH_FORK_SUBAGENT=0`, Claude Code's `CLAUDE_CODE_FORK_SUBAGENT=0`): `subagent_type: "fork"` is an unknown type for the model, the Agent tool's text and schema are Claude Code's without the fork (an interactive session offers `run_in_background`); `agent.fork` (/subtask) still forks |
@@ -1534,7 +1557,8 @@ Code's `Agent terminated early due to an API error: <message>`. When the
 error was a rate limit, an overload or a server error and the child had
 already written something, the result is that line, `Everything below is
 PARTIAL output recovered from the agent before it was cut off. The agent did
-NOT finish its task — treat these results as incomplete.` and the text
+NOT finish its task — treat these results as incomplete.` as the note of a
+result whose report is the text
 (tool result data `partial: true`). A child whose turn fell back to another
 model starts its report with `⚠ This agent switched to <model> because its
 earlier model could not be used.`
@@ -1844,3 +1868,19 @@ iTerm2 itself cannot run in CI):
 `subagent.completed` of a subagent that an API error ended carries
 `failure {text, message, details}` (feature `agent_failure`): what the
 parent's model reads, Claude Code's API error message and the raw error.
+
+## A subagent the plan's usage limit stopped
+
+A 429 with `anthropic-ratelimit-unified-status: rejected` is the plan's
+usage limit: the turn fails at once with `error_api:
+usage_limit_reached` and `error_resets_at` (`docs/protocol/turns.md`).
+The parent's notice then says in its note that the agent's work is saved,
+when the limit resets, and to go on with `SendMessage` in place of a new
+agent. The first request of the resumed run tells the subagent that it was
+paused and that files may have changed since (Claude Code 2.1.354).
+
+`subagent.completed` also carries `last_usage {input_tokens,
+output_tokens, cache_read_tokens, cache_write_tokens}` (feature
+`subagent_last_usage`): the run's last model request, whose sum is the
+token count Claude Code shows for an agent; `usage` stays the sum of all
+its requests.

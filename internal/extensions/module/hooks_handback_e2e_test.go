@@ -33,7 +33,7 @@ func TestSubagentStopBlocksAHandback(t *testing.T) {
 			{Text: []string{"parent done"}},
 		}},
 		{Name: "child", Match: "^CHILD count", Steps: []fake.ScriptStep{{Text: []string{"beside the call"}, ToolCalls: []fake.ToolCall{{ID: "h1", Name: "SubagentHandback", Args: first}}}}},
-		{Name: "continued", Match: "SubagentStop hook feedback", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "h2", Name: "SubagentHandback", Args: second}}}}},
+		{Name: "continued", Match: "Stop hook feedback", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "h2", Name: "SubagentHandback", Args: second}}}}},
 		{Name: "notice", Match: "<task-notification>", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
 	}})
 	if tr := e.run(e.c, sid, "delegate"); tr.Status != "COMPLETED" {

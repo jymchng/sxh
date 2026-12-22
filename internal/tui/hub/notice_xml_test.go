@@ -72,3 +72,29 @@ func TestAgentTaskNotificationRow(t *testing.T) {
 		t.Fatalf("failed rows: %q", rows)
 	}
 }
+
+// Background agents the user stopped (Claude Code 2.1.354, captures
+// cc-2.1.354/stop-all-agents): one row each with the summary as it
+// stands, also when their notices share a turn or came with a prompt.
+func TestStoppedAgentRows(t *testing.T) {
+	c := testRenderCtx()
+	c.S = state.New()
+	one := func(summary string) string {
+		return "<task-notification>\n<task-id>ses_c</task-id>\n<status>killed</status>\n<summary>" + summary + "</summary>\n<note>n</note>\n</task-notification>"
+	}
+	plain := func(rows []string) string { return term.StripANSI(strings.Join(rows, "\n")) }
+	want := "● Task \"kid1\" was stopped by the user\n● Task \"kid2\" was stopped by the user"
+	k1, k2 := one(`Task "kid1" was stopped by the user`), one(`Task "kid2" was stopped by the user`)
+	if got := plain(taskNotificationRows(k1+"\n"+k2, c)); got != want {
+		t.Errorf("stop all: %q", got)
+	}
+	if got := plain(taskNotificationRows(one(`Agent "kid1" was stopped by user`), c)); got != `● Agent "kid1" was stopped by user` {
+		t.Errorf("one: %q", got)
+	}
+	text := heldFrameOpen + "\n" + k1 + "\n" + heldFrameClose + "\n" + heldFrameOpen + "\n" + k2 + "\n" + heldFrameClose
+	raw, _ := json.Marshal(map[string]any{"text": text, "source": "turn_start_hook"})
+	rows, ok := renderHeldNotices(&state.Item{ID: "it", Type: ItemContext, Content: raw}, c)
+	if got := plain(rows); !ok || got != want {
+		t.Errorf("held: %v %q", ok, got)
+	}
+}

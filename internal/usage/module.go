@@ -112,6 +112,7 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return model
 	})
+	s.SetModelFallbacks(m.sessionFallbacks)
 	s.RegisterConfigValidator(application.ConfigProvider, m.validateProvider)
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{

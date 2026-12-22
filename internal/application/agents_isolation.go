@@ -150,9 +150,6 @@ func (m *AgentsModule) Worktree(ctx context.Context, childID string) (*AgentWork
 	return out, nil
 }
 
-// isolationNote is what a finished isolated subagent's result adds:
-// Claude Code's "worktreePath: …" and "worktreeBranch: …" lines when its
-// worktree was kept, "" otherwise.
 // isolationOf is the worktree and branch of an isolated subagent whose
 // worktree is still there ("" otherwise).
 func (m *AgentsModule) isolationOf(ctx context.Context, childID string) (path, branch string) {
@@ -161,18 +158,6 @@ func (m *AgentsModule) isolationOf(ctx context.Context, childID string) (path, b
 		return "", ""
 	}
 	return sess.Metadata[MetaWorktreePath], sess.Metadata[MetaWorktreeBranch]
-}
-
-func (m *AgentsModule) isolationNote(ctx context.Context, childID string) string {
-	sess, err := m.s.repos.Sessions.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID)
-	if err != nil || !isolated(sess) || !dirExists(sess.Metadata[MetaWorktreePath]) {
-		return ""
-	}
-	out := "\nworktreePath: " + sess.Metadata[MetaWorktreePath]
-	if b := sess.Metadata[MetaWorktreeBranch]; b != "" {
-		out += "\nworktreeBranch: " + b
-	}
-	return out
 }
 
 // restoreIsolation makes the worktree of an isolated subagent again when

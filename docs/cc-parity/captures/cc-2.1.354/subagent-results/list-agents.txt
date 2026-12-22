@@ -1,0 +1,81 @@
+######## no other session
+
+== request 1, claude-opus-5-5
+[user: text]
+go
+
+== request 2, claude-opus-5-5
+[assistant: tool_use ListAgents]
+{}
+[user: tool_result]
+This session is w-d6 [a1efe0] — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself).
+
+No reachable agents — no other Claude session is running on this machine right now (peer messaging itself is available; a session appears here once it is started).
+
+######## two subagents and another session
+
+== request 1, claude-opus-5-5
+[user: text]
+go
+
+== request 2, claude-opus-5-5
+[user: text]
+child task quick
+
+[user: text]
+<system-reminder>
+Other agents active in this session, addressable via SendMessage({to: name, message}): main, looker.
+</system-reminder>
+
+== request 3, claude-opus-5-5
+[assistant: tool_use Agent]
+{"description": "look at files", "prompt": "child task 1", "subagent_type": "general-purpose", "name": "looker", "run_in_background": true}
+[assistant: tool_use Agent]
+{"description": "quick one", "prompt": "child task quick", "subagent_type": "Explore", "run_in_background": true}
+[user: tool_result]
+Async agent launched successfully. […]
+[user: tool_result]
+Async agent launched successfully. […]
+
+== request 4, claude-opus-5-5
+[assistant: text]
+Hi.
+[user: text]
+<system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>ad7cb21e99a6c29db</task-id>
+<tool-use-id>toolu_stub0002</tool-use-id>
+<output-file>/tmp/claude-1001/-home-uuuuuuuuu--cache-sxh-own106-goal-r-la2-2-1-354-w/422d9dda-355a-4861-9093-253815ddedd5/tasks/ad7cb21e99a6c29db.output</output-file>
+<status>completed</status>
+<summary>Agent "quick one" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Hi.</result>
+<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>2218</duration_ms></usage>
+</task-notification>
+</system-reminder>
+
+== request 5, claude-opus-5-5
+[user: text]
+list them
+
+== request 6, claude-opus-5-5
+[assistant: tool_use ListAgents]
+{}
+[user: tool_result]
+This session is w-45 [7079c8] — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself).
+
+Subagents (2):
+  looker [81fe66]  ·  general-purpose  ·  running  ·  started 21s ago
+  ad7cb21e99a6c29db  ·  Explore  ·  completed  ·  started 20s ago
+
+Peer sessions (1):
+  other-one [57eac7]  ·  interactive  ·  idle  ·  started 34s ago
+
+== request 7, claude-opus-5-5
+[user: text]
+child task 1

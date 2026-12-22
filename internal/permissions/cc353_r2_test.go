@@ -54,6 +54,11 @@ func TestModelDenialOfSDKHost(t *testing.T) {
 			t.Errorf("stdio=%v %q: %q", c.stdio, c.reason, got)
 		}
 	}
+	// Claude Code 2.1.354: a call of a subagent the user declines without
+	// a word (capture cc-2.1.354/subagent-results/declined.txt).
+	if got := modelDenialBy("decided by client-1", false, true); got != "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user declined it." {
+		t.Errorf("declined in a subagent: %q", got)
+	}
 	if got := modelDenialBy("decided by client-1: no", false, true); !strings.HasPrefix(got, SubagentDeniedSaid) {
 		t.Errorf("a subagent's refusal: %q", got)
 	}

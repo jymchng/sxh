@@ -317,3 +317,57 @@ func TestGoalRetryRowAboveTheSummary(t *testing.T) {
 		t.Fatalf("the retry row is not above the summary row:\n%s", out)
 	}
 }
+
+// D354-113: a goal only its own limit ended, and one whose checks were
+// capped (Claude Code 2.1.354, captures/cc-2.1.354/goal).
+func TestGoalUnfinishedAndCappedRows(t *testing.T) {
+	th := theme.Default()
+	c := transcript.RenderCtx{W: 100, O: transcript.Options{Theme: th, Glyphs: term.Unicode}}
+	sub := func(s string) string { return th.Render(theme.Subtle, s) }
+	f := newFx(t)
+	goal := func() {
+		f.ev("goal.set", map[string]any{"condition": "say hi, or stop after 2 turns"}, nil, nil)
+		f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-2*time.Second), time.Time{})
+		f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Hi."})
+		f.timedTurn("t1", "goal_start", state.TurnCompleted, t0.Add(-2*time.Second), t0)
+	}
+	goal()
+	f.ev("goal.evaluated", map[string]any{"turn_id": "t1", "met": true, "unfinished": true, "reason": "The limit ended it.", "usage": map[string]any{"output_tokens": 40}}, nil, nil)
+	f.ev("goal.achieved", map[string]any{"turn_id": "t1", "condition": "say hi, or stop after 2 turns", "reason": "The limit ended it.", "turns": 2, "duration_ms": 1902, "unfinished": true}, nil, nil)
+	if out := f.render(100, false); !strings.Contains(out, "⚠ Goal ended by its own stop rule (1s · 2 turns · 40 tokens)\n  The limit ended it.") || strings.Contains(out, "Goal achieved") {
+		t.Errorf("unfinished goal:\n%s", out)
+	}
+	if out := f.render(100, true); !strings.Contains(out, "\n  The limit ended it.\n  Goal: say hi, or stop after 2 turns") {
+		t.Errorf("unfinished goal, detailed:\n%s", out)
+	}
+	marks := f.s.Background().MarksFor("t1")
+	if got := goalEndedRow(c, marks[len(marks)-1], "⚠", "Goal ended by its own stop rule", theme.Warning, false); got[0] != th.Render(theme.Warning, "⚠ ")+"Goal ended by its own stop rule"+sub(" (1s · 2 turns · 40 tokens)") {
+		t.Errorf("styles: %q", got[0])
+	}
+
+	f = newFx(t)
+	goal()
+	f.ev("goal.evaluated", map[string]any{"turn_id": "t1", "met": false, "reason": "no"}, nil, nil)
+	f.ev("hook.stop_overridden", map[string]any{"turn_id": "t1", "blocks": 9, "message": "A hook blocked the turn from ending 9 consecutive times"}, nil, nil)
+	f.ev("goal.paused", map[string]any{"turn_id": "t1", "cause": "goal_check_capped", "reason": "no", "notice": "Goal paused · goal checks kept finding it unmet this turn · send a message to continue"}, nil, nil)
+	ls := screenLines(f.render(100, false))
+	var got []string
+	for _, l := range ls {
+		if strings.HasPrefix(l, "◯") || strings.HasPrefix(l, "∷") || strings.HasPrefix(l, "✻") {
+			got = append(got, strings.Fields(l)[0]+" "+strings.Fields(l)[1])
+		}
+	}
+	if len(got) != 4 || got[0] != "◯ Goal" || got[1] != "∷ A" || got[2] != "∷ Goal" || !strings.HasPrefix(got[3], "✻") {
+		t.Errorf("rows of the capped goal: %q", got)
+	}
+}
+
+// A continuation carries its condition and reason in its metadata; its
+// text is the model's reminder and never shown.
+func TestGoalContinuationFromMetadata(t *testing.T) {
+	tr := &state.Turn{ID: "t2", Metadata: map[string]string{"trigger": "goal_continue", "goal_condition": "tests pass", "goal_reason": "2 fail"}}
+	c := transcript.RenderCtx{W: 80, O: transcript.Options{Theme: theme.Default(), Glyphs: term.Unicode, Detailed: true}}
+	if got := plain(goalContinueRows(tr, "<system-reminder>\nx\n</system-reminder>", c)); got != "◯ Goal not yet met… continuing\n  Goal: tests pass\n  Reason: 2 fail" {
+		t.Errorf("%q", got)
+	}
+}

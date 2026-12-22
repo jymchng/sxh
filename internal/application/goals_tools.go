@@ -87,6 +87,14 @@ func (m *GoalsModule) goalToolsProvider(_ *workspace.Workspace, info builtin.Ses
 	return builtin.NewGoalTools(&goalOps{m: m, sessionID: sess.ID}), nil
 }
 
+// pauseTool names PauseGoal where the session's model is offered it.
+func (m *GoalsModule) pauseTool(_ context.Context, sessionID string) string {
+	if ts, err := m.goalToolsProvider(nil, builtin.SessionInfo{SessionID: sessionID}); err == nil && len(ts) > 0 {
+		return builtin.ToolPauseGoal
+	}
+	return ""
+}
+
 type goalOps struct {
 	m         *GoalsModule
 	sessionID string

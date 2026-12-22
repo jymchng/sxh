@@ -18,6 +18,7 @@ Feature strings (`runtime.capabilities.features`):
 | `goal_deferral` | the evaluation waits while background work runs, with goal check-ins (`deferred` field, `goal.deferred`, `goal.checkin`, trigger `goal_checkin`) |
 | `goal_reprompt` | a turn that ended early (API error, failed goal check) is re-prompted after 1, 5 and 15 minutes (`goal.retry`, `goal.reprompt`), pauses or clears by cause |
 | `goal_impossible` | the evaluator's `impossible` verdict clears the goal (`goal.cleared {reason: "impossible"}`) |
+| `goal_unfinished` | a goal only its own limit ended is `goal.achieved {unfinished: true}`; checks that keep finding the goal unmet pause it (`goal.paused {cause: "goal_check_capped"}`) |
 | `cron_jitter` | jobs of the cron tools have 8-character ids and run with Claude Code's per-job offset |
 | `cron_disable` | `CLAUDE_CODE_DISABLE_CRON` turns a session's scheduled tasks off |
 | `schedule_move` | `schedule.move` hands a live schedule to another session with its id, so a `/loop` job keeps its cron jitter across `/clear` |
@@ -303,42 +304,60 @@ the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
   "<condition>". Briefly acknowledge the goal, then immediately start (or
   continue) working toward it — …`. Sessions written before 2026-12-17
   hold the older input `Work toward this goal and stop when it is met:
-  <condition> …`. Conditions are 1 … 4000 bytes.
+  <condition> …`. Conditions are 1 … 8,000 characters (UTF-16 units, as
+  Claude Code 2.1.354 counts them).
 
 ### Evaluation loop
 
 After every **completed** turn of a session with a goal (whatever
 started the turn) that ends with no background work running (see
 below), the daemon asks the evaluator model whether the
-condition holds, judging only from the recent transcript (tool results
-count, the agent's claims do not). The evaluator is one tool-less model
-call with a strict system prompt that must answer
-`{"met": true|false, "reason": "…"}` (a leading yes/no is accepted as a
-fallback; anything else is an evaluator error, never "met").
+condition holds, judging only from the conversation (tool results
+count, the agent's claims do not). The check is Claude Code 2.1.354's
+prompt-hook request: the session's conversation (cut to half the
+evaluator's context window), then the question with the number of turns
+worked, the condition and the Stop event's JSON, answered by a JSON
+schema: `{"parts": [{"part", "evidence", "met"}], "failing", "ok",
+"reason", "impossible"?, "unfinished"?}` (a leading yes/no is accepted as
+a fallback; anything else is an evaluator error, never "met").
 
 - **met** → `goal.evaluated {met: true}`, `goal.achieved`, the goal is
-  cleared.
+  cleared. Both carry `unfinished: true` when only the condition's own
+  limit or way out ended it ("or stop after 20 turns") and work is left
+  (feature `goal_unfinished`); a client then renders Claude Code's `⚠ Goal
+  ended by its own stop rule (<elapsed> · N turns · <tokens> tokens)` with
+  the reason under it.
 - **not met** → `goal.evaluated {met: false}` and a continuation turn
-  `Continue toward the goal: <condition>. Evaluator: <reason>`
-  (`source: "system"`, `metadata.trigger: "goal_continue"`), counted in
-  `iterations` before it is sent.
-- **blocked** → the evaluator may add `"blocked": true` (with `"met":
-  false`) when the agent cannot progress without the user (it asked a
-  question it needs answered, or needs a decision, credentials or access
-  only the user can give): `goal.evaluated {met: false, blocked: true}`
-  and `goal.paused {cause: "blocked", reason}`; no continuation is sent and the goal shows
-  `paused` (a client renders Claude Code's `◎ /goal paused`). While
-  paused, turns not started by the user (monitors, notices, schedules)
-  are not evaluated. The next turn **the user** starts resumes it:
-  `goal.resumed`, then that turn is evaluated as usual. `/goal clear`
-  still clears it.
+  whose input is Claude Code's hook feedback, `<system-reminder>\nThe text
+  below is the output of a hook that …\nStop hook
+  feedback:\n[<condition>]: <reason>\n</system-reminder>` (`source:
+  "system"`, `metadata.trigger: "goal_continue"`, `goal_condition`,
+  `goal_reason`), counted in `iterations` before it is sent. Sessions
+  written before 2026-12-22 hold `Continue toward the goal: <condition>.
+  Evaluator: <reason> …`.
+- **checks capped**: after more than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`
+  (default 8; 0 or less: no cap) checks in a row that find the goal unmet,
+  with no tool call in the turns between, nothing is sent:
+  `hook.stop_overridden {turn_id, blocks, message, goal: true}` and
+  `goal.paused {cause: "goal_check_capped", reason, notice: "Goal paused ·
+  goal checks kept finding it unmet this turn · send a message to
+  continue"}`. A turn that made a tool call starts the count anew. In a
+  session nobody watches (`-p`) the run ends and the goal is not paused.
+- **paused**: while a goal is paused (a client renders Claude Code's `◎
+  /goal paused`), turns not started by the user (monitors, notices,
+  schedules) are not evaluated, except after PauseGoal. The next turn
+  **the user** starts resumes it: `goal.resumed`, then that turn is
+  evaluated as usual. `/goal clear` still clears it. `goal.evaluated
+  {blocked: true}` with `goal.paused {cause: "blocked"}` appears only in
+  events from daemons before 2026-12-22.
 - **cap**: when `max_iterations` is not 0 and `iterations` reached it, the
   goal is cleared with `reason: "max_iterations"` instead of continuing.
   With `0` (the default) there is no cap. Any value up to the largest
   unsigned 64-bit integer is accepted.
 - A **cancelled** turn (the user interrupted) never clears the goal, as
   in Claude Code: it is not evaluated, no continuation is sent, and the
-  goal stays active; the next turn that ends is evaluated as usual. No
+  goal stays active; the next turn that ends is evaluated as usual. A
+  pending re-prompt or check-in is dropped (Claude Code 2.1.354). No
   event is written.
 - A turn that **ended early** (it failed, or its answer was cut at the
   output token limit) is handled by its cause, as Claude Code 2.1.337:
@@ -377,13 +396,12 @@ fallback; anything else is an evaluator error, never "met").
     `verification_required` or `disk_full`, and the notice `Goal cleared
     after an unrecoverable error (<detail>): "<condition, 80
     characters>". Run /goal again to continue.`
-- The evaluator may answer `"impossible": true` (with `"met": false`)
+- The evaluator may answer `"impossible": true` (with `"ok": false`)
   when the condition can never be met: `goal.evaluated {impossible:
   true}` and `goal.cleared {reason: "impossible", detail: <its reason>,
   turn_id, turns, duration_ms}`; a client renders Claude Code's `✘ Goal
   couldn't be achieved (<elapsed> · N turns · <tokens> tokens)` with the
-  reason. Without `goals.model` the evaluator is the session's small
-  fast model, as in Claude Code.
+  reason.
 - An **evaluator error** (provider failure, unparsable answer) is
   recorded in `goal.evaluated {error}` and sends nothing; the goal stays
   and is evaluated again after the next turn.
@@ -480,8 +498,12 @@ command monitors; WebSocket monitors do not count.
   still deferred. The deferral state lives in the daemon's memory: after
   a restart the next deferred turn end starts a new run.
 
-Evaluator model: `goals.model` / `goals.provider` (default: the
-session's provider and model). Its token usage is reported in
+Evaluator model: `goals.model` / `goals.provider`; without them a prompt
+hook's default, as in Claude Code 2.1.354: the small, fast model on the
+Anthropic API or where the environment names one, else (behind an
+`ANTHROPIC_BASE_URL`) the session's model. A model that fails is followed
+by the session's model and then by the models the session falls back to.
+Its token usage is reported in
 `goal.evaluated.usage` (it is not a turn, so there is no
 `usage.recorded` for it).
 
@@ -490,9 +512,9 @@ session's provider and model). Its token usage is reported in
 | Event | Payload |
 |---|---|
 | `goal.set` | `{session_id, condition, max_iterations, replaced?}` |
-| `goal.evaluated` | `{session_id, turn_id, condition, met, blocked?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
-| `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
-| `goal.paused` | `{session_id, turn_id, condition, cause: "blocked" \| "turn_error" \| "rate_limited" \| "request_rejected" \| "hook_stopped" \| "goal_check_timeout" \| "retries_exhausted", reason, notice?, iterations, evaluations}` (`notice` is the line a client shows) |
+| `goal.evaluated` | `{session_id, turn_id, condition, met, impossible?, unfinished?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
+| `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms, unfinished?}` |
+| `goal.paused` | `{session_id, turn_id, condition, cause: "model" \| "goal_check_capped" \| "turn_error" \| "rate_limited" \| "request_rejected" \| "hook_stopped" \| "goal_check_timeout" \| "retries_exhausted", reason, notice?, iterations, evaluations}` (`notice` is the line a client shows) |
 | `goal.retry` | `{session_id, turn_id?, condition, cause, cause_text, attempt, max_attempts, delay_ms, minutes, retry_at, notice}` (a re-prompt is armed) |
 | `goal.reprompt` | `{session_id, condition, turn_id, cause_text}` (the re-prompt's turn was queued) |
 | `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
@@ -502,8 +524,9 @@ session's provider and model). Its token usage is reported in
 
 `turns` in `goal.achieved` counts the start turn plus the
 continuations. For the `✔ Goal achieved (<elapsed> · N turns · <tokens>
-tokens)` line a client sums `usage.recorded` of the session's turns
-since `goal.set` and adds `goal.evaluated.usage`.
+tokens)` line a client sums the **output** tokens of `usage.recorded` of
+the session's turns since `goal.set` and of `goal.evaluated.usage`
+(Claude Code 2.1.354).
 
 ## Configuration
 

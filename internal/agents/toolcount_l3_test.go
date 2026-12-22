@@ -39,7 +39,7 @@ func TestChildToolCallsReported(t *testing.T) {
 		t.Fatalf("tree child usage %+v", c.Usage)
 	}
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "2 tool calls") {
+	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "\ntool_uses: 2\n") {
 		t.Fatalf("foreground footer %q", got)
 	}
 }

@@ -151,7 +151,7 @@ func (m *AgentsModule) toolStatsOf(ctx context.Context, turnID string) (stats ag
 func (m *AgentsModule) resultTotals(ctx context.Context, childID string, tr *turn.Turn, u sqlite.RunUsage, known bool, data map[string]any) {
 	ctx = context.WithoutCancel(ctx)
 	if known {
-		data["total_tokens"] = u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+		_, data["total_tokens"] = m.requestTokens(ctx, childID) // the last request's, as Claude Code
 		data["total_tool_use_count"] = u.ToolCalls
 	}
 	end := time.Now().UTC()

@@ -17,6 +17,8 @@ import (
 //
 //	◯ Goal not yet met… continuing
 //	✔ Goal achieved (1m · 3 turns · 953 tokens)
+//	⚠ Goal ended by its own stop rule (1m · 2 turns · 40 tokens)
+//	  <the evaluator's reason>
 //
 // and in the detailed transcript (Ctrl+O), without the hint:
 //
@@ -50,9 +52,24 @@ func goalStatusRows(t *state.Turn, c transcript.RenderCtx) []string {
 			}
 			rows = goalStatusRow(c, ev, false)
 		case state.MarkGoalAchieved:
-			rows = goalStatusRow(c, ev, true)
+			if ev.Unfinished {
+				rows = goalEndedRow(c, ev, c.O.Glyphs.Warning, "Goal ended by its own stop rule", theme.Warning, false)
+			} else {
+				rows = goalStatusRow(c, ev, true)
+			}
+		case state.MarkStopOverridden:
+			// A warning of the daemon, as Claude Code 2.1.354's.
+			rows = transcript.NoticeRowGlyph(clean(ev.Notice), theme.Warning, c)
+		case state.MarkGoalPaused:
+			if ev.Notice != "" { // else summaryExtra's line
+				rows = transcript.NoticeRow(clean(ev.Notice), c)
+			}
+		case state.MarkGoalCleared:
+			if ev.Notice != "" { // an unrecoverable error cleared the goal
+				rows = transcript.NoticeRowGlyph(clean(ev.Notice), theme.Warning, c)
+			}
 		case state.MarkGoalFailed:
-			rows = goalFailedRow(c, ev)
+			rows = goalEndedRow(c, ev, c.O.Glyphs.Cross, "Goal couldn't be achieved", theme.Error, true)
 		case state.MarkGoalRetry:
 			// `∷ Goal still active · <cause> · retrying in N min (k/3) ·
 			// send a message to retry now`, a notice row above the
@@ -96,11 +113,15 @@ func goalContinueRows(t *state.Turn, text string, c transcript.RenderCtx) []stri
 			}
 		}
 	}
-	cond, reason := goalContinuation(text)
+	cond, reason := t.Metadata["goal_condition"], t.Metadata["goal_reason"]
+	if cond == "" {
+		cond, reason = goalContinuation(text)
+	}
 	return goalStatusRow(c, state.Mark{Kind: state.MarkGoalNotMet, Condition: cond, Reason: reason}, false)
 }
 
-// goalContinuation splits the daemon's continuation prompt (`Continue
+// goalContinuation splits the continuation prompt of a daemon before
+// 2.1.354's texts (`Continue
 // toward the goal: <condition>. Evaluator: <reason>` and a note in
 // parentheses on the next line) into the condition and the reason.
 func goalContinuation(text string) (cond, reason string) {
@@ -169,13 +190,18 @@ func goalStatusRow(c transcript.RenderCtx, ev state.Mark, met bool) []string {
 	return out
 }
 
-// goalFailedRow is Claude Code's row of a goal the evaluator found
-// impossible: `✘ Goal couldn't be achieved (1m · 3 turns)` in the error
-// colour, the evaluator's reason dim under it, and the condition in the
-// detailed transcript.
-func goalFailedRow(c transcript.RenderCtx, ev state.Mark) []string {
-	th, g := c.O.Theme, c.O.Glyphs
-	segs := []goalSeg{{text: g.Cross + " Goal couldn't be achieved", tok: theme.Error}}
+// goalEndedRow is Claude Code's row of a goal that ended without its
+// work done: `✘ Goal couldn't be achieved (1m · 3 turns)` in the error
+// colour for one the evaluator found impossible, `⚠ Goal ended by its own
+// stop rule (…)` with a yellow mark for one only its own limit ended
+// (2.1.354); the evaluator's reason dim under it, and the condition in
+// the detailed transcript. whole: the text has the mark's colour.
+func goalEndedRow(c transcript.RenderCtx, ev state.Mark, mark, text string, tok theme.Token, whole bool) []string {
+	th := c.O.Theme
+	segs := []goalSeg{{text: mark + " ", tok: tok}, {text: text, tok: tok, plain: !whole}}
+	if whole {
+		segs = []goalSeg{{text: mark + " " + text, tok: tok}}
+	}
 	if stats := goalStats(ev); stats != "" {
 		segs = append(segs, goalSeg{text: " (" + stats + ")", tok: theme.Subtle})
 	}

@@ -311,6 +311,19 @@ func (s *Services) deliverNotice(ctx context.Context, sessionID, input, source s
 	return "", err
 }
 
+// deliverNoticeBlocks is deliverNotice for an input of several text
+// blocks, each ending with its own newline but the last.
+func (s *Services) deliverNoticeBlocks(ctx context.Context, sessionID string, blocks []string, source string, meta map[string]string) (string, error) {
+	if len(blocks) > 1 {
+		raw, err := json.Marshal(blocks)
+		if err != nil {
+			return "", err
+		}
+		meta[turn.MetaInputBlocks] = string(raw)
+	}
+	return s.deliverNotice(ctx, sessionID, strings.Join(blocks, ""), source, meta)
+}
+
 // noticeHoldable reports whether a session can still receive a held
 // notice (it exists and is not closed or terminal).
 func (s *Services) noticeHoldable(ctx context.Context, sessionID string) bool {

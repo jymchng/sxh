@@ -313,7 +313,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// result named it (2.1.337 left it empty).
 		msg["output_file"] = r.cc.outputFiles[a.CallID]
 		if u := a.Usage; u != nil {
-			msg["usage"] = map[string]any{"total_tokens": u.Total(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
+			msg["usage"] = map[string]any{"total_tokens": a.TotalTokens(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
 		}
 		r.emit(msg)
 		r.ccLiveTasks(s, e)

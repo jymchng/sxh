@@ -55,17 +55,20 @@ func mostSignificant(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 }
 
-// View implements Dialog, as Claude Code 2.1.337's /goal panel:
+// View implements Dialog, as Claude Code 2.1.354's /goal panel (live,
+// captures/cc-2.1.354/goal), its labels bold and its values in a column:
 //
 //	Goal active                       (Goal paused)
 //	running 4m · 2 turns · 1.2k tokens
 //
-//	Goal: <condition>
-//	Last check: <the evaluator's reason>
+//	Goal:        <condition>
+//	Reason:      <why it is paused>
+//	Last check:  <the evaluator's reason>
 //
 //	/goal clear to stop this goal early
 //
-// after an achieved goal "Goal", its stats, "✔ Goal achieved" with the
+// after a goal that ended "Goal", its stats, "✔ Goal achieved" (or "⚠
+// Goal ended by its own stop rule", with the reason under it), the
 // condition and "/goal <condition> to set another goal"; otherwise "No
 // goal set" and "/goal <condition> to set one". Numbers the mirror does
 // not know (or that are zero) are left out, never estimated.
@@ -80,13 +83,25 @@ func (d *Goal) View(env Env, w, h int) []string {
 		}
 		body = append(body, "")
 	}
-	row := func(label, value string) {
-		lines := term.Wrap(label+": "+term.Sanitize(value, term.Prose), max(w-4, 10))
-		for i, l := range lines {
-			if i == 0 {
-				l = th.Render(theme.Subtle, label+":") + strings.TrimPrefix(l, label+":")
+	// rows draws label/value pairs, the values aligned.
+	rows := func(pairs ...[2]string) {
+		col := 0
+		for _, p := range pairs {
+			if p[1] != "" {
+				col = max(col, term.Width(p[0])+3)
 			}
-			body = append(body, "  "+l)
+		}
+		for _, p := range pairs {
+			if p[1] == "" {
+				continue
+			}
+			for i, l := range term.Wrap(term.Sanitize(p[1], term.Prose), max(w-4-col, 10)) {
+				head := strings.Repeat(" ", col)
+				if i == 0 {
+					head = th.Render(theme.TextStrong, p[0]+":") + strings.Repeat(" ", col-term.Width(p[0])-1)
+				}
+				body = append(body, "  "+head+l)
+			}
 		}
 	}
 	tokens := func(gl *state.Goal) string {
@@ -118,14 +133,24 @@ func (d *Goal) View(env Env, w, h int) []string {
 			t = "Goal paused"
 		}
 		title(t, nonEmpty(running, turns, tokens(gl)))
-		row("Goal", gl.Condition)
-		if gl.Paused && gl.LastReason != "" {
-			row("The model's reason", strings.TrimSpace(gl.LastReason))
-		} else if gl.LastReason != "" {
-			row("Last check", strings.TrimSpace(gl.LastReason))
+		byModel := gl.Paused && gl.PausedBy == "model"
+		why := [2]string{"Reason", ""}
+		switch {
+		case byModel:
+			// PauseGoal: the model's own words (Claude Code's "Claude's
+			// reason").
+			why = [2]string{"The model's reason", strings.TrimSpace(gl.PausedReason)}
+		case gl.Paused:
+			// The cause as the notice words it: "Goal paused · <cause> ·
+			// send a message to continue".
+			why[1] = strings.TrimSpace(gl.PausedReason)
+			if p := strings.Split(gl.PausedNotice, " · "); len(p) > 1 {
+				why[1] = p[1]
+			}
 		}
+		rows([2]string{"Goal", gl.Condition}, why, [2]string{"Last check", strings.TrimSpace(gl.LastReason)})
 		body = append(body, "")
-		if gl.Paused {
+		if byModel {
 			body = append(body, "  Your next message continues the goal, and /goal clear ends it.")
 		} else {
 			body = append(body, "  "+th.Render(theme.Subtle, "/goal clear to stop this goal early"))
@@ -139,9 +164,19 @@ func (d *Goal) View(env Env, w, h int) []string {
 			turns = plural(n, "turn")
 		}
 		title("Goal", nonEmpty(dur, turns, tokens(last)))
-		body = append(body, "  "+th.Render(theme.Success, g.Check)+" Goal achieved")
+		mark, text, tok := g.Check, "Goal achieved", theme.Success
+		if last.Unfinished {
+			mark, text, tok = g.Warning, "Goal ended by its own stop rule", theme.Warning
+		}
+		body = append(body, "  "+th.Render(tok, mark)+" "+th.Render(tok, text))
 		for _, l := range term.Wrap(term.Sanitize(last.Condition, term.Prose), max(w-6, 10)) {
 			body = append(body, "    "+th.Render(theme.Subtle, l))
+		}
+		if last.Unfinished && last.AchievedMsg != "" {
+			body = append(body, "")
+			for _, l := range term.Wrap("Reason: "+term.Sanitize(last.AchievedMsg, term.Prose), max(w-4, 10)) {
+				body = append(body, "  "+th.Render(theme.Subtle, l))
+			}
 		}
 		body = append(body, "", "  "+th.Render(theme.Subtle, "/goal <condition> to set another goal"))
 	default:

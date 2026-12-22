@@ -1,0 +1,90 @@
+d0 (all models answer)
+    claude-opus-5-6 | claude-opus-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d1 (opus-5-6 gives 404)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d2 (opus-5-6 and 5-5 give 404)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5 | claude-opus-5-5 | claude-opus-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d3 (opus-5-6, 5-5 and 5 give 404)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5 | claude-opus-5-5 | claude-opus-5 | claude-opus-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d400 (opus-5-6 gives 400)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d401 (opus-5-6 gives 401)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d403 (opus-5-6 gives 403)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d429 (opus-5-6 gives 429)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d500 (opus-5-6 gives 500)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+d529 (opus-5-6 gives 529)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+dm (404 for opus-5-6, also for the turn itself)
+    claude-opus-5-6 | claude-opus-5-5 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+eh (ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-4-5)
+    claude-opus-5-6 | claude-haiku-4-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+esf (ANTHROPIC_SMALL_FAST_MODEL=claude-haiku-4-5)
+    claude-opus-5-6 | claude-haiku-4-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+esf4 (the same, haiku-4-5 gives 404)
+    claude-opus-5-6 | claude-haiku-4-5 | claude-haiku-4-5 | claude-opus-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+fb (--fallback-model sonnet, opus-5-6 gives 404)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-sonnet-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+fp0 (first-party base URL assumed)
+    claude-opus-5-6 | claude-haiku-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+fp1 (the same, haiku gives 404)
+    claude-opus-5-6 | claude-haiku-5-5 | claude-haiku-5-5 | claude-opus-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+fp2 (the same, haiku and opus-5-6 give 404)
+    claude-opus-5-6 | claude-haiku-5-5 | claude-haiku-5-5 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+fpa (the same, model: opus)
+    claude-opus-5-6 | opus
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "opus"}]}]}}
+ha (model: opus)
+    claude-opus-5-6 | opus
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "opus"}]}]}}
+ha2 (model: sonnet)
+    claude-opus-5-6 | sonnet
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "sonnet"}]}]}}
+hh (model: haiku)
+    claude-opus-5-6 | haiku
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "haiku"}]}]}}
+hi (model: claude-sonnet-5-6 gives 404)
+    claude-opus-5-6 | claude-sonnet-5-6 | claude-sonnet-5-6 | claude-opus-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "claude-sonnet-5-6"}]}]}}
+hi2 (the same, opus-5-6 too)
+    claude-opus-5-6 | claude-sonnet-5-6 | claude-sonnet-5-6 | claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "claude-sonnet-5-6"}]}]}}
+ho (--model sonnet, model: opus)
+    claude-sonnet-5-6 | opus
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "opus"}]}]}}
+hs (model: sonnet)
+    claude-opus-5-6 | sonnet
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?", "model": "sonnet"}]}]}}
+i1 (--model claude-opus-5-5, which gives 404)
+    claude-opus-5-5 | claude-opus-5-5 | claude-opus-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+i6 (--model claude-opus-5-6, which gives 404)
+    claude-opus-5-6 | claude-opus-5-6 | claude-opus-5-6
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+k1 (--model haiku)
+    claude-haiku-5-5 | claude-haiku-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}
+s1 (--model sonnet, sonnet-5-6 gives 404)
+    claude-sonnet-5-6 | claude-sonnet-5-6 | claude-sonnet-5-6 | claude-sonnet-5-5
+    settings {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "is it done?"}]}]}}

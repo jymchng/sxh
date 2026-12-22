@@ -48,6 +48,9 @@ const (
 	MetaErrorDetails   = "error_details"
 	MetaErrorType      = "error_type"
 	MetaErrorModel     = "error_model"
+	// MetaErrorResetsAt is when the usage limit that ended the turn
+	// resets (Unix seconds).
+	MetaErrorResetsAt = "error_resets_at"
 )
 
 // setTurnAPIError records Claude Code's API error message of a failed
@@ -71,6 +74,9 @@ func setTurnAPIError(tr *turn.Turn, m *providers.APIErrorMessage) {
 	set(MetaErrorDetails, m.Details)
 	set(MetaErrorType, m.ErrorType)
 	set(MetaErrorModel, m.Model)
+	if !m.ResetsAt.IsZero() {
+		set(MetaErrorResetsAt, strconv.FormatInt(m.ResetsAt.Unix(), 10))
+	}
 	if r := m.Refusal; r != nil {
 		raw, _ := json.Marshal(TurnRefusal{Model: m.Model, Category: r.Category, Explanation: r.Explanation, MessageID: r.MessageID,
 			Structured: r.Structured, Replied: r.Replied})

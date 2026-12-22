@@ -33,7 +33,7 @@ func TestSubagentAPIErrorTexts(t *testing.T) {
 			{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "malformed"}},
 		}},
 		{Name: "half", Match: "^CHILD half$", Steps: []fake.ScriptStep{
-			{Text: []string{"half the answer"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "NoSuchTool", Args: []byte(`{}`)}}},
+			{Text: []string{"half the answer"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "Read", Args: []byte(`{"path":"."}`)}, {ID: "x2", Name: "NoSuchTool", Args: []byte(`{}`)}}},
 			{Error: &fake.ErrorSpec{Kind: "server", Message: "upstream broke"}},
 		}},
 	}})
@@ -59,8 +59,8 @@ func TestSubagentAPIErrorTexts(t *testing.T) {
 	}
 	got = lastToolResult(reqs[1])
 	for _, want := range []string{
-		"Agent terminated early due to an API error: ", "upstream broke",
-		"\nEverything below is PARTIAL output recovered from the agent before it was cut off. The agent did NOT finish its task \u2014 treat these results as incomplete.\n\nhalf the answer",
+		"  Agent terminated early due to an API error: ", "upstream broke",
+		"\n  \n  Everything below is PARTIAL output recovered from the agent before it was cut off. The agent did NOT finish its task \u2014 treat these results as incomplete.\n  <tools-used-before-summary>Read</tools-used-before-summary>\n  \n[Subagent hand-back] ", "The report follows:\n  half the answer\nagentId: ",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("server error result lacks %q:\n%s", want, got)
@@ -248,7 +248,7 @@ func TestBudgetLimitRefusesAgents(t *testing.T) {
 			{Text: []string{"started"}, Usage: &fake.UsageSpec{Input: 100, Output: 10}},
 		}},
 		{Name: "child", Match: "^CHILD long$", Steps: []fake.ScriptStep{
-			{Text: []string{"working"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "NoSuchTool", Args: []byte(`{}`)}}, Hold: "budget-hold", Usage: &fake.UsageSpec{Input: 100, Output: 10}},
+			{Text: []string{"working"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "Read", Args: []byte(`{"path":"."}`)}, {ID: "x2", Name: "NoSuchTool", Args: []byte(`{}`)}}, Hold: "budget-hold", Usage: &fake.UsageSpec{Input: 100, Output: 10}},
 			{Text: []string{"never"}, Hold: "budget-hold-2"},
 		}},
 		{Name: "second", Match: "^more$", Steps: []fake.ScriptStep{

@@ -261,7 +261,12 @@ const (
 	UserRejected = tools.UserRejected
 	// UserRejectedSaid precedes the user's words given with a refusal.
 	UserRejectedSaid = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
-	// SubagentDenied is a subagent's refusal.
+	// SubagentDeclined is the user's refusal of a subagent's call
+	// (Claude Code 2.1.354, D354-114, capture
+	// cc-2.1.354/subagent-results/declined.txt).
+	SubagentDeclined = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user declined it."
+	// SubagentDenied is the refusal of a subagent's call by something
+	// other than the user (a hook).
 	SubagentDenied = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Try a different approach or report the limitation to complete your task."
 	// SubagentDeniedSaid precedes the user's words given with a
 	// subagent's refusal.
@@ -341,8 +346,10 @@ func modelDenialBy(reason string, sdkHost, sub bool) string {
 		return tools.Bare(note)
 	case sub && note != "":
 		return SubagentDeniedSaid + note
-	case sub:
+	case sub && strings.HasPrefix(who, "hook:"):
 		return SubagentDenied
+	case sub:
+		return SubagentDeclined
 	case note != "":
 		return UserRejectedSaid + note
 	}

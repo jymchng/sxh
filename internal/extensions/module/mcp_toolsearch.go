@@ -6,15 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/url"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
-	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -260,19 +257,7 @@ func (m *Module) toolSearchUnset() bool {
 // firstPartyProvider reports whether the provider is the Anthropic API
 // itself (Claude Code's firstParty with a first-party base URL).
 func (m *Module) firstPartyProvider(name string) bool {
-	pc, ok := m.cfg.Providers.Registry[name]
-	if !ok || pc.Type != "anthropic" {
-		return false
-	}
-	if v, _ := envx.Aliased(os.LookupEnv)("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL"); envTruthy(v) {
-		return true
-	}
-	base := strings.TrimSpace(pc.BaseURLFrom(os.LookupEnv))
-	if base == "" {
-		return true
-	}
-	u, err := url.Parse(base)
-	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
+	return m.app.FirstPartyProvider(context.Background(), name)
 }
 
 func envTruthy(v string) bool {

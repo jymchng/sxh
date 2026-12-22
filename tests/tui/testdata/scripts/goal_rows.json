@@ -2,18 +2,18 @@
   "rules": [
     {
       "name": "goal-judge-met",
-      "match_system": "strict completion checker",
+      "match_system": "evaluating a stop-condition hook",
       "match": "(?s)Goal-work-second-marker",
       "steps": [
-        {"text": ["{\"met\": true, \"reason\": \"goal-judge-met\"}"], "usage": {"input": 40, "output": 9}}
+        {"text": ["{\"ok\": true, \"reason\": \"goal-judge-met\"}"], "usage": {"input": 40, "output": 9}}
       ],
       "then": "repeat_last"
     },
     {
       "name": "goal-judge-not-yet",
-      "match_system": "strict completion checker",
+      "match_system": "evaluating a stop-condition hook",
       "steps": [
-        {"text": ["{\"met\": false, \"reason\": \"goal-judge-not-yet\"}"], "usage": {"input": 40, "output": 9}}
+        {"text": ["{\"ok\": false, \"reason\": \"goal-judge-not-yet\"}"], "usage": {"input": 40, "output": 9}}
       ],
       "then": "repeat_last"
     },
@@ -27,7 +27,7 @@
     },
     {
       "name": "goal-continue",
-      "match": "^Continue toward the goal",
+      "match": "Stop hook feedback:",
       "steps": [
         {"text": ["Goal-work-second-marker."], "usage": {"input": 900, "output": 100}}
       ],

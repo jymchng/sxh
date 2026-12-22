@@ -245,9 +245,9 @@ func TestLiveTUI5Hub(t *testing.T) {
 // evaluator = 999), as in cc capture 23.
 func TestLiveTUI5Goal(t *testing.T) {
 	l := startTUI5Live(t)
-	verdict, _ := json.Marshal(map[string]any{"met": true, "reason": "notes.txt exists"})
+	verdict, _ := json.Marshal(map[string]any{"ok": true, "reason": "notes.txt exists"})
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+		{Name: "judge", MatchSystem: "evaluating a stop-condition hook", Then: "repeat_last",
 			Steps: []fake.ScriptStep{{Text: []string{string(verdict)}, Usage: &fake.UsageSpec{Input: 40, Output: 9}}}},
 		{Name: "work", Match: "A session-scoped Stop hook is now active with condition:", Then: "repeat_last",
 			Steps: []fake.ScriptStep{{Text: []string{"Created notes.txt."}, Usage: &fake.UsageSpec{Input: 800, Output: 150}}}},
@@ -256,7 +256,7 @@ func TestLiveTUI5Goal(t *testing.T) {
 	l.key("enter")
 	l.waitText("Goal set: the file notes.txt exists")
 	l.waitText("Created notes.txt.")
-	l.waitText("1 turn · 999 tokens)")
+	l.waitText("1 turn · 159 tokens)")
 	if !strings.Contains(l.screen(), "Goal achieved (") {
 		t.Fatalf("no achieved line:\n%s", l.screen())
 	}
@@ -264,7 +264,7 @@ func TestLiveTUI5Goal(t *testing.T) {
 	l.key("enter")
 	l.waitText("/goal <condition> to set another goal")
 	s := l.screen()
-	for _, want := range []string{"1 turn · 999 tokens", "Goal achieved", "the file notes.txt exists", "esc to close"} {
+	for _, want := range []string{"1 turn · 159 tokens", "Goal achieved", "the file notes.txt exists", "esc to close"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("goal panel lacks %q:\n%s", want, s)
 		}
