@@ -1611,12 +1611,7 @@ func (m *Model) newSessionEffort(model string) string {
 	}
 	saved := ""
 	if m.prefs != nil {
-		if info.Model != "" {
-			saved = m.prefs.String(prefs.ModelEffort(info.Model))
-		}
-		if saved == "" {
-			saved = m.prefs.String(prefs.U("effortLevel"))
-		}
+		saved = m.prefs.SavedEffort(info.Model)
 	}
 	if saved != "" && slices.Contains(levels, saved) {
 		return saved

@@ -3,6 +3,8 @@ package providers
 import (
 	"regexp"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/claudemodel"
 )
 
 // Prompt caching follows Claude Code 2.1.337 (docs/cc-parity/prompt-caching.md).
@@ -240,14 +242,16 @@ func (e CacheEnv) truthy(name string) bool {
 	return true
 }
 
-// Claude Code 2.1.337's default model of each family, the model a
+// Claude Code 2.1.354's default model of each family (probe of
+// 2026-12-22: the switches turned caching off for these alone), the
+// model a
 // DISABLE_PROMPT_CACHING_<FAMILY> switch names when ANTHROPIC_DEFAULT_<FAMILY>_MODEL
 // is unset.
 var cacheFamilies = []struct{ env, defaultEnv, defaultModel string }{
-	{"DISABLE_PROMPT_CACHING_HAIKU", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-4-5"},
-	{"DISABLE_PROMPT_CACHING_SONNET", "ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-4-6"},
-	{"DISABLE_PROMPT_CACHING_OPUS", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5"},
-	{"DISABLE_PROMPT_CACHING_FABLE", "ANTHROPIC_DEFAULT_FABLE_MODEL", "claude-fable-5-2"},
+	{"DISABLE_PROMPT_CACHING_HAIKU", "ANTHROPIC_DEFAULT_HAIKU_MODEL", claudemodel.FamilyModel("haiku")},
+	{"DISABLE_PROMPT_CACHING_SONNET", "ANTHROPIC_DEFAULT_SONNET_MODEL", claudemodel.FamilyModel("sonnet")},
+	{"DISABLE_PROMPT_CACHING_OPUS", "ANTHROPIC_DEFAULT_OPUS_MODEL", claudemodel.FamilyModel("opus")},
+	{"DISABLE_PROMPT_CACHING_FABLE", "ANTHROPIC_DEFAULT_FABLE_MODEL", claudemodel.FamilyModel("fable")},
 }
 
 // disabledFor is Claude Code's test: DISABLE_PROMPT_CACHING; a family

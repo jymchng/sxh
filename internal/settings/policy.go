@@ -116,13 +116,22 @@ func (s *Snapshot) EffortSource(model, explicit string) (string, string) {
 		}
 	}
 	if e == "" {
-		e, _ = s.String(KeyEffort)
+		var scope Scope
+		if e, scope = s.String(KeyEffort); scope == ScopeUser && claudemodel.IgnoresSavedEffort(model) {
+			e = ""
+		}
 		src = EffortFromSetting
 	}
+	ceiling := s.MaxEffort(model)
 	if e == "" {
+		// The model's default effort is capped too (Claude Code 2.1.354:
+		// maxEffortLevel "low" sends low for a model whose default is
+		// medium or high).
+		if r := effortRank(ceiling); r >= 0 && effortRank(claudemodel.DefaultEffort(model)) > r {
+			return ceiling, EffortFromCap
+		}
 		return "", ""
 	}
-	ceiling := s.MaxEffort(model)
 	if r := effortRank(ceiling); r >= 0 && effortRank(e) > r {
 		return ceiling, EffortFromCap
 	}

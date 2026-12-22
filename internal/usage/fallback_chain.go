@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
@@ -184,8 +185,18 @@ func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary prov
 	lookup := netx.LookupFor(ctx)
 	for _, plan := range []bool{false, true} {
 		from, older, ok := claudemodel.StepDown(alias, plan, lookup)
-		if !ok || from != primary.ID {
+		if !ok {
 			continue
+		}
+		if from != primary.ID {
+			// Fast mode's model instead of the alias's newest: the ones
+			// after it (Claude Code 2.1.354: claude-opus-5-5 with
+			// fastMode goes to claude-opus-5).
+			i := slices.Index(older, primary.ID)
+			if i < 0 || !m.app.FastModeStartsOn(sess) {
+				continue
+			}
+			older = older[i+1:]
 		}
 		// The alias must stand for the built-in model on this provider
 		// (not a model of the provider's own that declares the alias).

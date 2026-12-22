@@ -45,6 +45,15 @@ var mediumDefaultEffort = map[string]bool{
 	"claude-fable-5-2": true, "claude-mythos-5-2": true,
 }
 
+// IgnoresSavedEffort reports a model that leaves out the effortLevel of
+// the user settings: its own modelSettings.<model>.effortLevel, --effort,
+// CLAUDE_CODE_EFFORT_LEVEL and an effortLevel of the project's or
+// --settings' settings apply (Claude Code 2.1.353 and 2.1.354, probes of
+// 2026-12-22: the models whose default is "medium"; claude-opus-5,
+// claude-opus-4-8, claude-sonnet-4-6, claude-fable-5-1 and unknown models
+// take it).
+func IgnoresSavedEffort(model string) bool { return mediumDefaultEffort[Canonical(model)] }
+
 // DefaultEffort is the effort Claude Code sends for model when none is
 // chosen: "medium" or "high".
 func DefaultEffort(model string) string {

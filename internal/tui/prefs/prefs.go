@@ -28,6 +28,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -216,6 +217,24 @@ var (
 
 // ModelEffort is modelSettings.<model id>.effortLevel.
 func ModelEffort(modelID string) Pref { return U("modelSettings", modelID, "effortLevel") }
+
+// SavedEffort is the effort the settings give sessions of a model
+// (modelID "" = unknown): modelSettings.<model>.effortLevel, else
+// effortLevel, but not the user settings' for a model that leaves it out
+// (claudemodel.IgnoresSavedEffort); "" = none, or auto.
+func (v *Values) SavedEffort(modelID string) string {
+	level := ""
+	if modelID != "" {
+		level = v.String(ModelEffort(modelID))
+	}
+	if all := U("effortLevel"); level == "" && !(v.Source(all) == "user" && claudemodel.IgnoresSavedEffort(modelID)) {
+		level = v.String(all)
+	}
+	if level == "auto" || level == "unset" {
+		return ""
+	}
+	return level
+}
 
 // Diagnostic is one problem of a settings file, as settings.get reports
 // it.
