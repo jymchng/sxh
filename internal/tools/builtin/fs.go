@@ -232,6 +232,8 @@ type editPlan struct {
 	// current: the session holds the whole file as it is on disk (the
 	// result says "file state is current").
 	current bool
+	// unseen: the session has not seen the file (unseenEditNote).
+	unseen bool
 }
 
 // Validate implements tools.Validator: Claude Code's Edit checks its input
@@ -304,10 +306,11 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 			case r.shell:
 				p.current = true
 			case r.loaded:
+				p.unseen = true
 				// Loaded into the context, not read: edited as a file
 				// never read (Claude Code 2.1.351, live, D347-20).
 			case r.unseen:
-				p.current = bumped
+				p.current, p.unseen = bumped, true
 			case bumped && !(r.full() && r.sameText(data)):
 				if !applies || !loc.Inside {
 					return p, errModifiedSinceRead
@@ -316,6 +319,8 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 			default:
 				p.current = r.full()
 			}
+		} else {
+			p.unseen = true
 		}
 	} else {
 		p.current = true // no read state without a session
@@ -385,6 +390,8 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		msg += noteStaleRecovered
 	case p.current:
 		msg += noteStateCurrent
+	case p.unseen && p.n == 1 && a.OldString != "":
+		msg += unseenEditNote(p.content, p.old, p.repl)
 	}
 	return tools.Result{Output: msg, Data: out, Real: loc.Real}, nil
 }

@@ -55,6 +55,7 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: m.dateNotice},
 		{Kind: NoticeAutoMemory, Order: agent.NoticeOrderDate + 2, Build: m.autoMemoryNotice},
+		{Kind: NoticeSlowCommand, Order: agent.NoticeOrderHookPrompt - 1, Build: m.slowCommandNotice},
 		{Kind: NoticePastedContent, Order: agent.NoticeOrderHookPrompt - 1, Build: m.pastedContentNotice},
 	}
 }
@@ -128,14 +129,20 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	}
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
-	body := EnvironmentText(info.WorkspacePath, roots, shell)
+	cwd := info.WorkspacePath
+	if m.s.repos != nil {
+		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil {
+			cwd = SessionCwd(sess) // a `cd` of an earlier command
+		}
+	}
+	body := environmentText(info.WorkspacePath, cwd, roots, shell)
 	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
 		return "", announced, nil
 	}
-	if delta, ok := rootsDelta(info.WorkspacePath, shell, announced, roots); ok {
+	if delta, ok := environmentDelta(info.WorkspacePath, cwd, shell, announced, roots); ok {
 		return delta, body, nil
 	}
 	head := "# Environment"
@@ -145,12 +152,17 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
 }
 
-// rootsDelta is Claude Code 2.1.341's "# Environment update" when only
-// the additional working directories changed since the announced
-// environment: the directories added and removed, not the whole
-// environment again.
-func rootsDelta(workspace, shell, announced string, roots []string) (string, bool) {
+// environmentDelta is Claude Code's "# Environment update" when only the
+// working directory (after a `cd`; 2.1.354, live in yfiles/bash) or the
+// additional working directories (2.1.341) changed since the announced
+// environment: what changed, not the whole environment again.
+func environmentDelta(workspace, cwd, shell, announced string, roots []string) (string, bool) {
 	if announced == "" {
+		return "", false
+	}
+	first, _, _ := strings.Cut(announced, "\n")
+	oldCwd, ok := strings.CutPrefix(first, primaryDirLine)
+	if !ok {
 		return "", false
 	}
 	var old []string
@@ -165,10 +177,13 @@ func rootsDelta(workspace, shell, announced string, roots []string) (string, boo
 			in = false
 		}
 	}
-	if EnvironmentText(workspace, old, shell) != announced {
+	if environmentText(workspace, oldCwd, old, shell) != strings.TrimSuffix(announced, "\n - "+EnvNoTools) {
 		return "", false
 	}
 	lines := []string{"# Environment update"}
+	if oldCwd != cwd {
+		lines = append(lines, primaryDirLine+cwd+" (was "+oldCwd+")")
+	}
 	list := func(head string, from, minus []string) {
 		var out []string
 		for _, r := range from {
@@ -188,7 +203,15 @@ func rootsDelta(workspace, shell, announced string, roots []string) (string, boo
 // EnvironmentText lists the environment as Claude Code does; shell is
 // the "Shell:" value (shellenv.Shell.EnvironmentName).
 func EnvironmentText(workspace string, extraRoots []string, shell string) string {
-	lines := []string{" - Primary working directory: " + workspace}
+	return environmentText(workspace, workspace, extraRoots, shell)
+}
+
+const primaryDirLine = " - Primary working directory: "
+
+// environmentText is EnvironmentText of a session whose commands start
+// in cwd.
+func environmentText(workspace, cwd string, extraRoots []string, shell string) string {
+	lines := []string{primaryDirLine + cwd}
 	if isGitWorktree(workspace) {
 		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
 	}

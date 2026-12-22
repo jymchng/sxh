@@ -3,6 +3,8 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
@@ -10,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // The instruction files of a conversation, as sent (Claude Code 2.1.347
@@ -192,6 +195,7 @@ func (m *workspaceModule) instructionsForCall(ctx context.Context, info agent.Tu
 		return current
 	}
 	m.rememberSent(info.SessionID, sentCopy{seq: seq, files: current})
+	m.noteInstructionsShown(ctx, info.SessionID, current)
 	// The files were read now: nothing to read again for this resume.
 	m.sent.mu.Lock()
 	delete(m.sent.resumed, info.SessionID)
@@ -201,6 +205,29 @@ func (m *workspaceModule) instructionsForCall(ctx context.Context, info agent.Tu
 	m.sent.checked[info.SessionID] = true
 	m.sent.mu.Unlock()
 	return current
+}
+
+// noteInstructionsShown counts the instruction files of an interactive
+// session's first message as seen, as Claude Code's terminal does (under
+// -p they are not counted; live, 2.1.354).
+func (m *workspaceModule) noteInstructionsShown(ctx context.Context, sessionID string, files []ccprompt.InstructionFile) {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || sess.Metadata[MetaInteractive] != "true" {
+		return
+	}
+	for _, f := range files {
+		noteInstructionFile(sessionID, f.Path)
+	}
+}
+
+// noteInstructionFile counts an instruction file in the context as seen.
+func noteInstructionFile(sessionID, path string) {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		builtin.NoteFileShown(sessionID, path, data, false)
+	}
 }
 
 // noteResumed marks a session a client attached to: its instruction

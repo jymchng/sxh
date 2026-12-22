@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -353,14 +352,6 @@ func typedText(text string, role providers.Role) (sent string, from, to int, typ
 
 // appText matches the texts of a user message that sxh wrote.
 var appText = regexp.MustCompile(`^(<(system-reminder|local-command-|command-|bash-|task-notification)|\[(Request interrupted|Image[ :]|SYSTEM NOTIFICATION))`)
-
-func utf16Len(s string) int {
-	n := 0
-	for _, r := range s {
-		n += max(utf16.RuneLen(r), 1)
-	}
-	return n
-}
 
 // textID names a text: the same text has the same id in every request.
 func textID(text string) string {

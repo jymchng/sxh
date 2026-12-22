@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -226,28 +227,79 @@ func recordReadAs(sessionID, path string, data []byte, offset, limit int, partia
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
 }
 
-// catFile is the file a Bash command shows whole: `cat <file>`, one file
-// and nothing else (what Claude Code 2.1.341 was seen to count as a
-// read, live 2026-12-11; `head`, `grep` and `sed -n` are not).
-func catFile(command, dir string) string {
-	f := strings.Fields(command)
-	if len(f) != 2 || f[0] != "cat" || strings.HasPrefix(f[1], "-") || strings.ContainsAny(f[1], "|&;<>()$`'\"\\*?[]{}~") {
-		return ""
+// shownFile is the file a Bash command shows, and the range of it
+// (offset and limit as Read's; 0, 0: the whole file). Claude Code
+// 2.1.354 counts one plain command on one file as a read (live, zview):
+// `cat`, `cat -n` and `nl` show it whole; `head`, `tail` and
+// `sed -n 'A,Bp'` a range. A pipe, a list, a second file, grep, awk or
+// another sed script is not a read; a "; true" at the end is passed
+// over.
+func shownFile(command, dir string) (path string, offset, limit int) {
+	command = strings.TrimSpace(command)
+	command = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(command, "; true"), "|| true"))
+	m := shownFileRE.FindStringSubmatch(command)
+	if m == nil {
+		return "", 0, 0
 	}
-	p := f[1]
+	name, args, p := m[1], strings.Fields(m[2]), m[3]
+	num := func(s string) int { n, _ := strconv.Atoi(s); return n }
+	switch name {
+	case "cat":
+		if len(args) > 1 || len(args) == 1 && args[0] != "-n" {
+			return "", 0, 0
+		}
+	case "nl":
+		if len(args) > 0 {
+			return "", 0, 0
+		}
+	case "head", "tail":
+		limit = 10
+		switch {
+		case len(args) == 2 && args[0] == "-n":
+			limit = num(args[1])
+		case len(args) == 1:
+			limit = num(strings.TrimPrefix(strings.TrimPrefix(args[0], "-"), "n"))
+		case len(args) != 0:
+			return "", 0, 0
+		}
+		if limit <= 0 {
+			return "", 0, 0
+		}
+		offset = 1
+		if name == "tail" {
+			offset = 2 // not from the first line; the exact one does not matter
+		}
+	case "sed":
+		r := sedRangeRE.FindStringSubmatch(m[2])
+		if r == nil {
+			return "", 0, 0
+		}
+		offset, limit = num(r[1]), 1
+		if r[2] != "" {
+			limit = num(r[2]) - offset + 1
+		}
+		if offset < 1 || limit < 1 {
+			return "", 0, 0
+		}
+	}
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(dir, p)
 	}
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		p = r
 	}
-	return p
+	return p, offset, limit
 }
 
-// noteShellRead records that the session saw the whole file a Bash
-// command showed (catFile).
+var (
+	shownFileRE = regexp.MustCompile(`^(cat|nl|head|tail|sed)((?: +-[a-zA-Z0-9]+| +[0-9]+| +['"]?[0-9]+(?:,[0-9]+)?p['"]?)*) +([^-\s|&;<>()$\x60'"\\*?\[\]{}~][^\s|&;<>()$\x60'"\\*?\[\]{}~]*)$`)
+	sedRangeRE  = regexp.MustCompile(`^ +-n +['"]?([0-9]+)(?:,([0-9]+))?p['"]?$`)
+)
+
+// noteShellRead records that the session saw the file a Bash command
+// showed (shownFile).
 func noteShellRead(sessionID, command, dir string) {
-	p := catFile(command, dir)
+	p, offset, limit := shownFile(command, dir)
 	if sessionID == "" || p == "" {
 		return
 	}
@@ -255,13 +307,32 @@ func noteShellRead(sessionID, command, dir string) {
 	if err != nil {
 		return
 	}
-	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() {
+	if limit > 0 {
+		recordReadAs(sessionID, p, data, offset, limit, false, true)
+		return
+	}
+	NoteFileShown(sessionID, p, data, true)
+}
+
+// NoteFileShown records that the session saw the whole text (data) of
+// the file at path (symlink-free, absolute) without the Read tool: `cat`
+// of it, or an instruction file in the context (Claude Code 2.1.354,
+// live, zinst and yinstr: a CLAUDE.md of a folder below, and in the
+// terminal those of the first message too; under -p those are not
+// counted). replace: over an earlier read.
+func NoteFileShown(sessionID, path string, data []byte, replace bool) {
+	st, err := os.Stat(path)
+	if sessionID == "" || err != nil || !st.Mode().IsRegular() {
 		return
 	}
 	r := newFileRead(normText(data), mtimeMillis(st.ModTime()))
 	r.shell = true
-	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(p, r) })
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		if _, ok := s.get(path); ok && !replace {
+			return
+		}
+		s.set(path, r)
+	})
 }
 
 // recordUnseen remembers that an Edit wrote data to the file at path
