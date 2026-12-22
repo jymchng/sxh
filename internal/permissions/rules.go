@@ -1120,6 +1120,10 @@ func TitleFor(q Query) string {
 		return SandboxNetworkTitle
 	case q.Tool == WorktreeTrustTool:
 		return WorktreeTrustTitle
+	case strings.HasPrefix(q.Tool, "mcp__"):
+		// Whatever its effects (Claude Code 2.1.354, live: "Tool use"
+		// over "<server> — <Tool> Tool: (MCP)").
+		return "Tool use"
 	case isShellTool(q.Effects):
 		return "Bash command"
 	case q.Tool == "Write":

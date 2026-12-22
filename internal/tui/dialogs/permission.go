@@ -1469,8 +1469,11 @@ func compactJSON(raw json.RawMessage) string {
 	}
 	var parts []string
 	for _, k := range sortedKeys(v) {
-		b, _ := json.Marshal(v[k])
-		parts = append(parts, k+": "+string(b))
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false) // a URL's & as itself
+		_ = enc.Encode(v[k])
+		parts = append(parts, k+": "+strings.TrimSuffix(b.String(), "\n"))
 	}
 	return strings.Join(parts, ", ")
 }

@@ -95,7 +95,7 @@ func TestMCPAuthenticateTool(t *testing.T) {
 	// code is refused before anyone is asked.
 	tr := e.submit(sid, "done")
 	ap := pendingApproval(t, e, sid)
-	if ap.CallID != "c1" || ap.Reason != extmodule.PastedURLReason || len(ap.GrantOptions) != 1 || ap.GrantOptions[0].Scope != "once" ||
+	if ap.CallID != "c1" || ap.Title != "Tool use" || ap.Reason != extmodule.PastedURLReason || len(ap.GrantOptions) != 1 || ap.GrantOptions[0].Scope != "once" ||
 		ap.About == nil || *ap.About != (client.ToolAbout{Name: "remote — Complete Authentication", Description: "Finishes signing in to remote.", DefaultNo: true}) {
 		t.Fatalf("approval = %+v (about %+v)", ap, ap.About)
 	}

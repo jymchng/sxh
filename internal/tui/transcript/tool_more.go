@@ -152,7 +152,14 @@ func mcpTitle(name string, args json.RawMessage) (title, arg string, ok bool) {
 		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
 			var b bytes.Buffer
-			if json.Compact(&b, m[k]) != nil {
+			var s string
+			if json.Unmarshal(m[k], &s) == nil && s != "" {
+				// The daemon's JSON writes & as \u0026: show the character.
+				enc := json.NewEncoder(&b)
+				enc.SetEscapeHTML(false)
+				_ = enc.Encode(s)
+				b.Truncate(b.Len() - 1) // the encoder's line break
+			} else if json.Compact(&b, m[k]) != nil {
 				b.Reset()
 				b.Write(m[k])
 			}

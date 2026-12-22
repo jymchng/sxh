@@ -695,6 +695,8 @@ func TestTitleFor(t *testing.T) {
 		{"Read", "old.txt", readFx, "Read file"},
 		{"WebFetch", "http://x", netFx, "Fetch"},
 		{"git_commit", "m", writeFx, "Tool use"},
+		{"mcp__osrv__hello", "", netFx, "Tool use"},
+		{"mcp__osrv__complete_authentication", "", []string{EffectClassRead}, "Tool use"},
 	}
 	for _, c := range cases {
 		got := TitleFor(Query{Tool: c.tool, Resource: c.res, Effects: c.fx, WorkspaceRoot: dir})

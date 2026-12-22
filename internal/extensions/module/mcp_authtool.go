@@ -136,8 +136,8 @@ func AuthURLText(name, authURL string, reused, remote, noPaste bool) string {
 // whatever rule allows the tool; a session that cannot ask refuses it.
 const (
 	// PastedURLReason is what the prompt says besides the tool's
-	// description (Claude Code's decision reason).
-	PastedURLReason = "Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
+	// description (Claude Code's decision reason, "Claude submitted …").
+	PastedURLReason = "sxh submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
 	pasteRefused    = "A URL pasted into this conversation cannot finish this sign-in."
 	// PasteRefusedText is complete_authentication's answer in a session
 	// that cannot ask.

@@ -1421,7 +1421,7 @@ func TestPermissionUnsandboxedExplainer(t *testing.T) {
 // cc-2.1.354/mcp-signin/screens-paste.txt): No first and selected, no
 // numbers, no rule; the warning under the description.
 func TestPermissionPastedSignInURL(t *testing.T) {
-	const warning = "Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
+	const warning = "sxh submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from anywhere else can connect this server to someone else's account."
 	s := richSession(t, "mcp__osrv__complete_authentication", map[string]any{"callback_url": "http://localhost:50260/callback?code=code-123&state=abc"}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
 		Title: "Tool use", Reason: warning,
 		About:        &state.ToolAbout{Name: "osrv — Complete Authentication", Description: "Finishes signing in to osrv.", DefaultNo: true},
@@ -1439,8 +1439,8 @@ func TestPermissionPastedSignInURL(t *testing.T) {
 		" About the osrv — Complete Authentication Tool:",
 		" │ Finishes signing in to osrv.",
 		"",
-		" │ Claude submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL",
-		" │ from anywhere else can connect this server to someone else's account.",
+		" │ sxh submitted this URL. Approve only if you started this sign-in and just copied it from your own browser. A URL from",
+		" │ anywhere else can connect this server to someone else's account.",
 		"",
 		" Do you want to proceed?",
 		" ❯ No",
@@ -1458,5 +1458,12 @@ func TestPermissionPastedSignInURL(t *testing.T) {
 	act(t, e, p, key("down"))
 	if d, ok := act(t, e, p, key("enter")).(DecideIntent); !ok || !d.Approve {
 		t.Fatalf("Yes = %#v", d)
+	}
+}
+
+// TestCompactJSONKeepsURLs: a URL argument shows its & as it is.
+func TestCompactJSONKeepsURLs(t *testing.T) {
+	if got := compactJSON([]byte(`{"url":"http://x/?a=1\u0026b=2","n":3}`)); got != `n: 3, url: "http://x/?a=1&b=2"` {
+		t.Fatalf("args = %s", got)
 	}
 }
