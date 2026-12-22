@@ -109,6 +109,8 @@ func TestStopHookBlockCapCountsQuietTurns(t *testing.T) {
 	})
 	// text, text, call+text, call+text (the count is 1), text (2), text
 	// (3: overridden).
+	// The override is told before its turn is recorded as completed.
+	waitFor(t, "six turns", func() bool { return len(e.events(sid, "turn.completed")) >= 6 })
 	if n := len(e.events(sid, "turn.completed")); n != 6 || over[0]["blocks"] != float64(3) {
 		t.Fatalf("%d turns, %v", n, over[0])
 	}
