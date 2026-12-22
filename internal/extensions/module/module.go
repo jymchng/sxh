@@ -224,11 +224,8 @@ type Module struct {
 	seenEvents map[string]bool
 	seenOrder  []string
 	closed     bool
-	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go);
-	// signIns the answers to the question that confirms a sign-in the
-	// authenticate tool started (mcp_authtool.go).
-	auth    authFlows
-	signIns toolSignIns
+	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go).
+	auth authFlows
 	// calls tracks MCP tool calls in flight and MCP tasks (EXT-10,
 	// mcp_calls.go); search the deferred-tool state (mcp_toolsearch.go).
 	calls  mcpCalls

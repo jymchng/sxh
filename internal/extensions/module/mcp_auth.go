@@ -96,7 +96,7 @@ func (m *Module) MCPAuthenticate(ctx context.Context, sessionID, name string) (d
 	if err != nil {
 		return dto.MCPAuthResult{}, err
 	}
-	si, _, err := m.startSignIn(ctx, snap.key, name, 0, nil)
+	si, _, err := m.startSignIn(ctx, snap.key, name, 0)
 	if err != nil {
 		return dto.MCPAuthResult{}, conflict("cannot start the sign-in to %s: %v", name, err)
 	}
@@ -107,10 +107,8 @@ func (m *Module) MCPAuthenticate(ctx context.Context, sessionID, name string) (d
 // startSignIn starts a sign-in to a remote server of the workspace ws;
 // the sign-in finishes in the background. A sign-in in progress that
 // started less than reuse ago is returned as is (reused); otherwise it
-// is replaced. confirm, when set, is asked once the browser step ended
-// and before the code is exchanged (mcp.Flow.Confirm: the question that
-// confirms a sign-in the authenticate tool started, mcp_authtool.go).
-func (m *Module) startSignIn(ctx context.Context, ws, name string, reuse time.Duration, confirm func(context.Context) error) (*signIn, bool, error) {
+// is replaced.
+func (m *Module) startSignIn(ctx context.Context, ws, name string, reuse time.Duration) (*signIn, bool, error) {
 	k := authKey(ws, name)
 	if reuse > 0 {
 		m.auth.mu.Lock()
@@ -126,7 +124,6 @@ func (m *Module) startSignIn(ctx context.Context, ws, name string, reuse time.Du
 	if err != nil {
 		return nil, false, err
 	}
-	flow.Confirm = confirm
 	wctx, wcancel := context.WithTimeout(context.Background(), signInTimeout)
 	si := &signIn{flow: flow, cancel: wcancel, done: make(chan struct{}), started: time.Now()}
 	m.auth.mu.Lock()
@@ -143,7 +140,7 @@ func (m *Module) startSignIn(ctx context.Context, ws, name string, reuse time.Du
 	go func() {
 		defer close(si.done)
 		defer wcancel()
-		tok, err := flow.Wait(wctx) // asks flow.Confirm before the exchange
+		tok, err := flow.Wait(wctx)
 		if err == nil {
 			_, err = m.pool.SaveGrant(wctx, ws, name, tok)
 			if mcp.IsAuthRequired(err) {

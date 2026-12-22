@@ -63,22 +63,12 @@ type ElicitationPayload struct {
 	// the server a tool call needs (Claude Code 2.1.349's "Sign in to"
 	// prompt, D349-03): URL is the server's sign-in page, the clients
 	// that know the purpose draw Claude Code's prompt, the others the
-	// usual url request. It is never a server's request. Purpose
-	// "sign_in_confirm" (form mode) is sxh's question that confirms a
-	// sign-in the authenticate tool started (PurposeSignInConfirm).
+	// usual url request. It is never a server's request.
 	Purpose string `json:"purpose,omitempty"`
 }
 
 // PurposeSignIn is the Purpose of a sign-in request.
 const PurposeSignIn = "sign_in"
-
-// PurposeSignInConfirm marks sxh's own form-mode question that confirms
-// a sign-in Claude started with a server's authenticate tool (Claude
-// Code 2.1.353, D353-98): the form is empty, Tool is
-// mcp__<server>__authenticate and the schema's title is the origin of
-// the server's URL. Clients that know it draw Claude Code's permission
-// card (Yes / No, No selected); the others the usual empty form.
-const PurposeSignInConfirm = "sign_in_confirm"
 
 // FieldSchema is one property of a requested schema.
 type FieldSchema struct {
@@ -204,15 +194,8 @@ func (p ElicitationPayload) Validate() error {
 	if strings.TrimSpace(p.Message) == "" || len(p.Message) > maxElicitMessage {
 		return fmt.Errorf("%w: elicitation message is empty or longer than %d bytes", ErrInvalid, maxElicitMessage)
 	}
-	switch {
-	case p.Purpose == "":
-	case p.Purpose == PurposeSignIn && p.Mode == "url":
-	case p.Purpose == PurposeSignInConfirm && p.Mode != "url":
-		if s, err := ParseRequestedSchema(p.RequestedSchema); err != nil || len(s.Properties) > 0 {
-			return fmt.Errorf("%w: a sign_in_confirm elicitation has an empty form", ErrInvalid)
-		}
-	default:
-		return fmt.Errorf("%w: elicitation purpose %q is not supported (sign_in in url mode, sign_in_confirm in form mode)", ErrInvalid, p.Purpose)
+	if p.Purpose != "" && (p.Purpose != PurposeSignIn || p.Mode != "url") {
+		return fmt.Errorf("%w: elicitation purpose %q is not supported (sign_in, in url mode)", ErrInvalid, p.Purpose)
 	}
 	switch p.Mode {
 	case "", "form":

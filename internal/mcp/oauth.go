@@ -660,14 +660,6 @@ type Flow struct {
 	srv    *http.Server
 	result chan callbackResult
 	once   sync.Once
-
-	// Confirm, when set (before the browser is sent to AuthorizeURL),
-	// is asked by Wait once the redirect arrived and before the code is
-	// exchanged: an error ends the sign-in with the code unused. It is
-	// the question that confirms a sign-in Claude started (Claude Code
-	// 2.1.353, D353-98); the page at the redirect then tells the
-	// person to answer it.
-	Confirm func(ctx context.Context) error
 }
 
 type callbackResult struct {
@@ -781,14 +773,6 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 		case res.err != nil:
 			writeCallbackPage(w, http.StatusOK, "Authentication failed", "Close this tab and try again from sxh.", res.detail)
 		default:
-			if f.Confirm != nil {
-				// Claude Code 2.1.353 (live, captures
-				// cc-2.1.353/mcp-signin-confirm): nothing is connected
-				// yet; the question waits in the session.
-				// Title "Claude Code" there: the product's name.
-				writeTitledCallbackPage(w, http.StatusOK, "sxh", "Return to sxh", "Answer the question there now to finish signing in. It closes after 5 minutes.", "")
-				break
-			}
 			writeCallbackPage(w, http.StatusOK, "Authentication successful", "You can close this tab and return to sxh.", "")
 		}
 		if fl, ok := w.(http.Flusher); ok {
@@ -934,11 +918,6 @@ func (f *Flow) Wait(ctx context.Context) (*Token, error) {
 	}
 	if res.err != nil {
 		return nil, res.err
-	}
-	if f.Confirm != nil {
-		if err := f.Confirm(ctx); err != nil {
-			return nil, err // the code is never exchanged
-		}
 	}
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
