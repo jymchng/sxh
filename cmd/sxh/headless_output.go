@@ -134,7 +134,10 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			res.StopReason = &stop
 		}
 	}
-	res.StructuredOutput = structuredOutput(s, turnID)
+	ref := refusalOf(s.Turn(turnID))
+	if ref == nil {
+		res.StructuredOutput = structuredOutput(s, turnID)
+	}
 	switch {
 	case res.StructuredOutput != nil:
 		if r.cc != nil {
@@ -198,6 +201,16 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			// assistant message, not the result.
 			res.Terminal, res.APIErrorKind = "prompt_too_long", ""
 		}
+		if ref != nil {
+			// The model's safeguards stopped the response.
+			stop, res.APIErrorKind = "refusal", ""
+			if ref.Structured {
+				res.Terminal = "completed"
+			}
+			if r.structured() {
+				r.ccRefusalNoFallback(s, t, ref)
+			}
+		}
 		if r.structured() {
 			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
 		}
@@ -210,7 +223,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// Interrupted before any content arrived: no timing (probe3).
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
-	if res.Terminal == "api_error" {
+	if res.Terminal == "api_error" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
@@ -247,6 +260,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	tot := diffTotals(after.Totals, base.Totals)
 	res.DurationAPIMS = tot.APIMS
+	res.SafetyStops = int(tot.SafetyStops)
 	if usd, ok := tot.CostUSD(); ok && tot.Priced {
 		res.TotalCostUSD = &usd
 	}
@@ -433,7 +447,7 @@ func diffTotals(a, b client.UsageTotals) client.UsageTotals {
 	d := client.UsageTotals{
 		Input: a.Input - b.Input, Output: a.Output - b.Output, CacheRead: a.CacheRead - b.CacheRead,
 		CacheWrite: a.CacheWrite - b.CacheWrite, APIMS: a.APIMS - b.APIMS, Requests: a.Requests - b.Requests,
-		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests, WebSearchRequests: a.WebSearchRequests - b.WebSearchRequests,
+		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests, WebSearchRequests: a.WebSearchRequests - b.WebSearchRequests, SafetyStops: a.SafetyStops - b.SafetyStops,
 	}
 	if a.CostMicroUSD != nil {
 		c := *a.CostMicroUSD
@@ -530,6 +544,9 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 	}
 	if errType != "" {
 		msg["api_error_type"] = errType
+	}
+	if ref := refusalOf(t); ref != nil {
+		ccRefusalMessage(msg, ref, text)
 	}
 	if t.Metadata["error_api"] == "prompt_too_long" {
 		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a

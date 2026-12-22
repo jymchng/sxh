@@ -395,6 +395,9 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 	}
 	job := func(jobCtx context.Context, _ workers.Lease) error {
 		jobCtx = s.withConversationID(netx.WithEnv(jobCtx, env), sess)
+		if !resume {
+			s.withdrawRefused(jobCtx, sess, tr, initial.Model)
+		}
 		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
 			SessionID:     sessID,
 			TurnID:        tr.ID,
@@ -438,13 +441,15 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		maxTurns = n // the agent definition's maxTurns
 	}
 	return agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
-		MaxIterations: s.maxIterations,
-		MaxTurns:      maxTurns,
-		Retry:         s.retryPolicyFor(netx.WithEnv(context.Background(), env)),
-		MaxOutput:     s.maxOutputBytes,
-		Hooks:         s.loopHooks(),
-		Resolve:       resolve,
-		Messages:      &s.sessionState(sessID).Messages,
+		MaxIterations:  s.maxIterations,
+		MaxTurns:       maxTurns,
+		Retry:          s.retryPolicyFor(netx.WithEnv(context.Background(), env)),
+		MaxOutput:      s.maxOutputBytes,
+		Hooks:          s.loopHooks(),
+		Resolve:        resolve,
+		Messages:       &s.sessionState(sessID).Messages,
+		ModelName:      s.modelDisplay,
+		NoRefusalRetry: env != nil && env.Lookup() != nil && providers.EnvTruthy(env.Lookup(), agent.EnvDisableRefusalRetry),
 		CallScope: func(ctx context.Context, info agent.TurnInfo) context.Context {
 			return s.withCallScope(ctx, info.SessionID)
 		},
@@ -474,6 +479,9 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 	default:
 		status, errMsg = turn.Failed, runErr.Error()
 		code, retryable = ClassifyTurnError(runErr)
+		if pe, ok := providers.AsError(runErr); ok && pe.Refusal != nil {
+			s.addressRefusal(jobCtx, sessID, pe.Refusal)
+		}
 		if m, ok := providers.DescribeAPIErrorFor(runErr, s.modelDisplay); ok {
 			apiErr = &m
 		}

@@ -124,6 +124,10 @@ type APIErrorMessage struct {
 	// RequestID is the server's request id (Claude Code stores it with
 	// the message and does not print it).
 	RequestID string
+	// Refusal is set for a refused response (refusal.go).
+	Refusal *RefusalInfo
+	// Model is the id of the model the request named.
+	Model string
 	// ErrorType is Claude Code's api_error_type: the response body's
 	// error.type when it is an identifier (authentication_error,
 	// invalid_request_error, …); "" otherwise.
@@ -180,7 +184,7 @@ func describeAPIError(err error, display ModelDisplayFunc) (m APIErrorMessage, o
 	if h := hintOf(err); h != "" {
 		m.Text += "\n\n" + h // WithErrorHint
 	}
-	m.RequestID = pe.RequestID
+	m.RequestID, m.Model = pe.RequestID, pe.Model
 	if !pe.Stream {
 		m.Status = pe.StatusCode
 	}
@@ -195,6 +199,9 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 	raw := pe.raw()
 	lower := strings.ToLower(raw)
 	switch {
+	case pe.Refusal != nil:
+		return APIErrorMessage{Text: RefusalText(pe.Model, modelName(pe.Provider, pe.Model, display), pe.RequestID, *pe.Refusal),
+			Error: "invalid_request", APIError: APIErrorRefusal, Refusal: pe.Refusal}
 	case pe.NoKey:
 		return APIErrorMessage{Text: pe.Msg, Error: "authentication_failed"}
 	case pe.HeaderValue != nil:

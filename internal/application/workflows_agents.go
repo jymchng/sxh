@@ -317,11 +317,11 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	case turn.Cancelled, turn.Interrupted:
 		out.Skipped = true
 	default:
-		msg := ended.Error
+		msg := nonEmptyStr(TurnErrorMessage(ended), ended.Error) // Claude Code's text of an API error
 		if msg == "" {
 			msg = "the agent failed"
 		}
-		out.APIError = msg
+		out.APIError, out.Refused = msg, turnRefusal(ended) != nil
 	}
 	return out
 }

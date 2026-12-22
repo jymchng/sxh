@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -43,6 +44,7 @@ const (
 	MetaErrorRequestID = "error_request_id"
 	MetaErrorDetails   = "error_details"
 	MetaErrorType      = "error_type"
+	MetaErrorModel     = "error_model"
 )
 
 // setTurnAPIError records Claude Code's API error message of a failed
@@ -65,6 +67,12 @@ func setTurnAPIError(tr *turn.Turn, m *providers.APIErrorMessage) {
 	set(MetaErrorRequestID, m.RequestID)
 	set(MetaErrorDetails, m.Details)
 	set(MetaErrorType, m.ErrorType)
+	set(MetaErrorModel, m.Model)
+	if r := m.Refusal; r != nil {
+		raw, _ := json.Marshal(TurnRefusal{Model: m.Model, Category: r.Category, Explanation: r.Explanation, MessageID: r.MessageID,
+			Structured: r.Structured, Replied: r.Replied})
+		set(MetaErrorRefusal, string(raw))
+	}
 	if m.Status != 0 {
 		tr.Metadata[MetaErrorStatus] = strconv.Itoa(m.Status)
 	}

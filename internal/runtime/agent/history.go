@@ -114,6 +114,8 @@ type historyMapper struct {
 	// joinNext: the last message is a joining item's user message
 	// (RegisterJoiningType), which the next user message joins.
 	joinNext bool
+	// turns are the last turns' first messages (refusal.go).
+	turns []turnMark
 }
 
 // joinable reports whether the next user message joins the last one,
@@ -239,6 +241,10 @@ func (m *historyMapper) add(it conversation.Item) {
 
 func (m *historyMapper) addItem(it conversation.Item) {
 	m.mark(it)
+	m.markTurn(it)
+	if it.Type == conversation.System {
+		m.withdraw(it)
+	}
 	if IsInnerItem(it) {
 		// A REPL script's inner call: the model reads the REPL
 		// call's result, not its calls (Code Mode).
@@ -357,7 +363,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		}
 		m.flush()
 		if last := len(m.out) - 1; last >= 0 && (m.out[last].Role == providers.RoleUser ||
-			(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit || content.Source == ContextSourceApprovalNote || content.Source == ContextSourceResume) && m.out[last].Role == providers.RoleTool) {
+			(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit || content.Source == ContextSourceRefusal || content.Source == ContextSourceApprovalNote || content.Source == ContextSourceResume) && m.out[last].Role == providers.RoleTool) {
 			if content.Source == ContextSourceCommand {
 				// Claude Code joins the command message and its prompt
 				// message with a newline after the tags.

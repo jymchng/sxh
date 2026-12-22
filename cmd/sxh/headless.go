@@ -540,7 +540,7 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 				}
 			}
 			r.ccItem(it, parent)
-		case state.ItemUser, state.ItemReasoning:
+		case state.ItemUser, state.ItemReasoning, "context":
 			if r.forwardSub || strings.HasPrefix(parent, "forked-command-") {
 				r.ccItem(it, parent)
 			}

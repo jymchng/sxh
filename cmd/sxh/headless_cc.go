@@ -1618,7 +1618,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		result := any(out)
 		meta := map[string]any{"id": id}
+		var flags struct {
+			Refused bool `json:"refused_response"`
+		}
+		_ = json.Unmarshal(it.Content, &flags)
+		refused := flags.Refused
 		switch {
+		case refused:
+			// A call of a response the model's safeguards stopped.
+			block["is_error"] = true
+			meta["non_execution_kind"] = "cancelled"
 		case isErr && c.denied[id]:
 			block["is_error"] = true
 			result = "Error: " + out
@@ -1708,6 +1717,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
 		msg["tool_result_meta"] = []any{meta}
+		if refused {
+			msg["refusal_retry"] = true
+		}
 		r.emit(msg)
 	case state.ItemUser:
 		if parent == nil {
@@ -1719,6 +1731,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
+	case state.ItemSystem, "context":
+		r.ccRefusalItem(it, parent, base)
 	}
 }
 
@@ -1879,7 +1893,8 @@ type ccResult struct {
 	// error.type (authentication_error, invalid_request_error, …).
 	APIErrorType string `json:"api_error_type,omitempty"`
 	// Claude Code 2.1.339's counters of the print run: one result, no
-	// queued turn, no safety stop (sxh has none), and when it was written.
+	// queued turn, the responses the model's safeguards stopped (its
+	// subagents' too), and when it was written.
 	SafetyStops     int `json:"safety_stops"`
 	QueuedTurnCount int `json:"queued_turn_count"`
 	ResultIndex     int `json:"result_index"`

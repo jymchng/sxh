@@ -1874,6 +1874,9 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 				data["truncated"], data["partial"] = truncated, true
 				return tools.Result{Output: apiErr + "\n" + AgentPartialNote + "\n\n" + text + "\n\n" + footer, Data: data}
 			}
+			if turnRefusal(tr) != nil {
+				apiErr += "\n\n" + AgentRefusedNote
+			}
 			return tools.Result{Output: apiErr, IsError: true, Data: data}
 		}
 		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
@@ -2124,7 +2127,10 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		an.Status, an.Error = procs.TaskFailed, errText
 		if apiErr, partial := agentAPIError(tr); apiErr != "" {
 			an.Error = apiErr
-			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+			if turnRefusal(tr) != nil {
+				an.Note = AgentRefusedNote
+				an.Result = m.boundedResult(m.partialReport(ctx, tr.ID), childID)
+			} else if report := m.partialReport(ctx, tr.ID); partial && report != "" {
 				an.Result = m.boundedResult(apiErr+"\n"+AgentPartialNote+"\n\n"+report, childID)
 			}
 		}

@@ -171,6 +171,7 @@ func Totals(t sqlite.UsageTotals) dto.UsageTotals {
 		CacheRead: t.CacheReadTokens, CacheWrite: t.CacheWriteTokens,
 		APIMS: t.APIMS, Requests: t.Requests,
 		WebSearchRequests: t.WebSearchRequests,
+		SafetyStops:       t.SafetyStops,
 		Priced:            t.Requests > 0 && t.PricedRequests == t.Requests,
 		UnpricedRequests:  t.Requests - t.PricedRequests,
 	}

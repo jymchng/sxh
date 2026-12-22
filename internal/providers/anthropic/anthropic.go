@@ -1524,9 +1524,11 @@ type streamState struct {
 	usage      providers.Usage
 	usageSeen  bool // any usage object was reported
 	stopReason string
-	blocks     []providers.ContentBlock
-	thinking   map[int]*thinkingBlock
-	done       bool
+	// stopDetails is the message_delta's stop_details (a refusal).
+	stopDetails json.RawMessage
+	blocks      []providers.ContentBlock
+	thinking    map[int]*thinkingBlock
+	done        bool
 }
 
 // wireUsage is Anthropic's usage object (message_start carries the
@@ -1626,6 +1628,8 @@ type sseData struct {
 		Thinking    string `json:"thinking"`
 		Signature   string `json:"signature"`
 		StopReason  string `json:"stop_reason"`
+		// StopDetails: why a response stopped with "refusal".
+		StopDetails json.RawMessage `json:"stop_details"`
 	} `json:"delta"`
 	// message_delta
 	UsageOut *wireUsage `json:"usage"`
@@ -1805,6 +1809,9 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			if d.Delta.StopReason != "" {
 				s.st.stopReason = d.Delta.StopReason
 			}
+			if len(d.Delta.StopDetails) > 0 && string(d.Delta.StopDetails) != "null" {
+				s.st.stopDetails = d.Delta.StopDetails
+			}
 			s.st.merge(d.UsageOut)
 		case "message_stop":
 			s.finish()
@@ -1879,8 +1886,9 @@ func (s *responseStream) finish() {
 			Role: providers.RoleAssistant, Blocks: s.st.blocks,
 			StopReason: stopReason(s.st.stopReason),
 			ID:         s.messageID, RequestID: s.requestID,
-			StartUsage: s.startUsage,
-			Thinking:   thinking,
+			StopDetails: s.st.stopDetails,
+			StartUsage:  s.startUsage,
+			Thinking:    thinking,
 		},
 		Usage: usage,
 	})

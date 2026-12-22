@@ -178,6 +178,9 @@ type UsageTotals struct {
 	// WebSearchRequests counts the web searches the providers ran for
 	// the requests (feature usage_web_search; 0 from an older daemon).
 	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
+	// SafetyStops counts the responses the model's safeguards stopped
+	// (feature usage_safety_stops; 0 from an older daemon).
+	SafetyStops int64 `json:"safety_stops,omitempty"`
 }
 
 // CostUSD returns the priced cost in USD (ok=false when nothing was

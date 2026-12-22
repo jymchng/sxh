@@ -52,8 +52,37 @@ func agentAPIError(tr *turn.Turn) (text string, partial bool) {
 	if msg == "" {
 		msg = code
 	}
-	return AgentAPIErrorHead + ": " + msg, partial
+	return AgentAPIErrorHead + ": " + msg + apiErrorFacts(tr), partial
 }
+
+// apiErrorFacts is what Claude Code 2.1.354 adds to that text for the
+// model that reads it: " (error type rate_limit, HTTP 429, request id
+// req_…, model sent to the API: claude-…)" (probe print/subagent-errors).
+func apiErrorFacts(tr *turn.Turn) string {
+	if TurnErrorMessage(tr) == "" {
+		return "" // not an API error message
+	}
+	md := tr.Metadata
+	class := md[MetaErrorClass]
+	if class == "" {
+		class = "unknown"
+	}
+	facts := []string{"error type " + class}
+	if st := md[MetaErrorStatus]; st != "" {
+		facts = append(facts, "HTTP "+st)
+	}
+	if id := md[MetaErrorRequestID]; id != "" {
+		facts = append(facts, "request id "+id)
+	}
+	if model := md[MetaErrorModel]; model != "" {
+		facts = append(facts, "model sent to the API: "+model)
+	}
+	return " (" + strings.Join(facts, ", ") + ")"
+}
+
+// AgentRefusedNote tells the parent what to do about a subagent the
+// model's safeguards stopped.
+const AgentRefusedNote = "Safeguards stopped this agent. Pass the message above on to the user. Don't do the agent's work yourself: safeguards cover this conversation too."
 
 // partialReport is the last text a child wrote in a turn that did not
 // complete ("" for none), scanned like a report.

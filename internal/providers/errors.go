@@ -95,6 +95,9 @@ type Error struct {
 	// docs/cc-parity/captures/cc-2.1.353/nonstreaming-fallback). Not set
 	// with CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK.
 	NonStreamingFallback bool
+	// Refusal marks a response the model's safety classifiers stopped
+	// (refusal.go).
+	Refusal *RefusalInfo
 }
 
 // NonStreamingMaxTokens is the largest max_tokens of a request sent

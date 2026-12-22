@@ -820,7 +820,7 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 		// placeholder reads it; feature turn_error_class);
 		// error_request_id is the failed response's request id
 		// (feature turn_error_request_id: print mode's request_id).
-		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType, MetaErrorRequestID} {
+		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType, MetaErrorRequestID, MetaErrorRefusal} {
 			if v := tr.Metadata[k]; v != "" {
 				payload[k] = v
 			}

@@ -221,6 +221,9 @@ type UsageTotals struct {
 	// the requests (Claude Code's modelUsage.webSearchRequests; feature
 	// "usage_web_search").
 	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
+	// SafetyStops counts the responses the model's safeguards stopped
+	// (stop reason "refusal"; feature "usage_safety_stops").
+	SafetyStops int64 `json:"safety_stops,omitempty"`
 }
 
 // ModelUsage is one (provider, model) aggregate.

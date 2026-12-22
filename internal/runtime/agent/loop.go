@@ -83,6 +83,12 @@ type Config struct {
 	// the turn's context (PERF-DMN-11: the session state hooks read is
 	// worked out once per call instead of once per hook).
 	CallScope func(ctx context.Context, info TurnInfo) context.Context
+	// ModelName names a model for the user ("" when it has no other name
+	// than its id); nil: the id.
+	ModelName providers.ModelDisplayFunc
+	// NoRefusalRetry ends a turn at the first refused response
+	// (EnvDisableRefusalRetry).
+	NoRefusalRetry bool
 }
 
 // DefaultConfig matches the documented daemon defaults.
@@ -276,6 +282,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// provider refused it as too long (one reactive compaction a call).
 	reactiveAt := 0
 	reactiveCount := 0
+	refusals := 0    // responses of this turn the safeguards stopped (refusal.go)
 	mediaStrips := 0 // media removals of this turn (mediastrip.go)
 	for {
 		iteration++
@@ -559,6 +566,27 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			lastText = text
 		}
 
+		if res.StopReason == providers.StopRefusal {
+			// The model's safeguards stopped the response (refusal.go).
+			refusals++
+			results, structured, err := l.refusedCalls(ctx, hooks, tr, info, res, uses, allowed)
+			if err != nil {
+				return "", err
+			}
+			if refusals > 1 || structured || l.cfg.NoRefusalRetry {
+				return fail(fmt.Errorf("agent: %w", providers.NewRefusalError(cs.ProviderName, req.Model, res.Message, providers.RefusalInfo{
+					Structured: structured, Replied: refusalReplied(iteration, refusals),
+				})))
+			}
+			if err := l.noteRefusal(ctx, tr, cs.ProviderName, req.Model, res); err != nil {
+				return "", err
+			}
+			if len(results) > 0 {
+				messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
+			}
+			messages = appendContinuation(messages, RefusalNudgeText)
+			continue
+		}
 		if cut {
 			cuts++
 			if cuts <= OutputLimitAttempts {
@@ -1195,6 +1223,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// A teammate's ExitPlanMode sent its plan to the team lead
 		// (docs/protocol/agents.md, "Teammate plan approval").
 		content["plan_submitted"] = map[string]any{"request_id": res.Data["request_id"], "plan_path": res.Data["plan_path"]}
+	}
+	if v, _ := res.Data[DataRefusedResponse].(bool); v {
+		content[DataRefusedResponse] = true // refusal.go
 	}
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit

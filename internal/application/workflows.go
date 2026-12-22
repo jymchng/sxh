@@ -839,6 +839,9 @@ func workflowNotification(run *wfRun, res workflow.Result, status string) string
 	if len(res.Failures) > 0 {
 		body.WriteString("\n<failures>" + esc(strings.Join(res.Failures, "\n")) + "</failures>")
 	}
+	if res.Refused {
+		body.WriteString("\n<note>" + esc(AgentRefusedNote) + "</note>")
+	}
 	done, errs, skipped, empty := 0, 0, 0, 0
 	for _, p := range run.Progress {
 		if p.Type != "workflow_agent" {
