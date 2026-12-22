@@ -161,7 +161,7 @@ func (t *sseTransport) resolve(ref string) (string, error) {
 func (t *sseTransport) send(ctx context.Context, msg []byte) error {
 	select {
 	case <-t.doneCh:
-		return ErrClosed
+		return &connError{err: ErrClosed, notRun: true}
 	default:
 	}
 	t.mu.Lock()

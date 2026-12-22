@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -74,16 +73,10 @@ func TestPoolReconnectsAfterInvalidSessionID(t *testing.T) {
 		t.Fatalf("first call = %q, %v", ContentText(res.Content), err)
 	}
 	restarted.Store(true)
-	_, err := p.CallTool(ctxT(t), "/ws", "r", "echo", json.RawMessage(`{"text":"b"}`))
-	if err == nil || !strings.Contains(err.Error(), "server ended the session (HTTP 400") || !strings.Contains(err.Error(), "Invalid session ID") {
-		t.Fatalf("call on the old session = %v", err)
-	}
-	waitFor(t, "the reconnect", func() bool {
-		st, _ := p.State("/ws", "r")
-		return st.Status == StatusConnected && inits.Load() == 2
-	})
-	if res, err := p.CallTool(ctxT(t), "/ws", "r", "echo", json.RawMessage(`{"text":"c"}`)); err != nil || ContentText(res.Content) != "echo: c" {
-		t.Fatalf("call after the reconnect = %q, %v", ContentText(res.Content), err)
+	// The refused call did not run: it is made again on the new
+	// connection (Claude Code 2.1.354).
+	if res, err := p.CallTool(ctxT(t), "/ws", "r", "echo", json.RawMessage(`{"text":"b"}`)); err != nil || ContentText(res.Content) != "echo: b" || inits.Load() != 2 {
+		t.Fatalf("call on the old session = %q, %v (%d connections)", ContentText(res.Content), err, inits.Load())
 	}
 	// An error status that does not name the session is a plain error.
 	for body, want := range map[string]bool{

@@ -173,7 +173,7 @@ func readLine(r *bufio.Reader, max int, over error) ([]byte, error) {
 func (t *stdioTransport) send(_ context.Context, msg []byte) error {
 	select {
 	case <-t.doneCh:
-		return ErrClosed
+		return &connError{err: ErrClosed, notRun: true}
 	default:
 	}
 	t.writeMu.Lock()

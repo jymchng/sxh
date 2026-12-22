@@ -51,6 +51,32 @@ const ProtocolVersion = "2025-11-25"
 // ErrClosed is returned by calls on a closed connection.
 var ErrClosed = errors.New("mcp: connection closed")
 
+// ErrSessionEnded: the connection is over because the server no longer
+// knows its session (it answered a request with 404, or said so with
+// another status). Every call that was waiting on the connection gets
+// it, not only the one the server refused.
+var ErrSessionEnded = errors.New("mcp: the server ended the session")
+
+// ErrNotRun: the server did not take the request up (the connection was
+// over before the request went out, or the server refused it unread), so
+// sending it again cannot run it twice.
+var ErrNotRun = errors.New("mcp: the request did not reach the server")
+
+// connError is a failed request's error with what is known about it;
+// its text is err's.
+type connError struct {
+	err    error
+	ended  bool // ErrSessionEnded
+	notRun bool // ErrNotRun
+	noConn bool // ErrNotConnected
+}
+
+func (e *connError) Error() string { return e.err.Error() }
+func (e *connError) Unwrap() error { return e.err }
+func (e *connError) Is(target error) bool {
+	return e.ended && target == ErrSessionEnded || e.notRun && target == ErrNotRun || e.noConn && target == ErrNotConnected
+}
+
 // RPCError is a JSON-RPC error returned by the server.
 type RPCError struct {
 	Code    int             `json:"code"`
@@ -535,7 +561,7 @@ func (c *Client) roundTrip(ctx context.Context, id json.RawMessage, method strin
 	select {
 	case <-c.t.done():
 		drop()
-		return nil, c.closedErr()
+		return nil, &connError{err: c.closedErr(), notRun: true}
 	default:
 	}
 	// A server that stopped reading must not block the caller past its
@@ -571,7 +597,7 @@ func (c *Client) roundTrip(ctx context.Context, id json.RawMessage, method strin
 		return nil, ctx.Err()
 	case <-c.t.done():
 		drop()
-		return nil, c.closedErr()
+		return nil, c.closedUnder(sent)
 	}
 	select {
 	case resp := <-ch:
@@ -598,9 +624,32 @@ func respResult(resp rpcMessage) (json.RawMessage, error) {
 
 func (c *Client) closedErr() error {
 	if err := c.t.err(); err != nil {
-		return fmt.Errorf("%w: %v", ErrClosed, err)
+		closed := fmt.Errorf("%w: %v", ErrClosed, err)
+		if errors.Is(err, ErrSessionEnded) {
+			return &connError{err: closed, ended: true}
+		}
+		return closed
 	}
 	return ErrClosed
+}
+
+// closedUnder is the error of a request whose connection ended while it
+// was being sent. The transport ends the connection before it returns
+// from the send that the server refused, so what that send reports is
+// waited for: it tells the refused request from the others, which the
+// server may be running. The end of the connection cancels the send.
+func (c *Client) closedUnder(sent <-chan error) error {
+	err := c.closedErr()
+	wait := time.NewTimer(time.Second)
+	defer wait.Stop()
+	select {
+	case serr := <-sent:
+		if errors.Is(serr, ErrNotRun) {
+			return &connError{err: err, ended: errors.Is(serr, ErrSessionEnded), notRun: true}
+		}
+	case <-wait.C:
+	}
+	return err
 }
 
 func (c *Client) notify(method string, params any) {

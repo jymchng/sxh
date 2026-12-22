@@ -100,7 +100,7 @@ func (t *httpTransport) newRequest(ctx context.Context, method string, body []by
 func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 	select {
 	case <-t.doneCh:
-		return ErrClosed
+		return &connError{err: ErrClosed, notRun: true}
 	default:
 	}
 	// The request ends with the caller's context or the transport.
@@ -147,7 +147,7 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		had := t.sessionID != ""
 		t.mu.Unlock()
 		if had {
-			err := errors.New("server ended the session (HTTP 404)")
+			err := sessionEnded("server ended the session (HTTP 404)")
 			t.fail(err)
 			return err
 		}
@@ -163,7 +163,7 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 			// may say so with another status than 404 (400 "Invalid
 			// session ID"): the connection is over and the pool
 			// connects again (Claude Code 2.1.353).
-			err := fmt.Errorf("server ended the session (HTTP %d: %s)", resp.StatusCode, firstLineOf(string(body), 200))
+			err := sessionEnded(fmt.Sprintf("server ended the session (HTTP %d: %s)", resp.StatusCode, firstLineOf(string(body), 200)))
 			t.fail(err)
 			return err
 		}
@@ -195,6 +195,12 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		t.handle(body)
 	}
 	return nil
+}
+
+// sessionEnded is the error of the request the server refused because it
+// does not know the session: it did not run.
+func sessionEnded(text string) error {
+	return &connError{err: errors.New(text), ended: true, notRun: true}
 }
 
 // sessionGone reports an error body that says the server does not know
