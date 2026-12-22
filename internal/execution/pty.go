@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 // PTY is the terminal side of a process started by RunPTY: what a
@@ -43,7 +44,7 @@ func (p *PTY) Resize(cols, rows int) error {
 	if cols <= 0 || rows <= 0 {
 		return fmt.Errorf("execution: invalid terminal size %dx%d", cols, rows)
 	}
-	return pty.Setsize(p.f, &pty.Winsize{Cols: uint16(min(cols, 1000)), Rows: uint16(min(rows, 1000))})
+	return setWinsize(p.f, cols, rows)
 }
 
 func (p *PTY) close() {
@@ -53,6 +54,40 @@ func (p *PTY) close() {
 		p.closed = true
 		_ = p.f.Close()
 	}
+}
+
+// nonblocking returns the terminal's master f (which it closes) as a file
+// that is read without blocking. pty.Open leaves it blocking, and a read
+// that waits under the OutputReader's lock keeps Drain waiting for as long
+// as any process stays on the terminal: the run did not end, and a ^C
+// reached nobody, since the terminal had lost its session.
+func nonblocking(f *os.File) (*os.File, error) {
+	defer f.Close()
+	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), f.Name()), nil
+}
+
+// setWinsize sizes the terminal; not with f.Fd, which can make the file
+// blocking.
+func setWinsize(f *os.File, cols, rows int) error {
+	rc, err := f.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var serr error
+	if err := rc.Control(func(fd uintptr) {
+		serr = unix.IoctlSetWinsize(int(fd), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(min(cols, 1000)), Row: uint16(min(rows, 1000))})
+	}); err != nil {
+		return err
+	}
+	return serr
 }
 
 // ErrNoPTY reports that no pseudo terminal could be opened: the command
@@ -122,7 +157,11 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 	if err != nil {
 		return PTYResult{}, fmt.Errorf("%w: %v", ErrNoPTY, err)
 	}
-	_ = pty.Setsize(f, &pty.Winsize{Cols: uint16(opts.Cols), Rows: uint16(opts.Rows)})
+	if f, err = nonblocking(f); err != nil {
+		_ = tty.Close()
+		return PTYResult{}, fmt.Errorf("%w: %v", ErrNoPTY, err)
+	}
+	_ = setWinsize(f, opts.Cols, opts.Rows)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	err = cmd.Start()

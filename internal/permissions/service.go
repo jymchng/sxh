@@ -109,6 +109,8 @@ type Service struct {
 	autoWindow time.Duration
 	// trustedDir reports trust decisions (gittrust.go; nil: none).
 	trustedDir TrustedDirFunc
+	// worktreeLoss: the work an ExitWorktree call discards (worktree.go).
+	worktreeLoss WorktreeLossFunc
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the

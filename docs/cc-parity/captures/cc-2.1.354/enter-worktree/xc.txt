@@ -1,0 +1,6 @@
+settings (--settings): {"permissions": {"allow": ["Bash"]}}
+mode: default
+setup: git init -q .; git -c user.name=a -c user.email=a@b commit -q --allow-empty -m x
+
+RUN | EnterWorktree {"name": "n1"} | 'Created worktree at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/n1': 'D', 'w/.claude/worktrees/n1/.git': 'gitdir: /home/user-name/.cache/sxh-own11', 'w/.claude/worktrees': 'D', 'w/.claude': 'D'}
+RUN | ExitWorktree {"action": "remove", "discard_changes": true} | 'Exited and removed worktree at “B/w/.claude/worktrees/n1”. Session is now back in “B/w”.' | CHANGED {'w/.claude/worktrees/n1': '<gone>', 'w/.claude/worktrees/n1/.git': '<gone>'}

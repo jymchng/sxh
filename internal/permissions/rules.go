@@ -194,9 +194,16 @@ func effectRank(e Effect) int {
 type Query struct {
 	Tool     string
 	Resource string
-	// Input is the call's input (a JSON object) for an MCP tool: the
-	// parameter rules read it (mcpparam.go). Empty for other tools.
+	// Input is the call's input (a JSON object) for an MCP tool (the
+	// parameter rules read it, mcpparam.go) and for the worktree tools
+	// (worktree.go). Empty for other tools.
 	Input json.RawMessage
+	// WorktreeLoss says what work an ExitWorktree call throws away
+	// ("" for none and for other tools).
+	WorktreeLoss string
+	// HostPrompts: an SDK host answers the prompts
+	// (--permission-prompt-tool stdio).
+	HostPrompts bool
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (OWN-045, mcp_skill.go).
 	MCPSkill *tools.MCPSkill
@@ -414,7 +421,7 @@ func matchCommand(pattern, cmd string) bool {
 // unreadable or redirected to a file; an ask or deny rule applies as soon
 // as the whole command or any part of it matches.
 func ruleMatches(r PolicyRule, q Query) bool {
-	if r.NotInEffect {
+	if r.NotInEffect || r.Match == MatchNone {
 		return false
 	}
 	if ok, err := path.Match(r.ToolPattern, q.Tool); err != nil || !ok {
@@ -794,6 +801,15 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return evaluateMCPSkill(q, rs, set, finish)
 	}
 
+	// The session moves into a worktree of its own, or back.
+	if worktreeUnasked(q, rs, floor) {
+		return set(Allow, SourceDefault, "", "worktree of this session")
+	}
+	if q.Tool == exitWorktreeTool && q.WorktreeLoss != "" && q.Mode != ModeBypass && rs.Default != Deny &&
+		bestMatch(rs.All(), q, func(r PolicyRule) bool { return r.Effect == Allow || explicitAsk(&r) }) == nil {
+		return finish(Ask, SourceDefault, "", q.WorktreeLoss)
+	}
+
 	// Code Mode's REPL call (codemode.go).
 	if q.Tool == ReplTool {
 		return evaluateRepl(q, rs, set, finish)
@@ -803,7 +819,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// Claude Code 2.1.346's safety check comes before its plan-mode
 	// refusal (the classifier answers it when plan mode runs auto
 	// underneath).
-	planProtected := q.Mode == ModePlan && isFileEditTool(q.Tool) && floor != "" && criticalFloor(q) == ""
+	planProtected := q.Mode == ModePlan && (isFileEditTool(q.Tool) || q.Tool == enterWorktreeTool) && floor != "" && criticalFloor(q) == ""
 	if q.Mode == ModePlan && mutates(q.Effects) && !planProtected {
 		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
 		if !readOnlyShell {
@@ -885,6 +901,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 		return finish(Allow, SourceMode, "", reason)
 	}
+	// A read-only command whose output goes to files that Edit(path) allow
+	// rules cover (Claude Code 2.1.354).
+	if r := redirectAllowed(q, rs, floor); r != nil {
+		return finish(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
+	}
 	if classifiable {
 		rs = withoutClassifierBypass(rs, q)
 	}
@@ -948,6 +969,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
 			if why := shellOutsideReason(q, rs); why != "" {
 				return done(finish(Ask, SourceWorkingDirs, "", why))
+			}
+			// Nor what a wildcard may change, not even a rule that has
+			// the same wildcard (2.1.354, live: docs/cc-parity/captures/
+			// cc-2.1.354/write-wildcards).
+			if r != nil && src == r.Source && writesWildcard(q) {
+				return done(finish(Ask, SourceWorkingDirs, "", wildcardText))
 			}
 			// No rule on the command allows cp with an option (Claude
 			// Code 2.1.354, live: not even one that names it whole).

@@ -22,8 +22,14 @@ const FeatureSessionCreateUntrusted = "session_create_untrusted"
 
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust, FeatureInheritedTrustRules, FeatureTrustAdds)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust, FeatureInheritedTrustRules, FeatureTrustAdds, FeatureExternalImports)
 }
+
+// FeatureExternalImports: workspace.imports.get and workspace.imports.set
+// (Claude Code 2.1.354's "Allow external CLAUDE.md file imports?"). Until
+// the user allows them, files outside the workspace that its instruction
+// files import are not loaded.
+const FeatureExternalImports = "external_imports"
 
 // FeatureTrustAdds: workspace.trust.get disclosures.adds lists what else
 // the folder brings once trusted (skills, agents, plugins, MCP servers,
@@ -104,7 +110,58 @@ func trustDTO(st trust.Status, required bool) *dto.Trust {
 }
 
 func trustRoutes(s *Server) []RouteSpec {
+	imports := func(ctx context.Context, m *trust.Module, path string) *dto.ExternalImports {
+		out := &dto.ExternalImports{Path: path, Files: s.app.ExternalImports(ctx, path)}
+		out.Approved, out.Asked = m.Service().ExternalImports(path)
+		if out.Files == nil {
+			out.Files = []string{}
+		}
+		return out
+	}
 	return []RouteSpec{
+		{Method: methods.WorkspaceImportsGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Path string `json:"path"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			m, rerr := trustModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			path, err := trust.Canonical(p.Path)
+			if err != nil {
+				return nil, trustErr(err)
+			}
+			return imports(ctx, m, path), nil
+		}},
+		// The answer lets a project's file bring files of the machine
+		// into the prompt: like trust, a decision of the machine's owner.
+		{Method: methods.WorkspaceImportsSet, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Path     string `json:"path"`
+				Approved *bool  `json:"approved"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.Approved == nil {
+				return nil, jsonrpc.InvalidParams("approved is required")
+			}
+			m, rerr := trustModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			path, err := trust.Canonical(p.Path)
+			if err == nil {
+				err = m.Service().SetExternalImports(path, *p.Approved)
+			}
+			if err != nil {
+				return nil, trustErr(err)
+			}
+			return imports(ctx, m, path), nil
+		}},
 		{Method: methods.WorkspaceTrustGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				Path string `json:"path"`

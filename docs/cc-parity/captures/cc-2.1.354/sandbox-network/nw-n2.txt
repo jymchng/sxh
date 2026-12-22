@@ -1,0 +1,6 @@
+settings (--settings): {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true, "allowedDomains": ["a.test", "b.test"], "deny": [{"path": "/x"}]}}}
+setup: git init -q .
+
+RUN | curl -s -m 5 http://a.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound a.test:80 (host is on the deny list)\n</sandbox_violations>' | CHANGED {'w/.claude': 'D'}
+RUN | curl -s -m 5 http://b.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound b.test:80 (host is on the deny list)\n</sandbox_violations>'
+RUN | curl -s -m 5 http://z.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound z.test:80 (host is on the deny list)\n</sandbox_violations>'

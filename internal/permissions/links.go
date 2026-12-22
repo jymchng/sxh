@@ -92,8 +92,11 @@ func linkAskOf(q Query, rs RuleSet) linkAsk {
 
 func shellLinkAsk(q Query, rs RuleSet) linkAsk {
 	p := parseShell(q.Resource)
-	if p.Opaque && !p.AssignOnly {
-		return linkAsk{} // not readable for sure: asks as such commands do
+	if !p.WordsRead {
+		// Not readable for sure: asks as such commands do, and a rule on
+		// Bash itself runs it (Claude Code 2.1.354, live:
+		// docs/cc-parity/captures/cc-2.1.354/link-writes).
+		return linkAsk{}
 	}
 	for _, seg := range p.Segments {
 		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == "cd" {
@@ -102,7 +105,7 @@ func shellLinkAsk(q Query, rs RuleSet) linkAsk {
 	}
 	var first linkAsk
 	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
-		if !sp.Write || !filepath.IsAbs(sp.Path) || sp.Glob {
+		if !sp.Write || !filepath.IsAbs(sp.Path) || sp.Glob || sp.Var {
 			continue
 		}
 		a := linkAsk{user: sp.Edits && !sp.LinkItself}

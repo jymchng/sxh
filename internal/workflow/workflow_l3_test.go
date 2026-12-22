@@ -615,11 +615,15 @@ func TestTaskStopUnknownIDListsWorkflowAgents(t *testing.T) {
 		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
 	}})
 	sid := h.session()
-	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+	launch, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	h.eventually("the workflow agent", func() bool { return len(h.d.Fake().RequestsFor("agent")) > 0 })
-	h.eventually("the launch turn's end", func() bool { return len(h.d.Fake().RequestsFor("launch")) >= 2 })
+	h.eventually("the launch turn's end", func() bool {
+		got, err := h.d.App.TurnGet(h.ctx, sid, launch.ID)
+		return err == nil && got.Status.String() == "COMPLETED"
+	})
 	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "stop", client.SubmitOptions{}); err != nil {
 		t.Fatal(err)
 	}

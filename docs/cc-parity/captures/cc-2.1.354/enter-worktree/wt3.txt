@@ -1,0 +1,6 @@
+settings (--settings): {}
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; git worktree add -q .claude/worktrees/ok
+
+RUN | EnterWorktree {"path": ".claude/worktrees/ok"} | 'Entered worktree at “B/w/.claude/worktrees/ok” on branch “ok”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.'
+ERR | EnterWorktree {} | '<tool_use_error>Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree.</tool_use_error>'
+ASK | EnterWorktree {"path": ".claude/worktrees/ok"} | 'permission-root relocation to "B/w/.claude/worktrees/ok/.claude/worktrees/ok" — a model-supplied worktree outside .claude/worktrees/'

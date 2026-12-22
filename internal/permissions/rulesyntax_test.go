@@ -386,3 +386,37 @@ func TestSkillRuleForms(t *testing.T) {
 		t.Fatalf("empty skill name: %v", err)
 	}
 }
+
+// Claude Code 2.1.354 (live, captures cc-2.1.354/edit-write-rules): an
+// allow rule on Edit, Write or NotebookEdit alone is for that tool,
+// Edit(path) for every tool that writes the file, and a path on another
+// file tool allows nothing. Deny and ask rules keep covering all edit
+// tools.
+func TestFileToolRulesPerTool(t *testing.T) {
+	nb := func(p string) Query {
+		return Query{Tool: "NotebookEdit", Resource: p, Effects: []string{EffectClassWrite}, WorkspaceRoot: "/work/proj", Home: "/home/u"}
+	}
+	calls := map[string]Query{"Edit": fileQuery("Edit", "sub/a"), "Write": fileQuery("Write", "sub/a"), "NotebookEdit": nb("sub/a")}
+	for _, c := range []struct {
+		rule   string
+		effect Effect
+		want   string
+	}{
+		{"Edit", Allow, "Edit"}, {"Edit(*)", Allow, "Edit"}, {"Write", Allow, "Write"}, {"Write(*)", Allow, "Write"},
+		{"NotebookEdit", Allow, "NotebookEdit"}, {"MultiEdit", Allow, ""}, {"MultiEdit(sub/**)", Allow, ""},
+		{"Edit(sub/**)", Allow, "Edit NotebookEdit Write"}, {"Edit(**)", Allow, "Edit NotebookEdit Write"},
+		{"Write(sub/**)", Allow, ""}, {"NotebookEdit(sub/**)", Allow, ""},
+		{"Edit", Deny, "Edit NotebookEdit Write"}, {"NotebookEdit", Deny, "Edit NotebookEdit Write"}, {"Write", Deny, "Write"},
+		{"Write(sub/**)", Deny, "Write"}, {"Edit(sub/**)", Ask, "Edit NotebookEdit Write"}, {"MultiEdit", Deny, "Edit"},
+	} {
+		var got []string
+		for _, tool := range []string{"Edit", "NotebookEdit", "Write"} {
+			if anyMatch(mustParse(t, c.rule, c.effect), calls[tool]) {
+				got = append(got, tool)
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s %s covers %v, want %q", c.effect, c.rule, got, c.want)
+		}
+	}
+}

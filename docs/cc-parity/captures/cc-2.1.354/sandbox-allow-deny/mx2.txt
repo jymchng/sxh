@@ -1,0 +1,23 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; mkdir -p rr $HOME/$SF/rr; echo 1 > rr/x; echo 2 > $HOME/$SF/rr/x; cat > $HOME/$SF/settings.json <<Q
+{"sandbox": {"filesystem": {"denyRead": ["~/priv", "~/op", "~/bo*", "$PWD/new", "rr", "~/aw"], "denyWrite": ["~/ro", "~/nothere", "~/both"], "ask": ["~/priv", "~/op/in"], "allowWrite": ["~/op/in", "~/aw", "~/aw/in", "~/ro", "~/ro/r", "~/file"], "allowRead": ["~/aw/in"]}}}
+Q
+true
+
+ERR | cat ~/priv/x | 'Exit code 1\ncat: B/home/priv/x: No such file or directory'
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+ERR | cat ~/op/in/i | 'Exit code 1\ncat: B/home/op/in/i: No such file or directory'
+ERR | echo w > ~/op/in/w | 'Exit code 1\n/bin/bash: line 1: B/home/op/in/w: No such file or directory'
+ERR | cat ~/both/b | 'Exit code 1\ncat: B/home/both/b: No such file or directory'
+RUN | echo w > ~/both/w | '(Bash completed with no output)'
+RUN | cat ~/aw/a | 'A'
+RUN | cat ~/aw/in/i | 'I'
+RUN | echo w > ~/aw/in/w | '(Bash completed with no output)'
+RUN | cat new/x; mkdir new; echo h > new/x; cat new/x | 'cat: new/x: No such file or directory\nh' | CHANGED {'w/new/x': 'h', 'w/new': 'D'}
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system' | CHANGED {'w/.claude/skills': '', 'w/.claude/routines': '', 'w/.claude/settings.local.json': '', 'w/.gitconfig': '', 'w/.claude/settings.json': '', 'w/.claude/commands': '', 'w/.bash_profile': '', 'w/.idea': '', 'w/.claude/output-styles': '', 'w/.vscode': '', 'w/.bashrc': '', 'w/.claude/loop.md': '', 'w/.profile': '', 'w/.zshrc': '', 'w/.claude/launch.json': '', 'w/.claude/scheduled_tasks.json': '', 'w/.ripgreprc': '', 'w/.gitmodules': '', 'w/.claude/hooks': '', 'w/.mcp.json': '', 'w/.zprofile': '', 'w/.claude/agents': '', 'w/.claude/workflows': ''}
+ERR | cat ~/.claude/rr/x | "Exit code 1\nbwrap: Can't create file at B/w/.git/glab-cli: Is a directory"
+RUN | cat rr/x | '1'
+ERR | mv ~/op ~/op2 | "Exit code 1\nmv: cannot move 'B/home/op' to 'B/home/op2': Read-only file system"
+RUN | ls ~ | 'aw\nboth\nfile\nop\npriv\nro'
+RUN | cat ~/file | 'F'

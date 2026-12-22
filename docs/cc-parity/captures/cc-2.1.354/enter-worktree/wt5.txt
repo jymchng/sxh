@@ -1,0 +1,6 @@
+settings (--settings): {}
+mode: acceptEdits
+setup: true
+
+ERR | EnterWorktree {} | 'Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads.'
+ERR | EnterWorktree {"path": "x"} | '<tool_use_error>Cannot enter worktree: the current directory is not in a git repository.</tool_use_error>'

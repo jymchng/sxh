@@ -22,7 +22,7 @@ const ParentPath = "session managed settings (--managed-settings)"
 var restrictiveLists = map[string]bool{
 	"permissions.deny": true, "permissions.ask": true, "deniedModels": true, "availableModels": true,
 	"blockedMarketplaces": true, "strictKnownMarketplaces": true, "autoMode.soft_deny": true, "autoMode.hard_deny": true,
-	"sandbox.network.deniedDomains": true, "sandbox.filesystem.denyRead": true, "sandbox.filesystem.denyWrite": true, "sandbox.filesystem.ask": true,
+	"sandbox.network.deniedDomains": true, "sandbox.network.deny": true, "sandbox.network.ask": true, "sandbox.filesystem.denyRead": true, "sandbox.filesystem.denyWrite": true, "sandbox.filesystem.deny": true, "sandbox.filesystem.ask": true,
 	"allowedMcpServers": true, "deniedMcpServers": true, "allowedChannelPlugins": true,
 }
 

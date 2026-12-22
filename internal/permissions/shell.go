@@ -28,6 +28,10 @@ type shellParse struct {
 	// VarOnly: Opaque only because of plain variable references ($HOME,
 	// $?): every command and argument word is still read.
 	VarOnly bool
+	// WordsRead: every command and argument word is still read, though
+	// variables, arithmetic, assignments or a background job may make
+	// the command Opaque.
+	WordsRead bool
 	// Redirects lists the targets of output redirections other than
 	// /dev/null and file-descriptor duplication.
 	Redirects []string
@@ -65,6 +69,8 @@ func parseShell(cmd string) shellParse {
 		hard, assign bool
 		// strict: unreadable for more than a plain variable reference.
 		strict bool
+		// lost: a word or a command could not be read at all.
+		lost bool
 		// docs: the here-documents opened on the current line.
 		docs []heredoc
 	)
@@ -95,7 +101,7 @@ func parseShell(cmd string) shellParse {
 	endSegment := func() {
 		endWord()
 		if pending != "" {
-			hard, strict = true, true // redirection without a target
+			hard, strict, lost = true, true, true // redirection without a target
 			pending = ""
 		}
 		if len(argv) > 0 {
@@ -116,7 +122,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				hard, strict = true, true
+				hard, strict, lost = true, true, true
 			}
 			i = j
 		case '"':
@@ -135,6 +141,13 @@ func parseShell(cmd string) shellParse {
 					hard = true
 					if rs[j] == '`' || !plainVariable(rs, j) {
 						strict = true
+						if end := arithmeticEnd(rs, j); end > 0 {
+							for ; j < end; j++ {
+								word.WriteRune(rs[j])
+							}
+						} else {
+							lost = true
+						}
 					}
 					word.WriteRune(rs[j])
 				default:
@@ -143,7 +156,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				hard, strict = true, true
+				hard, strict, lost = true, true, true
 			}
 			i = j
 		case '\\':
@@ -167,7 +180,7 @@ func parseShell(cmd string) shellParse {
 				i--
 				docs = nil
 				if !ok {
-					hard, strict = true, true // unterminated here-document
+					hard, strict, lost = true, true, true // unterminated here-document
 				}
 			}
 		case ';':
@@ -184,10 +197,18 @@ func parseShell(cmd string) shellParse {
 			}
 		case '$', '`', '(', ')':
 			hard = true
+			inWord = true
 			if c != '$' || !plainVariable(rs, i) {
 				strict = true
+				if end := arithmeticEnd(rs, i); end > 0 {
+					for ; i < end; i++ {
+						word.WriteRune(rs[i])
+					}
+					c = rs[i]
+				} else {
+					lost = true
+				}
 			}
-			inWord = true
 			word.WriteRune(c)
 		case '|':
 			endSegment()
@@ -250,7 +271,7 @@ func parseShell(cmd string) shellParse {
 				// A here-document: its delimiter is no argument, and its
 				// body (the lines after this one) is skipped at the
 				// line's end.
-				hard, strict = true, true
+				hard, strict, lost = true, true, true
 				d, next, ok := heredocDelimiter(rs, i+2)
 				if !ok {
 					i++
@@ -261,7 +282,7 @@ func parseShell(cmd string) shellParse {
 				break
 			}
 			if i+1 < n && (rs[i+1] == '<' || rs[i+1] == '(' || rs[i+1] == '>') {
-				hard, strict = true, true // here-string, process substitution, read-write
+				hard, strict, lost = true, true, true // here-string, process substitution, read-write
 				i++
 				break
 			}
@@ -276,7 +297,7 @@ func parseShell(cmd string) shellParse {
 		default:
 			if c == '{' && (i == 0 || rs[i-1] != '$') && p.Brace == "" {
 				if p.Brace = braceExpansion(rs[i+1:]); p.Brace != "" {
-					hard, strict = true, true // the shell makes several words of it
+					hard, strict, lost = true, true, true // the shell makes several words of it
 				}
 			}
 			inWord = true
@@ -287,6 +308,7 @@ func parseShell(cmd string) shellParse {
 	p.Opaque = hard || assign
 	p.AssignOnly = assign && !hard
 	p.VarOnly = hard && !strict && !assign
+	p.WordsRead = !lost
 	return p
 }
 
@@ -343,6 +365,36 @@ func cutBraces(w string) (pre string, body []string, post string, ok bool) {
 		}
 	}
 	return "", nil, "", false
+}
+
+// arithmeticEnd is the index of the last ")" of the $((…)) at rs[i], 0
+// when there is none or it holds more than numbers, names and operators
+// (a command substitution, quotes).
+func arithmeticEnd(rs []rune, i int) int {
+	if i+2 >= len(rs) || rs[i] != '$' || rs[i+1] != '(' || rs[i+2] != '(' {
+		return 0
+	}
+	depth := 0
+	for j := i + 1; j < len(rs); j++ {
+		switch c := rs[j]; {
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth--; depth == 0 {
+				if rs[j-1] != ')' {
+					return 0
+				}
+				return j
+			}
+			if depth == 1 && (j+1 >= len(rs) || rs[j+1] != ')') {
+				return 0
+			}
+		case c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || strings.ContainsRune(" +-*/%<>=!&|^~?:,", c):
+		default:
+			return 0
+		}
+	}
+	return 0
 }
 
 // plainVariable reports whether the "$" at rs[i] starts a plain variable

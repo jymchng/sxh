@@ -745,7 +745,19 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if roots == nil {
 		roots = ExtraRoots(sess)
 	}
+	// No guard directory comes or goes until this command holds its own.
+	sb.guardMu.Lock()
+	held := false
+	hold := func(dirs []string) {
+		if !held {
+			held = true
+			sb.holdGuards(dirs)
+			sb.guardMu.Unlock()
+		}
+	}
+	defer hold(nil)
 	spec, closed := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
+	sb.adoptGuards(&spec)
 	shut := func() {}
 	if px != nil {
 		spec.ProxySocket, spec.ProxyPort, shut = px.open(sr)
@@ -786,7 +798,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		return nil, err
 	}
 	c.Argv = w.Argv
-	sb.holdGuards(w.Guards)
+	hold(w.Guards)
 	run := m.shellRun(req, c)
 	run.Sandboxed = true
 	var once sync.Once

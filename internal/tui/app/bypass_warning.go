@@ -62,6 +62,12 @@ func (b *bypassModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		_, cmd := b.d.HandleAction(b.env(), res.Action, res.Key)
 		return b, cmd
+	case dialogs.ExternalImportsMsg: // external_imports.go
+		b.answer, b.done = BypassDeclined, true
+		if msg.Approved {
+			b.answer = BypassAccepted
+		}
+		return b, tea.Quit
 	case dialogs.BypassDecisionMsg:
 		switch {
 		case msg.Accepted:

@@ -1,0 +1,14 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}, "filesystem": {"ask": ["~/priv"]}}, "permissions": {"allow": ["Bash"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF
+
+ERR | cat lnk/x | 'Exit code 1\ncat: lnk/x: No such file or directory'
+ERR | cat $HOME/priv/x | "Exit code 1\ncat: B/home/priv/x: No such file or directory\n\nThe sandbox keeps B/home/priv closed until it's allowed, and no one allowed it. Tell the user, and don't look for another way"
+ERR | rm lnk; mkdir lnk; echo hi > lnk/x; cat lnk/x; cat $HOME/priv/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+ERR | echo hi > lnk/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+RUN | ls lnk | '(Bash completed with no output)'
+ERR | cat < lnk/x | 'Exit code 1\n/bin/bash: line 1: lnk/x: No such file or directory'
+ERR | cp lnk/x got | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+ERR | cat lnk/x > got | 'Exit code 1\ncat: lnk/x: No such file or directory' | CHANGED {'w/got': ''}
+ERR | echo hi > lnk/x; cat lnk/x | 'B/w/lnk/x resolves through a symlink to B/home/priv/x, which is outside the allowed working directories'
+ERR | mkdir -p q; echo hi > q/x; cat lnk/x | 'Exit code 1\ncat: lnk/x: No such file or directory' | CHANGED {'w/q': 'D', 'w/q/x': 'hi'}
+ERR | echo hi >> lnk/new | 'B/w/lnk/new resolves through a symlink to B/home/priv/new, which is outside the allowed working directories'

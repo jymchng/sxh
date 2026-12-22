@@ -433,6 +433,15 @@ move the **session**:
   for a worktree entered with `path`. Outside a worktree session the tool
   is a no-op.
 
+Approvals (Claude Code 2.1.354): outside a git repository `EnterWorktree` is
+refused before anybody is asked. Creating a worktree, or entering one below
+`.sxh-worktrees/`, asks in no mode; a `path` elsewhere asks whatever the
+allow rules say (`permission-root relocation to "<path>" …`), except in
+`bypassPermissions`. A link below `.sxh-worktrees/` that leads elsewhere,
+and a worktree elsewhere for a session that is in a worktree already, are
+refused in every mode. `ExitWorktree` asks only when `discard_changes` would
+throw work away, unless a rule allows the tool.
+
 **Worktree settings** (Claude Code 2.1.337's `worktree` object, read from
 the session's merged settings; for `session.create_worktree` from the
 source folder's):
@@ -983,12 +992,26 @@ blocks; `\ ` is a literal space. A relative path resolves against the
 importing file. Imports nest up to 4 levels below the file that was found
 (Claude Code: files at depth 1 to 4); a deeper one is reported as
 `depth_exceeded`. A file is loaded once; a cycle is reported. In a project
-file an import must resolve, after symbolic links, inside the repository or
-one of the session's roots: anything else, including `~/…`, is not loaded
-and reported as `external_import_untrusted` (Claude Code asks to approve
-external imports; sxh has no such approval). The user's own files may import
-any readable file. An instruction file that is itself a symbolic link
-leading outside those roots is refused the same way.
+file an import must resolve, after symbolic links, inside the workspace
+root: anything else, other folders of the repository and `~/…` included, is
+not loaded and reported as `external_import_untrusted` until the user allows
+external imports for the project (Claude Code 2.1.354's question; see
+`workspace.imports.get`). The user's own files may import any readable file.
+An instruction file that is itself a symbolic link leading outside is
+treated the same way.
+
+`workspace.imports.get {path}` (feature `external_imports`) returns `{path,
+files, approved, asked}`: the files outside `path` that its instruction
+files import, directly or through each other, whether they load, and whether
+the question was answered. A client asks when `files` is not empty and
+neither `approved` nor `asked` is true; one that cannot ask leaves them out.
+`workspace.imports.set {path, approved}` records the answer and returns the
+same object; its transport role is **admin**, like `workspace.trust.set`.
+The answer is kept in the global state file (`~/.sxh.json`, `projects`, keys
+`hasClaudeMdExternalIncludesApproved` and
+`hasClaudeMdExternalIncludesWarningShown`) for the repository's root, which
+covers its folders and linked worktrees, or outside a repository for the
+folder itself. A state file inside the project is not read.
 
 **On-demand files** load when a tool call of the session touches a path
 (`Read`, `Write`, `Edit`). One touch

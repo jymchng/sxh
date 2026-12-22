@@ -1,0 +1,33 @@
+settings (--settings): {"permissions": {"allow": ["Edit(**)"]}}
+setup: git init -q .; mkdir -p sub $OUT/o; echo a>f; echo b>sub/b; echo R>r; printf '%s' '{"cells":[{"cell_type":"code","id":"c1","metadata":{},"outputs":[],"execution_count":null,"source":["1"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}' > n.ipynb; cp n.ipynb sub/n.ipynb
+
+RUN | Read {"file_path": "$PROJ/f"} | '1\ta\n2'
+RUN | Read {"file_path": "$PROJ/sub/b"} | '1\tb\n2'
+RUN | Read {"file_path": "$PROJ/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Read {"file_path": "$PROJ/sub/n.ipynb"} | '[{"text": "<cell id=\\"c1\\">1</cell id=\\"c1\\">", "type": "text"}]'
+RUN | Edit {"file_path": "$PROJ/f", "old_string": "a", "new_string": "q"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'q'}
+RUN | Write {"file_path": "$PROJ/new", "content": "x"} | 'File created successfully at: B/w/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/new': 'x'}
+RUN | Write {"file_path": "$PROJ/f", "content": "zz"} | 'The file B/w/f has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/f': 'zz'}
+RUN | NotebookEdit {"notebook_path": "$PROJ/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Updated cell c1 with 2' | CHANGED {'w/n.ipynb': '{\n "cells": [\n  {\n   "cell_type": "code"'}
+RUN | Edit {"file_path": "$PROJ/sub/b", "old_string": "b", "new_string": "q"} | 'The file B/w/sub/b has been updated successfully. (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/b': 'q'}
+RUN | Write {"file_path": "$PROJ/sub/new", "content": "x"} | 'File created successfully at: B/w/sub/new (file state is current in your context — no need to Read it back)' | CHANGED {'w/sub/new': 'x'}
+RUN | NotebookEdit {"notebook_path": "$PROJ/sub/n.ipynb", "cell_id": "c1", "new_source": "2"} | 'Updated cell c1 with 2' | CHANGED {'w/sub/n.ipynb': '{\n "cells": [\n  {\n   "cell_type": "code"'}
+ASK | Write {"file_path": "$OUT/o/w", "content": "x"} | 'Path is outside allowed working directories'
+RUN | echo x > e1 | '(Bash completed with no output)' | CHANGED {'w/e1': 'x'}
+RUN | echo x > sub/e2 | '(Bash completed with no output)' | CHANGED {'w/sub/e2': 'x'}
+RUN | cat r > e3 | '(Bash completed with no output)' | CHANGED {'w/e3': 'R'}
+RUN | cat r > sub/e4 | '(Bash completed with no output)' | CHANGED {'w/sub/e4': 'R'}
+RUN | cat r >> sub/e4 | '(Bash completed with no output)' | CHANGED {'w/sub/e4': 'R\nR'}
+RUN | ls > sub/e5 | '(Bash completed with no output)' | CHANGED {'w/sub/e5': 'e1\ne3\nf\nn.ipynb\nnew\nr\nsub'}
+ASK | touch t1 | 'This command requires approval'
+ASK | touch sub/t2 | 'This command requires approval'
+ASK | cp r sub/c | 'This command requires approval'
+ASK | tee sub/t < r | 'This command requires approval'
+ASK | sed -i s/R/R/ r | 'This sed command may write files or run commands, and Claude Code could not check it'
+ASK | python3 -c 1 > sub/p | 'This command requires approval'
+ASK | echo x > $OUT/o/e | '(no reason)'
+RUN | cat r; echo y > sub/e6 | 'R' | CHANGED {'w/sub/e6': 'y'}
+RUN | cat r | sort > sub/e7 | '(Bash completed with no output)' | CHANGED {'w/sub/e7': 'R'}
+ASK | echo $HOME > sub/e8 | '(no reason)'
+ASK | mkdir sub/m | 'This command requires approval'
+RUN | git status > sub/g | '(Bash completed with no output)' | CHANGED {'w/sub/g': 'On branch master\n\nNo commits yet\n\nUntrac'}

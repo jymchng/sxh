@@ -1,0 +1,28 @@
+settings (--settings): {"permissions": {"allow": ["Bash(touch:*)", "Bash(mkdir *)", "Bash(rm:*)", "Bash(cp:*)"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+ASK | touch * | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch * q | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch s/* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch [a] | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | mkdir s/a* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | rm q* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | cp f s/* | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+RUN | touch q | '(Bash completed with no output)' | CHANGED {'w/q': ''}
+ASK | git -C . status | 'This command requires approval'
+ASK | git -C . status -s x | 'This command requires approval'
+RUN | git status -s x | '(Bash completed with no output)'
+RUN | git status x | 'On branch master\n\nNo commits yet\n\nnothing to commit (create/copy files and use "git add" to track)'
+ERR | git log x | "Exit code 128\nfatal: ambiguous argument 'x': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <comma"
+ASK | git -C s status | 'This command requires approval'
+ASK | git -C . log -1 | 'This command requires approval'
+ASK | echo "$HOME" | '(no reason)'
+ASK | echo $# | "A variable in this command can't be checked before it runs"
+ASK | echo "$#" | "Quoted text in this command can't be checked before it runs"
+ASK | echo $! | "A variable in this command can't be checked before it runs"
+ASK | echo "$HOME (a)" | '(no reason)'
+ASK | echo "$HOME)" | '(no reason)'
+ASK | echo "$HOME{a}" | '(no reason)'
+ASK | echo "$HOME;a" | '(no reason)'
+ASK | echo "$HOME|a" | '(no reason)'
+ASK | echo $HOME '(a)' | '(no reason)'

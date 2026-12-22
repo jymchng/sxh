@@ -25,4 +25,9 @@ const (
 const (
 	WorkspaceTrustGet = "workspace.trust.get"
 	WorkspaceTrustSet = "workspace.trust.set"
+	// WorkspaceImportsGet lists the files outside a folder that its
+	// instruction files import and the answer to the question about them;
+	// WorkspaceImportsSet records the answer.
+	WorkspaceImportsGet = "workspace.imports.get"
+	WorkspaceImportsSet = "workspace.imports.set"
 )

@@ -456,23 +456,13 @@ var gitBranchListFlags = map[string]bool{
 }
 
 func readOnlyGit(args []string) bool {
-	// Global options: only the harmless ones are accepted before the
-	// subcommand (-c can run arbitrary programs through configuration).
-	i := 0
-	for i < len(args) && strings.HasPrefix(args[i], "-") {
-		switch args[i] {
-		case "--no-pager", "--no-optional-locks", "--version":
-			i++
-		case "-C":
-			i += 2
-		default:
-			return false
-		}
+	// An option before the subcommand asks, -C and --no-pager included
+	// (Claude Code 2.1.354, live: docs/cc-parity/captures/cc-2.1.354/
+	// write-wildcards).
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return false
 	}
-	if i >= len(args) {
-		return i > 0 && args[i-1] == "--version"
-	}
-	sub, rest := args[i], args[i+1:]
+	sub, rest := args[0], args[1:]
 	if anyArg(rest, func(a string) bool {
 		return hasPrefixAny(a, "--output", "--exec", "--upload-pack", "--open-files-in-pager", "--ext-diff", "--textconv") || a == "-O"
 	}) {
@@ -588,6 +578,12 @@ func readOnlySegment(argv []string) bool {
 	if readOnlyNoArgs[name] {
 		return len(args) == 0
 	}
+	if name == "echo" {
+		// The callers know that its words are plain text, so they may hold
+		// any character: a "$" in single quotes runs (Claude Code 2.1.354,
+		// D354-78, live: docs/cc-parity/captures/cc-2.1.354/quoted-dollar).
+		return true
+	}
 	if readOnlyAnyArgs[name] {
 		return !anyArg(args, func(a string) bool { return strings.ContainsAny(a, "<>()$`|{}&;") })
 	}
@@ -619,7 +615,11 @@ func readOnlySegment(argv []string) bool {
 // commands with cd and git require permission checks for enhanced
 // security"). The paths it names are checked by the caller.
 func ReadOnlyShellCommand(cmd string) bool {
-	p := parseShell(cmd)
+	return readOnlyParse(cmd, parseShell(cmd))
+}
+
+// readOnlyParse is ReadOnlyShellCommand of a command already read.
+func readOnlyParse(cmd string, p shellParse) bool {
 	// A plain variable whose value is known ($HOME) does not stop the
 	// check where only echo prints it: Claude Code 2.1.351 runs
 	// `echo $HOME` as a read-only command (live, -p: permission_decision
@@ -693,10 +693,82 @@ const readOnlyReason = tools.ReadOnlyAllowReason
 // indicators, and not under a daemon configuration that denies by
 // default (sxh's own stricter policy).
 func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
+	p := parseShell(q.Resource)
+	return ReadOnlyShellCommand(q.Resource) && !quotedDollar(p) && !(q.HostPrompts && p.Opaque && !ruledWithoutVars(q, rs)) && runsUnasked(q, rs, floor)
+}
+
+// ruledWithoutVars reports an allow rule for a command that echoes $HOME.
+// Without one Claude Code 2.1.354 asks an SDK host about it, though it
+// runs in the terminal and in plain -p (live: docs/cc-parity/captures/
+// cc-2.1.354/quoted-dollar).
+func ruledWithoutVars(q Query, rs RuleSet) bool {
+	q.Resource = strings.ReplaceAll(q.Resource, "$", "")
+	return bestMatch(rs.All(), q, func(r PolicyRule) bool { return r.Effect == Allow }) != nil
+}
+
+// quotedDollar reports a "$" or a backquote that is only text in an
+// argument of a command other than echo. Claude Code 2.1.354 asks before
+// such a command though it only reads (a grep for "a$" at a line's end).
+func quotedDollar(p shellParse) bool {
+	for _, seg := range p.Segments {
+		argv := stripWrappers(seg)
+		if len(argv) > 1 && argv[0] != "echo" && anyArg(argv[1:], func(a string) bool { return strings.ContainsAny(a, "$`") }) {
+			return true
+		}
+	}
+	return false
+}
+
+// redirectAllowed is the allow rule for a read-only command whose output
+// is redirected to files, when Edit(path) allow rules cover every one of
+// them, as written and where it leads: Claude Code 2.1.354 runs it
+// (live: docs/cc-parity/captures/cc-2.1.354/edit-write-rules). A bare
+// Edit rule covers no redirection, and neither do rules for a command
+// with a variable in it.
+func redirectAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
+	if !isShellTool(q.Effects) {
+		return nil
+	}
+	p := parseShell(q.Resource)
+	if p.Opaque || len(p.Redirects) == 0 {
+		return nil
+	}
+	for _, seg := range p.Segments {
+		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == "cd" {
+			return nil // the file may lie elsewhere
+		}
+	}
+	var rule *PolicyRule
+	found := 0
+	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		if sp.Cmd != ">" {
+			continue
+		}
+		if sp.Glob || sp.Var || strings.ContainsAny(sp.Path, "{}") || climbs(sp.Given) || !sp.covered(rs, q) {
+			return nil
+		}
+		found++
+		if rule == nil {
+			rule = pathRuleCovering(rs, q, "Edit", sp.Path)
+		}
+	}
+	if found != len(p.Redirects) {
+		return nil
+	}
+	p.Redirects = nil
+	if !readOnlyParse(q.Resource, p) || quotedDollar(p) || !runsUnasked(q, rs, floor) {
+		return nil
+	}
+	return rule
+}
+
+// runsUnasked are the conditions of readOnlyShellCall on the call around
+// a command that only reads.
+func runsUnasked(q Query, rs RuleSet, floor string) bool {
 	if !isShellTool(q.Effects) || hasClass(q.Effects, EffectClassWrite) || floor != "" || rs.Default == Deny {
 		return false
 	}
-	if !ReadOnlyShellCommand(q.Resource) || shellOutsideReason(q, rs) != "" {
+	if shellOutsideReason(q, rs) != "" {
 		return false
 	}
 	if runsGit(q.Resource) && bareRepoIndicators(shellCwd(q)) {
