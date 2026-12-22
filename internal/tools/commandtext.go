@@ -115,6 +115,12 @@ func CommandText(o CommandOutcome) string {
 	return text
 }
 
+// SpaceNULs is a command's output as the model gets it: a space for each
+// NUL byte ("find -print0"). Some gateways refuse a request with one, and
+// then every later request of the conversation (Claude Code 2.1.354,
+// D354-65). The saved output keeps them.
+func SpaceNULs(s string) string { return strings.ReplaceAll(s, "\x00", " ") }
+
 // trimCommandOutput is Claude Code's reading of a successful command's
 // output: leading blank lines and trailing white space removed; the
 // indentation of the first line kept.
