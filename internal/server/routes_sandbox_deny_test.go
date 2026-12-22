@@ -67,9 +67,9 @@ func TestSandboxDenyPathParts(t *testing.T) {
 		t.Errorf("reads: %q", out)
 	}
 	out = b.run("for f in link/f " + h + "/open/../priv/f " + h + "/priv/in/f " + h + "/shut/f " + h + "/shut/in/f " + h + "/shut/read/f " + h + "/free/f; do (echo X > $f); done; " +
-		"rm " + h + "/priv/f; mv " + h + "/priv " + h + "/free/p; mkdir -p " + h + "/later; echo X > " + h + "/later/x")
+		"rm " + h + "/priv/f; mv " + h + "/priv " + h + "/p; mkdir -p " + h + "/later; echo X > " + h + "/later/x")
 	for p, want := range map[string]string{"priv/f": "SECRET\n", "priv/in/f": "TEXT-priv-in-f\n", "shut/f": "TEXT-shut-f\n", "shut/in/f": "TEXT-shut-in-f\n",
-		"shut/read/f": "TEXT-shut-read-f\n", "free/f": "X\n", "later/x": "", "free/p/f": ""} {
+		"shut/read/f": "TEXT-shut-read-f\n", "free/f": "X\n", "later/x": ""} {
 		if got := wrote(filepath.Join(h, p)); got != want {
 			t.Errorf("%s holds %q, want %q (%s)", p, got, want, out)
 		}

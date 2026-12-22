@@ -32,11 +32,17 @@ func TestRuleNote(t *testing.T) {
 		{Ask, "mcp__fs__read(d:/x)", drive("mcp__fs__read(d:/x)", "d")},
 		{Allow, "Bash(git * push)", "Bash(git * push)" + early + git},
 		{Allow, "Bash(git -C * status)", "Bash(git -C * status)" + early + git},
+		{Allow, "Bash(git a* push)", "Bash(git a* push)" + early + git},
+		{Allow, "Bash(git * * x)", "Bash(git * * x)" + early + git},
+		{Allow, "Bash(git * -x y)", "Bash(git * -x y)" + early + git},
+		{Allow, "Bash(git -c a*b * x)", "Bash(git -c a*b * x)" + early + git},
+		{Allow, "Bash(npm run* x)", "Bash(npm run* x)" + early + exact},
 		{Allow, "Bash(npm * run)", "Bash(npm * run)" + early + exact},
 		{Allow, "Bash(/usr/bin/git * push)", "Bash(/usr/bin/git * push)" + early + exact},
 		{Allow, "Bash(git * push:*)", "Bash(git * push:*)" + mixed + "will likely never match. Replace that * with the exact value you mean."},
 		{Allow, "Bash(ls *:*)", "Bash(ls *:*)" + mixed + "matches only commands containing a literal * at that position. Replace that * with the exact value you mean."},
 		{Deny, "Bash(git * push:*)", "Bash(git * push:*)" + mixed + "will likely never match. Use Bash(git * push*) for wildcard matching."},
+		{Deny, "Bash(ls *:*)", "Bash(ls *:*)" + mixed + "matches only commands containing a literal * at that position. Use Bash(ls *) for wildcard matching."},
 	} {
 		if got := RuleNote(c.rule, c.effect); got != c.want {
 			t.Errorf("%s %s:\n got %s\nwant %s", c.effect, c.rule, got, c.want)
@@ -44,7 +50,7 @@ func TestRuleNote(t *testing.T) {
 	}
 	for _, r := range []string{"Write", "Write(*)", "Write(a:b)", "Write(file_path:x)", "Write(src/:*)", "Edit(src/**)", "Edit(C:/x)", "Grep(b)", "Glob(a:b)",
 		"mcp__fs__read(C:/x)", "Bash", "Bash(*)", "Bash(ls:*)", "Bash(git *)", "Bash(git push * main)", "Bash(* --version)", "Bash(git* push)", "Bash(git *push)",
-		"Bash(FOO=1 git * push)", "Bash(git -C /x * push)", "Bash(git * *)", "Bash(git * -x)", `Bash(git \* push)`, `Bash(ls \*:*)`, "PowerShell(git * push)", "Bash(ls", ""} {
+		"Bash(FOO=1 git * push)", "Bash(git -C /x * push)", "Bash(git * *)", "Bash(git -c * *)", "Bash(git* * x)", "Bash(*/git * x)", "Bash(git push a* x)", "Bash(git -C x a* y)", "Bash(git * -x)", `Bash(git \* push)`, `Bash(ls \*:*)`, "PowerShell(git * push)", "Bash(ls", ""} {
 		if got := RuleNote(r, Allow); got != "" {
 			t.Errorf("allow %s: %s", r, got)
 		}

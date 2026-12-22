@@ -208,6 +208,50 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 	return tools.Result{}, false
 }
 
+// Claude Code 2.1.354's refusals outside a git repository. Its text for a
+// new worktree goes on about hooks for other version control systems,
+// which sxh does not have.
+const (
+	wtEnterNoGit  = "Cannot enter worktree: the current directory is not in a git repository."
+	wtCreateNoGit = "Cannot create a worktree: not in a git repository."
+)
+
+// RefuseEnterWorktree says why an EnterWorktree call cannot work, before
+// anybody is asked about it ("" when nothing speaks against it).
+func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.WorktreeEnter) string {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return ""
+	}
+	sess, err := m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil {
+		return ""
+	}
+	if req.Path == "" {
+		if worktreeSessionOf(sess) != nil && !isolated(sess) {
+			return wtAlreadyIn
+		}
+		return ""
+	}
+	if _, err := workspace.TopLevel(ctx, sess.WorkspacePath); err != nil && !gitRepositoryAt(sess.WorkspacePath) {
+		return wtEnterNoGit
+	}
+	return ""
+}
+
+// gitRepositoryAt reports a .git in dir or above it: git's own error says
+// more than that there is no repository.
+func gitRepositoryAt(dir string) bool {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return true
+		}
+		if d == filepath.Dir(d) {
+			return false
+		}
+	}
+}
+
 // EnterWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
 	s := m.s
@@ -229,6 +273,12 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	cur := sess.WorkspacePath
 	top, err := workspace.TopLevel(ctx, cur)
 	if err != nil {
+		if !gitRepositoryAt(cur) {
+			if req.Path != "" {
+				return wtError("%s", wtEnterNoGit)
+			}
+			return wtError("%s", wtCreateNoGit)
+		}
 		if req.Path != "" {
 			return wtError("Cannot enter worktree: %s is not in a git repository (%s).", cur, strings.TrimPrefix(err.Error(), "workspace: "))
 		}

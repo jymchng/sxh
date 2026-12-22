@@ -188,7 +188,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 		WorkingDirs: req.WorkingDirs, Path: req.Path,
 	}
-	if strings.HasPrefix(req.Tool, "mcp__") {
+	if readsInput(req.Tool) {
 		q.Input = req.Input
 	}
 	if req.About != nil {

@@ -73,9 +73,6 @@ var (
 	drivePath  = regexp.MustCompile(`^[A-Za-z]:[/\\]`)
 	// paramSpec is the "param:value" form of a rule's content.
 	paramSpec = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*:`)
-	// earlyWildcard is a shell rule with a "*" where options of the
-	// program may stand, before the rest of the command.
-	earlyWildcard = regexp.MustCompile(`^([^\s*]+)(?:\s+-[^\s*]*)*\s+\*\s+[^\s*-]`)
 )
 
 // RuleNote says what is wrong with a rule of the given effect that is
@@ -127,15 +124,39 @@ func RuleNote(rule string, effect Effect) string {
 	if effect != Allow {
 		return ""
 	}
-	m := earlyWildcard.FindStringSubmatch(spec)
-	if m == nil {
+	prog, early := earlyWildcard(spec)
+	if !early {
 		return ""
 	}
 	note := rule + " has a wildcard before the rest of the command, so it also matches any options inserted at that position and approves them without a prompt. "
-	if m[1] == "git" {
+	if prog == "git" {
 		return note + "For git, options such as -c and --exec-path can run arbitrary commands. Replace that * with the exact value you mean, or only use * after the subcommand (for example Bash(git status *))."
 	}
 	return note + "Replace that * with the exact value you mean, or only use * after the subcommand."
+}
+
+// earlyWildcard reports a shell rule with a "*" where options of the
+// program may stand, before the rest of the command: the first word after
+// the program and its options holds one, and a word that is neither an
+// option nor a "*" follows.
+func earlyWildcard(spec string) (prog string, early bool) {
+	words := strings.Fields(spec)
+	if len(words) < 3 || strings.Contains(words[0], "*") {
+		return "", false
+	}
+	i := 1
+	for i < len(words) && strings.HasPrefix(words[i], "-") && !hasWildcard(words[i]) {
+		i++
+	}
+	if i == len(words) || !hasWildcard(words[i]) {
+		return "", false
+	}
+	for _, w := range words[i+1:] {
+		if w != "*" && !strings.HasPrefix(w, "-") {
+			return words[0], true
+		}
+	}
+	return "", false
 }
 
 // hasWildcard reports a "*" that no backslash quotes.

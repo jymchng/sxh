@@ -122,6 +122,26 @@ func (t *enterWorktree) Summary(input json.RawMessage) string {
 	return "create a worktree and move the session into it"
 }
 
+// worktreeRefuser is a WorktreeMover that can say, before anybody is
+// asked, why EnterWorktree cannot work here.
+type worktreeRefuser interface {
+	RefuseEnterWorktree(ctx context.Context, req WorktreeEnter) string
+}
+
+// Validate implements tools.Validator: a call that cannot work is refused
+// before the user is asked about it (Claude Code 2.1.354, D354-80).
+func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) string {
+	r, ok := t.m.(worktreeRefuser)
+	if !ok {
+		return ""
+	}
+	var in struct{ Name, Path string }
+	if arg(input, &in) != nil || in.Name != "" && in.Path != "" {
+		return "" // Execute says what is wrong
+	}
+	return r.RefuseEnterWorktree(ctx, WorktreeEnter{Name: in.Name, Path: strings.TrimSpace(in.Path)})
+}
+
 func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var in struct {
 		Name *string `json:"name"`
