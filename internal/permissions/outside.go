@@ -220,6 +220,8 @@ type shellPath struct {
 	LinkItself bool
 	// Pwd: the word names the working directory by $PWD.
 	Pwd bool
+	// Var: a variable the command sets, or $PWD, is part of the word.
+	Var bool
 }
 
 // shellOutside is a shellPath outside the working directories.
@@ -330,7 +332,9 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 			}
 		}
 		sp.Pwd = strings.Contains(word, "$PWD") || strings.Contains(word, "${PWD}")
-		a, ok := shellHome(expandVars(word, vars), home)
+		expanded := expandVars(word, vars)
+		sp.Var = expanded != word
+		a, ok := shellHome(expanded, home)
 		if !ok {
 			sp.Path = a
 			out = append(out, sp)

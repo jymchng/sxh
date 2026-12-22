@@ -271,3 +271,44 @@ func TestFileToolsThroughLinks(t *testing.T) {
 		}
 	}
 }
+
+// A write through a link that leads out is refused under a rule on Bash
+// itself also where the command holds variables, arithmetic or a
+// background job; a read through one runs (Claude Code 2.1.354, live:
+// docs/cc-parity/captures/cc-2.1.354/link-writes).
+func TestLinkWritesBesideVariables(t *testing.T) {
+	w, _ := linkTree(t)
+	bash := linkRules(t, w, Allow, "Bash")
+	for _, cmd := range []string{
+		"echo $HOME > link", `echo "$HOME" > dlink/z`, "echo hi > link; cat $HOME/nope", "cat $HOME/nope; echo hi > link",
+		"A=1; echo hi > link", "A=1 touch dlink/z", "touch dlink/$HOME", "X=5; echo $X > dlink/z", "echo $((1+1)) > dlink/z",
+		`echo "$((2 * (1+1)))" > dlink/z`, "touch dlink/z &", "touch dlink/z & echo $HOME", "cp $HOME/q dlink/z", "rm dlink/f; echo $HOME",
+		"touch gdir/a; echo $HOME", "echo $HOME > gdir/hooks/pre-commit", "cp link got; echo $HOME", "rm link; echo $HOME",
+		"while false; do touch dlink/z; done; echo $HOME", "rm dlink; mkdir dlink; echo hi > dlink/x; cat dlink/x; cat $HOME/x",
+	} {
+		if v := Evaluate(linkQuery(w, cmd, ModeDefault), bash); v.Effect != Ask || !strings.Contains(v.Reason, "symlink") && !strings.Contains(v.Reason, "symbolic link") {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+		if v := Evaluate(linkQuery(w, cmd, ModeBypass), bash); v.Effect != Allow {
+			t.Errorf("bypassPermissions %s: %+v", cmd, v)
+		}
+	}
+	for _, cmd := range []string{
+		"cat link", "ls dlink", "cat < link", "cat link > got", "cat link; echo $HOME", "echo hi > inlink; echo $HOME", "echo $((1+1)) > in.txt",
+		"echo hi > $PWD/dlink/z", "D=dlink; touch $D/z", "echo $(date) > dlink/z", "echo hi > dlink/z; echo `date`", "bash -c 'echo hi > dlink/z'",
+	} {
+		if v := Evaluate(linkQuery(w, cmd, ModeDefault), bash); v.Effect != Allow {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+	}
+}
+
+func TestArithmeticEnd(t *testing.T) {
+	for s, want := range map[string]int{
+		"$((1+1))": 7, "$((2*(a+1))) x": 11, "$((ls))": 6, "$((ls) )": 0, "$((a)+(b))": 0, "$(ls)": 0, "$((`ls`))": 0, "$(($(ls)))": 0, "$((1": 0, "$x": 0,
+	} {
+		if got := arithmeticEnd([]rune(s), 0); got != want {
+			t.Errorf("%s: %d, want %d", s, got, want)
+		}
+	}
+}
