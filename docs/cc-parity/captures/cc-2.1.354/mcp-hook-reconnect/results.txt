@@ -1,1 +1,44 @@
 D denied by hook, B blocked by onFailure, R ran unguarded, A answered, e error; /N calls the server got
+http-always404-block-hook      2.1.354: BBBB/8 | after: BBBB/8
+http-always404-none-hook       2.1.354: RRRR/8 | after: RRRR/8
+http-always404-none-model      2.1.354: eeee/7 | after: eeee/8
+http-badreq-none-hook          2.1.354: DDDD/7 | before: DRRD/3 | after: DDDD/7
+http-down-block-hook           2.1.354: DBBB/1 | before: DBBB/1 | after: DBBB/1
+http-down-none-hook            2.1.354: DRRR/1 | before: DRRR/1 | after: DRRR/1
+http-down2-block-hook          2.1.354: DBBB/1 | before: DBBB/1 | after: DBBB/1
+http-down2-none-hook           2.1.354: DRDD/4 DRRD/3 | before: DRRD/3 | after: DRDD/4
+http-down2-none-model          2.1.354: Aeee/1 | before: Aeee/1 | after: Aeee/1
+http-down8-none-hook           2.1.353: DRRDDDDDDD/9 | 2.1.354: DRRRDDDDDD/7 | before: DRRRRDDDDD/7 | after: DRRDDDDDDD/9
+http-drop+ro-none-model        2.1.354: eeee/5 | before: eeee/4 | after: eeee/4
+http-drop-block-hook           2.1.353: BBBBBBBBBB/10 | 2.1.354: BBBB/4 BBBBBBBBBB/10 | before: BBBB/4 | after: BBBB/4
+http-drop-none-hook            2.1.354: RRRR/4 RRRRRRRRRR/10 | before: RRRR/4 | after: RRRR/4
+http-drop-none-model           2.1.354: eeee/4 | before: eeee/4 | after: eeee/4
+http-droponce+ro-none-model    2.1.354: AeAA/4 | before: AeAA/4 | after: AeAA/4
+http-droponce-block-hook       2.1.354: DBDD/4 | before: DBDD/4 | after: DBDD/4
+http-droponce-none-hook        2.1.354: DRDD/4 | before: DRDD/4 | after: DRDD/4
+http-droponce-none-model       2.1.354: AeAA/4 | before: AeAA/4 | after: AeAA/4
+http-expire+ro-none-model      2.1.354: AeeA/4
+http-expire-block-hook         2.1.354: DDDD/7 | before: DBBB/2 | after: DDDD/7
+http-expire-none-hook          2.1.354: DDDD/7 | before: DRDR/4 | after: DDDD/7
+http-expire-none-model         2.1.354: AeAA/5 AeAA/6 | before: Aeee/2 | after: AAAA/7
+http-gexpire-none-hook         2.1.354: DDDD/6 DDDD/7 | before: DRDR/4 | after: DDDD/7
+http-gexpire-none-model        2.1.354: AAAA/6 AeAA/5 | before: Aeee/2 | after: AAAA/7
+http-grestart-block-hook       2.1.354: DBDD/5 | before: DBBB/3 | after: DBDD/5
+http-grestart-none-hook        2.1.354: DRDD/5 | before: DRRD/4 | after: DRDD/5
+http-par404-none-hook          2.1.353: DDDD/10 | 2.1.354: DDDD/10 | before: DRDD/8 | after: DDDD/10
+http-pardrop-none-hook         2.1.353: DDDD/16 | 2.1.354: DDDD/16 | before: DDDD/16 | after: DDDD/16
+http-restart-block-hook        2.1.354: DBDD/5 | before: DBBB/3 | after: DBDD/5
+http-restart-none-hook         2.1.354: DRDD/5 | before: DRRD/4 | after: DRDD/5
+http-slowforget-none-hook      2.1.354: DDDD/5 | before: DDRD/4 | after: DDDD/5
+http-ssecut-none-hook          2.1.354: /1
+http-ssecutonce-none-hook      2.1.354: D/2 | after: D/2
+http-sserestart-none-hook      2.1.354: D/2
+stdio-after-block-hook         2.1.354: DDDD/4 | before: DBBB/1 | after: DDDD/4
+stdio-after-none-hook          2.1.354: DDDD/4 | before: DRDR/2 | after: DDDD/4
+stdio-after-none-model         2.1.354: AAAA/4 | before: AeeA/2 | after: AAAA/4
+stdio-exit-block-hook          2.1.354: BBBB/4 | before: BBBB/1 | after: BBBB/4
+stdio-exit-none-hook           2.1.354: RRRR/4 | before: RRRR/4 | after: RRRR/4
+stdio-exit-none-model          2.1.354: eeee/4 | before: eeee/2 | after: eeee/4
+stdio-exitonce+ro-none-model   2.1.354: AeAA/4 | before: AeeA/3 | after: AeAA/4
+stdio-exitonce-block-hook      2.1.354: DBDD/4 | before: DBBB/2 | after: DBDD/4
+stdio-exitonce-none-hook       2.1.354: DRDD/4 | before: DRDD/4 | after: DRDD/4
