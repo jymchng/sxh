@@ -385,7 +385,9 @@ func (s *Service) CheckAmended(ctx context.Context, req tools.CheckRequest) (boo
 	s.recordBlocked(ctx, req, q, v)
 	reason := v.Reason
 	if req.CallID != "" {
-		reason = s.modelDenial(ctx, req, reason)
+		if reason = v.Denial; reason == "" {
+			reason = s.modelDenial(ctx, req, v.Reason)
+		}
 	}
 	return false, reason, nil
 }
@@ -414,6 +416,9 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		return true, v.Reason, nil
 	case Deny:
 		s.recordBlocked(ctx, req, q, v)
+		if v.Denial != "" && req.CallID != "" {
+			return false, v.Denial, nil
+		}
 		return false, v.Reason, nil
 	}
 	if v.ClassifyFirst && s.classify != nil && s.cardScope(ctx, req, q) != "" {

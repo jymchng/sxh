@@ -211,6 +211,9 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
 			}
+			if effect != Allow && strings.HasSuffix(strings.TrimSpace(spec), "/") {
+				pat += "/*" // the folder's contents, not the folder itself
+			}
 			r.Match, r.ResourcePattern = MatchPath, pat
 		case isAlias && searchTools[tool]:
 			continue
@@ -362,6 +365,26 @@ func MatchPathRule(pattern, workspaceRoot, resource string) bool {
 	}
 	re := pathGlobRegexp(pattern)
 	return re != nil && re.MatchString(abs)
+}
+
+// MatchDenyPathRule is MatchPathRule for a deny or ask rule and an
+// absolute path: case is ignored, and "dir/**" also covers the folder
+// itself (Claude Code 2.1.354, live: with Read(secret/**) denied,
+// `ls secret` and `cat Secret/s` are refused).
+func MatchDenyPathRule(pattern, resource string) bool {
+	abs := strings.ToLower(absResource("", resource))
+	if abs == "" {
+		return false
+	}
+	pattern = strings.ToLower(pattern)
+	if re := pathGlobRegexp(pattern); re != nil && re.MatchString(abs) {
+		return true
+	}
+	if dir, ok := strings.CutSuffix(pattern, "/**"); ok && dir != "" {
+		re := pathGlobRegexp(dir)
+		return re != nil && re.MatchString(abs)
+	}
+	return false
 }
 
 // MatchDomainRule reports whether a host pattern ("example.com",

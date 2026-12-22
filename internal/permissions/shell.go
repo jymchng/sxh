@@ -641,76 +641,39 @@ func positional(args []string) []string {
 
 var fileCommands = map[string]bool{"mkdir": true, "touch": true, "mv": true, "cp": true, "rm": true, "rmdir": true}
 
-// insideWorkspace reports whether a path argument of a shell command stays
-// inside root, returning its cleaned slash-separated path relative to
-// root. Home-relative and escaping paths are outside.
-func insideWorkspace(root, arg string) (string, bool) {
-	if arg == "" || strings.HasPrefix(arg, "~") {
-		return "", false
-	}
-	if filepath.IsAbs(arg) {
-		if root == "" {
-			return "", false
-		}
-		rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(arg))
-		if err != nil {
-			return "", false
-		}
-		arg = rel
-	}
-	clean := path.Clean(filepath.ToSlash(arg))
-	if clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", false
-	}
-	return clean, true
+// WorkspaceFileCommand is workspaceFileCommand for a command that starts
+// in the workspace root, the only working directory, without rules.
+func WorkspaceFileCommand(cmd, root string) bool {
+	return workspaceFileCommand(Query{Resource: cmd, WorkspaceRoot: root}, RuleSet{})
 }
 
-// WorkspaceFileCommand reports whether cmd consists only of common file
-// commands (mkdir, touch, cp, rm, rmdir, a plain in-place sed
+// workspaceFileCommand reports whether the command of q consists only of
+// common file commands (mkdir, touch, cp, rm, rmdir, a plain in-place sed
 // substitution), optionally mixed with read-only commands, and of output
-// redirections, whose every path stays inside the workspace root and
-// touches neither a protected path nor the root itself. Such commands
-// are auto-approved in acceptEdits mode, and auto mode runs them without
-// its classifier (Claude Code 2.1.351, live: `echo inside > inside.txt
-// && cat inside.txt`, `echo x >> f`, `cat f > g`, `sed -i s/a/b/ f` are
-// accepted in acceptEdits mode and, by the mode, in auto mode; a
-// redirection of a command that is neither read-only nor a file command
-// (`python3 -c … > out.txt`), one after a cd, and one to a path outside
-// or to a settings file are not).
-func WorkspaceFileCommand(cmd, root string) bool {
-	p := parseShell(cmd)
+// redirections, whose every path lies in the working directories, as it
+// is written and where its links lead, or is covered by Edit rules, and
+// touches neither a protected path nor a working directory itself. Such
+// commands are auto-approved in acceptEdits mode, and auto mode runs them
+// without its classifier (Claude Code 2.1.351, live: `echo inside >
+// inside.txt && cat inside.txt`, `echo x >> f`, `cat f > g`, `sed -i
+// s/a/b/ f` are accepted in acceptEdits mode and, by the mode, in auto
+// mode; a redirection of a command that is neither read-only nor a file
+// command (`python3 -c … > out.txt`), one after a cd, and one to a path
+// outside or to a settings file are not). Claude Code 2.1.354 also asks
+// for a path with a wildcard or with ".." behind a folder, for cp with
+// any option and for touch with one.
+func workspaceFileCommand(q Query, rs RuleSet) bool {
+	p := parseShell(q.Resource)
 	if p.Opaque || len(p.Segments) == 0 {
 		return false
 	}
-	// inside: a path the command may write.
-	inside := func(a string) bool {
-		rel, ok := insideWorkspace(root, a)
-		if !ok || rel == "." || strings.ContainsAny(rel, "*?[") {
-			return false
-		}
-		return ProtectedPath(filepath.Join(root, rel)) == ""
-	}
-	found := false
-	for _, t := range p.Redirects {
-		if !inside(t) {
-			return false
-		}
-		found = true
-	}
+	found := len(p.Redirects) > 0
 	for _, seg := range p.Segments {
 		argv := stripWrappers(seg)
-		if len(argv) == 0 {
-			return false
+		if len(argv) == 0 || argv[0] == "cd" {
+			return false // after cd the relative paths start elsewhere
 		}
-		if argv[0] == "cd" {
-			return false // later relative paths would no longer be checkable
-		}
-		if files, ok := sedSubstitutes(argv); ok {
-			for _, f := range files {
-				if !inside(f) {
-					return false
-				}
-			}
+		if _, ok := sedSubstitutes(argv); ok {
 			found = true
 			continue
 		}
@@ -721,41 +684,47 @@ func WorkspaceFileCommand(cmd, root string) bool {
 			}
 			return false
 		}
+		option := func(a string) bool { return strings.HasPrefix(a, "-") && a != "-" }
+		if argv[0] == "cp" && anyArg(argv[1:], option) ||
+			argv[0] == "touch" && anyArg(argv[1:], func(a string) bool { return a != "--" && option(a) }) {
+			return false
+		}
+		operands := len(positional(argv[1:]))
+		for i, a := range argv {
+			if a == "--" {
+				operands += len(argv) - i - 1
+				break
+			}
+		}
+		if operands == 0 {
+			return false
+		}
 		found = true
-		targets := 0
-		flags := true
-		// cp only reads its sources: one in a protected folder (a
-		// skill, an agent, a command) is no edit of it (Claude Code
-		// 2.1.346). It must still lie inside the workspace.
-		readOnly := map[string]bool{}
-		if argv[0] == "cp" {
-			read, _ := cpOperands(argv[1:])
-			for _, a := range read {
-				readOnly[a] = true
-			}
+	}
+	if !found {
+		return false
+	}
+	dirs := workingDirs(q)
+	real := realDirs(dirs)
+	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		outside := sp.outsideOf(dirs, real)
+		if outside && !sp.covered(rs, q) {
+			return false
 		}
-		for _, a := range argv[1:] {
-			if flags && a == "--" {
-				flags = false
-				continue
-			}
-			if flags && strings.HasPrefix(a, "-") {
-				continue
-			}
-			targets++
-			rel, ok := insideWorkspace(root, a)
-			if !ok || rel == "." || strings.ContainsAny(rel, "*?[") && strings.Trim(rel, "*?./") == "" {
-				return false
-			}
-			if ProtectedPath(filepath.Join(root, rel)) != "" && !readOnly[a] {
-				return false
-			}
+		if !sp.Write {
+			continue
 		}
-		if targets == 0 {
+		if sp.Glob || sp.Unsettled || !outside && (climbs(sp.Given) || oneOf(sp.Path, dirs...)) {
+			return false
+		}
+		if (ProtectedPath(sp.Path) != "" || ProtectedPath(sp.Real) != "" && !sp.LinkItself) && (sp.Edits || !readableConfig(sp.Real)) {
+			return false
+		}
+		if sp.LinkItself && ProtectedPath(sp.Real) != "" {
 			return false
 		}
 	}
-	return found
+	return true
 }
 
 // sedSubstitution is the one sed expression accept edits takes: a single

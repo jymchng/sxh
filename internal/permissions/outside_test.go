@@ -122,7 +122,7 @@ func TestOutsideDenyRuleWins(t *testing.T) {
 func TestOutsideSymlinkEscapeAsks(t *testing.T) {
 	q := pathQ("Read", "notes", "/work/proj/notes", "/home/u/secret", false, true, ModeDefault)
 	v := Evaluate(q, shipped())
-	if v.Effect != Ask || v.Reason != "sxh requested permissions to read from /work/proj/notes, but you haven't granted it yet." {
+	if v.Effect != Ask || v.Reason != "sxh requested permissions to read from /work/proj/notes, but you haven't granted it yet. /work/proj/notes resolves through a symlink to /home/u/secret, which is outside the allowed working directories." {
 		t.Fatalf("symlink escape = %+v", v)
 	}
 	// A grant for the workspace does not cover where the link lands.

@@ -2,8 +2,10 @@ package permissions
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -95,9 +97,13 @@ func outsideReason(q Query) string {
 	if q.Path.Write {
 		verb = "write to"
 	}
-	// Claude Code 2.1.351 (W-13) says no more: no second sentence about
-	// the working directories or the target of a link.
-	return fmt.Sprintf("sxh requested permissions to %s %s, but you haven't granted it yet.", verb, q.Path.Abs)
+	reason := fmt.Sprintf("sxh requested permissions to %s %s, but you haven't granted it yet.", verb, q.Path.Abs)
+	if link := outsideLinkText(q); link != "" {
+		// Claude Code 2.1.354 names the target of a link that leaves
+		// the working directories, and nothing more elsewhere.
+		reason += " " + link
+	}
+	return reason
 }
 
 // liftsOutside reports whether the rule that allowed a call may also
@@ -195,12 +201,111 @@ type shellPath struct {
 	// the command naming it, ">" for an output redirection and "<" for
 	// an input redirection.
 	Path, Cmd string
-	// Write: the command creates, changes or removes the path.
+	// Write: the command creates, changes or removes the path (cp and mv:
+	// all they name).
 	Write bool
+	// Reads and Edits: what the command does with this very path. cp
+	// reads its sources and edits its destination, mv both reads and
+	// edits its sources, sed -i its files; a deny rule on Read or Edit
+	// binds accordingly (shelldeny.go).
+	Reads, Edits bool
+	// Given is Path before ".." is worked out; Real is where it leads on
+	// disk (followPath). Unsettled: that could not be told.
+	Given, Real string
+	Unsettled   bool
+	// Glob: the word holds a wildcard, Path is the folder it expands in.
+	Glob bool
+	// LinkItself: the only operand of an rm is a symbolic link, named
+	// without a trailing slash: rm removes the link alone.
+	LinkItself bool
+	// Pwd: the word names the working directory by $PWD.
+	Pwd bool
 }
 
 // shellOutside is a shellPath outside the working directories.
 type shellOutside = shellPath
+
+// givenPath is an absolute path as Claude Code shows it when a link is
+// on it: "." and doubled or trailing slashes are dropped, ".." stays.
+func givenPath(a string) string {
+	var parts []string
+	for _, c := range strings.Split(filepath.ToSlash(a), "/") {
+		if c != "" && c != "." {
+			parts = append(parts, c)
+		}
+	}
+	return "/" + strings.Join(parts, "/")
+}
+
+// findValues are the options of find whose value is no path.
+var findValues = map[string]bool{"-name": true, "-iname": true, "-regex": true, "-iregex": true, "-type": true,
+	"-maxdepth": true, "-mindepth": true, "-size": true, "-mtime": true, "-mmin": true, "-perm": true, "-user": true, "-group": true}
+
+// shellKeywords may stand before a command of a compound statement.
+var shellKeywords = map[string]bool{"if": true, "then": true, "elif": true, "else": true, "do": true, "while": true, "until": true, "!": true, "{": true}
+
+// simpleCommand strips what may stand before the program of a simple
+// command: a keyword of a compound statement (then cat f), VAR=value,
+// the wrappers (timeout 5) and env without options.
+func simpleCommand(argv []string) []string {
+	for len(argv) > 0 {
+		switch {
+		case shellKeywords[argv[0]], envAssignRe.MatchString(argv[0]):
+			argv = argv[1:]
+			continue
+		case len(argv) > 1 && argv[0] == "env" && !strings.HasPrefix(argv[1], "-"):
+			argv = argv[1:]
+			continue
+		}
+		rest := stripWrappers(argv)
+		if len(rest) == len(argv) {
+			return argv
+		}
+		argv = rest
+	}
+	return argv
+}
+
+// shellVars are the variables a command sets to plain text in commands
+// of their own (F=a.txt; cat $F), with the working directory as PWD.
+func shellVars(p shellParse, cwd string) map[string]string {
+	vars := map[string]string{}
+	if cwd != "" {
+		vars["PWD"] = cwd
+	}
+	for _, seg := range p.Segments {
+		if len(seg) > 1 && seg[0] == "export" {
+			seg = seg[1:]
+		}
+		for i, w := range seg {
+			if !envAssignRe.MatchString(w) {
+				break
+			}
+			if i == len(seg)-1 {
+				for _, w := range seg {
+					name, v, _ := strings.Cut(w, "=")
+					vars[strings.TrimSuffix(name, "+")] = expandVars(v, vars)
+				}
+			}
+		}
+	}
+	return vars
+}
+
+var variableRe = regexp.MustCompile(`\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})`)
+
+// expandVars replaces the variables of vars in a word; others stay.
+func expandVars(w string, vars map[string]string) string {
+	if !strings.Contains(w, "$") {
+		return w
+	}
+	return variableRe.ReplaceAllStringFunc(w, func(m string) string {
+		if v, ok := vars[strings.Trim(m, "${}")]; ok {
+			return v
+		}
+		return m
+	})
+}
 
 // shellPaths lists the paths a shell command names, as arguments of a
 // path command (relative ones taken from the shell's directory cwd; ""
@@ -209,72 +314,108 @@ type shellOutside = shellPath
 // directory the later relative arguments are taken from.
 func shellPaths(cmd, home, cwd string) []shellPath {
 	p := parseShell(cmd)
+	vars := shellVars(p, cwd)
 	var out []shellPath
-	check := func(a, name string, write bool) string {
-		a, ok := shellHome(a, home)
+	check := func(word string, sp shellPath) string {
+		sp.Pwd = strings.Contains(word, "$PWD") || strings.Contains(word, "${PWD}")
+		a, ok := shellHome(expandVars(word, vars), home)
 		if !ok {
-			out = append(out, shellPath{Path: a, Cmd: name, Write: write})
+			sp.Path = a
+			out = append(out, sp)
 			return ""
 		}
-		a = globBase(a)
+		slash := strings.HasSuffix(a, "/")
+		if g := globBase(a); g != a {
+			a, sp.Glob = g, true
+		}
 		if !filepath.IsAbs(a) {
 			if cwd == "" {
 				return ""
 			}
-			a = filepath.Join(cwd, a)
+			a = cwd + "/" + a
 		}
 		c := path.Clean(filepath.ToSlash(a))
 		if c == "/dev/null" || strings.HasPrefix(c, "/dev/std") || strings.HasPrefix(c, "/dev/fd/") || c == "/dev/tty" {
 			return c
 		}
-		out = append(out, shellPath{Path: c, Cmd: name, Write: write})
+		sp.Path, sp.Given = c, givenPath(a)
+		sp.Real, sp.Unsettled = followPath(a)
+		if sp.LinkItself = sp.LinkItself && !slash && !sp.Glob; sp.LinkItself {
+			st, err := os.Lstat(a)
+			sp.LinkItself = err == nil && st.Mode()&os.ModeSymlink != 0
+		}
+		out = append(out, sp)
 		return c
 	}
 	for _, t := range p.Redirects {
-		check(t, ">", true)
+		check(t, shellPath{Cmd: ">", Write: true, Edits: true})
 	}
 	for _, t := range p.Inputs {
-		check(t, "<", false)
+		check(t, shellPath{Cmd: "<", Reads: true})
 	}
+	depth := 0 // open "(" of subshells, glued to the words around them
 	for _, seg := range p.Segments {
-		argv := stripWrappers(seg)
-		// A bare `env` in front runs the command as written.
-		for len(argv) > 1 && argv[0] == "env" && !strings.HasPrefix(argv[1], "-") && !strings.Contains(argv[1], "=") {
-			argv = stripWrappers(argv[1:])
+		argv := append([]string(nil), seg...)
+		for len(argv) > 0 && strings.HasPrefix(argv[0], "(") {
+			depth++
+			if argv[0] = argv[0][1:]; argv[0] == "" {
+				argv = argv[1:]
+			}
+		}
+		for last := len(argv) - 1; last >= 0 && depth > 0 && strings.HasSuffix(argv[last], ")"); depth-- {
+			argv[last] = strings.TrimSuffix(argv[last], ")")
+		}
+		if argv = simpleCommand(argv); len(argv) == 0 {
+			continue
 		}
 		name := argv[0]
 		_, read := shellReadVerbs[name]
 		write := shellWriteCommands[name]
-		if len(argv) < 2 || (!read && !write) {
+		if !read && !write {
 			continue
 		}
-		if name == "sed" {
-			for _, a := range argv[1:] {
-				if a == "--in-place" || strings.HasPrefix(a, "--in-place=") ||
-					(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'i')) {
-					write = true
-				}
+		if len(argv) == 1 {
+			if (name == "ls" || name == "find") && cwd != "" {
+				check(".", shellPath{Cmd: name, Reads: true})
 			}
+			continue
+		}
+		if name == "sed" && sedInPlace(argv[1:]) {
+			write = true
+		}
+		var sources, targets []string
+		if name == "cp" || name == "mv" {
+			sources, targets = cpOperands(argv[1:])
 		}
 		skip := patternFirst[name]
-		if name == "grep" || name == "egrep" || name == "fgrep" || name == "rg" || name == "sed" {
+		if skip && name != "tr" {
 			// -e and -f give the pattern or script: every operand is a path.
 			for _, a := range argv[1:] {
-				if a == "-e" || a == "-f" || strings.HasPrefix(a, "--regexp") || strings.HasPrefix(a, "--file") || strings.HasPrefix(a, "--expression") {
+				if a == "-f" || strings.HasPrefix(a, "--file") || a == "--from-file" ||
+					name != "awk" && name != "jq" && (a == "-e" || strings.HasPrefix(a, "--regexp") || strings.HasPrefix(a, "--expression")) {
 					skip = false
 				}
 			}
 		}
 		flags := true
 		first := ""
-		for _, a := range argv[1:] {
+		from, operands := len(out), 0
+		for i := 1; i < len(argv); i++ {
+			a := argv[i]
 			if flags && a == "--" {
 				flags = false
 				continue
 			}
+			sp := shellPath{Cmd: name, Write: write, Reads: read, Edits: write}
+			if name == "cp" || name == "mv" {
+				src := oneOf(a, sources...)
+				sp.Reads, sp.Edits = src, !src || name == "mv" || oneOf(a, targets...)
+			}
 			if flags && strings.HasPrefix(a, "-") && a != "-" {
-				if i := strings.IndexByte(a, '='); i > 0 {
-					check(a[i+1:], name, write) // --file=/etc/x
+				if name == "find" && findValues[a] {
+					i++
+				} else if j := strings.IndexByte(a, '='); j > 0 {
+					check(a[j+1:], sp) // --file=/etc/x
 				}
 				continue
 			}
@@ -285,10 +426,20 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 			if a == "-" {
 				continue
 			}
-			c := check(a, name, write)
+			operands++
+			sp.LinkItself = name == "rm"
+			c := check(a, sp)
 			if first == "" {
 				first = c
 			}
+		}
+		if operands > 1 {
+			for i := from; i < len(out); i++ {
+				out[i].LinkItself = false
+			}
+		}
+		if operands == 0 && (name == "ls" || name == "find") && cwd != "" {
+			check(".", shellPath{Cmd: name, Reads: true})
 		}
 		if name == "cd" && first != "" {
 			cwd = first
@@ -297,12 +448,38 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 	return out
 }
 
+// realDirs are the working directories with their own links followed.
+func realDirs(dirs []string) []string {
+	out := append([]string(nil), dirs...)
+	for _, d := range dirs {
+		if real, _ := followPath(d); real != filepath.Clean(d) {
+			out = append(out, real)
+		}
+	}
+	return out
+}
+
+// outsideOf reports whether the path lies outside dirs. A command that
+// only reads is judged by where the path leads; one that writes also by
+// how the path is written (Claude Code 2.1.354, live:
+// docs/cc-parity/captures/cc-2.1.354/paths).
+func (sp shellPath) outsideOf(dirs, real []string) bool {
+	if !filepath.IsAbs(sp.Path) {
+		return true
+	}
+	if !inWorkingDirs(real, sp.Real) {
+		return true
+	}
+	return sp.Write && !inWorkingDirs(dirs, sp.Path)
+}
+
 // shellOutsidePaths lists the paths of shellPaths that lie outside dirs
 // (and those that cannot be resolved before the command runs).
 func shellOutsidePaths(cmd string, dirs []string, home, cwd string) []shellOutside {
 	var out []shellOutside
+	real := realDirs(dirs)
 	for _, sp := range shellPaths(cmd, home, cwd) {
-		if !filepath.IsAbs(sp.Path) || !inWorkingDirs(dirs, sp.Path) {
+		if sp.outsideOf(dirs, real) {
 			out = append(out, sp)
 		}
 	}
@@ -338,20 +515,44 @@ func shellCwd(q Query) string {
 // Read(//dir/**) settings rule. Claude Code checks the paths a read
 // command names against its Read rules.
 func readRuleCovers(rs RuleSet, q Query, p string) bool {
-	rq := Query{Tool: "Read", Resource: p, Effects: []string{EffectClassRead}, Mode: q.Mode,
+	return pathRuleCovering(rs, q, "Read", p) != nil
+}
+
+// pathRuleCovering returns the allow rule on tool (Read or Edit) with a
+// path pattern that covers the path p, nil when there is none.
+func pathRuleCovering(rs RuleSet, q Query, tool, p string) *PolicyRule {
+	class := EffectClassRead
+	if tool != "Read" {
+		class = EffectClassWrite
+	}
+	rq := Query{Tool: tool, Resource: p, Effects: []string{class}, Mode: q.Mode,
 		WorkspaceRoot: q.WorkspaceRoot, Home: q.Home, WorkingDirs: q.WorkingDirs,
-		Path: &tools.PathInfo{Given: p, Abs: p, Real: p, Outside: true}}
+		Path: &tools.PathInfo{Given: p, Abs: p, Real: p, Outside: true, Write: tool != "Read"}}
 	return bestMatch(rs.All(), rq, func(r PolicyRule) bool {
 		return r.Effect == Allow && r.ResourcePattern != "" && r.ResourcePattern != "*"
-	}) != nil
+	})
+}
+
+// covered reports whether allow rules lift the check of a path outside:
+// a Read rule on where a read path leads; for a write, Edit rules that
+// cover both the path as written and where it leads (Claude Code
+// 2.1.354, live: a rule on the target of a link alone does not).
+func (sp shellPath) covered(rs RuleSet, q Query) bool {
+	if !filepath.IsAbs(sp.Path) || sp.Unsettled {
+		return false
+	}
+	if !sp.Write {
+		return readRuleCovers(rs, q, sp.Real)
+	}
+	return pathRuleCovering(rs, q, "Edit", sp.Path) != nil && (sp.Real == sp.Path || pathRuleCovering(rs, q, "Edit", sp.Real) != nil)
 }
 
 // shellOutsideHit returns the first path outside the working
-// directories a shell command names that no Read rule covers (nil when
-// there is none).
+// directories a shell command names that no Read or Edit rule covers
+// (nil when there is none).
 func shellOutsideHit(q Query, rs RuleSet) *shellOutside {
 	for _, h := range shellOutsidePaths(q.Resource, workingDirs(q), q.Home, shellCwd(q)) {
-		if !h.Write && filepath.IsAbs(h.Path) && readRuleCovers(rs, q, h.Path) {
+		if h.covered(rs, q) {
 			continue
 		}
 		h := h
@@ -379,17 +580,29 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 	if h == nil {
 		return ""
 	}
-	dirs := quotedDirs(workingDirs(q))
+	if h.Write {
+		if h.Glob && h.Cmd != ">" {
+			return wildcardText
+		}
+		if why := linkText(q, *h); why != "" {
+			return why
+		}
+	}
+	dirs, shown := quotedDirs(workingDirs(q)), h.Path
+	if _, err := os.Lstat(h.Real); err == nil && !h.Write {
+		// A read is named by the file it reaches.
+		shown = h.Real
+	}
 	switch {
 	case h.Cmd == ">":
 		return fmt.Sprintf("Output redirection to '%s' needs approval. The path is outside the working directories for this session (%s). Allowing runs the command as written.", h.Path, dirs)
 	case h.Cmd == "<":
-		return fmt.Sprintf("Input redirection from '%s' was blocked. For security, sxh may only read files in the allowed working directories for this session: %s.", h.Path, dirs)
+		return fmt.Sprintf("Input redirection from '%s' was blocked. For security, sxh may only read files in the allowed working directories for this session: %s.", shown, dirs)
 	case h.Write:
 		return fmt.Sprintf("%s in '%s' needs approval. The path is outside the working directories for this session (%s). Allowing runs the command as written.", h.Cmd, h.Path, dirs)
 	}
 	return fmt.Sprintf("%s in '%s' was blocked. For security, sxh may only %s the allowed working directories for this session: %s.",
-		h.Cmd, h.Path, shellReadVerbs[h.Cmd], dirs)
+		h.Cmd, shown, shellReadVerbs[h.Cmd], dirs)
 }
 
 // shellOutsideWriteReason is shellOutsideReason for the first path the
@@ -417,6 +630,15 @@ func shellInsideWriteReason(q Query) string {
 		if !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
 			continue
 		}
+		if h.Cmd != ">" && h.Glob {
+			return wildcardText
+		}
+		if h.Cmd == "cp" && cpWithOptions(q.Resource) {
+			return cpOptionsText
+		}
+		if climbs(h.Given) {
+			return climbText
+		}
 		if h.Cmd == ">" {
 			// Claude Code 2.1.351 (live, -p, Bash and Monitor alike:
 			// docs/cc-parity/captures/cc-2.1.351/sandbox/print/runs.txt,
@@ -428,6 +650,29 @@ func shellInsideWriteReason(q Query) string {
 			h.Cmd, h.Path, quotedDirs(dirs))
 	}
 	return ""
+}
+
+// Claude Code 2.1.354's questions about a path whose target its text
+// alone does not tell.
+const (
+	wildcardText  = "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+	cpOptionsText = "cp with flags requires manual approval to ensure path safety. For security, sxh cannot automatically validate cp commands that use flags, as some flags like --target-directory=PATH can bypass path validation."
+	climbText     = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
+)
+
+// cpWithOptions reports a command that runs cp with an option.
+func cpWithOptions(cmd string) bool {
+	for _, seg := range parseShell(cmd).Segments {
+		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == "cp" && anyArg(argv[1:], func(a string) bool { return len(a) > 1 && a[0] == '-' }) {
+			return true
+		}
+	}
+	return false
+}
+
+// climbs reports a path with a ".." after a folder.
+func climbs(given string) bool {
+	return strings.Contains(given, "/../") || strings.HasSuffix(given, "/..")
 }
 
 // relToWorkingDir names a path for the protected-path check: relative

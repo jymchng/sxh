@@ -357,6 +357,9 @@ type Verdict struct {
 	// outside the sandbox (dangerouslyDisableSandbox): its prompt is
 	// titled "Bash command · unsandboxed", as Claude Code 2.1.351's.
 	Unsandboxed bool
+	// Denial is what the model is told about a Deny verdict, when that is
+	// not worded from Reason (shelldeny.go).
+	Denial string
 	// UserAsk is set on an Ask verdict of an ask rule the user wrote.
 	UserAsk bool
 	// XargsHint is set on an Ask verdict of a shell command that runs,
@@ -437,11 +440,17 @@ func ruleMatches(r PolicyRule, q Query) bool {
 			if searchTools[q.Tool] {
 				return false // the resource is a pattern or a query
 			}
+			if r.Effect != Allow {
+				return MatchDenyPathRule(r.ResourcePattern, absResource(q.WorkspaceRoot, q.Resource))
+			}
 			return MatchPathRule(r.ResourcePattern, q.WorkspaceRoot, q.Resource)
 		}
 		// Every spelling (as written, where links land): an allow rule
 		// must cover all of them, an ask or deny rule any of them.
 		return matchSpellings(r, pathSpellings(q), func(p string) bool {
+			if r.Effect != Allow {
+				return MatchDenyPathRule(r.ResourcePattern, p)
+			}
 			return MatchPathRule(r.ResourcePattern, "", p)
 		})
 	case MatchDomain:
@@ -638,6 +647,13 @@ func ruleLabel(r *PolicyRule) string {
 // "ask" into a denial.
 func Evaluate(q Query, rs RuleSet) Verdict {
 	floor := floorOf(q)
+	// A link that leads outside or to a protected path (links.go).
+	var link linkAsk
+	if q.Mode != ModeBypass && criticalFloor(q) == "" {
+		if link = linkAskOf(q, rs); link.text != "" {
+			floor = link.text
+		}
+	}
 	v := Verdict{Risk: riskOf(q, floor), Floor: floor}
 	set := func(e Effect, src Source, id, reason string) Verdict {
 		v.Effect, v.Source, v.RuleID, v.Reason = e, src, id, reason
@@ -654,6 +670,15 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	isDeny := func(r PolicyRule) bool { return r.Effect == Deny }
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings, rs.Config} {
 		if r := bestMatch(layer, q, isDeny); r != nil {
+			v.Denial = fileDenial(q, r)
+			return set(Deny, r.Source, r.ID, "denied by "+ruleLabel(r))
+		}
+	}
+	// Read and Edit deny rules on the files a shell command names, and
+	// Read deny rules on a file to edit (shelldeny.go).
+	for _, deny := range []func(Query, RuleSet) (*PolicyRule, string){shellDenial, editUnderReadDeny} {
+		if r, text := deny(q, rs); r != nil {
+			v.Denial = text
 			return set(Deny, r.Source, r.ID, "denied by "+ruleLabel(r))
 		}
 	}
@@ -704,7 +729,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if e == Allow && floor != "" {
 			// A critical removal "cannot be auto-allowed by permission
 			// rules" (Claude Code 2.1.348): no rule lifts it.
-			if r := exactAllow(); r != nil && criticalFloor(q) == "" {
+			if r := exactAllow(); r != nil && link.text == "" && criticalFloor(q) == "" {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor
@@ -818,7 +843,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// Auto mode has the same fast path (Claude Code runs what
 		// acceptEdits would allow without a classifier request).
 		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
-			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q, rs) == "") {
+			(isShellTool(q.Effects) && workspaceFileCommand(q, rs)) {
 			// Claude Code 2.1.346: auto mode checks the edits of the
 			// scripts that PreToolUse and PermissionRequest hooks run;
 			// they go to the classifier below.
@@ -875,7 +900,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			// Reading outside the working directories stays the user's
 			// decision, as in Claude Code.
 			readOutside := outsidePath(q) && !mutates(q.Effects)
-			if v.Effect != Ask || (v.Floor != "" && criticalFloor(q) != "") || explicitAsk(r) {
+			// A write through a link that leads away too (Claude Code
+			// 2.1.354).
+			if v.Effect != Ask || (v.Floor != "" && criticalFloor(q) != "") || link.user || explicitAsk(r) {
 				return v
 			}
 			switch {
@@ -920,6 +947,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 	if r := firstMatch(rs.Settings, q, Allow); r != nil {
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
+	}
+	if r := unionAllow(q, rs); r != nil {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
 	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {

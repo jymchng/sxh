@@ -209,6 +209,16 @@ func protectedShellTarget(cmd, cwd, home string) string {
 				return r
 			}
 		}
+		if argv[0] == "cp" {
+			// A source asks too, but for the files of a skill, an agent
+			// or a command (Claude Code 2.1.346 and 2.1.354, live).
+			read, _ := cpOperands(argv[1:])
+			for _, a := range read {
+				if r := check(a); r != "" && !readableConfig(r) {
+					return r
+				}
+			}
+		}
 	}
 	return ""
 }
