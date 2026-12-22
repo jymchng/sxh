@@ -164,17 +164,7 @@ func shellDenial(q Query, rs RuleSet) (*PolicyRule, string) {
 		shown := d.path.Path
 		return d.rule, what + " '" + shown + "' was blocked by a deny rule."
 	}
-	// A pipeline is checked part by part, and the refusal names the part.
-	named := cmd
-	if parts := splitPipes(cmd); len(parts) > 1 {
-		for _, part := range parts {
-			if shellDenyOf(q, rs, part) != nil {
-				named = part
-				break
-			}
-		}
-	}
-	text := "Permission to use " + q.Tool + " with command " + named + " has been denied."
+	text := commandDenied(q, cmd, func(part string) bool { return shellDenyOf(q, rs, part) != nil })
 	if d.path.Pwd {
 		article := "A "
 		if d.tool == "Edit" {
@@ -187,6 +177,20 @@ func shellDenial(q Query, rs RuleSet) (*PolicyRule, string) {
 		text += " " + article + d.tool + " deny rule from " + from + " matches this command once the working directory is written out as a full path."
 	}
 	return d.rule, text
+}
+
+// commandDenied is what the model is told about a denied command. A
+// pipeline is checked part by part, and the refusal names the part.
+func commandDenied(q Query, cmd string, denied func(part string) bool) string {
+	if parts := splitPipes(cmd); len(parts) > 1 {
+		for _, part := range parts {
+			if denied(part) {
+				cmd = part
+				break
+			}
+		}
+	}
+	return "Permission to use " + q.Tool + " with command " + cmd + " has been denied."
 }
 
 // movesOrNests reports a command with a cd before another command, or

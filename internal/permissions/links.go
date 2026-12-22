@@ -102,7 +102,7 @@ func shellLinkAsk(q Query, rs RuleSet) linkAsk {
 	}
 	var first linkAsk
 	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
-		if !sp.Write || !filepath.IsAbs(sp.Path) {
+		if !sp.Write || !filepath.IsAbs(sp.Path) || sp.Glob {
 			continue
 		}
 		a := linkAsk{user: sp.Edits && !sp.LinkItself}

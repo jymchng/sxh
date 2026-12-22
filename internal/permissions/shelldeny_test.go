@@ -15,7 +15,7 @@ func TestReadDenyBindsShell(t *testing.T) {
 		"cat secret/s", "head -1 secret/s", "tail secret/s", "grep x secret/s", "sed -n 1p secret/s", "sort -k 1 secret/s", "wc -l secret/s",
 		"awk '{print}' secret/s", "jq . secret/s", "base64 secret/s", "diff in.txt secret/s", "ls secret", "find secret", "stat secret/s",
 		"cp secret/s x", "mv secret/s x", "sed -i s/a/b/ secret/s", "head < secret/s", "tr a b < secret/s", "wc --files0-from=secret/s", "grep -f secret/s in.txt",
-		"cat ./secret/s", "cat sub/../secret/s", "cat " + w + "/secret/s", "cat 'secret/s'", "cat secret/*", "cat Secret/s", "cat sl", "cat sdl/s", "cat " + out + "/back/secret/s",
+		"cat ./secret/s", "cat sub/../secret/s", "cat " + w + "/secret/s", "cat 'secret/s'", "cat secret/*", "cat {in.txt,secret/s}", "cat secret/{x,s}", "cat Secret/s", "cat sl", "cat sdl/s", "cat " + out + "/back/secret/s",
 		"cat $PWD/secret/s", "F=secret/s; cat $F", "cd secret && cat s", "(cat secret/s)", "timeout 5 cat secret/s", "nohup cat secret/s", "A=1 cat secret/s", "env A=1 cat secret/s", "! cat secret/s",
 		"cat in.txt; cat secret/s", "ls && cat secret/s", "cat secret/s | grep x", "if true; then cat secret/s; fi", "echo a\ncat secret/s",
 		"git diff --no-index /dev/null secret/s", "git diff secret/s", "git -C secret diff --no-index in.txt s", "git grep x secret/s",

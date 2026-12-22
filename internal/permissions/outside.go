@@ -316,7 +316,19 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 	p := parseShell(cmd)
 	vars := shellVars(p, cwd)
 	var out []shellPath
-	check := func(word string, sp shellPath) string {
+	var check func(word string, sp shellPath) string
+	check = func(word string, sp shellPath) string {
+		if p.Brace == "," {
+			if words := expandBraces(word); len(words) > 1 {
+				first := ""
+				for i, w := range words {
+					if c := check(w, sp); i == 0 {
+						first = c
+					}
+				}
+				return first
+			}
+		}
 		sp.Pwd = strings.Contains(word, "$PWD") || strings.Contains(word, "${PWD}")
 		a, ok := shellHome(expandVars(word, vars), home)
 		if !ok {
@@ -528,9 +540,21 @@ func pathRuleCovering(rs RuleSet, q Query, tool, p string) *PolicyRule {
 	rq := Query{Tool: tool, Resource: p, Effects: []string{class}, Mode: q.Mode,
 		WorkspaceRoot: q.WorkspaceRoot, Home: q.Home, WorkingDirs: q.WorkingDirs,
 		Path: &tools.PathInfo{Given: p, Abs: p, Real: p, Outside: true, Write: tool != "Read"}}
-	return bestMatch(rs.All(), rq, func(r PolicyRule) bool {
+	named := func(r PolicyRule) bool {
 		return r.Effect == Allow && r.ResourcePattern != "" && r.ResourcePattern != "*"
-	})
+	}
+	if r := bestMatch(rs.All(), rq, named); r != nil {
+		return r
+	}
+	// Read(dir/**) covers the folder itself: `ls dir`.
+	for _, r := range rs.All() {
+		onTool, _ := path.Match(r.ToolPattern, tool)
+		if dir, ok := strings.CutSuffix(r.ResourcePattern, "/**"); ok && dir != "" && named(r) && r.Match == MatchPath &&
+			onTool && MatchPathRule(dir, "", p) && !strings.ContainsAny(dir, "*?[") {
+			return &r
+		}
+	}
+	return nil
 }
 
 // covered reports whether allow rules lift the check of a path outside:
@@ -542,7 +566,7 @@ func (sp shellPath) covered(rs RuleSet, q Query) bool {
 		return false
 	}
 	if !sp.Write {
-		return readRuleCovers(rs, q, sp.Real)
+		return readRuleCovers(rs, q, sp.Real) || pathRuleCovering(rs, q, "Edit", sp.Real) != nil
 	}
 	return pathRuleCovering(rs, q, "Edit", sp.Path) != nil && (sp.Real == sp.Path || pathRuleCovering(rs, q, "Edit", sp.Real) != nil)
 }
@@ -610,7 +634,7 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 // none, or reads one first: a read has its own answer).
 func shellOutsideWriteReason(q Query) string {
 	h := shellOutsideHit(q, RuleSet{})
-	if h == nil || !(h.Write || h.Cmd == ">") {
+	if h == nil || !h.Write && !ReadOnlyShellCommand(q.Resource) {
 		return ""
 	}
 	return shellOutsideReason(q, RuleSet{})
@@ -626,18 +650,12 @@ func shellOutsideWriteReason(q Query) string {
 // one (2.1.351). "" when the command names no such path.
 func shellInsideWriteReason(q Query) string {
 	dirs := workingDirs(q)
+	if why := uncheckedWrite(q, dirs); why != "" {
+		return why
+	}
 	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
 		if !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
 			continue
-		}
-		if h.Cmd != ">" && h.Glob {
-			return wildcardText
-		}
-		if h.Cmd == "cp" && cpWithOptions(q.Resource) {
-			return cpOptionsText
-		}
-		if climbs(h.Given) {
-			return climbText
 		}
 		if h.Cmd == ">" {
 			// Claude Code 2.1.351 (live, -p, Bash and Monitor alike:
@@ -657,13 +675,36 @@ func shellInsideWriteReason(q Query) string {
 const (
 	wildcardText  = "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
 	cpOptionsText = "cp with flags requires manual approval to ensure path safety. For security, sxh cannot automatically validate cp commands that use flags, as some flags like --target-directory=PATH can bypass path validation."
+	approvalText  = "This command requires approval"
+	braceText     = "Brace characters in write target require manual approval — bash may brace-expand to paths outside the working directory"
 	climbText     = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
 )
 
-// cpWithOptions reports a command that runs cp with an option.
-func cpWithOptions(cmd string) bool {
+// uncheckedWrite is the question about a file command inside the working
+// directories whose text does not tell what it changes ("" for others).
+func uncheckedWrite(q Query, dirs []string) string {
+	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		switch {
+		case !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path):
+		case h.Cmd != ">" && h.Glob:
+			return wildcardText
+		case strings.ContainsAny(h.Path, "{}"):
+			return braceText
+		case h.Cmd == "cp" && runsWithOptions(q.Resource, "cp"):
+			return cpOptionsText
+		case h.Cmd == "touch" && runsWithOptions(q.Resource, "touch"):
+			return approvalText
+		case climbs(h.Given):
+			return climbText
+		}
+	}
+	return ""
+}
+
+// runsWithOptions reports a command that runs name with an option.
+func runsWithOptions(cmd, name string) bool {
 	for _, seg := range parseShell(cmd).Segments {
-		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == "cp" && anyArg(argv[1:], func(a string) bool { return len(a) > 1 && a[0] == '-' }) {
+		if argv := simpleCommand(seg); len(argv) > 0 && argv[0] == name && anyArg(argv[1:], func(a string) bool { return len(a) > 1 && a[0] == '-' }) {
 			return true
 		}
 	}

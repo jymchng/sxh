@@ -33,6 +33,9 @@ type shellParse struct {
 	Redirects []string
 	// Inputs lists the files of input redirections (< file).
 	Inputs []string
+	// Brace: an unquoted brace expansion makes the command opaque: ","
+	// ({a,b}) or ".." ({1..3}).
+	Brace string
 }
 
 var envAssignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
@@ -271,6 +274,11 @@ func parseShell(cmd string) shellParse {
 			}
 			pending = "<"
 		default:
+			if c == '{' && (i == 0 || rs[i-1] != '$') && p.Brace == "" {
+				if p.Brace = braceExpansion(rs[i+1:]); p.Brace != "" {
+					hard, strict = true, true // the shell makes several words of it
+				}
+			}
 			inWord = true
 			word.WriteRune(c)
 		}
@@ -280,6 +288,61 @@ func parseShell(cmd string) shellParse {
 	p.AssignOnly = assign && !hard
 	p.VarOnly = hard && !strict && !assign
 	return p
+}
+
+// braceExpansion reports the kind of brace expansion the text after an
+// unquoted "{" makes: "," ({a,b}), ".." ({1..3}) or "" (none: {}, @{1}).
+func braceExpansion(rs []rune) string {
+	kind := ""
+	for i, c := range rs {
+		switch {
+		case c == '}':
+			return kind
+		case c == ',':
+			kind = ","
+		case c == '.' && i+1 < len(rs) && rs[i+1] == '.' && kind == "":
+			kind = ".."
+		case strings.ContainsRune(" \t\n;|&<>", c):
+			return ""
+		}
+	}
+	return ""
+}
+
+// expandBraces are the words the shell makes of a word with {a,b}
+// (at most 64; {1..3} is left as it is).
+func expandBraces(w string) []string {
+	out := []string{w}
+	for i := 0; i < len(out) && len(out) < 64; {
+		pre, body, post, ok := cutBraces(out[i])
+		if !ok {
+			i++
+			continue
+		}
+		var words []string
+		for _, b := range body {
+			words = append(words, pre+b+post)
+		}
+		out = append(out[:i], append(words, out[i+1:]...)...)
+	}
+	return out
+}
+
+// cutBraces splits a word at its first innermost {a,b}.
+func cutBraces(w string) (pre string, body []string, post string, ok bool) {
+	open := -1
+	for i := 0; i < len(w); i++ {
+		switch w[i] {
+		case '{':
+			open = i
+		case '}':
+			if open >= 0 && strings.Contains(w[open:i], ",") && (open == 0 || w[open-1] != '$') {
+				return w[:open], strings.Split(w[open+1:i], ","), w[i+1:], true
+			}
+			open = -1
+		}
+	}
+	return "", nil, "", false
 }
 
 // plainVariable reports whether the "$" at rs[i] starts a plain variable
@@ -714,7 +777,7 @@ func workspaceFileCommand(q Query, rs RuleSet) bool {
 		if !sp.Write {
 			continue
 		}
-		if sp.Glob || sp.Unsettled || !outside && (climbs(sp.Given) || oneOf(sp.Path, dirs...)) {
+		if sp.Glob || sp.Unsettled || strings.ContainsAny(sp.Path, "{}") || !outside && (climbs(sp.Given) || oneOf(sp.Path, dirs...)) {
 			return false
 		}
 		if (ProtectedPath(sp.Path) != "" || ProtectedPath(sp.Real) != "" && !sp.LinkItself) && (sp.Edits || !readableConfig(sp.Real)) {

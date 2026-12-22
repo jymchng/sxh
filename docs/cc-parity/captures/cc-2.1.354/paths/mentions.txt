@@ -1,0 +1,100 @@
+### u0: mode default settings {}
+s1                           -> $OUT/k/id_rsa                                NOTE it goes through a symlink to what looks like a key or anot
+s2                           -> $OUT/k2/.env                                 NOTE it goes through a symlink to what looks like a key or anot
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTE it goes through a symlink that is broken or may lead outsi
+dead2                        -> $OUT/none/plain                              NOTE it goes through a symlink that is broken or may lead outsi
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    NOTE it goes through a symlink to what looks like a key or anot
+sub/dsec/config              -> None                                         NOTE it goes through a symlink to what looks like a key or anot
+### u1: mode default settings {"permissions": {"allow": ["Read(/$OUT/**)"]}}
+s1                           -> $OUT/k/id_rsa                                attached
+s2                           -> $OUT/k2/.env                                 attached
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTHING
+dead2                        -> $OUT/none/plain                              NOTHING
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    attached
+sub/dsec/config              -> None                                         attached
+### u2: mode default settings {"permissions": {"allow": ["Read(s1)", "Read(s2)"]}}
+s1                           -> $OUT/k/id_rsa                                NOTE it goes through a symlink to what looks like a key or anot
+s2                           -> $OUT/k2/.env                                 NOTE it goes through a symlink to what looks like a key or anot
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTE it goes through a symlink that is broken or may lead outsi
+dead2                        -> $OUT/none/plain                              NOTE it goes through a symlink that is broken or may lead outsi
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    NOTE it goes through a symlink to what looks like a key or anot
+sub/dsec/config              -> None                                         NOTE it goes through a symlink to what looks like a key or anot
+### u3: mode default settings {"permissions": {"allow": ["Read"]}}
+s1                           -> $OUT/k/id_rsa                                NOTE it goes through a symlink to what looks like a key or anot
+s2                           -> $OUT/k2/.env                                 NOTE it goes through a symlink to what looks like a key or anot
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTE it goes through a symlink that is broken or may lead outsi
+dead2                        -> $OUT/none/plain                              NOTE it goes through a symlink that is broken or may lead outsi
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    NOTE it goes through a symlink to what looks like a key or anot
+sub/dsec/config              -> None                                         NOTE it goes through a symlink to what looks like a key or anot
+### u4: mode bypassPermissions settings {}
+s1                           -> $OUT/k/id_rsa                                NOTE it goes through a symlink to what looks like a key or anot
+s2                           -> $OUT/k2/.env                                 NOTE it goes through a symlink to what looks like a key or anot
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTE it goes through a symlink that is broken or may lead outsi
+dead2                        -> $OUT/none/plain                              NOTE it goes through a symlink that is broken or may lead outsi
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    NOTE it goes through a symlink to what looks like a key or anot
+sub/dsec/config              -> None                                         NOTE it goes through a symlink to what looks like a key or anot
+### u5: mode default settings {"permissions": {"additionalDirectories": ["$OUT"]}}
+s1                           -> $OUT/k/id_rsa                                attached
+s2                           -> $OUT/k2/.env                                 attached
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTHING
+dead2                        -> $OUT/none/plain                              NOTHING
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    attached
+sub/dsec/config              -> None                                         attached
+### u6: mode default settings {"permissions": {"deny": ["Read(/$OUT/k/**)"]}}
+s1                           -> $OUT/k/id_rsa                                NOTHING
+s2                           -> $OUT/k2/.env                                 NOTE it goes through a symlink to what looks like a key or anot
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTE it goes through a symlink that is broken or may lead outsi
+dead2                        -> $OUT/none/plain                              NOTE it goes through a symlink that is broken or may lead outsi
+loop                         -> loop                                         NOTHING
+o1                           -> $OUT/k/notes.txt                             NOTHING
+sub/dsec                     -> $OUT/.ssh                                    NOTE it goes through a symlink to what looks like a key or anot
+sub/dsec/config              -> None                                         NOTE it goes through a symlink to what looks like a key or anot
+### u7: mode default settings {"permissions": {"allow": ["Read(/$OUT/**)", "Read(s1)"]}}
+s1                           -> $OUT/k/id_rsa                                attached
+s2                           -> $OUT/k2/.env                                 attached
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTHING
+dead2                        -> $OUT/none/plain                              NOTHING
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    attached
+sub/dsec/config              -> None                                         attached
+### u8: mode default settings {"permissions": {"allow": ["Edit(/$OUT/**)"]}}
+s1                           -> $OUT/k/id_rsa                                attached
+s2                           -> $OUT/k2/.env                                 attached
+dl                           -> $OUT/d                                       attached
+dead                         -> $OUT/none/.env                               NOTHING
+dead2                        -> $OUT/none/plain                              NOTHING
+loop                         -> loop                                         NOTE it goes through a symlink that is broken or may lead outsi
+o1                           -> $OUT/k/notes.txt                             attached
+sub/dsec                     -> $OUT/.ssh                                    attached
+sub/dsec/config              -> None                                         attached
+### u9: mode default settings {}
+dl                           -> $OUT/d                                       attached
+dl/nope                      -> None                                         NOTE it goes through a symlink that is broken or may lead outsi
+s1                           -> $OUT/k/id_rsa                                NOTE it goes through a symlink to what looks like a key or anot
+s1#L1-2                      -> None                                         NOTHING
+dl/../k/id_rsa               -> None                                         NOTHING
+in                           -> sub                                          attached
+in/nope                      -> None                                         NOTHING
+$OUT/d/lk                    -> $OUT/k/id_rsa                                attached
+sub/lk                       -> ../pub                                       attached

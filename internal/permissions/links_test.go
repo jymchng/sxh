@@ -152,6 +152,13 @@ func TestFileCommandsInsideRunInAcceptEdits(t *testing.T) {
 			t.Errorf("%s with a rule: %+v", cmd, v)
 		}
 	}
+	for _, cmd := range []string{"touch {link,x}", "touch a{b,c}", "touch 'p{a,b}'", "echo x > y{1..2}", "touch link; echo $X", "touch {link,x}; ls"} {
+		for _, rs := range []RuleSet{defaultRules(), linkRules(t, w, Allow, "Bash(touch x)", "Bash(ls *)")} {
+			if v := Evaluate(linkQuery(w, cmd, ModeAcceptEdits), rs); v.Effect != Ask {
+				t.Errorf("%s: %+v", cmd, v)
+			}
+		}
+	}
 	// A project opened through a link, and an additional directory.
 	q := linkQuery(out+"/back", "touch in.txt", ModeAcceptEdits)
 	if v := Evaluate(q, defaultRules()); v.Effect != Allow {

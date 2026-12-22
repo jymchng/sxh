@@ -671,6 +671,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings, rs.Config} {
 		if r := bestMatch(layer, q, isDeny); r != nil {
 			v.Denial = fileDenial(q, r)
+			if isShellTool(q.Effects) && r.ResourcePattern != "" {
+				v.Denial = commandDenied(q, strings.TrimSpace(q.Resource), func(part string) bool {
+					pq := q
+					pq.Resource = part
+					return bestMatch(layer, pq, isDeny) != nil
+				})
+			}
 			return set(Deny, r.Source, r.ID, "denied by "+ruleLabel(r))
 		}
 	}
