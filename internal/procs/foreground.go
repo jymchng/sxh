@@ -42,6 +42,9 @@ type ForegroundSpec struct {
 	// MergeOutput gives the command one pipe for stdout and stderr (see
 	// StartSpec.MergeOutput).
 	MergeOutput bool
+	// OnExit is StartSpec.OnExit, for a run that moved to the
+	// background.
+	OnExit func(rec Process) ExitNote
 }
 
 // ForegroundResult is the outcome of a foreground run.
@@ -164,7 +167,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	ss := StartSpec{
 		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
 		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: spec.StartedBy,
-		NotifyOnExit: true, MergeOutput: spec.MergeOutput,
+		NotifyOnExit: true, MergeOutput: spec.MergeOutput, OnExit: spec.OnExit,
 	}
 	if ss.StartedBy == "" {
 		ss.StartedBy = StartedByAgent

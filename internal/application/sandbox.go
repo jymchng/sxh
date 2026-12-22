@@ -104,34 +104,21 @@ type sandboxProxy struct {
 	sock string
 	port int
 	err  error
-
-	mu           sync.Mutex
-	command, tag string
-	// hosts are the entries the current command may reach beyond the
-	// allow list (the Bash call's allowed_domains, auto mode).
-	hosts []string
 }
 
-// run names the command a proxy's refusals are counted to: the one
-// started last through it. hosts are that command's own allowed
-// domains.
-func (px *sandboxProxy) run(command, tag string, hosts []string) {
-	px.mu.Lock()
-	px.command, px.tag, px.hosts = command, tag, hosts
-	px.mu.Unlock()
-}
-
-// commandHosts returns the current command's own allowed domains.
-func (px *sandboxProxy) commandHosts() []string {
-	px.mu.Lock()
-	defer px.mu.Unlock()
-	return append([]string(nil), px.hosts...)
-}
-
-func (px *sandboxProxy) current() (command, tag string) {
-	px.mu.Lock()
-	defer px.mu.Unlock()
-	return px.command, px.tag
+// open is where the command of run enters the proxy: an entrance of its
+// own (sandbox.Proxy.OpenRun), closed by shut, or the common one where
+// the user's own proxy stands before the daemon's or none can be made.
+func (px *sandboxProxy) open(run *sandboxRun) (sock string, port int, shut func()) {
+	if px.p != nil && px.relay == nil {
+		if px.sock != "" {
+			sock = filepath.Join(filepath.Dir(px.sock), "r"+run.tag[:12]+".sock")
+		}
+		if port, shut, err := px.p.OpenRun(run.tag, sock); err == nil {
+			return sock, port, shut
+		}
+	}
+	return px.sock, px.port, func() {}
 }
 
 // close stops the proxy and its relay.
@@ -420,16 +407,17 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 		denied := append([]string(nil), network.DeniedDomains...)
 		px.p = sandbox.NewProxy(func() ([]string, []string) {
 			// The hosts the user allowed for the session count as
-			// entries of the allow list, and so do the ones the
-			// running command named (allowed_domains, auto mode).
-			return append(append(ss.allowedHosts(), px.commandHosts()...), allowed...), denied
+			// entries of the allow list.
+			return append(ss.allowedHosts(), allowed...), denied
 		})
+		// So do the ones the command named (allowed_domains, auto mode).
+		px.p.SetRunHosts(func(tag string) []string { return ss.run(tag).hosts })
 		if network.Asks() {
 			px.p.SetAsk(m.askSandboxHost(sessionID))
 		}
-		px.p.OnViolation(func(line string) {
-			command, tag := px.current()
-			m.recordViolation(sessionID, line, command, tag, ignore)
+		px.p.OnViolation(func(line, tag string) {
+			run := ss.run(tag)
+			m.recordViolation(sessionID, line, run.command, run.tag, ignore)
 		})
 		if runtime.GOOS == "darwin" {
 			px.port, err = px.p.ListenTCP()

@@ -263,6 +263,7 @@ type proc struct {
 	subs          map[int]func(line string)
 	nextSub       int
 	exitSubs      []func(rec Process)
+	onExit        func(rec Process) ExitNote // StartSpec.OnExit
 	fg            *fgState
 	virt          *virtualRun   // set for a source without a child process (WebSocket monitor)
 	lastOutput    time.Time     // start, then the last output write (idle reaping)
@@ -320,6 +321,10 @@ type StartSpec struct {
 	// its output keeps the order it was written in (Claude Code's Bash
 	// tool writes both to one file): every chunk is "stdout".
 	MergeOutput bool
+	// OnExit, when set, is called once when the process has ended under
+	// the manager (not for a foreground run that never moved to the
+	// background); the notice of its end carries what it returns.
+	OnExit func(rec Process) ExitNote
 }
 
 func (s *StartSpec) validate() error {
@@ -477,7 +482,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	cmd.Env = append(append(os.Environ(), shellEnv...), spec.Env...)
 	p := &proc{
 		m: m, cmd: cmd, log: rl, fg: fg,
-		subs: map[int]func(string){}, done: make(chan struct{}),
+		subs: map[int]func(string){}, done: make(chan struct{}), onExit: spec.OnExit,
 		rec: Process{
 			ID: id, SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
 			Name: spec.Name, Command: spec.Command, Cwd: spec.Cwd, StartedBy: spec.StartedBy,
@@ -793,6 +798,10 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 		close(p.done)
 		return
 	}
+	var note ExitNote
+	if p.onExit != nil {
+		note = p.onExit(rec)
+	}
 	payload := map[string]any{
 		"process_id": rec.ID, "session_id": rec.SessionID, "exit_code": code,
 		"reason": string(rec.Status), "duration_ms": now.Sub(rec.StartedAt).Milliseconds(),
@@ -800,6 +809,9 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 	}
 	if rec.LogTruncated {
 		payload["log_truncated"] = true
+	}
+	if note.BlockedSites > 0 {
+		payload["sandbox_blocked_sites"] = note.BlockedSites
 	}
 	if sig != "" {
 		payload["signal"] = sig
@@ -823,7 +835,7 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 		fn(rec)
 	}
 	if rec.NotifyOnExit && rec.Status == StatusExited && !callReports {
-		m.notifyExit(rec)
+		m.notifyExit(rec, note)
 	}
 }
 
@@ -1179,13 +1191,13 @@ func (m *Manager) TakeNotices(ctx context.Context, sessionID string) ([]string, 
 // notifyExit turns a process exit into an agent turn. A process that
 // ends on its own while the daemon is closing (after Close looked at it)
 // is not lost: its notice is held for the session's next user turn.
-func (m *Manager) notifyExit(rec Process) {
+func (m *Manager) notifyExit(rec Process, note ExitNote) {
 	if m.deps.Enqueue == nil {
 		return
 	}
 	// Claude Code's <task-notification> (notification.go); the model
 	// gets it in Claude Code's system notification frame.
-	text := exitNotification(rec).XML()
+	text := exitNotification(rec, note).XML()
 	if m.isClosing() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

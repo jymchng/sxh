@@ -94,7 +94,7 @@ func TestProxyAllowsOnlyListedHosts(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("unlisted host: status %d", resp.StatusCode)
 	}
-	if got := p.BlockedSince(since); len(got) != 1 || got[0] != "localhost:"+port {
+	if got := p.ViolationsSince(since); len(got) != 1 || !strings.HasPrefix(got[0], "deny network-outbound localhost:"+port+" ") {
 		t.Fatalf("blocked = %v", got)
 	}
 
@@ -112,7 +112,7 @@ func TestProxyAllowsOnlyListedHosts(t *testing.T) {
 	// A wildcard entry never reaches a loopback address: an allowed
 	// domain must not become a way into the machine's own services.
 	allowed, denied = []string{"*.localtest.invalid", "*"}, nil
-	if _, _, reason, _ := p.check("127.0.0.1", 80); reason != "" {
+	if _, _, reason, _ := p.check("", "127.0.0.1", 80); reason != "" {
 		t.Fatalf("check refused a matching host: %s", reason)
 	}
 	resp, err = c.Get("http://127.0.0.1:" + port + "/")

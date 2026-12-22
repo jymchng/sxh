@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,14 +17,19 @@ import (
 // sandboxFixture starts a daemon whose Bash calls run in the command
 // sandbox without a prompt (sandbox.auto_allow). The scenarios need the
 // sandbox of this machine (bubblewrap on Linux).
-func sandboxFixture(t *testing.T) *fixture {
+func sandboxFixture(t *testing.T) *fixture { return sandboxFixtureWith(t, nil) }
+
+// sandboxFixtureWith adds members to the sandbox's configuration.
+func sandboxFixtureWith(t *testing.T, more map[string]any) *fixture {
 	t.Helper()
+	conf := map[string]any{"enabled": true, "autoAllowBashIfSandboxed": true}
+	maps.Copy(conf, more)
 	if b := sandbox.New(context.Background(), sandbox.Options{}); !b.Available() {
 		t.Skipf("no command sandbox on this machine: %v", b.Status().Errors)
 	}
 	return newFixture(t, harness.DaemonOptions{
 		Rules:  []harness.Rule{harness.Ask("Bash")},
-		Config: map[string]any{"sandbox": map[string]any{"enabled": true, "autoAllowBashIfSandboxed": true}},
+		Config: map[string]any{"sandbox": conf},
 	})
 }
 
@@ -33,9 +39,9 @@ const sandboxWait = 30 * time.Second
 
 // Claude Code 2.1.353 (D353-100; live: docs/cc-parity/captures/
 // cc-2.1.353/sandbox-site-prompt): a sandboxed command that tries a site
-// nobody allowed fails at once, with no question mid-command; the
-// notice "⧈ Sandbox blocked 1 operation" shows, and after the turn the
-// rows under the call ask "Allow <site> in the sandbox?". Ctrl+X O
+// nobody allowed fails at once, with no question mid-command and no line
+// above the input (2.1.354 dropped it), and after the turn the rows
+// under the call ask "Allow <site> in the sandbox?". Ctrl+X O
 // allows the site for the session, Ctrl+X Y always (the rule
 // SandboxNetworkAccess(domain:<site>) in the project's local settings),
 // and Claude is told and goes on; Ctrl+X D leaves it blocked.
@@ -50,13 +56,14 @@ func TestSandboxHostPrompt(t *testing.T) {
 		f.do("workspace.trust.set", map[string]any{"path": f.workspace, "trusted": true})
 		term := f.start(normal)
 		submit(term, "e2e sandbox net")
-		term.WaitFor("⧈ Sandbox blocked 1 operation · ctrl+o for details · /sandbox to disable", sandboxWait)
-		term.WaitFlat("Sandbox-net-follow-up-marker.", sandboxWait)
+		if s := term.WaitFlat("Sandbox-net-follow-up-marker.", sandboxWait); s.Contains("Sandbox blocked") {
+			t.Fatalf("a line about the block shows:\n%s", s.Framed())
+		}
 		// Claude Code 2.1.353 asks under the call, after the turn
 		// (D353-100; docs/cc-parity/captures/cc-2.1.353/sandbox-site-prompt).
 		s := term.WaitFor(harness.All("Allow 127.0.0.1 in the sandbox?",
 			"ctrl+x y always · ctrl+x o this session · ctrl+x d deny"), sandboxWait)
-		if s.Contains("Network request outside of sandbox") {
+		if s.Contains("Network request outside of sandbox") || s.Contains("Sandbox blocked") {
 			t.Fatalf("asked mid-command:\n%s", s.Framed())
 		}
 		term.Checkpoint("sandbox-site-prompt")
@@ -88,6 +95,22 @@ func TestSandboxHostPrompt(t *testing.T) {
 			t.Fatalf("after deny:\n%s", scr)
 		}
 	})
+}
+
+// Claude Code 2.1.354 (D354-140; live: docs/cc-parity/captures/
+// cc-2.1.354/sandbox-ask): the notice that a background command ended
+// says how many sites the sandbox blocked for it.
+func TestSandboxBackgroundNotice(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl is not installed")
+	}
+	f := sandboxFixtureWith(t, map[string]any{"network": map[string]any{"deniedDomains": []string{"*.denied.invalid"}}})
+	term := f.start(normal)
+	submit(term, "e2e sandbox background")
+	term.WaitFlat(`Background command "Fetch things" completed (exit code 0); the sandbox blocked 2 sites`, sandboxWait)
+	if end := waitIdle(term); end.Contains("Sandbox blocked") || end.Contains("in the sandbox?") {
+		t.Fatalf("more than the notice shows:\n%s", end.Framed())
+	}
 }
 
 // A file write the sandbox refuses shows the command's own error, and no

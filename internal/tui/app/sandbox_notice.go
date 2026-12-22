@@ -6,26 +6,19 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// Sandbox violations (the daemon's sandbox.violation events), shown as
-// Claude Code 2.1.337 shows its SandboxViolationStore:
-//
-//   - a notice for five seconds when operations were refused: "⧈ Sandbox
-//     blocked 2 operations · ctrl+o for details · /sandbox to disable"
-//     (the count is of the operations refused since the last notice);
-//   - in transcript mode, where the sandbox is not Linux's (Claude Code
-//     draws nothing on Linux), the last ten with the total: "⧈ Sandbox
-//     blocked 12 total operations", "1:02:03pm curl example.com: deny
-//     network-outbound example.com:443 (user denied)", "… showing last
-//     10 of 12".
-
-// sandboxNoticeFor is how long the notice stays.
-const sandboxNoticeFor = 5 * time.Second
+// Sandbox violations (the daemon's sandbox.violation events) in
+// transcript mode, where the sandbox is not Linux's (Claude Code draws
+// nothing on Linux): the last ten with the total, as Claude Code shows
+// them: "⧈ Sandbox blocked 12 total operations", "1:02:03pm curl
+// example.com: deny network-outbound example.com:443 (user denied)", "…
+// showing last 10 of 12". Nothing shows above the input (2.1.354 dropped
+// that line): a blocked site shows under its command, and the notice that
+// a background command ended gives their number.
 
 type sandboxViolationRow struct {
 	at            time.Time
@@ -35,8 +28,6 @@ type sandboxViolationRow struct {
 type sandboxViolations struct {
 	rows  []sandboxViolationRow // the last ten
 	total int
-	// noticed is the total the last notice counted up to.
-	noticed int
 }
 
 func sandboxViolationsOf(m *Model) *sandboxViolations {
@@ -66,25 +57,9 @@ func init() {
 			p.Total = v.total + 1
 		}
 		v.total = p.Total
-		n := v.total - v.noticed
-		v.noticed = v.total
-		m.toasts.Show(sandboxNotice(m, n), m.now, sandboxNoticeFor)
 		return nil
 	})
 	tmodeTails = append(tmodeTails, sandboxViolationRows)
-}
-
-// sandboxNotice is the notice of n refused operations.
-func sandboxNotice(m *Model, n int) string {
-	noun := "operations"
-	if n == 1 {
-		noun = "operation"
-	}
-	key := "ctrl+o"
-	if ks := m.keys.KeysFor(keymap.Global, keymap.AppToggleTranscript); len(ks) > 0 {
-		key = ks[0]
-	}
-	return fmt.Sprintf("⧈ Sandbox blocked %d %s · %s for details · /sandbox to disable", n, noun, key)
 }
 
 // sandboxClock is Claude Code's time of a violation: "1:02:03pm".

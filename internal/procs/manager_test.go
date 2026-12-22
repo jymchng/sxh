@@ -913,7 +913,7 @@ func TestExitWhileClosingIsHeld(t *testing.T) {
 	h.m.mu.Lock()
 	h.m.closing = true
 	h.m.mu.Unlock()
-	h.m.notifyExit(*got)
+	h.m.notifyExit(*got, ExitNote{})
 	if d := h.delivered(); len(d) != 1 {
 		t.Fatalf("a closing manager started a turn: %+v", d)
 	}

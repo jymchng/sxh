@@ -42,7 +42,7 @@ func TestProxyAsksAboutUnlistedHost(t *testing.T) {
 		return false, ""
 	})
 	var lines []string
-	p.OnViolation(func(line string) {
+	p.OnViolation(func(line, _ string) {
 		mu.Lock()
 		lines = append(lines, line)
 		mu.Unlock()
@@ -158,7 +158,7 @@ func itoa(n int) string {
 func TestProxyWithoutAskRefuses(t *testing.T) {
 	p := NewProxy(func() ([]string, []string) { return []string{"example.com"}, nil })
 	var line string
-	p.OnViolation(func(l string) { line = l })
+	p.OnViolation(func(l, _ string) { line = l })
 	if ok, _, _ := p.decide(context.Background(), "other.example", 443); ok {
 		t.Fatal("unlisted host allowed")
 	}

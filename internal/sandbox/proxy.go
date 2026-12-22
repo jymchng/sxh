@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,18 +152,19 @@ type Proxy struct {
 	upstream func(*url.URL) *url.URL
 
 	// ask decides hosts off the lists (nil: they are refused);
-	// onViolation hears every refusal's violation line.
+	// onViolation hears every refusal's violation line; runHosts are
+	// the entries one run may reach beyond the allow list.
 	ask         AskFunc
-	onViolation func(line string)
+	onViolation func(line, run string)
+	runHosts    func(run string) []string
 
-	mu        sync.Mutex
-	blocked   []Blocked
-	asking    map[string]*askCall
-	listeners []net.Listener
-	servers   []*http.Server
-	client    *http.Client
-	via       *http.Client
-	dialer    *net.Dialer
+	mu      sync.Mutex
+	blocked []Blocked
+	asking  map[string]*askCall
+	servers []*http.Server
+	client  *http.Client
+	via     *http.Client
+	dialer  *net.Dialer
 }
 
 // maxBlocked bounds the list of refused hosts kept for sandbox.status.
@@ -205,9 +207,47 @@ func NewProxy(rules Rules) *Proxy {
 func (p *Proxy) SetAsk(f AskFunc) { p.ask = f }
 
 // OnViolation registers a listener of the violation lines ("deny
-// network-outbound host:port (reason)"). Set it before the proxy
-// listens.
-func (p *Proxy) OnViolation(f func(line string)) { p.onViolation = f }
+// network-outbound host:port (reason)") and of the run each belongs to
+// ("" when unknown, see OpenRun). Set it before the proxy listens.
+func (p *Proxy) OnViolation(f func(line, run string)) { p.onViolation = f }
+
+// SetRunHosts gives the entries that one run may reach beyond the allow
+// list. Set it before the proxy listens.
+func (p *Proxy) SetRunHosts(f func(run string) []string) { p.runHosts = f }
+
+type runKey struct{}
+
+// RunOf is the run whose connection ctx belongs to ("" when unknown).
+func RunOf(ctx context.Context) string {
+	run, _ := ctx.Value(runKey{}).(string)
+	return run
+}
+
+// OpenRun gives one command its own entrance to the proxy, so that what
+// it asks for is told from what another command running at the same time
+// asks for: a Unix socket at path, or a loopback port when path is "".
+// shut closes the entrance; tunnels already open stay.
+func (p *Proxy) OpenRun(run, path string) (port int, shut func(), err error) {
+	var ln net.Listener
+	if path != "" {
+		_ = os.Remove(path)
+		if ln, err = net.Listen("unix", path); err == nil {
+			_ = os.Chmod(path, 0o600)
+		}
+	} else if ln, err = net.Listen("tcp", "127.0.0.1:0"); err == nil {
+		port = ln.Addr().(*net.TCPAddr).Port
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	srv := p.serve(ln, run)
+	return port, func() {
+		p.mu.Lock()
+		p.servers = slices.DeleteFunc(p.servers, func(s *http.Server) bool { return s == srv })
+		p.mu.Unlock()
+		_ = srv.Close()
+	}, nil
+}
 
 // askCall is one question in flight; connections to the same host wait
 // for its answer (Claude Code asks once per host).
@@ -256,7 +296,7 @@ func (p *Proxy) askHost(ctx context.Context, host string, port int) (bool, strin
 // decide is check, then the question about a host no entry decides.
 // Every refusal is noted.
 func (p *Proxy) decide(ctx context.Context, host string, port int) (ok, literal bool, reason string) {
-	ok, literal, reason, why := p.check(host, port)
+	ok, literal, reason, why := p.check(RunOf(ctx), host, port)
 	if ok {
 		return true, literal, ""
 	}
@@ -268,7 +308,7 @@ func (p *Proxy) decide(ctx context.Context, host string, port int) (ok, literal 
 		}
 		why, reason = askWhy, "request blocked: "+askWhy+" ("+host+")"
 	}
-	p.note(host, port, reason, why)
+	p.note(RunOf(ctx), host, port, reason, why)
 	return false, false, reason
 }
 
@@ -326,7 +366,7 @@ func (p *Proxy) ListenUnix(path string) error {
 		return err
 	}
 	_ = os.Chmod(path, 0o600)
-	p.serve(ln)
+	p.serve(ln, "")
 	return nil
 }
 
@@ -336,25 +376,26 @@ func (p *Proxy) ListenTCP() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	p.serve(ln)
+	p.serve(ln, "")
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-func (p *Proxy) serve(raw net.Listener) {
-	ln := newMuxListener(raw, p)
-	srv := &http.Server{Handler: p, ReadHeaderTimeout: 30 * time.Second}
+func (p *Proxy) serve(raw net.Listener, run string) *http.Server {
+	ctx := context.WithValue(context.Background(), runKey{}, run)
+	ln := newMuxListener(ctx, raw, p)
+	srv := &http.Server{Handler: p, ReadHeaderTimeout: 30 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	p.mu.Lock()
-	p.listeners = append(p.listeners, ln)
 	p.servers = append(p.servers, srv)
 	p.mu.Unlock()
 	go func() { _ = srv.Serve(ln) }()
+	return srv
 }
 
 // Close stops the proxy.
 func (p *Proxy) Close() {
 	p.mu.Lock()
 	servers := p.servers
-	p.servers, p.listeners = nil, nil
+	p.servers = nil
 	p.mu.Unlock()
 	for _, s := range servers {
 		_ = s.Close()
@@ -368,19 +409,6 @@ func (p *Proxy) Blocked() []Blocked {
 	out := make([]Blocked, 0, len(p.blocked))
 	for i := len(p.blocked) - 1; i >= 0; i-- {
 		out = append(out, p.blocked[i])
-	}
-	return out
-}
-
-// BlockedSince lists the hosts ("host:port") refused at or after t.
-func (p *Proxy) BlockedSince(t time.Time) []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	var out []string
-	for _, b := range p.blocked {
-		if !b.At.Before(t) {
-			out = append(out, net.JoinHostPort(b.Host, strconv.Itoa(b.Port)))
-		}
 	}
 	return out
 }
@@ -410,9 +438,9 @@ func violationLine(host string, port int, why string) string {
 	return "deny network-outbound " + net.JoinHostPort(host, strconv.Itoa(port)) + " (" + why + ")"
 }
 
-func (p *Proxy) note(host string, port int, reason, why string) {
+func (p *Proxy) note(run, host string, port int, reason, why string) {
 	if f := p.onViolation; f != nil {
-		defer f(violationLine(host, port, why))
+		defer f(violationLine(host, port, why), run)
 	}
 	denied := why == WhyDenyList
 	p.mu.Lock()
@@ -448,8 +476,11 @@ const reasonDenied = "request blocked by policy: "
 // check decides one destination by the lists. literal is set when the
 // matching allow entry names the host exactly (no wildcard); why is the
 // violation reason of a refusal (WhyDenyList, WhyNotAllowed).
-func (p *Proxy) check(host string, port int) (ok, literal bool, reason, why string) {
+func (p *Proxy) check(run, host string, port int) (ok, literal bool, reason, why string) {
 	allowed, denied := p.rules()
+	if p.runHosts != nil {
+		allowed = append(append([]string(nil), p.runHosts(run)...), allowed...)
+	}
 	if e := matchAny(denied, host, port); e != "" {
 		return false, false, reasonDenied + net.JoinHostPort(host, strconv.Itoa(port)) + " matches the denied entry " + e, WhyDenyList
 	}

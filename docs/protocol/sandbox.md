@@ -209,8 +209,13 @@ On Linux the result's block holds the proxy's lines only: Claude Code
 2.1.351 reports no file violation there (live: a refused write reads
 `Exit code 1` and the shell's `Read-only file system`, no block), so the
 observer's `deny openat` lines go to `sandbox.status` only: not to the
-model, and no `sandbox.violation` event (Claude Code's terminal shows no
-"Sandbox blocked" notice for a refused write on Linux).
+model, and no `sandbox.violation` event.
+
+A client shows a blocked site under the command that tried it. For a
+command that ran in the background the notice of its end gives their
+number, as Claude Code 2.1.354 does: `Background command "…" completed
+(exit code 0); the sandbox blocked 2 sites` (`process.exited`:
+`sandbox_blocked_sites`; feature `sandbox_blocked_sites`).
 
 ## Which commands are sandboxed
 

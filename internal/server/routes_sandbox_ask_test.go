@@ -170,6 +170,53 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.354 (D354-140): the notice that a sandboxed background
+// command ended gives the number of sites the sandbox blocked for it.
+// One the user is asked about after the turn is not among them, and
+// neither is what another command, running at the same time, was refused.
+func TestSandboxBackgroundNoticeCountsSites(t *testing.T) {
+	needSandbox(t)
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl is not installed")
+	}
+	e := startE1(t, func(c *config.Config) {
+		c.Sandbox.Enabled, c.Sandbox.AutoAllow = true, true
+		c.Sandbox.Network.DeniedDomains = []string{"*.denied.invalid"}
+	})
+	bg := func(name, cmd string) {
+		e.shell(map[string]any{"command": cmd, "description": name, "run_in_background": true})
+	}
+	get := func(host string) string { return "curl -s -o /dev/null http://" + host + "/; " }
+	go1 := filepath.Join(e.ws, "go1")
+	bg("first", "until [ -e go1 ]; do sleep 0.1; done; "+get("a.denied.invalid")+get("a.denied.invalid:8080")+get("b.denied.invalid")+get("asked.invalid"))
+	bg("none", "true")
+	e.waitNotice("system", `<summary>Background command "none" completed (exit code 0)</summary>`)
+	// Another command starts, and is refused a site, while the first runs.
+	if out := e.run(get("c.denied.invalid") + "touch go1"); !strings.Contains(out, "c.denied.invalid:80") {
+		t.Fatalf("the other command: %q", out)
+	}
+	if _, err := os.Stat(go1); err != nil {
+		t.Fatal(err)
+	}
+	e.waitNotice("system", `<summary>Background command "first" completed (exit code 0); the sandbox blocked 2 sites</summary>`)
+	bg("one", get("a.denied.invalid")+"exit 3")
+	e.waitNotice("system", `<summary>Background command "one" failed with exit code 3; the sandbox blocked 1 site</summary>`)
+	var sites []float64
+	evs, err := e.d.App.EventsReplay(context.Background(), e.sid, 0, 5000, []string{"process.exited"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		var p map[string]any
+		_ = json.Unmarshal(ev.Payload, &p)
+		n, _ := p["sandbox_blocked_sites"].(float64)
+		sites = append(sites, n)
+	}
+	if fmt.Sprint(sites) != "[0 2 1]" {
+		t.Fatalf("process.exited sandbox_blocked_sites: %v", sites)
+	}
+}
+
 // The monitor of refused file writes: a write the sandbox's mounts
 // refuse is a violation "deny <syscall> <path>" in sandbox.status (not
 // in the command's result on Linux, as in Claude Code 2.1.351).

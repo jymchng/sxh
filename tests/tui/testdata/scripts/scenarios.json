@@ -459,6 +459,21 @@
       ]
     },
     {
+      "name": "sandbox-background",
+      "match": "^e2e sandbox background",
+      "steps": [
+        {
+          "text": ["Fetching behind."],
+          "tool_calls": [
+            {"id": "call_sbbg", "name": "Bash", "args": {"command": "for h in one two one; do curl -s -o /dev/null http://$h.denied.invalid/; done", "description": "Fetch things", "run_in_background": true}}
+          ]
+        },
+        {
+          "text": ["Sandbox-background-started-marker."]
+        }
+      ]
+    },
+    {
       "name": "sandbox-write",
       "match": "^e2e sandbox write",
       "steps": [

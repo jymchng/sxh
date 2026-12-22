@@ -24,14 +24,15 @@ import (
 // connections itself.
 type muxListener struct {
 	net.Listener
+	ctx   context.Context // the listener's own, naming its run (OpenRun)
 	p     *Proxy
 	conns chan net.Conn
 	done  chan struct{}
 	once  sync.Once
 }
 
-func newMuxListener(ln net.Listener, p *Proxy) *muxListener {
-	m := &muxListener{Listener: ln, p: p, conns: make(chan net.Conn), done: make(chan struct{})}
+func newMuxListener(ctx context.Context, ln net.Listener, p *Proxy) *muxListener {
+	m := &muxListener{Listener: ln, ctx: ctx, p: p, conns: make(chan net.Conn), done: make(chan struct{})}
 	go m.loop()
 	return m
 }
@@ -58,7 +59,7 @@ func (m *muxListener) classify(c net.Conn) {
 	}
 	pc := &peekedConn{Conn: c, r: br}
 	if first[0] == 0x05 {
-		m.p.serveSOCKS(pc)
+		m.p.serveSOCKS(m.ctx, pc)
 		return
 	}
 	select {
@@ -111,7 +112,7 @@ const (
 )
 
 // serveSOCKS handles one SOCKS5 connection.
-func (p *Proxy) serveSOCKS(c net.Conn) {
+func (p *Proxy) serveSOCKS(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	host, port, err := socksHandshake(c)
@@ -120,13 +121,13 @@ func (p *Proxy) serveSOCKS(c net.Conn) {
 	}
 	// The user may be asked: no deadline while the answer is awaited.
 	_ = c.SetDeadline(time.Time{})
-	ok, literal, _ := p.decide(context.Background(), host, port)
+	ok, literal, _ := p.decide(ctx, host, port)
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if !ok {
 		_ = socksReply(c, socksNotAllowed)
 		return
 	}
-	ctx := context.WithValue(context.Background(), literalKey{}, literal)
+	ctx = context.WithValue(ctx, literalKey{}, literal)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	up, err := p.dialOut(ctx, "https", host, port)
 	cancel()

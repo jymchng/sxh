@@ -12,36 +12,47 @@ func intp(v int) *int { return &v }
 // 2.1.336's <task-notification>, field for field.
 func TestExitNotificationIsClaudeCodeXML(t *testing.T) {
 	for name, tc := range map[string]struct {
-		rec  Process
-		want string
+		rec   Process
+		extra ExitNote
+		want  string
 	}{
 		"model call, completed": {
-			Process{ID: "prc_1", CallID: "toolu_1", StartedBy: StartedByAgent, Name: "build it", Command: "make", LogPath: "/d/prc_1.log", ExitCode: intp(0)},
+			Process{ID: "prc_1", CallID: "toolu_1", StartedBy: StartedByAgent, Name: "build it", Command: "make", LogPath: "/d/prc_1.log", ExitCode: intp(0)}, ExitNote{},
 			"<task-notification>\n<task-id>prc_1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/d/prc_1.log</output-file>\n" +
 				"<status>completed</status>\n<summary>Background command \"build it\" completed (exit code 0)</summary>\n</task-notification>",
 		},
 		"bang command: no tool use, the command as description": {
-			Process{ID: "prc_2", CallID: "shl_9", StartedBy: StartedByUser, Promoted: true, Name: "sleep 25; echo BGDONE", Command: "sleep 25; echo BGDONE", LogPath: "/d/prc_2.log", ExitCode: intp(0)},
+			Process{ID: "prc_2", CallID: "shl_9", StartedBy: StartedByUser, Promoted: true, Name: "sleep 25; echo BGDONE", Command: "sleep 25; echo BGDONE", LogPath: "/d/prc_2.log", ExitCode: intp(0)}, ExitNote{},
 			"<task-notification>\n<task-id>prc_2</task-id>\n<output-file>/d/prc_2.log</output-file>\n" +
 				"<status>completed</status>\n<summary>Background command \"sleep 25; echo BGDONE\" completed (exit code 0)</summary>\n</task-notification>",
 		},
 		"failure, escaped": {
-			Process{ID: "prc_3", StartedBy: StartedByUser, Command: "a && b > c", LogPath: "/d/prc_3.log", ExitCode: intp(2)},
+			Process{ID: "prc_3", StartedBy: StartedByUser, Command: "a && b > c", LogPath: "/d/prc_3.log", ExitCode: intp(2)}, ExitNote{},
 			"<task-notification>\n<task-id>prc_3</task-id>\n<output-file>/d/prc_3.log</output-file>\n" +
 				"<status>failed</status>\n<summary>Background command \"a &amp;&amp; b &gt; c\" failed with exit code 2</summary>\n</task-notification>",
 		},
 		"grep without a match is no failure": {
-			Process{ID: "prc_4", StartedBy: StartedByAgent, Command: "cat x | grep foo", LogPath: "/d/prc_4.log", ExitCode: intp(1)},
+			Process{ID: "prc_4", StartedBy: StartedByAgent, Command: "cat x | grep foo", LogPath: "/d/prc_4.log", ExitCode: intp(1)}, ExitNote{},
 			"<task-notification>\n<task-id>prc_4</task-id>\n<output-file>/d/prc_4.log</output-file>\n" +
 				"<status>completed</status>\n<summary>Background command \"cat x | grep foo\" completed (exit code 1: No matches found)</summary>\n</task-notification>",
 		},
 		"ended by a signal": {
-			Process{ID: "prc_5", StartedBy: StartedByAgent, Command: "server", LogPath: "/d/prc_5.log", ExitCode: intp(143), Signal: "SIGTERM"},
+			Process{ID: "prc_5", StartedBy: StartedByAgent, Command: "server", LogPath: "/d/prc_5.log", ExitCode: intp(143), Signal: "SIGTERM"}, ExitNote{},
 			"<task-notification>\n<task-id>prc_5</task-id>\n<output-file>/d/prc_5.log</output-file>\n" +
 				"<status>failed</status>\n<summary>Background command \"server\" failed with exit code 143</summary>\n</task-notification>",
 		},
+		"one site blocked": {
+			Process{ID: "prc_6", StartedBy: StartedByAgent, Name: "Fetch", Command: "x", LogPath: "/d/prc_6.log", ExitCode: intp(3)}, ExitNote{BlockedSites: 1},
+			"<task-notification>\n<task-id>prc_6</task-id>\n<output-file>/d/prc_6.log</output-file>\n" +
+				"<status>failed</status>\n<summary>Background command \"Fetch\" failed with exit code 3; the sandbox blocked 1 site</summary>\n</task-notification>",
+		},
+		"two sites blocked, and a closed path": {
+			Process{ID: "prc_7", StartedBy: StartedByAgent, Name: "Fetch", Command: "x", LogPath: "/d/prc_7.log", ExitCode: intp(0)}, ExitNote{BlockedSites: 2, Note: "closed <p>"},
+			"<task-notification>\n<task-id>prc_7</task-id>\n<output-file>/d/prc_7.log</output-file>\n" +
+				"<status>completed</status>\n<summary>Background command \"Fetch\" completed (exit code 0); the sandbox blocked 2 sites</summary>\n<note>closed &lt;p&gt;</note>\n</task-notification>",
+		},
 	} {
-		if got := exitNotification(tc.rec).XML(); got != tc.want {
+		if got := exitNotification(tc.rec, tc.extra).XML(); got != tc.want {
 			t.Errorf("%s:\n%s\nwant:\n%s", name, got, tc.want)
 		}
 	}

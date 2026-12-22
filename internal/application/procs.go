@@ -558,7 +558,7 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, Timeout: req.Timeout, MaxOutputBytes: req.MaxOutputBytes,
-		OnOutput: req.OnOutput, AutoBackgroundAfter: autoAfter,
+		OnOutput: req.OnOutput, OnExit: req.OnExit, AutoBackgroundAfter: autoAfter,
 		// One pipe: the model reads the output in the order it was
 		// written, as Claude Code's Bash tool does (TOOL-87).
 		MergeOutput: true,
@@ -583,7 +583,7 @@ func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellR
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true, MergeOutput: true,
-		Timeout: req.Timeout,
+		Timeout: req.Timeout, OnExit: req.OnExit,
 	})
 	if err != nil {
 		return nil, err
