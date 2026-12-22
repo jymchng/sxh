@@ -1,0 +1,7 @@
+==== Skill calls that run in a fork: the tools of each request (claude-opus-5-6, -p)
+#1 main: Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+#2 fork of skill fk (context: fork): Agent Bash Edit ListAgents Read ReportFindings Skill ToolSearch DeferredToolPlaceholder Write
+#3 main, after it: Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write
+#4 fork of /code-review high: Agent Bash Edit ListAgents Read ReportFindings Skill ToolSearch DeferredToolPlaceholder Write
+#5 the same fork, its second request: Agent Bash Edit ListAgents Read ReportFindings Skill ToolSearch DeferredToolPlaceholder Write
+#6 main, after it: Agent Bash Edit ListAgents Read ReportFindings ScheduleWakeup Skill ToolSearch Workflow DeferredToolPlaceholder Write

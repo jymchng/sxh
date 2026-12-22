@@ -244,7 +244,8 @@ func TestBundledCodeReview(t *testing.T) {
 	}})
 
 	// The model loads it with the Skill tool: a forked review in the
-	// foreground, whose subagent has no ReportFindings.
+	// foreground, whose subagent has ReportFindings (Claude Code 2.1.354,
+	// captures/cc-2.1.354/print/skill-fork-tools.txt).
 	if tr := e.run(e.c, sid, "please review"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
@@ -265,7 +266,7 @@ func TestBundledCodeReview(t *testing.T) {
 	if !strings.Contains(rt, "high effort \\u2192 4 inline angles (bugs + conventions)") && !strings.Contains(rt, "high effort → 4 inline angles (bugs + conventions)") {
 		t.Fatalf("review prompt: %.400s", rt)
 	}
-	if hasTool(review[0], "ReportFindings") {
+	if !hasTool(review[0], "ReportFindings") {
 		t.Fatalf("subagent tools = %v", toolNames(review[0]))
 	}
 
