@@ -108,9 +108,9 @@ type SessionModel struct {
 	// session_fast_mode_state).
 	FastModeState          string `json:"fast_mode_state,omitempty"`
 	FastModeDisabledReason string `json:"fast_mode_disabled_reason,omitempty"`
-	ContextWindow int  `json:"context_window,omitempty"`
-	MaxOutput     int  `json:"max_output,omitempty"`
-	Priced        bool `json:"priced"`
+	ContextWindow          int    `json:"context_window,omitempty"`
+	MaxOutput              int    `json:"max_output,omitempty"`
+	Priced                 bool   `json:"priced"`
 	// AssumedContextWindow is the context window sxh-daemon assumes for
 	// a model its provider's list does not describe (0: a known model,
 	// or an older daemon).
