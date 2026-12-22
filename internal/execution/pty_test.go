@@ -2,8 +2,10 @@ package execution
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -144,4 +146,27 @@ func tailOf(s string) string {
 		return s[len(s)-80:]
 	}
 	return s
+}
+
+// A process that ignores the hang-up stays on the terminal after the
+// shell: the run ends all the same, with the output, also after a resize.
+func TestRunPTYEndsBesideAProcessThatStays(t *testing.T) {
+	start := time.Now()
+	res, err := RunPTY(context.Background(), "/bin/sh", []string{"-c", `trap "" HUP; sleep 20 & echo $!; echo up`}, PTYOptions{
+		OnStart: func(p *PTY) {
+			if err := p.Resize(90, 30); err != nil {
+				t.Error(err)
+			}
+		},
+	})
+	pid, rest, _ := strings.Cut(string(res.Stdout), "\r\n")
+	if n, perr := strconv.Atoi(pid); perr == nil {
+		defer syscall.Kill(n, syscall.SIGKILL)
+	}
+	if err != nil || res.ExitCode != 0 || rest != "up\r\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("the run ended after %s, with the process that stayed", d)
+	}
 }

@@ -12,6 +12,7 @@
 - **Grep and Glob** say when your message or the time limit cut them short, and keep what they had found. The time limit now also applies to Glob.
 - **MCP sign-in.** `sxh mcp login` without a terminal no longer forgets the stored sign-in, and a web page returned in place of an answer is explained in words.
 - **With background tasks off**, SendMessage to a finished agent waits for its report.
+- **Fixed: `!` jobs in the agents view that never ended.** When a command left a process on its terminal, such as a server that ignores the hang-up, the job stayed "running" for as long as that process lived, and Ctrl+C did nothing.
 
 ## v0.1.115 — 2026-12-22 — sandbox questions about paths; /goal
 
