@@ -299,6 +299,9 @@ func (m *Model) mouseUp(x, y int) tea.Cmd {
 		return nil
 	}
 	// A plain click.
+	if _, _, ok := m.netRowAt(y); ok {
+		return nil // beside the choices of the sandbox's question
+	}
 	if h := m.tr.HitTest(y); h.Kind == transcript.HitBlock && h.Collapsible {
 		m.tr.Toggle(h.Key)
 	}

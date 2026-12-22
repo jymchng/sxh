@@ -35,6 +35,9 @@ type closedPath struct {
 	// targets are the places the sandbox closes; names the spellings a
 	// command may use for them.
 	targets, names []string
+	// readable are the places in it that can still be read: the user's
+	// allowRead and the session's directories.
+	readable []string
 	// opens are the targets a yes opens: of a glob, not those a link
 	// leads elsewhere.
 	opens  []string
@@ -277,6 +280,11 @@ func (m *shellModule) closePaths(spec *sandbox.Spec, fs config.SandboxFilesystem
 		p.writes = slices.ContainsFunc(p.opens, func(t string) bool {
 			return !within(t, noWrite) && (!p.project || within(t, writeDirs))
 		})
+		for _, r := range append(append([]string(nil), c.allowRead...), c.roots...) {
+			if within(r, p.targets) {
+				p.readable = append(p.readable, r)
+			}
+		}
 		if slices.Contains(c.allowRead, p.path) {
 			p.writeOnly = true // the user's allowRead opens it
 		}
@@ -502,12 +510,40 @@ func deepestClosed(closed []closedPath, ok func(closedPath) bool) *closedPath {
 
 // closedPathOf is the closed path a finished command was about: the first
 // one an error in its output names, else the first one its words name (nil
-// for none). A path closed to writes only has to be named by an error.
+// for none). A path closed to writes only has to be named by an error. The
+// user's own entries come before the project's: a yes to a project's
+// entry inside one of them would open nothing.
 func closedPathOf(closed []closedPath, command, output, cwd, home string) *closedPath {
 	if len(closed) == 0 {
 		return nil
 	}
 	words, dirs := permissions.CommandWords(command, home, cwd)
+	var own, project []closedPath
+	for _, c := range closed {
+		if c.project {
+			project = append(project, c)
+		} else {
+			own = append(own, c)
+		}
+	}
+	for _, list := range [][]closedPath{own, project} {
+		if c := namedByError(list, output, dirs, home); c != nil {
+			return c
+		}
+	}
+	for _, list := range [][]closedPath{own, project} {
+		for _, w := range words {
+			if c := deepestClosed(list, func(c closedPath) bool { return !c.writeOnly && !within(w, c.readable) && (c.covers(w) || c.says(w)) }); c != nil {
+				return c
+			}
+		}
+	}
+	return nil
+}
+
+// namedByError is the closed path the first error in output names. dirs
+// are the directories the command was in.
+func namedByError(closed []closedPath, output string, dirs []string, home string) *closedPath {
 	for _, line := range strings.Split(output, "\n") {
 		if !anyIn(line, errorWords) {
 			continue
@@ -527,13 +563,15 @@ func closedPathOf(closed []closedPath, command, output, cwd, home string) *close
 		}
 		writes := anyIn(line, writeWords)
 		if c := deepestClosed(closed, func(c closedPath) bool {
-			return (writes || !c.writeOnly) && (c.says(line) || slices.ContainsFunc(paths, c.covers))
+			if c.writeOnly && !writes {
+				return false
+			}
+			// A name with a space in it is no single word of the line.
+			at := slices.IndexFunc(paths, c.covers)
+			return at < 0 && c.says(line) || slices.ContainsFunc(paths, func(p string) bool {
+				return c.covers(p) && (writes || !within(p, c.readable))
+			})
 		}); c != nil {
-			return c
-		}
-	}
-	for _, w := range words {
-		if c := deepestClosed(closed, func(c closedPath) bool { return !c.writeOnly && (c.covers(w) || c.says(w)) }); c != nil {
 			return c
 		}
 	}

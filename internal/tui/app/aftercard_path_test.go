@@ -149,7 +149,10 @@ func TestSandboxPromptClicks(t *testing.T) {
 					click(f, x+dx, y)
 				}
 				click(f, x, y-1)
-				click(f, x, y+1)
+				// Nor do they fold or unfold the call's rows.
+				if nx, ny := at(f, c.text); nx != x || ny != y {
+					t.Fatalf("%s, %s: a click beside it moved the question", name, c.text)
+				}
 				if n := len(f.link.CallsTo("sandbox.path.allow")); n != 0 || f.m.afterCard.netAsk == nil {
 					t.Fatalf("%s, %s: a click beside it answered", name, c.text)
 				}

@@ -215,35 +215,43 @@ func (m *Model) netRenderCtx(w int) transcript.RenderCtx {
 // question's rows are looked up on the screen as it is drawn, so rows a
 // menu covers or that are scrolled away take no click.
 func (m *Model) netClick(x, y int) (tea.Cmd, bool) {
-	if m.afterCard == nil || m.afterCard.netAsk == nil || m.dlg.Top() != nil {
+	row, hits, ok := m.netRowAt(y)
+	if !ok {
 		return nil, false
+	}
+	for _, h := range hits {
+		if h.Row == row && x >= h.X0 && x < h.X1 {
+			return m.netAnswer(map[transcript.NetChoice]keymap.Action{transcript.NetAlways: keymap.AfterCardAllowAlways,
+				transcript.NetOnce: keymap.AfterCardAllowOnce, transcript.NetDeny: keymap.AfterCardDeny}[h.Choice]), true
+		}
+	}
+	return nil, false
+}
+
+// netRowAt is the row of the open question drawn at screen row y, and
+// where the question's choices are.
+func (m *Model) netRowAt(y int) (row int, hits []transcript.NetHit, ok bool) {
+	if m.afterCard == nil || m.afterCard.netAsk == nil || m.dlg.Top() != nil {
+		return 0, nil, false
 	}
 	a := m.afterCard.netAsk
 	cw := m.w - m.modsSide(m.w, m.dockWidth(m.w))
 	rows, hits := transcript.NetPromptHits(m.netQuestion(a.site), !a.c.floats(), m.netRenderCtx(cw))
-	var screen []string
-	for _, h := range hits {
-		top := y - h.Row
-		if x < h.X0 || x >= h.X1 || top < 0 {
-			continue
-		}
-		if screen == nil {
-			screen, _ = m.Render(m.w, m.h)
-		}
-		if top+len(rows) > len(screen) {
+	screen, _ := m.Render(m.w, m.h)
+	for row := range rows {
+		top := y - row
+		if top < 0 || top+len(rows) > len(screen) {
 			continue
 		}
 		here := true
 		for i, r := range rows {
 			here = here && strings.HasPrefix(ansi.Strip(screen[top+i]), strings.TrimRight(r, " "))
 		}
-		if !here {
-			continue
+		if here {
+			return row, hits, true
 		}
-		return m.netAnswer(map[transcript.NetChoice]keymap.Action{transcript.NetAlways: keymap.AfterCardAllowAlways,
-			transcript.NetOnce: keymap.AfterCardAllowOnce, transcript.NetDeny: keymap.AfterCardDeny}[h.Choice]), true
 	}
-	return nil, false
+	return 0, nil, false
 }
 
 // netBlocked records a site or path a command was blocked on.

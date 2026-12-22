@@ -849,6 +849,12 @@ decision 2026-12-11: these stay, recorded with their reasons):
   `/background`: Claude Code drops it because its background service
   then holds the session, while sxh's client can always be suspended
   (the session runs in sxh-daemon either way).
+- **A write to a path the sandbox closes fails** (`filesystem.ask` and
+  `denyRead`, Linux): Claude Code 2.1.354 puts a writable empty folder over
+  a closed path that lies in a writable one, so `echo x > <path>/f` ends
+  with exit code 0 and the file is lost when the command ends (live,
+  captures/cc-2.1.354/sandbox-ask, `p1`, `p8`). In sxh the write ends in
+  `Read-only file system`, as it does in both elsewhere.
 - **`/sandbox` opens on Mode**: Claude Code opens on Dependencies because
   its Linux sandbox needs socat; sxh's sandbox does not use socat.
 - **`/rewind`'s restore points are the prompts**: Claude Code lists
