@@ -80,6 +80,11 @@ func (m *Model) readExternalImports() tea.Cmd {
 	})
 }
 
+// openExternalImports opens the question from /config.
+func (m *Model) openExternalImports() tea.Cmd {
+	return m.Push(dialogs.NewExternalImports(externalImportsOf(m).info.Files))
+}
+
 func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(dialogs.ExternalImportsMsg); !ok {

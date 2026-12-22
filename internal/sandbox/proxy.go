@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ func ValidDomain(pattern string, deny bool) error {
 		return fmt.Errorf("%q: give a host name, not a URL", pattern)
 	}
 	rest := strings.TrimPrefix(host, "*.")
-	if strings.Contains(rest, "*") {
+	if strings.Contains(rest, "*") && !deny {
 		return fmt.Errorf("%q: a wildcard is only accepted as a leading \"*.\"", pattern)
 	}
 	if rest == "" || strings.HasPrefix(rest, ".") || strings.HasSuffix(rest, ".") {
@@ -81,7 +82,15 @@ func MatchDomain(pattern, host string, port int) bool {
 	case ph == "*":
 		return true
 	case strings.HasPrefix(ph, "*."):
+		if strings.Contains(ph[2:], "*") {
+			break
+		}
 		return strings.HasSuffix(host, ph[1:]) && len(host) > len(ph)-1
+	}
+	if strings.Contains(ph, "*") {
+		// Only a deny or ask entry has one elsewhere (ValidDomain).
+		ok, _ := path.Match(ph, host)
+		return ok
 	}
 	return host == ph
 }
@@ -146,7 +155,8 @@ type Rules func() (allowed, denied []string)
 // which destinations go direct. The local-address check is then left to
 // the upstream proxy, which resolves the name.
 type Proxy struct {
-	rules Rules
+	rules    Rules
+	askFirst func() (first, granted []string)
 	// upstream returns the corporate proxy for a destination (nil =
 	// direct). It defaults to the daemon's network (netx.Default).
 	upstream func(*url.URL) *url.URL
@@ -473,6 +483,10 @@ const (
 // reasonDenied starts the reason of a host a denied entry matches.
 const reasonDenied = "request blocked by policy: "
 
+// SetAskFirst sets the hosts the user is asked about although an allowed
+// entry covers them (sandbox.network.ask), and those an answer opened.
+func (p *Proxy) SetAskFirst(f func() (first, granted []string)) { p.askFirst = f }
+
 // check decides one destination by the lists. literal is set when the
 // matching allow entry names the host exactly (no wildcard); why is the
 // violation reason of a refusal (WhyDenyList, WhyNotAllowed).
@@ -483,6 +497,15 @@ func (p *Proxy) check(run, host string, port int) (ok, literal bool, reason, why
 	}
 	if e := matchAny(denied, host, port); e != "" {
 		return false, false, reasonDenied + net.JoinHostPort(host, strconv.Itoa(port)) + " matches the denied entry " + e, WhyDenyList
+	}
+	if p.askFirst != nil {
+		first, granted := p.askFirst()
+		if p.runHosts != nil {
+			granted = append(append([]string(nil), p.runHosts(run)...), granted...)
+		}
+		if matchAny(first, host, port) != "" && matchAny(granted, host, port) == "" {
+			return false, false, "request blocked: host " + host + " needs the user's answer", WhyNotAllowed
+		}
 	}
 	e := matchAny(allowed, host, port)
 	if e == "" {

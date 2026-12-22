@@ -655,9 +655,10 @@ everything below it.
 |---|---|
 | `Bash` | `Bash` |
 | `Read` | `Read`, and without a specifier also `Glob`, `Grep` |
-| `Edit`, `NotebookEdit` | every file edit tool (`Edit`, `Write`) |
-| `Write` | `Write` |
-| `MultiEdit` | `Edit` |
+| `Edit(path)` | every file edit tool (`Edit`, `Write`, `NotebookEdit`) |
+| `Edit`, `NotebookEdit` | in an allow rule that tool alone, in a deny or ask rule every file edit tool |
+| `Write` | `Write`; `Write(path)` in an allow rule allows nothing, write `Edit(path)` |
+| `MultiEdit` | `Edit` in a deny or ask rule; an allow rule allows nothing |
 | `Glob`, `Grep` | `Glob`, `Grep` (opt-in tools) |
 | `Agent`, `Task` | `Agent` |
 | `Skill`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `SendMessage`, `ListAgents`, `Monitor` | the tool of that name |

@@ -151,6 +151,10 @@ type SandboxNetwork struct {
 	// DeniedDomains are always blocked, even when an allowed entry
 	// matches.
 	DeniedDomains []string `json:"denied_domains"`
+	// AskDomains are put to the user although an allowed entry covers
+	// them (sandbox.network.ask of the settings, which counts on macOS
+	// only; see sandboxnet.go).
+	AskDomains []string `json:"ask_domains,omitempty"`
 	// StrictAllowlist denies hosts that are not allowed without asking
 	// (without it the proxy puts such a host to the user), and leaves
 	// the project's settings files out of the allowed domains.

@@ -204,6 +204,7 @@ const allowUnreadable = "Something here can't be read, so it opens nothing."
 // that open paths are taken out of top: what the entry was to close must
 // not be open through them.
 func RepairSandboxAsk(top map[string]any) (repairs []SandboxRepair) {
+	listNetworkRules(top)
 	sb, _ := top[KeySandbox].(map[string]any)
 	fs, _ := sb["filesystem"].(map[string]any)
 	for _, key := range []string{"deny", "ask"} {

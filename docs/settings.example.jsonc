@@ -230,6 +230,10 @@
       // Hosts sandboxed commands may reach; others are asked about.
       "allowedDomains": ["github.com", "*.golang.org", "proxy.golang.org"],
       "deniedDomains": ["evil.example"],
+      // The same, with a reason; also read from a project's file.
+      "deny": [{ "domain": "ads.example", "reason": "Not needed here." }],
+      // macOS only: asked about although allowedDomains has them.
+      "ask": [],
       // true: refuse every host off the list instead of asking.
       "strictAllowlist": false,
       "allowUnixSockets": ["/var/run/docker.sock"],

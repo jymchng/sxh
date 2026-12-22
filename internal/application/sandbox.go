@@ -137,7 +137,7 @@ func (px *sandboxProxy) close() {
 
 // proxyKey names the proxy of a session's network configuration.
 func proxyKey(sessionID string, n config.SandboxNetwork) string {
-	return sessionID + "\x00" + strings.Join(n.AllowedDomains, "\n") + "\x00" + strings.Join(n.DeniedDomains, "\n") +
+	return sessionID + "\x00" + strings.Join(n.AllowedDomains, "\n") + "\x00" + strings.Join(n.DeniedDomains, "\n") + "\x00" + strings.Join(n.AskDomains, "\n") +
 		fmt.Sprintf("\x00%d\x00%d\x00%t", n.HTTPProxyPort, n.SocksProxyPort, n.Asks())
 }
 
@@ -428,6 +428,15 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 			}
 			return append(hosts, allowed...), denied
 		})
+		if first := network.AskDomains; len(first) > 0 {
+			px.p.SetAskFirst(func() ([]string, []string) {
+				hosts := ss.allowedHosts()
+				if main != ss {
+					hosts = append(hosts, main.allowedHosts()...)
+				}
+				return first, hosts
+			})
+		}
 		// So do the ones the command named (allowed_domains, auto mode).
 		px.p.SetRunHosts(func(tag string) []string { return ss.run(tag).hosts })
 		if network.Asks() {

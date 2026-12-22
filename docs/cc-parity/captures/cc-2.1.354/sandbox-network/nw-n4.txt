@@ -1,0 +1,6 @@
+settings (--settings): {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true, "allowedDomains": ["a.test", "b.test"], "deny": ["http://a.test/"]}}}
+setup: git init -q .
+
+RUN | curl -s -m 5 http://a.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound a.test:80 (host is on the deny list)\n</sandbox_violations>' | CHANGED {'w/.claude': 'D'}
+RUN | curl -s -m 5 http://b.test/ | head -c 200 | 'Bad Gateway'
+RUN | curl -s -m 5 http://z.test/ | head -c 200 | 'Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound z.test:80 (user denied)\n</sandbox_violations>' | CHANGED {'w/.profile': '', 'w/.bash_profile': '', 'w/.claude/loop.md': '', 'w/.claude/settings.json': '', 'w/.zshrc': '', 'w/.claude/skills': '', 'w/.gitmodules': '', 'w/.claude/agents': '', 'w/.claude/commands': '', 'w/.claude/workflows': '', 'w/.bashrc': '', 'w/.ripgreprc': '', 'w/.claude/routines': '', 'w/.claude/settings.local.json': '', 'w/.claude/output-styles': '', 'w/.zprofile': '', 'w/.claude/hooks': '', 'w/.mcp.json': '', 'w/.idea': '', 'w/.claude/scheduled_tasks.json': '', 'w/.gitconfig': '', 'w/.vscode': '', 'w/.claude/launch.json': ''}

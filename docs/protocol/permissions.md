@@ -243,6 +243,12 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
+- **File edit tools** (settings rules, Claude Code 2.1.354): an allow rule
+  `Edit`, `Write` or `NotebookEdit` allows that tool alone; `Edit(path)`
+  allows every tool that writes the file, and a read-only command whose
+  output is redirected to it; `Write(path)`, `NotebookEdit(path)` and
+  `MultiEdit` allow nothing. In deny and ask rules `Edit` and `NotebookEdit`
+  cover every file edit tool and `Write(path)` covers `Write`.
 - **MCP parameter rules** (Claude Code 2.1.352): a deny or ask rule
   `mcp__<server>__<tool>(<param>:<pattern>)` in the settings names one
   parameter of one MCP tool's input. The text in parentheses is split at

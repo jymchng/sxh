@@ -655,7 +655,7 @@ func init() {
 					feature[modelPickState](m, "modelpick").from = pickFromConfig
 					return m.openModelPicker()
 				case "showExternalIncludesDialog":
-					return m.Push(dialogs.NewExternalImports(externalImportsOf(m).info.Files))
+					return m.openExternalImports()
 				}
 				return nil
 			}

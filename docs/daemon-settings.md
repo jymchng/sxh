@@ -1469,6 +1469,8 @@ writes the project's `.sxh/settings.local.json`.
 | `sandbox.network.allowedDomains` | — | `[]` | Hosts sandboxed commands reach through the daemon's proxy: `host`, `*.domain` (subdomains only), IP or `localhost`, optional `:port`. A host off the list is asked about ("Network request outside of sandbox"; "don't ask again" saves `WebFetch(domain:<host>)` in the project's local settings); bypass mode allows it, `dontAsk` refuses it, auto mode's classifier reviews it. |
 | `sandbox.network.strictAllowlist` | — | `false` | Refuse every host off the list instead of asking (user, flag and managed settings only). |
 | `sandbox.network.deniedDomains` | — | `[]` | Always refused, even when an allowed entry matches; a bare `*` is accepted. |
+| `sandbox.network.deny` | — | `[]` | As `deniedDomains`: a domain, or `{domain, reason}` with one domain or a list, from any settings file. An entry on some requests (`path`, `access: "write"`, `when`, `unless`) counts on macOS only and closes the whole domain there. An entry that cannot be read closes its domain, or every host when it names none. |
+| `sandbox.network.ask` | — | `[]` | macOS only: domains asked about although `allowedDomains` has them. |
 | `sandbox.filesystem.allowWrite` | — | `[]` | Extra writable directories and files (absolute or `~/`), for example build caches. |
 | `sandbox.filesystem.allow` | — | `[]` | As `allowWrite`: a path, or `{path}` with one path or a list ([sandbox](protocol/sandbox.md#paths-closed-for-good-and-opened-for-writing)). |
 | `sandbox.filesystem.deny` | — | `[]` | Paths sandboxed commands can neither read nor write: a path, or `{path, access: "write"}`, which leaves reads alone. |

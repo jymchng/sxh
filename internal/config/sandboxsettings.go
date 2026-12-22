@@ -92,6 +92,9 @@ func applySandboxSettings(cfg *Config, raw json.RawMessage) error {
 		if err != nil {
 			return fmt.Errorf("sandbox.%s: must be an object", obj)
 		}
+		if obj == "network" {
+			sk = takeNetworkRules(cfg, sk, sv)
+		}
 		values[obj] = encodeObject(dropStored(sk, sv, obj), sv)
 	}
 	for i, k := range keys {
@@ -115,7 +118,7 @@ func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 	cfg := Config{Sandbox: base}
 	lists := func(s *Sandbox) []*[]string {
 		return []*[]string{
-			&s.ExcludedCommands, &s.Network.AllowedDomains, &s.Network.DeniedDomains, &s.Network.AllowUnixSockets,
+			&s.ExcludedCommands, &s.Network.AllowedDomains, &s.Network.DeniedDomains, &s.Network.AskDomains, &s.Network.AllowUnixSockets,
 			&s.Network.AllowMachLookup, &s.Filesystem.AllowWrite, &s.Filesystem.DenyWrite, &s.Filesystem.DenyRead,
 			&s.Filesystem.AllowRead,
 		}

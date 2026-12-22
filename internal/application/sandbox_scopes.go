@@ -246,7 +246,7 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 	// restricts the network, and from the managed settings alone with
 	// allowManagedDomainsOnly.
 	policy := func(sc settings.Scope) bool { return sc == settings.ScopeManaged || sc == settings.ScopeFlag }
-	policyDenies := s.sets("sandbox.network.deniedDomains", policy)
+	policyDenies := s.sets("sandbox.network.deniedDomains", policy) || s.sets("sandbox.network.deny", policy)
 	if denies, _ := snap.StringsFrom("permissions.deny", policy); !policyDenies {
 		for _, r := range denies {
 			policyDenies = policyDenies || strings.HasPrefix(r, "WebFetch(domain:")
