@@ -271,3 +271,77 @@ func TestFileToolsThroughLinks(t *testing.T) {
 		}
 	}
 }
+
+// A write through a link that leads out is refused under a rule on Bash
+// itself also where the command holds variables, arithmetic or a
+// background job; a read through one runs (Claude Code 2.1.354, live:
+// docs/cc-parity/captures/cc-2.1.354/link-writes).
+func TestLinkWritesBesideVariables(t *testing.T) {
+	w, _ := linkTree(t)
+	bash := linkRules(t, w, Allow, "Bash")
+	for _, cmd := range []string{
+		"echo $HOME > link", `echo "$HOME" > dlink/z`, "echo hi > link; cat $HOME/nope", "cat $HOME/nope; echo hi > link",
+		"A=1; echo hi > link", "A=1 touch dlink/z", "touch dlink/$HOME", "X=5; echo $X > dlink/z", "echo $((1+1)) > dlink/z",
+		`echo "$((2 * (1+1)))" > dlink/z`, "touch dlink/z &", "touch dlink/z & echo $HOME", "cp $HOME/q dlink/z", "rm dlink/f; echo $HOME",
+		"touch gdir/a; echo $HOME", "echo $HOME > gdir/hooks/pre-commit", "cp link got; echo $HOME", "rm link; echo $HOME",
+		"while false; do touch dlink/z; done; echo $HOME", "rm dlink; mkdir dlink; echo hi > dlink/x; cat dlink/x; cat $HOME/x",
+	} {
+		if v := Evaluate(linkQuery(w, cmd, ModeDefault), bash); v.Effect != Ask || !strings.Contains(v.Reason, "symlink") && !strings.Contains(v.Reason, "symbolic link") {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+		if v := Evaluate(linkQuery(w, cmd, ModeBypass), bash); v.Effect != Allow {
+			t.Errorf("bypassPermissions %s: %+v", cmd, v)
+		}
+	}
+	for _, cmd := range []string{
+		"cat link", "ls dlink", "cat < link", "cat link > got", "cat link; echo $HOME", "echo hi > inlink; echo $HOME", "echo $((1+1)) > in.txt",
+		"echo hi > $PWD/dlink/z", "D=dlink; touch $D/z", "echo $(date) > dlink/z", "echo hi > dlink/z; echo `date`", "bash -c 'echo hi > dlink/z'",
+	} {
+		if v := Evaluate(linkQuery(w, cmd, ModeDefault), bash); v.Effect != Allow {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+	}
+}
+
+func TestArithmeticEnd(t *testing.T) {
+	for s, want := range map[string]int{
+		"$((1+1))": 7, "$((2*(a+1))) x": 11, "$((ls))": 6, "$((ls) )": 0, "$((a)+(b))": 0, "$(ls)": 0, "$((`ls`))": 0, "$(($(ls)))": 0, "$((1": 0, "$x": 0,
+	} {
+		if got := arithmeticEnd([]rune(s), 0); got != want {
+			t.Errorf("%s: %d, want %d", s, got, want)
+		}
+	}
+}
+
+// The output of a read-only command may go to files that Edit(path) allow
+// rules cover (Claude Code 2.1.354, live).
+func TestRedirectionUnderEditRules(t *testing.T) {
+	w, out := linkTree(t)
+	for _, c := range []struct {
+		rule, cmd string
+		want      Effect
+	}{
+		{"Edit(sub/**)", "echo x > sub/e", Allow}, {"Edit(sub/**)", "cat in.txt >> sub/e", Allow}, {"Edit(sub/**)", "ls > sub/e", Allow},
+		{"Edit(sub/**)", "cat in.txt; echo y > sub/e", Allow}, {"Edit(sub/**)", "cat in.txt | sort > sub/e", Allow},
+		{"Edit(sub/**)", "git status > sub/g", Allow}, {"Edit(/" + out + "/**)", "echo x > " + out + "/e", Allow},
+		{"Edit(sub/**)", "echo x > e", Ask}, {"Edit(sub/**)", "echo x > sub/e > e", Ask}, {"Edit(sub/**)", "echo x > " + out + "/e", Ask},
+		{"Edit(sub/**)", "python3 -c 1 > sub/p", Ask}, {"Edit(sub/**)", "tee sub/t < in.txt", Ask}, {"Edit(sub/**)", "touch sub/t", Ask},
+		{"Edit(sub/**)", "echo $HOME > sub/e", Ask}, {"Edit(sub/**)", "echo $(id) > sub/e", Ask},
+		{"Edit(sub/**)", "cd " + out + "; ls > sub/e", Ask}, {"Edit(sub/**)", "echo x > sub/../e", Ask}, {"Edit(sub/**)", "echo x > sub/*", Ask},
+		{"Edit(dlink/**)", "echo x > dlink/e", Ask}, {"Edit(.git/**)", "echo x > .git/hooks/pre-commit", Ask},
+		{"Edit(sub/**)", "cat " + out + "/target > sub/e", Ask},
+		{"Edit", "echo x > sub/e", Ask}, {"Write", "echo x > sub/e", Ask}, {"Write(sub/**)", "echo x > sub/e", Ask},
+	} {
+		if v := Evaluate(linkQuery(w, c.cmd, ModeDefault), linkRules(t, w, Allow, c.rule)); v.Effect != c.want {
+			t.Errorf("%s with %s: %+v", c.cmd, c.rule, v)
+		}
+	}
+	both := linkRules(t, w, Allow, "Edit(sub/**)")
+	both.Settings = append(both.Settings, linkRules(t, w, Ask, "Bash(echo *)").Settings...)
+	if v := Evaluate(linkQuery(w, "echo x > sub/e", ModeDefault), both); v.Effect != Ask {
+		t.Errorf("an ask rule: %+v", v)
+	}
+	if v := Evaluate(linkQuery(w, "echo x > sub/e", ModePlan), linkRules(t, w, Allow, "Edit(sub/**)")); v.Effect != Deny {
+		t.Errorf("plan mode: %+v", v)
+	}
+}

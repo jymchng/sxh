@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -140,9 +142,13 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		}
 	}
 	existed := false
+	var before []byte
 	if err == nil {
 		_, statErr := os.Stat(loc.Real)
 		existed = statErr == nil
+		if existed && filepath.Ext(loc.Real) == ".json" {
+			before, _ = os.ReadFile(loc.Real)
+		}
 		err = t.ws.WriteFileAt(loc.Real, a.Path, []byte(a.Content))
 	}
 	if err != nil {
@@ -157,7 +163,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		out = fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent
 	}
 	return tools.Result{
-		Output: out,
+		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
 		Data:   map[string]any{"path": a.Path, "size": len(a.Content)},
 		Real:   loc.Real,
 	}, nil
@@ -363,11 +369,12 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}
 	cc, _ := tools.CallFrom(ctx)
 	out := map[string]any{"path": a.Path}
+	ruleNotes := permissions.RuleNotes(loc.Real, []byte(p.content), []byte(updated))
 	if !p.exists {
 		// Claude Code 2.1.341 (live): an Edit that creates a file says
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
-		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent, Data: out, Real: loc.Real}, nil
+		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent + ruleNotes, Data: out, Real: loc.Real}, nil
 	}
 	if p.current || p.stale {
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
@@ -393,7 +400,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	case p.unseen && p.n == 1 && a.OldString != "":
 		msg += unseenEditNote(p.content, p.old, p.repl)
 	}
-	return tools.Result{Output: msg, Data: out, Real: loc.Real}, nil
+	return tools.Result{Output: msg + ruleNotes, Data: out, Real: loc.Real}, nil
 }
 
 // reach resolves the path of a file tool call for execution. A path

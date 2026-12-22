@@ -633,6 +633,11 @@ func launch(o *options) int {
 			return code
 		}
 	}
+	if asked && !o.tmux && !demoMode() {
+		if !externalImports(ctx, link, caps, workspace, tcaps, interactive, os.Stderr) {
+			return exitOK
+		}
+	}
 	// A launch in bypassPermissions mode is confirmed once (PERM-30).
 	// Demo mode skips this start-up step and records no answer (Claude
 	// Code 2.1.346, captures/cc-2.1.346/demo-mode).

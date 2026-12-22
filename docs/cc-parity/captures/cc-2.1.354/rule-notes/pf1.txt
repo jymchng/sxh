@@ -1,0 +1,13 @@
+settings (--settings): {"permissions": {"allow": ["Bash(git * status:*)", "Bash(touch *:*)", "Bash(mkdir a* b:*)"]}}
+setup: git init -q .; echo a > f; mkdir s
+
+ASK | git -C . status -s x | 'This command requires approval'
+ERR | git * status | "Exit code 1\ngit: 'f' is not a git command. See 'git --help'.\n\nThe most similar commands are\n\tfetch\n\tam\n\tdiff\n\tfsck\n\tgc\n\tmv\n\trefs\n\trm"
+ERR | git * status -s | "Exit code 1\ngit: 'f' is not a git command. See 'git --help'.\n\nThe most similar commands are\n\tfetch\n\tam\n\tdiff\n\tfsck\n\tgc\n\tmv\n\trefs\n\trm"
+ASK | touch z | '(no reason)'
+ASK | touch * | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch * q | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch *q | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+ASK | touch | 'This command requires approval'
+ASK | mkdir a1 b | '(no reason)'
+ASK | mkdir a* b c | "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."

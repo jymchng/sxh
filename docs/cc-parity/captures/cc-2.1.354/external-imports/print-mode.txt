@@ -1,0 +1,11 @@
+p, no record | loaded ['PROJ', 'INSIDE-I', 'PARENT-IMP', 'USER-IMP'] | not ['SUBMD', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w': None}
+p, approved | loaded ['PROJ', 'INSIDE-I', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'USER-IMP', 'RULE-IMP'] | not ['SUBMD', 'SIBLING'] | {'B/w': True}
+p, refused | loaded ['PROJ', 'INSIDE-I', 'PARENT-IMP', 'USER-IMP'] | not ['SUBMD', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w': False}
+sub, no record | loaded ['PROJ', 'SUBMD', 'USER-IMP'] | not ['INSIDE-I', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w': None}
+sub, approved at the root | loaded ['PROJ', 'SUBMD', 'INSIDE-I', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'USER-IMP', 'RULE-IMP'] | not [] | {'B/w': True}
+sub, approved at sub | loaded ['PROJ', 'SUBMD', 'USER-IMP'] | not ['INSIDE-I', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w/sub': True}
+add-dir | loaded ['PROJ', 'INSIDE-I', 'PARENT-IMP', 'USER-IMP'] | not ['SUBMD', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w': None}
+CLAUDE.md is a link | loaded ['OUTSIDE-X', 'USER-IMP'] | not ['PROJ', 'SUBMD', 'INSIDE-I', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/w': None}
+CLAUDE.md is a link, approved | loaded ['OUTSIDE-X', 'OUTSIDE-Y', 'LOCAL-IMP', 'USER-IMP', 'RULE-IMP'] | not ['PROJ', 'SUBMD', 'INSIDE-I', 'LINKDIR', 'LINKFILE', 'SIBLING', 'PARENT-IMP', 'ADDED'] | {'B/w': True}
+worktree, approved in main | loaded ['PROJ', 'INSIDE-I', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'PARENT-IMP', 'ADDED', 'LOCAL-IMP', 'USER-IMP', 'RULE-IMP'] | not ['SUBMD', 'SIBLING'] | {'B/w': True}
+worktree, approved in worktree | loaded ['PROJ', 'INSIDE-I', 'PARENT-IMP', 'USER-IMP'] | not ['SUBMD', 'OUTSIDE-X', 'OUTSIDE-Y', 'LINKDIR', 'LINKFILE', 'SIBLING', 'ADDED', 'LOCAL-IMP', 'RULE-IMP'] | {'B/wt': True}

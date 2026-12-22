@@ -1,0 +1,34 @@
+settings (--settings): {"permissions": {"allow": ["Bash(echo *)", "Bash(grep *)"]}}
+setup: git init -q .; echo 'a$$(b' > f; mkdir sub
+
+RUN | echo 'a$$(b' | 'a$$(b'
+RUN | grep '$$(' f | 'a$$(b'
+ASK | echo "$$(" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$(ls)" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$" | "Quoted text in this command can't be checked before it runs"
+ASK | echo $$ | "A variable in this command can't be checked before it runs"
+RUN | echo "\$\$(" | '$$('
+RUN | echo \$\$\( | '$$('
+ASK | grep "$$(" f | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$(touch x1)" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$$(touch x2)" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$$$(touch x3)" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "a$$(b)c" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$`ls`" | "Quoted text in this command can't be checked before it runs"
+ASK | echo "$$(ls) $(touch x4)" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$(ls)" > w1 | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$(ls)" | "Quoted text in this command can't be checked before it runs"
+RUN | echo "$HOME(ls)" | 'B/home(ls)'
+ASK | echo "$!(ls)" | "A variable set in this command can't be checked before it runs"
+RUN | echo "$?(ls)" | '0(ls)'
+RUN | echo "$#(ls)" | '0(ls)'
+ASK | echo $$ls | "A variable in this command can't be checked before it runs"
+ASK | echo "$${HOME}" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$((1+1))" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | sed -n 's/$$(//p' f | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+RUN | echo "\$(ls)" | '$(ls)'
+ASK | cat "$$(f" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$(" ; touch x5 | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | printf "$$(\n" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo "$$[1+1]" | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+ASK | echo $$(ls) | "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."

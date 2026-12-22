@@ -175,6 +175,8 @@ func protectedFloor(q Query) string {
 		if p := protectedFileOf(q); p != "" {
 			return protectedText(p, q.WorkspaceRoot, q.Home)
 		}
+	case q.Tool == enterWorktreeTool:
+		return worktreeMoveText(q)
 	}
 	return ""
 }

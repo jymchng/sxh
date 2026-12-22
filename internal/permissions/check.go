@@ -188,8 +188,11 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 		WorkingDirs: req.WorkingDirs, Path: req.Path,
 	}
-	if strings.HasPrefix(req.Tool, "mcp__") {
+	if readsInput(req.Tool) {
 		q.Input = req.Input
+	}
+	if s.worktreeLoss != nil && req.Tool == exitWorktreeTool && discardsWorktree(req.Input) {
+		q.WorktreeLoss = s.worktreeLoss(ctx, req.SessionID)
 	}
 	if req.About != nil {
 		q.ToolLabel = req.About.Name
@@ -240,6 +243,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint
+			q.HostPrompts = sess.Config[ConfigPermissionPromptTool] == PromptToolStdio
 			q.Subagent = sess.Kind == session.KindSubagent
 			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
 			if req.ForRemote {
@@ -455,7 +459,9 @@ func variableReason(cmd string) string {
 			switch {
 			case n == '{':
 				return braceVariableReason
-			case n >= '1' && n <= '9', n == '?':
+			case n >= '0' && n <= '9', strings.ContainsRune("?#!$@*-", n):
+				// $# and $! too, a rule on echo or not (2.1.354, live:
+				// docs/cc-parity/captures/cc-2.1.354/quoted-dollar).
 				// $? too (Claude Code 2.1.351 -p, live: `echo rc=$?`
 				// refused with these words, sandbox run sbx10/status).
 				return VariableReason

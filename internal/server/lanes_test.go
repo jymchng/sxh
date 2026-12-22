@@ -256,6 +256,8 @@ var routeLanes = map[string]server.Lane{
 	"workspace.files":                    laneRead,
 	"workspace.git_diff":                 laneOrdered,
 	"workspace.git_status":               laneOrdered,
+	"workspace.imports.get":              laneRead,
+	"workspace.imports.set":              laneOrdered,
 	"workspace.roots":                    laneRead,
 	"workspace.trust.get":                laneRead,
 	"workspace.trust.set":                laneOrdered,

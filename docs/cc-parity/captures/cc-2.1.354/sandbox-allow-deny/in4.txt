@@ -1,0 +1,15 @@
+settings (--settings): {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}, "permissions": {"allow": ["Bash", "Read", "Edit", "Write"]}}
+setup: git init -q .; mkdir -p $HOME/priv/in $HOME/ro $HOME/op/in $HOME/aw/in $HOME/both sec/d rel $OUT/o; echo X>$HOME/priv/x; echo Y>$HOME/priv/in/y; echo R>$HOME/ro/r; echo O>$HOME/op/o; echo I>$HOME/op/in/i; echo A>$HOME/aw/a; echo I>$HOME/aw/in/i; echo B>$HOME/both/b; echo S>sec/s; echo D>sec/d/d; echo r>rel/r; ln -s $HOME/priv lnk; ln -s sec slk; echo F>$HOME/file; echo OF>$OUT/o/f; mkdir -p $SF $HOME/$SF; cat > $HOME/$SF/settings.json <<'Q'
+{"sandbox": {"filesystem": {"allowWrite": ["~/aw"], "allow": [{"path": "~/ro", "access": "write"}, {"path": ["~/both", "~/file"]}, 7, {"path": "~/priv", "x": 1}], "allowRead": ["~/op/in"], "denyRead": ["~/op"]}}}
+Q
+true
+
+RUN | cat ~/priv/x | 'X'
+ERR | echo w > ~/priv/w | 'Exit code 1\n/bin/bash: line 1: B/home/priv/w: Read-only file system'
+RUN | cat ~/ro/r | 'R'
+ERR | echo w > ~/ro/w | 'Exit code 1\n/bin/bash: line 1: B/home/ro/w: Read-only file system'
+RUN | echo w > ~/aw/w | '(Bash completed with no output)'
+RUN | echo w > ~/both/w | '(Bash completed with no output)'
+ERR | cat ~/op/o | 'Exit code 1\ncat: B/home/op/o: No such file or directory'
+RUN | cat ~/op/in/i | 'I'
+RUN | echo w > ~/file | '(Bash completed with no output)'

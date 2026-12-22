@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.117 — 2026-12-23 — permissions and sandbox
+
+- **Security: `Edit` rules now cover NotebookEdit.** Before, not even a deny rule on `Edit` stopped a change to a notebook.
+- **Security: `sandbox.network.deny` is applied.** A host it named stayed reachable from sandboxed commands.
+- **`sandbox.filesystem.allow` and `sandbox.filesystem.deny`** are supported. A denied path can be neither read nor written, whatever the allow lists say. When an entry of `deny` cannot be read, the allow lists of that file open nothing.
+- **CLAUDE.md imports from outside the project** are no longer read unasked: sxh asks once per project, also about files elsewhere in the repository and in added folders. Change the answer in `/config`. With `-p` they are left out until you have allowed them.
+- **Allow rules `Edit` and `Write` are for that tool only.** Use `Edit(path)` to cover both, and redirections to that path. Deny and ask rules still cover every editing tool.
+- **More commands ask**: a wildcard in what `touch`, `rm`, `mv`, `cp` and similar commands change (unless `Bash` as a whole is allowed), `git -C` and other options before the git subcommand, and writes through a link that leads out of the project.
+- **Fewer needless questions**: `echo` with a `$` in single quotes runs, and entering a worktree of the session's own no longer asks. Entering one elsewhere asks, and ExitWorktree asks before it throws work away.
+- **Rules that cannot work** are named to Claude when it writes them to a settings file.
+- **Fixed sandboxed commands that sometimes did not start** when several sessions ran at once. On macOS they now end with the daemon.
+
 ## v0.1.116 — 2026-12-22 — conversations that broke or lost text
 
 - **Damaged images** no longer make every later request of a conversation fail. The model is told what is wrong with the image, and the good images beside it are still sent.
@@ -12,6 +24,7 @@
 - **Grep and Glob** say when your message or the time limit cut them short, and keep what they had found. The time limit now also applies to Glob.
 - **MCP sign-in.** `sxh mcp login` without a terminal no longer forgets the stored sign-in, and a web page returned in place of an answer is explained in words.
 - **With background tasks off**, SendMessage to a finished agent waits for its report.
+- **Fixed: `!` jobs in the agents view that never ended.** When a command left a process on its terminal, such as a server that ignores the hang-up, the job stayed "running" for as long as that process lived, and Ctrl+C did nothing.
 
 ## v0.1.115 — 2026-12-22 — sandbox questions about paths; /goal
 

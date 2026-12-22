@@ -129,6 +129,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		},
 	})
 	s.perms.SetMemoryDirs(m.memoryDirs)
+	s.perms.SetWorktreeLoss(m.worktreeLoss)
 	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
@@ -1344,7 +1345,7 @@ func (s *Services) instructionWindow(ctx context.Context, sess *session.Session,
 func (s *Services) instructionOptions(ctx context.Context, sess *session.Session, provider, model string) instructions.Options {
 	cfg := s.cfg.Instructions
 	opts := instructions.Options{
-		WorkspaceRoot: sess.WorkspacePath, ExtraRoots: ExtraRoots(sess), UserDir: s.userConfigDir(),
+		WorkspaceRoot: sess.WorkspacePath, UserDir: s.userConfigDir(),
 		MaxFileBytes: cfg.MaxFileBytes, MaxTotalBytes: cfg.MaxTotalBytes,
 		ManagedFile: cfg.ManagedFile, Exclude: cfg.Exclude,
 	}
@@ -1358,21 +1359,9 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 		opts.InstructionDirs, _ = ParseInstructionDirs(v)
 	}
 	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
-		// claudeMd is managed-only (the merge drops it elsewhere).
-		opts.ManagedText, _ = snap.String("claudeMd")
-		opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
-		// cc-plugin-agents-md: enabled unless enabledPlugins turns it
-		// off; its options in pluginConfigs.
-		enabled := true
-		if v, ok := snap.Lookup("enabledPlugins", instructions.AgentsPluginID); ok {
-			if b, isBool := v.(bool); isBool {
-				enabled = b
-			}
-		}
-		files, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles")
-		legacy, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "projectInstructions")
-		opts.AgentsMode = instructions.AgentsMode(enabled, files, legacy)
+		instructionSettings(snap, &opts)
 	}
+	opts.AllowExternal = s.externalImportsAllowed(sess.WorkspacePath)
 	window := s.instructionWindow(ctx, sess, provider, model)
 	if opts.MaxTotalBytes <= 0 {
 		opts.ContextWindow = window
@@ -1395,6 +1384,48 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	// updated by every activation written.
 	opts.Activated = s.activatedPaths(ctx, sess.ID)
 	return opts
+}
+
+// instructionSettings applies the settings that choose instruction files.
+func instructionSettings(snap *settings.Snapshot, opts *instructions.Options) {
+	// claudeMd is managed-only (the merge drops it elsewhere).
+	opts.ManagedText, _ = snap.String("claudeMd")
+	opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
+	// cc-plugin-agents-md: enabled unless enabledPlugins turns it
+	// off; its options in pluginConfigs.
+	enabled := true
+	if v, ok := snap.Lookup("enabledPlugins", instructions.AgentsPluginID); ok {
+		if b, isBool := v.(bool); isBool {
+			enabled = b
+		}
+	}
+	files, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles")
+	legacy, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "projectInstructions")
+	opts.AgentsMode = instructions.AgentsMode(enabled, files, legacy)
+}
+
+// externalImportsAllowed reports whether the user lets this project's
+// instruction files import files outside it (the trust module keeps the
+// answer).
+func (s *Services) externalImportsAllowed(workspace string) bool {
+	t, ok := s.Module("trust").(interface {
+		ExternalImportsAllowed(path string) bool
+	})
+	return ok && t.ExternalImportsAllowed(workspace)
+}
+
+// ExternalImports lists the files outside workspace that its instruction
+// files import, for the question about them (before a session exists).
+func (s *Services) ExternalImports(ctx context.Context, workspace string) []string {
+	cfg := s.cfg.Instructions
+	opts := instructions.Options{WorkspaceRoot: workspace, MaxFileBytes: cfg.MaxFileBytes, Exclude: cfg.Exclude}
+	if snap, err := s.Settings(ctx, workspace); err == nil && snap != nil {
+		instructionSettings(snap, &opts)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		opts.HomeDir = home
+	}
+	return instructions.ExternalImports(opts)
 }
 
 func fileRefs(files []instructions.File) []map[string]any {

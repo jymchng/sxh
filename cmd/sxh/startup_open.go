@@ -35,6 +35,7 @@ func openFacts(ctx context.Context, link *daemonlink.Client, o *options, workspa
 		{Method: "settings.get", Params: map[string]any{"workspace_path": workspace}, View: "values"}, // prefStore(...).Load
 		{Method: "model.list", Params: map[string]any{}},                                              // firstRun
 		{Method: "workspace.trust.get", Params: map[string]any{"path": workspace}},                    // app.TrustNeeded
+		{Method: "workspace.imports.get", Params: map[string]any{"path": workspace}},                  // app.ExternalImportsNeeded
 		{Method: "shell.status", Params: map[string]any{}, KeepOnWrite: true},                         // daemonlink.ApplyLaunchEnv
 	}
 	if o.cont || o.resume.set {

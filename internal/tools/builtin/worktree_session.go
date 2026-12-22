@@ -122,6 +122,31 @@ func (t *enterWorktree) Summary(input json.RawMessage) string {
 	return "create a worktree and move the session into it"
 }
 
+// worktreeRefuser is a WorktreeMover that can say, before anybody is
+// asked, why EnterWorktree cannot work here.
+type worktreeRefuser interface {
+	RefuseEnterWorktree(ctx context.Context, req WorktreeEnter) string
+}
+
+const nameAndPath = "Provide at most one of `name` or `path`, not both."
+
+// Validate implements tools.Validator: a call that cannot work is refused
+// before the user is asked about it (Claude Code 2.1.354, D354-80).
+func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) string {
+	r, ok := t.m.(worktreeRefuser)
+	if !ok {
+		return ""
+	}
+	var in struct{ Name, Path string }
+	if arg(input, &in) != nil {
+		return ""
+	}
+	if in.Name != "" && strings.TrimSpace(in.Path) != "" {
+		return nameAndPath
+	}
+	return r.RefuseEnterWorktree(ctx, WorktreeEnter{Name: in.Name, Path: strings.TrimSpace(in.Path)})
+}
+
 func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var in struct {
 		Name *string `json:"name"`
@@ -138,7 +163,7 @@ func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (too
 		req.Path = strings.TrimSpace(*in.Path)
 	}
 	if req.Name != "" && req.Path != "" {
-		return tools.Result{Output: "Provide at most one of `name` or `path`, not both.", IsError: true}, nil
+		return tools.Result{Output: nameAndPath, IsError: true}, nil
 	}
 	if in.Name != nil && req.Path == "" {
 		if msg := WorktreeNameError(req.Name); msg != "" {

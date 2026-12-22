@@ -45,7 +45,7 @@ func probe(_ context.Context, _ Options) (Status, platform) {
 }
 
 func (b *seatbelt) wrap(s Spec) (Wrapped, error) {
-	return Wrapped{Argv: append(b.prefix(s), s.Argv...)}, nil
+	return Wrapped{Argv: endWith(os.Getpid(), append(b.prefix(s), s.Argv...))}, nil
 }
 
 // prefix is what runs the command confined: env (to unset variables)

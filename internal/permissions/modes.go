@@ -291,13 +291,14 @@ var interactionTools = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": 
 
 var (
 	fileEditMu    sync.RWMutex
-	fileEditTools = map[string]bool{"Write": true, "Edit": true}
+	fileEditTools = map[string]bool{"Write": true, "Edit": true, "NotebookEdit": true}
 )
 
 // RegisterFileEditTool marks a tool as a file edit tool: acceptEdits
 // auto-approves it and its resource is checked against the protected
-// paths. The tool must take the file path as its resource. The built-ins
-// Write and Edit are registered.
+// paths, and Edit(path) rules cover it. The tool must take the file path
+// as its resource. The built-ins
+// Write, Edit and NotebookEdit are registered.
 func RegisterFileEditTool(name string) {
 	if name == "" {
 		return

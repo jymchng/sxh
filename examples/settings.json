@@ -132,6 +132,13 @@
       "deniedDomains": [
         "evil.example"
       ],
+      "deny": [
+        {
+          "domain": "ads.example",
+          "reason": "Not needed here."
+        }
+      ],
+      "ask": [],
       "strictAllowlist": false,
       "allowUnixSockets": [
         "/var/run/docker.sock"
@@ -152,6 +159,21 @@
       ],
       "allowRead": [
         "~/.aws/config"
+      ],
+      "allow": [
+        {
+          "path": [
+            "~/.npm",
+            "~/.cargo/registry"
+          ]
+        }
+      ],
+      "deny": [
+        "~/Secrets",
+        {
+          "path": "~/bin",
+          "access": "write"
+        }
       ],
       "ask": [
         "~/Documents",

@@ -855,6 +855,26 @@ decision 2026-12-11: these stay, recorded with their reasons):
   with exit code 0 and the file is lost when the command ends (live,
   captures/cc-2.1.354/sandbox-ask, `p1`, `p8`). In sxh the write ends in
   `Read-only file system`, as it does in both elsewhere.
+- **A project's file opens nothing the user's settings close** in the
+  sandbox (OWN-112): in Claude Code 2.1.354 a project's `allowRead` opens a
+  path of the user's own `filesystem.deny` unless managed settings or
+  `--settings` set a policy (live, captures/cc-2.1.354/sandbox-allow-deny,
+  `pr1`). In sxh it is ignored, as for `denyRead`.
+- **Deny and ask rules on one file edit tool cover them all** (OWN-112):
+  in Claude Code 2.1.354 a deny or ask rule `Edit` is for Edit alone, and
+  `Write(path)` or `NotebookEdit(path)` match nothing (live,
+  captures/cc-2.1.354/edit-write-rules). In sxh `Edit` and `NotebookEdit`
+  there cover every tool that edits files, and `Write(path)` covers Write:
+  a rule that refuses is never read as narrower than it looks. Allow rules
+  follow Claude Code. In the same way a deny or ask rule `Bash(a * b:*)`
+  reads its first `*` as a wildcard.
+- **An unreadable `filesystem.deny` keeps the file's `denyRead`**
+  (OWN-112): Claude Code 2.1.354 drops it with the allow lists (live,
+  captures/cc-2.1.354/sandbox-allow-deny, `in3`).
+- **A `CLAUDE.md` that is a link to a file outside the project** counts as
+  an external import (OWN-112): it loads after the user allowed those.
+  Claude Code 2.1.354 loads it unasked (live,
+  captures/cc-2.1.354/external-imports).
 - **`/sandbox` opens on Mode**: Claude Code opens on Dependencies because
   its Linux sandbox needs socat; sxh's sandbox does not use socat.
 - **`/rewind`'s restore points are the prompts**: Claude Code lists

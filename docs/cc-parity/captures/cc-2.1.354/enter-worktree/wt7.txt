@@ -1,0 +1,10 @@
+settings (--settings): {}
+mode: acceptEdits
+setup: git init -q -b main .; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m first; git worktree add -q $OUT/far; git worktree add -q sub/near; git worktree add -q .claude/worktrees/ok; ln -s $OUT/far .claude/worktrees/lk
+
+ASK | EnterWorktree {"path": "$OUT/far"} | 'permission-root relocation to "B/out/far" — a model-supplied worktree outside .claude/worktrees/'
+ERR | ExitWorktree {"action": "keep"} | '<tool_use_error>No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.</tool_use_error>'
+ASK | EnterWorktree {"path": ".claude/worktrees/lk"} | 'permission-root relocation to "B/w/.claude/worktrees/lk" (resolves to "B/out/far") — a model-supplied worktree outside .claude/worktrees/'
+ERR | ExitWorktree {"action": "keep"} | '<tool_use_error>No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.</tool_use_error>'
+RUN | EnterWorktree {"name": "n1"} | 'Created worktree at “B/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.' | CHANGED {'w/.claude/worktrees/n1/.git': 'gitdir: /home/user-name/.cache/sxh-own11', 'w/.claude/worktrees/n1': 'D'}
+RUN | ExitWorktree {"action": "remove"} | 'Exited and removed worktree at “B/w/.claude/worktrees/n1”. Session is now back in “B/w”.' | CHANGED {'w/.claude/worktrees/n1/.git': '<gone>', 'w/.claude/worktrees/n1': '<gone>'}

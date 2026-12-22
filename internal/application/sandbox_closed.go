@@ -1,6 +1,7 @@
 package application
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,25 +79,85 @@ func sandboxPathOfRule(text string) (string, bool) {
 // is taken from their folder.
 func askEntries(base config.SandboxAskList, snap *settings.Snapshot) config.SandboxAskList {
 	out := append(config.SandboxAskList(nil), base...)
-	if e := snap.Entry("sandbox.filesystem.ask"); e != nil && e.Set {
-		for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
-			var list config.SandboxAskList
-			if v := settingsJSON(e.ByScope[sc]); len(v) == 0 || list.UnmarshalJSON(v) != nil {
-				continue
-			}
-			for _, a := range list {
-				a.Project = sandboxUntrusted(sc)
-				out = append(out, a)
-			}
-		}
-	}
 	for i, a := range out {
-		p := expandHome(strings.TrimLeft(a.Path, " \t\r\n"))
-		if !a.Project && p != "~" && !filepath.IsAbs(p) {
-			out[i].Path = settings.UserConfigDir() + "/" + p
-		}
+		out[i].Path = fromUserDir(a.Path)
 	}
+	scopeEntries(snap, "sandbox.filesystem.ask", func(sc settings.Scope, list config.SandboxAskList) {
+		for _, a := range list {
+			if a.Project = sandboxUntrusted(sc); !a.Project {
+				a.Path = fromUserDir(a.Path)
+			}
+			out = append(out, a)
+		}
+	})
 	return out
+}
+
+// denyEntries are the entries of sandbox.filesystem.deny, as askEntries
+// gives those of ask, and the paths of the trusted files' among them that
+// cannot be read.
+func denyEntries(base config.SandboxDenyList, snap *settings.Snapshot) (out config.SandboxDenyList, trusted []string) {
+	add := func(d config.SandboxDeny, project bool) {
+		if !project {
+			if d.Path = fromUserDir(d.Path); !d.WriteOnly {
+				trusted = append(trusted, d.Path)
+			}
+		}
+		out = append(out, d)
+	}
+	for _, d := range base {
+		add(d, false)
+	}
+	scopeEntries(snap, "sandbox.filesystem.deny", func(sc settings.Scope, list config.SandboxDenyList) {
+		for _, d := range list {
+			add(d, sandboxUntrusted(sc))
+		}
+	})
+	return out, trusted
+}
+
+// allowEntries are the paths of sandbox.filesystem.allow: the trusted
+// files' and the project's.
+func allowEntries(base config.SandboxAllowList, snap *settings.Snapshot) (trusted, project config.SandboxAllowList) {
+	for _, p := range base {
+		trusted = append(trusted, fromUserDir(p))
+	}
+	scopeEntries(snap, "sandbox.filesystem.allow", func(sc settings.Scope, list config.SandboxAllowList) {
+		for _, p := range list {
+			if sandboxUntrusted(sc) {
+				project = append(project, p)
+			} else {
+				trusted = append(trusted, fromUserDir(p))
+			}
+		}
+	})
+	return trusted, project
+}
+
+// scopeEntries calls f with the list each settings file sets under key.
+func scopeEntries[L any, P interface {
+	*L
+	json.Unmarshaler
+}](snap *settings.Snapshot, key string, f func(settings.Scope, L)) {
+	e := snap.Entry(key)
+	if e == nil || !e.Set {
+		return
+	}
+	for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
+		var list L
+		if v := settingsJSON(e.ByScope[sc]); len(v) == 0 || P(&list).UnmarshalJSON(v) != nil {
+			continue
+		}
+		f(sc, list)
+	}
+}
+
+// fromUserDir takes a relative path of the user's files from their folder.
+func fromUserDir(path string) string {
+	if p := expandHome(strings.TrimLeft(path, " \t\r\n")); p != "~" && !filepath.IsAbs(p) {
+		return settings.UserConfigDir() + "/" + p
+	}
+	return path
 }
 
 // askLocation is where an entry leads now.
@@ -203,8 +264,22 @@ func (sb *sandboxState) earlierTargets(entry string, now []string) []string {
 	return earlier
 }
 
-// closedPaths are the paths of the setting, each once.
-func (sb *sandboxState) closedPaths(fs config.SandboxFilesystem, workspace string) []closedPath {
+// deniedPaths are the paths of filesystem.deny (Claude Code 2.1.354): of
+// paths closed for good, those that are closed to reads too first.
+func (sb *sandboxState) deniedPaths(fs config.SandboxFilesystem, workspace string) []closedPath {
+	var full, writes config.SandboxAskList
+	for _, d := range fs.Deny {
+		if a := (config.SandboxAsk{Path: d.Path, WriteOnly: d.WriteOnly, Never: true}); d.WriteOnly {
+			writes = append(writes, a)
+		} else {
+			full = append(full, a)
+		}
+	}
+	return append(sb.closedPaths(full, workspace), sb.closedPaths(writes, workspace)...)
+}
+
+// closedPaths are the paths of the entries, each once.
+func (sb *sandboxState) closedPaths(entries config.SandboxAskList, workspace string) []closedPath {
 	var out []closedPath
 	add := func(a config.SandboxAsk, l askLocation) {
 		if len(l.targets) == 0 {
@@ -236,7 +311,7 @@ func (sb *sandboxState) closedPaths(fs config.SandboxFilesystem, workspace strin
 		}
 		out = append(out, c)
 	}
-	for _, a := range fs.Ask {
+	for _, a := range entries {
 		l := locateAsk(a.Path, workspace)
 		add(a, l)
 		for _, t := range sb.earlierTargets(workspace+"\x00"+a.Path, l.targets) {
@@ -261,22 +336,30 @@ type askContext struct {
 	allowRead []string
 }
 
-// closePaths closes the paths of filesystem.ask in spec, but for those the
-// user allowed, and returns the ones that are closed. Call it when the
-// rest of the spec is made.
+// closePaths closes the paths of filesystem.deny in spec, and those of
+// filesystem.ask but for the ones the user allowed. It returns the ones
+// that are closed. Call it when the rest of the spec is made.
 func (m *shellModule) closePaths(spec *sandbox.Spec, fs config.SandboxFilesystem, c askContext) []closedPath {
-	if fs.Disabled || len(fs.Ask) == 0 {
+	if fs.Disabled || len(fs.Ask)+len(fs.Deny) == 0 {
 		return nil
 	}
+	denies := m.sb.deniedPaths(fs, c.workspace)
+	c.denied = slices.Clone(c.denied)
 	denied := append(append(append([]string(nil), c.denied...), spec.HideDirs...), spec.HideFiles...)
 	if fs.AllowManagedReadPathsOnly {
 		denied = append(denied, c.stores...)
 	}
 	noWrite := append(append([]string(nil), spec.ReadOnly...), protectedFromUser()...)
+	for _, d := range denies {
+		noWrite = append(noWrite, d.targets...)
+		if !d.writeOnly {
+			denied = append(denied, d.targets...)
+		}
+	}
 	// Where writing is open without any of the entries.
 	writeDirs := append([]string(nil), spec.WriteDirs...)
 	var closed, opened []closedPath
-	for _, p := range m.sb.closedPaths(fs, c.workspace) {
+	for _, p := range m.sb.closedPaths(fs.Ask, c.workspace) {
 		p.writes = slices.ContainsFunc(p.opens, func(t string) bool {
 			return !within(t, noWrite) && (!p.project || within(t, writeDirs))
 		})
@@ -298,6 +381,8 @@ func (m *shellModule) closePaths(spec *sandbox.Spec, fs config.SandboxFilesystem
 		}
 		closed = append(closed, p)
 	}
+
+	closed = append(closed, denies...)
 
 	var openDirs []string
 	// The yeses first: a closed path inside an opened one stays closed.
