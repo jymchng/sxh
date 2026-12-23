@@ -289,10 +289,14 @@ func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID 
 	return u, u.ModelCalls > 0, nil
 }
 
-// ToolCallsTx counts the tool calls of a session, over all its turns.
+// OwnItems leaves out the items a fork took over from its parent
+// (internal/history: their turns name the one they were copied from).
+const OwnItems = ` AND turn_id NOT IN (SELECT id FROM turns WHERE session_id = conversation_items.session_id AND metadata LIKE '%"forked_from_turn"%')`
+
+// ToolCallsTx counts the tool calls of a session, over all its own turns.
 func (AgentRepo) ToolCallsTx(ctx context.Context, r Runner, sessionID string) (int64, error) {
 	var n int64
-	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_items WHERE session_id=? AND type='tool_call'`, sessionID).Scan(&n)
+	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_items WHERE session_id=? AND type='tool_call'`+OwnItems, sessionID).Scan(&n)
 	return n, err
 }
 

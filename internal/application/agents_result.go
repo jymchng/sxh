@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -190,7 +191,7 @@ func (m *AgentsModule) toolsUsed(ctx context.Context, turnID string) []string {
 // counted.
 func (m *AgentsModule) calledTools(ctx context.Context, column, id string, before time.Time) []string {
 	rows, err := m.s.db.SQL().QueryContext(ctx,
-		`SELECT created_at, content FROM conversation_items WHERE `+column+` = ? AND rewound_at IS NULL AND type IN (?, ?) ORDER BY seq`,
+		`SELECT created_at, content FROM conversation_items WHERE `+column+` = ? AND rewound_at IS NULL AND type IN (?, ?)`+sqlite.OwnItems+` ORDER BY seq`,
 		id, string(conversation.ToolCall), string(conversation.ToolResult))
 	if err != nil {
 		return nil

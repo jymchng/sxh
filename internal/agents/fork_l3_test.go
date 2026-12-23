@@ -70,6 +70,10 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		t.Fatalf("no agent types notice:\n%s", requestText(preq))
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })
+	// The calls it inherited are not its own (live 2.1.354, xsub fork).
+	if got := requestText(h.req("notice", 0)); !strings.Contains(got, "<tool_uses>0</tool_uses>") {
+		t.Fatalf("the fork's usage:\n%s", got[strings.Index(got, "<usage>"):])
+	}
 }
 
 // agent.fork (feature agent_fork_directive): a client starts a forked
