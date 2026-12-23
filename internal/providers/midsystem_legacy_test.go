@@ -66,6 +66,11 @@ func TestHoistReminders(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %#v\nwant %#v", got, want)
 	}
+	// Read's nested instruction files stay a reminder of the user's side.
+	nested := []Message{call, result, {Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: r("Contents of /ws/sub/CLAUDE.md:\n\nrule\n")}}}}
+	if got := hoistReminders(nested); !reflect.DeepEqual(got, nested) {
+		t.Fatalf("a nested instruction file moved: %#v", got)
+	}
 	said := []Message{call, result, {Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: "the user's words"}}}}
 	if got := hoistReminders(said); !reflect.DeepEqual(got, said) {
 		t.Fatalf("a user's message moved: %#v", got)

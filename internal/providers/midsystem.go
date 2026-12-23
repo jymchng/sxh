@@ -153,6 +153,7 @@ func LegacyReminders(msgs []Message) []Message {
 			}
 			tr.Content = tr.ModelText(names[tr.CallID])
 		}
+		tr.Content = strings.TrimRight(tr.Content, " \t\r\n") // Read's empty last line loses its tab
 		for _, r := range reminders {
 			r = strings.TrimSuffix(r, "\n")
 			tr.Content += "\n\n" + r
@@ -386,7 +387,8 @@ const (
 // ended while the model works) as Claude Code 2.1.354 does to a model
 // that takes system messages: in a system message after the results,
 // without the tags (live, yhook and yfiles/bash). The history keeps them
-// as text blocks after the results or a user message of their own. A
+// as text blocks after the results or a user message of their own. The
+// instruction files of a folder a tool reached stay there (zinst), and a
 // message sent while the model works stays the user's (unwrapMidTurn).
 // msgs is not modified.
 func hoistReminders(msgs []Message) []Message {
@@ -397,7 +399,7 @@ func hoistReminders(msgs []Message) []Message {
 			n := len(m.Blocks)
 			for n > 0 {
 				tb, ok := m.Blocks[n-1].(TextBlock)
-				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) {
+				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) || strings.HasPrefix(tb.Text, reminderHead+"Contents of ") {
 					break
 				}
 				n--

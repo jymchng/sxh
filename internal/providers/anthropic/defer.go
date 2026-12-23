@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -101,6 +102,15 @@ func toolReferences(text string) (names []string, rest string, ok bool) {
 // captures/cc-2.1.351/requests/p-toolsearch-2.1.351.json).
 const toolLoadedText = "Tool loaded."
 
+// saysToolLoaded: claude-fable-5-2, claude-mythos-5-2 and models Claude
+// Code does not know get the tool_reference blocks alone (2.1.354, live,
+// ztl).
+func saysToolLoaded(model string) bool {
+	m := claudemodel.Canonical(model)
+	_, known := claudemodel.ClaudeContextWindows(m)
+	return known && m != "claude-fable-5-2" && m != "claude-mythos-5-2"
+}
+
 // deferUndo restores sxh's own shape when the deferred-loading shape is
 // refused.
 type deferUndo struct {
@@ -146,7 +156,10 @@ func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map
 				b.Blocks = append(b.Blocks, block{Type: "tool_reference", ToolName: n})
 				referenced[n] = true
 			}
-			added := []block{{Type: "text", Text: toolLoadedText}}
+			var added []block
+			if saysToolLoaded(body.Model) {
+				added = append(added, block{Type: "text", Text: toolLoadedText})
+			}
 			if strings.HasPrefix(rest, "<system-reminder>\n") {
 				// The reminders of a model without mid-conversation system
 				// messages follow "Tool loaded." (2.1.354, live,

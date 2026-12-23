@@ -182,3 +182,15 @@ func TestDeferredMCPToolKeepsGlobalScope(t *testing.T) {
 		t.Fatal("inline MCP tool kept the global scope")
 	}
 }
+
+// Which models hear "Tool loaded." (live 2.1.354, ztl).
+func TestToolLoadedModels(t *testing.T) {
+	for model, want := range map[string]bool{
+		"claude-opus-5-6": true, "claude-sonnet-5-6": true, "claude-haiku-4-5": true, "claude-fable-5-1": true, "claude-mythos-5-1": true, "claude-opus-4-8": true,
+		"claude-fable-5-2": false, "claude-mythos-5-2": false, "claude-unknown-9": false,
+	} {
+		if got := saysToolLoaded(model); got != want {
+			t.Errorf("%s: %v", model, got)
+		}
+	}
+}
