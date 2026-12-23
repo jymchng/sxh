@@ -35,6 +35,7 @@ func TestGoldenRewindActions(t *testing.T) {
 	goldens(t, "rewind-actions", rewindFixture, func(f *fixture) {
 		f.command("/rewind")
 		f.key("up")
+		f.key("up")
 		f.key("enter")
 	})
 }
@@ -42,10 +43,11 @@ func TestGoldenRewindActions(t *testing.T) {
 func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	f := rewindFixture(t)
 	f.command("/rewind")
+	f.key("up")
 	if f.topID() != rewind.ID {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Rewind", "write a calculator", "2 files changed", "run the tests", "1 side effect(s) can't be undone", "❯ fix the parser")
+	f.mustContain("Rewind", "write a calculator", "2 files changed", "run the tests", "1 side effect(s) can't be undone", "❯ fix the parser", "    (current)", "↑/↓ to navigate · enter to continue · esc to cancel")
 	f.key("enter")
 	f.mustContain("Restore to the point before you sent this message:", "│ fix the parser",
 		"1. Restore code and conversation", "2. Restore conversation", "3. Restore code",
@@ -90,10 +92,63 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	f.mustContain("Rewind undone · 7 message(s) restored")
 }
 
+// D354-133, measured with Claude Code 2.1.354: a rewind to a prompt of
+// this run sets its mode again; to one from before a resume only plan
+// mode follows the prompt.
+func TestRewindPermissionMode(t *testing.T) {
+	for _, c := range []struct {
+		name, prompt string
+		ranHere      bool
+		modes        []string // the session's modes, in order
+		mode         string   // of the rewind; "" = conversation
+		want         string   // "" = no change asked for
+	}{
+		{"of this run", "auto", true, []string{"default"}, "", "auto"},
+		{"of this run, from plan", "default", true, []string{"auto", "plan"}, "", "default"},
+		{"of this run, same mode", "auto", true, []string{"auto"}, "", ""},
+		{"before a resume", "auto", false, []string{"default"}, "", ""},
+		{"plan prompt before a resume", "plan", false, []string{"default"}, "", "plan"},
+		{"before a resume, plan turned on here", "auto", false, []string{"acceptEdits", "plan"}, "", "acceptEdits"},
+		{"before a resume, plan since then", "auto", false, []string{"plan"}, "", ""},
+		{"code only", "plan", true, []string{"default"}, "code", ""},
+		{"an older daemon", "", true, []string{"default"}, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+				l.Respond("session.rewind", map[string]any{"rewind_id": "r"})
+			}, "session_rewind", "session_configure", "permission_modes")
+			for i, mode := range c.modes {
+				if i == 0 && mode == ModePlan { // as attached to
+					f.configChanged(ModeDefault)
+					f.m.s.Info().Config["permission_mode"] = mode
+					continue
+				}
+				f.configChanged(mode)
+			}
+			if c.ranHere {
+				f.turnStarted("t1", "x")
+			}
+			mode := c.mode
+			if mode == "" {
+				mode = "conversation"
+			}
+			f.run(f.m.rewindNow(rewind.Checkpoint{TurnID: "t1", PermissionMode: c.prompt}, mode, map[string]any{}), 0)
+			got := ""
+			if calls := f.link.CallsTo("session.configure"); len(calls) > 0 {
+				got, _ = calls[len(calls)-1].Args[1].(map[string]any)["permission_mode"].(string)
+			}
+			if got != c.want {
+				t.Fatalf("mode asked for %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 	f := rewindFixture(t)
 	f.link.Respond("session.compact", map[string]any{"id": "turn-c"})
 	f.command("/checkpoint")
+	f.key("up")
 	f.key("up")
 	f.key("enter")
 	f.key("4") // summarize from here, with context
@@ -113,15 +168,24 @@ func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 	// goes back to the list.
 	g := rewindFixture(t)
 	g.command("/undo")
+	g.key("up")
 	g.key("enter")
 	g.key("esc")
 	if g.topID() != rewind.ID {
 		t.Fatalf("esc on actions: top %q", g.topID())
 	}
+	g.mustContain("❯ fix the parser") // the prompt it was left for
 	g.key("enter")
 	g.key("6")
 	if g.topID() != "" || g.toastText() != "" || len(g.link.CallsTo("session.rewind")) != 0 {
 		t.Fatalf("never mind: top %q toast %q", g.topID(), g.toastText())
+	}
+	k := rewindFixture(t)
+	k.command("/rewind")
+	k.mustContain("❯ (current)")
+	k.key("enter") // Enter there goes nowhere
+	if k.topID() != "" || len(k.link.CallsTo("session.rewind")) != 0 {
+		t.Fatalf("(current): top %q", k.topID())
 	}
 	h := rewindFixture(t)
 	h.command("/rewind")
@@ -134,6 +198,7 @@ func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 func TestRewindCodeOptionsNeedSnapshots(t *testing.T) {
 	f := newTUI4Fixture(t, scriptCheckpoints, "session_rewind")
 	f.command("/rewind")
+	f.key("up")
 	f.key("enter")
 	// No code restore: only "Restore conversation" (Claude Code).
 	f.mustContain("Restore the conversation to the point before you sent this message:", "1. Restore conversation", "The code will be unchanged.")
@@ -160,6 +225,7 @@ func TestRewindConflictOffersForce(t *testing.T) {
 		return map[string]any{"rewind_id": "rwd-2", "items_hidden": 3, "prompt": "fix the parser", "files": []map[string]any{{"path": "parse.go", "action": "restored"}}}, nil
 	})
 	f.command("/rewind")
+	f.key("up")
 	f.key("enter")
 	f.key("enter")
 	f.mustContain("Rewind conflict", "parse.go", "modified since the agent wrote it", "Overwrite my changes and rewind")
@@ -182,6 +248,7 @@ func TestRewindReportsOnlyWhatItCouldNotDo(t *testing.T) {
 		"files":          []map[string]any{{"path": "parse.go", "action": "restored"}, {"path": "lex.go", "action": "failed", "reason": "permission denied"}},
 		"not_restorable": []any{}})
 	f.command("/rewind")
+	f.key("up")
 	f.key("enter")
 	f.key("enter")
 	f.mustContain("Restored the code, but skipped 1 file: permission denied. Skipped files", "were left untouched.", "lex.go")
@@ -195,6 +262,7 @@ func TestGoldenRewindConflict(t *testing.T) {
 				Data: json.RawMessage(`{"files":[{"path":"parse.go","reason":"modified since"}]}`)}
 		})
 		f.command("/rewind")
+		f.key("up")
 		f.key("enter")
 		f.key("enter")
 	})
@@ -226,6 +294,7 @@ func TestRewindInterruptsARunningTurn(t *testing.T) {
 	f := rewindFixture(t)
 	f.turnStarted("t9", "long job")
 	f.send(later(func(m *Model) tea.Cmd { return m.openRewind() })) // the composer queues while busy
+	f.key("up")
 	f.key("enter")
 	f.key("2") // restore conversation
 	if len(f.link.CallsTo("turn.cancel")) != 1 || len(f.link.CallsTo("session.rewind")) != 0 {
@@ -241,6 +310,7 @@ func TestRewindInterruptsARunningTurn(t *testing.T) {
 		return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "session_busy"}
 	})
 	g.command("/rewind")
+	g.key("up")
 	g.key("enter")
 	g.key("2")
 	g.mustContain("Failed to restore the conversation:", "session_busy")
@@ -265,6 +335,7 @@ func TestRewindRestoreCounts(t *testing.T) {
 	}, "session_rewind", "file_snapshots", "compaction")
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/rewind")
+	f.key("up")
 	f.mustContain("3 files changed +40 -3, can't restore 2 more", "parse.go +13", "Code changes unknown", "No code changes")
 	f.key("up")
 	f.key("up")
@@ -286,6 +357,7 @@ func TestRewindNoBackupWarning(t *testing.T) {
 	}, "session_rewind", "file_snapshots", "compaction")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/rewind")
+	f.key("up")
 	f.mustContain("please edit", "Code changes unknown")
 	f.mustNotContain("side effect")
 	f.key("enter")

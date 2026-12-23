@@ -108,6 +108,20 @@ func (s *Store) Indexes() []IndexEntry {
 	return out
 }
 
+// IndexOver says which load limit a MEMORY.md index is over, so that its
+// end is not loaded: "lines" (more than 200, also when both are), "size"
+// (more than 25,000 bytes) or "" (neither).
+func IndexOver(content string) string {
+	content = strings.TrimSpace(content)
+	switch {
+	case strings.Count(content, "\n") >= IndexMaxLines:
+		return "lines"
+	case len(content) > IndexMaxBytes:
+		return "size"
+	}
+	return ""
+}
+
 // capIndex applies the line and byte caps at a line boundary.
 func capIndex(content string) (string, bool) {
 	cut := false

@@ -342,6 +342,12 @@ func (m *Model) SelectedText() string {
 		if hi > lo {
 			seg = ansi.Cut(l, lo, hi)
 		}
+		if w, ok := m.wideAt(p.i, p.off); ok {
+			seg = w.copied(lo, hi, p == a, p == b)
+		}
+		if strings.ContainsRune(seg, thumbCell) {
+			seg = strings.Map(dropThumbCell, seg)
+		}
 		out = append(out, strings.TrimRight(seg, " "))
 		if p == b {
 			break

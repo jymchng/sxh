@@ -42,7 +42,11 @@ func streamCtx(m *Model, s *state.Session, w int, links bool) RenderCtx {
 	o := opts()
 	o.Hyperlinks = links
 	o.NoSyntax = true
-	return RenderCtx{S: s, W: w, O: o.withDefaults()}
+	c := RenderCtx{S: s, W: w, O: o.withDefaults()}
+	if links { // with links also what else the first-party view turns on
+		c.wide = &wideSites{}
+	}
+	return c
 }
 
 // cuts splits doc into deltas of random rune-aligned sizes.

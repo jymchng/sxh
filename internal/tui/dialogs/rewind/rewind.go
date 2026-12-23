@@ -40,6 +40,9 @@ type Checkpoint struct {
 	FilesChanged []string          `json:"files_changed"`
 	Unrestorable []json.RawMessage `json:"unrestorable"`
 	CreatedAt    time.Time         `json:"created_at"`
+	// PermissionMode is the mode the prompt ran in ("" from a daemon that
+	// does not say).
+	PermissionMode string `json:"permission_mode"`
 	// Restore is what restoring the code to this point would change now
 	// (nil from a daemon that does not measure it).
 	Restore *RestoreStats `json:"restore"`
@@ -170,17 +173,23 @@ type Chosen struct {
 	Point Checkpoint
 }
 
-// Picker lists the checkpoints.
+// Picker lists the checkpoints and, last, where the conversation is now.
 type Picker struct {
 	points []Checkpoint
-	cur    int
+	cur    int // len(points): "(current)"
 	offset int
+	// ConversationOnly: file checkpoints are off, so only the
+	// conversation can go back.
+	ConversationOnly bool
 }
 
-// New builds the picker with the cursor on the newest checkpoint.
+// New builds the picker with the cursor on "(current)".
 func New(points []Checkpoint) *Picker {
-	return &Picker{points: points, cur: max(len(points)-1, 0)}
+	return &Picker{points: points, cur: len(points)}
 }
+
+// Select moves the cursor to point i.
+func (p *Picker) Select(i int) { p.cur = min(max(i, 0), len(p.points)) }
 
 func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
@@ -198,9 +207,9 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	case keymap.SelectPrev:
 		p.cur = max(p.cur-1, 0)
 	case keymap.SelectNext:
-		p.cur = min(p.cur+1, max(len(p.points)-1, 0))
+		p.cur = min(p.cur+1, len(p.points))
 	case keymap.SelectAccept:
-		if len(p.points) == 0 {
+		if p.cur >= len(p.points) { // nothing to go back to, or "(current)"
 			return true, dialogs.Close(ID, "")
 		}
 		c := Chosen{Index: p.cur, Point: p.points[p.cur]}
@@ -228,18 +237,40 @@ func typedThrough(msg tea.KeyPressMsg) tea.Cmd {
 
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
-// hint is Claude Code 2.1.337's only hint (select:cancel).
-const hint = "esc to cancel"
+// The rows of Claude Code 2.1.354 (live, captures cc-2.1.354/rewind-mode):
+// a blank row under the title, under the line and after each prompt,
+// `(current)` last, and the keys under it.
+const (
+	hint      = "\u2191/\u2193 to navigate \u00b7 enter to continue \u00b7 esc to cancel"
+	hintEmpty = "esc to cancel"
+)
 
-func (p *Picker) head(env dialogs.Env, w int) []string {
-	out := []string{kit.Title(env, "Rewind")}
-	out = append(out, kit.Para(env, "Restore the code and/or conversation to the point before…", w, 2, theme.Subtle)...)
-	return append(out, "")
+func (p *Picker) frame() dialogs.Frame {
+	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}
+	if len(p.points) == 0 {
+		f.Hint = hintEmpty
+	}
+	return f
 }
 
+func (p *Picker) head(env dialogs.Env, w int) []string {
+	out := []string{kit.Title(env, "Rewind"), ""}
+	if len(p.points) == 0 {
+		return out
+	}
+	lead := "Restore the code and/or conversation to the point before\u2026"
+	if p.ConversationOnly {
+		lead = "Restore the conversation to the point before\u2026"
+	}
+	return append(append(out, kit.Para(env, lead, w, 2, theme.Text)...), "")
+}
+
+// listRows are the rows of the whole list: three a prompt, one for
+// "(current)".
+func (p *Picker) listRows() int { return 3*len(p.points) + 1 }
+
 func (p *Picker) Height(env dialogs.Env, w int) int {
-	n := max(2*len(p.points), 1)
-	return dialogs.Frame{Hint: hint}.Height(len(p.head(env, w)) + n)
+	return p.frame().Height(len(p.head(env, w)) + p.listRows())
 }
 
 // detail is a checkpoint's second line.
@@ -266,40 +297,49 @@ func detail(c Checkpoint) string {
 
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
-	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}
+	f := p.frame()
 	body := p.head(env, w)
 	room := h - f.Height(len(body))
 	if len(p.points) == 0 {
 		body = append(body, "  "+kit.Dim(env, "Nothing to rewind to yet."))
 		return f.Render(env, body, w, h)
 	}
-	rows := len(p.points)
-	more := false
-	if 2*rows > room {
-		more = room >= 4
-		if more {
-			rows = max((room-2)/2, 1)
-		} else {
-			rows = max(room/2, 1)
-		}
+	n := len(p.points) + 1
+	rows := n
+	if p.listRows() > room {
+		rows = max((room-1)/3, 1) // with an "\u2191 N more" or a "\u2193 N more" row
 	}
-	p.offset = kit.Window(len(p.points), p.cur, p.offset, rows)
-	if p.offset > 0 && more {
+	off := kit.Window(n, p.cur, p.offset, rows)
+	if off > 0 && off+rows < n && 3*rows+2 > room && rows > 1 { // with both
+		rows--
+		off = kit.Window(n, p.cur, p.offset, rows)
+	}
+	p.offset = off
+	if p.offset > 0 {
 		body = append(body, kit.More(env, true, p.offset, 4))
 	}
-	end := min(p.offset+rows, len(p.points))
+	end := min(p.offset+rows, n)
 	for i := p.offset; i < end; i++ {
-		c := p.points[i]
-		title := term.Truncate(c.Prompt(), max(w-6, 4))
 		marker := "  "
 		if i == p.cur {
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		if i == len(p.points) {
+			sp := theme.Spec{Italic: true}
+			if i == p.cur {
+				sp = th.Spec(theme.Suggestion).Merge(sp)
+			}
+			body = append(body, "  "+marker+sp.Style().Styled("(current)"))
+			break
+		}
+		c := p.points[i]
+		title := term.Truncate(c.Prompt(), max(w-6, 4))
+		if i == p.cur {
 			title = th.Render(theme.Suggestion, title)
 		}
-		body = append(body, "  "+marker+title)
-		body = append(body, "    "+kit.Dim(env, term.Truncate(detail(c), max(w-6, 4))))
+		body = append(body, "  "+marker+title, "    "+kit.Dim(env, term.Truncate(detail(c), max(w-6, 4))), "")
 	}
-	if rest := len(p.points) - end; rest > 0 && more {
+	if rest := n - end; rest > 0 {
 		body = append(body, kit.More(env, false, rest, 4))
 	}
 	return f.Render(env, body, w, h)

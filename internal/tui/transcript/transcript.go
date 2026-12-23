@@ -82,6 +82,10 @@ type Header struct {
 	// "<entry> · no MCP server configured with that name".
 	// (One entry per line.)
 	ChannelsMissing string
+	// MemoryOver is the load limit the auto memory's MEMORY.md is over
+	// ("200 lines", "its size limit"; "" = none): one warning above the
+	// other notices (Claude Code 2.1.354, D354-21).
+	MemoryOver string
 	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
 	// the header (shown once per install; AutoModeNoticeLines).
 	AutoModeNotice bool
@@ -147,6 +151,12 @@ type Options struct {
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool
+	// Sideways keeps the lines of wide tables and code blocks whole, for
+	// the mouse's sideways wheel (ScrollSideways), instead of wrapping.
+	Sideways bool
+	// Thumbs draws pictures under the images of prompts and image reads
+	// (nil: none).
+	Thumbs *Thumbs
 	// Workspace is the session's working directory: the detailed view
 	// shows a refused write with its absolute path, as Claude Code's.
 	Workspace string
@@ -186,6 +196,8 @@ type RenderCtx struct {
 	flash bool
 	// live: the text rendered is the open end of the streaming message.
 	live bool
+	// wide: wide tables and code blocks are cut, not wrapped (wide.go).
+	wide *wideSites
 }
 
 // ItemRenderer renders one item as lines of at most c.W cells, without a

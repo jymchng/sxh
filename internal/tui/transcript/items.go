@@ -228,14 +228,15 @@ func unusableImageRows(it *state.Item, c RenderCtx) []string {
 // imageRows are the rows Claude Code 2.1.351 shows right under a prompt
 // sent with images (live, captures cc-2.1.351/r3-tui): one
 // "  ⎿  [Image #N]" row per image, the connector dim and the chip in
-// the text colour, a link to the file the image was saved to.
+// the text colour, a link to the file the image was saved to. Where
+// thumbnails are on, the picture's box follows its row.
 func imageRows(it *state.Item, c RenderCtx) []string {
 	images := it.PromptImages()
 	if len(images) == 0 {
 		return nil
 	}
 	th := c.O.withDefaults().Theme
-	var lines []sline
+	var rows []string
 	for _, im := range images {
 		if im.Error != "" {
 			continue
@@ -244,9 +245,10 @@ func imageRows(it *state.Item, c RenderCtx) []string {
 		if c.O.Hyperlinks && strings.HasPrefix(im.Path, "/") {
 			chip.link = linkTarget((&url.URL{Scheme: "file", Path: im.Path}).String())
 		}
-		lines = append(lines, sline{chip}.prefixed(connector(c)...))
+		rows = append(rows, fitLines([]sline{sline{chip}.prefixed(connector(c)...)}, c.W)...)
+		rows = append(rows, thumbBox(im.Path, c)...)
 	}
-	return fitLines(lines, c.W)
+	return rows
 }
 
 // mentionRows are the rows Claude Code 2.1.339 shows right under a prompt
@@ -525,7 +527,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live})
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live, wide: c.wide})
 }
 
 // bulletLines puts the bullet before the first line (when first) and
@@ -573,7 +575,7 @@ func thinkingRows(text string, c RenderCtx) []string {
 		return nil
 	}
 	gw := term.Width(g.Reasoning) + 1
-	md := renderMarkdown(txt, c.W-gw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, cols: c.W})
+	md := renderMarkdown(txt, c.W-gw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, cols: c.W, wide: c.wide})
 	out := make([]string, len(md))
 	lead := th.Render(theme.Subtle, g.Reasoning) + " "
 	for i, l := range md {
@@ -828,7 +830,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -883,6 +885,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 			sl = append(sl, sline{tokSpan(th, theme.Subtle, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.MemoryOver != "" {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, memoryOverRows(h.MemoryOver, c)...)
 	}
 	if h.Channels != "" {
 		if len(lines) > 0 {
@@ -944,6 +952,29 @@ func elideNarrow(p string, w int) string {
 		}
 	}
 	return p
+}
+
+// memoryOverRows renders Header.MemoryOver as Claude Code 2.1.354 draws
+// it (captures cc-2.1.354/memory-over-limit): the finding in the warning
+// colour with the file's name bold, what to do about it dimmed.
+func memoryOverRows(limit string, c RenderCtx) []string {
+	th := c.O.Theme
+	name := tokSpan(th, theme.Warning, "MEMORY.md")
+	name.sp.Bold = true
+	mark := tokSpan(th, theme.Warning, c.O.Glyphs.Warning+" ")
+	mw := term.Width(mark.text)
+	var out []sline
+	for i, l := range wrapSpans([]span{
+		tokSpan(th, theme.Warning, "Auto-memory\u2019s "), name, tokSpan(th, theme.Warning, " is over "+limit),
+		tokSpan(th, theme.Subtle, " \u00b7 the end won\u2019t load \u00b7 ask sxh to move detail to topic files"),
+	}, max(c.W-mw, 1), max(c.W-mw, 1)) {
+		lead := mark
+		if i > 0 {
+			lead = plainSpan(strings.Repeat(" ", mw))
+		}
+		out = append(out, append(sline{lead}, l...))
+	}
+	return fitLines(out, c.W)
 }
 
 // autoModeNoticeRows renders the auto-mode notice (Header.AutoModeNotice).

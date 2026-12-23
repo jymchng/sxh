@@ -134,7 +134,7 @@ func TestJobStateWaitingForAPermission(t *testing.T) {
 }
 
 // OWN-036: the detail of a background session is written by the
-// session's model, with Claude Code 2.1.351's request: its two system
+// session's model (the fake provider is no Anthropic one), with Claude Code 2.1.351's request: its two system
 // blocks, its user prompt, 3072 output tokens, no thinking, no effort. During a long turn the
 // model is asked for the detail alone.
 func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {

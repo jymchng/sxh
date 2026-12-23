@@ -220,6 +220,40 @@ func WithClaudeExtraBody(payload []byte, lookup netx.Lookup) []byte {
 	return withExtraBody(payload, lookup, true)
 }
 
+// extraGeo is the member of CLAUDE_CODE_EXTRA_BODY that says where the
+// model runs.
+const extraGeo = "inference_geo"
+
+// ExtraInferenceGeo is the inference_geo of CLAUDE_CODE_EXTRA_BODY when
+// it names a place ("" otherwise).
+func ExtraInferenceGeo(lookup netx.Lookup) string {
+	extra, _ := extraBodyObject(lookup)
+	raw, _ := extra.get(extraGeo)
+	var geo string
+	_ = json.Unmarshal(raw, &geo)
+	return geo
+}
+
+// WithInferenceGeo adds only the inference_geo of CLAUDE_CODE_EXTRA_BODY
+// to an encoded request body (Request.ExtraGeoOnly).
+func WithInferenceGeo(payload []byte, lookup netx.Lookup) []byte {
+	extra, _ := extraBodyObject(lookup)
+	raw, ok := extra.get(extraGeo)
+	if !ok {
+		return payload
+	}
+	body, ok := parseObject(payload)
+	if !ok {
+		return payload
+	}
+	if at := body.index(extraGeo); at >= 0 {
+		body.set(extraGeo, raw)
+	} else {
+		body.insert(insertPoint(body, extraGeo), extraGeo, raw)
+	}
+	return body.encode()
+}
+
 func withExtraBody(payload []byte, lookup netx.Lookup, claude bool) []byte {
 	extra, ok := extraBodyObject(lookup)
 	if !ok {

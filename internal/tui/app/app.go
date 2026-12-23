@@ -411,6 +411,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	// redraws the frame (REND-04).
 	transcript.SetHighlightNotify(func() { p.Send(transcript.HighlightReadyMsg{}) })
 	defer transcript.SetHighlightNotify(nil)
+	richUI(m).out, richUI(m).notify = hc, func() { p.Send(thumbReadyMsg{}) }
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {

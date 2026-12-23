@@ -21,6 +21,7 @@ Capability strings (`runtime.capabilities.features`):
 | `fork_subagents` | `session.fork` copies the finished subagents of the copied turns under the fork (session metadata `forked_from_agent`); `SendMessage` from the fork to an earlier agent's id reaches the fork's copy |
 | `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
 | `context_load_raise` | `session.context` reports `load_raise {from_window, to_window}` while the auto-compact window is raised for load (`autoCompactRaisedForLoad`) |
+| `checkpoint_permission_mode` | `session.checkpoints` rows carry `permission_mode` |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
 | `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
@@ -627,10 +628,17 @@ rows):
 {"checkpoints": [{"turn_id": "trn_…", "input": "…", "input_preview": "…",
   "source": "user", "status": "COMPLETED", "has_prompt": true,
   "first_seq": 3, "last_seq": 9, "files_changed": ["a.go"],
-  "unrestorable": [], "created_at": "…",
+  "unrestorable": [], "created_at": "…", "permission_mode": "plan",
   "restore": {"files": ["a.go"], "added": 13, "removed": 2,
               "unrestorable": 0, "unknown": false}}]}
 ```
+
+`permission_mode` (feature `checkpoint_permission_mode`) is the mode the
+turn started in; it is absent for turns from before the feature. A
+client that restores the conversation can go back to it, as the TUI's
+`/rewind` does (Claude Code 2.1.354): the mode of a prompt sent since the
+client attached to the session is set again; for an older prompt only
+plan mode is turned on, or off again when the client turned it on.
 
 `restore` says what restoring the code to that checkpoint would change
 now (Claude Code's rewind counts, `N files changed +A -R`): `files` are

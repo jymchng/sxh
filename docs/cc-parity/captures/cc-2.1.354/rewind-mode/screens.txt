@@ -1,0 +1,312 @@
+### rw2.sh, then /branch: modes after /rewind to each prompt
+resumed   ⏸ manual mode on · ? for shortcuts · ← for agents
+-> p-manual from accept (expect kept)
+   after rewind:   ⏵⏵ accept edits on (shift+tab to cycle)
+-> p-accept from ?
+   after rewind:   ⏸ manual mode on
+-> p-plan from manual
+   after rewind:   ⏸ plan mode on (shift+tab to cycle)
+-> p-auto from plan
+   after rewind:   ⏸ manual mode on
+branched   ⏸ manual mode on · ? for shortcuts
+-> p-manual from accept (expect kept)
+   after rewind:   ⏵⏵ accept edits on (shift+tab to cycle)
+-> p-accept from manual
+   after rewind:   ⏸ manual mode on
+-> p-plan from manual
+   after rewind:   ⏸ plan mode on (shift+tab to cycle)
+-> p-auto from plan
+   after rewind:   ⏸ manual mode on
+
+### the list and its actions (120x40)
+== list
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 3 more
+    prompt 4
+    No code changes
+
+    prompt 5
+    No code changes
+
+    prompt 6
+    No code changes
+
+    prompt 7
+    No code changes
+
+    prompt 8
+    No code changes
+
+    prompt 9
+    No code changes
+
+    prompt 10
+    No code changes
+
+    prompt 11
+    No code changes
+
+    prompt 12
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+4:  ^[[1mRewind^[[0m
+5-
+6-  Restore the code and/or conversation to the point beforeM-bM-^@M-&
+7-
+== confirm
+● Hi.
+
+✻ Sautéed for 0s · done 12:43 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore to the point before you sent this message:
+
+  │ prompt 10
+  │ (7s ago)
+
+  The conversation goes back to before this message.
+  The code will be unchanged.
+
+  ❯ 1. Restore conversation
+    2. Summarize from here
+    3. Summarize up to here
+    4. Never mind
+
+  enter to confirm · esc to go back
+  Restore to the point before you sent this message:
+
+  ^[[2mM-bM-^TM-^B^[[0m ^[[38;5;231mprompt 10^[[39m
+  ^[[2mM-bM-^TM-^B^[[0m ^[[38;5;248m(7s ago)^[[39m
+
+== back
+    No code changes
+
+    prompt 8
+    No code changes
+
+    prompt 9
+    No code changes
+
+  ❯ prompt 10
+    No code changes
+
+    ↓ 3 more
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== small
+
+✻ Sautéed for 0s · done 12:43 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 10 more
+    prompt 11
+    No code changes
+
+    prompt 12
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+
+### the list while moving, 120x40 then 80x20
+== empty
+
+
+
+
+
+
+
+
+[rule]
+  ^[[1mRewind^[[0m
+
+  ^[[38;5;248mNothing to rewind to yet.^[[39m
+
+  ^[[38;5;248mesc to cancel^[[39m
+== list
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 3 more
+    prompt 4
+    No code changes
+
+    prompt 5
+    No code changes
+
+    prompt 6
+    No code changes
+
+    prompt 7
+    No code changes
+
+    prompt 8
+    No code changes
+
+    prompt 9
+    No code changes
+
+    prompt 10
+    No code changes
+
+    prompt 11
+    No code changes
+
+    prompt 12
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== up7
+
+    prompt 1
+    No code changes
+
+    prompt 2
+    No code changes
+
+    prompt 3
+    No code changes
+
+    prompt 4
+    No code changes
+
+    prompt 5
+    No code changes
+
+  ❯ prompt 6
+    No code changes
+
+    prompt 7
+    No code changes
+
+    prompt 8
+    No code changes
+
+    prompt 9
+    No code changes
+
+    prompt 10
+    No code changes
+
+    ↓ 3 more
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== up14
+
+  ❯ prompt 1
+    No code changes
+
+    prompt 2
+    No code changes
+
+    prompt 3
+    No code changes
+
+    prompt 4
+    No code changes
+
+    prompt 5
+    No code changes
+
+    prompt 6
+    No code changes
+
+    prompt 7
+    No code changes
+
+    prompt 8
+    No code changes
+
+    prompt 9
+    No code changes
+
+    prompt 10
+    No code changes
+
+    ↓ 3 more
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== small
+
+✻ Churned for 0s · done 12:41 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+  ❯ prompt 1
+    No code changes
+
+    prompt 2
+    No code changes
+
+    prompt 3
+    No code changes
+
+    ↓ 10 more
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== small down3
+
+✻ Churned for 0s · done 12:41 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 1 more
+    prompt 2
+    No code changes
+
+    prompt 3
+    No code changes
+
+  ❯ prompt 4
+    No code changes
+
+    ↓ 9 more
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+== small end
+
+✻ Churned for 0s · done 12:41 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 10 more
+    prompt 11
+    No code changes
+
+    prompt 12
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel
+  ^[[38;5;153mM-bM-^]M-/^[[39m ^[[3m^[[38;5;153m(current)^[[0m
+== enter on current
+● Hi.
+
+✻ Churned for 0s · done 12:41 AM
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

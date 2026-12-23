@@ -1,12 +1,12 @@
-[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;248mgpt-6-luna[m
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mAPI Usage Billing[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mRewind[m
-  [38;5;248mRestore the code and/or conversation[m
-  [38;5;248mto the point before…[m
 
-  [38;5;153m❯[m [38;5;153mfix the parser[m
-    [38;5;248mparse.go[m
+  Restore the code and/or conversation
+  to the point before…
 
-  [38;5;248mesc to cancel[m
+    [38;5;248m↑ 3 more[m
+  [38;5;153m❯[m [3;38;5;153m(current)[m
+
+  [38;5;248menter to continue · esc to cancel[m

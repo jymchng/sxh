@@ -41,6 +41,10 @@ const (
 	ModeRc = "rc"
 )
 
+// snapshotFormat is raised when what a capture holds changes, so that a
+// file left by an older sxh is captured again.
+const snapshotFormat = 2
+
 // SnapshotOptions configures a [Snapshotter].
 type SnapshotOptions struct {
 	Shell Shell
@@ -92,6 +96,7 @@ type Snapshotter struct {
 	st        SnapshotStatus
 	running   chan struct{} // non-nil while a capture runs
 	lastCheck time.Time
+	outdated  bool // the adopted file was made by an older sxh
 	// stop is closed by Close: a running capture is killed and no new
 	// one starts.
 	stop     chan struct{}
@@ -183,6 +188,7 @@ func (s *Snapshotter) adopt() {
 		return
 	}
 	mt := st.ModTime()
+	format := 0
 	s.st = SnapshotStatus{State: StateReady, Path: s.file, CapturedAt: &mt}
 	for _, line := range strings.Split(string(raw), "\n") {
 		if v, ok := strings.CutPrefix(line, "# sxh-snapshot "); ok {
@@ -198,11 +204,14 @@ func (s *Snapshotter) adopt() {
 					s.st.Aliases = n
 				case "exports":
 					s.st.Exports = n
+				case "format":
+					format = n
 				}
 			}
 			break
 		}
 	}
+	s.outdated = format != snapshotFormat
 }
 
 // Start captures the snapshot in the background when there is none or it
@@ -317,7 +326,8 @@ func (s *Snapshotter) rcFiles() []string {
 	case Zsh:
 		names = append(names, ".zshrc", ".zshenv", ".zprofile", ".zlogin")
 	}
-	out := make([]string, 0, len(names))
+	// A package that adds a script to /etc/profile.d changes the folder.
+	out := []string{"/etc/profile", "/etc/profile.d"}
 	for _, n := range names {
 		out = append(out, filepath.Join(s.opts.Home, n))
 	}
@@ -329,7 +339,7 @@ func (s *Snapshotter) staleLocked() bool {
 		return true
 	}
 	at := *s.st.CapturedAt
-	if time.Since(at) > s.opts.TTL {
+	if s.outdated || time.Since(at) > s.opts.TTL {
 		return true
 	}
 	for _, f := range s.rcFiles() {
@@ -356,12 +366,14 @@ func (s *Snapshotter) beginLocked() {
 		switch {
 		case err == nil:
 			s.st = st
+			s.outdated = false
 		case s.st.State == StateReady:
 			// Keep serving the older snapshot; do not retry before the
 			// next staleness check finds a newer rc file.
 			now := time.Now()
 			_ = os.Chtimes(s.file, now, now)
 			s.st.CapturedAt = &now
+			s.outdated = false
 			s.st.Error = err.Error()
 		default:
 			s.st = SnapshotStatus{State: StateFailed, Error: err.Error()}
@@ -384,8 +396,9 @@ func (s *Snapshotter) beginLocked() {
 // shell into $SXH_SNAPSHOT_OUT and its environment into
 // $SXH_SNAPSHOT_ENV. Functions whose name starts with one underscore are
 // completion helpers and are left out; names starting with two
-// underscores stay (conda's helpers). The hook for a missing command
-// (command_not_found_handle, zsh's command_not_found_handler) is left
+// underscores stay (conda's helpers), and so do the helpers `module`,
+// `spack` and `z` call, the names Claude Code 2.1.354 keeps. The hook
+// for a missing command (command_not_found_handle, zsh's command_not_found_handler) is left
 // out too: an interactive shell's rc file defines it (Ubuntu's
 // /etc/bash.bashrc), and a missing command must read as the shell
 // reports it, "/bin/bash: line 1: x: command not found", as in Claude
@@ -394,7 +407,7 @@ var captureScripts = map[Kind]string{
 	Bash: `{
 echo '#@functions'
 declare -F | while read -r _ _ f; do
-  case "$f" in command_not_found_handle) ;; __*) declare -f -- "$f" ;; _*|-*) ;; *) declare -f -- "$f" ;; esac
+  case "$f" in command_not_found_handle) ;; __*|_module_raw|_moduleraw|_spack_shell_wrapper|_spack_pathadd|_spack_fn_exists|_z) declare -f -- "$f" ;; _*|-*) ;; *) declare -f -- "$f" ;; esac
 done
 echo '#@options'
 shopt -p
@@ -407,7 +420,7 @@ exit 0
 	Zsh: `{
 echo '#@functions'
 for f in ${(ok)functions}; do
-  case $f in command_not_found_handler) ;; __*) typeset -f -- $f ;; _*|-*) ;; *) typeset -f -- $f ;; esac
+  case $f in command_not_found_handler) ;; __*|_module_raw|_moduleraw|_spack_shell_wrapper|_spack_pathadd|_spack_fn_exists|_z) typeset -f -- $f ;; _*|-*) ;; *) typeset -f -- $f ;; esac
 done
 echo '#@options'
 setopt | while read -r o; do
@@ -437,10 +450,6 @@ func (s *Snapshotter) capture() (SnapshotStatus, error) {
 	start := time.Now()
 	var firstErr error
 	modes := []string{ModeInteractive, ModeLogin, ModeRc}
-	if s.opts.Shell.Kind == Bash && !s.bashProfileExists() {
-		// The interactive mode is the rc mode already (runShell).
-		modes = modes[:2]
-	}
 	for _, mode := range modes {
 		body, env, err := s.runShell(mode)
 		if err == nil {
@@ -474,17 +483,19 @@ func (s *Snapshotter) runShell(mode string) (body string, env map[string]string,
 	}
 	defer os.RemoveAll(tmp)
 	outFile, envFile := filepath.Join(tmp, "out"), filepath.Join(tmp, "env")
-	args := []string{"-l", "-c", captureScripts[s.opts.Shell.Kind]}
-	if mode == ModeInteractive {
-		args = append([]string{"-i"}, args...)
-		if s.opts.Shell.Kind == Bash && !s.bashProfileExists() {
-			// A login bash reads only the profile files; with none of
-			// them, ~/.bashrc is reached by a plain interactive shell.
-			args = []string{"-i", "-c", captureScripts[Bash]}
+	script := captureScripts[s.opts.Shell.Kind]
+	args := []string{"-l", "-c", script}
+	switch mode {
+	case ModeInteractive:
+		// A login shell also for an account without startup files of its
+		// own: /etc/profile reads /etc/profile.d, where `module`, `ml`
+		// and `spack` are defined (Claude Code 2.1.354, D354-83).
+		if s.opts.Shell.Kind == Bash && !s.bashLoginReadsRc() {
+			script = sourceBashrc + script
 		}
-	}
-	if mode == ModeRc {
-		args = []string{"-i", "-c", captureScripts[s.opts.Shell.Kind]}
+		args = []string{"-i", "-l", "-c", script}
+	case ModeRc:
+		args = []string{"-i", "-c", script}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.opts.Timeout)
 	defer cancel()
@@ -537,11 +548,25 @@ func (s *Snapshotter) runShell(mode string) (body string, env map[string]string,
 	return string(raw), env, nil
 }
 
-func (s *Snapshotter) bashProfileExists() bool {
+// sourceBashrc reads ~/.bashrc in a login bash whose own files do not.
+const sourceBashrc = "[ -r ~/.bashrc ] && . ~/.bashrc </dev/null\n"
+
+// bashLoginReadsRc reports whether the login file bash reads (the first
+// of the three that is readable) names ~/.bashrc outside a comment. When
+// it does not, or there is none, the capture reads ~/.bashrc itself, as
+// Claude Code does.
+func (s *Snapshotter) bashLoginReadsRc() bool {
 	for _, n := range []string{".bash_profile", ".bash_login", ".profile"} {
-		if _, err := os.Stat(filepath.Join(s.opts.Home, n)); err == nil {
-			return true
+		raw, err := os.ReadFile(filepath.Join(s.opts.Home, n))
+		if err != nil {
+			continue
 		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			if line = strings.TrimSpace(line); !strings.HasPrefix(line, "#") && strings.Contains(line, "bashrc") {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -599,7 +624,7 @@ func (s *Snapshotter) install(mode, body string, env map[string]string) (Snapsho
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# sxh shell snapshot: sourced before every shell command. Regenerated automatically; do not edit.\n")
-	fmt.Fprintf(&b, "# sxh-snapshot shell=%s mode=%s functions=%d aliases=%d exports=%d\n", s.opts.Shell.Kind, mode, st.Functions, st.Aliases, st.Exports)
+	fmt.Fprintf(&b, "# sxh-snapshot format=%d shell=%s mode=%s functions=%d aliases=%d exports=%d\n", snapshotFormat, s.opts.Shell.Kind, mode, st.Functions, st.Aliases, st.Exports)
 	b.WriteString("unalias -a 2>/dev/null || true\n")
 	b.WriteString("# functions\n" + fn.String())
 	b.WriteString("# options\n" + opt.String())

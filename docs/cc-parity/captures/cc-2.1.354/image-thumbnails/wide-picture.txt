@@ -1,0 +1,31 @@
+c3 19686 iterm 0 kitty 14 wheel bytes 250 image# 3
+     1	
+     2	 ▐▛███▛█   Claude Code v2.1.354
+     3	▝▜██████▀  Opus 5.6 · API Usage Billing
+     4	 ▝▝   ▝▝   /home/sxh-user1/.cache/sxh-own112-setup/r/itc3-2.1.354/w
+     5	
+     6	⚠ Remote managed settings failed to load (network error) · no remote policy applied · /status for details
+     7	
+     8	▎ Auto mode is now Claude Code's default permission mode.
+     9	▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+    10	▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+    11	▎ https://code.claude.com/docs/en/permission-modes
+    12	
+    13	❯ [Image #1] look at this
+    14	  ⎿  [Image #1]
+    15	  ╭─────────────────────────────────────╮
+    16	  │PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP│
+    17	  │PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP│
+    18	  ╰─────────────────────────────────────╯
+    19	
+    20	● A small gradient. That is all.
+    21	
+    22	✻ Sautéed for 1s · done 12:14 AM
+    23	
+    24	                             Switched to Manual because your organization's settings didn't load · shift+tab to switch
+f=100,i=1250553,c=38,r=2
+f=100,i=1250554,c=37,r=2
+f=100,i=1250555,c=37,r=2
+f=100,i=1250555,c=116,r=5
+f=100,i=1250555,c=116,r=5
+f=100,i=1250555,c=37,r=2

@@ -1,0 +1,40 @@
+  ┌────────────────────┬───────────────────────┬───────────┬────────────┬────────────┬───────────┬─────────────────┐
+  │                    │                       │ Current   │   Last     │   Known    │   Next    │                 │
+  │     Component      │   Responsible team    │  status   │ deployment │  problems  │ planned   │     Contact     │
+  │                    │                       │           │   window   │            │  change   │                 │
+  ├────────────────────┼───────────────────────┼───────────┼────────────┼────────────┼───────────┼─────────────────┤
+  │                    │                       │           │ 2026-12-14 │ rounding   │ move to   │                 │
+  │ calculator-parser0 │ platform-foundations0 │ running   │  22:00     │ of long    │ the new   │ #calc-platform0 │
+  │                    │                       │ normally0 │ UTC0       │ decimals0  │ lexer in  │                 │
+  │                    │                       │           │            │            │ January0  │                 │
+  ├────────────────────┼───────────────────────┼───────────┼────────────┼────────────┼───────────┼─────────────────┤
+  │                    │                       │           │ 2026-12-14 │ rounding   │ move to   │                 │
+  │ calculator-parser1 │ platform-foundations1 │ running   │  22:00     │ of long    │ the new   │ #calc-platform1 │
+  │                    │                       │ normally1 │ UTC1       │ decimals1  │ lexer in  │                 │
+  │                    │                       │           │            │            │ January1  │                 │
+  ├────────────────────┼───────────────────────┼───────────┼────────────┼────────────┼───────────┼─────────────────┤
+  │                    │                       │           │ 2026-12-14 │ rounding   │ move to   │                 │
+  │ calculator-parser2 │ platform-foundations2 │ running   │  22:00     │ of long    │ the new   │ #calc-platform2 │
+  │                    │                       │ normally2 │ UTC2       │ decimals2  │ lexer in  │                 │
+  │                    │                       │           │            │            │ January2  │                 │
+  ├────────────────────┼───────────────────────┼───────────┼────────────┼────────────┼───────────┼─────────────────┤
+  │                    │                       │           │ 2026-12-14 │ rounding   │ move to   │                 │
+  │ calculator-parser3 │ platform-foundations3 │ running   │  22:00     │ of long    │ the new   │ #calc-platform3 │
+  │                    │                       │ normally3 │ UTC3       │ decimals3  │ lexer in  │                 │
+  │                    │                       │           │            │            │ January3  │                 │
+  └────────────────────┴───────────────────────┴───────────┴────────────┴────────────┴───────────┴─────────────────┘
+
+  And the code:
+
+  func parse(input string) (Result, error) { return parseExpression(newLexer(strings.NewReader(input),
+  defaultOptions()), precedenceLowest, map[string]Operator{"+": add, "-": sub}) } // END
+  short()
+
+  That is all.
+
+✻ Crunched for 4s · done 11:37 PM
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

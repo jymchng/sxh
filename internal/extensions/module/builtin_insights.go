@@ -31,13 +31,17 @@ func (m *Module) insightsPrompt(ctx context.Context, sess *session.Session, argu
 		return BuiltinPrompt{}, err
 	}
 	model := func(ctx context.Context, prompt string, maxTokens int) (string, error) {
-		text, _, err := history.Complete(ctx, p.Provider, providers.Request{
+		req, err := m.app.ToollessRequest(ctx, sess.ID, providers.Request{
 			Model: p.Model,
 			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
 				providers.TextBlock{Text: prompt},
 			}}},
 			MaxTokens: maxTokens,
-		}, nil)
+		})
+		if err != nil {
+			return "", err
+		}
+		text, _, err := history.Complete(ctx, p.Provider, req, nil)
 		return text, err
 	}
 	dir := sxhhome.For(m.cfg.DataDir).Join("usage-data")

@@ -188,3 +188,15 @@ func TestPrintGoalLocalAnswers(t *testing.T) {
 		}
 	}
 }
+
+// A goal check that gives no verdict ends the run: nothing asks again in
+// print mode (Claude Code 2.1.354, live, xslash_goal_finish_it).
+func TestPrintGoalEndsWithoutVerdict(t *testing.T) {
+	for payload, want := range map[string]bool{`{"met":false,"error":"evaluator answer is not a verdict"}`: true, `{"met":false,"reason":"not yet"}`: false} {
+		g := goalFollow{condition: "x"}
+		g.event(state.Event{Type: "goal.evaluated", Payload: json.RawMessage(payload)})
+		if g.ended != want {
+			t.Errorf("%s: ended %v", payload, g.ended)
+		}
+	}
+}

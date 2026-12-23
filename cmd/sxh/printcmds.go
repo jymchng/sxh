@@ -260,9 +260,16 @@ func (r headlessRun) printRemoteWorkflow(context.Context, string) (string, bool)
 // slashCommand runs "/name args" of a print run.
 func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name, args string) slashOutcome {
 	lname := strings.ToLower(name)
-	builtin := app.PrintCommandKind(lname) == "builtin"
-	custom := r.customCommand(ctx, name)
-	if !builtin && !custom {
+	builtin := app.PrintCommandKind(lname) == "builtin" && lname != "skill-doctor"
+	custom, modelOnly := r.customCommand(ctx, name)
+	switch {
+	case modelOnly:
+		return slashOutcome{handled: true, text: app.ModelOnlyText(name)}
+	case !custom && (lname == "schedule" || lname == "plan"):
+		// Commands of a terminal or of claude.ai: Claude Code 2.1.354
+		// answers so, and sends the model /skill-doctor (live, xslash).
+		return slashOutcome{handled: true, text: "/" + lname + " isn't available in this environment."}
+	case !builtin && !custom:
 		return slashOutcome{} // not a command of this session: the model reads it
 	}
 	if lname == "compact" && !custom {
@@ -348,27 +355,37 @@ const gateUnknownCommand daemonlink.Gate = "unknown_command"
 
 // customCommand reports whether name is a custom command, a skill or an
 // MCP prompt of the session (commands.list), by name or alias.
-func (r headlessRun) customCommand(ctx context.Context, name string) bool {
+//
+// modelOnly: name is a skill only the model may invoke.
+func (r headlessRun) customCommand(ctx context.Context, name string) (custom, modelOnly bool) {
 	var cmds struct {
+		ModelOnly []struct {
+			Name string `json:"name"`
+		} `json:"model_only"`
 		Commands []struct {
 			Name    string   `json:"name"`
 			Aliases []string `json:"aliases"`
 		} `json:"commands"`
 	}
 	if r.link.Call(ctx, "commands.list", map[string]any{"session_id": r.sid}, &cmds) != nil {
-		return false
+		return false, false
 	}
 	for _, c := range cmds.Commands {
 		if c.Name == name || strings.EqualFold(c.Name, name) {
-			return true
+			return true, false
 		}
 		for _, a := range c.Aliases {
 			if strings.EqualFold(a, name) {
-				return true
+				return true, false
 			}
 		}
 	}
-	return false
+	for _, c := range cmds.ModelOnly {
+		if strings.EqualFold(c.Name, name) {
+			return false, true
+		}
+	}
+	return false, false
 }
 
 // localDone writes the answer of a local command: the text, or the

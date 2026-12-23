@@ -170,7 +170,7 @@ func TestPrintSlashCommands(t *testing.T) {
 		// The records of the local commands run before it are in the
 		// same user message (Claude Code 2.1.351), so not anchored to
 		// the text's start.
-		{Name: "unknown", Match: "(?m)^/nosuchcmd arg$", Steps: []fake.ScriptStep{{Text: []string{"no such command"}}}},
+		{Name: "unknown", Match: "(?m)^/(nosuchcmd arg|skill-doctor)$", Steps: []fake.ScriptStep{{Text: []string{"no such command"}}}},
 	}})
 	run := func(format, prompt string) string {
 		t.Helper()
@@ -193,6 +193,11 @@ func TestPrintSlashCommands(t *testing.T) {
 		"/clear":           "\n",
 		"/mycmd zed":       "custom ran\n",
 		"/nosuchcmd arg":   "no such command\n",
+		// As Claude Code 2.1.354 (live, xslash).
+		"/skill-doctor":     "no such command\n",
+		"/schedule":         "/schedule isn't available in this environment.\n",
+		"/plan do it":       "/plan isn't available in this environment.\n",
+		"/keybindings-help": "This skill can only be invoked by the model, not directly by users. Ask the model to use the \"keybindings-help\" skill for you.\n",
 	} {
 		if got := run(formatText, prompt); got != want {
 			t.Errorf("%s:\n got %q\nwant %q", prompt, got, want)

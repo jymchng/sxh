@@ -2,6 +2,7 @@ package prefs
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -13,47 +14,66 @@ import (
 // D353-104: "Most animations hold still when the Mac's Reduce Motion
 // setting is on; 'Reduce motion' in /config brings them back").
 //
-// Claude Code reads it on macOS with /usr/bin/defaults (bundle 2.1.353:
-// the strings `com.apple.Accessibility`, `ReduceMotionEnabled` and
-// `/usr/bin/defaults`, new in that version, side by side in one string
-// table): `defaults read com.apple.Accessibility ReduceMotionEnabled`
+// macOS: `defaults read com.apple.Accessibility ReduceMotionEnabled`
 // prints 1 when System Settings > Accessibility > Display > Reduce
-// motion is on. No other system has such a setting read.
+// motion is on (bundle 2.1.353: those strings beside
+// `/usr/bin/defaults`).
+//
+// Linux: GNOME's settings through /usr/bin/gsettings (Claude Code
+// 2.1.354, D354-137, measured with a fake gsettings). The newer key
+// `org.gnome.desktop.a11y.interface reduced-motion` decides alone when it
+// can be read ('reduce' holds the animations still); where GNOME has no
+// such key, `org.gnome.desktop.interface enable-animations` false does.
+// The desktop in use is not looked at.
 
 // systemMotion is the seam of the tests: the system's name and the
-// command that reads the setting.
+// command that reads a setting.
 var systemMotion = struct {
 	goos string
-	read func(ctx context.Context) (string, error)
+	read func(ctx context.Context, argv ...string) (string, error)
 }{
 	goos: runtime.GOOS,
-	read: func(ctx context.Context) (string, error) {
-		out, err := exec.CommandContext(ctx, "/usr/bin/defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled").Output()
+	read: func(ctx context.Context, argv ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		if argv[0] == gsettings {
+			// As Claude Code: only the home folder, and no session bus,
+			// which reading does not need and could wait for.
+			cmd.Env = []string{"HOME=" + os.Getenv("HOME"), "DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null"}
+			cmd.Dir = "/"
+		}
+		cmd.WaitDelay = time.Second
+		out, err := cmd.Output()
 		return string(out), err
 	},
 }
+
+const gsettings = "/usr/bin/gsettings"
 
 var (
 	systemMotionOnce sync.Once
 	systemMotionOn   bool
 )
 
-// readSystemReducedMotion asks the system (macOS only; false elsewhere,
-// when the key is unset, and when the command fails or takes more than
-// two seconds).
+// readSystemReducedMotion asks the system. It is false on a system with
+// no such setting, when the key is unset, and when the commands fail or
+// take more than two seconds.
 func readSystemReducedMotion() bool {
-	if systemMotion.goos != "darwin" {
-		return false
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := systemMotion.read(ctx)
-	if err != nil {
-		return false
+	read := func(argv ...string) (string, bool) {
+		out, err := systemMotion.read(ctx, argv...)
+		return strings.ToLower(strings.Trim(strings.TrimSpace(out), "'")), err == nil
 	}
-	switch strings.ToLower(strings.TrimSpace(out)) {
-	case "1", "true", "yes":
-		return true
+	switch systemMotion.goos {
+	case "darwin":
+		out, ok := read("/usr/bin/defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled")
+		return ok && (out == "1" || out == "true" || out == "yes")
+	case "linux":
+		if out, ok := read(gsettings, "get", "org.gnome.desktop.a11y.interface", "reduced-motion"); ok {
+			return out == "reduce"
+		}
+		out, ok := read(gsettings, "get", "org.gnome.desktop.interface", "enable-animations")
+		return ok && out == "false"
 	}
 	return false
 }
@@ -76,7 +96,7 @@ func PinSystemReducedMotion(on bool) {
 
 // ReducedMotionOn is the "Reduce motion" setting in force: the value of
 // prefersReducedMotion when it is set (false brings the animations back
-// on a Mac whose Reduce Motion is on), else the system's setting.
+// on a system that asks for less motion), else the system's setting.
 func (v *Values) ReducedMotionOn() bool {
 	if v != nil && v.IsSet(ReducedMotion) {
 		return v.Bool(ReducedMotion, false)

@@ -300,6 +300,10 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	}
 	tr.ExecutionID = tr.ID
 	sess.CurrentTurnID = tr.ID
+	// The mode the prompt runs in, as Claude Code keeps it with the
+	// message: /rewind goes back to it (session.checkpoints).
+	mode, _ := a.svc.perms.ModeOf(ctx, a.svc.db.SQL(), sess)
+	tr.Metadata[turn.MetaPermissionMode] = string(mode)
 
 	// A command turn (command_turn.go) writes the command line and, as a
 	// context item after it, the command's prompt.

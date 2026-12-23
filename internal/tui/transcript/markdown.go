@@ -47,6 +47,9 @@ type mdOpts struct {
 	// cols is the terminal's width, which sizes tables (0 = the
 	// rendering's width plus the bullet column of a message).
 	cols int
+	// wide: tables and code blocks keep their lines whole and are cut to
+	// the width instead of wrapped (nil: wrapped).
+	wide *wideSites
 }
 
 // proseWidth is the wrap width of prose at w.
@@ -182,6 +185,12 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 	}
 	if !ok {
 		rows = highlight(src, "", r.th)
+	}
+	if r.o.wide != nil {
+		for _, l := range rows {
+			out = append(out, sline(l))
+		}
+		return r.o.wide.clip(out, w, r.g, r.th)
 	}
 	for _, l := range rows {
 		if len(l) == 0 {
@@ -502,7 +511,7 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 	avail := max(cols-(1+3*ncol)-tableMargin, ncol*tableMinCol)
 	widths := natural
 	hard := false
-	if sum > avail {
+	if sum > avail && r.o.wide == nil {
 		wsum := 0
 		for _, x := range words {
 			wsum += x
@@ -549,7 +558,7 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 			tall = tall || len(ls) > tableMaxLines
 		}
 	}
-	if tall {
+	if tall && r.o.wide == nil {
 		return r.tableRecords(rows, cols, w, more)
 	}
 	g := r.g
@@ -611,7 +620,9 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 		}
 	}
 	out = append(out, rule(g.BoxBL, g.BoxB, g.BoxBR))
-	if widest > cols-tableMargin || widest > w {
+	if r.o.wide != nil {
+		out = r.o.wide.clip(out, max(min(cols-tableMargin, w), 1), g, r.th)
+	} else if widest > cols-tableMargin || widest > w {
 		return r.tableRecords(rows, cols, w, more)
 	}
 	if more > 0 {

@@ -21,7 +21,7 @@ func init() {
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
 		"reactive_compaction", "context_level", "context_categories", "context_count_tokens", "context_messages", "post_compact_files",
-		"session_fork", "session_fork_briefing", "fork_subagents", "context_auto_window", "context_load_raise", "session_rewind", "rewind_to_item", "fork_at_item", "file_snapshots", "session_changes", "session_export",
+		"session_fork", "session_fork_briefing", "fork_subagents", "context_auto_window", "context_load_raise", "session_rewind", "rewind_to_item", "checkpoint_permission_mode", "fork_at_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",
 		// side_query_retry: a side query retries retryable failures and
@@ -170,6 +170,9 @@ func historyRoutes(s *Server) []RouteSpec {
 					"turn_id": c.TurnID, "input": c.Input, "input_preview": c.InputPreview, "source": c.Source,
 					"status": c.Status, "has_prompt": c.HasPrompt, "first_seq": c.FirstSeq, "last_seq": c.LastSeq,
 					"files_changed": files, "unrestorable": bad, "created_at": c.CreatedAt,
+				}
+				if c.PermissionMode != "" {
+					row["permission_mode"] = c.PermissionMode
 				}
 				if c.Restore != nil {
 					row["restore"] = c.Restore

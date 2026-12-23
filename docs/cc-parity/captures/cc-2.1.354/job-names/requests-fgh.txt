@@ -1,0 +1,22 @@
+#### 2.1.354 f
+claude-sonnet-4-5 geo= us foo= 1 tools 0 max 32000 | sys: e "title" field. Capitalize the first letter of a new title. | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> <session> Fix the 
+claude-opus-5-6 geo= us foo= 1 tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: # Environment You have been invoked in the following environment:   - Primary working directory: /home/ai-slav
+claude-opus-5-6 geo= us foo= None tools 0 max 2080 | sys: c-billing-header: cc_version=2.1.354.18d; cc_entrypoint=cli; | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> 2-4 word lowercase
+claude-opus-5-6 geo= us foo= 1 tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: 
+claude-opus-5-6 geo= us foo= None tools 0 max 3072 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+claude-opus-5-6 geo= us foo= None tools 0 max 3072 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+#### 2.1.354 g
+claude-haiku-4-5-20251001 geo= None foo= None tools 0 max 32000 | sys: e "title" field. Capitalize the first letter of a new title. | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> <session> Fix the 
+claude-opus-5-6 geo= None foo= None tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: # Environment You have been invoked in the following environment:   - Primary working directory: /home/ai-slav
+claude-haiku-4-5-20251001 geo= None foo= None tools 0 max 32 | sys: c-billing-header: cc_version=2.1.354.18d; cc_entrypoint=cli; | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> 2-4 word lowercase
+claude-opus-5-6 geo= None foo= None tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: 
+claude-haiku-4-5-20251001 geo= None foo= None tools 0 max 1024 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+claude-haiku-4-5-20251001 geo= None foo= None tools 0 max 1024 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+#### 2.1.354 h
+claude-haiku-4-5-20251001 geo=  foo= None tools 0 max 32000 | sys: e "title" field. Capitalize the first letter of a new title. | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> <session> Fix the 
+claude-opus-5-6 geo=  foo= None tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: # Environment You have been invoked in the following environment:   - Primary working directory: /home/ai-slav
+claude-haiku-4-5-20251001 geo=  foo= None tools 0 max 32 | sys: c-billing-header: cc_version=2.1.354.18d; cc_entrypoint=cli; | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> 2-4 word lowercase
+claude-opus-5-6 geo=  foo= None tools 14 max 128000 | sys: ng a choice, give a recommendation, not an exhaustive survey | msg: 
+claude-haiku-4-5-20251001 geo=  foo= None tools 0 max 1024 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+claude-haiku-4-5-20251001 geo=  foo= None tools 0 max 1024 | sys: ier question still waits for an answer → blocked, as above)  | msg: <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary> Current state: wor
+/home/sxh-user1/.cache/sxh-own112-setup/killhome.sh: line 3: /proc/3342014/environ: No such file or directory

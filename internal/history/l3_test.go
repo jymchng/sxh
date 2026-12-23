@@ -1259,3 +1259,40 @@ func TestL3RefusedEditLeavesNoSnapshot(t *testing.T) {
 		t.Fatalf("rewind overwrote the user's change: %q", got)
 	}
 }
+
+// D354-133: session.checkpoints names the permission mode each prompt
+// ran in, not the session's mode now, also after a restart.
+func TestCheckpointsNameThePermissionMode(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	want := []string{"acceptEdits", "plan", "default"}
+	for _, mode := range want {
+		if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "permission_mode": mode}, nil); err != nil {
+			t.Fatal(err)
+		}
+		e.run(t, "hello in "+mode)
+	}
+	modes := func() string {
+		var r struct {
+			Checkpoints []struct {
+				Mode string `json:"permission_mode"`
+			} `json:"checkpoints"`
+		}
+		if err := e.c.Do(ctx(t), "session.checkpoints", map[string]any{"session_id": e.sid}, &r); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range r.Checkpoints {
+			got = append(got, c.Mode)
+		}
+		return strings.Join(got, " ")
+	}
+	if got := modes(); got != strings.Join(want, " ") {
+		t.Fatalf("modes %q", got)
+	}
+	e.d.Restart(t)
+	e.connect(t)
+	e.attach(t)
+	if got := modes(); got != strings.Join(want, " ") {
+		t.Fatalf("after a restart: %q", got)
+	}
+}

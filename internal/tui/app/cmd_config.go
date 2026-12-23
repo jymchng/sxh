@@ -268,8 +268,8 @@ func configRows() []configRow {
 			}},
 		boolRow("idleCompaction", "Idle compaction", prefs.IdleCompaction, true),
 		boolRow("tips", "Show tips", prefs.SpinnerTips, true),
-		// Unset, the row follows the system's Reduce Motion (macOS,
-		// Claude Code 2.1.353, D353-104), so that turning it off writes
+		// Unset, the row follows the system's setting (macOS, Claude
+		// Code 2.1.353, D353-104; GNOME, 2.1.354, D354-137), so that turning it off writes
 		// false and brings the animations back.
 		{id: "reduceMotion", label: "Reduce motion", kind: cfgdlg.Bool, pref: prefs.ReducedMotion, def: cfgdlg.OnOff(systemReducedMotion()),
 			apply: func(m *Model, v string) tea.Cmd {

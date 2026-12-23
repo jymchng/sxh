@@ -503,6 +503,23 @@ func (p *Picker) currentName() string {
 	return kit.Clean(p.o.Model)
 }
 
+// settingAlias is the alias the model setting names r's model by, without
+// its provider ("" when it names the id): Enter on the row in use keeps a
+// saved alias, which goes on following its model, instead of writing the
+// id it stands for now (Claude Code 2.1.354 on third-party providers,
+// D354-55). A family row of an anthropic provider saves its own name, as
+// Claude Code's does on the Anthropic API ("opus[1m]" becomes "opus").
+func (p *Picker) settingAlias(r row) string {
+	if r.kind != rowModel || r.info.Source == state.SourceAlias {
+		return ""
+	}
+	a := strings.TrimPrefix(strings.TrimSpace(p.o.Setting), r.info.Provider+"/")
+	if strings.EqualFold(a, r.info.Model) {
+		return ""
+	}
+	return a
+}
+
 func (p *Picker) choose(sessionOnly bool) tea.Cmd {
 	r, ok := p.focused()
 	if !ok {
@@ -519,6 +536,9 @@ func (p *Picker) choose(sessionOnly bool) tea.Cmd {
 		c.ID = p.defaultInfo().Model
 	}
 	c.ModelChanged = !p.checked(r)
+	if a := p.settingAlias(r); a != "" && !c.ModelChanged {
+		c.Model = a
+	}
 	if ls := p.levelsFor(r); len(ls) > 0 {
 		c.Effort = ls[p.level]
 		if c.Effort == p.defaultEffortOf(r) && p.o.Effort == "" {

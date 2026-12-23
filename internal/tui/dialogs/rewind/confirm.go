@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/historypick"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -71,7 +72,7 @@ type Action struct {
 }
 
 // Back returns to the checkpoint list.
-type Back struct{}
+type Back struct{ Index int }
 
 // Confirm is the action stage.
 type Confirm struct {
@@ -83,9 +84,11 @@ type Confirm struct {
 	// NoBackup are files changed since the message whose backup failed
 	// (one "⚠ <file> won't be changed: no backup from then." each).
 	NoBackup []string
-	cur      int
-	from     string
-	upTo     string
+	// ConversationOnly: file checkpoints are off.
+	ConversationOnly bool
+	cur              int
+	from             string
+	upTo             string
 }
 
 type confOpt struct{ value, label string }
@@ -143,7 +146,7 @@ func (c *Confirm) HandleAction(env dialogs.Env, a keymap.Action, key string) (bo
 		}
 		return true, tea.Batch(dialogs.Close(ConfirmID, ""), func() tea.Msg { return act })
 	case keymap.SelectCancel, keymap.AppEscape:
-		return true, tea.Batch(dialogs.Close(ConfirmID, ""), func() tea.Msg { return Back{} })
+		return true, tea.Batch(dialogs.Close(ConfirmID, ""), func() tea.Msg { return Back{c.Index} })
 	default:
 		return false, nil
 	}
@@ -249,17 +252,17 @@ func (c *Confirm) warnings() []string {
 // description (3).
 func (c *Confirm) build(env dialogs.Env, w int, level, room int) []string {
 	th, g := env.Theme, env.Glyphs
-	lead := "Restore the conversation to the point before you sent this message:"
-	if len(c.Files) > 0 {
-		lead = "Restore to the point before you sent this message:"
+	lead := "Restore to the point before you sent this message:"
+	if c.ConversationOnly {
+		lead = "Restore the conversation to the point before you sent this message:"
 	}
 	out := []string{kit.Title(env, "Rewind"), ""}
 	out = append(out, kit.Para(env, lead, w, 2, theme.Text)...)
 	out = append(out, "")
-	bar := kit.Dim(env, "│") + " "
-	out = append(out, "  "+bar+term.Truncate(c.Point.Prompt(), max(w-6, 4)))
-	if age := kit.Age(env.Now, c.Point.CreatedAt); age != "" && level < 1 {
-		out = append(out, "  "+bar+kit.Dim(env, "("+age+")"))
+	bar := theme.Spec{Faint: true}.Style().Styled("│") + " "
+	out = append(out, "  "+bar+th.Render(theme.Text, term.Truncate(c.Point.Prompt(), max(w-6, 4))))
+	if t := c.Point.CreatedAt; !t.IsZero() && level < 1 {
+		out = append(out, "  "+bar+kit.Dim(env, "("+historypick.Age(env.Now, t)+")"))
 	}
 	out = append(out, "")
 	if level < 3 {

@@ -197,6 +197,9 @@ type AgentsModule struct {
 	prompts map[string]string
 	// titles is the state of the session titles (session_title.go).
 	titles titleState
+	// namer is the state of the background sessions' names
+	// (agents_namer.go).
+	namer namerState
 	// summaries is the state of the background children's progress
 	// labels (agent_summary.go).
 	summaries agentSummaries
@@ -340,6 +343,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
 		s.OnEvent(typ, m.onTurnEnded)
 		s.OnEvent(typ, m.onTurnEndedTitle)
+		s.OnEvent(typ, m.onJobTurnEnded)
 	}
 	for _, typ := range []string{
 		event.PermissionRequested, event.PermissionApproved, event.PermissionDenied,
@@ -357,6 +361,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	})
 	s.perms.SetMemoryAgentDir(m.dreamMemoryDir)
 	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
+	s.OnEvent(event.MessageCreated, m.onJobProgress)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.MonitorEnded, m.onChildMonitorEnded)
 	s.RegisterMonitorEndsWithCaller(m.monitorEndsWithCaller)

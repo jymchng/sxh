@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/hookfeedback"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -274,7 +275,7 @@ func (m *GoalsModule) hookInput(ctx context.Context, end goals.TurnEnd) string {
 	if f == nil {
 		return ""
 	}
-	return f(ctx, end.SessionID, end.TurnID, end.FinalText, end.Continued)
+	return string(hooks.WithoutTurnID([]byte(f(ctx, end.SessionID, end.TurnID, end.FinalText, end.Continued))))
 }
 
 // complete asks the goal's evaluator: a prompt hook's request (the

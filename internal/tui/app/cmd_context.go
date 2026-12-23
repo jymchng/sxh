@@ -37,9 +37,10 @@ func init() {
 }
 
 type contextData struct {
-	ctx   usageview.Context
-	instr []usageview.InstructionFile
-	mem   []usageview.MemoryEntry
+	memOver string // memory.list index_over (memoryOver)
+	ctx     usageview.Context
+	instr   []usageview.InstructionFile
+	mem     []usageview.MemoryEntry
 }
 
 func (m *Model) openContext(args string) tea.Cmd {
@@ -104,8 +105,10 @@ func (m *Model) contextFiles(d *contextData, then func(m *Model) tea.Cmd) tea.Cm
 		}
 		return call(m, "memory.list", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
 			Entries []usageview.MemoryEntry `json:"entries"`
+			Over    map[string]string       `json:"index_over"`
 		}, err error) tea.Cmd {
 			if err == nil {
+				d.memOver = memoryOver(r.Over)
 				d.mem = append([]usageview.MemoryEntry{}, r.Entries...)
 			}
 			return then(m)

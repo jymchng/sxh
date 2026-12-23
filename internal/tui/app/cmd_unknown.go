@@ -72,6 +72,12 @@ func (m *Model) modelOnlyText(name string) string {
 	if !ok {
 		return ""
 	}
+	return ModelOnlyText(skill)
+}
+
+// ModelOnlyText is modelOnlyText for a skill known to be model-only
+// (print mode asks the daemon itself).
+func ModelOnlyText(skill string) string {
 	return "This skill can only be invoked by the model, not directly by users. Ask the model to use the \"" + skill + "\" skill for you."
 }
 
@@ -146,14 +152,14 @@ func (m *Model) unknownCommand(sub composer.Submission) tea.Cmd {
 	// an unknown command (live 2026-12-10, captures/cc-2.1.341/buddy:
 	// `/buddy play` gives `∷ Unknown command: /buddy` and
 	// `∷ Args from unknown skill: play`).
-	if args := strings.TrimSpace(sub.Args); unknown && args != "" {
-		m.commandNotice(unknownArgsText(args))
+	// One that is known but not available names itself: `∷ Args from
+	// /design: consent` (live 2.1.354).
+	if args := strings.TrimSpace(sub.Args); args != "" {
+		from := "/" + sub.Command
+		if unknown {
+			from = "unknown skill"
+		}
+		m.commandNotice("Args from " + from + ": " + args)
 	}
 	return nil
-}
-
-// unknownArgsText is Claude Code's wording for the arguments of an
-// unknown command.
-func unknownArgsText(args string) string {
-	return "Args from unknown skill: " + args
 }

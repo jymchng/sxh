@@ -835,7 +835,10 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 	}
 	for i := range b.members {
 		if it := b.members[i].item; it != nil && it.Type == state.ItemToolCall {
-			if cid, _, _ := it.ToolCall(); cid != "" {
+			if cid, name, _ := it.ToolCall(); cid != "" {
+				if name == "Read" && len(ls) > 0 {
+					ls = append(ls, readThumb(it, m.s.ToolResult(cid), c)...)
+				}
 				ls = append(ls, loadedRows(m.s.LoadedBy(cid), c)...)
 			}
 		}

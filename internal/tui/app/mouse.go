@@ -302,6 +302,9 @@ func (m *Model) mouseUp(x, y int) tea.Cmd {
 	if _, _, ok := m.netRowAt(y); ok {
 		return nil // beside the choices of the sandbox's question
 	}
+	if m.thumbClick(x, y) {
+		return nil
+	}
 	if h := m.tr.HitTest(y); h.Kind == transcript.HitBlock && h.Collapsible {
 		m.tr.Toggle(h.Key)
 	}

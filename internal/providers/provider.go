@@ -268,6 +268,10 @@ type Request struct {
 	// prompt as an array of blocks and an empty tools list (parity
 	// harness plain.tui, 2026-12-17).
 	Helper bool
+	// ExtraGeoOnly: of CLAUDE_CODE_EXTRA_BODY the Anthropic adapter adds
+	// inference_geo alone (a background session's status summary and
+	// name; Claude Code 2.1.354, D354-135).
+	ExtraGeoOnly bool
 	// NonStreaming asks for the answer in one JSON response instead of a
 	// stream (stream:false, max_tokens at most NonStreamingMaxTokens):
 	// Claude Code's non-streaming fallback after a stream that failed

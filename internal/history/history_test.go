@@ -364,7 +364,7 @@ func TestBuildCheckpoints(t *testing.T) {
 		return tr
 	}
 	prompt := mkTurn("fix   the bug\nplease", turn.Completed, nil)
-	edits := mkTurn("add tests", turn.Completed, map[string]string{MetaSource: "user"})
+	edits := mkTurn("add tests", turn.Completed, map[string]string{MetaSource: "user", turn.MetaPermissionMode: "plan"})
 	compact := mkTurn("(compact)", turn.Completed, map[string]string{MetaKind: KindCompaction})
 	monitor := mkTurn("build finished", turn.Completed, map[string]string{MetaSource: "monitor"})
 	monitorEdit := mkTurn("lint failed", turn.Completed, map[string]string{MetaSource: "monitor"})
@@ -390,7 +390,8 @@ func TestBuildCheckpoints(t *testing.T) {
 		t.Fatalf("first checkpoint = %+v", cps[0])
 	}
 	if cps[1].TurnID != edits.ID || strings.Join(cps[1].FilesChanged, ",") != "a.go,b.go,big.bin" ||
-		strings.Join(cps[1].Unrestorable, ",") != "big.bin" || cps[1].FirstSeq != 5 {
+		strings.Join(cps[1].Unrestorable, ",") != "big.bin" || cps[1].FirstSeq != 5 ||
+		cps[1].PermissionMode != "plan" || cps[0].PermissionMode != "" {
 		t.Fatalf("second checkpoint = %+v", cps[1])
 	}
 	if cps[2].TurnID != monitorEdit.ID || cps[2].HasPrompt || cps[2].Source != "monitor" {

@@ -100,6 +100,8 @@ func TestServiceCommandNotice(t *testing.T) {
 	if !f.m.comp.Empty() {
 		t.Fatal("the composer keeps the command")
 	}
+	f.command("/design consent") // its arguments on a second row (2.1.354)
+	f.mustContain("∷ /design isn't available with gateway.", "∷ Args from /design: consent")
 }
 
 // CMD-76: the commands Claude Code 2.1.339 registers that need

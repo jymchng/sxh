@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/scrollspeed"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // /scroll-speed (Claude Code 2.1.337): the "Scroll speed" dialog sets the
@@ -86,7 +87,11 @@ func init() {
 			return nil
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd {
-			feature[xtversionState](m, "xtversion").name = msg.(tea.TerminalVersionMsg).Name
+			name := msg.(tea.TerminalVersionMsg).Name
+			feature[xtversionState](m, "xtversion").name = name
+			if term.ITermShowsImages(name) {
+				return tea.Raw("\x1b[16t") // the cell's pixels, for thumbnails
+			}
 			return nil
 		}
 	})
