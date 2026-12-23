@@ -97,7 +97,21 @@ func TestCoerceInput(t *testing.T) {
 		`{"b":"true","n":" 5 ","i":"-1","s":"7"}`: `{"b":true,"i":-1,"n":5,"s":"7"}`,
 		`{"b":"True"}`: `{"b":"True"}`, `{"b":"yes"}`: `{"b":"yes"}`, `{"n":"1e3"}`: `{"n":"1e3"}`, `{"i":"1.5"}`: `{"i":"1.5"}`, `{"n":""}`: `{"n":""}`, `"x"`: `"x"`,
 	} {
-		if got := string(CoerceInput(schema, json.RawMessage(in))); got != want {
+		if got := string(CoerceInput("Bash", schema, json.RawMessage(in))); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// Workflow's args written as text: an object or a list becomes the value,
+// other text stays text (2.1.354, live, zwg).
+func TestCoerceWorkflowArgs(t *testing.T) {
+	for in, want := range map[string]string{
+		`"[1,2]"`: `[1,2]`, `" {\"a\":1} "`: `{"a":1}`, `"[]"`: `[]`,
+		`"5"`: `"5"`, `"true"`: `"true"`, `"null"`: `"null"`, `"{bad"`: `"{bad"`, `""`: `""`, `5`: `5`,
+	} {
+		in, want = `{"args":`+in+`}`, `{"args":`+want+`}`
+		if got := string(CoerceInput("Workflow", json.RawMessage(`{"properties":{"args":{}}}`), json.RawMessage(in))); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}

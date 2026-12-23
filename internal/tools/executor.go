@@ -278,7 +278,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
 			return Result{Output: ToolUseError(refusal), IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 		}
-		c.Input = CoerceInput(def.InputSchema, c.Input)
+		c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
 	}
 
 	// A Validator refuses a call before the gate asks anything.
@@ -378,7 +378,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			// rule, a protected path, a blocked directory, the daemon's
 			// own state) refuses the call; nobody is asked twice.
 			if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
-				c.Input = CoerceInput(def.InputSchema, c.Input)
+				c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
 				if refusal := checkAmended(asked, def.InputSchema, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
 					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil

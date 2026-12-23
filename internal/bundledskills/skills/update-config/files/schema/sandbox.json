@@ -21,7 +21,7 @@
       "type": "object",
       "properties": {
         "covers": {
-          "description": "macOS only. \"everything\" turns the sandbox on unless enabled is false. It holds sandboxed commands, WebFetch, the model in Chrome, language servers and plugin programs to network.allowedDomains. Hook commands, MCP servers and sign-in helpers are not held. Unless managed settings set this key, the hooks modules of managed plugins are not held either. Where they do set it, only managed deny and ask rules stop the requests of those modules to a host that managed settings allow. Anything else is refused at once, and you are asked on a prompt that does not block. A yes has the model try again. A WebFetch allow rule with a wildcard in its last two labels, such as domain:* or domain:*.com, adds no host, except a managed one under allowManagedDomainsOnly. Computer use is off. Cloud sessions are held only on a self-hosted runner, and the model Desktop's own tools may not be held. A program has to use the proxy in HTTPS_PROXY (Node 22.21 or later, or 24.5 or later). Takes effect at the next start. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Default: \"commands\"",
+          "description": "macOS only. \"everything\" turns the sandbox on unless enabled is false. It holds sandboxed commands, WebFetch, Claude in Chrome, language servers and plugin programs to network.allowedDomains. Hook commands, MCP servers and sign-in helpers are not held. Unless managed settings set this key, the hooks modules of managed plugins are not held either. Where they do set it, only managed deny and ask rules stop the requests of those modules to a host that managed settings allow. Anything else is refused at once, and you are asked on a prompt that does not block. A yes has Claude try again. A WebFetch allow rule with a wildcard in its last two labels, such as domain:* or domain:*.com, adds no host, except a managed one under allowManagedDomainsOnly. Computer use is off. Cloud sessions are held only on a self-hosted runner, and Claude Desktop's own tools may not be held. A program has to use the proxy in HTTPS_PROXY (Node 22.21 or later, or 24.5 or later). Takes effect at the next start. A value in project settings (.sxh/settings.json and .sxh/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Default: \"commands\"",
           "default": "everything",
           "type": "string",
           "enum": [
@@ -228,7 +228,7 @@
                     }
                   },
                   "reason": {
-                    "description": "Why, for the model and for the prompt, which shows the first sentence.",
+                    "description": "Why, for Claude and for the prompt, which shows the first sentence.",
                     "type": "string"
                   },
                   "yesLasts": {
@@ -385,7 +385,7 @@
                     }
                   },
                   "reason": {
-                    "description": "Why, for the model and for the prompt, which shows the first sentence.",
+                    "description": "Why, for Claude and for the prompt, which shows the first sentence.",
                     "type": "string"
                   },
                   "yesLasts": {
@@ -675,7 +675,7 @@
       "type": "object",
       "properties": {
         "preset": {
-          "description": "Whether sandboxed commands are kept from reading the known credential stores: SSH, AWS, Google Cloud, Azure, Okta, Vault, Terraform, GnuPG and sxh's sign-in tokens, in their default places in the home folder and, on Windows, %APPDATA% (in ~/.ssh, known_hosts, allowed_signers and up to 100 *.pub files stay readable). \"standard\", the default, denies them as filesystem.denyRead would, so filesystem.allowRead can open one store again. \"none\" turns the list off. In the model Desktop's Code tab, the list holds only sxh's sign-in tokens where only the limits that Desktop sets turn the sandbox on. On Linux and WSL, a credentials.files mask on a file in a store leaves the rest of that store to your own entries, and a command that is already running can read a store that is created or replaced after it started. Environment variables, the macOS Keychain, Windows Credential Manager, an API key that sxh saved in ~/.sxh.json and, on WSL, the Windows profile are not covered. On native Windows this applies to the \"mxc\" backend only: the sandbox account of \"sandboxuser\" has a list of its own. On Linux and WSL it does not apply with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. In managed settings, \"standard\" also keeps users from setting filesystem.disabled. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored, and so is a filesystem.allowRead there that names a store on the list.",
+          "description": "Whether sandboxed commands are kept from reading the known credential stores: SSH, AWS, Google Cloud, Azure, Okta, Vault, Terraform, GnuPG and sxh's sign-in tokens, in their default places in the home folder and, on Windows, %APPDATA% (in ~/.ssh, known_hosts, allowed_signers and up to 100 *.pub files stay readable). \"standard\", the default, denies them as filesystem.denyRead would, so filesystem.allowRead can open one store again. \"none\" turns the list off. In Claude Desktop's Code tab, the list holds only sxh's sign-in tokens where only the limits that Desktop sets turn the sandbox on. On Linux and WSL, a credentials.files mask on a file in a store leaves the rest of that store to your own entries, and a command that is already running can read a store that is created or replaced after it started. Environment variables, the macOS Keychain, Windows Credential Manager, an API key that sxh saved in ~/.sxh.json and, on WSL, the Windows profile are not covered. On native Windows this applies to the \"mxc\" backend only: the sandbox account of \"sandboxuser\" has a list of its own. On Linux and WSL it does not apply with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. In managed settings, \"standard\" also keeps users from setting filesystem.disabled. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.sxh/settings.json and .sxh/settings.local.json) are ignored, and so is a filesystem.allowRead there that names a store on the list.",
           "type": "string",
           "enum": [
             "standard",

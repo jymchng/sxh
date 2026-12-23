@@ -26,10 +26,11 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 	asks := name == "AskUserQuestion" || name == "EnterPlanMode" || name == "ExitPlanMode"
 	disabled := head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
 	switch {
+	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash"):
+		// A deny of Bash takes Monitor with it; the answer names neither.
+		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case slices.Contains(ccdefs.Names(), name) && m.sessionWithout(ctx, sess, name):
 		return disabled
-	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash"):
-		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case sess.Kind == session.KindSubagent:
 		switch name {
 		case "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ScheduleWakeup", "Workflow":

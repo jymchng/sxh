@@ -50,9 +50,10 @@ var hiddenParams = map[string]string{"run_in_background": "boolean"}
 // CoerceInput turns the strings that stand for a boolean or a number
 // parameter of the schema into one, as Claude Code does before anything
 // else sees the call ("true", "false"; "5000", " 5 ", "-1", "1.5"; not
-// "True", "yes" or "1e3"; live, zstrict). Any other input is returned as
+// "True", "yes" or "1e3"; live, zstrict), and Workflow's args written as
+// the text of a JSON object or list into that value (live, zwg). Any other input is returned as
 // it is.
-func CoerceInput(schema, input json.RawMessage) json.RawMessage {
+func CoerceInput(tool string, schema, input json.RawMessage) json.RawMessage {
 	var s struct {
 		Properties map[string]struct {
 			Type any `json:"type"`
@@ -68,6 +69,12 @@ func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 		want, _ := s.Properties[k].Type.(string)
 		if want == "" {
 			want = hiddenParams[k]
+		}
+		if tool == "Workflow" && k == "args" && json.Unmarshal(v, &str) == nil {
+			if str = strings.TrimSpace(str); json.Valid([]byte(str)) && strings.ContainsAny(str[:1], "{[") {
+				in[k], changed = json.RawMessage(str), true
+			}
+			continue
 		}
 		if (want != "boolean" && want != "number" && want != "integer") || json.Unmarshal(v, &str) != nil || jsonKind(v) != "string" || !kindFits(want, "string", v) {
 			continue
@@ -89,7 +96,7 @@ func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 // as the model wrote it. A string for Read's limit and for CronCreate's
 // recurring stays one (2.1.354, live, zextra and zstrict).
 func ReplayedInput(tool string, schema, input json.RawMessage) json.RawMessage {
-	out := CoerceInput(schema, input)
+	out := CoerceInput(tool, schema, input)
 	if string(out) == string(input) || CheckInput(tool, schema, input) != "" {
 		return input
 	}
