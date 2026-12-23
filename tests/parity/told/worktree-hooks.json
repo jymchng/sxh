@@ -1,0 +1,126 @@
+{
+ "name": "worktree-hooks",
+ "description": "Worktrees made by hooks outside a repository",
+ "prompt": "zwt go",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "args": [
+  "--dangerously-skip-permissions"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "bad",
+   "settings": {
+    "hooks": {
+     "WorktreeCreate": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo no such >&2; exit 1"
+        }
+       ]
+      }
+     ]
+    },
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "script": {
+    "rules": [
+     {
+      "name": "s0",
+      "match": {
+       "prompt": "zwt",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "ToolSearch",
+         "input": {
+          "query": "select:EnterWorktree,ExitWorktree"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "prompt": "zwt",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "EnterWorktree",
+         "input": {
+          "name": "abc"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s2",
+      "match": {
+       "prompt": "zwt",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "pwd; ls hw; cat rm.json | tr , '\\n' | grep -v session_id",
+          "description": "d"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "any",
+      "match": {},
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

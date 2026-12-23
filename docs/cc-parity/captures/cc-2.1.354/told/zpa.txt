@@ -1,0 +1,203 @@
+=== zpa_ocm.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+/ocm Own command text
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <command-message>ocm</command-message>
+<command-name>/ocm</command-name>
+
+[user text] Command body 
+
+[system text] # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+CronCreate
+CronDelete
+CronList
+EnterPlanMode
+EnterWorktree
+ExitPlanMode
+ExitWorktree
+McpTaskCheck: When the user asks how a background MCP task is going, whether it is done, or whether its stop worked, use it to find out, and not TaskGet; never to wait for a task or to poll it.
+Monitor
+NotebookEdit
+SendMessage
+TaskStop
+WebFetch
+WebSearch
+
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- claude-code-guide: Use this agent when the user asks questions ("Can Claude...", "Does Claude...", "How do I...") about: (1) Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) Claude Agent SDK - building custom agents; (3) Claude API (formerly Anthropic API) - Messages API for directly passing messages to Claude, Tool Runner (`client.beta.messages.tool_runner`) for running an agentic loop over your own tools, manual tool-use loops, Managed Age [… 1674 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+- osk: Own skill for all
+- ocm: Own command text
+- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cit [… 5499 characters …] e chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.
+- init: Initialize a new CLAUDE.md file with codebase documentation
+- security-review: Complete a security review of the pending changes on the current branch
+
+While auto mode is active:
+
+If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often.
+
+Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.
+
+You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.
+
+Today's date is 2026-12-23.
+[assistant text] ok done
+[user text] now two
+
+=== zpa_ocma.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+/ocm some arg Own command text
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <command-message>ocm</command-message>
+<command-name>/ocm</command-name>
+<command-args>some arg</command-args>
+
+[user text] Command body some arg
+
+[system text] [as in zpa.txt, zpa_ocm.tui: # Environment You have been invoked in the following environ…]
+[assistant text] ok done
+[user text] now two
+
+=== zpa_osk.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+/osk Own skill for all
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <command-message>osk</command-message>
+<command-name>/osk</command-name>
+
+[user text] Base directory for this skill: $RUN/ws/.claude/skills/osk
+
+Do it. 
+
+[system text] [as in zpa.txt, zpa_ocm.tui: # Environment You have been invoked in the following environ…]
+[assistant text] ok done
+[user text] now two
+
+=== zpa_oska.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+/osk some arg Own skill for all
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <command-message>osk</command-message>
+<command-name>/osk</command-name>
+<command-args>some arg</command-args>
+
+[user text] Base directory for this skill: $RUN/ws/.claude/skills/osk
+
+Do it. some arg
+
+[system text] [as in zpa.txt, zpa_ocm.tui: # Environment You have been invoked in the following environ…]
+[assistant text] ok done
+[user text] now two
+
+=== zpa_plug.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+/plugin-authoring Write a mod: a live pane, view or behaviour change in Claude Code
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <command-message>plugin-authoring</command-message>
+<command-name>/plugin-authoring</command-name>
+
+[user text] Base directory for this skill: /tmp/claude-1001/bundled-skills/2.1.354/1863608031fc30f4b31117b6857d47af/plugin-authoring
+
+WHERE TO WRITE IT. Write each mod in its own child folder, `$RUN/home/.claude/dev-mods/5760c3b1-3611-496a-a93f-9082f179c4c5/<mod-name>/`, three files written directly:
+
+- `.claude-plugin/plugin.json`: `{ "name": "<mod-name>", "version": "0.1.0", "description": "<one line>" }`
+- `hooks/hooks.json`: `{ "modules": ["./register.tsx"] }`, one path, relative to that file
+- `hooks/register.tsx` (or `.ts`): the hooks module, `export const register: Register = (on, options) => { ... }`, the type imported from `'claude-code'`
+
+A mod that keeps values in `$.state` has a fourth file, `types/index.d.ts`: its type contract, declaring each value in `interface PluginState` under the mod's name, named in `plugin.json` as `"types": "./types/index.d.ts"`. The module imports its value types from `'../types'`, and `claude plugin validate` holds every `$.state` key the module names to that contract.
+
+WHERE THE TYPES ARE. The engine writes them; there is no command to run. Before the mod has loaded: `/tmp/claude-1001/bundled-skills/2.1.354/1863608031fc30f4b31117b6857d47af/plugin-authoring/types/claude-code.d.ts`, this build's API and built-in tools, written as this skill loaded (this process's own folder: after a restart the next load of this skill writes and names a new one). Once the engine has loaded the mod (from this mods folder, or a `--plugin-dir` folder it hot-reloads), `<mod folder>/.claude-plugin/types/` holds the same for the editor: `claude-code/index.d.ts`, the API; `claude-code-tools/index.d.ts`, so `e.tool === "Bash"` narrows `e`; `claude-code-mcp/index.d.ts`, the MCP tools connected when the mod last reloaded; each `dependencies` plugin's contract; and a `tsconfig.json` the mod's own extends, so `tsc -p <mod folder>` type-checks it. The API file carries every event's input and result, every noun and method on `$` with its doc comment and an example, and every element's props, in about 14,000 lines: grep it for the name at hand (`'tool.call'`, `Pane: {`, `export type ToolCallResult`).
+
+WHAT HAPPENS WHEN THE TURN ENDS. Loading this skill through the Skill tool or its slash command starts the engine's watch on the folder that holds the mod folders. In auto while its classifier runs, and in bypass, the first file written under it turns the mods on with nobody asked, unless the person declined earlier. dontAsk neither asks nor loads. In any other mode, that write makes the engine ask the person, once, right then: "Turn on the mods Claude writes in this session?", with `How does this work?` first, then `Turn them on` and `Not now`; no rule or hook answers it. Once on, the folder joins the session's plugin folders and the mod loads when the turn ends, whole, and each later edit  [… 386 characters …] other modes; the question got no pick three times; an organization's policy; an untrusted workspace). A restart loads a folder the person enabled by itself; otherwise its watch starts the next time this skill loads, and a manifest already in the folder counts as that first write when that turn ends.
+
+A reload runs `register` and `session.start` again. `$.state` (the session's) and `$.store` (across sessions) stay; the module's own variables start over. New code meets old values: `shape`, in `reference.md`.
+
+THIS SESSION is drawn in a terminal. A pane the person opened seats at any width; one opened unasked seats from 144 columns, or 110 as `$.ui.open`'s doc says, and waits below that. Where hot reloading is off as nobody could be asked, `claude --plugin-dir <mod folder>` starts a session with the mod loaded.
+
+## A mod in one paragraph
+
+`on(event, matcher?, hook)` adds a hook, and every hook is `($, e, next)`: `$` is the engine interface, each call spelled noun then method; `e` is the event's input, a plain frozen value; `next(e)` runs the plugins beneath and then the engine's own behaviour, resolving to the event's result. A 
+[… 3256 characters …]
+ule does not load, and a hook whose tree does not validate is such a hook, skipped alone: `<plugin>: ui.render hook skipped: returned the wrong shape (a tree <Component> refuses: <reason>)`. A failed hook of a mod you wrote comes back to you as a notice at your next turn. In any other session those lines go to the debug log alone, as `<plugin>: <line>`. The debug log (`claude --debug`) carries a line for every occurrence and every result the engine refused.
+
+`/tmp/claude-1001/bundled-skills/2.1.354/1863608031fc30f4b31117b6857d47af/plugin-authoring/reference.md` is the long form: the full event list, streaming events, `ui.render` in depth, `$.state` contracts, `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS` while developing, `userConfig` options, what a test holds, and Sharing a mod, the GitHub road, done when the person asks, or says yes where this skill offers it: `.claude-plugin/marketplace.json` in its repository and, in the README, `/plugin install <mod> --marketplace <owner>/<repo>`.
+[system text] [as in zpa.txt, zpa_ocm.tui: # Environment You have been invoked in the following environ…]
+[assistant text] ok done
+[user text] now two
+[system text] The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+mcp__plugin-authoring__scan_secrets
+
+# MCP Server Instructions
+
+The following MCP servers have provided instructions for how to use their tools and resources:
+
+## plugin-authoring
+Tools registered by the cc-plugin-plugin-authoring plugin through $.tool.register.

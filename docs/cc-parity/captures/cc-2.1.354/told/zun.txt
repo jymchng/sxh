@@ -1,0 +1,194 @@
+=== zun_dis.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Edit, Glob, Grep, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, DeferredToolPlaceholder, Workflow
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] zun go
+[system text] # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+CronDelete
+CronList
+EnterWorktree
+ExitWorktree
+NotebookEdit
+SendMessage
+TaskStop
+WebSearch
+
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: "medium" for moderate exploration, "very thorough" for multiple locations and naming conventions. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, [… 501 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of [… 5450 characters …] e chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.
+- init: Initialize a new CLAUDE.md file with codebase documentation
+- security-review: Complete a security review of the pending changes on the current branch
+
+Today's date is 2026-12-23.
+[assistant call] Bash {"command": "echo a", "description": "d"}
+[assistant call] Write {"file_path": "/x/y", "content": "a"}
+[assistant call] WebFetch {"url": "https://example.com", "prompt": "p"}
+[assistant call] CronCreate {"cron": "* * * * *", "prompt": "p"}
+[assistant call] Skill {"skill": "init"}
+[assistant call] TaskStop {"task_id": "x"}
+[assistant call] Nope {}
+[assistant call] EnterWorktree {}
+[assistant call] AskUserQuestion {}
+[assistant call] Workflow {"name": "x"}
+[assistant call] ToolSearch {"query": "a"}
+[assistant call] Monitor {"command": "x"}
+[user error] <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.</tool_use_error>
+[user result] Launching skill: init
+[user error] <tool_use_error>No task found with ID: x</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Nope</tool_use_error>
+[user error] [as in yfiles.txt, yfiles_web.text: Cannot create a worktree: not in a git repository and no Wor…]
+[user error] <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Workflow "x" not found. Available: deep-research</tool_use_error>
+[user result] {"type": "tool_reference", "tool_name": "TaskStop"}
+{"type": "tool_reference", "tool_name": "SendMessage"}
+{"type": "tool_reference", "tool_name": "WebSearch"}
+{"type": "tool_reference", "tool_name": "CronDelete"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user error] <tool_use_error>Error: No such tool available: Monitor. Monitor is not among the tools available here. Continue with the tools you have.</tool_use_error>
+[user text] [as in xskill.txt, xskill_init.text: Please analyze this codebase and create a CLAUDE.md file, wh…]
+[user text] Tool loaded.
+
+=== zun_none.text
+--- claude-opus-5-6, 1 request(s); tools: none
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xenv.txt, xenv_fewtools.text:  You are an agent working with the user toward their goals, …]
+[user text] zun go
+[system text] # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+ - You have no tools that can run commands or read or write files. The only exception is a tool that your instructions describe together with the text to write to call it.
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+Today's date is 2026-12-23.
+
+=== zun_set.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Edit, Glob, Grep, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, DeferredToolPlaceholder, Workflow
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] zun go
+[system text] [as in zun.txt, zun_dis.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "echo a", "description": "d"}
+[assistant call] Write {"file_path": "/x/y", "content": "a"}
+[assistant call] WebFetch {"url": "https://example.com", "prompt": "p"}
+[assistant call] CronCreate {"cron": "* * * * *", "prompt": "p"}
+[assistant call] Skill {"skill": "init"}
+[assistant call] TaskStop {"task_id": "x"}
+[assistant call] Nope {}
+[assistant call] EnterWorktree {}
+[assistant call] AskUserQuestion {}
+[assistant call] Workflow {"name": "x"}
+[assistant call] ToolSearch {"query": "a"}
+[assistant call] Monitor {"command": "x"}
+[user error] <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.</tool_use_error>
+[user result] Launching skill: init
+[user error] <tool_use_error>No task found with ID: x</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Nope</tool_use_error>
+[user error] [as in yfiles.txt, yfiles_web.text: Cannot create a worktree: not in a git repository and no Wor…]
+[user error] <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Workflow "x" not found. Available: deep-research</tool_use_error>
+[user result] [as in zun.txt, zun_dis.text: {"type": "tool_reference", "tool_name": "TaskStop"} {"type":…]
+[user error] <tool_use_error>Error: No such tool available: Monitor. Monitor is not among the tools available here. Continue with the tools you have.</tool_use_error>
+[user text] [as in xskill.txt, xskill_init.text: Please analyze this codebase and create a CLAUDE.md file, wh…]
+[user text] Tool loaded.
+
+=== zun_tools.text
+--- claude-opus-5-6, 2 request(s); tools: Edit, DeferredToolPlaceholder, Read
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xenv.txt, xenv_fewtools.text:  You are an agent working with the user toward their goals, …]
+[user text] zun go
+[system text] [as in zab.txt, zab_tools.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "echo a", "description": "d"}
+[assistant call] Write {"file_path": "/x/y", "content": "a"}
+[assistant call] WebFetch {"url": "https://example.com", "prompt": "p"}
+[assistant call] CronCreate {"cron": "* * * * *", "prompt": "p"}
+[assistant call] Skill {"skill": "init"}
+[assistant call] TaskStop {"task_id": "x"}
+[assistant call] Nope {}
+[assistant call] EnterWorktree {}
+[assistant call] AskUserQuestion {}
+[assistant call] Workflow {"name": "x"}
+[assistant call] ToolSearch {"query": "a"}
+[assistant call] Monitor {"command": "x"}
+[user error] <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Skill. Skill is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: TaskStop. TaskStop is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Nope</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: EnterWorktree. EnterWorktree is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Workflow. Workflow is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: ToolSearch. ToolSearch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Monitor. Monitor is disabled for this session, in subagents as well as here.</tool_use_error>
+
+=== zun_toolstui.tui
+--- claude-opus-5-6, 2 request(s); tools: Edit, DeferredToolPlaceholder, Read
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in zsys.txt, zsys_disall.tui:  You are an agent working with the user toward their goals, …]
+[user text] zun go
+[system text] […]
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+While auto mode is active:
+
+If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often.
+
+Today's date is 2026-12-23.
+[assistant call] Bash {"command": "echo a", "description": "d"}
+[assistant call] Write {"file_path": "/x/y", "content": "a"}
+[assistant call] WebFetch {"url": "https://example.com", "prompt": "p"}
+[assistant call] CronCreate {"cron": "* * * * *", "prompt": "p"}
+[assistant call] Skill {"skill": "init"}
+[assistant call] TaskStop {"task_id": "x"}
+[assistant call] Nope {}
+[assistant call] EnterWorktree {}
+[assistant call] AskUserQuestion {}
+[assistant call] Workflow {"name": "x"}
+[assistant call] ToolSearch {"query": "a"}
+[assistant call] Monitor {"command": "x"}
+[user error] <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Skill. Skill is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: TaskStop. TaskStop is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Nope</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: EnterWorktree. EnterWorktree is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Workflow. Workflow is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: ToolSearch. ToolSearch is disabled for this session, in subagents as well as here.</tool_use_error>
+[user error] <tool_use_error>Error: No such tool available: Monitor. Monitor is disabled for this session, in subagents as well as here.</tool_use_error>

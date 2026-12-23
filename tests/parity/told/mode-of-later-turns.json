@@ -1,0 +1,77 @@
+{
+ "name": "mode-of-later-turns",
+ "description": "What later turns of a session are told",
+ "prompt": "parity sys",
+ "modes": [
+  "text"
+ ],
+ "files": {},
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1000
+  },
+  {
+   "capture": "end"
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "variants": [
+  {
+   "name": "second",
+   "before": [
+    {
+     "prompt": "parity sys one"
+    }
+   ],
+   "args": [
+    "-c"
+   ],
+   "modes": [
+    "text"
+   ]
+  }
+ ],
+ "args": [
+  "--model",
+  "claude-haiku-4-5"
+ ],
+ "settings": {
+  "includeCoAuthoredBy": false
+ }
+}

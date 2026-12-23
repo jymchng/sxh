@@ -1,0 +1,76 @@
+{
+ "name": "small-model",
+ "description": "The model of prompt hooks and goals behind a base URL",
+ "prompt": "words enough here",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "settings": {
+  "hooks": {
+   "Stop": [
+    {
+     "hooks": [
+      {
+       "type": "prompt",
+       "prompt": "is it done?"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 2500
+  }
+ ],
+ "variants": [
+  {
+   "name": "hook_with",
+   "env": {},
+   "modes": [
+    "text"
+   ]
+  },
+  {
+   "name": "goal_without",
+   "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""
+   },
+   "modes": [
+    "text"
+   ],
+   "prompt": "/goal finish it",
+   "settings": {
+    "theme": "dark"
+   }
+  }
+ ]
+}

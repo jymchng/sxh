@@ -1,0 +1,187 @@
+=== yinstr_cmd.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+parity instr
+
+second prompt
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 3 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] <system-reminder>
+Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.
+
+Contents of $RUN/ws/CLAUDE.md (project instructions, checked into the codebase):
+
+# Rules
+- Rule number 1 says do thing 1
+- Rule number 2 says do thing 2
+- Rule number 3 says do thing 3
+- Rule number 4 says do thing 4
+- Rule number 5 says do thing 5
+- Rule number 6 says do thing 6
+- Rule number 7 says do thing 7
+- Rule number 8 says do thing 8
+- Rule number 9 says do thing 9
+- Rule number 10 says do thing 10
+- Rule number 11 says do thing 11
+- Rule number 12 says do thing 12
+- Rule number 13 says do thing 13
+- Rule number 14 says do thing 14
+- Rule number 15 says do thing 15
+- Rule number 16 says do thing 16
+- Rule number 17 says do thing 17
+- Rule number 18 says do thing 18
+- Rule number 19 says do thing 19
+- Rule number 20 says do thing 20
+- Rule number 21 says do thing [… 1014 characters …]  thing 51
+- Rule number 52 says do thing 52
+- Rule number 53 says do thing 53
+- Rule number 54 says do thing 54
+- Rule number 55 says do thing 55
+- Rule number 56 says do thing 56
+- Rule number 57 says do thing 57
+- Rule number 58 says do thing 58
+- Rule number 59 says do thing 59
+</system-reminder>
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity instr
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sed -i 's/thing 30$/thing THIRTY/' CLAUDE.md", "description": "Run"}
+[user result] [This command modified 1 file you've previously read: CLAUDE.md. Call Read before editing.]
+[system text] Note: $RUN/ws/CLAUDE.md changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):
+23	- Rule number 22 says do thing 22
+24	- Rule number 23 says do thing 23
+25	- Rule number 24 says do thing 24
+26	- Rule number 25 says do thing 25
+27	- Rule number 26 says do thing 26
+28	- Rule number 27 says do thing 27
+29	- Rule number 28 says do thing 28
+30	- Rule number 29 says do thing 29
+31	- Rule number 30 says do thing THIRTY
+32	- Rule number 31 says do thing 31
+33	- Rule number 32 says do thing 32
+34	- Rule number 33 says do thing 33
+35	- Rule number 34 says do thing 34
+36	- Rule number 35 says do thing 35
+37	- Rule number 36 says do thing 36
+38	- Rule number 37 says do thing 37
+39	- Rule number 38 says do thing 38
+[assistant text] one done
+[user text] second prompt
+
+=== yinstr_edit.tui
+--- claude-haiku-5-5, 3 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in yinstr.txt, yinstr_cmd.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 4 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in yinstr.txt, yinstr_cmd.tui: <system-reminder> Codebase and user instructions are shown b…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity instr
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] Read {"file_path": "$RUN/ws/CLAUDE.md"}
+[user result] 1	# Rules
+2	- Rule number 1 says do thing 1
+3	- Rule number 2 says do thing 2
+4	- Rule number 3 says do thing 3
+5	- Rule number 4 says do thing 4
+6	- Rule number 5 says do thing 5
+7	- Rule number 6 says do thing 6
+8	- Rule number 7 says do thing 7
+9	- Rule number 8 says do thing 8
+10	- Rule number 9 says do thing 9
+11	- Rule number 10 says do thing 10
+12	- Rule number 11 says do thing 11
+13	- Rule number 12 says do thing 12
+14	- Rule number 13 says do thing 13
+15	- Rule number 14 says do thing 14
+16	- Rule number 15 says do thing 15
+17	- Rule number 16 says do thing 16
+18	- Rule number 17 says do thing 17
+19	- Rule number 18 says do thing 18
+20	- Rule number 19 says do thing 19
+21	- Rule num [… 1170 characters …] 
+53	- Rule number 52 says do thing 52
+54	- Rule number 53 says do thing 53
+55	- Rule number 54 says do thing 54
+56	- Rule number 55 says do thing 55
+57	- Rule number 56 says do thing 56
+58	- Rule number 57 says do thing 57
+59	- Rule number 58 says do thing 58
+60	- Rule number 59 says do thing 59
+61	
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/CLAUDE.md", "old_string": "thing 30\n", "new_string": "thing THIRTY\n"}
+[user result] The file $RUN/ws/CLAUDE.md has been updated successfully. (file state is current in your context — no need to Read it back)
+[assistant text] one done
+[user text] second prompt
+
+=== yinstr_print.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in yinstr.txt, yinstr_cmd.tui: <system-reminder> Codebase and user instructions are shown b…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity instr
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sed -i 's/thing 30$/thing THIRTY/' CLAUDE.md", "description": "Run"}
+[user result] (Bash completed with no output)
+[assistant call] Bash {"command": "echo next", "description": "Run"}
+[user result] next
+
+=== yinstr_resume.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in yinstr.txt, yinstr_cmd.tui: <system-reminder> Codebase and user instructions are shown b…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity instr first
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sed -i 's/thing 30$/thing THIRTY/' CLAUDE.md", "description": "Run"}
+[user result] (Bash completed with no output)
+[assistant text] one done
+[user text] <system-reminder>
+Instruction files were re-read when this session started; these differ from their earlier copies — each replaces its earlier copy, and the instructions preamble above still applies:
+
+Contents of $RUN/ws/CLAUDE.md (project instructions, checked into the codebase):
+
+# Rules
+- Rule number 1 says do thing 1
+- Rule number 2 says do thing 2
+- Rule number 3 says do thing 3
+- Rule number 4 says do thing 4
+- Rule number 5 says do thing 5
+- Rule number 6 says do thing 6
+- Rule number 7 says do thing 7
+- Rule number 8 says do thing 8
+- Rule number 9 says do thing 9
+- Rule number 10 says do thing 10
+- Rule number 11 says do thing 11
+- Rule number 12 says do thing 12
+- Rule number 13 says do thing 13
+- Rule number 14 says do thing 14
+- Rule number 15 says do thing 15
+- Rule number 16 says do thing 16
+- Rule number 17 says do thing 17
+- Rule number 18 says do thing 18
+- Rule number 19 says do thing 19
+- Rule number 20 says do thing 20
+- Rule number 21 says do thing [… 1019 characters …] thing 51
+- Rule number 52 says do thing 52
+- Rule number 53 says do thing 53
+- Rule number 54 says do thing 54
+- Rule number 55 says do thing 55
+- Rule number 56 says do thing 56
+- Rule number 57 says do thing 57
+- Rule number 58 says do thing 58
+- Rule number 59 says do thing 59
+</system-reminder>
+
+[user text] parity instr

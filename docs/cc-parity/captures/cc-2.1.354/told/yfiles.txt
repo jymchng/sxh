@@ -1,0 +1,516 @@
+=== yfiles_bash.text
+--- claude-opus-5-6, 14 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity files
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "exit 3", "description": "Run"}
+[user error] Exit code 3
+[assistant call] Bash {"command": "echo out; echo err >&2; exit 1", "description": "Run"}
+[user error] Exit code 1
+out
+err
+[assistant call] Bash {"command": "cd /tmp && pwd", "description": "Run"}
+[user result] /tmp
+Shell cwd was reset to $RUN/ws
+[assistant call] Bash {"command": "cd sub && pwd", "description": "Run"}
+[user result] $RUN/ws/sub
+[system text] # Environment update
+ - Primary working directory: $RUN/ws/sub (was $RUN/ws)
+[assistant call] Bash {"command": "pwd; true", "description": "Run"}
+[user result] $RUN/ws/sub
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] Bash {"command": "sleep 3", "description": "Run", "timeout": 1000}
+[user result] Command did not complete within its 1s timeout and was moved to the background (ID: bczgwj36c). Output is being written to: /tmp/claude-1001/-RUN-ws/e3026af3-8510-4c10-b1b1-9dbc8e4b322d/tasks/bczgwj36c.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+[assistant call] Bash {"command": "kill -9 $$", "description": "Run"}
+[user error] Exit code 1
+[assistant call] Bash {"command": "nosuchcmd", "description": "Run"}
+[user error] Exit code 127
+/bin/bash: line 1: nosuchcmd: command not found
+[assistant call] Bash {"command": "grep zzz a.txt", "description": "Run"}
+[user error] Exit code 2
+ugrep: warning: a.txt: No such file or directory
+[system text] [SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>bczgwj36c</task-id>
+<tool-use-id>toolu_stub0011</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/e3026af3-8510-4c10-b1b1-9dbc8e4b322d/tasks/bczgwj36c.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+[assistant call] Bash {"command": "diff a.txt empty.txt", "description": "Run"}
+[user error] Exit code 2
+diff: a.txt: No such file or directory
+diff: empty.txt: No such file or directory
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] Bash {"command": "seq 1 20000", "description": "Run"}
+[user result] <persisted-output>
+Output too large (106.3KB). Full output saved to: $RUN/home/.claude/projects/-RUN-ws/e3026af3-8510-4c10-b1b1-9dbc8e4b322d/tool-results/bk651ibtc.txt
+
+Preview (first 2KB):
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93
+94
+95
+96
+97
+98
+99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197 [… 1044 characters …] 
+459
+460
+461
+462
+463
+464
+465
+466
+467
+468
+469
+470
+471
+472
+473
+474
+475
+476
+477
+478
+479
+480
+481
+482
+483
+484
+485
+486
+487
+488
+489
+490
+491
+492
+493
+494
+495
+496
+497
+498
+499
+500
+501
+502
+503
+504
+505
+506
+507
+508
+509
+510
+511
+512
+513
+514
+515
+516
+517
+518
+519
+520
+521
+522
+523
+524
+525
+526
+527
+...
+</persisted-output>
+[assistant call] Bash {"command": "printf \"\\033[31mred\\033[0m\\n\\n\\n\"", "description": "Run"}
+[user result] [31mred[0m
+[assistant call] Bash {"command": "true", "description": "Run"}
+[user result] (Bash completed with no output)
+
+=== yfiles_edit.text
+--- claude-opus-5-6, 11 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity files
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/a.txt", "old_string": "beta", "new_string": "gamma"}
+[user result] The file $RUN/ws/a.txt has been updated successfully.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+1	alpha
+[your edit]
+3	alpha
+[assistant call] Read {"file_path": "$RUN/ws/a.txt"}
+[user result] 1	alpha
+2	gamma
+3	alpha
+4	
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/a.txt", "old_string": "zeta", "new_string": "gamma"}
+[user error] <tool_use_error>String to replace not found in file.
+String: zeta</tool_use_error>
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/a.txt", "old_string": "alpha", "new_string": "gamma"}
+[user error] <tool_use_error>Found 2 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.
+String: alpha</tool_use_error>
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/a.txt", "old_string": "beta", "new_string": "beta"}
+[user error] <tool_use_error>No changes to make: old_string and new_string are exactly the same.</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] Edit {"replace_all": true, "file_path": "$RUN/ws/a.txt", "old_string": "alpha", "new_string": "g"}
+[user result] The file $RUN/ws/a.txt has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)
+[assistant call] Edit {"replace_all": false, "file_path": "$RUN/ws/nope.txt", "old_string": "a", "new_string": "b"}
+[user error] <tool_use_error>File does not exist. Note: your current working directory is $RUN/ws.</tool_use_error>
+[assistant call] Write {"file_path": "$RUN/ws/big.txt", "content": "x"}
+[user result] The file $RUN/ws/big.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+[assistant call] Write {"file_path": "$RUN/ws/new/n.txt", "content": "x\n"}
+[user result] File created successfully at: $RUN/ws/new/n.txt (file state is current in your context — no need to Read it back)
+[assistant call] Write {"file_path": "$RUN/ws/a.txt", "content": "x\n"}
+[user result] The file $RUN/ws/a.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+
+=== yfiles_invalid.text
+--- claude-opus-5-6, 13 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity files
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Read {"path": "x"}
+[user error] <tool_use_error>InputValidationError: Read failed due to the following issues:
+The required parameter `file_path` is missing
+An unexpected parameter `path` was provided</tool_use_error>
+[assistant call] Nope {"x": 1}
+[user error] <tool_use_error>Error: No such tool available: Nope</tool_use_error>
+[assistant call] Bash {"cmd": "ls"}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issues:
+The required parameter `command` is missing
+An unexpected parameter `cmd` was provided</tool_use_error>
+[assistant call] Bash {"command": "ls", "timeout": "abc"}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `timeout` type is expected as `number` but provided as `string`</tool_use_error>
+[assistant call] Edit {"file_path": "$RUN/ws/a.txt"}
+[user error] <tool_use_error>InputValidationError: Edit failed due to the following issues:
+The required parameter `old_string` is missing
+The required parameter `new_string` is missing</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] CronCreate {"x": 1}
+[user error] <tool_use_error>InputValidationError: CronCreate failed due to the following issues:
+The required parameter `cron` is missing
+The required parameter `prompt` is missing
+An unexpected parameter `x` was provided
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool first: call ToolSearch with query "select:CronCreate", then retry this call. For reference, this tool's input schema is: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"cron":{"description":"Standard 5-field cron expression in local time: \"M H DoM Mon DoW\" (e.g. \"*/5 * * * *\" = every 5 minutes, \"30 14 28 2 *\" = Feb 28 at 2:30pm local once).","type":"string"},"prompt":{"descriptio [… 429 characters …] ts (the result says Session-only if the job could not be saved). false (default) = in-memory only, dies when this Claude session ends. Use true only when the user asks the task to survive across sessions.","type":"boolean"}},"required":["cron","prompt"],"additionalProperties":false}</tool_use_error>
+[assistant call] Agent {"prompt": "x"}
+[user error] <tool_use_error>InputValidationError: Agent failed due to the following issue:
+The required parameter `description` is missing</tool_use_error>
+[assistant call] Agent {"prompt": "x", "description": "d", "subagent_type": "nope"}
+[user error] Agent type 'nope' not found. Available agents: claude, Explore, general-purpose, Plan, statusline-setup
+[assistant call] Skill {"skill": "nope"}
+[user error] <tool_use_error>Unknown skill: nope</tool_use_error>
+[assistant call] ToolSearch {"query": "zzzz"}
+[user result] No matching deferred tools found
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] ToolSearch {"query": "select:Nope"}
+[user result] No matching deferred tools found
+[assistant call] ToolSearch {"query": "cron", "max_results": 2}
+[user result] {"type": "tool_reference", "tool_name": "CronDelete"}
+{"type": "tool_reference", "tool_name": "CronList"}
+[user text] Tool loaded.
+
+=== yfiles_read.text
+--- claude-opus-5-6, 4 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity files
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Read {"file_path": "$RUN/ws/nope.txt"}
+[assistant call] Read {"file_path": "$RUN/ws/sub"}
+[assistant call] Read {"file_path": "$RUN/ws/empty.txt"}
+[assistant call] Read {"file_path": "$RUN/ws/nb.ipynb"}
+[assistant call] Read {"file_path": "$RUN/ws/big.txt"}
+[assistant call] Read {"file_path": "$RUN/ws/one.txt"}
+[assistant call] Read {"file_path": "$RUN/ws/a.txt", "offset": 50}
+[assistant call] Read {"file_path": "$RUN/ws/a.txt", "limit": 0}
+[assistant call] Read {"file_path": "$RUN/ws/a.txt", "pages": "1"}
+[user error] File does not exist. Note: your current working directory is $RUN/ws.
+[user error] File content (420.8KB) exceeds maximum allowed size (256KB). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file. To read it anyway, up to what still fits in your context, call Read again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file.
+[user error] EISDIR: illegal operation on a directory, read '$RUN/ws/sub'
+[user result] <cell id="cell-0">print(1)</cell id="cell-0">
+
+1
+
+[user result] <system-reminder>Warning: the file exists but is shorter than the provided offset (50). The file has 4 lines.</system-reminder>
+[user result] <system-reminder>Warning: the file exists but the contents are empty.</system-reminder>
+[user result] 1	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [… 29002 characters …] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[user result] 1	alpha
+2	beta
+3	alpha
+4	
+[user result] 1	alpha
+2	beta
+3	alpha
+4	
+[assistant call] Read {"file_path": "$RUN/ws/nb.ipynb"}
+[user result] <cell id="cell-0">print(1)</cell id="cell-0">
+
+1
+
+[assistant call] Read {"file_path": "$RUN/ws/nb.ipynb"}
+[user result] <cell id="cell-0">print(1)</cell id="cell-0">
+
+1
+
+
+=== yfiles_web.text
+--- claude-opus-5-6, 14 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity files
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:WebFetch,WebSearch,NotebookEdit,CronCreate,CronDelete,CronList,TaskStop,SendMessage,EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "WebFetch"}
+{"type": "tool_reference", "tool_name": "WebSearch"}
+{"type": "tool_reference", "tool_name": "NotebookEdit"}
+{"type": "tool_reference", "tool_name": "CronCreate"}
+{"type": "tool_reference", "tool_name": "CronDelete"}
+{"type": "tool_reference", "tool_name": "CronList"}
+{"type": "tool_reference", "tool_name": "TaskStop"}
+{"type": "tool_reference", "tool_name": "SendMessage"}
+{"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] WebFetch {"url": "nope", "prompt": "x"}
+[user error] <tool_use_error>InputValidationError: [
+  {
+    "code": "invalid_format",
+    "format": "url",
+    "path": [
+      "url"
+    ],
+    "message": "Invalid URL"
+  }
+]</tool_use_error>
+[assistant call] WebFetch {"url": "http://localhost/x", "prompt": "x"}
+[user error] Claude requested permissions to use WebFetch, but you haven't granted it yet.
+[assistant call] CronCreate {"cron": "bad", "prompt": "x", "recurring": true}
+[user error] <tool_use_error>Invalid cron expression 'bad'. Expected 5 fields: M H DoM Mon DoW.</tool_use_error>
+[assistant call] CronCreate {"cron": "7 3 * * *", "prompt": "x", "recurring": true}
+[user result] Scheduled recurring job 9fd02f12 (Every day at 3:07 AM). Next run: Dec 23 3:37am. Session-only (not written to disk, dies when Claude exits). Auto-expires after 30 days. Use CronDelete to cancel sooner.
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] CronList {}
+[user result] 9fd02f12 — Every day at 3:07 AM (recurring) [session-only], next run Dec 23 3:37am: x
+[assistant call] CronDelete {"id": "nope"}
+[user error] <tool_use_error>No scheduled job with id 'nope'</tool_use_error>
+[assistant call] SendMessage {"to": "nobody", "message": "hi", "summary": "say hi to nobody now"}
+[user result] {"success":false,"message":"No agent named 'nobody' is reachable.\nUse ListAgents to see everyone you can message."}
+[assistant call] EnterWorktree {"name": "x"}
+[user error] Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads.
+[assistant call] ExitWorktree {"action": "keep"}
+[user error] <tool_use_error>No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] NotebookEdit {"notebook_path": "$RUN/ws/nb.ipynb", "new_source": "print(2)", "cell_id": "cell-0"}
+[user error] <tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
+[assistant call] ScheduleWakeup {"delaySeconds": 5, "reason": "r", "prompt": "p"}
+[user result] Next wakeup scheduled for 21:50:00 (in 88s) (clamped to 60s from your requested value). If you owe the user a status update this tick, write it now as ordinary response text; then end the turn — the harness re-invokes you when the wakeup fires or a task-notification arrives. If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. Keep it if it's also for anything else, such as a reminder the user asked for.
+[assistant text] ok done
+[user text] p

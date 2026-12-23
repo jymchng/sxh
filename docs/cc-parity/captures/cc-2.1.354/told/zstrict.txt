@@ -1,0 +1,233 @@
+=== zstrict.text
+--- claude-opus-5-6, 30 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity strict
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage,TaskStop,CronCreate,CronDelete,CronList,NotebookEdit,Monitor,WebSearch,WebFetch,EnterWorktree,ExitWorktree", "max_results": 11}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+{"type": "tool_reference", "tool_name": "TaskStop"}
+{"type": "tool_reference", "tool_name": "CronCreate"}
+{"type": "tool_reference", "tool_name": "CronDelete"}
+{"type": "tool_reference", "tool_name": "CronList"}
+{"type": "tool_reference", "tool_name": "NotebookEdit"}
+{"type": "tool_reference", "tool_name": "Monitor"}
+{"type": "tool_reference", "tool_name": "WebSearch"}
+{"type": "tool_reference", "tool_name": "WebFetch"}
+{"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] Write {"file_path": "$RUN/ws/q.txt", "content": "one", "foo": 1}
+[user error] <tool_use_error>InputValidationError: Write failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] NotebookEdit {"notebook_path": "$RUN/ws/n.txt", "new_source": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: NotebookEdit failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] WebFetch {"url": "nope", "prompt": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: WebFetch failed due to the following issues:
+An unexpected parameter `foo` was provided
+The parameter `url` is invalid: Invalid URL</tool_use_error>
+[assistant call] WebSearch {"query": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: WebSearch failed due to the following issues:
+An unexpected parameter `foo` was provided
+The parameter `query` is invalid: Too small: expected string to have >=2 characters</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] CronDelete {"id": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: CronDelete failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] CronList {"foo": 1}
+[user error] <tool_use_error>InputValidationError: CronList failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] CronCreate {"cron": "* * 31 2 *", "prompt": "x", "recurring": "true"}
+[user error] <tool_use_error>Cron expression '* * 31 2 *' does not match any calendar date in the next year.</tool_use_error>
+[assistant call] CronCreate {"cron": "* * 31 2 *", "prompt": "x", "foo": "true"}
+[user error] <tool_use_error>InputValidationError: CronCreate failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] ScheduleWakeup {"delaySeconds": "60", "reason": "r", "prompt": "p", "foo": 1}
+[user error] <tool_use_error>InputValidationError: ScheduleWakeup failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] SendMessage {"to": "", "message": "x", "summary": "s", "foo": 1}
+[user error] <tool_use_error>to must not be empty</tool_use_error>
+[assistant call] TaskStop {"task_id": "nope", "foo": 1}
+[user error] <tool_use_error>InputValidationError: TaskStop failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] Monitor {"foo": 1, "description": "d"}
+[user error] <tool_use_error>InputValidationError: [
+  {
+    "code": "custom",
+    "path": [],
+    "message": "exactly one of command or ws"
+  }
+]</tool_use_error>
+[assistant call] Monitor {"description": "d", "command": "true", "timeout_ms": 1000}
+[user result] Monitor started (task bz0u7lo45, expires in 1s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+[assistant call] EnterWorktree {"foo": 1}
+[user error] <tool_use_error>InputValidationError: EnterWorktree failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] ExitWorktree {"foo": 1}
+[user error] <tool_use_error>InputValidationError: ExitWorktree failed due to the following issues:
+An unexpected parameter `foo` was provided
+The parameter `action` is invalid: Invalid option: expected one of "keep"|"remove"</tool_use_error>
+[system text] [SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>bz0u7lo45</task-id>
+<summary>Monitor event: "d"</summary>
+<event>[Monitor expired after 1s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]</event>
+</task-notification>
+[assistant call] Bash {"command": 5}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `command` type is expected as `string` but provided as `number`</tool_use_error>
+[assistant call] Bash {"command": "true", "timeout": "1e3"}
+[user error] [as in yfiles.txt, yfiles_invalid.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "timeout": 5}
+[user result] Command running in background with ID: bsng51m56. Output is being written to: /tmp/claude-1001/-RUN-ws/9e96fe31-e750-4181-9196-23405b2a3fdf/tasks/bsng51m56.output. You will be notified when it completes. To check interim output, use Read on that file path.
+[system text] […]
+
+<task-notification>
+<task-id>bsng51m56</task-id>
+<tool-use-id>toolu_stub0037</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/9e96fe31-e750-4181-9196-23405b2a3fdf/tasks/bsng51m56.output</output-file>
+<status>completed</status>
+<summary>Background command "true" completed (exit code 0)</summary>
+</task-notification>
+[assistant call] Bash {"command": "true", "run_in_background": "yes"}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `run_in_background` type is expected as `boolean` but provided as `string`</tool_use_error>
+[assistant call] Bash {"command": "true", "timeout": null}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `timeout` type is expected as `number` but provided as `null`</tool_use_error>
+[assistant call] Bash {"command": "true", "description": null}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `description` type is expected as `string` but provided as `null`</tool_use_error>
+[assistant call] Bash {"command": "true", "run_in_background": "False"}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Read {"file_path": "$RUN/ws/n.txt", "offset": -1}
+[user result] 1	one
+2	two
+[assistant call] Read {"file_path": "$RUN/ws/n.txt", "offset": 1.5}
+[user error] <tool_use_error>InputValidationError: Read failed due to the following issue:
+The parameter `offset` type is expected as `int` but provided as `number`</tool_use_error>
+[assistant call] Edit {"replace_all": true, "file_path": "$RUN/ws/n.txt", "old_string": "one", "new_string": "1"}
+[user result] The file $RUN/ws/n.txt has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)
+[assistant call] Agent {"prompt": "x", "description": "d", "run_in_background": "nah"}
+[user error] <tool_use_error>InputValidationError: Agent failed due to the following issue:
+The parameter `run_in_background` type is expected as `boolean` but provided as `string`</tool_use_error>
+[assistant call] Bash {"__unparsedToolInput": {"raw": "\"x\"", "len": 3}}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issues:
+The required parameter `command` is missing
+An unexpected parameter `0` was provided</tool_use_error>
+[assistant call] Bash {"command": "true", "dangerouslyDisableSandbox": "false", "_x": 2}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+An unexpected parameter `_x` was provided</tool_use_error>
+
+=== zstrict.text
+--- claude-opus-5-6, 30 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity strict
+[system text] [as in zbp.txt, zbp_accept.text: # Environment You have been invoked in the following environ…]
+[assistant call] [as in zstrict.txt, zstrict.text: ToolSearch {"query": "select:SendMessage,TaskStop,CronCreate…]
+[user result] [as in zstrict.txt, zstrict.text: {"type": "tool_reference", "tool_name": "SendMessage"} {"typ…]
+[user text] Tool loaded.
+[assistant call] Write {"file_path": "$RUN/ws/q.txt", "content": "one", "foo": 1}
+[user error] <tool_use_error>InputValidationError: Write failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] NotebookEdit {"notebook_path": "$RUN/ws/n.txt", "new_source": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: NotebookEdit failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] WebFetch {"url": "nope", "prompt": "x", "foo": 1}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: WebFetch failed due to…]
+[assistant call] WebSearch {"query": "x", "foo": 1}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: WebSearch failed due t…]
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] CronDelete {"id": "x", "foo": 1}
+[user error] <tool_use_error>InputValidationError: CronDelete failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] CronList {"foo": 1}
+[user error] <tool_use_error>InputValidationError: CronList failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] CronCreate {"cron": "* * 31 2 *", "prompt": "x", "recurring": "true"}
+[user error] <tool_use_error>Cron expression '* * 31 2 *' does not match any calendar date in the next year.</tool_use_error>
+[assistant call] CronCreate {"cron": "* * 31 2 *", "prompt": "x", "foo": "true"}
+[user error] <tool_use_error>InputValidationError: CronCreate failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] ScheduleWakeup {"delaySeconds": "60", "reason": "r", "prompt": "p", "foo": 1}
+[user error] <tool_use_error>InputValidationError: ScheduleWakeup failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] SendMessage {"to": "", "message": "x", "summary": "s", "foo": 1}
+[user error] <tool_use_error>to must not be empty</tool_use_error>
+[assistant call] TaskStop {"task_id": "nope", "foo": 1}
+[user error] <tool_use_error>InputValidationError: TaskStop failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[assistant call] Monitor {"foo": 1, "description": "d"}
+[user error] <tool_use_error>InputValidationError: [
+  {
+    "code": "custom",
+    "path": [],
+    "message": "exactly one of command or ws"
+  }
+]</tool_use_error>
+[assistant call] Monitor {"description": "d", "command": "true", "timeout_ms": 1000}
+[user result] Monitor started (task bbiajmgk4, expires in 1s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+[assistant call] EnterWorktree {"foo": 1}
+[user error] <tool_use_error>InputValidationError: EnterWorktree failed due to the following issue:
+An unexpected parameter `foo` was provided</tool_use_error>
+[system text] […]
+
+<task-notification>
+<task-id>bbiajmgk4</task-id>
+<tool-use-id>toolu_stub0027</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/f947f28b-1ad4-42a1-92f0-fcb0d561b652/tasks/bbiajmgk4.output</output-file>
+<status>completed</status>
+<summary>Monitor "d" ended without producing output (exit 0)</summary>
+</task-notification>
+
+The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] ExitWorktree {"foo": 1}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: ExitWorktree failed du…]
+[assistant call] Bash {"command": 5}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "timeout": "1e3"}
+[user error] [as in yfiles.txt, yfiles_invalid.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "timeout": 5}
+[user result] Command running in background with ID: btspwc87u. Output is being written to: /tmp/claude-1001/-RUN-ws/f947f28b-1ad4-42a1-92f0-fcb0d561b652/tasks/btspwc87u.output. You will be notified when it completes. To check interim output, use Read on that file path.
+[system text] […]
+
+<task-notification>
+<task-id>btspwc87u</task-id>
+<tool-use-id>toolu_stub0037</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/f947f28b-1ad4-42a1-92f0-fcb0d561b652/tasks/btspwc87u.output</output-file>
+<status>completed</status>
+<summary>Background command "true" completed (exit code 0)</summary>
+</task-notification>
+[assistant call] Bash {"command": "true", "run_in_background": "yes"}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "timeout": null}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "description": null}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "run_in_background": "False"}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Read {"file_path": "$RUN/ws/n.txt", "offset": -1}
+[user result] 1	one
+2	two
+[assistant call] Read {"file_path": "$RUN/ws/n.txt", "offset": 1.5}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Read failed due to the…]
+[assistant call] Edit {"replace_all": true, "file_path": "$RUN/ws/n.txt", "old_string": "one", "new_string": "1"}
+[user result] The file $RUN/ws/n.txt has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)
+[assistant call] Agent {"prompt": "x", "description": "d", "run_in_background": "nah"}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Agent failed due to th…]
+[assistant call] Bash {"__unparsedToolInput": {"raw": "\"x\"", "len": 3}}
+[user error] [as in zstrict.txt, zstrict.text: <tool_use_error>InputValidationError: Bash failed due to the…]
+[assistant call] Bash {"command": "true", "dangerouslyDisableSandbox": "false", "_x": 2}
+[user error] <tool_use_error>InputValidationError: Bash failed due to the following issue:
+An unexpected parameter `_x` was provided</tool_use_error>

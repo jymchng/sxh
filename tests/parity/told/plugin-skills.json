@@ -1,0 +1,67 @@
+{
+ "name": "plugin-skills",
+ "description": "Plugin and own skills by the kind of session",
+ "prompt": "x",
+ "modes": [
+  "tui"
+ ],
+ "timeout": 90,
+ "files": {
+  ".claude/skills/osk/SKILL.md": "---\nname: osk\ndescription: Own skill for all\n---\nDo it. $ARGUMENTS\n",
+  ".claude/commands/ocm.md": "---\ndescription: Own command text\n---\nCommand body $ARGUMENTS\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 2500
+  },
+  {
+   "type": "now two"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "(?s)ok done.*ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1500
+  }
+ ],
+ "variants": [
+  {
+   "name": "plug",
+   "prompt": "/plugin-authoring"
+  },
+  {
+   "name": "osk",
+   "prompt": "/osk"
+  }
+ ]
+}

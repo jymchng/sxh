@@ -1,0 +1,271 @@
+{
+ "name": "instructions",
+ "description": "CLAUDE.md changed, and one in a folder that is read",
+ "prompt": "parity instr",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Read,Edit,Write,Monitor,Skill,TaskStop,ScheduleWakeup,AskUserQuestion,Agent"
+ ],
+ "files": {
+  "CLAUDE.md": "# Rules\n- Rule number 1 says do thing 1\n- Rule number 2 says do thing 2\n- Rule number 3 says do thing 3\n- Rule number 4 says do thing 4\n- Rule number 5 says do thing 5\n- Rule number 6 says do thing 6\n- Rule number 7 says do thing 7\n- Rule number 8 says do thing 8\n- Rule number 9 says do thing 9\n- Rule number 10 says do thing 10\n- Rule number 11 says do thing 11\n- Rule number 12 says do thing 12\n- Rule number 13 says do thing 13\n- Rule number 14 says do thing 14\n- Rule number 15 says do thing 15\n- Rule number 16 says do thing 16\n- Rule number 17 says do thing 17\n- Rule number 18 says do thing 18\n- Rule number 19 says do thing 19\n- Rule number 20 says do thing 20\n- Rule number 21 says do thing 21\n- Rule number 22 says do thing 22\n- Rule number 23 says do thing 23\n- Rule number 24 says do thing 24\n- Rule number 25 says do thing 25\n- Rule number 26 says do thing 26\n- Rule number 27 says do thing 27\n- Rule number 28 says do thing 28\n- Rule number 29 says do thing 29\n- Rule number 30 says do thing 30\n- Rule number 31 says do thing 31\n- Rule number 32 says do thing 32\n- Rule number 33 says do thing 33\n- Rule number 34 says do thing 34\n- Rule number 35 says do thing 35\n- Rule number 36 says do thing 36\n- Rule number 37 says do thing 37\n- Rule number 38 says do thing 38\n- Rule number 39 says do thing 39\n- Rule number 40 says do thing 40\n- Rule number 41 says do thing 41\n- Rule number 42 says do thing 42\n- Rule number 43 says do thing 43\n- Rule number 44 says do thing 44\n- Rule number 45 says do thing 45\n- Rule number 46 says do thing 46\n- Rule number 47 says do thing 47\n- Rule number 48 says do thing 48\n- Rule number 49 says do thing 49\n- Rule number 50 says do thing 50\n- Rule number 51 says do thing 51\n- Rule number 52 says do thing 52\n- Rule number 53 says do thing 53\n- Rule number 54 says do thing 54\n- Rule number 55 says do thing 55\n- Rule number 56 says do thing 56\n- Rule number 57 says do thing 57\n- Rule number 58 says do thing 58\n- Rule number 59 says do thing 59\n",
+  "sub/CLAUDE.md": "# sub\nrule s\n",
+  "sub/a.txt": "a\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "variants": [
+  {
+   "name": "edit",
+   "script": {
+    "rules": [
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Edit",
+         "input": {
+          "file_path": "{{ws}}/CLAUDE.md",
+          "old_string": "thing 30\n",
+          "new_string": "thing X\n"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Edit",
+         "input": {
+          "file_path": "{{ws}}/CLAUDE.md",
+          "old_string": "thing 31\n",
+          "new_string": "thing Y\n"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s2",
+      "match": {
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "perl",
+   "script": {
+    "rules": [
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "perl -pi -e 's/thing 30$/thing THIRTY/' CLAUDE.md",
+          "description": "Run"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "true",
+          "description": "Run"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s2",
+      "match": {
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "nested",
+   "script": {
+    "rules": [
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Read",
+         "input": {
+          "file_path": "{{ws}}/sub/a.txt"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "sed -i 's/rule s/rule t/' sub/CLAUDE.md",
+          "description": "Run"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s2",
+      "match": {
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Edit",
+         "input": {
+          "file_path": "{{ws}}/sub/CLAUDE.md",
+          "old_string": "rule t",
+          "new_string": "rule u"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s3",
+      "match": {
+       "step": 3,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

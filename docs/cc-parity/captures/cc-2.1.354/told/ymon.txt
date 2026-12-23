@@ -1,0 +1,122 @@
+=== ymon_expire.text
+--- claude-opus-5-6, 4 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity monitor
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:Monitor"}
+[user result] {"type": "tool_reference", "tool_name": "Monitor"}
+[user text] Tool loaded.
+[assistant call] Monitor {"command": "sleep 100", "description": "quiet", "timeout_ms": 3000}
+[user result] Monitor started (task bb72ne0tf, expires in 3s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+[assistant text] ok done
+[user text] <system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>bb72ne0tf</task-id>
+<summary>Monitor event: "quiet"</summary>
+<event>[Monitor expired after 3s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]</event>
+</task-notification>
+</system-reminder>
+
+=== ymon_expire.tui
+--- claude-haiku-5-5, 2 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+parity monitor
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 4 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity monitor
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:Monitor"}
+[user result] {"type": "tool_reference", "tool_name": "Monitor"}
+[user text] Tool loaded.
+[assistant call] Monitor {"command": "sleep 100", "description": "quiet", "timeout_ms": 3000}
+[user result] Monitor started (task bdgfekufm, expires in 3s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bdgfekufm</task-id>
+<summary>Monitor event: "quiet"</summary>
+<event>[Monitor expired after 3s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]</event>
+</task-notification>
+</system-reminder>
+
+=== ymon_lines.text
+--- claude-opus-5-6, 7 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity monitor
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:Monitor"}
+[user result] {"type": "tool_reference", "tool_name": "Monitor"}
+[user text] Tool loaded.
+[assistant call] Monitor {"command": "for i in 1 2 3; do echo line $i; sleep 1; done; exit 3", "description": "three lines"}
+[user result] Monitor started (task bsos1962n, expires in 5m unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bsos1962n</task-id>
+<summary>Monitor event: "three lines"</summary>
+<event>line 1</event>
+</task-notification>
+</system-reminder>
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bsos1962n</task-id>
+<summary>Monitor event: "three lines"</summary>
+<event>line 2</event>
+</task-notification>
+</system-reminder>
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bsos1962n</task-id>
+<summary>Monitor event: "three lines"</summary>
+<event>line 3</event>
+</task-notification>
+</system-reminder>
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bsos1962n</task-id>
+<tool-use-id>toolu_stub0003</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/f1f60330-7144-4249-b6f4-bafbcde9fdcf/tasks/bsos1962n.output</output-file>
+<status>failed</status>
+<summary>Monitor "three lines" script failed (exit 3)</summary>
+</task-notification>
+</system-reminder>
+
+=== ymon_lines.tui
+--- claude-haiku-5-5, 1 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in ymon.txt, ymon_expire.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity monitor
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:Monitor"}
+[user result] {"type": "tool_reference", "tool_name": "Monitor"}
+[user text] Tool loaded.

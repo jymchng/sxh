@@ -1,0 +1,71 @@
+{
+ "name": "slash-commands-terminal",
+ "description": "Prompts of the slash commands in the terminal",
+ "prompt": "/doctor",
+ "modes": [
+  "tui"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": ""
+ },
+ "variants": [
+  {
+   "name": "security-review",
+   "prompt": "/security-review"
+  },
+  {
+   "name": "loop_5m_check_it",
+   "prompt": "/loop 5m check it"
+  },
+  {
+   "name": "code-review_high",
+   "prompt": "/code-review high"
+  }
+ ],
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1500
+  }
+ ],
+ "timeout": 70
+}

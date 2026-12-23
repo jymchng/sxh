@@ -1,0 +1,125 @@
+{
+ "name": "foreground-agent",
+ "description": "A foreground agent that starts another",
+ "prompt": "parity fg",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Agent,Monitor,Skill"
+ ],
+ "timeout": 120,
+ "script": {
+  "rules": [
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "parity fg",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "Look",
+        "prompt": "parity-sub zfgagent",
+        "subagent_type": "general-purpose",
+        "run_in_background": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "parity-sub zfgagent",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "In",
+        "prompt": "parity-inner",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "prompt": "parity-sub zfgagent",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "report one"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "prompt": "parity-sub zfgagent",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "report two"
+      }
+     ]
+    }
+   },
+   {
+    "name": "i0",
+    "match": {
+     "prompt": "parity-inner",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 4; echo in",
+        "description": "w"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

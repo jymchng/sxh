@@ -1,0 +1,93 @@
+{
+ "name": "dynamic-sections",
+ "description": "--exclude-dynamic-system-prompt-sections, by model",
+ "prompt": "parity sys",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": "",
+  ".claude/agents/helper.md": "---\nname: helper\ndescription: A helper\n---\nYou are the helper.\n",
+  ".sxh/agents/helper.md": "---\nname: helper\ndescription: A helper\n---\nYou are the helper.\n",
+  "CLAUDE.md": "# Rules\n- Rule one\n"
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1000
+  },
+  {
+   "capture": "end"
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "variants": [
+  {
+   "name": "pat",
+   "args": [
+    "--disallowedTools",
+    "Bash(rm *)"
+   ]
+  },
+  {
+   "name": "dynstyle",
+   "args": [
+    "--exclude-dynamic-system-prompt-sections",
+    "--model",
+    "claude-haiku-4-5"
+   ],
+   "modes": [
+    "text"
+   ]
+  },
+  {
+   "name": "dyns",
+   "args": [
+    "--exclude-dynamic-system-prompt-sections",
+    "--model",
+    "claude-sonnet-5-6"
+   ],
+   "modes": [
+    "text"
+   ]
+  }
+ ]
+}

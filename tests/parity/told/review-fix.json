@@ -1,0 +1,77 @@
+{
+ "name": "review-fix",
+ "description": "/code-review --fix: the second look",
+ "prompt": "/doctor",
+ "modes": [
+  "text"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "look",
+    "match": {
+     "last": "The first list is in",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "second reply"
+      }
+     ]
+    }
+   },
+   {
+    "name": "list",
+    "match": {
+     "prompt": "LISTIT",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Here:\n```json\n[{\"file\":\"a.go\",\"line\":3,\"summary\":\"S1\",\"failure_scenario\":\"F1\",\"severity\":\"normal\",\"category\":\"bug\"},{\"file\":\"b.go\",\"line\":4,\"summary\":\"S2\",\"failure_scenario\":\"F2\",\"severity\":\"nit\",\"category\":\"bug\"}]\n```\nFixed S1."
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": ""
+ },
+ "variants": [
+  {
+   "name": "fix",
+   "prompt": "/code-review --fix"
+  }
+ ]
+}

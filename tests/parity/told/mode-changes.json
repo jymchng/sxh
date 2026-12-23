@@ -1,0 +1,148 @@
+{
+ "name": "mode-changes",
+ "description": "Permission modes changed in the terminal, and the plan file's name",
+ "prompt": "zbp go",
+ "modes": [
+  "tui"
+ ],
+ "timeout": 90,
+ "args": [
+  "--permission-mode",
+  "bypassPermissions"
+ ],
+ "settings": {
+  "skipDangerousModePermissionPrompt": true,
+  "daemon": {
+   "permissions": {
+    "allowBypass": true
+   }
+  },
+  "permissions": {
+   "disableAutoMode": "disable"
+  },
+  "disableAutoMode": "disable"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "zbsub"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1000
+  },
+  {
+   "key": "BTab"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "type": "zbp two"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "key": "BTab"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "type": "zbp three"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "key": "BTab"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "type": "zbp four"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "key": "BTab"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "type": "zbp five"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "key": "BTab"
+  },
+  {
+   "settle": 700
+  },
+  {
+   "type": "zbp six"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "settle": 3000
+  },
+  {
+   "capture": "end"
+  }
+ ]
+}

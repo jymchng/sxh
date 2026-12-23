@@ -1,0 +1,425 @@
+{
+ "name": "subagents",
+ "description": "The first requests of each kind of subagent",
+ "prompt": "parity agents",
+ "modes": [
+  "text"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "sub",
+    "match": {
+     "last": "parity-sub: look around",
+     "not_last": "tool_use_id"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Sub report."
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "Look",
+        "prompt": "parity-sub: look around",
+        "subagent_type": "Explore"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": "",
+  ".claude/agents/helper.md": "---\nname: helper\ndescription: A helper\n---\nYou are the helper.\n",
+  ".sxh/agents/helper.md": "---\nname: helper\ndescription: A helper\n---\nYou are the helper.\n",
+  "CLAUDE.md": "# Rules\n- Rule one\n"
+ },
+ "variants": [
+  {
+   "name": "Explore",
+   "script": {
+    "rules": [
+     {
+      "name": "sub",
+      "match": {
+       "last": "parity-sub: look around",
+       "not_last": "tool_use_id"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Sub report."
+        }
+       ]
+      }
+     },
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Agent",
+         "input": {
+          "description": "Look",
+          "prompt": "parity-sub: look around",
+          "subagent_type": "Explore"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "claude-code-guide",
+   "script": {
+    "rules": [
+     {
+      "name": "sub",
+      "match": {
+       "last": "parity-sub: look around",
+       "not_last": "tool_use_id"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Sub report."
+        }
+       ]
+      }
+     },
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Agent",
+         "input": {
+          "description": "Look",
+          "prompt": "parity-sub: look around",
+          "subagent_type": "claude-code-guide"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "general-purpose",
+   "script": {
+    "rules": [
+     {
+      "name": "sub",
+      "match": {
+       "last": "parity-sub: look around",
+       "not_last": "tool_use_id"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Sub report."
+        }
+       ]
+      }
+     },
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Agent",
+         "input": {
+          "description": "Look",
+          "prompt": "parity-sub: look around",
+          "subagent_type": "general-purpose"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "helper",
+   "script": {
+    "rules": [
+     {
+      "name": "sub",
+      "match": {
+       "last": "parity-sub: look around",
+       "not_last": "tool_use_id"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Sub report."
+        }
+       ]
+      }
+     },
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Agent",
+         "input": {
+          "description": "Look",
+          "prompt": "parity-sub: look around",
+          "subagent_type": "helper"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "gp-haiku",
+   "script": {
+    "rules": [
+     {
+      "name": "sub",
+      "match": {
+       "last": "parity-sub: look around",
+       "not_last": "tool_use_id"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Sub report."
+        }
+       ]
+      }
+     },
+     {
+      "name": "s0",
+      "match": {
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Agent",
+         "input": {
+          "description": "Look",
+          "prompt": "parity-sub: look around",
+          "subagent_type": "general-purpose",
+          "model": "haiku"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "s1",
+      "match": {
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "ok done"
+        }
+       ]
+      }
+     }
+    ],
+    "default": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 60
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "capture": "end"
+  }
+ ]
+}

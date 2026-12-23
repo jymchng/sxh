@@ -1,0 +1,370 @@
+{
+ "name": "idle-agents",
+ "description": "Agents that end, the roster and the tools they used",
+ "prompt": "parity msg",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Agent,SendMessage,Read",
+  "--model",
+  "claude-opus-4-6"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "t0",
+    "match": {
+     "prompt": "child turtle",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:SendMessage",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "t1",
+    "match": {
+     "prompt": "child turtle",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "t2",
+    "match": {
+     "prompt": "child turtle",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "main",
+        "message": "from turtle",
+        "summary": "tell the other one something"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "t3",
+    "match": {
+     "prompt": "child turtle",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "turtle done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "h0",
+    "match": {
+     "prompt": "child hare",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 9; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "h1",
+    "match": {
+     "prompt": "child hare",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "hare done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "a0",
+    "match": {
+     "prompt": "child ape",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:SendMessage",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a1",
+    "match": {
+     "prompt": "child ape",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 12; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a2",
+    "match": {
+     "prompt": "child ape",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "/etc/hostname"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a3",
+    "match": {
+     "prompt": "child ape",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "main",
+        "message": "from ape",
+        "summary": "tell the other one something"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a4",
+    "match": {
+     "prompt": "child ape",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ape done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "f0",
+    "match": {
+     "prompt": "child fox",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 1; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "f1",
+    "match": {
+     "prompt": "child fox",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "fox done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "parity msg",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "one",
+        "prompt": "child turtle",
+        "name": "turtle",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "parity msg",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "two",
+        "prompt": "child hare",
+        "name": "hare",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "parity msg",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "three",
+        "prompt": "child ape",
+        "name": "zebra",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "parity msg",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "four",
+        "prompt": "child fox",
+        "name": "fox",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "parity msg",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok started"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,179 @@
+{
+ "name": "roster",
+ "description": "A named agent stays in the roster after its end",
+ "prompt": "zro go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Agent,TaskStop"
+ ],
+ "timeout": 60,
+ "script": {
+  "rules": [
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "one",
+        "prompt": "zrosub fast",
+        "subagent_type": "general-purpose",
+        "name": "helper",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5",
+        "description": "w",
+        "timeout": 9000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "two",
+        "prompt": "zrosub slow",
+        "subagent_type": "general-purpose",
+        "name": "slowone",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "w",
+        "timeout": 9000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "slowone"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "zro go",
+     "tools": true,
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "three",
+        "prompt": "zrosub third",
+        "subagent_type": "general-purpose",
+        "run_in_background": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s",
+    "match": {
+     "prompt": "zrosub slow",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 60",
+        "description": "w",
+        "timeout": 90000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

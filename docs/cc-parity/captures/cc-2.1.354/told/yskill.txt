@@ -1,0 +1,530 @@
+=== yskill_claude-api.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "claude-api"}
+[user result] Launching skill: claude-api
+[user text] Base directory for this skill: /tmp/claude-1001/bundled-skills/2.1.354/6d6b5358c1a1bdbdc2d7c0ff8cf1669a/claude-api
+
+# Building LLM-Powered Applications with Claude
+
+This skill helps you build LLM-powered applications with Claude. Choose the right surface based on your needs, detect the project language, then read the relevant language-specific documentation.
+
+## Before You Start
+
+Scan the target file (or, if no target file, the prompt and project) for non-Anthropic provider markers - `import openai`, `from openai`, `langchain_openai`, `OpenAI(`, `gpt-4`, `gpt-5`, file names like `agent-openai.py` or `*-generic.py`, or any explicit instruction to keep the code provider-neutral. If you find any, stop and tell the user that this skill produces Claude/Anthropic SDK code; ask whether they want to switch the file to Claude or want a non-Claude implementation. Do not edit a non-Anthropic file with Anthropic SDK calls. (Exception: the `prompt-audit` and `harness-audit` subcommands are non-interactive and do not stop here - they record non-Anthropic provider markers in the report's stated assumptions and never propose switching a non-Anthropic file to the Anthropic SDK. `harness-audit` leaves this scan to Step 0 of its guide, whose rules decide what it may read.)
+
+## Output Requirement
+
+When the user asks you to add, modify, or implement a Claude feature, your code must call Claude through one of:
+
+1. **The official Anthropic SDK** for the project's language (`anthropic`, `@anthropic-ai/sdk`, `com.anthropic.*`, etc.). This is the default whenever a supported SDK exists for the project.
+2. **Raw HTTP** (`curl`, `requests`, `fetch`, `httpx`, etc.) - only when the user explicitly asks for cURL/REST/raw HTTP, the project is a shell/cURL project, or the language has no official SDK.
+
+Never mix the two - don't reach for `requests`/`fetch` in a Python or TypeScript project just because it feels lighter. Never fall back to OpenAI-compatible shims.
+
+**Never guess SDK usage.** Function names, class names, namespaces, method signatures, and import paths must come from explicit documentation - either the `{lang}/` files in this skill or the official SDK repositories or documentation links listed in `shared/live-sources.md`. If the binding you need is not explicitly documented in the skill files, fetch the relevant SDK repo from `shared/live-sources.md` before writing code. Do not infer Ruby/Java/Go/PHP/C#/Rust APIs from cURL shapes or from another language's SDK.
+
+If you cannot call WebFetch yet and ToolSearch is among your tools, call ToolSearch with `select:WebFetch` first; of the tools it loads, call only the one named exactly `WebFetch`.
+
+**If fetching or repository access fails** (network restricted, timeouts, clone blocked): do not keep retrying - write code from the patterns and namespace/package tables in the `{lang}/` file, run the compiler or interpreter on it, and iterate on the error output. For statically-typed SDKs (C#, Java, Go, Rust) a compile-fix loop against local errors reaches working code faster than blocked network research.
+
+## Defaults
+
+Unless the user requests otherwise:
+
+For credentials on the user's own machine, default to the browser sign-in `ant auth login` (a Claude Console account, separate from claude.ai; no API key to create; the zero-arg client picks it up). Whenever you tell someone how to authenticate or get set up there, or where to get a key, give that first and an API key second, in a line or two. As a run step at the end of other work, a short form will do: `ant auth login   # or set ANTHROPIC_API_KEY`. A README is read on other machines, so there write `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. Before you give either form in a reply, see that `ant` is on the ma [… 777 characters …] h sends this conversation to your Console organization and bills it." A key or sign-in that already works stays (read all of `ant auth status`), 
+[… 66316 characters …]
+nstructions to control response format instead. (One exception: the fallback-credit prefill claim - when redeeming a credit with `fallback_has_prefill_claim: true`, the server accepts the echoed ass [… 12692 characters …] ith the same `.content.stdout`. Iterate `response.content` and match on both types.
+- **Tool search: never defer everything.** The search tool itself must not have `defer_loading: true`, and at least one tool in `tools` must be non-deferred, or the API returns 400 `All tools have defer_loading set`.
+
+No project language was auto-detected. If the request is to compare a Managed Agents deployment with the published security guide, none is needed: follow the `managed-agents-secure` row in the Managed Agents section above. Otherwise, ask the user which language they are using (see Language Detection above), then Read the matching `{lang}/claude-api/README.md` (or `curl/examples.md` for cURL/raw HTTP or an unsupported language) from the base directory before anything else.
+
+=== yskill_claude-approvals.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "claude-approvals"}
+[user error] <tool_use_error>Unknown skill: claude-approvals</tool_use_error>
+
+=== yskill_code-review.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "code-review"}
+[user result] <tools-used-before-summary>Skill</tools-used-before-summary>
+Skill "code-review" completed (forked execution).
+
+Result:
+ok done
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, Skill, ToolSearch, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_msg.text: You are an agent for Claude Code, Anthropic's official CLI f…]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] [as in xskill.txt, xskill_code-review.text: `high effort → 4 inline angles (bugs + conventions) → dedup …]
+[system text] [as in xskill.txt, xskill_code-review.text: The following deferred tools are now available via ToolSearc…]
+[assistant call] Skill {"skill": "code-review"}
+[user error] [as in xskill.txt, xskill_code-review.text: <tool_use_error>Skill code-review is already executing in th…]
+[system text] [as in rslow.txt, rslow_msg.text: Available agent types for the Agent tool: - claude: Catch-al…]
+
+=== yskill_dataviz.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "dataviz"}
+[user result] Launching skill: dataviz
+[user text] Base directory for this skill: /tmp/claude-1001/bundled-skills/2.1.354/1e8f64f9715e17b1c4d2d1d8cd2121df/dataviz
+
+# Data Visualization
+
+A chart is **read by people and executed by you**. This skill turns "make it look
+good" into a procedure with checks, so the result is right by construction rather
+than by taste.
+
+**The method here is design-system-agnostic.** Nothing in the procedure, the form
+heuristic, the six checks, or the mark specs is specific to one product. A design
+system supplies a small set of *parameters* (its ramps, a categorical order, a
+diverging pair, a status palette, a texture, its surfaces, its filter components);
+the method consumes them unchanged. A **validated default palette** is the
+reference instance, fully specified in `references/palette.md`. To target your
+brand, read that file's structure and substitute its values - touch nothing else.
+
+> The single most important habit: **the color part is computable, so compute it.**
+> Never eyeball whether a palette is colorblind-safe - run `scripts/validate_palette.js`.
+
+## The procedure - do these in order
+
+Color comes LAST. Most bad charts pick colors first. In a `show_widget` widget, the chart
+module of its `read_me` wins: no validator or table view there.
+
+1. **Pick the form.** What is the data's job - magnitude, identity, polarity, a
+   single headline, change-over-time? The job picks the chart type, and sometimes
+   the answer is *not a chart* (a stat tile or hero number). -> `references/choosing-a-form.md`
+2. **Assign color by the job it does.** Categorical (identity), sequential
+   (magnitude), diverging (polarity), or status (state) - each has one rule.
+   Assign categorical hues in fixed order, never cycled. -> `references/color-formula.md`
+3. **VALIDATE the palette - run the script, don't reason about Delta E.**
+   `node scripts/validate_palette.js "<hex,hex,...>" --mode light` (relative to
+   this skill's base directory - or load it as [… 1861 characters …]  exception to direct name labels: the tall segmented bar (*Figures* in `references/marks-and-anatomy.md`).
+7. **Render it and look at it.** The validator checks color, not layout - open or
+   screenshot the output and eyeball it for label collisions, geometry, and overflow
+   before calling it done.
+
+Then check the result against **`references/anti-patterns.md`** - it is the catalog
+of what goes wrong. If your chart matches an entry, it's wrong.
+
+## Non-negotiables (true in every design system)
+
+- **Assign categorical hues in fixed order, never cycled.** A 9th series is never a
+  generated hue - it folds into "Other," small multiples, or composite encoding.
+- **One axis.** Never a dual-axis chart (two y-scales). Two measures of different
+  scale -> two charts, small multiples, or indexed to a common base. *(This is the
+  #1 chart mistake - see anti-patterns.)*
+- **Color follows the entity, never its rank.** A filter that changes the series
+  count must not repaint the survivors.
+- **Sequential = one hue, light->dark. Diverging = two hues + a neutral gray
+  midpoint.** Never a rainbow; never a hue at the diverging midpoint.
+- **Run the validator before shipping any categorical palett [… 1042 characters …] hey ship with an icon + label, never color alone.
+- **Plot the data you have.** Summary numbers (mean, SD, n, r, a few known points)
+  support a summary form; if you simulate points, bins or gaps to fit them, the
+  figure itself says "simulated" - a note in chat or a comment does not travel with it.
+
+## Plugging in a design system
+
+The method is invariant; only these parameters change per system. The reference
+instance - every value filled in - is `references/palette.md`.
+
+| Parameter | What the system provides |
+|---|---|
+| **Ramps** | the hue scales (named steps) the palette draws from |
+| **Categorical theme** | the fixed hue order (a named theme); default + alternates |
+| **Sequential hue** | the default single hue for magnitude |
+| **Diverging pair** | two warm/cool poles + a neutral midpoint |
+| **Status palette** | good / warning / serious / critical - steps distinct from categorical, except that dark-mode good is the series green |
+| **Texture fill** | one directional hand-drawn fill, used at 45° / 135° |
+| **Surfaces** | light & dark chart-surface colors (the validator needs these) |
+| **Filter controls** | date-range & dimension controls (behavioral spec in `interaction.md`) |
+
+To onboard a new system: fill those rows, feed its ramps to the validator, and let
+it snap each slot to the nearest passing step. Structure and rules stay as written.
+
+## Reference files
+
+| File | What it answers |
+|------|-----------------|
+| `references/choosing-a-form.md` | Which chart type / is it even a chart? |
+| `references/color-formula.md` | The four jobs, the six checks, snap-to-passing |
+| `references/marks-and-anatomy.md` | Mark specs, spacers, labels, figures, hero number |
+| `references/interaction.md` | Tooltips & hover, filters & time ranges |
+| `references/components.md` | The pieces a chart is made of - build each in plain HTML |
+| `references/anti-patterns.md` | **What goes wrong - check every chart against this** |
+| `references/palette.md` | **The reference palette instance** - every parameter, filled in; swap for your brand's |
+| `scripts/validate_palette.js` | Runnable six-checks validator (run it; don't eyeball) |
+
+
+=== yskill_fewer-permission-prompts.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "fewer-permission-prompts"}
+[user result] Launching skill: fewer-permission-prompts
+[user text] [as in xslash.txt, xslash_fewer-permission-prompts.text: # Fewer Permission Prompts  Look through my transcripts' MCP…]
+
+=== yskill_init.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "init"}
+[user result] Launching skill: init
+[user text] [as in xskill.txt, xskill_init.text: Please analyze this codebase and create a CLAUDE.md file, wh…]
+
+=== yskill_keybindings-help.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "keybindings-help"}
+[user result] Launching skill: keybindings-help
+[user text] # Keybindings Skill
+
+Create or modify `~/.claude/keybindings.json` to customize keyboard shortcuts.
+
+## CRITICAL: Read Before Write
+
+**Always read `~/.claude/keybindings.json` first** (it may not exist yet). Merge changes with existing bindings — never replace the entire file.
+
+- Use **Edit** tool for modifications to existing files
+- Use **Write** tool only if the file does not exist yet
+
+## File Format
+
+```json
+{
+  "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
+  "$docs": "https://code.claude.com/docs/en/keybindings",
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+e": "chat:externalEditor"
+      }
+    }
+  ]
+}
+```
+
+Always include the `$schema` and `$docs` fields.
+
+## Keystroke Syntax
+
+**Modifiers** (combine with `+`):
+- `ctrl` (alias: `control`)
+- `alt` (aliases: `opt`, `option`) — note: `alt` and `meta` are identical in terminals
+- `shift`
+- `meta` — same key as `alt` in terminals (Option key on macOS)
+- `cmd` (aliases: `command`, `super`, `win`) — Command key on macOS, Windows key on Windows, Super key on Linux; not the same as `meta`. Most terminals never send it (only ones that report the Super modifier, such as through the Kitty keyboard protocol or xterm `modifyOtherKeys`), so prefer `ctrl` for bindings that should work everywhere
+
+**Special keys**: `escape`/`esc`, `enter`/`return`, `tab`, `space`, `backspace`, `delete`, `up`, `down`, `left`, `right`
+
+**Chords**: Space-separated keystrokes, e.g. `ctrl+k ctrl+s` (3-second timeout between keystrokes)
+
+**Examples**: `ctrl+shift+p`, `alt+enter`, `ctrl+k ctrl+n`
+
+## Unbinding Default Shortcuts
+
+Set a key to `null` to remove its default binding:
+
+```json
+{
+  "context": "Chat",
+  "bindings": {
+    "ctrl+s": null
+  }
+}
+```
+
+## How User Bindings Interact with Defaults
+
+- User bindings are **additive** — they are appended after the default bindings
+- To **move** a binding to a different key: unbind the old key (`null`) AND add the new binding
+- A context only needs to appear in the user's file if they want to change something in that context
+
+## Common Patterns
+
+### Rebind a key
+To change the external editor shortcut from `ctrl+g` to `ctrl+e`:
+```json
+{
+  "context": "Chat",
+  "bindings": {
+    "ctrl+g": null,
+    "ctrl+e": "chat:externalEditor"
+  }
+}
+```
+
+### Add a chord binding
+```json
+{
+  "context": "Global",
+  "bindings": {
+    "ctrl+k ctrl+t": "app:toggleTodos"
+  }
+}
+```
+
+## Behavioral Rules
+
+1. Only include contexts the user wants to change (minimal overrides)
+2. Validate that actions and contexts are from the known lists below
+3. Warn the user proactively if they choose a key that conflicts with reserved shortcuts or common tools like tmux (`ctrl+b`) and screen (`ctrl+a`)
+4. When adding a new binding for an existing action, the new binding is additive (existing default still works unless explicitly unbound)
+5. To fully replace a default binding, unbind the old key AND add the new one
+
+## Validation
+
+Claude Code validates `~/.claude/keybindings.json` when it loads; warnings go to the debug log. After editing the file, re-check it against the rules below and fix anything that matches.
+
+### Common Issues and Fixes
+
+| Issue | Cause | Fix |
+| --- | --- | --- |
+| `keybindings.json must have a "bindings" array` | Missing wrapper object | Wrap bindings in `{ "bindings": [...] }` |
+| `"bindings" must be an array` | `bindings` is not an array | Set `"bindings"` to an array: `[{ context: ..., bindings: ... }]` |
+| `Unknown context "X"` | Typo or invalid context name | Use exact context names from the Available Contexts table |
+| `"X" is not a modifier, so the binding "Y" ... is ignored` | Error: `X` comes before the key in `Y` but is not a modifier (a typo such as `ctl` for `ctrl`, or two keys joined with `+` instead of a space), so the binding is ignored and every key keeps its current action | Correct the mo [… 250 characters …] JSON uses only the last value |
+| `"X" may not work: ...` | Key conflicts with terminal/OS reserve
+[… 2588 characters …]
+s) | Context |
+| --- | --- | --- |
+| `app:interrupt` | `ctrl+c` | Global |
+| `app:exit` | `ctrl+d` | Global |
+| `app:toggleTodos` | `ctrl+t` | Global |
+| `app:toggleTranscript` | `ctrl+o` | Global |
+| `app:toggleBrief` | `ctrl+shift+b` | Global |
+| `app:toggleReplTab` | (none) | Global |
+| `app:toggleDiffNoiseFilter` | (none) | Global |
+| `app:diffFileListUp` | `ctrl+up`, `meta+up` | Global |
+| `app:diffFileListDown` | `ctrl+down`, `meta+down` | Global |
+| `app:toggleDiffPreSession` | (none) | Global |
+| `app:cycleDiffBase` | `ctrl+x b` | DiffPanel |
+| `app:closeSession` | (none) | Global |
+| `app:redraw` | (none) | Global |
+| `app:openArtifact` | `ctrl+]` | Global |
+| [… 7071 characters …] t+end` | Scroll |
+| `agents:switchView` | `ctrl+s` | Agents |
+| `agents:togglePin` | `ctrl+t` | Agents |
+| `agents:find` | `ctrl+f` | Agents |
+| `agents:nextGroup` | `ctrl+down`, `meta+down` | Agents |
+| `agents:previousGroup` | `ctrl+up`, `meta+up` | Agents |
+| `agents:rename` | `ctrl+r` | Agents |
+
+=== yskill_loop.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "loop"}
+[user result] Launching skill: loop
+[user text] [as in xslash.txt, xslash_loop.text: # /loop — autonomous default with dynamic pacing  The user i…]
+
+=== yskill_plugin-authoring.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "plugin-authoring"}
+[user result] Launching skill: plugin-authoring
+[user text] Base directory for this skill: /tmp/claude-1001/bundled-skills/2.1.354/89de6a4fca2c889d59f294900abbdaca/plugin-authoring
+
+WHERE TO WRITE IT. Write each mod in its own child folder, `$RUN/home/.claude/dev-mods/0518195d-110a-4aa6-8d78-32471bbaf9a6/<mod-name>/`, three files written directly:
+
+- `.claude-plugin/plugin.json`: `{ "name": "<mod-name>", "version": "0.1.0", "description": "<one line>" }`
+- `hooks/hooks.json`: `{ "modules": ["./register.tsx"] }`, one path, relative to that file
+- `hooks/register.tsx` (or `.ts`): the hooks module, `export const register: Register = (on, options) => { ... }`, the type imported from `'claude-code'`
+
+A mod that keeps values in `$.state` has a fourth file, `types/index.d.ts`: its type contract, declaring each value in `interface PluginState` under the mod's name, named in `plugin.json` as `"types": "./types/index.d.ts"`. The module imports its value types from `'../types'`, and `claude plugin validate` holds every `$.state` key the module names to that contract.
+
+WHERE THE TYPES ARE. The engine writes them; there is no command to run. Before the mod has loaded: `/tmp/claude-1001/bundled-skills/2.1.354/89de6a4fca2c889d59f294900abbdaca/plugin-authoring/types/claude-code.d.ts`, this build's API and built-in tools, written as this skill loaded (this process's own folder: after a restart the next load of this skill writes and names a new one). Once the engine has loaded the mod (from this mods folder, or a `--plugin-dir` folder it hot-reloads), `<mod folder>/.claude-plugin/types/` holds the same for the editor: `claude-code/index.d.ts`, the API; `claude-code-tools/index.d.ts`, so `e.tool === "Bash"` narrows `e`; `claude-code-mcp/index.d.ts`, the MCP tools connected when the mod last reloaded; each `dependencies` plugin's contract; and a `tsconfig.json` the mod's own extends, so `tsc -p <mod folder>` type-checks it. The API file carries every event's input and result, every noun and method on `$` with its doc comment and an example, and every element's props, in about 14,000 lines: grep it for the name at hand (`'tool.call'`, `Pane: {`, `export type ToolCallResult`).
+
+WHAT HAPPENS WHEN THE TURN ENDS. Loading this skill through the Skill tool or its slash command starts the engine's watch on the folder that holds the mod folders. In auto while its classifier runs, and in bypass, the first file written under it turns the mods on with nobody asked, unless the person declined earlier. dontAsk neither asks nor loads. In any other mode, that write makes the engine ask the person, once, right then: "Turn on the mods Claude writes in this session?", with `How does this work?` first, then `Turn them on` and `Not now`; no rule or hook answers it. Once on, the folder joins the session's plugin folders and the mod loads when the turn ends, whole, and each later edit  [… 386 characters …] other modes; the question got no pick three times; an organization's policy; an untrusted workspace). A restart loads a folder the person enabled by itself; otherwise its watch starts the next time this skill loads, and a manifest already in the folder counts as that first write when that turn ends.
+
+A reload runs `register` and `session.start` again. `$.state` (the session's) and `$.store` (across sessions) stay; the module's own variables start over. New code meets old values: `shape`, in `reference.md`.
+
+THIS SESSION draws in no terminal of its own: a program started it, and a pane is seated by a surface it attaches, if any. Where hot reloading is off as nobody could be asked, the mod loads in a session started with `--plugin-dir <mod folder>`, or one with the folder named in `CLAUDE_CODE_PLUGIN_DIRS`.
+
+## A mod in one paragraph
+
+`on(event, matcher?, hook)` adds a hook, and every hook is `($, e, next)`: `$` is the engine interface, each call spelled noun then method; `e` is the event's input, a plain frozen value; `next(e)` runs the plugins beneath and then the engine's own behaviour, resolving to the event's result. A hoo
+[… 3253 characters …]
+ule does not load, and a hook whose tree does not validate is such a hook, skipped alone: `<plugin>: ui.render hook skipped: returned the wrong shape (a tree <Component> refuses: <reason>)`. A failed hook of a mod you wrote comes back to you as a notice at your next turn. In any other session those lines go to the debug log alone, as `<plugin>: <line>`. The debug log (`claude --debug`) carries a line for every occurrence and every result the engine refused.
+
+`/tmp/claude-1001/bundled-skills/2.1.354/89de6a4fca2c889d59f294900abbdaca/plugin-authoring/reference.md` is the long form: the full event list, streaming events, `ui.render` in depth, `$.state` contracts, `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS` while developing, `userConfig` options, what a test holds, and Sharing a mod, the GitHub road, done when the person asks, or says yes where this skill offers it: `.claude-plugin/marketplace.json` in its repository and, in the README, `/plugin install <mod> --marketplace <owner>/<repo>`.
+[system text] [SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+Mod hot-reloading is off in this session (nobody could be asked): mods under $RUN/home/.claude/dev-mods/0518195d-110a-4aa6-8d78-32471bbaf9a6 are not loaded.
+</task-notification>
+
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+mcp__plugin-authoring__scan_secrets
+
+# MCP Server Instructions
+
+The following MCP servers have provided instructions for how to use their tools and resources:
+
+## plugin-authoring
+Tools registered by the cc-plugin-plugin-authoring plugin through $.tool.register.
+
+=== yskill_run.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "run"}
+[user result] Launching skill: run
+[user text] Base directory for this skill: /tmp/claude-1001/bundled-skills/2.1.354/71b53f9b444569837c3e6ead1740f4bb/run
+
+**Running means launching the actual app and interacting with it** -
+not the test suite, not an `import` of an internal function and a
+`console.log`. The app as a user (human or programmatic) would meet
+it: the CLI at its command, the server at its socket, the GUI at its
+window.
+
+## First: does a project skill already cover this?
+
+A project skill that launches this app is the repo's verified path -
+its author already cold-started from a Linux container and committed
+what worked: the exact `apt-get` line, the env vars, the patches, the
+driver. Use it instead of rediscovering.
+
+```bash
+d=$PWD; while :; do
+  grep -Hm1 '^description:' "$d"/.claude/skills/*/SKILL.md 2>/dev/null
+  [ -e "$d/.git" ] || [ "$d" = / ] && break
+  d=$(dirname "$d")
+done
+```
+
+- **One describes launching/driving this app** -> read that SKILL.md
+  and follow it verbatim. Don't paraphrase; don't skip the patches.
+- **Mega-repo, several plausible, no clear match** -> ask the user
+  which unit to run.
+- **Stale** (fails on mechanics unrelated to your task) -> tell the
+  user; offer to refresh it via `/run-skill-generator`.
+- **Nothing about running** -> fall back to the patterns below.
+
+## Otherwise: match the shape, use the pattern
+
+Pick the row closest to your project. Each example walks through
+launch + first interaction; ignore any trailing "write the skill"
+section - you're using the recipe, not authoring one.
+
+| Project type | Handle | Example |
+|---|---|---|
+| CLI tool | direct invocation, exit code, stdin/stdout | [examples/cli.md](examples/cli.md) |
+| Web server / API | background launch + `curl` smoke | [examples/server.md](examples/server.md) |
+| TUI / interactive terminal | tmux `send-keys` / `capture-pane` | [examples/tui.md](examples/tui.md) |
+| Electron / desktop GUI | Playwright `_electron` REPL under xvfb | [examples/electron.md](examples/electron.md) |
+| Browser-driven | dev server + `chromium-cli` script | [examples/playwright.md](examples/playwright.md) |
+| Library / SDK | import-and-call smoke script at the package boundary | [examples/library.md](examples/library.md) |
+
+If nothing fits, start from the closest match and adapt. For a web
+app, [examples/playwright.md](examples/playwright.md) - drive it with
+`chromium-cli`, no custom driver needed. For a desktop app,
+[examples/electron.md](examples/electron.md) - it has the `_electron`
+REPL driver skeleton and the tmux wrapping.
+
+## Drive it, don't just launch it
+
+Launching with no interaction proves the entrypoint resolves. That's
+not running the app - it's typechecking with extra steps. Drive it to
+a point where a user would see something:
+
+- CLI -> type a representative command, check the exit code and output.
+- Server -> hit the route the diff touches with `curl`, read the body.
+- TUI -> `send-keys` a navigation, `capture-pane` the result.
+- GUI -> click the button, screenshot the window. **Look at the
+  screenshot.** A blank frame is a failure to launch.
+
+If the fallback pattern didn't work out of the box - you had to
+install packages, set env vars, patch config, or write a driver -
+recommend `/run-skill-generator` in your report so that work gets
+captured as a project skill. If it just worked, don't.
+
+
+=== yskill_simplify.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "simplify"}
+[user result] Launching skill: simplify
+[user text] [as in xskill.txt, xskill_simplify.text: `/simplify → 4 cleanup agents in parallel → apply the fixes`…]
+
+=== yskill_update-config.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "update-config"}
+[user result] Launching skill: update-config
+[user text] [as in xslash.txt, xslash_update-config.text: # Update Config Skill  Modify Claude Code configuration by u…]
+
+=== yskill_workflow-authoring.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xgit.txt, xgit.text: <system-reminder> As you answer the user's questions, you ca…]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity skill
+[system text] [as in xgit.txt, xgit.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "workflow-authoring"}
+[user result] Launching skill: workflow-authoring
+[user text] [as in xskill.txt, xskill_workflow-authoring.text: # Workflow authoring reference  A workflow structures work a…]

@@ -1,0 +1,310 @@
+=== ztl_fable-5-1.text
+--- claude-fable-5-1, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-fable-5-1.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-fable-5-1.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+
+You are powered by the model named Fable 5.1. The exact model ID is claude-fable-5-1. Assistant knowledge cutoff is June 2026.
+
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+CronCreate
+CronDelete
+CronList
+EnterWorktree
+ExitWorktree
+Monitor
+NotebookEdit
+SendMessage
+TaskStop
+WebFetch
+WebSearch
+
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: "medium" for moderate exploration, "very thorough" for multiple locations and naming conventions. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, [… 501 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of [… 5450 characters …] e chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.
+- init: Initialize a new CLAUDE.md file with codebase documentation
+- security-review: Complete a security review of the pending changes on the current branch
+
+<total_tokens>15000000 tokens left</total_tokens>
+
+Today's date is 2026-12-23.
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <total_tokens>14999890 tokens left</total_tokens>
+[system text] First privately list what you need next; then request every item that doesn't depend on another's result in this one response.
+
+=== ztl_fable-5-2.text
+--- claude-fable-5-2, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-fable-5-2.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-fable-5-2.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbp.txt, zbp_fable-5-2.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+
+=== ztl_fable-5.text
+--- claude-fable-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-fable-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-fable-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] […]
+
+You are powered by the model named Fable 5. The exact model ID is claude-fable-5. Assistant knowledge cutoff is January 2026.
+
+[…]
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+[…]
+
+<total_tokens>15000000 tokens left</total_tokens>
+
+Today's date is 2026-12-23.
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <total_tokens>14999890 tokens left</total_tokens>
+
+=== ztl_haiku-4-5.text
+--- claude-haiku-4-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-4-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> # Environment You have been invoked in the…]
+[user text] [as in yeff.txt, yeff_haiku-4-5_low.text: <system-reminder> You are powered by the model named Haiku 4…]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following deferred tools are now avail…]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> Available agent types for the Agent tool: …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following skills are available for use…]
+[user text] <system-reminder>
+<total_tokens>15000000 tokens left</total_tokens>
+</system-reminder>
+[user text] <system-reminder>
+Today's date is 2026-12-23.
+</system-reminder>
+[user text] [as in yeff.txt, yeff_haiku-4-5_low.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[user text] <system-reminder>
+<total_tokens>14999890 tokens left</total_tokens>
+</system-reminder>
+
+=== ztl_mythos-5-1.text
+--- claude-mythos-5-1, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in zbt.txt, zbt_bp_mythos-5-1.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in zbt.txt, zbt_bp_mythos-5-1.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] […]
+
+You are powered by the model named Mythos 5.1. The exact model ID is claude-mythos-5-1. Assistant knowledge cutoff is June 2026.
+
+[…]
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+[…]
+
+<total_tokens>15000000 tokens left</total_tokens>
+
+Today's date is 2026-12-23.
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <total_tokens>14999890 tokens left</total_tokens>
+[system text] First privately list what you need next; then request every item that doesn't depend on another's result in this one response.
+
+=== ztl_mythos-5-2.text
+--- claude-mythos-5-2, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-mythos-5-2.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-mythos-5-2.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbt.txt, zbt_bp_mythos-5-2.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+
+=== ztl_opus-4-8.text
+--- claude-opus-4-8, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-4-8.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-8.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] […]
+
+You are powered by the model named Opus 4.8. The exact model ID is claude-opus-4-8. Assistant knowledge cutoff is January 2026.
+
+[…]
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+[…]
+
+<total_tokens>15000000 tokens left</total_tokens>
+
+Today's date is 2026-12-23.
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <total_tokens>14999890 tokens left</total_tokens>
+
+=== ztl_opus-5-5.text
+--- claude-opus-5-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-5-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-5-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] […]
+
+You are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5. Assistant knowledge cutoff is June 2026.
+
+[…]
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+[…]
+
+Today's date is 2026-12-23.
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+
+=== ztl_opus-5.text
+--- claude-opus-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbp.txt, zbp_opus-5.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <total_tokens>14999890 tokens left</total_tokens>
+
+=== ztl_sonnet-5-5.text
+--- claude-sonnet-5-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-haiku-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-sonnet-5-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbp.txt, zbp_sonnet-5-5.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+
+=== ztl_sonnet-5-6.text
+--- claude-sonnet-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in zab.txt, zab_s56.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in wslow.txt, wslow_sonnet56.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbp.txt, zbp_sonnet-5-6.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+
+=== ztl_sonnet-5.text
+--- claude-sonnet-5, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-sonnet-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-sonnet-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] <system-reminder>
+# Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+</system-reminder>
+
+<system-reminder>
+You are powered by the model named Sonnet 5. The exact model ID is claude-sonnet-5. Assistant knowledge cutoff is January 2026.
+</system-reminder>
+
+<system-reminder>
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+CronCreate
+CronDelete
+CronList
+EnterWorktree
+ExitWorktree
+Monitor
+NotebookEdit
+SendMessage
+TaskStop
+WebFetch
+WebSearch
+</system-reminder>
+
+<system-reminder>
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- Explore: Fast read-only search agent for locating code. Use it to find files by pattern (eg. "src/components/**/*.tsx"), grep for symbols or keywords (eg. "API endpoints"), or answer "where is X defined / which files reference Y." Do NOT use it for code review, design-doc auditing, cross-file consistency checks, or open-ended analysis — it reads excerpts rather than whole files and will miss content past its read window. When calling, specify search breadth: "quick" for a single targeted lookup, "med [… 726 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+</system-reminder>
+
+<system-reminder>
+The following skills are available for use with the Skill tool:
+
+- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of [… 5469 characters …]  a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.
+- init: Initialize a new CLAUDE.md file with codebase documentation
+- security-review: Complete a security review of the pending changes on the current branch
+</system-reminder>
+
+<system-reminder>
+<total_tokens>15000000 tokens left</total_tokens>
+</system-reminder>
+
+<system-reminder>
+Today's date is 2026-12-23.
+</system-reminder>
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}
+[user text] Tool loaded.
+[system text] <system-reminder>
+<total_tokens>14999890 tokens left</total_tokens>
+</system-reminder>
+
+=== ztl_unknown-9.text
+--- claude-unknown-9, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-haiku-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-haiku-5.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] ztl go
+[system text] [as in zbp.txt, zbp_unknown-9.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:SendMessage"}
+[user result] {"type": "tool_reference", "tool_name": "SendMessage"}

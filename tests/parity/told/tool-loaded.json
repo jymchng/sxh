@@ -1,0 +1,74 @@
+{
+ "name": "tool-loaded",
+ "description": "What follows a tool search, by model",
+ "prompt": "ztl go",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "ztl",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:SendMessage"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "fable-5-2",
+   "args": [
+    "--model",
+    "claude-fable-5-2"
+   ]
+  },
+  {
+   "name": "opus-5-5",
+   "args": [
+    "--model",
+    "claude-opus-5-5"
+   ]
+  },
+  {
+   "name": "sonnet-5-6",
+   "args": [
+    "--model",
+    "claude-sonnet-5-6"
+   ]
+  },
+  {
+   "name": "haiku-4-5",
+   "args": [
+    "--model",
+    "claude-haiku-4-5"
+   ]
+  }
+ ]
+}

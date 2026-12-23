@@ -1,0 +1,110 @@
+{
+ "name": "review-fix-headless",
+ "description": "/code-review --fix by the skill's caller",
+ "prompt": "/doctor",
+ "modes": [
+  "text"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "look2",
+    "match": {
+     "last": "The first list is in",
+     "prompt": "AGAIN",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Second:\n```json\n[{\"file\":\"a.go\",\"line\":3,\"summary\":\"S1\",\"failure_scenario\":\"F1\",\"severity\":\"normal\",\"category\":\"bug\"},{\"file\":\"b.go\",\"line\":4,\"summary\":\"S3\",\"failure_scenario\":\"F2\",\"severity\":\"nit\",\"category\":\"bug\"}]\n```\nFixed all."
+      }
+     ]
+    }
+   },
+   {
+    "name": "look",
+    "match": {
+     "last": "The first list is in",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "second reply"
+      }
+     ]
+    }
+   },
+   {
+    "name": "list",
+    "match": {
+     "prompt": "LISTIT",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Here:\n```json\n[{\"file\":\"a.go\",\"line\":3,\"summary\":\"S1\",\"failure_scenario\":\"F1\",\"severity\":\"normal\",\"category\":\"bug\"},{\"file\":\"b.go\",\"line\":4,\"summary\":\"S2\",\"failure_scenario\":\"F2\",\"severity\":\"nit\",\"category\":\"bug\"}]\n```\nFixed S1."
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": ""
+ },
+ "variants": [
+  {
+   "name": "tlist",
+   "prompt": "/code-review LISTIT",
+   "modes": [
+    "tui"
+   ],
+   "tui": [
+    {
+     "preset": "start"
+    },
+    {
+     "preset": "ask"
+    },
+    {
+     "settle": 9000
+    },
+    {
+     "capture": "after"
+    }
+   ]
+  }
+ ]
+}

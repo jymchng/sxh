@@ -1,0 +1,82 @@
+{
+ "name": "environment",
+ "description": "The environment block and what turns parts of it off",
+ "prompt": "parity env",
+ "modes": [
+  "text"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "variants": [
+  {
+   "name": "noenv",
+   "env": {
+    "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1"
+   }
+  },
+  {
+   "name": "nodate",
+   "env": {
+    "CLAUDE_CODE_DISABLE_CURRENT_DATE": "1"
+   }
+  },
+  {
+   "name": "notools",
+   "args": [
+    "--tools",
+    ""
+   ]
+  },
+  {
+   "name": "sys",
+   "args": [
+    "--system-prompt",
+    "REPLACED"
+   ]
+  },
+  {
+   "name": "bare",
+   "args": [
+    "--bare"
+   ]
+  },
+  {
+   "name": "adddir",
+   "args": [
+    "--add-dir",
+    "/usr/share"
+   ]
+  },
+  {
+   "name": "style",
+   "settings": {
+    "outputStyle": "Explanatory"
+   }
+  }
+ ]
+}

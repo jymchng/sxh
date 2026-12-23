@@ -1,0 +1,420 @@
+{
+ "name": "user-words-later",
+ "description": "The user's words handed on later",
+ "prompt": "x",
+ "modes": [
+  "tui"
+ ],
+ "timeout": 170,
+ "files": {
+  ".claude/skills/fsk/SKILL.md": "---\nname: fsk\ndescription: Fork skill\ncontext: fork\n---\nFork body $ARGUMENTS\n",
+  ".claude/skills/inl/SKILL.md": "---\nname: inl\ndescription: Inline skill\n---\nInline body $ARGUMENTS\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "notools",
+    "match": {
+     "tools": false
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "<severity>0</severity>"
+      }
+     ]
+    }
+   },
+   {
+    "name": "hb",
+    "match": {
+     "last": "handback-send-enforce"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "still"
+      }
+     ]
+    }
+   },
+   {
+    "name": "slow",
+    "match": {
+     "prompt": "sub slow",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 12; echo hi",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ans",
+    "match": {
+     "prompt": "zfi slow",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub slow it",
+        "subagent_type": "general-purpose",
+        "name": "helper"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "last": "zsend two",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "helper",
+        "message": "second message",
+        "summary": "go on"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "mid",
+    "match": {
+     "prompt": "zfi mid",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 7; echo hi",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "mid1",
+    "match": {
+     "prompt": "zfi mid",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "nest",
+    "match": {
+     "prompt": "sub nest",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do inner",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "sub do"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "send",
+    "match": {
+     "last": "zsend now",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "helper",
+        "message": "go on please",
+        "summary": "go on"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "an",
+    "match": {
+     "prompt": "zfi named",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose",
+        "name": "helper"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ne",
+    "match": {
+     "prompt": "zfi nested",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub nest it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "lg",
+    "match": {
+     "prompt": "zfi long",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "go",
+    "match": {
+     "last": "spawn now",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "fk",
+    "match": {
+     "prompt": "zfi fork",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub fork it",
+        "subagent_type": "fork"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "wf",
+    "match": {
+     "prompt": "zfi work",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta={name:'w',description:'d'}\nreturn await agent('sub do it')"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 2500
+  }
+ ],
+ "variants": [
+  {
+   "name": "mid",
+   "prompt": "zfi mid one",
+   "tui": [
+    {
+     "preset": "start"
+    },
+    {
+     "preset": "ask"
+    },
+    {
+     "settle": 1500
+    },
+    {
+     "type": "typed while working"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "settle": 12000
+    },
+    {
+     "capture": "after"
+    }
+   ],
+   "settings": {
+    "hooks": {
+     "PreToolUse": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "lines",
+   "prompt": "zfi named\nline two\n\nline four",
+   "settings": {
+    "hooks": {
+     "PreToolUse": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "modes": [
+    "text"
+   ],
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  }
+ ]
+}

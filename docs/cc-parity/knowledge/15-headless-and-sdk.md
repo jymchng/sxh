@@ -143,7 +143,7 @@ Facts confirmed while measuring the changelog rows of [../diff-2.1.341-2.1.346.m
 Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), the string-table diff (S34x-xx, S351-xx) and the live request captures and option lists (W-xx, O-xx) of [../diff-2.1.346-2.1.351.md](../diff-2.1.346-2.1.351.md) against the 2.1.347, 2.1.348, 2.1.349 and 2.1.351 bundles and sxh dev 1eadb1b8.
 
 - `-p`: a background-task notice that arrives after the reply is sent as a second text block of the tool_result turn, the reply text moved before the tool_use<br>source: p-moved-to-background-2.1.351.json, W-14<br>sxh: matching (re-probed 2026-12-17, captures cc-2.1.351/r2-gaps-b/p-moved-to-background-late-notice-2.1.351.txt: 2.1.351 also sends four messages; the merged layout came from the stub repeating a message id; scenario tests/parity/scenarios/movedbg.json)
-- `-p`: a background-task notice that arrives after the reply is sent as a second text block of the tool_result turn, the reply text moved before the tool_use<br>source: p-moved-to-background-2.1.351.json, W-14<br>sxh: gap (separate assistant and user messages)
+- `-p`: a background-task notice that arrives after the reply is sent as a second text block of the tool_result turn, the reply text moved before the tool_use<br>source: p-moved-to-background-2.1.351.json, W-14<br>sxh: matching: 2.1.354 sends them as messages of their own again, as sxh does (parity scenario movedbg, live)
 
 ## Probed in 2.1.351 (r2-probe-dmn, 2026-12-17)
 

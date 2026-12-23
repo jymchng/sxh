@@ -1,0 +1,72 @@
+=== yask_h13.tui
+--- claude-haiku-5-5, 1 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+<session>
+parity ask
+</session>
+
+Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+--- claude-opus-5-6, 1 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity ask
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+
+=== yask_longd.tui
+--- claude-haiku-5-5, 2 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in yask.txt, yask_h13.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity ask
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] AskUserQuestion {"questions": [{"question": "Which?", "header": "Pick", "multiSelect": false, "options": [{"label": "A", "description": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word wor [… 2184 characters …] rd word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "}, {"label": "B", "description": "second"}]}]}
+[user error] <tool_use_error>InputValidationError: A question, label or description (about 2,000 characters at most) or a header (a few words) is too long to show whole, so the user was not shown the question. Shorten it and ask again.</tool_use_error>
+
+=== yask_longh.tui
+--- claude-haiku-5-5, 2 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in yask.txt, yask_h13.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity ask
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] AskUserQuestion {"questions": [{"question": "Which?", "header": "a header that is really very long indeed a header that is really very long indeed a header that is really very long indeed a header that is really very long indeed ", "multiSelect": false, "options": [{"label": "A", "description": "first"}, {"label": "B", "description": "second"}]}]}
+[user error] [as in yask.txt, yask_longd.tui: <tool_use_error>InputValidationError: A question, label or d…]
+
+=== yask_longl.tui
+--- claude-haiku-5-5, 2 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in yask.txt, yask_h13.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity ask
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] AskUserQuestion {"questions": [{"question": "Which?", "header": "Pick", "multiSelect": false, "options": [{"label": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word wor [… 2188 characters …] ord word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ", "description": "first"}, {"label": "B", "description": "second"}]}]}
+[user error] [as in yask.txt, yask_longd.tui: <tool_use_error>InputValidationError: A question, label or d…]
+
+=== yask_longq.tui
+--- claude-haiku-5-5, 2 request(s); tools: none
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in wslowt.txt, wslowt.tui: You are naming a coding session so the user can pick it out …]
+[user text] [as in yask.txt, yask_h13.tui: <tools-used-before-summary>unreadable-tools-used-before-summ…]
+--- claude-opus-5-6, 2 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity ask
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] AskUserQuestion {"questions": [{"question": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word  [… 2183 characters …] d word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ", "header": "Pick", "multiSelect": false, "options": [{"label": "A", "description": "first"}, {"label": "B", "description": "second"}]}]}
+[user error] [as in yask.txt, yask_longd.tui: <tool_use_error>InputValidationError: A question, label or d…]
