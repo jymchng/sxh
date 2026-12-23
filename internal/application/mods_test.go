@@ -514,7 +514,7 @@ export const register = on => {
 func TestModsScanSecretsOffered(t *testing.T) {
 	app := newServicesWith(t, nil)
 	f := fakeOf(t, app)
-	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}}, fake.TextStep{Chunks: []string{"three"}})
 	sess := modSession(t, app)
 	ctx := context.Background()
 	offered := func(i int) bool {
@@ -539,9 +539,19 @@ func TestModsScanSecretsOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	modsWaitTurn(t, app, sess.ID, tr.ID)
-	if !offered(1) {
+	// The user ran the skill: its prompt goes out first, the scan is
+	// offered from the request after it (2.1.354).
+	if offered(1) {
+		t.Fatal("offered with the skill's own prompt")
+	}
+	tr, err = app.TurnSubmit(ctx, sess.ID, "three", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if !offered(2) {
 		var names []string
-		for _, d := range f.Requests()[1].Tools {
+		for _, d := range f.Requests()[2].Tools {
 			names = append(names, d.Name)
 		}
 		t.Fatalf("not offered after the skill loaded: %v", names)

@@ -1,0 +1,45 @@
+{
+ "run": "tools-off/tools.text",
+ "conversations": [
+  {
+   "opening": "truetext zun go",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Edit",
+    "DeferredToolPlaceholder",
+    "Read"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 9044bdbdb39c77494e4fd793491388aed07b16bc315d6dc2f6b11f1f1f310d5c … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text zun go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003cos\u003e\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.\n - In `curl`, send untrusted values with `--form-string`, not `-F`.\n\nYou are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.\n\nToday's date.",
+    "assistant call Bash {\"command\":\"echo a\",\"description\":\"d\"}",
+    "assistant call Write {\"content\":\"a\",\"file_path\":\"/x/y\"}",
+    "assistant call WebFetch {\"prompt\":\"p\",\"url\":\"https://example.com\"}",
+    "assistant call CronCreate {\"cron\":\"* * * * *\",\"prompt\":\"p\"}",
+    "assistant call Skill {\"skill\":\"init\"}",
+    "assistant call TaskStop {\"task_id\":\"x\"}",
+    "assistant call Nope {}",
+    "assistant call EnterWorktree {}",
+    "assistant call AskUserQuestion {}",
+    "assistant call Workflow {\"name\":\"x\"}",
+    "assistant call Monitor {\"command\":\"x\"}",
+    "assistant call ToolSearch {\"query\":\"a\"}",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Write. Write is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Skill. Skill is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: TaskStop. TaskStop is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Nope\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: EnterWorktree. EnterWorktree is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Workflow. Workflow is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Monitor. Monitor is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: ToolSearch. ToolSearch is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e"
+   ]
+  }
+ ]
+}

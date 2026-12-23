@@ -339,7 +339,7 @@ func TestOpus5AgentListing(t *testing.T) {
 		}
 	}
 	defs := []tools.Definition{{Name: "ToolSearch", Description: ccdefs.Description("ToolSearch")}}
-	s := &Services{}
+	s := newPermissionSettingsServices(t)
 	got := s.legacyToolTexts(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-opus-4-8"}, defs)
 	if !strings.Contains(got[0].Description, "Deferred tools appear by name in <system-reminder> messages.") || defs[0].Description != ccdefs.Description("ToolSearch") {
 		t.Fatalf("claude-opus-4-8 ToolSearch text: %q", got[0].Description)

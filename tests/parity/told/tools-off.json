@@ -87,16 +87,16 @@
       },
       {
        "type": "tool_use",
-       "name": "ToolSearch",
+       "name": "Monitor",
        "input": {
-        "query": "a"
+        "command": "x"
        }
       },
       {
        "type": "tool_use",
-       "name": "Monitor",
+       "name": "ToolSearch",
        "input": {
-        "command": "x"
+        "query": "a"
        }
       }
      ]

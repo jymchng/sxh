@@ -1,0 +1,32 @@
+{
+ "run": "edit-results/insert.text",
+ "conversations": [
+  {
+   "opening": "truetext parity edit",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text parity edit",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 8897c369ba3b4c908752804afd5549553f6739acf9d6afa21860d50f38985a05 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Edit {\"file_path\":\"\u003cws\u003e/l.txt\",\"new_string\":\"line 30 text\\nadded\\n\",\"old_string\":\"line 30 text\\n\",\"replace_all\":false}",
+    "user result text The file \u003cws\u003e/l.txt has been updated successfully.\n\nYou may not have seen this part of the file. Its first lines and the lines around your edit:\n1\tline 1 text\n2\tline 2 text\n3\tline 3 text\n...\n28\tline 28 text\n29\tline 29 text\n30\tline 30 text\n[your edit]\n32\tline 31 text\n33\tline 32 text\n34\tline 33 text"
+   ]
+  }
+ ]
+}

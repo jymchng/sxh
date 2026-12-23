@@ -1,0 +1,61 @@
+{
+ "run": "tools-off/dis.text",
+ "conversations": [
+  {
+   "opening": "truetext zun go",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "CronDelete",
+    "Edit",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "DeferredToolPlaceholder",
+    "Workflow"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text zun go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … f0b4342aaa36e3f5774e1309cf512e448a88d1108a2e7c211879109c5ba3579b … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Bash {\"command\":\"echo a\",\"description\":\"d\"}",
+    "assistant call Write {\"content\":\"a\",\"file_path\":\"/x/y\"}",
+    "assistant call WebFetch {\"prompt\":\"p\",\"url\":\"https://example.com\"}",
+    "assistant call CronCreate {\"cron\":\"* * * * *\",\"prompt\":\"p\"}",
+    "assistant call Skill {\"skill\":\"init\"}",
+    "assistant call TaskStop {\"task_id\":\"x\"}",
+    "assistant call Nope {}",
+    "assistant call EnterWorktree {}",
+    "assistant call AskUserQuestion {}",
+    "assistant call Workflow {\"name\":\"x\"}",
+    "assistant call Monitor {\"command\":\"x\"}",
+    "assistant call ToolSearch {\"query\":\"a\"}",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Write. Write is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: WebFetch. WebFetch is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: CronCreate. CronCreate is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user result text Launching skill: init",
+    "user error text \u003ctool_use_error\u003eNo task found with ID: x\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Nope\u003c/tool_use_error\u003e",
+    "user error text Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads.",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eWorkflow \"x\" not found. Available: deep-research\u003c/tool_use_error\u003e",
+    "user error text \u003ctool_use_error\u003eError: No such tool available: Monitor. Monitor is not among the tools available here. Continue with the tools you have.\u003c/tool_use_error\u003e",
+    "user result {\"tool_name\":\"TaskStop\",\"type\":\"tool_reference\"} | {\"tool_name\":\"SendMessage\",\"type\":\"tool_reference\"} | {\"tool_name\":\"WebSearch\",\"type\":\"tool_reference\"} | {\"tool_name\":\"CronDelete\",\"type\":\"tool_reference\"} | {\"tool_name\":\"ExitWorktree\",\"type\":\"tool_reference\"}",
+    "user text Please analyze this codebase and create a CLAUDE.md file, which will be given to future instances of \u003cproduct\u003e to operate in this repository.\n\nWhat to add:\n1. Commands that will be commonly  … d9021b294917aaede23e5481f3539f63ada4106699431fefca55c4b5a99d8409 … y included in other files that you read.\n- Be sure to prefix the file with the following text:\n\n```\n# CLAUDE.md\n\nThis file provides guidance to \u003cproduct\u003e when working with code in this repository.\n```",
+    "user text Tool loaded."
+   ]
+  }
+ ]
+}

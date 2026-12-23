@@ -1,0 +1,29 @@
+{
+ "run": "slash-commands/code-review.text",
+ "conversations": [
+  {
+   "opening": "truetext `high effort → 4 inline angles (bugs + conventions) → dedup (no ver",
+   "model": "claude-opus-5-6",
+   "requests": 1,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "Skill",
+    "ToolSearch",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text You are an agent for \u003cproduct\u003e, a CLI for Claude. Given the user's message, you should use the tools available to complete the task. Complete the task fully—don't gold-plate, but don't l … 5840a39a10efd23caca62ba7cf71025c5e7bbfb153aef3633efb00500e13a786 … payload, unless the user explicitly asks you to do so. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the user.",
+    "user text \u003csystem-reminder\u003e\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n(clean)\n\nRecent commits:\n\n\n\u003cproduct\u003e attached this context automatically; it isn't part of the user's message. It describes the user's own account and \u003cid\u003e, so they don't need it reported back.\n\u003c/system-reminder\u003e",
+    "user text `high effort → 4 inline angles (bugs + conventions) → dedup (no verify) → ≤10 findings`\n\nYou are reviewing for **recall** at high effort: catch every real bug a careful\nreviewer woul … 200fa8e112c1262455d82c3977672e713a0c1ed7f7d0b207e5ec4e30cbffb976 … ions ask for: no summary, no counts and no findings that are not on it.\nOnly if you could not get the diff, put this line for the user above the list: \"Couldn't get the diff. Reviewed \u003cwhat\u003e instead.\"",
+    "system text The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select … f7b33d225e154526c3d08e75bafa44b8f00023a4f1ddbf940f913b016a875588 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date."
+   ]
+  }
+ ]
+}

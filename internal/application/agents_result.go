@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -262,7 +263,7 @@ func (m *AgentsModule) toolsUnnamed(ctx context.Context, readerID, childID strin
 func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[string]bool {
 	named := map[string]bool{}
 	rows, err := m.s.db.SQL().QueryContext(ctx,
-		`SELECT type, content FROM conversation_items WHERE session_id = ? AND rewound_at IS NULL
+		`SELECT created_at, type, content FROM conversation_items WHERE session_id = ? AND rewound_at IS NULL
 		 AND (type IN (?, ?) OR content LIKE '%tools-used-before-summary%' OR content LIKE '%"tools_used"%') ORDER BY seq`,
 		sessionID, string(conversation.ToolCall), string(conversation.AssistantMessage))
 	if err != nil {
@@ -276,10 +277,24 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 		}
 		pending = nil
 	}
+	// What was stored when the request in flight went out is in it, though
+	// no response follows yet.
+	asked := m.s.askedAt(sessionID)
+	inFlight := func() {
+		flush()
+		asked = math.MaxInt64
+	}
+	if asked == 0 {
+		asked = math.MaxInt64
+	}
 	for rows.Next() {
+		var at int64
 		var typ, raw string
-		if rows.Scan(&typ, &raw) != nil {
+		if rows.Scan(&at, &typ, &raw) != nil {
 			break
+		}
+		if at > asked {
+			inFlight()
 		}
 		var c struct {
 			Name       string   `json:"name"`
@@ -318,6 +333,9 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 			}
 			pending = append(pending, names...)
 		}
+	}
+	if asked != math.MaxInt64 { // nothing came after the request
+		flush()
 	}
 	return named
 }

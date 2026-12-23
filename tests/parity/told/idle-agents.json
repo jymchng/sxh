@@ -177,7 +177,7 @@
        "type": "tool_use",
        "name": "Read",
        "input": {
-        "file_path": "/etc/hostname"
+        "file_path": "{{orking directory: (\\S+)}}/host.txt"
        }
       }
      ]
@@ -366,5 +366,8 @@
     }
    ]
   }
+ },
+ "files": {
+  "host.txt": "host\n"
  }
 }

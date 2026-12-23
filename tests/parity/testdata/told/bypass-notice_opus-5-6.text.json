@@ -1,0 +1,55 @@
+{
+ "run": "bypass-notice/opus-5-6.text",
+ "conversations": [
+  {
+   "opening": "truetext zbp go",
+   "model": "claude-opus-5-6",
+   "requests": 3,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text zbp go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 759d408e3982da7640fc6e6eeb8857047c28e0e87e34397f72f2d3e48d995e65 … te tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.\n\nToday's date.",
+    "assistant call Agent {\"description\":\"d\",\"prompt\":\"zbsub do it\",\"subagent_type\":\"general-purpose\"}",
+    "user result text Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: \u003cid\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cid\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: \u003ctasks\u003e/\u003cid\u003e\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.",
+    "assistant text ok done",
+    "user text \u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cid\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003cid\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e\u003ctasks\u003e/\u003cid\u003e\u003c/output-file\u003e\n\u003cstatus\u003ecompleted\u003c/status\u003e\n\u003csummary\u003eAgent \"d\" finished\u003c/summary\u003e\n\u003cnote\u003eA task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.\u003c/note\u003e\n\u003cresult\u003esub done\u003c/result\u003e\n\u003cusage\u003e\u003csubagent_tokens\u003e\u003cn\u003e\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e\u003cn\u003e\u003c/duration_ms\u003e\u003c/usage\u003e\n\u003c/task-notification\u003e\n\u003c/system-reminder\u003e"
+   ]
+  },
+  {
+   "opening": "truetext zbsub do it",
+   "model": "claude-opus-5-6",
+   "requests": 1,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "Read",
+    "Skill",
+    "ToolSearch",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text You are an agent for \u003cproduct\u003e, a CLI for Claude. Given the user's message, you should use the tools available to complete the task. Complete the task fully—don't gold-plate, but don't l … 5840a39a10efd23caca62ba7cf71025c5e7bbfb153aef3633efb00500e13a786 … payload, unless the user explicitly asks you to do so. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the user.",
+    "user text zbsub do it",
+    "system text The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select … fe360595687cbc24b2c9067f7099a003672036766768d5f22746a78847944af6 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date."
+   ]
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "run": "small-model/goal_with.text",
+ "conversations": [
+  {
+   "opening": "falsetext \u003ccommand-name\u003e/goal\u003c/command-name\u003e\n            \u003ccommand-message\u003egoal\u003c/",
+   "model": "claude-haiku-5-5",
+   "requests": 1,
+   "tools": [],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text You are evaluating a stop-condition hook in \u003cproduct\u003e. Read the conversation transcript carefully, then judge whether the user-provided condition is satisfied.\n\n\"ok\" decides what happens n … 44218ccae4161c490fd34a476e28b2c3b51ae0f482ce5a11d695ae202f23855c …  write \"reason\" for the person who set the goal: one or two short sentences that say what ended it and what work is left. If the work is done, leave out \"unfinished\", even if the limit has passed too.",
+    "user text \u003ccommand-name\u003e/goal\u003c/command-name\u003e\n            \u003ccommand-message\u003egoal\u003c/command-message\u003e\n            \u003ccommand-args\u003efinish it\u003c/command-args\u003e",
+    "user text \u003clocal-command-stdout\u003eGoal set: finish it\u003c/local-command-stdout\u003e",
+    "user text A session-scoped Stop hook is now active with condition: \"finish it\". Briefly acknowledge the goal, then immediately start (or continue) working toward it — treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met — do not tell the user to run `/goal clear` after success; that's only for clearing a goal early.",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 8897c369ba3b4c908752804afd5549553f6739acf9d6afa21860d50f38985a05 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant text ok done",
+    "user text Based on the conversation transcript above, has the following stopping condition been satisfied? Answer based on transcript evidence only.\n\nTurns worked since the goal was set: 1. A limit such as \"stop after 20 turns\" is met only once this number reaches it, whatever the assistant says. Judge any other limit from the transcript.\n\nCondition: finish it\n\nARGUMENTS: {\"session_id\":\"\u003cid\u003e\",\"transcript_path\":\"\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e.jsonl\",\"cwd\":\"\u003cws\u003e\",\"prompt_id\":\"\u003cid\u003e\",\"permission_mode\":\"default\",\"effort\":{\"level\":\"medium\"},\"model\":\"claude-opus-5-6\",\"context_window\":{\"context_window_size\":1000000},\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"last_assistant_message\":\"ok done\",\"background_tasks\":[],\"session_crons\":[]}"
+   ]
+  },
+  {
+   "opening": "truetext \u003ccommand-name\u003e/goal\u003c/command-name\u003e\n            \u003ccommand-message\u003egoal\u003c/c",
+   "model": "claude-opus-5-6",
+   "requests": 1,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text \u003ccommand-name\u003e/goal\u003c/command-name\u003e\n            \u003ccommand-message\u003egoal\u003c/command-message\u003e\n            \u003ccommand-args\u003efinish it\u003c/command-args\u003e",
+    "user text \u003clocal-command-stdout\u003eGoal set: finish it\u003c/local-command-stdout\u003e",
+    "user text A session-scoped Stop hook is now active with condition: \"finish it\". Briefly acknowledge the goal, then immediately start (or continue) working toward it — treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met — do not tell the user to run `/goal clear` after success; that's only for clearing a goal early.",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 8897c369ba3b4c908752804afd5549553f6739acf9d6afa21860d50f38985a05 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date."
+   ]
+  }
+ ]
+}

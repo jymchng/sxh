@@ -84,8 +84,9 @@ type sendNowState struct {
 
 type livePhase struct {
 	turnID   string
-	sampling bool   // a model call is in flight
-	callID   string // the tool call being executed
+	sampling bool      // a model call is in flight
+	asked    time.Time // when the latest model call went out
+	callID   string    // the tool call being executed
 	tool     string
 }
 
@@ -127,6 +128,18 @@ func (s *Services) setPhase(info agent.TurnInfo, f func(p *livePhase)) {
 		st.live[info.SessionID] = p
 	}
 	f(p)
+}
+
+// askedAt is when the running turn of a session last called its model, in
+// nanoseconds (0: no turn runs, or it did not call yet).
+func (s *Services) askedAt(sessionID string) int64 {
+	st := s.sendNowState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if p := st.live[sessionID]; p != nil && !p.asked.IsZero() {
+		return p.asked.UnixNano()
+	}
+	return 0
 }
 
 func (s *Services) phase(sessionID, turnID string) livePhase {
@@ -185,7 +198,7 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 	tail = &agent.Hooks{
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{
 			func(_ context.Context, cs *agent.CallState) error {
-				s.setPhase(cs.TurnInfo, func(p *livePhase) { p.sampling, p.callID, p.tool = true, "", "" })
+				s.setPhase(cs.TurnInfo, func(p *livePhase) { p.sampling, p.asked, p.callID, p.tool = true, time.Now(), "", "" })
 				// The request is about to go out (Claude Code's
 				// system/status "requesting" before every model request).
 				s.events.Optional(context.Background(), cs.SessionID, event.ModelRequesting, map[string]any{

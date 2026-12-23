@@ -352,9 +352,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "TaskStop",
+       "name": "Bash",
        "input": {
-        "task_id": "slowy"
+        "command": "sleep 1",
+        "description": "w"
        }
       }
      ]
@@ -373,7 +374,7 @@
        "type": "tool_use",
        "name": "TaskStop",
        "input": {
-        "task_id": "nope"
+        "task_id": "slowy"
        }
       }
      ]
@@ -390,9 +391,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "TaskStop",
+       "name": "Bash",
        "input": {
-        "task_id": "{{agentId: (\\w+)}}"
+        "command": "sleep 1",
+        "description": "w"
        }
       }
      ]
@@ -411,7 +413,7 @@
        "type": "tool_use",
        "name": "TaskStop",
        "input": {
-        "task_id": "{{agentId: (\\w+)}}"
+        "task_id": "nope"
        }
       }
      ]
@@ -428,12 +430,9 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "Agent",
+       "name": "TaskStop",
        "input": {
-        "description": "fast one",
-        "prompt": "ztskid quick",
-        "run_in_background": true,
-        "name": "fasty"
+        "task_id": "{{agentId: (\\w+)}}"
        }
       }
      ]
@@ -452,7 +451,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 3",
+        "command": "sleep 1",
         "description": "w"
        }
       }
@@ -472,7 +471,7 @@
        "type": "tool_use",
        "name": "TaskStop",
        "input": {
-        "task_id": "fasty"
+        "task_id": "{{agentId: (\\w+)}}"
        }
       }
      ]
@@ -489,9 +488,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "TaskStop",
+       "name": "Bash",
        "input": {
-        "task_id": "{{agentId: (\\w+)}}"
+        "command": "sleep 1",
+        "description": "w"
        }
       }
      ]
@@ -508,9 +508,12 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "Workflow",
+       "name": "Agent",
        "input": {
-        "script": "export const meta = {name:'wf-one', description:'A flow'}\nawait agent('ztskid c')\n"
+        "description": "fast one",
+        "prompt": "ztskid quick",
+        "run_in_background": true,
+        "name": "fasty"
        }
       }
      ]
@@ -529,7 +532,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 1",
+        "command": "sleep 3",
         "description": "w"
        }
       }
@@ -549,7 +552,7 @@
        "type": "tool_use",
        "name": "TaskStop",
        "input": {
-        "task_id": "nope"
+        "task_id": "fasty"
        }
       }
      ]
@@ -568,7 +571,7 @@
        "type": "tool_use",
        "name": "TaskStop",
        "input": {
-        "task_id": "{{Task ID: (\\w+)}}"
+        "task_id": "{{agentId: (\\w+)}}"
        }
       }
      ]
@@ -585,9 +588,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "TaskStop",
+       "name": "Bash",
        "input": {
-        "task_id": "{{Task ID: (\\w+)}}"
+        "command": "sleep 1",
+        "description": "w"
        }
       }
      ]
@@ -604,11 +608,9 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "Bash",
+       "name": "Workflow",
        "input": {
-        "command": "sleep 52",
-        "description": "B two",
-        "run_in_background": true
+        "script": "export const meta = {name:'wf-one', description:'A flow'}\nawait agent('ztskid c')\n"
        }
       }
      ]
@@ -625,12 +627,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "Monitor",
+       "name": "Bash",
        "input": {
-        "command": "while true; do sleep 5; done",
-        "description": "watch it",
-        "timeout_ms": 60000,
-        "persistent": false
+        "command": "sleep 1",
+        "description": "w"
        }
       }
      ]
@@ -661,6 +661,106 @@
      "prompt": "zts go",
      "tools": true,
      "step": 31
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Task ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s32",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 32
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Task ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s33",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 33
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 52",
+        "description": "B two",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s34",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 34
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "while true; do sleep 5; done",
+        "description": "watch it",
+        "timeout_ms": 60000,
+        "persistent": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s35",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 35
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s36",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 36
     },
     "reply": {
      "content": [

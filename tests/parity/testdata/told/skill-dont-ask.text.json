@@ -1,0 +1,37 @@
+{
+ "run": "skill-dont-ask.text",
+ "conversations": [
+  {
+   "opening": "truetext parity sk",
+   "model": "claude-opus-5-6",
+   "requests": 4,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text parity sk",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 085d1a6e5cd29526310ae0f5fe0940289697379dc1a66d4ab365f09368faaac3 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Skill {\"skill\":\"osk\"}",
+    "user error text Permission to use Skill has been denied because \u003cproduct\u003e is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. Execute skill: osk. The user can add the allow rule Skill(osk) to .\u003cproduct\u003e/settings.local.json to let it run without asking.",
+    "assistant call Skill {\"skill\":\"psk\"}",
+    "user result text Launching skill: psk",
+    "user text Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/psk\n\nDo it plainly.",
+    "assistant call Skill {\"args\":\"a b\",\"skill\":\"update-config\"}",
+    "user error text Permission to use Skill has been denied because \u003cproduct\u003e is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. Execute skill: update-config. The user can add the allow rule Skill(update-config) to .\u003cproduct\u003e/settings.local.json to let it run without asking."
+   ]
+  }
+ ]
+}

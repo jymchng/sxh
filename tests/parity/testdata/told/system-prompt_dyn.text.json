@@ -1,0 +1,33 @@
+{
+ "run": "system-prompt/dyn.text",
+ "conversations": [
+  {
+   "opening": "truetext parity sys",
+   "model": "claude-opus-5-6",
+   "requests": 1,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 50ffc11d67f6cae0c3fb5c25426abf483ad9c2830854dd97cffb905f9f61ceb5 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text \u003csystem-reminder\u003e\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.\n\nContents of \u003cws\u003e/CLAUDE.md (project instructions, checked into the codebase):\n\n# Rules\n- Rule one\n\u003c/system-reminder\u003e",
+    "user text \u003csystem-reminder\u003e\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? .\u003cproduct\u003e/\n?? .\u003cproduct\u003e/\n?? CLAUDE.md\n\nRecent commits:\n\n\n\u003cproduct\u003e attached this context automatically; it isn't part of the user's message. It describes the user's own account and \u003cid\u003e, so they don't need it reported back.\n\u003c/system-reminder\u003e",
+    "user text \u003csystem-reminder\u003e\n# Memory\n\nYou have a persistent file-based memory at `\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/`. This directory already exists — write to it directly with the Write t … cbad62688b4cf8a81d29b19259c386b6361c7dda12d07946475332f97031d0a9 … tion, or flag, verify it still exists before recommending it.\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request.\n\u003c/system-reminder\u003e",
+    "user text parity sys",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: true\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003cos … 821c7cd8cfcaf0df0d2cd12b8a86a644f1c700558a45b1bb96d10a56773a7b3d … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date."
+   ]
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "run": "system-prompt/simple.text",
+ "conversations": [
+  {
+   "opening": "truetext parity sys",
+   "model": "claude-opus-5-6",
+   "requests": 1,
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text CWD: \u003cws\u003e\nDate: \u003cdate\u003e",
+    "user text parity sys"
+   ]
+  }
+ ]
+}

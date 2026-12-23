@@ -289,6 +289,7 @@ func fillFound(input json.RawMessage, req *Request) json.RawMessage {
 		return input
 	}
 	var text strings.Builder
+	text.WriteString(req.SystemText() + "\n")
 	for _, m := range req.Messages {
 		text.WriteString(m.Text() + "\n")
 	}
