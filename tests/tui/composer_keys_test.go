@@ -16,6 +16,7 @@ const (
 	hintQueuedSelect    = "Press up to select a queued message, then Enter to edit it" // gone in Claude Code 2.1.337
 	envQueueSelectFlow  = "SXH_KB_COHESION_FIXES=1"
 	queuedRowMark       = "Queued"
+	takingBackMark      = "Taking your message back"
 	footerTasksFocused  = "enter to view tasks"
 	footerTasksUnfocus  = "↓ to manage"
 	tasksDialogHint     = "esc to close"
@@ -60,7 +61,8 @@ func TestComposerQueueTakeAllBack(t *testing.T) {
 	term.Checkpoint("queued")
 
 	term.Send(harness.KeyUp)
-	s = term.WaitGone(queuedRowMark)
+	term.WaitGone(queuedRowMark)
+	s = term.WaitGone(takingBackMark) // the daemon is handing the prompts back
 	a, b := s.LastRow("queued-alpha"), s.LastRow("queued-beta")
 	if a < 0 || b != a+1 || s.Count("queued-alpha") != 1 {
 		t.Fatalf("want the two prompts back in the composer on consecutive rows (rows %d, %d):\n%s", a, b, s.Framed())
