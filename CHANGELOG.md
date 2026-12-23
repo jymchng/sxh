@@ -11,6 +11,7 @@
 - **`/code-review --fix`** takes a second look after its fixes.
 - **WorktreeCreate and WorktreeRemove hooks** work outside git repositories.
 - **`sxh -p "/command"`** answers for built-in commands, or says that they need the terminal.
+- **Transcripts** name the permission mode on each prompt that starts a turn, as Claude Code's do.
 - **Fixed:** a short Bash timeout was reported as a background start.
 - **Fixed:** TaskStop names what it stopped, and a stopped workflow no longer sends a second notice.
 

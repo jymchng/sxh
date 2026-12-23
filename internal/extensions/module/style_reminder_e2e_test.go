@@ -3,6 +3,8 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -33,14 +35,21 @@ func TestStyleReminderTexts(t *testing.T) {
 		return ""
 	}
 	e := fullEnv(t, nil, func(c *config.Config) { c.Permissions.AllowBypass = true })
+	// The command ends once the test makes this file, after the turn.
+	end := filepath.Join(t.TempDir(), "end")
+	command, err := json.Marshal(map[string]any{"command": "until [ -e '" + end + "' ]; do sleep 0.1; done", "description": "d", "run_in_background": true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "notice", Match: "<task-notification>", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
 		{Name: "sub", Match: "zpsub", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"sub done"}}}},
 		{Name: "agent", Match: "start one", Then: "repeat_last", Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{{Name: "Agent", Args: json.RawMessage(`{"description":"d","prompt":"zpsub do","subagent_type":"general-purpose"}`)}}},
 			{Text: []string{"ok"}},
 		}},
 		{Name: "main", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{Name: "Bash", Args: json.RawMessage(`{"command":"sleep 2","description":"d","run_in_background":true}`)}}},
+			{ToolCalls: []fake.ToolCall{{Name: "Bash", Args: command}}},
 			{Text: []string{"ok"}},
 		}},
 	}})
@@ -51,9 +60,12 @@ func TestStyleReminderTexts(t *testing.T) {
 	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
-	waitFor(t, "the turn of the notification", func() bool { return len(e.d.Fake().RequestsFor("main")) == 3 })
+	if err := os.WriteFile(end, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the turn of the notification", func() bool { return len(e.d.Fake().RequestsFor("notice")) > 0 })
 	var got []string
-	for _, r := range e.d.Fake().RequestsFor("main") {
+	for _, r := range append(e.d.Fake().RequestsFor("main"), e.d.Fake().RequestsFor("notice")...) {
 		got = append(got, last(r))
 	}
 	if want := []string{plain, waiting, ""}; strings.Join(got, "|") != strings.Join(want, "|") {
