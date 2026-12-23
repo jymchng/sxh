@@ -194,7 +194,9 @@ shows moejs has all of them (`TestHostObjects`).
 
 ## 7. Decisions for the owner
 
-1. Wait, as with ekuma, with moejs as the first candidate? (Recommended.)
+1. Wait, as with ekuma, with moejs as the first candidate? **Yes: stay on
+   goja** (owner, 2026-12-23). Look again at a stable moejs release that
+   has the async context.
 2. May the async context be proposed to moejs upstream? **No** (owner,
    2026-12-23). Nothing was sent. The patch stays in the spike.
 
