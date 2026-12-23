@@ -212,11 +212,10 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "SendMessage",
+       "name": "Bash",
        "input": {
-        "to": "turtle",
-        "message": "again",
-        "summary": "ask for a bit more"
+        "command": "sleep 2; true",
+        "description": "Run"
        }
       }
      ]
@@ -233,10 +232,11 @@
      "content": [
       {
        "type": "tool_use",
-       "name": "Bash",
+       "name": "SendMessage",
        "input": {
-        "command": "sleep 14; true",
-        "description": "Run"
+        "to": "turtle",
+        "message": "again",
+        "summary": "ask for a bit more"
        }
       }
      ]
@@ -247,6 +247,26 @@
     "match": {
      "prompt": "parity send",
      "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 14; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m10",
+    "match": {
+     "prompt": "parity send",
+     "step": 10,
      "tools": true
     },
     "reply": {
@@ -264,10 +284,10 @@
     }
    },
    {
-    "name": "m10",
+    "name": "m11",
     "match": {
      "prompt": "parity send",
-     "step": 10,
+     "step": 11,
      "tools": true
     },
     "reply": {
