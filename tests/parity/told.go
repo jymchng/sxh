@@ -147,7 +147,7 @@ func ToldOf(res *Result) *Told {
 			add(fmt.Sprint(m["role"]), m["content"])
 			if i == 0 {
 				for _, s := range toldBlocks(n, m["content"]) {
-					if !strings.HasPrefix(s, "text <system-reminder>") {
+					if !strings.HasPrefix(s, "text <system-reminder") { // also those with an id
 						first = summaryTools.ReplaceAllString(s, "")
 						break
 					}

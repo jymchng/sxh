@@ -61,6 +61,21 @@
     }
    },
    {
+    "name": "inner",
+    "match": {
+     "prompt": "sub do inner"
+    },
+    "reply": {
+     "delay_ms": 2500,
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
     "name": "sub",
     "match": {
      "prompt": "sub do"

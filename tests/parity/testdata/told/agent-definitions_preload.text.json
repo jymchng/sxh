@@ -2,7 +2,7 @@
  "run": "agent-definitions/preload.text",
  "conversations": [
   {
-   "opening": "truetext \u003csystem-reminder id=\"\u003cid\u003e\"\u003e\nBackground recorded in the coordinator sess",
+   "opening": "truetext sub do it",
    "model": "claude-opus-5-6",
    "requests": 4,
    "tools": [

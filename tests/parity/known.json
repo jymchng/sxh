@@ -290,6 +290,17 @@
   "sxh_only": "^-( /)? ?init: Initialize a new AGENTS\\.md file with codebase documentation$"
  },
  {
+   "id": "b-attribution-legacy-newline",
+   "class": "b",
+   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+   "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+   "title": "The last reminder of the older models' first message ends with a newline (owner decision, see b-attribution)",
+   "note": "The reminder right before the prompt ends with a line break: Claude Code's attribution reminder, and as sxh adds none, its date reminder.",
+   "location": "internal/providers/noteorder.go",
+   "cc": "^<system-reminder>\\nToday's date is ",
+   "sxh_only": "^$"
+ },
+ {
   "id": "b-attribution-heal-shift",
   "field": "^body\\.messages\\[0\\]\\.content\\[[67]\\]\\.text$",
   "class": "b",
