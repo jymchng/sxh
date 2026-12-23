@@ -17,7 +17,7 @@ func TestRowsWakeupAsClaudeCode(t *testing.T) {
 		"id": "sch_1", "prompt": "Check /tmp/tui-tests.log (prc_ed035ad7870e)", "kind": "once", "created_by": "agent", "enabled": true}}, nil, nil)
 	meta := map[string]string{"source": "schedule", "trigger": "ScheduleWakeup", "schedule_id": "sch_1"}
 	f.turn("t1", meta, state.TurnRunning)
-	f.item("u", "t1", state.ItemUser, map[string]any{"text": "[scheduled wake-up you set earlier] Check /tmp/tui-tests.log (prc_ed035ad7870e)"})
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "Check /tmp/tui-tests.log (prc_ed035ad7870e)"})
 	f.item("a", "t1", state.ItemAssistant, map[string]any{"text": "The log says ok."})
 	f.turn("t1", meta, state.TurnCompleted)
 	want := "∷ Agent resuming /loop wakeup (" + t0.Add(-10e9).Local().Format("Jan 2 3:04pm") + ")"
@@ -26,7 +26,7 @@ func TestRowsWakeupAsClaudeCode(t *testing.T) {
 		if !strings.Contains(out, "\n"+want+"\n") && !strings.HasPrefix(out, want+"\n") {
 			t.Fatalf("detailed=%v: wake-up row %q missing:\n%s", detailed, want, out)
 		}
-		for _, not := range []string{"Scheduled wake-up", "prc_ed035ad7870e", "scheduled wake-up you set earlier"} {
+		for _, not := range []string{"Scheduled wake-up", "prc_ed035ad7870e", "tui-tests.log"} {
 			if strings.Contains(out, not) {
 				t.Fatalf("detailed=%v: %q shown:\n%s", detailed, not, out)
 			}

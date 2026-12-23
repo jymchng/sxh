@@ -28,11 +28,17 @@ func (m *workspaceModule) gitStatusContext(ctx context.Context, info agent.TurnI
 	if info.WorkspacePath == "" {
 		return "", nil
 	}
-	// A custom system prompt (--system-prompt) also drops the git status
-	// snapshot, as in Claude Code ("--system-prompt in -p also drops…").
+	// A system prompt that replaces the default one (--system-prompt, the
+	// main-thread agent's) also drops the git status snapshot in -p; an
+	// interactive session keeps it (Claude Code 2.1.354, live, zsys).
 	if m.s != nil && m.s.repos != nil {
 		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil {
-			if sess.Config[ConfigSystemPromptReplace] == "true" {
+			if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+				if _, agentPrompt := m.s.withMainAgent(sess); agentPrompt != "" || sess.Config[ConfigSystemPromptReplace] == "true" {
+					return "", nil
+				}
+			}
+			if m.s.noGitInstructions(ctx, info) {
 				return "", nil
 			}
 			// Claude Code's Explore and Plan agents start without the

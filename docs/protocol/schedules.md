@@ -103,8 +103,9 @@ its row, so each due time fires at most once, then its prompt is
 submitted to the session queue: the turn starts at once when the
 session is idle and is queued behind a running turn. Turns carry
 `source: "schedule"` and `metadata: {trigger: "schedule" | "ScheduleWakeup",
-schedule_id}`; an agent wake-up's input is prefixed
-`[scheduled wake-up you set earlier] `.
+schedule_id}`; the input is the schedule's prompt as it is, an agent
+wake-up's too (before 0.1.118 it was prefixed with
+`[scheduled wake-up you set earlier] `).
 
 - A **wake-up** is due at a whole minute: the one after the delay asked
   for, or an earlier one that still finds the prompt cache warm (Claude

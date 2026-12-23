@@ -388,26 +388,26 @@ func TypesDelta(announced string, defs []Definition) (string, string) {
 		}
 		return "Available agent types for the Agent tool:\n" + state + ParallelAgentsNote, state
 	}
-	had := map[string]string{} // line -> name
+	// By name: a type whose description changed (another model's text of
+	// Explore) is no new type (Claude Code 2.1.354, live, zhk).
+	had := map[string]bool{}
 	for _, l := range strings.Split(announced, "\n") {
 		if name, _, ok := strings.Cut(strings.TrimPrefix(l, "- "), ":"); ok && strings.HasPrefix(l, "- ") {
-			had[l] = name
+			had[name] = true
 		}
 	}
-	now := map[string]bool{}
 	names := map[string]bool{}
 	var added []string
 	for _, l := range lines {
-		now[l] = true
 		name, _, _ := strings.Cut(strings.TrimPrefix(l, "- "), ":")
 		names[name] = true
-		if _, ok := had[l]; !ok {
+		if !had[name] {
 			added = append(added, l)
 		}
 	}
 	var removed []string
-	for l, name := range had {
-		if !now[l] && !names[name] {
+	for name := range had {
+		if !names[name] {
 			removed = append(removed, name)
 		}
 	}

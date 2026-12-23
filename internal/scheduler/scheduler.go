@@ -894,12 +894,13 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	if s.deps.Expand != nil {
 		prompt = s.deps.Expand(ctx, sch.SessionID, prompt)
 	}
-	input, kind := prompt, KindScheduled
+	// The prompt is the turn's text as it is (Claude Code 2.1.354, live);
+	// what started the turn is in its metadata.
+	kind := KindScheduled
 	if sch.Kind == KindOnce && sch.CreatedBy == CreatedByAgent {
-		input = "[scheduled wake-up you set earlier] " + prompt
 		kind = KindWakeup
 	}
-	turnID, enqErr := s.deps.Enqueue(ctx, sch.SessionID, input, SourceSchedule, map[string]string{
+	turnID, enqErr := s.deps.Enqueue(ctx, sch.SessionID, prompt, SourceSchedule, map[string]string{
 		MetaKind: kind, MetaScheduleID: sch.ID,
 	})
 	if enqErr != nil && (errors.Is(enqErr, ErrShuttingDown) || ctx.Err() != nil) {

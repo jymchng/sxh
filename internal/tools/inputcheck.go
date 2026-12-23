@@ -86,17 +86,17 @@ func CoerceInput(schema, input json.RawMessage) json.RawMessage {
 
 // ReplayedInput is a call's input as the conversation keeps it: with the
 // strings converted (CoerceInput) once the input passed its check, else
-// as the model wrote it. A string for Read's limit stays one (2.1.354,
-// live, zextra and zstrict).
+// as the model wrote it. A string for Read's limit and for CronCreate's
+// recurring stays one (2.1.354, live, zextra and zstrict).
 func ReplayedInput(tool string, schema, input json.RawMessage) json.RawMessage {
 	out := CoerceInput(schema, input)
 	if string(out) == string(input) || CheckInput(tool, schema, input) != "" {
 		return input
 	}
-	if tool == "Read" {
+	if k := map[string]string{"Read": "limit", "CronCreate": "recurring"}[tool]; k != "" {
 		var was, is map[string]json.RawMessage
-		if json.Unmarshal(input, &was) == nil && json.Unmarshal(out, &is) == nil && jsonKind(was["limit"]) == "string" {
-			is["limit"] = was["limit"]
+		if json.Unmarshal(input, &was) == nil && json.Unmarshal(out, &is) == nil && jsonKind(was[k]) == "string" {
+			is[k] = was[k]
 			if b, err := json.Marshal(is); err == nil {
 				return b
 			}

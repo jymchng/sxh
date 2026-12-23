@@ -275,6 +275,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// silent counts the turn's tool steps in a row whose response had no
 	// text for the user (silenceNudge).
 	silent := 0
+	// nudged counts the silence nudges since the last text.
+	nudged := 0
 	// loweredAt is the iteration whose call was made again with the
 	// output limit the provider stated when it refused max_tokens.
 	loweredAt := 0
@@ -995,10 +997,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if strings.TrimSpace(text) == "" {
 			silent++
 		} else {
-			silent = 0
+			silent, nudged = 0, 0
 		}
-		if silent >= SilenceNudgeSteps && silenceNudge(settings) {
+		if silent >= SilenceNudgeSteps && nudged < SilenceNudgeMost && silenceNudge(settings) {
 			silent = 0
+			nudged++
 			notes = append(notes, SilenceNudgeText)
 		}
 		for _, n := range notes {
@@ -1535,6 +1538,11 @@ const SilenceNudgeText = "The user hasn't heard from you in a while. As you cont
 // does not reset it).
 const SilenceNudgeSteps = 5
 
+// SilenceNudgeMost is how many nudges follow each other without a text
+// for the user; a text and a new turn start over (2.1.354, live,
+// zquiet).
+const SilenceNudgeMost = 3
+
 // silenceNudge reports whether the turn's model call gets the silence
 // nudge: the main conversation (not a subagent or a teammate) of a model
 // Claude Code gives it to (ccprompt.SilenceNudge).
@@ -1636,7 +1644,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	sctx := ctx
 	// A bare prompt has no section to move out.
 	bare := settings.Bare && !replace && !settings.Subagent
-	if settings.ExcludeDynamic && !replace && !bare {
+	moved := settings.ExcludeDynamic && settings.Headless && !replace && !bare
+	if moved {
 		sctx, dyn = withDynamicCollector(ctx)
 	}
 	sections, err := hooks.contextSections(sctx, info)
@@ -1649,7 +1658,11 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if dyn != nil {
 		// The workspace root is not in the system prompt: it goes in the
 		// environment notice (a mid-conversation system message).
-		asm.dynamic = append(asm.dynamic, dyn.reminder(""))
+		asm.dynamic = append(asm.dynamic, dyn.reminders()...)
+	}
+	if n := len(asm.dynamic); n > 0 {
+		// Claude Code ends its user context with a newline.
+		asm.dynamic[n-1] += "\n"
 	}
 	if settings.Bare && settings.ExcludeDynamic {
 		settings.BarePlace = ""
@@ -1663,6 +1676,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			Skills:      slices.Contains(names, "Skill"),
 			Model:       settings.Model,
 			Legacy:      providers.LegacyClaude(settings.Model, netx.LookupFor(ctx)),
+			NoDynamic:   moved,
 			Fork:        strings.Contains(asm.allowed["Agent"].Description, `subagent_type: "fork"`),
 		},
 	}

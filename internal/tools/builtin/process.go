@@ -215,14 +215,14 @@ func roundSeconds(d time.Duration) int64 {
 	return int64(n)
 }
 
-func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Result {
+func backgroundedResult(res execution.Result, bg *BackgroundProcess, unattended bool) tools.Result {
 	// One stream (MergeOutput): the output in the order it was written.
 	out := strings.TrimSpace(string(res.Stdout))
 	if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
 		out = strings.TrimSpace(out + "\n" + errOut)
 	}
 	return tools.Result{
-		Output: backgroundedText(bg, out),
+		Output: movedText(bg, out, unattended),
 		Data:   backgroundedData(bg),
 	}
 }
@@ -246,6 +246,16 @@ func backgroundedData(bg *BackgroundProcess) map[string]any {
 		data["backgroundedForAgentReport"] = true
 	}
 	return data
+}
+
+// movedText is backgroundedText, but for a timeout of less than a
+// second, which reads as a command started in the background (Claude
+// Code 2.1.354, live, zstrict: timeout 5).
+func movedText(bg *BackgroundProcess, soFar string, unattended bool) string {
+	if bg.Auto && !bg.ForMessage && bg.Timeout > 0 && bg.Timeout < time.Second && soFar == "" {
+		return backgroundStartText(bg, unattended)
+	}
+	return backgroundedText(bg, soFar)
 }
 
 // backgroundedText is Claude Code 2.1.337's text for a foreground command
@@ -279,12 +289,6 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		limit := bg.Timeout
 		if limit <= 0 {
 			limit = bg.After
-		}
-		if limit < time.Second {
-			// Claude Code 2.1.354 (live, zstrict, timeout 5) names no
-			// timeout of less than a second.
-			msg = "Command running in background with ID: " + bg.ID + "." + where
-			break
 		}
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}

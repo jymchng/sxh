@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Claude Code's byte formatter (TOOL-30).
@@ -78,6 +79,9 @@ func TestBackgroundTexts(t *testing.T) {
 		t.Fatal(got)
 	}
 	auto := &BackgroundProcess{ID: "prc_2", LogPath: "/d/l", Auto: true, After: 1500 * 1e6, Timeout: 120 * 1e9}
+	if got := movedText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l", Auto: true, Timeout: 5 * time.Millisecond}, "", true); got != backgroundStartText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l"}, true) {
+		t.Fatalf("a timeout of 5 ms: %q", got)
+	}
 	if got := backgroundedText(auto, "so far"); !strings.HasPrefix(got, "so far\nCommand was moved to the background (ID: prc_2) after running for 2s. Output is being written to: /d/l. You will be notified") ||
 		strings.Contains(got, "No output had been read") || strings.Contains(got, "TaskStop") {
 		t.Fatal(got)

@@ -706,7 +706,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl) &&
 		providers.PerTurnControl(model, lookup)
 	if perTurn {
-		setPerTurnEffort(&body)
+		setPerTurnEffort(&body, len(req.Tools) > 0 && !req.Helper)
 	}
 	if req.Speed != "" {
 		// Fast mode (Claude Code: speed after output_config, with the
@@ -979,8 +979,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 // mid-conversation system message (the environment message), as Claude
 // Code 2.1.339 does with per-turn-control: {"role":"system",
 // "content":…, "output_config":{"effort":…}}. Nothing is stated without
-// a top-level effort or a system message.
-func setPerTurnEffort(body *anthropicRequest) {
+// a top-level effort or a system message; a conversation without one
+// (bare: simple mode) gets an empty message for it after its first user
+// message (2.1.354, live, zsi).
+func setPerTurnEffort(body *anthropicRequest, conversation bool) {
 	if body.OutputConfig == nil || body.OutputConfig.Effort == "" {
 		return
 	}
@@ -989,6 +991,10 @@ func setPerTurnEffort(body *anthropicRequest) {
 			body.Messages[i].OutputConfig = &outputConfig{Effort: body.OutputConfig.Effort}
 			return
 		}
+	}
+	if conversation && len(body.Messages) > 0 && body.Messages[0].Role == "user" {
+		empty := anthropicMessage{Role: "system", Content: []block{}, OutputConfig: &outputConfig{Effort: body.OutputConfig.Effort}}
+		body.Messages = slices.Insert(body.Messages, 1, empty)
 	}
 }
 

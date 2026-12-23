@@ -475,7 +475,10 @@ func (rt *monitorRT) deliver(rec Monitor, lines []string, dropped int, end *Task
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if len(lines) > 0 {
-		if err := m.deps.Store.UpdateMonitor(ctx, &rec, Event{Type: EventMonitorEvent, Payload: map[string]any{
+		// Still active until its notice is queued (see end).
+		stored := rec
+		stored.State, stored.EndedAt, stored.EndReason, stored.EndDetail = MonitorActive, nil, "", ""
+		if err := m.deps.Store.UpdateMonitor(ctx, &stored, Event{Type: EventMonitorEvent, Payload: map[string]any{
 			"monitor_id": rec.ID, "session_id": rec.SessionID, "process_id": rec.ProcessID,
 			"lines": lines, "truncated": dropped, "fired_count": rec.FiredCount,
 		}}); err != nil {

@@ -221,9 +221,15 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 	if m.s.legacyModel(ctx, info) {
 		// Claude Code 2.1.339's older prompt's "# auto memory".
 		section = ccprompt.LegacyAutoMemory(st.Root(memory.ScopeProject))
+		if rest, dir := ccprompt.LegacyAutoMemoryMoved(st.Root(memory.ScopeProject)); agentMem == "" && agent.MoveDynamic(ctx, dir) {
+			return rest, nil
+		}
 	}
 	if agentMem != "" {
-		return section + "\n\n" + agentMem, nil
+		section += "\n\n" + agentMem
+	}
+	if agent.MoveDynamic(ctx, section) {
+		return "", nil
 	}
 	return section, nil
 }

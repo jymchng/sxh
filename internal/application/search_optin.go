@@ -38,15 +38,13 @@ func namesSearchTool(cfg map[string]string) bool {
 	if raw := cfg[ConfigCLIPermissionRules]; raw != "" {
 		var l cliRuleLists
 		if json.Unmarshal([]byte(raw), &l) == nil {
+			if deniesBash(cfg) {
+				return true
+			}
 			// Bash removed as a whole (--restricted, --disallowedTools
 			// Bash): nothing else carries the search, so Claude Code
 			// 2.1.339 offers Glob and Grep again (live: its --restricted
 			// tool list has both).
-			for _, r := range l.Deny {
-				if strings.TrimSpace(r) == "Bash" {
-					return true
-				}
-			}
 			for _, r := range l.Allow {
 				name := strings.TrimSpace(r)
 				if i := strings.IndexByte(name, '('); i >= 0 {
@@ -82,4 +80,18 @@ func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session
 	}
 	set := toolNameSet(named)
 	return (set["Glob"] || set["Grep"]) && !set["Bash"]
+}
+
+// deniesBash reports a command line that denies the whole Bash tool.
+func deniesBash(cfg map[string]string) bool {
+	var l cliRuleLists
+	if json.Unmarshal([]byte(cfg[ConfigCLIPermissionRules]), &l) != nil {
+		return false
+	}
+	for _, r := range l.Deny {
+		if strings.TrimSpace(r) == "Bash" {
+			return true
+		}
+	}
+	return false
 }

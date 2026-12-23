@@ -41,6 +41,10 @@ type Main struct {
 	// Fork: the Agent tool offers the "fork" type (the older prompt's
 	// fork bullet).
 	Fork bool
+	// NoDynamic leaves out the bullets on slash commands and fast mode
+	// (--exclude-dynamic-system-prompt-sections; Claude Code 2.1.354,
+	// live, zsys and zdis).
+	NoDynamic bool
 }
 
 // Identity returns the identity line: Claude Code's interactive line,
@@ -92,13 +96,13 @@ func Sections(m Main) []string {
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
 	}
-	if g := SessionGuidance(m.Interactive, m.Skills); g != "" {
+	if g := SessionGuidance(m.Interactive, m.Skills && !m.NoDynamic); g != "" {
 		out = append(out, g)
 	}
 	if m.Memory != "" {
 		out = append(out, strings.TrimRight(m.Memory, "\n"))
 	}
-	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, m.environment(), ContextManagement, ActDontRederive)
 	return append(out, ModelSections(m.Model)...)
 }
 
@@ -122,6 +126,13 @@ func SessionGuidance(interactive, skills bool) string {
 // the fast mode bullet (sxh's /fast, docs/protocol/models.md).
 func Environment() string {
 	return environmentHead + "\n - " + LatestModels + "\n - " + ProductAvailability + "\n - " + FastModeNote
+}
+
+func (m Main) environment() string {
+	if m.NoDynamic {
+		return strings.TrimSuffix(Environment(), "\n - "+FastModeNote)
+	}
+	return Environment()
 }
 
 // FastModeNote is Claude Code's fast mode bullet (bundle sUs, the
@@ -150,7 +161,7 @@ func legacySections(m Main) []string {
 			bullets = append(bullets, LegacyGuidanceForkHeadless)
 		}
 	}
-	if m.Skills {
+	if m.Skills && !m.NoDynamic {
 		bullets = append(bullets, GuidanceSkills)
 	}
 	if len(bullets) > 0 {
@@ -159,6 +170,6 @@ func legacySections(m Main) []string {
 	if m.Memory != "" {
 		out = append(out, strings.TrimRight(m.Memory, "\n")+"\n\n")
 	}
-	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, m.environment(), ContextManagement, ActDontRederive)
 	return append(out, ModelSections(m.Model)...)
 }

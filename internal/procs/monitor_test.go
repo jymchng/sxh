@@ -439,3 +439,22 @@ func TestMonitorValidation(t *testing.T) {
 	h.waitMonitor(mon.ID, MonitorStopped)
 	h.waitStatus(mon.ProcessID, StatusKilled)
 }
+
+// A monitor whose last lines go out with its end is active in the
+// records until that notice is queued: an agent that ends its turn
+// meanwhile waits for it (OWN-112).
+func TestMonitorActiveUntilItsLastNotice(t *testing.T) {
+	h := newHarness(t, nil)
+	states := make(chan MonitorState, 4)
+	h.onEnqueue = func(meta map[string]string) {
+		rec, err := h.store.GetMonitor(context.Background(), meta[MetaMonitorID])
+		if err == nil {
+			states <- rec.State
+		}
+	}
+	mon := h.monitor(MonitorSpec{Command: "echo a"})
+	h.waitMonitor(mon.ID, MonitorEnded)
+	if got := <-states; got != MonitorActive {
+		t.Fatalf("the monitor was %q before its notice was queued", got)
+	}
+}

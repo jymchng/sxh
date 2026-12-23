@@ -690,10 +690,11 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 			set = m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 		}
 	}
-	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && !m.s.searchToolsOn(sess) {
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && (!m.s.searchToolsOn(sess) || deniesBash(sess.Config)) {
 		// Claude Code 2.1.351 (parity harness, every .tui run): without
 		// Glob and Grep the listing shows claude-code-guide with Bash
-		// (Tools: Bash, Read, WebFetch, WebSearch), the tools it gets.
+		// (Tools: Bash, Read, WebFetch, WebSearch), the tools it gets;
+		// 2.1.354 with Bash denied too (live, zsys).
 		for i, d := range set.Definitions {
 			if d.Name == agents.Guide && d.Source == agents.SourceBuiltin {
 				set.Definitions[i] = agents.GuideWithoutSearchTools(d)
@@ -978,14 +979,26 @@ func toolOrder(names []string) map[string]int {
 
 // ToolOffered reports whether a session's tool restrictions (its agent
 // definition's tools and disallowedTools, the main-thread agent's, the
-// client's tools and disallowed tools, the tools no subagent gets)
+// client's tools and disallowed tools, the tools no subagent gets, the
+// deny rules on a whole tool)
 // leave the built-in tool name in its tool list.
 func (m *AgentsModule) ToolOffered(ctx context.Context, sessionID, name string) bool {
 	f := m.toolFilterOf(ctx, sessionID)
 	if f.builtin != nil && !f.builtin[name] {
 		return false
 	}
-	return (f.allow == nil || f.allow[name]) && !f.deny[name]
+	if (f.allow != nil && !f.allow[name]) || f.deny[name] {
+		return false
+	}
+	// A deny rule on the whole tool (--disallowedTools, the settings)
+	// takes it out of the list too.
+	if sm := m.s.settingsMod(); sm != nil {
+		if sess, err := m.s.SessionGet(ctx, sessionID); err == nil {
+			info := agent.TurnInfo{SessionID: sessionID, WorkspacePath: sess.WorkspacePath}
+			return len(sm.filterDenied(ctx, info, []tools.Definition{{Name: name}})) > 0
+		}
+	}
+	return true
 }
 
 // toolFilter is a session's tool restriction: allow nil means no

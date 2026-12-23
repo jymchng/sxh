@@ -116,9 +116,10 @@ const SystemSeparator = "\n\n"
 //
 //   - each announcement of a system message is its own <system-reminder>
 //     text block;
-//   - after a user prompt they go in the prompt's message, before the
-//     prompt's own blocks (after any reminders already at its start), so
-//     the prompt stays the last block;
+//   - after a user prompt they go at the start of the prompt's message:
+//     the announcements, the reminders already there (the user context),
+//     the date, then the prompt's own blocks; the last block before the
+//     prompt's text ends with a newline (2.1.354, live, zhk and zhl);
 //   - after tool results, they, and a <system-reminder> text that
 //     follows the results (the total tokens reminder), are added to the
 //     text of the last result, each after a blank line;
@@ -198,9 +199,25 @@ func LegacyReminders(msgs []Message) []Message {
 			for at < len(prev.Blocks) && isReminder(prev.Blocks[at]) {
 				at++
 			}
+			// The user context goes between the notices and the date.
+			date := len(blocks)
+			if strings.HasPrefix(reminders[date-1], reminderHead+"Today's date is ") {
+				date--
+			}
 			nb := make([]ContentBlock, 0, len(prev.Blocks)+len(blocks))
-			nb = append(append(append(nb, prev.Blocks[:at]...), blocks...), prev.Blocks[at:]...)
-			prev.Blocks = nb
+			nb = append(nb, blocks[:date]...)
+			for _, b := range prev.Blocks[:at] {
+				tb := b.(TextBlock)
+				tb.Text = strings.TrimSuffix(tb.Text, "\n")
+				nb = append(nb, tb)
+			}
+			nb = append(nb, blocks[date:]...)
+			if at < len(prev.Blocks) {
+				tb := nb[len(nb)-1].(TextBlock)
+				tb.Text += "\n" // before the prompt's own text
+				nb[len(nb)-1] = tb
+			}
+			prev.Blocks = append(nb, prev.Blocks[at:]...)
 			out[n] = prev
 			continue
 		}

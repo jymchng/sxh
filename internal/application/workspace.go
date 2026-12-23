@@ -114,7 +114,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		// prompt's session sections; the instruction files, the git
 		// status (no attribution: an owner decision) at the start of the first user
 		// message; the output style and the language in notices.
-		Sections:            []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
+		Sections:            []agent.Section{{Kind: "memory", Build: m.memorySection}},
 		ContextBuilders:     []agent.ContextBuilder{s.doneMeansMergedSection},
 		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.autoMemoryContext, m.gitStatusContext},
 		Notices:             m.notices(),

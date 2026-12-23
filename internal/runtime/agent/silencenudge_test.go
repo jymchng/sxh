@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,6 +23,11 @@ import (
 // the provider and the store.
 func runSilentSteps(t *testing.T, model string, child bool) (*fake.Fake, *memStore) {
 	t.Helper()
+	return runSteps(t, model, child, 14)
+}
+
+func runSteps(t *testing.T, model string, child bool, n int) (*fake.Fake, *memStore) {
+	t.Helper()
 	ws, err := workspace.New(filepath.Join(t.TempDir(), "ws"))
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +40,7 @@ func runSilentSteps(t *testing.T, model string, child bool) (*fake.Fake, *memSto
 		t.Fatal(err)
 	}
 	var steps []fake.Step
-	for i := 0; i < 14; i++ {
+	for i := 0; i < n; i++ {
 		call := fake.ToolCall{ID: fmt.Sprintf("c%d", i), Name: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)}
 		text := ""
 		switch i {
@@ -128,5 +134,15 @@ func TestSilenceNudgeScope(t *testing.T) {
 		if got := len(nudgesAfter(t, reqs[len(reqs)-1].Messages)) > 0; got != c.want {
 			t.Errorf("%s (subagent %v): nudge %v", c.model, c.child, got)
 		}
+	}
+}
+
+// Claude Code 2.1.354 (live, zquiet): the nudge comes at most three
+// times without a text for the user between them.
+func TestSilenceNudgeAtMostThree(t *testing.T) {
+	f, _ := runSteps(t, "claude-opus-5-6", false, 34)
+	reqs := f.Requests()
+	if got, want := nudgesAfter(t, reqs[len(reqs)-1].Messages), []int{5, 13, 18, 23}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("nudges after %v tool steps, want %v", got, want)
 	}
 }
