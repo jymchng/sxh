@@ -532,7 +532,16 @@ pushed. Restart (REMOTE-11): after a local daemon restart, running remote
 runs are followed again (not finished as interrupted). A remote agent
 cannot be continued (REMOTE-13): a turn on its local child is blocked
 (`… cannot be continued here; launch a new agent instead`), and
-`SendMessage` to it starts no work.
+`SendMessage` to an ended one fails with the same words.
+
+Messages (REMOTE-19): `SendMessage` and `message.send` to a running remote
+agent (by its name, its id or the remote session's id) steer its turn on
+the remote daemon (`turn.steer`); it reads the text, introduced by
+`Message from the session that launched you:`, at its next tool round. The
+result's `remote` names the daemon. When the agent has ended, or the
+connection is down, the send fails (`target_not_accepting`) and says so;
+nothing is queued. The remote agent has no address for the session that
+launched it: its answer is its result, or a permission prompt.
 
 Remote side methods (transport role `controller` or above; feature
 `remote_agent_host`):

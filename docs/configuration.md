@@ -427,6 +427,12 @@ and comes back through a git remote both machines reach. Setup:
    } }
    ```
 
+   With `auth.tokens` set, sxh on the remote machine itself needs a token
+   too: export `SXH_AUTH_TOKEN` with an `admin` token of that map before
+   starting `sxh` there (without it, it may only watch: `unauthorized`).
+   Or leave `auth` out and give the local machine the token the daemon
+   generates in `~/.sxh/http.token` (role `admin`).
+
    The remote daemon pushes the agent's branch: its user needs push
    access to the git remote.
 2. On the local machine: open a tunnel (`ssh -N -L 7601:127.0.0.1:7600

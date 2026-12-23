@@ -429,7 +429,7 @@ func staleDaemon(ctx context.Context, h Health, clientVersion string) (string, b
 // whose binary was not replaced).
 func upgrade(ctx context.Context, o AutostartOptions, old Health, to string) {
 	dctx, cancel := context.WithTimeout(ctx, pingDial)
-	c, err := client.DialUnix(dctx, o.Socket, client.Options{ClientID: o.ClientID})
+	c, err := client.DialUnix(dctx, o.Socket, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN"), ClientID: o.ClientID})
 	cancel()
 	if err != nil {
 		return

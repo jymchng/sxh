@@ -4761,6 +4761,12 @@
     "status": "done",
     "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
   },
+  "REMOTE-19": {
+    "impl": "internal/application/agents_remote.go sendToRemote, remoteChildBySession; messaging.go SendMessage; internal/messaging/resolve.go QueuedForRemoteText; docs/protocol/agents.md §2.5",
+    "notes": "sxh's own (Claude Code 2.1.354 has no text for it). Found in a two-machine test over an SSH tunnel, 2026-12-23.",
+    "status": "done",
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentGetsMessages (two daemons)"
+  },
   "TOOL-100": {
     "impl": "internal/tools/builtin/reportfindings.go; internal/tools/ccdefs/tools.json; internal/application/reportfindings.go (provider)",
     "notes": "Checked 2026-12-08: tests internal/tools/builtin/reportfindings_test.go, internal/extensions/module/bundled_e2e_test.go.",

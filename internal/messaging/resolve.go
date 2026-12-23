@@ -367,6 +367,16 @@ func QueuedForAgentText(name, moved string) string {
 		" If it finishes first, it is resumed with the message and notifies again, so wait for that notification before resending."
 }
 
+// QueuedForRemoteText is the answer for a message handed to a running
+// remote agent: unlike a local one it is never resumed (REMOTE-13).
+func QueuedForRemoteText(name, remote string) string {
+	if name == "" {
+		name = "the recipient"
+	}
+	return "Message queued for delivery to " + name + " on the remote sxh daemon \"" + remote + "\" at its next tool round." +
+		" If it finishes first, the message is not read: a remote agent cannot be resumed. Wait for its notification before resending."
+}
+
 // ResultText is the model-facing text of a successful send.
 func ResultText(outcome, name string, queued int) string {
 	if name == "" {

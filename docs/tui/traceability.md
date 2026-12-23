@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 819 | 0 | 0 | 0 | 5 | 824 |
+| P1 | 820 | 0 | 0 | 0 | 5 | 825 |
 | P2 | 304 | 1 | 0 | 0 | 6 | 311 |
 | P3 | 73 | 0 | 0 | 0 | 22 | 95 |
-| all | 1306 | 1 | 0 | 0 | 33 | 1340 |
+| all | 1307 | 1 | 0 | 0 | 33 | 1341 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -656,6 +656,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REMOTE-16 | P1 | daemon | The local answer goes back to the remote daemon: an approval (with an updated input) or a refusal with the us… | done | internal/application/agents_remote_relay.go (PermissionApprove with updated_input, PermissionDenyWith relayNote); attachRemote (approver); docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals | internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules | As Claude Code 2.1.337 (owner decision 2026-12-08). |
 | REMOTE-17 | P1 | daemon | A prompt answered or cancelled on the remote daemon withdraws the local one; a new one is shown at least 1.2 … | done | internal/application/agents_remote_relay.go remoteRelays.withdraw, remoteRelayDelay, remoteRelayMax; docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals | internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules | As Claude Code 2.1.337 (owner decision 2026-12-08). |
 | REMOTE-18 | P1 | daemon | Not relayed, as Claude Code: escalated asks (an ask rule the user wrote, a protected path, a path outside the… | done | internal/application/agents_remote_relay.go relayRefusal, waitingSince; internal/permissions Verdict.Escalated, permission.requested escalated; agents_remote.go followRemote; docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals | internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules | As Claude Code 2.1.337 (owner decision 2026-12-08). |
+| REMOTE-19 | P1 | daemon | A message to a running remote agent reaches it on the remote daemon at its next tool round; to an ended or un… | done | internal/application/agents_remote.go sendToRemote, remoteChildBySession; messaging.go SendMessage; internal/messaging/resolve.go QueuedForRemoteText; docs/protocol/agents.md §2.5 | internal/agents/remote_l3_test.go: TestRemoteAgentGetsMessages (two daemons) | sxh's own (Claude Code 2.1.354 has no text for it). Found in a two-machine test over an SSH tunnel, 2026-12-23. |
 
 ## 1.13c OUT — output limit and recovery
 

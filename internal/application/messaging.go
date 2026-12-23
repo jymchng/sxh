@@ -88,6 +88,9 @@ type SendResult struct {
 	// Duplicate: an identical message of the same sender was still
 	// waiting; it is answered instead of storing a second one.
 	Duplicate bool `json:"duplicate,omitempty"`
+	// Remote names the remote daemon the message was handed to: the
+	// recipient is a running remote agent (REMOTE-19).
+	Remote string `json:"remote,omitempty"`
 }
 
 // MessageView is one message as listed by session.messages.
@@ -240,6 +243,8 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 					// A subagent's message to its own name reaches it at its
 					// next tool round (Claude Code 2.1.354, live, zfj_slow).
 					c, err = messaging.Candidate{SessionID: from.ID}, nil
+				} else if id := m.remoteChildBySession(ctx, cands, t); id != "" {
+					c, err = messaging.Candidate{SessionID: id}, nil
 				} else if self {
 					return nil, messaging.Refuse(messaging.ReasonSelf, "%q is this session's own name; a session cannot message itself", t)
 				}
@@ -326,6 +331,10 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		}
 	}
 	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
+	remote := isRemoteChild(to)
+	if remote && (run == nil || run.Status != sqlite.RunRunning) {
+		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "%s", remoteTurnRefusal(to))) // REMOTE-13
+	}
 	if from != nil && o.Wake == nil && run != nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient {
 		return refuse(messaging.Refuse(messaging.ReasonStopped,
 			"%s was stopped by a user; it accepts agent messages again after a user sends it input, or pass wake explicitly", toID))
@@ -384,6 +393,10 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			m.loopGuardNotice(ctx, to, msg, hops-1)
 			return nil, r
 		}
+	}
+
+	if remote {
+		return m.sendToRemote(ctx, to, msg, hops, refuse)
 	}
 
 	wake := o.ViaTool || o.notice
@@ -952,7 +965,10 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	raw, _ := json.Marshal(res)
 	_ = json.Unmarshal(raw, &data)
 	text := messaging.ResultText(res.Outcome, name, res.QueuedMessages)
-	if res.Outcome == messaging.OutcomeQueued && !res.Duplicate && !res.Replayed && m.runningSubagent(ctx, res.ToSessionID) {
+	if res.Remote != "" && !res.Duplicate {
+		text = messaging.QueuedForRemoteText(strings.TrimPrefix(name, "@"), res.Remote)
+		data["queuedForAgent"] = true
+	} else if res.Outcome == messaging.OutcomeQueued && !res.Duplicate && !res.Replayed && m.runningSubagent(ctx, res.ToSessionID) {
 		// Claude Code's answer for a running subagent: its running
 		// command moves out of the message's way (MSG-03).
 		moved, ran := m.s.forwardAgentMessage(ctx, cc.SessionID, res.ToSessionID)

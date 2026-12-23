@@ -466,3 +466,69 @@ func TestRemoteAgentSurvivesLocalRestart(t *testing.T) {
 		t.Fatalf("notice:\n%s", n)
 	}
 }
+
+// REMOTE-19: SendMessage to a running remote agent reaches it at its next
+// tool round, addressed by its name or by the remote session's id; once
+// the agent ended the send fails and says so. The local child never runs
+// a turn.
+func TestRemoteAgentGetsMessages(t *testing.T) {
+	r := newRemoteSetup(t)
+	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
+	h := start(t, allowTools, r.configure)
+	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
+	first := calls(toolCall("r1", "Write", map[string]any{"file_path": "heard.txt", "content": "x\n"}))
+	first.Hold = "g"
+	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "remote", Match: "^LISTEN$", Steps: []fake.ScriptStep{first, text("heard")}},
+		{Name: "steered", Match: "secret", Steps: []fake.ScriptStep{text("heard")}},
+	}})
+	sid, child := launchRemote(t, h, "LISTEN")
+	if err := r.remote.Fake().WaitHeld(h.ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := h.d.App.SessionGet(h.ctx, child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(id, to, body string) string {
+		t.Helper()
+		h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+			{Name: id, Match: "^" + id + "$", Steps: []fake.ScriptStep{
+				calls(toolCall(id, "SendMessage", map[string]any{"to": to, "message": body, "summary": "s"})), text("sent"),
+			}},
+			{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{text("noted")}},
+		}})
+		h.waitTurn(sid, h.submit(sid, id), "COMPLETED")
+		return allToolResults(h.d.Fake())
+	}
+	for id, to := range map[string]string{"byname": cs.Name, "byremoteid": cs.Metadata[application.MetaRemoteSession]} {
+		if res := send(id, to, "secret "+id); !strings.Contains(res, `on the remote sxh daemon \"box\" at its next tool round`) {
+			t.Fatalf("%s: send result:\n%s", id, res)
+		}
+	}
+	r.remote.Fake().ReleaseAll()
+	if done := remoteCompleted(h, sid); done["status"] != "completed" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	var last string
+	for _, rq := range r.remote.Fake().Requests() {
+		last = requestText(rq)
+	}
+	for _, want := range []string{"Message from the session that launched you:", "secret byname", "secret byremoteid"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the remote agent's last request lacks %q:\n%s", want, last)
+		}
+	}
+	remoteNotice(h)
+	h.eventually("notice turn ended", func() bool { return len(h.events(sid, event.TurnCompleted)) == 4 }) // go, two sends, the notice
+	n := len(r.remote.Fake().Requests())
+	if res := send("late", cs.Name, "secret late"); !strings.Contains(res, "cannot be continued here") {
+		t.Fatalf("send to an ended remote agent:\n%s", res)
+	}
+	if got := len(r.remote.Fake().Requests()); got != n {
+		t.Errorf("the ended remote agent made %d more requests", got-n)
+	}
+	if turns := h.events(child, event.TurnStarted); len(turns) != 0 {
+		t.Errorf("the local child started %d turns", len(turns))
+	}
+}

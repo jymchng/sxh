@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -726,7 +727,67 @@ func (m *AgentsModule) cancelRemote(ctx context.Context, sess *session.Session) 
 	return true, agents.StatusRunning, nil
 }
 
-// RemoteBlockedNoticeText is the refusal of a turn on a remote agent's
+// remoteChildBySession finds the local child of the remote session id,
+// which the launch result shows next to the child's own id.
+func (m *AgentsModule) remoteChildBySession(ctx context.Context, cands []messaging.Candidate, id string) string {
+	if !agentID.MatchString(id) {
+		return ""
+	}
+	for _, c := range cands {
+		if s, err := m.s.SessionGet(ctx, c.SessionID); err == nil && isRemoteChild(s) && s.Metadata[MetaRemoteSession] == id {
+			return c.SessionID
+		}
+	}
+	return ""
+}
+
+// remoteMessagePrefix introduces a message handed to a remote agent: the
+// remote daemon has no session to name as its sender.
+const remoteMessagePrefix = "Message from the session that launched you:\n\n"
+
+// sendToRemote hands a message to a running remote agent (REMOTE-19): it
+// steers the agent's turn on the remote daemon, which reads it at its
+// next tool round. The local child runs no turn, so a message queued on
+// it would never be read. msg is stored as delivered once the remote
+// daemon took it.
+func (m *AgentsModule) sendToRemote(ctx context.Context, to *session.Session, msg *sqlite.SessionMessage, hops int, refuse func(*messaging.Refusal) (*SendResult, error)) (*SendResult, error) {
+	name, rsid := to.Metadata[MetaRemoteName], to.Metadata[MetaRemoteSession]
+	var c *client.Client
+	rr := m.remoteWatches()
+	rr.mu.Lock()
+	w := rr.m[to.ID]
+	rr.mu.Unlock()
+	if w != nil {
+		w.mu.Lock()
+		c = w.c
+		w.mu.Unlock()
+	}
+	if c == nil {
+		return refuse(messaging.Refuse(messaging.ReasonNotAccepting,
+			"the message was not delivered: the connection to the remote sxh daemon %q is down (it is being retried); send it again later", name))
+	}
+	sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	res, err := c.TurnSteer(sctx, rsid, to.Metadata[MetaRemoteTurn], remoteMessagePrefix+msg.Body, msg.ID)
+	if err != nil {
+		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "the message was not delivered: the remote sxh daemon %q answered: %v", name, err))
+	}
+	if res.QueuedTurnID != "" {
+		// The agent ended meanwhile and the input became a new turn there,
+		// which nobody here would follow.
+		_, _ = c.TurnCancel(sctx, rsid, res.QueuedTurnID)
+		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "%s", remoteTurnRefusal(to)))
+	}
+	now := time.Now().UTC()
+	msg.State, msg.DeliveredAt, msg.Hops, msg.Outcome = sqlite.MessageDelivered, &now, hops, messaging.OutcomeQueued
+	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error { return m.msgs.InsertTx(ctx, tx, msg) }); err != nil {
+		m.s.log.Warn("agents: record a message to a remote agent", "child", to.ID, "err", err)
+	}
+	return &SendResult{MessageID: msg.ID, Outcome: messaging.OutcomeQueued, ToSessionID: to.ID, ToName: to.Name, ToHandle: handleOf(to),
+		RecipientStatus: strings.ToLower(to.Status.String()), InReplyTo: msg.InReplyTo, Remote: name}, nil
+}
+
+// remoteTurnRefusal is the refusal of a turn on a remote agent's
 // local child (Claude Code: a remote agent cannot be continued).
 func remoteTurnRefusal(sess *session.Session) string {
 	return fmt.Sprintf("this agent ran on the remote sxh daemon %q (session %s) and cannot be continued here; launch a new agent instead", sess.Metadata[MetaRemoteName], sess.Metadata[MetaRemoteSession])

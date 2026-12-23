@@ -1538,7 +1538,8 @@ one run of `sxh`. See
 Empty (default) = local trust on the Unix socket: its connections are
 admin. With tokens set, anonymous Unix-socket connections are observers
 and upgrade via `runtime.auth`; `SXH_AUTH_TOKEN` env adds an admin
-token.
+token. `sxh` (the terminal client, `-p` and every subcommand) presents
+the `SXH_AUTH_TOKEN` of its own environment on the socket.
 
 HTTP and WebSocket requests always need a bearer token: one of
 `daemon.auth.tokens` (with its role), or, when `daemon.auth.tokens` is empty, the

@@ -703,6 +703,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REMOTE-16 | The local answer goes back to the remote daemon: an approval (with an updated input) or a refusal with the user's words. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 | REMOTE-17 | A prompt answered or cancelled on the remote daemon withdraws the local one; a new one is shown at least 1.2 s after a withdrawal; at most 8 relayed at once. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 | REMOTE-18 | Not relayed, as Claude Code: escalated asks (an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape), questions and other interactions, MCP tools, Skill, plan mode tools, unknown tools, invalid input; the task is reported blocked only when nobody here can answer (not relayed, relay failed, or relayed and unanswered for 10 minutes) for `remotes.blockedAfter`. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| REMOTE-19 | A message to a running remote agent reaches it on the remote daemon at its next tool round; to an ended or unreachable one it fails and says so (v0.1.119 reported it delivered and lost it). | two-machine test 2026-12-23; owner instruction OWN-116 | sxh | applicable | P1 | daemon |
 
 ### 1.13c OUT — output limit and recovery
 

@@ -171,14 +171,33 @@ func New(w wire, opts Options) *Client {
 	return c
 }
 
-// DialUnix connects over the Unix socket transport.
+// unixAuthTimeout bounds the runtime.auth of DialUnix when the caller's
+// context has no earlier deadline.
+const unixAuthTimeout = 5 * time.Second
+
+// DialUnix connects over the Unix socket transport. With Options.Token
+// it presents the token (runtime.auth) before it returns: a daemon with
+// auth.tokens serves an anonymous connection as an observer only. A
+// token the daemon does not know is not an error, as the connection then
+// keeps the role it has: admin when the daemon has no tokens.
 func DialUnix(ctx context.Context, path string, opts Options) (*Client, error) {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
 		return nil, fmt.Errorf("client: dial unix %s: %w", path, err)
 	}
-	return New(&unixWire{conn: conn, r: bufio.NewReader(conn)}, opts), nil
+	c := New(&unixWire{conn: conn, r: bufio.NewReader(conn)}, opts)
+	if opts.Token == "" {
+		return c, nil
+	}
+	actx, cancel := context.WithTimeout(ctx, unixAuthTimeout)
+	defer cancel()
+	var refused *RPCError
+	if err := c.Do(actx, "runtime.auth", map[string]any{"token": opts.Token}, nil); err != nil && !errors.As(err, &refused) {
+		_ = c.Close()
+		return nil, fmt.Errorf("client: authenticate on %s: %w", path, err)
+	}
+	return c, nil
 }
 
 // DialWS connects over the WebSocket transport.

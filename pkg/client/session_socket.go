@@ -26,6 +26,7 @@ func SessionSocketFrom(attach map[string]any) (SessionSocket, bool) {
 // it closes the connection. The connection serves that session only
 // (docs/protocol/transport.md "Session sockets").
 func DialSession(ctx context.Context, s SessionSocket, opts Options) (*Client, error) {
+	opts.Token = "" // the session's own token goes first
 	c, err := DialUnix(ctx, s.Path, opts)
 	if err != nil {
 		return nil, err
