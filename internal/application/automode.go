@@ -56,6 +56,7 @@ type AutoModeModule struct {
 	// goes without bashAvoidLine (bashText).
 	bashMu     sync.Mutex
 	bashSimple map[string]map[string]bool
+	autoSince  map[string]bool // autoAfterBypass, by session
 }
 
 func (*AutoModeModule) Name() string { return AutoModeModuleName }
@@ -77,6 +78,7 @@ func (m *AutoModeModule) Init(s *Services) error {
 		rememberClaudeMd(sess.ID, "")
 		m.bashMu.Lock()
 		delete(m.bashSimple, sess.ID)
+		delete(m.autoSince, sess.ID)
 		m.bashMu.Unlock()
 	})
 	return nil
@@ -294,6 +296,24 @@ func AutoModeExitNoticeFor(model string, legacy bool) string {
 // total-tokens and date notices (Claude Code 2.1.351).
 const autoModeNoticeOrder = agent.NoticeOrderPlanMode + 3
 
+// autoAfterBypass reports whether auto mode ran since bypass permissions
+// mode told its paragraph, which still stood then (live, zbp): in auto
+// mode it notes that and is true, in another mode it is true once.
+func (m *AutoModeModule) autoAfterBypass(sessionID string, auto bool) bool {
+	m.bashMu.Lock()
+	defer m.bashMu.Unlock()
+	was := m.autoSince[sessionID]
+	if auto {
+		if m.autoSince == nil {
+			m.autoSince = map[string]bool{}
+		}
+		m.autoSince[sessionID] = true
+		return true
+	}
+	delete(m.autoSince, sessionID)
+	return was
+}
+
 // bypassNoticeHead opens the notice of bypass permissions mode.
 const bypassNoticeHead = "While bypass permissions mode is active:\n\n"
 
@@ -323,6 +343,9 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if err != nil {
 		return "", announced, nil
 	}
+	if announced == "bypass" && m.autoAfterBypass(info.SessionID, mode == permissions.ModeAuto) {
+		announced = "auto" // told nothing new then: no text holds the state
+	}
 	if mode == permissions.ModeBypass && announced != "bypass" {
 		text := m.bypassNotice(ctx, info)
 		if announced == "auto" {
@@ -345,9 +368,6 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	if announced == "auto" {
 		return "", announced, nil
-	}
-	if announced == "bypass" {
-		return "", "auto", nil // what bypass mode said still stands (live, zbp)
 	}
 	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
 	interactive := !unattended
