@@ -351,7 +351,7 @@ func (m *workspaceModule) remindsOfStyle(ctx context.Context, info agent.TurnInf
 		return true
 	}
 	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
-	return err != nil || tr.Metadata[turn.MetaSource] == SourceUser || !agent.IsTaskNotification(tr.Input)
+	return err != nil || tr.Metadata[turn.MetaSource] == SourceUser || !isTaskNotice(tr)
 }
 
 // waitsForShell reports whether a background command or a monitor of

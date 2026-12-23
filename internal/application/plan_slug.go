@@ -83,7 +83,7 @@ func (s *Services) PlanFileName(ctx context.Context, sessionID, dir, seed string
 			root = p
 		}
 		if root.ParentSessionID == "" {
-			if slug := s.planSlugOf(ctx, root, dir, "", true); slug != "" {
+			if slug := s.planSlugOf(ctx, root, dir, "", s.inPlanMode(sess)); slug != "" {
 				return slug + "-agent-" + sessionID
 			}
 		}
@@ -93,9 +93,9 @@ func (s *Services) PlanFileName(ctx context.Context, sessionID, dir, seed string
 }
 
 // planSlugOf returns (drawing and storing it if need be) the plan slug
-// of a top-level session; forChild: for a subagent that plans, whatever
+// of a top-level session; childPlans: for a subagent that plans, whatever
 // the session itself does.
-func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, seed string, forChild bool) string {
+func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, seed string, childPlans bool) string {
 	s.planSlugMu.Lock()
 	defer s.planSlugMu.Unlock()
 	if v := sess.Metadata[MetaPlanSlug]; v != "" {
@@ -108,12 +108,12 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 	if _, err := os.Stat(filepath.Join(dir, sess.ID+".md")); err == nil {
 		slug = sess.ID // a plan file from before the slugs
 	} else {
-		if !forChild && !s.inPlanMode(sess) {
+		if !childPlans && !s.inPlanMode(sess) {
 			return "" // named after the prompt that plans, not the first one (2.1.354, live, zbq)
 		}
 		if seed == "" {
 			var asked bool
-			seed, asked = s.latestPrompt(ctx, sess.ID, forChild)
+			seed, asked = s.latestPrompt(ctx, sess.ID, childPlans)
 			if !asked {
 				// No prompt yet (a client asking for the plan file of a
 				// session started in plan mode): Claude Code draws the

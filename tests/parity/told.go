@@ -154,6 +154,9 @@ func ToldOf(res *Result) *Told {
 		}
 		// A conversation is known by its first typed text and by whether
 		// it has tools; a request with fewer messages starts another one.
+		if len(t.Tools) == 0 && strings.HasPrefix(first, "text <session>") {
+			continue // a title: how many a terminal asks for depends on how fast the turns are
+		}
 		key := fmt.Sprint(len(t.Tools) > 0, first)
 		var c *conv
 		for _, o := range slices.Backward(convs) {

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // searchToolsOn reports whether a session is offered Glob and Grep.
@@ -79,6 +81,9 @@ func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session
 				return true
 			}
 		}
+	}
+	if sm := s.settingsMod(); sm != nil && len(sm.filterDenied(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: sess.WorkspacePath}, []tools.Definition{{Name: "Bash"}})) == 0 {
+		return true // the settings deny Bash (2.1.354, live, zun_set)
 	}
 	named := sess.Config[ConfigAgentTools]
 	if def, ok := s.mainAgent(ctx, sess); ok {

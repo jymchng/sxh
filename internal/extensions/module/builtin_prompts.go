@@ -179,6 +179,10 @@ func (m *Module) teamOnboardingPrompt(ctx context.Context, cwd string, now time.
 // sessionProvenance).
 const authoredByOthers = "<artifact-content-authored-by-others/>"
 
+// defaultSessionName is a name nobody chose
+// (daemonlink.DefaultSessionName: "<folder>-<MMDD-HHMM>").
+var defaultSessionName = regexp.MustCompile(`-\d{4}-\d{4}$`)
+
 // onboardingUsage scans the workspace's sessions of the last days days
 // as Claude Code scans the project's transcripts: slash commands run,
 // MCP servers called, and a descriptor (title, first message) per
@@ -196,11 +200,14 @@ func (m *Module) onboardingUsage(ctx context.Context, cwd string, now time.Time,
 			continue
 		}
 		items, err := m.app.ConversationList(ctx, sess.ID, 0, 0)
-		if err != nil {
-			continue
+		if err != nil || len(items) == 0 {
+			continue // nothing was said: Claude Code has no transcript of it
 		}
 		u.SessionCount++
 		d := onboardingSession{PRNumbers: []int{}, Title: sess.Name}
+		if defaultSessionName.MatchString(sess.Name) {
+			d.Title = "" // the name a client gives a session at its start
+		}
 		for _, it := range items {
 			countUsage(it, cmds, servers, &d)
 		}

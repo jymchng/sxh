@@ -26,6 +26,7 @@ func TestTeamOnboardingPrompt(t *testing.T) {
 	if tr := e.run(e.c, sid, "please refactor the billing module"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
+	e.session(e.c, "admin") // one in which nothing was said does not count
 	var res struct {
 		Name         string   `json:"name"`
 		Prompt       string   `json:"prompt"`
