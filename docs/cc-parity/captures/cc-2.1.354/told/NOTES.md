@@ -38,6 +38,8 @@ block in CI (`scripts/parity/run.sh --told` records them again).
 | zpr, zquiet | output style reminders; the silence note |
 | zun, wsearch, ztl, ztm | tools turned off; tool search and "Tool loaded." |
 | zwf, zwg | the Workflow tool: refusals and `args` |
+| zgg, zgh, zgi | Glob and Grep: patterns, globs, modes and refusals |
+| zts | TaskStop for every kind of task |
 | zhm, zhk2 | the small model behind a base URL |
 
 The facts are in `docs/cc-parity/knowledge/` (lines marked OWN-112).

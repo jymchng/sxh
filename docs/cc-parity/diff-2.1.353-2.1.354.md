@@ -167,18 +167,19 @@ only), *changelog only*. Sizes: S, M, L.
 - `--agent` with `tools: Read, Grep` offers only Read; Claude Code Read,
   Grep and DeferredToolPlaceholder. **Done** (OWN-106).
 - No `gitStatus` block in a repository without commits; Claude Code
-  sends one with an empty "Recent commits:".
+  sends one with an empty "Recent commits:". **Done** (OWN-112).
 - sxh asks before `echo` and `ls` with quoted special characters
   (`echo 'a (b)'`).
 - A prompt hook that answers `ok: false` to UserPromptSubmit in `-p`:
   Claude Code ends with success and "Operation stopped by hook: …"; sxh
   with error_during_execution. **Done** (OWN-106).
 - After an image is removed sxh loses the "[Image removed: …]" note.
+  **Done** (OWN-112).
 - S353-11, the slow-command reminder, is live
-  ([capture](captures/cc-2.1.354/slow-command-reminder/reminder.txt));
-  sxh has none.
+  ([capture](captures/cc-2.1.354/slow-command-reminder/reminder.txt)).
+  **Done** (OWN-112): 15 seconds of wall time, measured.
 - About 50 facts in knowledge/ marked `gap` for 2.1.347 to 2.1.353 are
-  built already: their labels are out of date.
+  built already. **Done** (OWN-112): the labels name the tests.
 
 Left open by the link and deny rule work (measured, smaller): a bare
 `Edit` allow rule also allows Write in sxh; an Edit rule on a path lets
@@ -187,6 +188,22 @@ directory that is itself a link; Write/Edit on an unread file outside the
 project; `echo '{a,b}'` asks; some `-p` refusal texts. A prompt hook
 without a `model` uses the session's model behind a custom base URL in
 Claude Code, haiku in sxh.
+
+## What the models are told (OWN-112, 2026-12-23)
+
+Every text of about 400 runs of 2.1.354 was compared whole with sxh's,
+under `-p` and in the terminal, for main agents, subagents, forks and
+workflow agents, on Opus 5.6, Sonnet 5.6, Haiku 5.5, Fable 5.2 and the
+older models ([captures](captures/cc-2.1.354/told/NOTES.md)). What
+differed and was built is in knowledge/ 02 to 07 and 15, in the sections
+marked OWN-112. The field-by-field harness had hidden these behind broad
+entries of known.json; `TestTold` compares the texts block by block and
+has no such list.
+
+Not built, as 2.1.354 sent them in no run: the diff of a changed
+instruction file (S347), "# Working as a subagent", "so it can hide a
+failed test", the note on PDF text, "the turn was ended to deliver the
+message".
 
 ## Order proposed
 

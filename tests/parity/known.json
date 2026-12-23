@@ -363,7 +363,7 @@
   "field": "^body\\.tools\\[(EnterWorktree|ExitWorktree|SendMessage)\\]\\.(description|input_schema\\.properties\\.(action|discard_changes|notify_when_idle|to)\\.description)$",
   "class": "b",
   "title": "EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)",
-  "note": "docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-<name> (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
+  "note": "sxh's worktrees live in .sxh-worktrees/ of the repository and nothing is asked at exit; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
  },
  {
   "id": "a-sdk-tool-text",
