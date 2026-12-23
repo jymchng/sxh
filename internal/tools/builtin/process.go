@@ -226,14 +226,14 @@ func roundSeconds(d time.Duration) int64 {
 	return int64(n)
 }
 
-func backgroundedResult(res execution.Result, bg *BackgroundProcess, unattended bool) tools.Result {
+func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Result {
 	// One stream (MergeOutput): the output in the order it was written.
 	out := strings.TrimSpace(string(res.Stdout))
 	if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
 		out = strings.TrimSpace(out + "\n" + errOut)
 	}
 	return tools.Result{
-		Output: movedText(bg, out, unattended),
+		Output: backgroundedText(bg, out),
 		Data:   backgroundedData(bg),
 	}
 }
@@ -259,16 +259,6 @@ func backgroundedData(bg *BackgroundProcess) map[string]any {
 		data["backgroundedForAgentReport"] = true
 	}
 	return data
-}
-
-// movedText is backgroundedText, but for a timeout of less than a
-// second, which reads as a command started in the background (Claude
-// Code 2.1.354, live, zstrict: timeout 5).
-func movedText(bg *BackgroundProcess, soFar string, unattended bool) string {
-	if bg.Auto && !bg.ForMessage && bg.Timeout > 0 && bg.Timeout < time.Second && soFar == "" {
-		return backgroundStartText(bg, unattended)
-	}
-	return backgroundedText(bg, soFar)
 }
 
 // backgroundedText is Claude Code 2.1.337's text for a foreground command

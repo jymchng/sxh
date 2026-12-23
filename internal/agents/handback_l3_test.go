@@ -145,7 +145,7 @@ func TestSubagentHandbackNotInHeadless(t *testing.T) {
 		t.Fatalf("headless child offered SubagentHandback: %v", toolNames(c))
 	}
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "[Subagent hand-back] ") || !strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: ") {
+	if got := lastToolResult(reqs[1]); !strings.HasPrefix(got, "[Subagent hand-back] ") || !strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: ") {
 		t.Fatalf("tool result %q", got)
 	}
 }

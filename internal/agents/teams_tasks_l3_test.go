@@ -61,7 +61,7 @@ func TestAgentTeamsTaskAndTerminationMail(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "launch"), "COMPLETED")
 	last := func(rule string, i int) string {
 		r := h.req(rule, i)
-		return strings.TrimSpace(toolResultText(r.Messages[len(r.Messages)-1]))
+		return strings.TrimSpace(lastToolResult(r))
 	}
 	// With teams on, TaskCreate and TaskList carry Claude Code's
 	// teammate parts, for the lead and for the teammate.

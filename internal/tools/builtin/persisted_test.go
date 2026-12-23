@@ -79,7 +79,7 @@ func TestBackgroundTexts(t *testing.T) {
 		t.Fatal(got)
 	}
 	auto := &BackgroundProcess{ID: "prc_2", LogPath: "/d/l", Auto: true, After: 1500 * 1e6, Timeout: 120 * 1e9}
-	if got := movedText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l", Auto: true, Timeout: 5 * time.Millisecond}, "", true); got != backgroundStartText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l"}, true) {
+	if got := backgroundedText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l", Auto: true, Timeout: 5 * time.Millisecond}, ""); !strings.HasPrefix(got, "Command did not complete within its 1s timeout and was moved to the background (ID: prc_4).") {
 		t.Fatalf("a timeout of 5 ms: %q", got)
 	}
 	if got := backgroundedText(auto, "so far"); !strings.HasPrefix(got, "so far\nCommand was moved to the background (ID: prc_2) after running for 2s. Output is being written to: /d/l. You will be notified") ||

@@ -212,7 +212,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	ta := h.submit(a, "tell b")
 	h.waitTurn(a, ta, "COMPLETED")
 	r := h.req("a", 1)
-	if got := toolResultText(r.Messages[len(r.Messages)-1]); !strings.Contains(got, "Delivered: @bee was idle and started a turn") {
+	if got := lastToolResult(r); !strings.Contains(got, "Delivered: @bee was idle and started a turn") {
 		t.Fatalf("tool result %q", got)
 	}
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
@@ -450,7 +450,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	}
 	h.waitTurn(p, who.ID, "COMPLETED")
 	wr := h.req("who", 1)
-	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
+	listed := lastToolResult(wr)
 	for _, want := range []string{"Subagents (2):\n", "  alpha [" + messaging.Ref(alpha) + "]  ·  general-purpose  ·  completed  ·  started ", "  beta [", "Peer sessions (1):\n  outsider [" + messaging.Ref(other) + "]  ·  interactive  ·  "} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("ListAgents output lacks %q:\n%s", want, listed)
@@ -545,7 +545,9 @@ func TestAgentAndMessagingAuthorization(t *testing.T) {
 	if _, err := ctl.SendMessage(h.ctx, z, "x", client.SendMessageOptions{FromSessionID: p}); err != nil {
 		t.Fatalf("speaking for the parent to an unrelated session: %v", err)
 	}
-	if _, err := ctl.SendMessage(h.ctx, child, "x", client.SendMessageOptions{FromSessionID: child}); code(err) != jsonrpc.CodeConflict {
+	// A subagent may write to itself (Claude Code 2.1.354), the main
+	// conversation not.
+	if _, err := ctl.SendMessage(h.ctx, p, "x", client.SendMessageOptions{FromSessionID: p}); code(err) != jsonrpc.CodeConflict {
 		t.Fatalf("self send: %v", err)
 	}
 	h.d.Fake().Release("auth-hold")

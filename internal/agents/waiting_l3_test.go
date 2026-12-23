@@ -96,7 +96,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 		notices = append(notices, r.Messages[len(r.Messages)-1].Text())
 	}
 	child := h.children(sid)[0]
-	if n := notices[0]; !strings.Contains(n, "<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"builder\" is waiting on its own background work</summary>\n<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>\n<result>build started</result>\n<usage><subagent_tokens>") {
+	if n := notices[0]; !strings.Contains(n, "<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<output-file>"+outputFileOf(n)+"</output-file>\n<status>completed</status>\n<summary>Agent \"builder\" is waiting on its own background work</summary>\n<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>\n<result>build started</result>\n<usage><subagent_tokens>") {
 		t.Fatalf("waiting notice %q", n)
 	}
 	if n := notices[len(notices)-1]; !strings.Contains(n, "\" finished</summary>\n<note>A task-notification fires each time") || !strings.Contains(n, "<result>build finished</result>") {
@@ -260,4 +260,11 @@ func TestForegroundChildShellEndsWithItsRun(t *testing.T) {
 		}
 		return len(ps) == 1
 	})
+}
+
+// outputFileOf is the output file a notice names.
+func outputFileOf(notice string) string {
+	_, rest, _ := strings.Cut(notice, "<output-file>")
+	f, _, _ := strings.Cut(rest, "</output-file>")
+	return f
 }

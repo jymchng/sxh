@@ -501,7 +501,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 				run.Abandon()
 			}
 			run.Cleanup = nil // the command still runs: Exited does it
-			out := backgroundedResult(res, t.withLimit(ctx, bg), t.cfg.Unattended)
+			out := backgroundedResult(res, t.withLimit(ctx, bg))
 			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil

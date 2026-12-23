@@ -72,7 +72,7 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("parent requests = %d", len(reqs))
 	}
-	got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	got := lastToolResult(reqs[1])
 	if !strings.Contains(got, "the answer is 42") || !strings.HasPrefix(got, "[Subagent hand-back] The text below is the final report of a subagent") ||
 		!strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: "+child+" (use SendMessage with to: '"+child+"', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: ") {
 		t.Fatalf("tool result seen by the parent: %q", got)
@@ -154,7 +154,7 @@ func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 	tid := h.submit(sid, "bg")
 	h.waitTurn(sid, tid, "COMPLETED") // returns while the child is held
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "Async agent launched successfully.") || !strings.Contains(got, "You will be notified automatically when it completes.") {
+	if got := lastToolResult(reqs[1]); !strings.HasPrefix(got, "Async agent launched successfully.") || !strings.Contains(got, "You will be notified automatically when it completes.") {
 		t.Fatalf("background tool result %q", got)
 	}
 	h.d.Fake().Release("bg-child")
@@ -451,7 +451,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 			tid := h.submit(sid, "spawn")
 			h.waitTurn(sid, tid, "COMPLETED")
 			preq := h.d.Fake().RequestsFor("parent")
-			result := toolResultText(preq[1].Messages[len(preq[1].Messages)-1])
+			result := lastToolResult(preq[1])
 			if !trusted {
 				if !strings.Contains(result, "reviewer") || !strings.Contains(result, "helper") || len(h.d.Fake().RequestsFor("child")) != 0 {
 					t.Fatalf("untrusted spawn result %q", result)
@@ -489,7 +489,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 	tid := h.submit(sid, "two")
 	h.waitTurn(sid, tid, "COMPLETED")
 	r := h.req("parent", 1)
-	got := toolResultText(r.Messages[len(r.Messages)-1])
+	got := lastToolResult(r)
 	if !strings.Contains(got, "in the background") || !strings.Contains(got, "Concurrent subagent limit reached: 1 are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first.") {
 		t.Fatalf("results %q", got)
 	}

@@ -99,7 +99,7 @@ func TestAgentTeamsPlanAutoApproved(t *testing.T) {
 	// The tool result: Claude Code's text, with the plan file and the
 	// request id.
 	r := h.req("mate", 1)
-	res := strings.TrimSpace(toolResultText(r.Messages[len(r.Messages)-1]))
+	res := strings.TrimSpace(lastToolResult(r))
 	id := planRequestIDRe.FindString(res)
 	if !strings.HasPrefix(res, "Your plan has been submitted to the team lead for approval.\n\nPlan file: ") ||
 		!strings.Contains(res, "**Important:** Do NOT proceed until you receive approval. Check your inbox for response.\n\nRequest ID: plan_approval-") || id == "" ||
@@ -224,7 +224,7 @@ func TestAgentTeamsPlanLeadReview(t *testing.T) {
 		script(fake.Rule{Name: prompt, Match: "^" + prompt + "$", Steps: []fake.ScriptStep{calls(call), text("answered")}})
 		h.waitTurn(sid, h.submitIdle(sid, prompt), "COMPLETED")
 		r := h.req(prompt, 1)
-		return strings.TrimSpace(toolResultText(r.Messages[len(r.Messages)-1]))
+		return strings.TrimSpace(lastToolResult(r))
 	}
 
 	// An answer that names another request: a rejection that says so.

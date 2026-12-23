@@ -51,11 +51,11 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := h.d.Fake().RequestsFor("parent")
-	launch := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	launch := lastToolResult(reqs[1])
 	if !strings.Contains(launch, "You will be notified automatically when it completes.") || !strings.Contains(launch, "do not report, assume, or predict them") {
 		t.Fatalf("background launch result %q", launch)
 	}
-	if got := toolResultText(reqs[2].Messages[len(reqs[2].Messages)-1]); !strings.Contains(got, "Not scheduled: 1 background subagent") {
+	if got := lastToolResult(reqs[2]); !strings.Contains(got, "Not scheduled: 1 background subagent") {
 		t.Fatalf("ScheduleWakeup while a child runs: %q", got)
 	}
 
@@ -130,7 +130,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	if len(st) != 2 || len(done) != 2 || payload(st[1])["source"] != "message" {
 		t.Fatalf("runs: %d started, %d completed (want the first run and one resume by message)", len(st), len(done))
 	}
-	if r := h.d.Fake().RequestsFor("notice"); len(r) < 2 || !strings.Contains(toolResultText(r[1].Messages[len(r[1].Messages)-1]), `"resumedAgentId":`) {
+	if r := h.d.Fake().RequestsFor("notice"); len(r) < 2 || !strings.Contains(lastToolResult(r[1]), `"resumedAgentId":`) {
 		t.Fatalf("follow-up from the notification turn was not a resume")
 	}
 	turns, err := h.d.App.TurnList(h.ctx, child, 20)

@@ -964,6 +964,9 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 		}
 	}
 	out := sendOutcomeJSON{Success: true, Pin: &sendPin{ID: res.ToSessionID, Name: strings.TrimPrefix(name, "@"), Ref: messaging.Ref(res.ToSessionID)}}
+	if res.ToSessionID == "" {
+		out.Pin = nil // the answer to a client: there is no session to send to
+	}
 	if res.Outcome == messaging.OutcomeResumed && !res.Duplicate {
 		text, out.Resumed = "Resuming agent "+out.Pin.Name, res.ToSessionID
 	}

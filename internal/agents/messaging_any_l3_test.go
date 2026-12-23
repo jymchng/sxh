@@ -50,7 +50,7 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	if len(reqs) < 2 {
 		t.Fatalf("a-find requests %d", len(reqs))
 	}
-	listed := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	listed := lastToolResult(reqs[1])
 	for _, want := range []string{"This session is alpha [", "\n\nPeer sessions (1):\n  beta [" + messaging.Ref(b) + "]  ·  interactive  ·  running  ·  started "} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("ListAgents lacks %q:\n%s", want, listed)
@@ -71,8 +71,8 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	}
 	framed := inbox[0].Messages[len(inbox[0].Messages)-1].Text()
 	// PROMPT-23: Claude Code's peer framing, mid-turn with the reply hint.
-	if !strings.HasPrefix(framed, "Another Claude session sent a message while you were working:\n<cross-session-message from=\""+a+"\"") || !strings.Contains(framed, "\nping from alpha\n</cross-session-message>") ||
-		!strings.HasSuffix(framed, "(reply via SendMessage to the `from=` address).") || !strings.Contains(framed, "This came from another Claude session") {
+	if !strings.HasPrefix(framed, "<system-reminder>\nAnother Claude session sent a message while you were working:\n<cross-session-message from=\""+a+"\"") || !strings.Contains(framed, "\nping from alpha\n</cross-session-message>") ||
+		!strings.HasSuffix(framed, "(reply via SendMessage to the `from=` address).\n</system-reminder>") || !strings.Contains(framed, "This came from another Claude session") {
 		t.Fatalf("framing: %s", framed)
 	}
 	in, err := h.c.SessionMessages(h.ctx, b, client.MessagesOptions{})

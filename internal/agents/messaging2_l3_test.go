@@ -199,7 +199,7 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 	})
 	h.eventually("relay turn's second call", func() bool { return len(h.d.Fake().RequestsFor("relay")) == 2 })
 	rr := h.req("relay", 1)
-	if got := toolResultText(rr.Messages[len(rr.Messages)-1]); !strings.HasPrefix(got, "Answered owner") {
+	if got := lastToolResult(rr); !strings.HasPrefix(got, `{"success":true,"message":"Answered owner.`) || strings.Contains(got, "pin") {
 		t.Fatalf("relay reply result %q", got)
 	}
 
@@ -251,7 +251,7 @@ func TestChildrenTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitTurn(p, tr.ID, "COMPLETED")
-	got := toolResultText(h.req("all", 1).Messages[len(h.req("all", 1).Messages)-1])
+	got := lastToolResult(h.req("all", 1))
 	if !strings.HasPrefix(got, "Sent to 2 of 2 subagents:") || !strings.Contains(got, "@alpha: Queued for @alpha") {
 		t.Fatalf("children result %q", got)
 	}
@@ -430,7 +430,7 @@ func TestToolOutputIsNeutralised(t *testing.T) {
 	}})
 	h.waitTurn(a, h.submit(a, "read"), "COMPLETED")
 	r := h.req("read", 1)
-	got := toolResultText(r.Messages[len(r.Messages)-1])
+	got := lastToolResult(r)
 	if strings.Contains(got, "<agent_message") || !strings.Contains(got, "&lt;agent_message") || !strings.Contains(got, "neutralised") {
 		t.Fatalf("tool output %q", got)
 	}
