@@ -130,7 +130,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	if len(st) != 2 || len(done) != 2 || payload(st[1])["source"] != "message" {
 		t.Fatalf("runs: %d started, %d completed (want the first run and one resume by message)", len(st), len(done))
 	}
-	if r := h.d.Fake().RequestsFor("notice"); len(r) < 2 || !strings.Contains(toolResultText(r[1].Messages[len(r[1].Messages)-1]), "Resumed") {
+	if r := h.d.Fake().RequestsFor("notice"); len(r) < 2 || !strings.Contains(toolResultText(r[1].Messages[len(r[1].Messages)-1]), `"resumedAgentId":`) {
 		t.Fatalf("follow-up from the notification turn was not a resume")
 	}
 	turns, err := h.d.App.TurnList(h.ctx, child, 20)
