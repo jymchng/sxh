@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.119 — 2026-12-23 — what the model is told
+
+- **What sxh tells the model** (system prompt, reminders, tool texts and results, notices) follows Claude Code 2.1.354, in print mode, in the terminal and for subagents.
+- **Security: a regular expression that never finishes** in a mod, a workflow or a Code Mode script no longer runs on after the script's time limit and keeps a processor busy. One match may take 5 seconds.
+- **Grep and Glob** read patterns as ripgrep does and explain a rejected pattern.
+- **Tool arguments of the wrong type** (`"5"` for 5) are converted. Other errors name what is wrong.
+- **In auto mode, subagents are given what you typed**, and messages between agents say clearly who sent them.
+- **A skill that brings its own allowed tools or hooks** asks before Claude runs it. An allow rule `Skill(name)` lets it run without asking.
+- **`/code-review --fix`** takes a second look after its fixes.
+- **WorktreeCreate and WorktreeRemove hooks** work outside git repositories.
+- **`sxh -p "/command"`** answers for built-in commands, or says that they need the terminal.
+- **Fixed:** a short Bash timeout was reported as a background start.
+- **Fixed:** TaskStop names what it stopped, and a stopped workflow no longer sends a second notice.
+
 ## v0.1.118 — 2026-12-23 — terminal and setup
 
 - **`module`, `ml` and `spack`** and other functions from `/etc/profile.d` are found in Bash commands on every account, also one without `~/.bashrc` or `~/.zshrc`.

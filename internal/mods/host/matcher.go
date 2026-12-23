@@ -187,8 +187,10 @@ func matchValue(pv, ev Value, has bool) bool {
 		if err != nil {
 			return false
 		}
-		hit, _ := re.MatchString(s)
-		return hit
+		// Past jsrt.RegexpLimit nobody knows whether it matches: the hook
+		// runs, so that a text made to be slow gets past no guard.
+		hit, err := re.MatchString(s)
+		return hit || err != nil
 	case *jsrt.Object:
 		switch ev.(type) {
 		case *jsrt.Object, map[string]any:
