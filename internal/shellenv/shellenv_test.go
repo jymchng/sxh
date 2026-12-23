@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -379,6 +380,72 @@ func TestSnapshotBrokenRcFallsBackToLoginShell(t *testing.T) {
 	out, _ := run(t, s.opts.Shell.Argv(WrapOptions{Command: `echo "p=$FROM_PROFILE"`, Snapshot: st.Path}), home, testEnv(home))
 	if out != "p=1\n" {
 		t.Fatalf("out=%q", out)
+	}
+}
+
+// Claude Code 2.1.354 (D354-83): the snapshot's bash is always a login
+// shell, so that /etc/profile.d's `module`, `ml` and `spack` are there,
+// and ~/.bashrc is read also when no login file reads it.
+func TestSnapshotLoginShellForEveryAccount(t *testing.T) {
+	const rc = "rcfn() { echo rc; }\nshopt -q login_shell && login_seen() { echo login; }\n_module_raw() { echo raw; }\n_other() { :; }\n"
+	for name, c := range map[string]struct{ rc, profile, want string }{
+		"no startup files":      {},
+		"only bashrc":           {rc: rc, want: "rc login raw no-other"},
+		"profile without it":    {rc: rc, profile: "# not ~/.bashrc\nbpfn() { echo bp; }\n", want: "rc login raw no-other bp"},
+		"profile that reads it": {rc: "N=${N:-0}; N=$((N+1)); eval \"times_read() { echo $N; }\"\n", profile: ". ~/.bashrc\n", want: "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			if c.rc != "" {
+				_ = os.WriteFile(filepath.Join(home, ".bashrc"), []byte(c.rc), 0o644)
+			}
+			if c.profile != "" {
+				_ = os.WriteFile(filepath.Join(home, ".bash_profile"), []byte(c.profile), 0o644)
+			}
+			s := newSnap(t, home, 30*time.Second)
+			st := s.Refresh(context.Background())
+			if st.State != StateReady || st.Mode != ModeInteractive {
+				t.Fatalf("status: %+v", st)
+			}
+			if c.rc == "" {
+				return // /etc/profile.d is the machine's own
+			}
+			out, _ := run(t, s.opts.Shell.Argv(WrapOptions{Command: `for f in rcfn login_seen _module_raw bpfn times_read; do declare -F $f >/dev/null && $f; done; declare -F _other >/dev/null || [ -n "$(declare -F times_read)" ] || echo no-other`, Snapshot: st.Path}), home, testEnv(home))
+			got := strings.Fields(out)
+			sort.Strings(got)
+			want := strings.Fields(c.want)
+			sort.Strings(want)
+			if strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A file left by an sxh that captured less is captured again.
+func TestSnapshotOfAnOlderFormatIsStale(t *testing.T) {
+	home := t.TempDir()
+	s := newSnap(t, home, 30*time.Second)
+	st := s.Refresh(context.Background())
+	raw, err := os.ReadFile(st.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := func() bool {
+		n := NewSnapshotter(SnapshotOptions{Shell: s.opts.Shell, Dir: s.opts.Dir, Env: testEnv(home), Home: home})
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		if n.st.State != StateReady {
+			t.Fatalf("not adopted: %+v", n.st)
+		}
+		return n.staleLocked()
+	}
+	if stale() {
+		t.Fatal("this format is stale")
+	}
+	_ = os.WriteFile(st.Path, []byte(strings.Replace(string(raw), "format=2 ", "", 1)), 0o600)
+	if !stale() {
+		t.Fatal("the older format is not stale")
 	}
 }
 

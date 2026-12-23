@@ -35,7 +35,11 @@ func init() {
 				// and one warning line per finding.
 				out = append(out, "", "  "+theme.Spec{Bold: true}.Render("System diagnostics"))
 				for _, d := range diag {
+					d, hint, _ := strings.Cut(d, "\n")
 					out = append(out, kit.Para(env, "⚠ "+d, w, 2, theme.Warning)...)
+					if hint != "" {
+						out = append(out, kit.Para(env, hint, w, 4, theme.Subtle)...)
+					}
 				}
 			}
 			return out

@@ -55,6 +55,7 @@ func (m *Model) drawView() tea.View {
 		return v
 	}
 	lines, cur := m.Render(m.w, m.h)
+	m.placeThumbs(lines)
 	v.Content = strings.Join(lines, "\n")
 	if cur != nil {
 		v.Cursor = tea.NewCursor(cur[0], cur[1])
@@ -89,6 +90,8 @@ func (m *Model) trOptions() transcript.Options {
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 		AutoCompactOff: !m.prefs.Bool(prefs.AutoCompact, true),
 		Workspace:      m.s.Cwd(),
+		Sideways:       m.sidewaysOn(),
+		Thumbs:         m.thumbs(),
 	}
 }
 
@@ -305,6 +308,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		upper = m.joinDock(upper, cw, side)
 		m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
 	}
+	upper = m.previewOver(upper, w)
 	// The slash menu overlays the rows right above the composer, as
 	// Claude Code's fullscreen renderer draws it (composer/slashview.go).
 	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {

@@ -14,7 +14,7 @@ import (
 
 func init() {
 	RegisterRoutes("memory", memoryRoutes)
-	RegisterFeatures("memory")
+	RegisterFeatures("memory", "memory_index_over")
 }
 
 // memoryFileParams are the params of memory.get/put/delete.
@@ -52,7 +52,9 @@ func memoryRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, MapError(err)
 			}
-			return dto.FromMemoryList(l.Entries, l.Roots), nil
+			out := dto.FromMemoryList(l.Entries, l.Roots)
+			out.IndexOver = l.IndexOver
+			return out, nil
 		}},
 		{Method: methods.MemoryGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			p, rerr := decodeMemoryFile(params)

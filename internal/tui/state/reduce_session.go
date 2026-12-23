@@ -103,6 +103,11 @@ func reduceConfigChanged(s *Session, e Event) Change {
 		if json.Unmarshal(raw, &str) == nil {
 			v = str
 		}
+		if k == "permission_mode" && v == "plan" && s.PermissionMode() != "plan" {
+			if s.beforePlan = s.PermissionMode(); s.beforePlan == "" {
+				s.beforePlan = "default"
+			}
+		}
 		s.info.Config[k] = v
 		switch k {
 		case "model":

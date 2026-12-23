@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.118 — 2026-12-23 — terminal and setup
+
+- **`module`, `ml` and `spack`** and other functions from `/etc/profile.d` are found in Bash commands on every account, also one without `~/.bashrc` or `~/.zshrc`.
+- **`/rewind`** keeps the current permission mode. Going back to a prompt you sent in plan mode turns plan mode on. The list now ends in `(current)`.
+- **`MEMORY.md` over its load limit**: a warning at start-up and in `/status`, because its end is not loaded.
+- **Background sessions** (`sxh --bg`) get a short name from the model once they have started, unless you named them with `-n`.
+- **Behind a base URL**, session titles, status summaries and the names of background sessions use the session's model unless a small model is set. Status summaries and names send `inference_geo` from `CLAUDE_CODE_EXTRA_BODY`.
+- **`/model`**: Enter on the row in use keeps the alias you saved.
+- **Linux: copied text** is always offered as plain text with `wl-copy`, and also fills the primary selection (the middle mouse button).
+- **Linux: animations** hold still when GNOME is set to reduce motion. "Reduce motion" in `/config` wins.
+- **Fullscreen, on the Anthropic API**: wide tables and code scroll sideways with the mouse instead of wrapping (`SXH_HORIZONTAL_SCROLL=0` wraps them), and images show as thumbnails in iTerm2 3.7.9 and later (`SXH_IMAGE_THUMBNAILS=0` turns them off). Neither could be compared with Claude Code on screen, and the thumbnails have not been tried in a real iTerm2.
+
 ## v0.1.117 — 2026-12-23 — permissions and sandbox
 
 - **Security: `Edit` rules now cover NotebookEdit.** Before, not even a deny rule on `Edit` stopped a change to a notebook.

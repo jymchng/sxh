@@ -241,6 +241,8 @@ var Aliases = []Alias{
 	{"SXH_PRINT_BG_WAIT_CEILING_MS", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", Read, "`sxh -p`: milliseconds the run waits, idle, for its background work after the last turn (default 600000; 0: no limit)"},
 	{"SXH_EXIT_AFTER_STOP_DELAY", "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY", Read, "`-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends"},
 	{"SXH_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", Read, "TUI: draw the whole screen again after every key and every new output (for terminals that lose lines)"},
+	{"SXH_HORIZONTAL_SCROLL", "CLAUDE_CODE_HORIZONTAL_SCROLL", Read, "TUI: 0 wraps wide tables and code blocks instead of scrolling them sideways with the mouse (sessions on api.anthropic.com)"},
+	{"SXH_IMAGE_THUMBNAILS", "CLAUDE_CODE_IMAGE_THUMBNAILS", Read, "TUI: 0 draws no image thumbnails in iTerm2, 1 draws them with every provider"},
 	{"SXH_EXTRA_BODY", "CLAUDE_CODE_EXTRA_BODY", Read, "A JSON object whose members are added to the body of every model request (over the members sxh writes)"},
 	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_NAME", "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker"},
 	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker"},

@@ -126,7 +126,7 @@ func chatMessage(label string, tok theme.Token, at time.Time, text string, c Ren
 		head = append(head, tokSpan(th, theme.Subtle, " "+c.O.Clock.Stamp(at, now)))
 	}
 	out := []sline{head}
-	md := renderMarkdown(term.Sanitize(strings.TrimRight(text, "\n "), term.Prose), c.W-2, th, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth})
+	md := renderMarkdown(term.Sanitize(strings.TrimRight(text, "\n "), term.Prose), c.W-2, th, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, wide: c.wide})
 	for _, l := range md {
 		if len(l) > 0 {
 			l = l.prefixed(pad)

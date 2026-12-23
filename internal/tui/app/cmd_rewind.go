@@ -15,6 +15,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/rewind"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -59,7 +61,9 @@ func init() {
 		case rewind.Back:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
-				return m.Push(rewind.New(pts))
+				p := m.rewindPicker(pts)
+				p.Select(msg.(rewind.Back).Index) // stays on the prompt it was left for
+				return m.Push(p)
 			}
 		}
 		return nil
@@ -91,7 +95,7 @@ func (m *Model) openRewind() tea.Cmd {
 		}
 		pts := r.Checkpoints
 		m.s.SetExt("tui4.checkpoints", pts)
-		return m.Push(rewind.New(pts))
+		return m.Push(m.rewindPicker(pts))
 	})
 }
 
@@ -129,7 +133,21 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 		warn = rewind.WarnCommands
 	}
 	return m.Push(&rewind.Confirm{Index: c.Index, Point: c.Point, Files: files,
-		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn, NoBackup: nobackup})
+		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn, NoBackup: nobackup,
+		ConversationOnly: !m.fileCheckpoints()})
+}
+
+// rewindPicker is the list of the points to go back to.
+func (m *Model) rewindPicker(pts []rewind.Checkpoint) *rewind.Picker {
+	p := rewind.New(pts)
+	p.ConversationOnly = !m.fileCheckpoints()
+	return p
+}
+
+// fileCheckpoints reports whether file changes are kept for a restore.
+func (m *Model) fileCheckpoints() bool {
+	return m.o.Caps.Gate(daemonlink.GateFileSnapshots) && m.prefs.Bool(prefs.Checkpointing, true) &&
+		!m.ccEnvTrue("CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING")
 }
 
 // rewindAction runs the chosen option. A running turn is interrupted
@@ -220,8 +238,12 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 			return m.rewindFailed(c, mode, err)
 		}
 		m.s.SetExt(extLastRewind, r.RewindID)
-		if mode != "code" && r.Prompt != "" && m.comp.Empty() {
-			m.comp.SetValue(r.Prompt)
+		var after tea.Cmd
+		if mode != "code" {
+			if r.Prompt != "" && m.comp.Empty() {
+				m.comp.SetValue(r.Prompt)
+			}
+			after = m.rewindPermissionMode(c)
 		}
 		// Claude Code 2.1.336 shows nothing after a rewind: the cut
 		// conversation and the prompt back in the composer are the
@@ -230,10 +252,57 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 		// are reported, as Claude Code warns "Restored the code, but
 		// skipped …".
 		if w := rewindWarnings(r); len(w) > 0 {
-			return m.Push(kit.NewNotice("notice", theme.Warning, w...))
+			return tea.Batch(after, m.Push(kit.NewNotice("notice", theme.Warning, w...)))
+		}
+		return after
+	})
+}
+
+// rewindModes holds the turns that started while this client was
+// attached to their session.
+type rewindModes struct{ ran map[string]bool }
+
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "turn.started" {
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		if ev.Decode(&p) == nil && p.TurnID != "" {
+			st := feature[rewindModes](m, "rewind.modes")
+			if st.ran == nil {
+				st.ran = map[string]bool{}
+			}
+			st.ran[p.TurnID] = true
 		}
 		return nil
 	})
+}
+
+// rewindPermissionMode sets the permission mode after the conversation
+// went back to before c's prompt, as Claude Code 2.1.354 does (measured,
+// D354-133). A prompt sent in this run brings its own mode back. For one
+// from before a resume or a /branch the current mode stays, except that
+// plan mode follows the prompt: it is turned on for a prompt sent in plan
+// mode, and turned off, back to the mode it was entered from, for
+// another one when it was entered in this run.
+func (m *Model) rewindPermissionMode(c rewind.Checkpoint) tea.Cmd {
+	cur, want := m.s.PermissionMode(), c.PermissionMode
+	if want == "" {
+		return nil
+	}
+	if !feature[rewindModes](m, "rewind.modes").ran[c.TurnID] && want != ModePlan {
+		if cur != ModePlan {
+			return nil
+		}
+		want = m.s.ModeBeforePlan()
+	}
+	if want == "" || want == cur || (want == ModeDefault && cur == "") {
+		return nil
+	}
+	return m.setMode(want)
 }
 
 // rewindWarnings lists what a rewind could not do: files skipped, in

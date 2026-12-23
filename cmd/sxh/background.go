@@ -66,11 +66,14 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	}
 	defer func() { _ = link.Detach(context.Background(), sid) }()
 	// Marked as a background session: `sxh agents` lists it until
-	// `sxh rm`. Its name is the task, as in Claude Code, unless -n named it.
+	// `sxh rm`. It reads its task until the daemon has a name for it from
+	// the model, as in Claude Code, unless -n named it: name_source ""
+	// says that the task is not the user's name for it.
 	prompt := strings.TrimSpace(strings.Join(o.args, " "))
-	upd := map[string]any{"session_id": sid, "metadata": map[string]string{cli.MetaBackground: cli.BackgroundRunning}}
+	meta := map[string]string{cli.MetaBackground: cli.BackgroundRunning}
+	upd := map[string]any{"session_id": sid, "metadata": meta}
 	if o.name == "" && prompt != "" && !o.resume.set && !o.cont {
-		upd["name"] = firstLine(prompt)
+		upd["name"], meta["name_source"] = firstLine(prompt), ""
 	}
 	if err := link.Call(ctx, "session.update", upd, nil); err != nil {
 		o.debug.logf("session", "--bg: session.update: %v", err)

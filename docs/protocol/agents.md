@@ -1249,7 +1249,8 @@ primary session at its first user prompt:
 
 - **Which sessions.** A primary session whose name is not a real one
   (`name_source` neither `user` nor `auto`), that is not a hub holder
-  and not a shell job session; subagents are not titled.
+  and not a shell job session; subagents are not titled. A background
+  session gets a job label instead (below).
 - **When.** At the start of a user turn whose prompt has at least 10
   characters (trimmed). A slash command gives no text. A request that
   fails is tried again at the next prompt with that prompt's text, or
@@ -1275,7 +1276,16 @@ primary session at its first user prompt:
 - **Switch.** `agents.auto_name` (default `true`); `false` makes no
   title request.
 
+- **Background sessions.** `sxh --bg <prompt>` gives the session its
+  prompt as name with metadata `name_source: ""` (not a real name). The
+  daemon then asks the model for a "2-4 word lowercase label for this
+  job", as Claude Code 2.1.354: after the first text or tool call of a
+  turn, and again at the end of the turn when the answer was no label.
+  The label is stored with `name_source: "auto"`. A name given with `-n`
+  is `"user"` and nothing is asked.
+
 Tests: `internal/server/agents_namer_l3_test.go`,
+`internal/server/agents_jobnames_l3_test.go`,
 `internal/ccprompt/title_test.go`.
 
 ## 4. Events

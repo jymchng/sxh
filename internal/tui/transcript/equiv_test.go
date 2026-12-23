@@ -142,12 +142,12 @@ func equivDiff(m *Model, e *equivCaches) string {
 			want := n.renderCached(&n.blocks[i], nk)
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
 				return fmt.Sprintf("block %d (%s) at width %d renders\n%s\na full rebuild renders\n%s\nkeys %+v\n%+v\nuncached %q",
-					i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(want, "\n"), mk, nk, m.render(&m.blocks[i]))
+					i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(want, "\n"), mk, nk, m.rendered(&m.blocks[i]))
 			}
 			if w == equivFreshWidth {
 				// A cache key that misses a change: the cached render is
 				// not what a fresh render (a resume, a redraw) draws.
-				if fresh := m.render(&m.blocks[i]); strings.Join(got, "\n") != strings.Join(fresh, "\n") {
+				if fresh := m.rendered(&m.blocks[i]); strings.Join(got, "\n") != strings.Join(fresh, "\n") {
 					return fmt.Sprintf("block %d (%s) at width %d renders from its cache\n%s\na fresh render draws\n%s\nkey %+v",
 						i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(fresh, "\n"), mk)
 				}

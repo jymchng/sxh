@@ -78,6 +78,8 @@ func TransitionsFrom(from Status) []Status {
 const (
 	MetaKind   = "kind"
 	MetaSource = "source"
+	// MetaPermissionMode is the permission mode the turn started in.
+	MetaPermissionMode = "permission_mode"
 
 	KindAgent      = ""
 	KindCompaction = "compaction"

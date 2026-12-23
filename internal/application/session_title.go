@@ -33,6 +33,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // titleTimeout bounds one title request (Claude Code's 15 s for the
@@ -114,7 +115,8 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	// Claude Code 2.1.339 titles interactive sessions only: -p (the
 	// sdk-cli entrypoint) makes no title request.
 	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
-	if kind != session.KindPrimary || headless || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
+	// A background session gets a label instead (agents_namer.go).
+	if kind != session.KindPrimary || headless || IsBackgroundSession(sess) || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
 		t.mu.Lock()
 		t.done[env.SessionID] = true
 		t.mu.Unlock()
@@ -295,15 +297,22 @@ func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, 
 	return ccprompt.ParseSessionTitle(answer), nil
 }
 
+// titleModel is the model of a session's title and name requests: the
+// small, fast model; behind a base URL the session's model unless the
+// environment names a small one (Claude Code 2.1.354, live 2026-12-23).
+func (s *Services) titleModel(ctx context.Context, sess *session.Session, ms agent.ModelSettings) string {
+	return s.hookDefaultModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model)
+}
+
 // helperComplete makes one of Claude Code's helper requests (title,
-// name) for a session: its provider, the small, fast model.
+// name) for a session: its provider and titleModel.
 func (s *Services) helperComplete(ctx context.Context, sess *session.Session, req providers.Request) (string, error) {
 	ms, err := s.modelSettingsNoCache(sess)
 	if err != nil {
 		return "", err
 	}
 	ctx = s.WithSessionEnv(ctx, sess)
-	req.Model = s.smallFastModel(ctx, sess, ms.Provider, ms.ProviderName, ms.Model)
+	req.Model = s.titleModel(ctx, sess, ms)
 	// A helper of a terminal session is an interactive request: the
 	// adapter adds Claude Code's redact-thinking beta (fact 01:14).
 	req.Interactive = !ms.Headless

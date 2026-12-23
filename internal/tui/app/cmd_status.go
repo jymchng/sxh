@@ -48,6 +48,9 @@ type statusExtra struct {
 	mem     []usageview.MemoryEntry
 	hasIns  bool
 	hasMem  bool
+	// memOver is the load limit the auto memory's index is over (memory.list
+	// index_over; memoryOver).
+	memOver string
 	// baseURL is the session provider's endpoint (model.list), baseLabel
 	// its row name.
 	baseURL, baseLabel string
@@ -144,7 +147,7 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 	afterSettings := func(m *Model) tea.Cmd {
 		d := &contextData{}
 		return m.contextFiles(d, func(m *Model) tea.Cmd {
-			x.instr, x.mem = d.instr, d.mem
+			x.instr, x.mem, x.memOver = d.instr, d.mem, d.memOver
 			x.hasIns, x.hasMem = d.instr != nil, d.mem != nil
 			return afterFiles(m)
 		})
@@ -261,7 +264,8 @@ const (
 	instructionTotalMin = 120000
 )
 
-// statusDiagnostics are Claude Code's "System diagnostics" warnings.
+// statusDiagnostics are Claude Code's "System diagnostics" warnings; a
+// line after the finding says what to do about it.
 func statusDiagnostics(x *statusExtra, home string) []string {
 	var out []string
 	limit := int64(instructionFileMin)
@@ -290,6 +294,9 @@ func statusDiagnostics(x *statusExtra, home string) []string {
 	}
 	if x.profile != "" {
 		out = append(out, "Profile "+x.profile)
+	}
+	if l := memoryLimit(x.memOver); l != "" {
+		out = append(out, "Auto-memory\u2019s MEMORY.md is over "+l+", so the end won\u2019t load\nAsk sxh to move detail to topic files")
 	}
 	return out
 }

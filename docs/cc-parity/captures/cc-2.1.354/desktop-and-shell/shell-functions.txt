@@ -1,0 +1,80 @@
+## none
+Exit code 1
+module is a function
+module () 
+_module_raw is a function
+_module_raw () 
+/bin/bash: line 1: type: _z: not found
+/bin/bash: line 1: type: _other: not found
+/bin/bash: line 1: type: rcf: not found
+/bin/bash: line 1: type: bpf: not found
+/bin/bash: line 1: type: pdal: not found
+/bin/bash: line 1: type: rcal: not found
+MP= RC= BP=
+login_shell         	off
+## rc
+Exit code 1
+module is a function
+module () 
+ml is a function
+ml () 
+rcf is a function
+rcf () 
+/bin/bash: line 1: type: bpf: not found
+pdal is aliased to `echo alias from profile.d'
+rcal is aliased to `echo a'
+MP= RC=1 BP=
+login_shell         	off
+## bp
+Exit code 1
+module is a function
+module () 
+ml is a function
+ml () 
+/bin/bash: line 1: type: rcf: not found
+/bin/bash: line 1: type: bpf: not found
+/bin/bash: line 1: type: pdal: not found
+/bin/bash: line 1: type: rcal: not found
+MP= RC= BP=
+login_shell         	off
+## both
+Exit code 1
+module is a function
+module () 
+ml is a function
+ml () 
+rcf is a function
+rcf () 
+bpf is a function
+bpf () 
+pdal is aliased to `echo alias from profile.d'
+rcal is aliased to `echo a'
+MP= RC=1 BP=
+login_shell         	off
+## prof
+Exit code 1
+module is a function
+module () 
+ml is a function
+ml () 
+rcf is a function
+rcf () 
+bpf is a function
+bpf () 
+pdal is aliased to `echo alias from profile.d'
+rcal is aliased to `echo a'
+MP= RC=1 BP=
+login_shell         	off
+## ex
+Exit code 1
+/bin/bash: line 1: type: module: not found
+/bin/bash: line 1: type: _module_raw: not found
+/bin/bash: line 1: type: _z: not found
+/bin/bash: line 1: type: _other: not found
+rcf is a function
+rcf () 
+/bin/bash: line 1: type: bpf: not found
+/bin/bash: line 1: type: pdal: not found
+rcal is aliased to `echo a'
+MP= RC=1 BP=
+login_shell         	off

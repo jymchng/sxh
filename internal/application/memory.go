@@ -272,6 +272,9 @@ func (m *workspaceModule) memoryDirs(sessionID string) []string {
 type MemoryListResult struct {
 	Entries []memory.Entry
 	Roots   map[string]string
+	// IndexOver names, by scope, the load limit a MEMORY.md is over
+	// (memory.IndexOver); empty while auto memory is off.
+	IndexOver map[string]string
 }
 
 // MemoryList lists the memory files visible to a session.
@@ -281,6 +284,10 @@ func (s *Services) MemoryList(ctx context.Context, sessionID string) (MemoryList
 		return MemoryListResult{}, err
 	}
 	out := MemoryListResult{Entries: []memory.Entry{}, Roots: map[string]string{}}
+	loaded := false // whether the indexes are read into the conversation
+	if sess, err := s.SessionGet(ctx, sessionID); err == nil {
+		loaded = s.autoMemoryEnabled(ctx, sess.ID, sess.WorkspacePath)
+	}
 	for _, scope := range memory.Scopes() {
 		entries, err := store.List(scope)
 		if err != nil {
@@ -288,6 +295,14 @@ func (s *Services) MemoryList(ctx context.Context, sessionID string) (MemoryList
 		}
 		out.Entries = append(out.Entries, entries...)
 		out.Roots[scope] = store.Root(scope)
+		if content, _, err := store.Read(scope, memory.IndexFile); err == nil && loaded {
+			if over := memory.IndexOver(content); over != "" {
+				if out.IndexOver == nil {
+					out.IndexOver = map[string]string{}
+				}
+				out.IndexOver[scope] = over
+			}
+		}
 	}
 	return out, nil
 }

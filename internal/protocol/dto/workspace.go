@@ -358,6 +358,9 @@ type MemoryList struct {
 	Entries   []MemoryEntry     `json:"entries"`
 	Roots     map[string]string `json:"roots"`
 	IndexFile string            `json:"index_file"`
+	// IndexOver (feature memory_index_over) names, by scope, the load
+	// limit the scope's index file is over: "lines" or "size".
+	IndexOver map[string]string `json:"index_over,omitempty"`
 }
 
 // FromMemoryList converts a memory listing (files only).

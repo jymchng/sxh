@@ -105,6 +105,26 @@ func TestCopyFallsThroughToOSC52(t *testing.T) {
 	if m, err := Copy(MapEnv(map[string]string{"WAYLAND_DISPLAY": "w"}), "x"); err != nil || m != CopyNativeTool {
 		t.Fatalf("wayland copy = %v, %v", m, err)
 	}
+	// The arguments of Claude Code 2.1.354 (D354-102), clipboard first;
+	// a failing primary selection does not fail the copy.
+	for _, c := range []struct{ env, tool, want string }{
+		{"WAYLAND_DISPLAY", "wl-copy", "wl-copy --type text/plain<-x|wl-copy --primary --type text/plain<-x"},
+		{"DISPLAY", "xclip", "xclip -selection clipboard<-x|xclip -selection primary<-x"},
+		{"DISPLAY", "xsel", "xsel --clipboard --input<-x|xsel --primary --input<-x"},
+	} {
+		ran = fakeTools(t, map[string]bool{c.tool: true}, nil)
+		fake := CopyCommand
+		CopyCommand = func(ctx context.Context, argv []string, s string) error {
+			_ = fake(ctx, argv, s)
+			if strings.Contains(strings.Join(argv, " "), "primary") {
+				return errors.New("no primary selection")
+			}
+			return nil
+		}
+		if m, err := Copy(MapEnv(map[string]string{c.env: "w"}), "x"); err != nil || m != CopyNativeTool || strings.Join(*ran, "|") != c.want {
+			t.Errorf("%s: %v, %v, ran %q; want %q", c.tool, m, err, *ran, c.want)
+		}
+	}
 	fakeTools(t, nil, nil)
 	m, err = Copy(MapEnv(map[string]string{"DISPLAY": ":0"}), "x")
 	if !errors.Is(err, ErrNoClipboardTool) || m != CopyOSC52 {

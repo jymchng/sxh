@@ -3,36 +3,49 @@ package prefs
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
-// D353-104: the system's Reduce Motion setting is read on macOS only,
-// with `defaults read com.apple.Accessibility ReduceMotionEnabled`, and
-// prefersReducedMotion, when set, wins over it either way.
+// D353-104, D354-137: the system's setting is `defaults read
+// com.apple.Accessibility ReduceMotionEnabled` on macOS and GNOME's on
+// Linux, where the older key counts only when the newer cannot be read.
 func TestSystemReducedMotion(t *testing.T) {
 	old := systemMotion
 	t.Cleanup(func() { systemMotion = old })
-	set := func(goos, out string, err error) *int {
-		calls := 0
-		systemMotion.goos = goos
-		systemMotion.read = func(context.Context) (string, error) { calls++; return out, err }
-		return &calls
-	}
+	const (
+		mac = "/usr/bin/defaults read com.apple.Accessibility ReduceMotionEnabled"
+		a11 = "/usr/bin/gsettings get org.gnome.desktop.a11y.interface reduced-motion"
+		ani = "/usr/bin/gsettings get org.gnome.desktop.interface enable-animations"
+	)
 	for _, c := range []struct {
-		goos, out string
-		err       error
-		want      bool
-		reads     int
+		goos  string
+		out   map[string]string // a command that is not here fails
+		want  bool
+		reads string
 	}{
-		{"darwin", "1\n", nil, true, 1},
-		{"darwin", "0\n", nil, false, 1},
-		{"darwin", "", errors.New("The domain/default pair of (com.apple.Accessibility, ReduceMotionEnabled) does not exist"), false, 1},
-		{"linux", "1\n", nil, false, 0},
-		{"windows", "1\n", nil, false, 0},
+		{"darwin", map[string]string{mac: "1\n"}, true, mac},
+		{"darwin", map[string]string{mac: "0\n"}, false, mac},
+		{"darwin", nil, false, mac},
+		{"linux", map[string]string{ani: "true\n"}, false, a11 + "|" + ani},
+		{"linux", map[string]string{ani: "false\n"}, true, a11 + "|" + ani},
+		{"linux", map[string]string{a11: "'reduce'\n"}, true, a11},
+		{"linux", map[string]string{a11: "'no-preference'\n", ani: "false\n"}, false, a11},
+		{"linux", nil, false, a11 + "|" + ani},
+		{"windows", map[string]string{mac: "1\n", ani: "false\n"}, false, ""},
 	} {
-		calls := set(c.goos, c.out, c.err)
-		if got := readSystemReducedMotion(); got != c.want || *calls != c.reads {
-			t.Errorf("%s %q %v: %v after %d reads, want %v after %d", c.goos, c.out, c.err, got, *calls, c.want, c.reads)
+		var calls []string
+		systemMotion.goos = c.goos
+		systemMotion.read = func(_ context.Context, argv ...string) (string, error) {
+			cmd := strings.Join(argv, " ")
+			calls = append(calls, cmd)
+			if out, ok := c.out[cmd]; ok {
+				return out, nil
+			}
+			return "", errors.New("no such key")
+		}
+		if got := readSystemReducedMotion(); got != c.want || strings.Join(calls, "|") != c.reads {
+			t.Errorf("%s %q: %v after %q, want %v after %q", c.goos, c.out, got, calls, c.want, c.reads)
 		}
 	}
 }

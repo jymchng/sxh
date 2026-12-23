@@ -100,7 +100,7 @@ type openCache struct {
 func mdWidth(c RenderCtx) int { return max(c.W-(term.Width(c.O.Glyphs.Bullet)+1), 1) }
 
 func liveOpts(c RenderCtx) mdOpts {
-	return mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: true}
+	return mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: true, wide: c.wide}
 }
 
 // parseLive parses sanitised text of the open region.
@@ -375,6 +375,9 @@ func firstLine(s string) string {
 // codeLineRows are the rows of one line of a plain code block
 // (mdRenderer.code).
 func codeLineRows(line string, c RenderCtx) []sline {
+	if c.wide != nil {
+		return c.wide.clip([]sline{{{text: line}}}, mdWidth(c), c.O.Glyphs, c.O.Theme)
+	}
 	return hardWrapSpans([]span{{text: line}}, mdWidth(c))
 }
 
