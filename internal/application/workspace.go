@@ -1472,7 +1472,7 @@ func (m *workspaceModule) nestedNotice(ctx context.Context, info agent.TurnInfo,
 		}
 		paths = append(paths, f.Path)
 		if !had[f.Path] {
-			texts = append(texts, "Contents of "+f.Path+":\n\n"+f.Content)
+			texts = append(texts, "Contents of "+f.Path+":\n\n"+f.Raw)
 		}
 	}
 	if len(texts) == 0 {

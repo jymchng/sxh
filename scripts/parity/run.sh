@@ -10,6 +10,9 @@
 #   scripts/parity/run.sh --golden           # also record Claude Code's captures
 #                                            # for the CI test (tests/parity/testdata/golden)
 #   scripts/parity/run.sh --compare-only     # rebuild the report from the last runs
+#   scripts/parity/run.sh --told             # what the models are told, whole texts:
+#                                            # tests/parity/told, and record Claude Code's
+#                                            # for the CI test (tests/parity/testdata/told)
 #
 # Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.354,
 # else ~/.local/share/claude-versions/2.1.354),
@@ -41,12 +44,14 @@ out=${PARITY_OUT:-$HOME/.cache/sxh-parity}
 parallel=${PARITY_PARALLEL:-3}
 args=()
 golden=0
+told=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--run) args+=(-run "$2"); shift 2 ;;
 	--golden) golden=1; shift ;;
 	--compare-only) args+=(-compare-only); shift ;;
-	*) echo "usage: $0 [--run REGEXP] [--golden] [--compare-only]" >&2; exit 2 ;;
+	--told) told=1; shift ;;
+	*) echo "usage: $0 [--run REGEXP] [--golden] [--compare-only] [--told]" >&2; exit 2 ;;
 	esac
 done
 
@@ -63,6 +68,10 @@ go build -o "$bin/" ./cmd/sxh ./cmd/sxh-daemon ./tests/parity/cmd/parity-run
 
 if [ "$golden" = 1 ]; then
 	args+=(-golden tests/parity/testdata/golden)
+fi
+if [ "$told" = 1 ]; then
+	exec "$bin/parity-run" -cc "$claude" -sxh "$bin/sxh" -out "$out/told" -parallel "$parallel" \
+		-scenarios tests/parity/told -told tests/parity/testdata/told "${args[@]}"
 fi
 "$bin/parity-run" -cc "$claude" -sxh "$bin/sxh" -out "$out/runs" -parallel "$parallel" \
 	-report docs/cc-parity/harness-report.md -json docs/cc-parity/harness-report.json -diffs "$out/diffs.jsonl" "${args[@]}"
