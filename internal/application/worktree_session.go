@@ -109,7 +109,7 @@ const (
 	// 2.1.337: `ln=vr().omit({cwd:!0})`; only a plugin's agent.spawn hook
 	// sets it), and its refusal names the parameter all the same.
 	wtEnterIsolated        = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. "
-	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by Claude Code (under .claude/worktrees/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
+	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by sxh (under " + builtin.WorktreeDir + "/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
 	wtEnterIsolatedOther   = "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
 	wtExitIsolated         = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
 	wtLeaveHint            = "Use ExitWorktree to leave mid-session."
@@ -208,12 +208,11 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 	return tools.Result{}, false
 }
 
-// Claude Code 2.1.354's refusals outside a git repository. Its text for a
-// new worktree goes on about hooks for other version control systems,
-// which sxh does not have.
+// Claude Code 2.1.354's refusals outside a git repository without a hook
+// that makes worktrees (live, zwt, zun).
 const (
 	wtEnterNoGit  = "Cannot enter worktree: the current directory is not in a git repository."
-	wtCreateNoGit = "Cannot create a worktree: not in a git repository."
+	wtCreateNoGit = "Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads."
 )
 
 // RefuseEnterWorktree says why an EnterWorktree call cannot work, before
@@ -231,7 +230,7 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if worktreeSessionOf(sess) != nil && !isolated(sess) {
 			return wtAlreadyIn
 		}
-		if !isolated(sess) && !gitRepositoryAt(sess.WorkspacePath) {
+		if !isolated(sess) && !gitRepositoryAt(sess.WorkspacePath) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
 			return tools.Bare(wtCreateNoGit) // live, yfiles/web: without the tags
 		}
 		return ""
@@ -311,6 +310,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	cur := sess.WorkspacePath
 	top, err := workspace.TopLevel(ctx, cur)
+	if err != nil && req.Path == "" && workspace.HookMakesWorktrees(s.worktreeCtx(ctx, sess.ID, cur)) {
+		top, err = cur, nil // the hook needs no git repository
+	}
 	if err != nil {
 		if !gitRepositoryAt(cur) {
 			if req.Path != "" {
@@ -500,7 +502,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		}
 		if !req.DiscardChanges {
 			if changesErr != nil {
-				return wtError("Could not verify worktree state at %s. %s", st.WorktreePath, wtRefuse)
+				return wtError("Could not verify worktree state at %s. %s", curlyQuote(st.WorktreePath), wtRefuse)
 			}
 			if files > 0 || commits > 0 {
 				return wtError("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
@@ -562,6 +564,12 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		// reason, the paths in curly quotes.
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s. Session is now back in %s.",
 			curlyQuote(st.WorktreePath), curlyQuote(back)), Data: data}, nil
+	}
+	if err != nil && !gitRepositoryAt(st.RepoRoot) {
+		// A worktree a hook made, and no WorktreeRemove hook (2.1.354,
+		// live, zwt).
+		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s. Couldn't confirm that deleting the folder is safe. %s",
+			curlyQuote(st.WorktreePath), backNote), Data: data}, nil
 	}
 	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",

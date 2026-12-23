@@ -42,6 +42,10 @@ func additionalContextText(label string, texts []string) string {
 // blockingErrorText words a hook's exit-2 or "block" answer for the
 // model (Claude Code's hook_blocking_error).
 func blockingErrorText(label string, o hooks.Outcome) string {
+	if o.JSON {
+		// A decision in the output: its reason alone (2.1.354, live, wpre).
+		return label + ` hook blocking error from command: "` + o.Hook.Command + `": ` + o.Message
+	}
 	return label + ` hook blocking error from command: "` + o.Hook.Command + `": [` + o.Hook.Command + "]: " + o.Message + stderrEnd(o)
 }
 
@@ -600,6 +604,11 @@ func (m *Module) worktreeHookFor(ctx context.Context, sessionID, workspacePath s
 		return nil
 	}
 	return &worktreeHooks{m: m, sessionID: sessionID, snap: snap}
+}
+
+// CreatesWorktrees implements workspace.CreateHook.
+func (w *worktreeHooks) CreatesWorktrees() bool {
+	return len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) > 0
 }
 
 // CreateWorktree runs the WorktreeCreate hooks: the worktree is the last

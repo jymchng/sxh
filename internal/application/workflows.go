@@ -10,12 +10,14 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/procs"
@@ -311,6 +313,104 @@ func hasControlChar(s string) bool {
 	return false
 }
 
+// Validate implements tools.Validator: a call that names no workflow, or
+// one that cannot run, is refused before anybody is asked about it
+// (Claude Code 2.1.354, live, zwf).
+func (t *workflowTool) Validate(ctx context.Context, raw json.RawMessage) string {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return ""
+	}
+	in, err := parseWorkflowInput(raw)
+	if err != nil {
+		return ""
+	}
+	sess, err := t.m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil || t.m.workflowsOff(t.m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath)) != "" {
+		return ""
+	}
+	_, refusal := t.m.resolveWorkflow(ctx, sess, in)
+	return refusal
+}
+
+// workflowRunID is the shape of a run's id.
+const workflowRunID = `^wf_[a-z0-9-]{6,}$`
+
+var workflowRunIDRE = regexp.MustCompile(workflowRunID)
+
+// resolvedWorkflow is the script a call runs, with its file and meta.
+type resolvedWorkflow struct {
+	script, path string
+	meta         workflow.Meta
+	body         string
+}
+
+// resolveWorkflow finds and checks the script of a call (Claude Code's
+// z); refusal says why it cannot run.
+func (m *workflowsModule) resolveWorkflow(ctx context.Context, sess *session.Session, in workflowInput) (wf resolvedWorkflow, refusal string) {
+	if in.ResumeFromRunID != "" && !workflowRunIDRE.MatchString(in.ResumeFromRunID) {
+		return wf, "InputValidationError: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/" + workflowRunID + "/\",\n    \"path\": [\n      \"resumeFromRunId\"\n    ],\n    \"message\": \"Invalid string: must match pattern /" + workflowRunID + "/\"\n  }\n]"
+	}
+	hint := ""
+	if in.Name == "" && (in.Script != "" || in.ScriptPath != "") {
+		hint = workflow.AuthoringHint
+	}
+	// Resolve the script (Claude Code's z).
+	script := in.Script
+	switch {
+	case in.ScriptPath != "":
+		p := in.ScriptPath
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(sess.WorkspacePath, p)
+		}
+		wf.path = p
+		if script == "" {
+			b, err := os.ReadFile(p)
+			if errors.Is(err, os.ErrNotExist) {
+				return wf, "Workflow script file not found: " + in.ScriptPath
+			}
+			if err != nil {
+				return wf, fmt.Sprintf("Could not read workflow script %s: %v", in.ScriptPath, err)
+			}
+			script = string(b)
+		}
+	case in.Name != "":
+		list := m.named(ctx, sess.ID, sess.WorkspacePath)
+		n, ok := workflow.Find(list, in.Name)
+		if !ok {
+			avail := strings.Join(workflow.Names(list), ", ")
+			if avail == "" {
+				avail = "(none)"
+			}
+			return wf, fmt.Sprintf("Workflow %q not found. Available: %s", in.Name, avail)
+		}
+		if script == "" {
+			script = n.Script
+		}
+	case script == "" && in.ScriptPath == "":
+		// Claude Code 2.1.354's schema refinement
+		// (captures/cc-2.1.354/print/unavailable-tools.txt).
+		return wf, "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Must provide script, name, or scriptPath\"\n  }\n]"
+	}
+	if hasControlChar(script) {
+		what := fmt.Sprintf("The file of workflow %q", in.Name)
+		if in.ScriptPath != "" {
+			what = "Workflow script file " + in.ScriptPath
+		}
+		return wf, what + " contains a control character that an approval prompt cannot show, such as an escape byte or a carriage return that is not part of a CRLF line ending. Remove it from the file and try again."
+	}
+	wf.script = script
+	var err error
+	wf.meta, wf.body, err = workflow.ParseMeta(script, true)
+	if err != nil {
+		return wf, "Invalid workflow script: " + err.Error() + hint
+	}
+	if in.Script != "" && workflow.UsesNondeterminism(script) {
+		return wf, "Workflow scripts must be deterministic: Date.now()/Math.random()/new Date() are unavailable (breaks resume). Stamp results after the workflow returns, or pass timestamps via args." + hint
+	}
+	return wf, ""
+}
+
 func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.Result, error) {
 	m := t.m
 	cc, ok := tools.CallFrom(ctx)
@@ -331,68 +431,16 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 		}
 		return toolErr(`Dynamic workflows are not enabled for this session (org policy, launch gate, or the "Dynamic workflows" setting in /config).`)
 	}
-	hint := ""
-	if in.Name == "" && (in.Script != "" || in.ScriptPath != "") {
-		hint = workflow.AuthoringHint
-	}
 	if in.ResumeFromRunID != "" {
 		if msg := m.resumeBlocked(in.ResumeFromRunID); msg != "" {
 			return toolErr(msg)
 		}
 	}
-	// Resolve the script (Claude Code's z).
-	script, resolvedPath, source := in.Script, "", ""
-	switch {
-	case in.ScriptPath != "":
-		p := in.ScriptPath
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(sess.WorkspacePath, p)
-		}
-		resolvedPath = p
-		if script == "" {
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return toolErr(fmt.Sprintf("Could not read workflow script %s: %v", in.ScriptPath, err))
-			}
-			script = string(b)
-			if script == "" {
-				return toolErr("Workflow script file " + in.ScriptPath + " is empty")
-			}
-		}
-	case in.Name != "":
-		list := m.named(ctx, sess.ID, sess.WorkspacePath)
-		n, ok := workflow.Find(list, in.Name)
-		if !ok {
-			avail := strings.Join(workflow.Names(list), ", ")
-			if avail == "" {
-				avail = "(none)"
-			}
-			return toolErr(fmt.Sprintf("Workflow %q not found. Available: %s", in.Name, avail))
-		}
-		if script == "" {
-			script = n.Script
-		}
-		source = n.Source
-	case script == "":
-		// Claude Code 2.1.354's schema refinement
-		// (captures/cc-2.1.354/print/unavailable-tools.txt).
-		return toolErr("InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Must provide script, name, or scriptPath\"\n  }\n]")
+	wf, refusal := m.resolveWorkflow(ctx, sess, in)
+	if refusal != "" {
+		return toolErr(refusal)
 	}
-	if hasControlChar(script) {
-		what := fmt.Sprintf("The file of workflow %q", in.Name)
-		if in.ScriptPath != "" {
-			what = "Workflow script file " + in.ScriptPath
-		}
-		return toolErr(what + " contains a control character that an approval prompt cannot show, such as an escape byte or a carriage return that is not part of a CRLF line ending. Remove it from the file and try again.")
-	}
-	meta, body, err := workflow.ParseMeta(script, true)
-	if err != nil {
-		return toolErr("Invalid workflow script: " + err.Error() + hint)
-	}
-	if in.Script != "" && workflow.UsesNondeterminism(script) {
-		return toolErr("Workflow scripts must be deterministic: Date.now()/Math.random()/new Date() are unavailable (breaks resume). Stamp results after the workflow returns, or pass timestamps via args." + hint)
-	}
-	_ = source
+	script, resolvedPath, meta, body := wf.script, wf.path, wf.meta, wf.body
 
 	runID := in.ResumeFromRunID
 	if runID == "" {

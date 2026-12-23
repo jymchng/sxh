@@ -27,6 +27,17 @@ func WithWorktreeHook(ctx context.Context, h WorktreeHook) context.Context {
 	return context.WithValue(ctx, worktreeHookKey{}, h)
 }
 
+// CreateHook is a WorktreeHook that says without running whether it makes
+// worktrees.
+type CreateHook interface{ CreatesWorktrees() bool }
+
+// HookMakesWorktrees reports whether ctx has a hook that makes the
+// worktrees: a folder outside Git then gets one too.
+func HookMakesWorktrees(ctx context.Context) bool {
+	h, ok := worktreeHookFrom(ctx).(CreateHook)
+	return ok && h.CreatesWorktrees()
+}
+
 func worktreeHookFrom(ctx context.Context) WorktreeHook {
 	h, _ := ctx.Value(worktreeHookKey{}).(WorktreeHook)
 	return h

@@ -62,3 +62,24 @@ func TestPermissionMCPSkill(t *testing.T) {
 		t.Fatalf("short:\n%s", plain(lines))
 	}
 }
+
+// The prompt of a skill that brings more than text (Claude Code 2.1.354,
+// live, zskt).
+func TestPermissionSkill(t *testing.T) {
+	a := state.Approval{Resource: "osk", Summary: "Skill(osk)",
+		ApprovalPrompt: state.ApprovalPrompt{Title: "Tool use", Reason: "Execute skill: osk",
+			GrantOptions: []state.GrantOption{{Scope: "local", Label: "Yes, and don't ask again for osk in /w"}},
+			About:        &state.ToolAbout{Name: "osk", Skill: "osk", Description: "Own skill for all"}}}
+	s := richSession(t, "Skill", map[string]any{"skill": "osk"}, a)
+	e := env(s, GateGrantScopes)
+	got := plain(NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true}).View(e, 100, 40))
+	for _, w := range []string{"Use skill \"osk\"?", "sxh may use instructions, code, or files from this Skill.", "Own skill for all",
+		"Do you want to proceed?", "1. Yes", "2. Yes, and don't ask again for osk in /w", "3. No"} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %q in\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "Execute skill") {
+		t.Fatalf("the reason shows:\n%s", got)
+	}
+}

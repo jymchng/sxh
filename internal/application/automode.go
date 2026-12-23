@@ -207,7 +207,17 @@ const AutoModeApprovalParagraph = "If you ask the user in your message to approv
 // follows the "Stop only" sentence with a paragraph on working through
 // Bash for some models only (ccprompt.AutoModeBashParagraph), and an
 // interactive session's notice has AutoModeApprovalParagraph before it.
-func AutoModeNoticeFor(model string, interactive bool) string {
+//
+// Without the Bash tool there is no program to stop and no Bash way: a
+// watched session keeps the head and the approval paragraph, a -p run
+// gets no notice (2.1.354, live, zab).
+func AutoModeNoticeFor(model string, interactive, bash bool) string {
+	if !bash {
+		if !interactive {
+			return ""
+		}
+		return autoModeNoticeHead + AutoModeApprovalParagraph
+	}
 	n := AutoModeNotice
 	if interactive {
 		n = autoModeNoticeHead + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
@@ -221,11 +231,15 @@ func AutoModeNoticeFor(model string, interactive bool) string {
 // AutoModeLegacyNoticeFor is AutoModeLegacyNotice, with
 // AutoModeApprovalParagraph before its last paragraph in an interactive
 // session (Claude Code 2.1.353, parity harness model/id-tui.tui).
-func AutoModeLegacyNoticeFor(interactive bool) string {
-	if !interactive {
-		return AutoModeLegacyNotice
+func AutoModeLegacyNoticeFor(interactive, bash bool) string {
+	n := strings.TrimSuffix(AutoModeLegacyNotice, autoModeNoticeStop)
+	if interactive {
+		n += AutoModeApprovalParagraph + "\n\n"
 	}
-	return strings.TrimSuffix(AutoModeLegacyNotice, autoModeNoticeStop) + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
+	if bash {
+		return n + autoModeNoticeStop
+	}
+	return strings.TrimSuffix(n, "\n\n")
 }
 
 // AutoModeLegacyNotice is the reminder Claude Code 2.1.351 sends the
@@ -293,10 +307,14 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if m.s.simpleMode(ctx, info.SessionID) {
 		return "", "auto", nil // Claude Code 2.1.354 under --bare (live, zsys)
 	}
-	if m.s.legacyModel(ctx, info) {
-		return AutoModeLegacyNoticeFor(interactive), "auto", nil
+	bash := true
+	if am, ok := m.s.Module(AgentsModuleName).(*AgentsModule); ok {
+		bash = am.ToolOffered(ctx, info.SessionID, "Bash")
 	}
-	return AutoModeNoticeFor(info.Model, interactive), "auto", nil
+	if m.s.legacyModel(ctx, info) {
+		return AutoModeLegacyNoticeFor(interactive, bash), "auto", nil
+	}
+	return AutoModeNoticeFor(info.Model, interactive, bash), "auto", nil
 }
 
 // bashAvoidLine is the Bash text's bullet that sends the model to the

@@ -3,9 +3,13 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // unavailableText is what Claude Code 2.1.354 adds to the error of a
@@ -20,7 +24,12 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 	}
 	head := "<tool_use_error>Error: No such tool available: " + name + ". " + name
 	asks := name == "AskUserQuestion" || name == "EnterPlanMode" || name == "ExitPlanMode"
+	disabled := head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
 	switch {
+	case slices.Contains(ccdefs.Names(), name) && m.sessionWithout(ctx, sess, name):
+		return disabled
+	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash"):
+		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case sess.Kind == session.KindSubagent:
 		switch name {
 		case "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ScheduleWakeup", "Workflow":
@@ -29,7 +38,28 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 			return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 		}
 	case asks && (sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"):
-		return head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
+		return disabled
 	}
 	return ""
+}
+
+// sessionWithout reports that the whole session goes without a tool:
+// --tools leaves it out, or --disallowedTools or a deny rule on the whole
+// tool takes it (2.1.354, live, zun).
+func (m *AgentsModule) sessionWithout(ctx context.Context, sess *session.Session, name string) bool {
+	root := m.s.rootSession(ctx, sess)
+	switch raw := strings.TrimSpace(root.Config[ConfigTools]); raw {
+	case "", "default":
+	case ToolsNone:
+		return true
+	default:
+		if !toolNameSet(raw)[name] {
+			return true
+		}
+	}
+	if toolNameSet(root.Config[ConfigDisallowedTools])[name] {
+		return true
+	}
+	sm := m.s.settingsMod()
+	return sm != nil && len(sm.filterDenied(ctx, agent.TurnInfo{SessionID: root.ID, WorkspacePath: root.WorkspacePath}, []tools.Definition{{Name: name}})) == 0
 }

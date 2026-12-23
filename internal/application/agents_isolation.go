@@ -42,6 +42,9 @@ const (
 // prepare fills the settings-driven fields of the spec (nil = none).
 func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.WorktreeSpec) workspace.WorktreeSpec) (path string, meta map[string]string, err error) {
 	top, err := workspace.TopLevel(ctx, dir)
+	if err != nil && workspace.HookMakesWorktrees(ctx) {
+		top, err = dir, nil // another version control system's hook
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf(`Cannot create a worktree for the agent: %s is not in a git repository. Leave isolation out to run the agent in the current directory.`, dir)
 	}
