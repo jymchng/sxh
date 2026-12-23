@@ -137,9 +137,9 @@ func TestFillFound(t *testing.T) {
 	}}
 	for in, want := range map[string]string{
 		`{"task_id":"{{Task ID: (\\w+)}}"}`: `{"task_id":"w2"}`,
-		`{"path":"{{in (\\S+)}}/a"}`:         `{"path":"/w/a"}`,
-		`{"x":"{{none: (\\w+)}}"}`:           `{"x":"{{none: (\\w+)}}"}`,
-		`{"x":{"y":{}}}`:                     `{"x":{"y":{}}}`,
+		`{"path":"{{in (\\S+)}}/a"}`:        `{"path":"/w/a"}`,
+		`{"x":"{{none: (\\w+)}}"}`:          `{"x":"{{none: (\\w+)}}"}`,
+		`{"x":{"y":{}}}`:                    `{"x":{"y":{}}}`,
 	} {
 		if got := string(fillFound(json.RawMessage(in), req)); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
