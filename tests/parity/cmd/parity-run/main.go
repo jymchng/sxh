@@ -37,6 +37,7 @@ func main() {
 	jsonPath := flag.String("json", "", "JSON report to write")
 	diffsPath := flag.String("diffs", "", "JSON lines file to write every difference to (the report keeps one example per finding)")
 	golden := flag.String("golden", "", "directory to write Claude Code's normalized shapes of the CI runs to")
+	told := flag.String("told", "", "compare only what the models are told (scenarios of tests/parity/told), and write Claude Code's to this directory")
 	parallel := flag.Int("parallel", 3, "runs at a time")
 	ccFrom := flag.String("cc-from", "", "take Claude Code's results from this -out directory of an earlier run (linked into -out) and run sxh alone")
 	compareOnly := flag.Bool("compare-only", false, "do not run anything: compare the results already in -out")
@@ -107,6 +108,27 @@ func main() {
 		}
 	}
 	wg.Wait()
+
+	if *told != "" {
+		check(os.MkdirAll(*told, 0o755))
+		bad := 0
+		for i, r := range runs {
+			cc, sx := results[i].cc, results[i].sx
+			if cc.Error != "" || sx.Error != "" {
+				fmt.Printf("%s: Claude Code %q, sxh %q\n", r.ID(), cc.Error, sx.Error)
+				bad++
+				continue
+			}
+			t := parity.ToldOf(cc)
+			for _, d := range parity.CompareTold(t, parity.ToldOf(sx)) {
+				fmt.Printf("%s: %s\n", r.ID(), d)
+				bad++
+			}
+			writeJSON(filepath.Join(*told, r.FileID()+".json"), t.Clip())
+		}
+		fmt.Fprintf(os.Stderr, "parity: %d differences in what the models are told\n", bad)
+		return
+	}
 
 	rep := &parity.Report{
 		Generated: time.Now().UTC().Format("2006-01-02 15:04 UTC"),
