@@ -1349,6 +1349,12 @@ func (m *AgentsModule) headlessTree(ctx context.Context, s *session.Session) boo
 	return err == nil && root.Config[ConfigEntrypoint] == EntrypointHeadless
 }
 
+// headlessTree is AgentsModule.headlessTree, false without the module.
+func (s *Services) headlessTree(sess *session.Session) bool {
+	m := s.Agents()
+	return m != nil && m.headlessTree(context.Background(), sess)
+}
+
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
 	if m.s.cfg.Agents.DisableBackgroundTasks {

@@ -20,6 +20,10 @@ import (
 // (sxh 0.1.34 and before; Skill's name before 0.1.47), which the tools still take.
 var legacyNames = map[string]string{"file_path": "path", "notebook_path": "path", "pattern": "query", "skill": "name"}
 
+// olderParams are sxh's older names of optional parameters, which the
+// tools still take.
+var olderParams = map[string]string{"TaskStop": "process_id", "ScheduleWakeup": "delay_seconds"}
+
 // OwnInputCheck marks a tool that checks its input itself, as Claude
 // Code's does after repairing it (the task tools coerce aliases and
 // prepend their validationErrorSteer; TodoWrite checks its items): the
@@ -194,7 +198,7 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		prop, known := s.Properties[k]
-		if !known && legacyUsed[k] {
+		if !known && (legacyUsed[k] || olderParams[tool] == k) {
 			continue
 		}
 		if hidden := hiddenParams[k]; !known && hidden != "" {

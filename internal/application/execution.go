@@ -358,7 +358,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
 		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
-		Workflow:     sess.Metadata[MetaWorkflowRunID] != "",
+		Workflow:     sess.Metadata[MetaWorkflowRunID] != "" && !s.headlessTree(sess),
 		AutoMode:     s.classifierMode(context.Background(), sess) != "",
 		Teammate:     sess.Config[ConfigTeammate] != "",
 		OutputStyle:  styled,

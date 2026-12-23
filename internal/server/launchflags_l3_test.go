@@ -46,7 +46,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
 	req := reqs[len(reqs)-1]
-	if !strings.HasPrefix(req.System, "You are a pirate.\n") || strings.Contains(req.System, "You are sxh, an autonomous coding agent.") {
+	if !strings.HasPrefix(req.System, "You are sxh, a CLI for Claude.\nYou are a pirate.\n") || strings.Contains(req.System, "You are sxh, an autonomous coding agent.") {
 		t.Fatalf("system prompt does not start with the replacement:\n%s", req.System)
 	}
 	if !strings.HasSuffix(strings.TrimSpace(req.System), "Always end with ARRR.") {

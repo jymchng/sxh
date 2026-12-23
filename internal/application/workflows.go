@@ -748,7 +748,11 @@ func (m *workflowsModule) finish(run *wfRun, res workflow.Result) {
 	switch {
 	case status == WorkflowPaused:
 		notice = pausedNotification(&snapshot)
-	case status == WorkflowKilled && !snapshot.byTool:
+	case status == WorkflowKilled && snapshot.byTool:
+		// The model has TaskStop's answer: Claude Code 2.1.354 sends no
+		// notice after it.
+		return
+	case status == WorkflowKilled:
 		notice = stoppedNotification(&snapshot)
 	}
 	sid := run.SessionID

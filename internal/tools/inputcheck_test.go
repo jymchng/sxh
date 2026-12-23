@@ -2,10 +2,23 @@ package tools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
+
+// The older names TaskStop and ScheduleWakeup take are no unexpected
+// parameters; others are.
+func TestOlderParamsPass(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"task_id":{"type":"string"}},"additionalProperties":false}`)
+	if got := CheckInput("TaskStop", schema, json.RawMessage(`{"process_id":"prc_1"}`)); got != "" {
+		t.Errorf("process_id: %s", got)
+	}
+	if got := CheckInput("TaskStop", schema, json.RawMessage(`{"foo":1}`)); !strings.Contains(got, "unexpected parameter `foo`") {
+		t.Errorf("foo: %q", got)
+	}
+}
 
 // OUT-12: Claude Code's InputValidationError texts (bundle bW, Cui).
 func TestCheckInputGolden(t *testing.T) {
