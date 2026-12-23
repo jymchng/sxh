@@ -195,7 +195,7 @@ shows moejs has all of them (`TestHostObjects`).
 ## 7. Decisions for the owner
 
 1. Wait, as with ekuma, with moejs as the first candidate? (Recommended.)
-2. May the async context be proposed to moejs upstream? For ekuma the answer
-   was "not now" (OWN-093), so nothing was sent.
+2. May the async context be proposed to moejs upstream? **No** (owner,
+   2026-12-23). Nothing was sent. The patch stays in the spike.
 
 This study found nothing new about Claude Code itself.
