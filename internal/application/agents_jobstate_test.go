@@ -40,3 +40,22 @@ func TestJobHelperModel(t *testing.T) {
 		})
 	}
 }
+
+// The title and name requests take the session's model behind a base URL,
+// where the small model may not be served, unless one is named (Claude
+// Code 2.1.354, live 2026-12-23).
+func TestTitleModelBehindABaseURL(t *testing.T) {
+	const own = "claude-opus-5-6"
+	t.Setenv("ANTHROPIC_BASE_URL", "")
+	t.Setenv("SXH_ANTHROPIC_SMALL_FAST_MODEL", "")
+	for _, c := range []struct{ base, small, want string }{
+		{"http://127.0.0.1:1", "", own}, {"http://127.0.0.1:1", "claude-haiku-4-5", "claude-haiku-4-5"}, {"", "", firstPartyHaiku},
+	} {
+		s := &Services{cfg: &config.Config{}}
+		s.cfg.Providers.Registry = map[string]config.ProviderConfig{"p": {Type: "anthropic", BaseURL: c.base}}
+		t.Setenv("SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", c.small)
+		if got := s.titleModel(context.Background(), nil, agent.ModelSettings{Provider: &anthropic.Adapter{}, ProviderName: "p", Model: own}); got != c.want {
+			t.Errorf("base %q small %q: %s, want %s", c.base, c.small, got, c.want)
+		}
+	}
+}
