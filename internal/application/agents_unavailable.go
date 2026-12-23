@@ -25,7 +25,7 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 		switch name {
 		case "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ScheduleWakeup", "Workflow":
 			return head + " is not available inside subagents. Complete the task with the tools provided and return findings to the orchestrator.</tool_use_error>"
-		case "ListAgents", "ReportFindings", "CronCreate", "CronDelete", "CronList":
+		case "Agent", "ListAgents", "ReportFindings", "CronCreate", "CronDelete", "CronList":
 			return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 		}
 	case asks && (sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"):

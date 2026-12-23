@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -58,6 +59,9 @@ type ShellConfig struct {
 	// Unattended: a session nobody watches (-p, the SDK), whose
 	// run_in_background result is Claude Code 2.1.351's print-mode text.
 	Unattended bool
+	// EndsWithCaller reports a subagent its caller waits for: its
+	// background commands end with its final response.
+	EndsWithCaller func(ctx context.Context) bool
 }
 
 // ShellSandbox describes the command sandbox to the model.

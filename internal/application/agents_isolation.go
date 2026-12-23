@@ -57,7 +57,7 @@ func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.W
 	}
 	wt, err := workspace.CreateSessionWorktree(ctx, spec)
 	if err != nil {
-		return "", nil, fmt.Errorf("Cannot create a worktree for the agent: %s", strings.TrimPrefix(err.Error(), "workspace: "))
+		return "", nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
 	excludeWorktreeDir(ctx, top)
 	return wt.Path, map[string]string{

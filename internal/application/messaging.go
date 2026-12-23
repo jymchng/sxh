@@ -981,8 +981,8 @@ var agentID = regexp.MustCompile(`^(?:ses_[0-9a-f]{24}|a[0-9a-f]{16})$`)
 // (live, zextra): a result that says so, not an error.
 func (m *AgentsModule) unreachable(ctx context.Context, from, to string) tools.Result {
 	text := "No agent named '" + strings.TrimPrefix(strings.TrimSpace(to), "@") + "' is reachable.\n"
-	if sess, err := m.s.SessionGet(ctx, from); err == nil && sess.Kind == session.KindSubagent {
-		// A subagent has no ListAgents.
+	if sess, err := m.s.SessionGet(ctx, from); err == nil && sess.Kind == session.KindSubagent && sess.Metadata[MetaForeground] == "" {
+		// A background subagent has no ListAgents.
 		text += "Check the spelling, or use the agent ID from a background agent's spawn result."
 	} else if text += "Use " + builtin.ListAgentsToolName + " to see everyone you can message."; strings.EqualFold(strings.TrimSpace(to), messaging.TargetMain) {
 		text = `You are the main conversation — "main" addresses you. Send to a named agent instead.`

@@ -1065,6 +1065,9 @@ var SubagentWithheldTools = []string{
 // background one (toolFilterOf).
 const MetaForeground = "foreground"
 
+// MetaForkedSkill names the forked skill a subagent session runs.
+const MetaForkedSkill = "forked_skill"
+
 // subagentCronTools are the scheduled-task tools a subagent that is not
 // a teammate goes without.
 var subagentCronTools = []string{"CronCreate", "CronDelete", "CronList"}
@@ -1548,6 +1551,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	if req.Skill != "" {
+		meta[MetaForkedSkill] = req.Skill
+	}
 	if !req.Background {
 		meta[MetaForeground] = "1"
 	}
@@ -1825,7 +1831,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			case err == nil && m.followedTo(turnID) != "":
 				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
 				continue
-			case err == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
+			case err == nil && run.Status == sqlite.RunRunning && (m.continuedFrom(childID, turnID) || m.waitsFrom(childID, turnID)):
 				// Continued; its next turn is not bound yet: wait for it.
 			default:
 				return result(ctx, childID, tr, data), nil
@@ -2024,16 +2030,20 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 			m.stopRunShells(ctx, childID)
 		}
 		// Background work the child started keeps the run open
-		// (AGENT-11); its completion notice continues the run.
-		if w := m.waitingOf(ctx, childID); w != nil {
+		// (AGENT-11); its completion notice continues the run. A
+		// foreground subagent returns its report at once: the agents
+		// it started report to its caller (handOver; Claude Code
+		// 2.1.354, live, zfgagent).
+		if w := m.waitingOf(ctx, childID); w != nil && run.Background {
 			m.enterWaiting(ctx, run, turnID, w)
 			return
 		}
 		// The notice of that work may already wait for this turn to
 		// end (a monitor's end notice queued while the turn ran, the
 		// monitor ended since): it continues the run, which is not
-		// finished yet.
-		if run.Background && m.noticePending(ctx, childID, turnID) {
+		// finished yet, a foreground run as well (2.1.354, live,
+		// zextra).
+		if m.noticePending(ctx, childID, turnID) {
 			m.mu.Lock()
 			m.waitNoticed[childID] = turnID
 			m.mu.Unlock()
@@ -2123,6 +2133,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		m.s.log.Warn("agents: finish run", "child", childID, "turn", turnID, "err", err)
 		return
 	}
+	if !run.Background && !recovering {
+		m.handOver(ctx, run)
+	}
 	m.signalWaiters(childID)
 	if m.dreamEnded(ctx, childID, status) {
 		return // a dream reports to nobody (autodream.go)
@@ -2144,6 +2157,8 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage
+	} else if isTaskNotice(tr) {
+		an.ToolUseID = "" // its own background work resumed it (2.1.354, live, zfgmonc)
 	}
 	if n := m.turnLimitOf(ctx, turnID); n > 0 && status == agents.StatusCompleted {
 		// Stopped at its maxTurns (D346-19): the note, then what it wrote.
@@ -2159,14 +2174,11 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	case agents.StatusCompleted:
 		if known {
 			_, tokens := m.requestTokens(ctx, childID)
-			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds()}
+			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: m.toolUses(ctx, childID, u.ToolCalls), DurationMs: now.Sub(run.StartedAt).Milliseconds()}
 			if child, err := m.s.SessionGet(ctx, childID); err == nil && run.Runs > 1 {
 				// A resumed agent's figures count from its launch
 				// (2.1.354, live, zsend).
 				an.Usage.DurationMs = now.Sub(child.CreatedAt).Milliseconds()
-				if n, err := m.runs.ToolCallsTx(ctx, m.s.db.SQL(), childID); err == nil {
-					an.Usage.ToolUses = n
-				}
 			}
 		}
 	case agents.StatusFailed:
@@ -2199,12 +2211,8 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		tn.Body = strings.Replace(tn.Body, "</note>", limitNote+"</note>", 1)
 	}
 	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
-	blocks := []string{tn.XML()}
-	if status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "" {
-		if used := m.toolsUnnamed(ctx, run.ParentSessionID, childID, time.Time{}); len(used) > 0 {
-			blocks = []string{toolsNotice(used), agent.TaskNotificationText(blocks[0])}
-		}
-	}
+	blocks := m.noticeBlocks(ctx, run.ParentSessionID, childID, tn.XML(),
+		status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "")
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
@@ -2318,6 +2326,9 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 		waited := continued || m.waitNoticed[t.SessionID] == run.ChildTurnID
 		if waited && continuesWaitingRun(t) {
 			delete(m.waitNoticed, t.SessionID)
+			if !run.Background {
+				m.followed[run.ChildTurnID] = t.TurnID // the caller waits for this turn
+			}
 		}
 		m.mu.Unlock()
 		if waited && continuesWaitingRun(t) {
@@ -2337,6 +2348,9 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			waited := m.waitNoticed[t.SessionID] == run.ChildTurnID && continuesWaitingRun(t)
 			if waited {
 				delete(m.waitNoticed, t.SessionID)
+				if !run.Background {
+					m.followed[run.ChildTurnID] = t.TurnID
+				}
 			}
 			m.mu.Unlock()
 			if waited {

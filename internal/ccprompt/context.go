@@ -174,3 +174,7 @@ func InstructionsReread(changed []InstructionFile, removed []string) string {
 	}
 	return ""
 }
+
+// UnknownCommandHead starts the note on a slash command the session
+// does not have.
+const UnknownCommandHead = "The user's message starts with the slash command /"

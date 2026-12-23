@@ -701,7 +701,7 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		m.expectReview(sessionID, name, *r.review)
 	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx),
+		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx), Skill: sk.Name,
 	})
 	if err != nil || res.IsError {
 		m.dropExpectedReview(sessionID, name)
@@ -761,7 +761,7 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 	cc, inCall := tools.CallFrom(ctx)
 	if r.fork && inCall {
 		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{
-			Description: "skill " + sk.Name, Prompt: r.prompt, Effort: r.effort,
+			Description: "skill " + sk.Name, Prompt: r.prompt, Effort: r.effort, Skill: sk.Name,
 		})
 		if err != nil {
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}

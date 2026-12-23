@@ -59,7 +59,7 @@ func (m *AgentsModule) resultTrailer(ctx context.Context, childID, turnID string
 	path, branch := m.isolationOf(ctx, childID)
 	u, known, _ := m.runs.UsageByTurnTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID, turnID)
 	_, tokens := m.requestTokens(ctx, childID)
-	use := handback.Usage{Tokens: tokens, ToolUses: u.ToolCalls}
+	use := handback.Usage{Tokens: tokens, ToolUses: m.toolUses(ctx, childID, u.ToolCalls)}
 	if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil {
 		end := time.Now().UTC()
 		if tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID); err == nil && tr.CompletedAt != nil {
@@ -304,6 +304,10 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 			if out, ok := c.Output.(string); ok {
 				if p, ok := handback.Parse(out); ok {
 					pending = append(pending, p.Tools...)
+				} else {
+					// A forked skill's result starts with the line.
+					first, _, _ := strings.Cut(out, "\n")
+					pending = append(pending, handback.NotedTools(first)...)
 				}
 			}
 		default:
@@ -315,6 +319,28 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 		}
 	}
 	return named
+}
+
+// noticeBlocks are the text blocks of a background subagent's notice to
+// parentID: the tools it used that the parent has not been told of, when
+// the notice carries text of it (withText), then the notice.
+func (m *AgentsModule) noticeBlocks(ctx context.Context, parentID, childID, notice string, withText bool) []string {
+	if withText {
+		if used := m.toolsUnnamed(ctx, parentID, childID, time.Time{}); len(used) > 0 {
+			return []string{toolsNotice(used), agent.TaskNotificationText(notice)}
+		}
+	}
+	return []string{notice}
+}
+
+// toolUses counts a subagent's tool calls since its launch, as Claude
+// Code's usage does (2.1.354, live, zsend, zfgmonc); turn is the count
+// of the turn that ended.
+func (m *AgentsModule) toolUses(ctx context.Context, childID string, turn int64) int64 {
+	if n, err := m.runs.ToolCallsTx(ctx, m.s.db.SQL(), childID); err == nil && n > turn {
+		return n
+	}
+	return turn
 }
 
 // toolsNotice is the reminder ahead of a background subagent's notice

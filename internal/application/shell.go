@@ -282,6 +282,9 @@ func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 	c.BackgroundLimit, c.BackgroundMax = s.backgroundLimits(sessionID)
 	c.NoBackground = s.backgroundTasksDisabled(sessionID)
 	c.Unattended = s.Unattended(context.Background(), sessionID)
+	if m := s.Agents(); m != nil {
+		c.EndsWithCaller = func(ctx context.Context) bool { return m.monitorEndsWithCaller(ctx, sessionID) }
+	}
 }
 
 // ---- environment ----

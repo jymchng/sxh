@@ -16,9 +16,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -474,6 +476,10 @@ func shellFailureOutput(out string) string {
 	return "[stderr]\n" + out
 }
 
+// skillInItsFork is Claude Code's answer to a forked skill's subagent
+// that calls the Skill tool for that skill (2.1.354, live, yskill).
+const skillInItsFork = "<tool_use_error>Skill %s is already executing in this forked context — you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.</tool_use_error>"
+
 // userOnlySkill is Claude Code 2.1.354's answer to a Skill call on a
 // skill with disable-model-invocation (live, xskill/debug).
 const userOnlySkill = "<tool_use_error>Skill %s cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /%s themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>"
@@ -522,6 +528,11 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(userOnlySkill, name, name)}, true
 		}
 		return builtin.LoadedSkill{}, false
+	}
+	if _, inCall := tools.CallFrom(ctx); inCall && l.sessionID != "" {
+		if sess, err := l.m.app.SessionGet(ctx, l.sessionID); err == nil && sess.Metadata[application.MetaForkedSkill] == sk.Name {
+			return builtin.LoadedSkill{Name: sk.Name, Error: fmt.Sprintf(skillInItsFork, sk.Name)}, true
+		}
 	}
 	if isBundled(sk) {
 		return l.loadBundled(ctx, sk, arguments), true
@@ -590,7 +601,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			return out, true
 		}
 		req := builtin.TaskRequest{
-			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
+			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort, Skill: sk.Name,
 		}
 		res, err := l.m.app.RunSubagent(ctx, req)
 		note := ""
@@ -721,7 +732,7 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		line += " " + a
 	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: !skillForeground(ctx),
+		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: !skillForeground(ctx), Skill: sk.Name,
 	})
 	if err != nil {
 		return dto.SkillRun{}, err
@@ -938,8 +949,11 @@ func forkedSkillResult(name, note string, res tools.Result) tools.Result {
 	if res.IsError {
 		return res
 	}
-	text := agentReportText(res.Output)
-	res.Output = "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
+	text, used := agentReportText(res.Output), ""
+	if p, ok := handback.Parse(res.Output); ok && len(p.Tools) > 0 {
+		used = handback.ToolsNote(p.Tools) + "\n" // 2.1.354, live, yskill
+	}
+	res.Output = used + "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
 	return res
 }
 

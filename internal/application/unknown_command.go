@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 )
@@ -61,12 +62,12 @@ func (u *UnknownCommand) Valid() bool {
 	return !strings.ContainsAny(u.Name, " \t\n<>")
 }
 
-// UnknownCommandNote is Claude Code 2.1.351's note for an unknown slash
+// UnknownCommandNote is Claude Code 2.1.354's note for an unknown slash
 // command: named are the commands it names, more the number of the
 // others.
 func UnknownCommandNote(name string, named []string, more int) string {
 	var b strings.Builder
-	b.WriteString("The user's message starts with the slash command /" + name +
+	b.WriteString(ccprompt.UnknownCommandHead + name +
 		", but no command with that name is available in this session, so it did not run. ")
 	switch {
 	case len(named) == 0 && more == 0:
@@ -88,9 +89,8 @@ func UnknownCommandNote(name string, named []string, more int) string {
 		b.WriteString(". ")
 	}
 	b.WriteString("Treat the message as a plain request and do the task with the tools you have. " +
-		"If the task needs that command, tell the user it is not installed in this session. " +
-		"The user can add it as an organization plugin or a project skill. " +
-		"Do not give installation steps you are not sure of. Do not say the command ran.")
+		"If the task needs that command, tell the user it is not available in this session. " +
+		"Do not say the command ran.")
 	return b.String()
 }
 

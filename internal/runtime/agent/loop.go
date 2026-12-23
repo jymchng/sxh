@@ -1771,7 +1771,7 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		// context (Claude Code 2.1.353, D353-97); its closing line end
 		// is there only when the prompt's text follows it directly.
 		if len(rest) > 0 {
-			if tb, ok := rest[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, ccprompt.AutoModeRulesOpen) {
+			if tb, ok := rest[0].(providers.TextBlock); ok && leadsContext(tb.Text) {
 				tb.Text = strings.TrimSuffix(tb.Text, "\n")
 				blocks, rest = append(blocks, tb), rest[1:]
 			}
@@ -1784,6 +1784,13 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		return out
 	}
 	return msgs
+}
+
+// leadsContext reports a reminder of the prompt that stands before the
+// user context: the auto mode rules and the note on an unknown slash
+// command (2.1.354, live, xslash).
+func leadsContext(text string) bool {
+	return strings.HasPrefix(text, ccprompt.AutoModeRulesOpen) || strings.HasPrefix(text, "<system-reminder>\n"+ccprompt.UnknownCommandHead)
 }
 
 // abandonCalls records error results for persisted tool calls that will

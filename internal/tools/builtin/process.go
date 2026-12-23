@@ -72,7 +72,15 @@ type BackgroundProcess struct {
 	// Limit is the session's background time limit (0 = none): the
 	// command is stopped when it has run this long in the background.
 	Limit time.Duration
+	// EndsWithCaller: a subagent its caller waits for started it, and
+	// it is ended with that subagent's final response.
+	EndsWithCaller bool
 }
+
+// backgroundEndsText is what Claude Code 2.1.354 tells a subagent its
+// caller waits for instead of "You will be notified when it completes."
+// (live, zfgbash, zfhfg).
+const backgroundEndsText = "If it exits while you are still working you will be notified, but it is terminated when you give your final response and no notification can follow that \u2014 so do not end your turn to wait for it; if you need its result, wait for it before giving your final response."
 
 // backgroundLimitText is Claude Code's XXr: what a moved command is told
 // about the background time limit; "" without one.
@@ -164,7 +172,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 		time.Duration(a.Timeout)*time.Millisecond > t.cfg.BackgroundMax {
 		data["backgroundTimeoutCutToMs"] = t.cfg.BackgroundMax.Milliseconds()
 	}
-	return tools.Result{Output: backgroundStartText(bg, t.cfg.Unattended) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
+	return tools.Result{Output: backgroundStartText(t.withLimit(ctx, bg), t.cfg.Unattended) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
 }
 
 // backgroundCwdHint is Claude Code's note under the result of a
@@ -197,6 +205,9 @@ func backgroundCwdHint(command, dir string) string {
 // session nobody watches (unattended: -p, the SDK) gets Claude Code
 // 2.1.351's print-mode text (parity harness bgbash, 2026-12-17).
 func backgroundStartText(bg *BackgroundProcess, unattended bool) string {
+	if bg.EndsWithCaller && bg.LogPath != "" {
+		return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. "+backgroundEndsText+" To check interim output, use Read on that file path.", bg.ID, bg.LogPath)
+	}
 	if unattended && bg.LogPath != "" {
 		return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes. To check interim output, use Read on that file path.", bg.ID, bg.LogPath)
 	}
@@ -227,9 +238,11 @@ func backgroundedResult(res execution.Result, bg *BackgroundProcess, unattended 
 	}
 }
 
-// withLimit returns bg with the session's background time limit.
-func (t *executeShell) withLimit(bg *BackgroundProcess) *BackgroundProcess {
+// withLimit returns bg with the session's background time limit, and
+// whether it ends with the calling subagent.
+func (t *executeShell) withLimit(ctx context.Context, bg *BackgroundProcess) *BackgroundProcess {
 	if bg != nil {
+		bg.EndsWithCaller = t.cfg.EndsWithCaller != nil && t.cfg.EndsWithCaller(ctx)
 		bg.Limit = t.cfg.BackgroundLimit
 	}
 	return bg
@@ -293,12 +306,16 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
 	if told {
-		msg += " You will be notified when it completes."
+		if bg.EndsWithCaller {
+			msg += " " + backgroundEndsText
+		} else {
+			msg += " You will be notified when it completes."
+		}
 		if unfinished {
 			// Claude Code 2.1.354 (live, ystop/queued).
 			msg += " Until then it has not finished, whatever its output shows, so do not start a step that needs its result."
 		}
-		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" {
+		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" && !bg.EndsWithCaller {
 			msg += " " + lt
 		}
 		msg += " It is running now: do not start a second copy while it runs."

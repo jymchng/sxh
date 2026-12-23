@@ -127,6 +127,18 @@ func (AgentRepo) SetRunTurnTx(ctx context.Context, r Runner, childSessionID, chi
 	return err
 }
 
+// HandOverRunTx makes parentSessionID the parent of a running run; ok is
+// false when the run has ended.
+func (AgentRepo) HandOverRunTx(ctx context.Context, r Runner, childSessionID, parentSessionID string) (ok bool, err error) {
+	res, err := r.ExecContext(ctx, `UPDATE subagent_runs SET parent_session_id = ? WHERE child_session_id = ? AND status = ?`,
+		parentSessionID, childSessionID, RunRunning)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // SetRunBackgroundTx changes the background flag of a running run
 // (agent.background); ok is false when the run is not running or already
 // has that flag.

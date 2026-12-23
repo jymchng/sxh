@@ -11,7 +11,7 @@ import (
 // command it has no command for (live probes 2026-12-18: the default
 // session, without the bundled skills, with --disable-slash-commands).
 func TestUnknownCommandNote(t *testing.T) {
-	tail := " Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran."
+	tail := " Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not available in this session. Do not say the command ran."
 	head := "The user's message starts with the slash command /no-such-command, but no command with that name is available in this session, so it did not run."
 	for _, tc := range []struct {
 		named []string
