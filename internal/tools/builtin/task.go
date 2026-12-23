@@ -52,8 +52,7 @@ type TaskRequest struct {
 	// again with the Skill tool.
 	Skill string
 	// TypedLine is the line with which a person started the subagent
-	// ("/name args" of a "context: fork" skill): it reports with its
-	// last text, as Claude Code's does.
+	// ("/name args" of a "context: fork" skill), not yet recorded.
 	TypedLine string
 }
 

@@ -1563,7 +1563,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir
 	}
-	if req.TypedLine == "" && m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
+	if req.Skill == "" && m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
 		cfg[ConfigHandback] = "1"
 	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)

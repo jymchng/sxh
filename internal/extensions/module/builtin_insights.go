@@ -85,6 +85,9 @@ func (s insightsSource) List(ctx context.Context) ([]insights.SessionInfo, error
 		if x.Kind == session.KindSubagent {
 			continue
 		}
+		if turns, err := s.m.app.TurnList(ctx, x.ID, 1); err == nil && len(turns) == 0 {
+			continue // Claude Code has no transcript of it yet (2.1.354, live, zst)
+		}
 		out = append(out, insights.SessionInfo{ID: x.ID, Mtime: x.UpdatedAt.UnixMilli()})
 	}
 	return out, nil

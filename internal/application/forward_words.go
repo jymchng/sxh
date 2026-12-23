@@ -48,9 +48,8 @@ type typedWord struct{ key, text string }
 const (
 	wordsSpawn    = "spawn"    // its first prompt: all of them
 	wordsWorkflow = "workflow" // the first prompt of a workflow's agent
-	wordsMessage  = "message"  // SendMessage starts it again: all of them again
+	wordsResume   = "resume"   // SendMessage or a notice starts it again: all of them again
 	wordsLive     = "live"     // SendMessage while it runs: from the first it does not have
-	wordsNotice   = "notice"   // a notice starts it again: all, when one is new
 )
 
 // forwardedWords are the reminders subagent childID of parent reads now.
@@ -85,10 +84,9 @@ func (m *AgentsModule) forwardedWords(ctx context.Context, parent *session.Sessi
 		given := m.wordsOf(childID)
 		first := slices.IndexFunc(words, func(w typedWord) bool { return !given[w.key] })
 		switch {
-		case when == wordsMessage && !unknown:
+		case when == wordsResume && !unknown:
 		case first < 0:
 			return nil
-		case when == wordsNotice && !unknown:
 		default:
 			words, cut = words[first:], cut && first == 0
 		}
@@ -123,7 +121,7 @@ func (m *AgentsModule) wordsForNotice(ctx context.Context, sessionID string) []s
 	if err != nil {
 		return nil
 	}
-	return m.forwardedWords(ctx, parent, sessionID, wordsNotice, "")
+	return m.forwardedWords(ctx, parent, sessionID, wordsResume, "")
 }
 
 // wordsOf are the keys of the words a subagent has been given.

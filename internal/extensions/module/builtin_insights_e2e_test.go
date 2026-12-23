@@ -15,6 +15,7 @@ import (
 // usage-data directory.
 func TestInsightsNothingToReport(t *testing.T) {
 	e := newEnv(t, envOpts{})
+	e.session(e.c, "controller") // without a prompt: Claude Code has no transcript of it, and it does not count
 	sid := e.session(e.c, "controller")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(e.c, sid, "hello")

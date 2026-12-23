@@ -32,8 +32,8 @@ import (
 //     hand-back frame (internal/handback, every line indented), or
 //     handbackNoReport when none came.
 //
-// Not offered: under -p outside auto mode, to a "context: fork" skill
-// the user typed, to forks (they send their parent's tools, 2.1.351 signed in), to
+// Not offered: under -p outside auto mode, to "context: fork" skills,
+// to forks (they send their parent's tools, 2.1.351 signed in), to
 // teammates, workflow agents, remote agents and auto-dream forks, and
 // when CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK is set (agents.
 // disable_subagent_handback for the daemon). ConfigHandback marks

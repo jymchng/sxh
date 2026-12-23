@@ -1215,7 +1215,7 @@ func (m *AgentsModule) deliverSentBefore(ctx context.Context, sessionID, turnID 
 			if parent, err := m.s.SessionGet(ctx, msg.FromSessionID); err == nil {
 				when := wordsLive
 				if round <= 1 {
-					when = wordsMessage
+					when = wordsResume
 				}
 				content.Words = m.forwardedWords(ctx, parent, sessionID, when, "")
 			}

@@ -592,8 +592,8 @@ lists say.
   refused (one report per result), so anything new in that call has not
   reached you through it.` above the frame. Without a report it reads `The
   subagent ended without delivering a report through SubagentHandback, so
-  no report was delivered. If it has not messaged you since, send it a
-  message (SendMessage with to: '<id>') to ask it to deliver its report.`
+  no report was delivered. Its unsent text is not shown. Send the agent
+  a message (SendMessage) to ask it to deliver its report.`
 - Failed and stopped runs report as before.
 
 ## 3. Methods

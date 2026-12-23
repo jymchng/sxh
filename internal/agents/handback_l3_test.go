@@ -110,7 +110,7 @@ func TestSubagentHandbackEnforcedThenNoReport(t *testing.T) {
 	notice := h.waitNotice("notice")
 	last := notice.Messages[len(notice.Messages)-1].Text()
 	child := h.children(sid)[0]
-	want := "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '" + child + "') to ask it to deliver its report.</result>"
+	want := "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report.\n</result>"
 	if !strings.Contains(last, want) || strings.Contains(last, "plain 4") {
 		t.Fatalf("notice %q", last)
 	}
