@@ -73,18 +73,22 @@ type Row struct {
 	// DurationMs and MessageCount are the fields of a turn_duration
 	// system row: how long the turn took and how many rows the
 	// conversation had when it ended.
-	DurationMs   *int64     `json:"durationMs,omitempty"`
-	MessageCount int        `json:"messageCount,omitempty"`
-	UUID         string     `json:"uuid"`
-	Timestamp    string     `json:"timestamp"`
-	SessionID    string     `json:"sessionId"`
-	AgentID      string     `json:"agentId,omitempty"`
-	CWD          string     `json:"cwd"`
-	Version      string     `json:"version"`
-	GitBranch    string     `json:"gitBranch,omitempty"`
-	UserType     string     `json:"userType"`
-	Entrypoint   string     `json:"entrypoint"`
-	Sxh          *RowOrigin `json:"sxh,omitempty"`
+	DurationMs   *int64 `json:"durationMs,omitempty"`
+	MessageCount int    `json:"messageCount,omitempty"`
+	UUID         string `json:"uuid"`
+	Timestamp    string `json:"timestamp"`
+	// PermissionMode is the mode a turn started in, on the message that
+	// started it (Claude Code 2.1.354: a prompt, a task notification, a
+	// message of an agent; not a command, nor a subagent's rows).
+	PermissionMode string     `json:"permissionMode,omitempty"`
+	SessionID      string     `json:"sessionId"`
+	AgentID        string     `json:"agentId,omitempty"`
+	CWD            string     `json:"cwd"`
+	Version        string     `json:"version"`
+	GitBranch      string     `json:"gitBranch,omitempty"`
+	UserType       string     `json:"userType"`
+	Entrypoint     string     `json:"entrypoint"`
+	Sxh            *RowOrigin `json:"sxh,omitempty"`
 	// The permission fields of a tool_result row (Claude Code 2.1.339):
 	// how the call was allowed, or that the user rejected it before it
 	// ran. RowSource is "harness" on the row sxh adds after a rejection

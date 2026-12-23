@@ -68,6 +68,8 @@ type transcriptFacts struct {
 	Failed string `json:"failed,omitempty"`
 	// LastTurn is the turn of the last conversation item written.
 	LastTurn string `json:"last_turn,omitempty"`
+	// ModeTurn is the turn whose first message was written (Row.PermissionMode).
+	ModeTurn string `json:"mode_turn,omitempty"`
 	// Queued are the turns with an enqueue row and no dequeue yet.
 	Queued []string `json:"queued,omitempty"`
 	// Tools are the tools the last tools-used row names.
@@ -324,6 +326,14 @@ func (w *factWriter) item(it *conversation.Item, prev *string) error {
 		parent = &boundary
 	}
 	row := rowFor(it, parent, w.rc)
+	if it.Type == conversation.UserMessage && !w.sub && it.TurnID != "" && it.TurnID != w.st.facts.ModeTurn {
+		w.st.facts.ModeTurn = it.TurnID // a message sent while the turn works has none
+		if row.RowSource == "" {
+			if tr, err := w.m.app.TurnGet(w.ctx, w.sess.ID, it.TurnID); err == nil {
+				row.PermissionMode = tr.Metadata[turn.MetaPermissionMode]
+			}
+		}
+	}
 	if err := w.enc.Encode(row); err != nil {
 		return err
 	}
