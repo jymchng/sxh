@@ -47,6 +47,7 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 	add(gate(daemonlink.GateModelSwitch), "model.list", bySession)                                                                   // cmd_model.go
 	add(gate(daemonlink.GateContext), "session.context", bySession)                                                                  // cmd_contextwarn.go
 	add(gate(daemonlink.GateCommands), "commands.list", bySession)                                                                   // customcmds.go
+	add(gate(daemonlink.GateMemoryIndexOver), "memory.list", bySession)                                                              // memory_over.go
 	add(gate(daemonlink.GateAgentDefinitions), "agent.definitions.list", bySession)                                                  // mentions.go
 	add(gate(daemonlink.GateTodos), "session.todos", bySession)                                                                      // todos.go
 	add(gate(daemonlink.GateInteractions), "interaction.list", map[string]any{"session_id": sid, "state": state.InteractionPending}) // interactions.go
