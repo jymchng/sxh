@@ -55,7 +55,15 @@ var toldRules = []struct {
 	{regexp.MustCompile(`<((ses|toolu)-id|uuid)>(\.log|\.output|\.jsonl)?`), "<id>"},
 	{regexp.MustCompile(`Anthropic's official CLI for Claude`), "a CLI for Claude"},
 	{regexp.MustCompile(`https://github\.com/[a-z/<>-]+/issues`), "<issues>"},
-	{regexp.MustCompile(`<system-reminder id="[0-9a-f]{16}">`), `<system-reminder id="<id>">`},
+	{regexp.MustCompile(`(</?system-reminder id=)"[0-9a-f]{16}">`), `${1}"<id>">`},
+	{regexp.MustCompile(`("ref\\?":\\?")[0-9a-f]{6}`), "${1}<ref>"},
+	{regexp.MustCompile(` \[[0-9a-f]{6}\]`), " [<ref>]"},
+	{regexp.MustCompile(`\bw[a-z0-9]{8}\b(\.output)?`), "<id>"}, // a workflow
+	{regexp.MustCompile(`\bwf_[0-9a-f]{8}-[0-9a-f]{3}\b`), "<wf>"},
+	{regexp.MustCompile("`claude "), "`<product> "},
+	{regexp.MustCompile(`: \d+ (Killed|Terminated) +`), ": <pid> $1 "},
+	{regexp.MustCompile(`<home>/\S*?/tasks/<id>`), "<tasks>/<id>"},
+	{regexp.MustCompile(` \(claude\.ai/code\) when working`), " when working"}, // /init: sxh is no web app
 	{regexp.MustCompile(`(duration_ms(?:>|: ))\d+`), "${1}<n>"},
 	{regexp.MustCompile(`(subagent_tokens(?:>|: ))\d+`), "${1}<n>"},
 	{regexp.MustCompile(`Today's date is <date>`), "Today's date"},
@@ -63,6 +71,9 @@ var toldRules = []struct {
 	{regexp.MustCompile(`\ban (new )?CLAUDE\.md`), "a ${1}CLAUDE.md"}, // the same
 	{regexp.MustCompile(`\ba(n)? <product>`), "a <product>"},
 }
+
+// summaryTools opens every request that no tool may follow.
+var summaryTools = regexp.MustCompile(`<tools-used-before-summary>[^<]*</tools-used-before-summary>\s*`)
 
 func toldText(n *normalizer, s string) string {
 	s = n.text(s)
@@ -100,6 +111,9 @@ func ToldOf(res *Result) *Told {
 		if rec.Path != "/v1/messages" || json.Unmarshal(rec.Body, &body) != nil {
 			continue
 		}
+		if strings.Contains(string(rec.Body), "You are a security monitor for autonomous AI coding agents") {
+			continue // auto mode's check: sxh runs its own (docs/differences-from-cc.md)
+		}
 		splitBilling(body)
 		msgs, _ := body["messages"].([]any)
 		if len(msgs) == 0 {
@@ -126,7 +140,7 @@ func ToldOf(res *Result) *Told {
 			if i == 0 {
 				for _, s := range toldBlocks(n, m["content"]) {
 					if !strings.HasPrefix(s, "text <system-reminder>") {
-						first = s
+						first = summaryTools.ReplaceAllString(s, "")
 						break
 					}
 				}

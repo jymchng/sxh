@@ -666,8 +666,12 @@ func (w *worktreeHooks) RemoveWorktree(ctx context.Context, cwd, path string) (b
 	if !made && len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) == 0 {
 		return false, nil
 	}
+	at := cwd
+	if workspace.IsLeaving(ctx) {
+		at = path
+	}
 	res := w.m.run(ctx, w.snap, hookRun{log: w.logSession(), cannotBlock: "WorktreeRemove hooks cannot block"}, hooks.WorktreeRemove, "", cwd, hooks.Payload{
-		SessionID: w.sessionID, Cwd: cwd, WorktreePath: path,
+		SessionID: w.sessionID, Cwd: at, WorktreePath: path,
 	})
 	for _, o := range res.Outcomes {
 		if o.ExitCode != 0 {

@@ -377,7 +377,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
 	// A subagent's preloaded skills (its definition's skills key).
-	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
+	s.SetAgentSkillBlocks(m.agentSkillBlocks)
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterPromptInput(m.promptInput) // promptstate.go
 	m.agentDefs.onChange = m.promptChanged

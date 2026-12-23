@@ -129,6 +129,12 @@ func wtError(format string, args ...any) (tools.Result, error) {
 	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
 }
 
+// wtRefused is wtError for what ExitWorktree checks before it runs: Claude
+// Code sends such a text in <tool_use_error> tags (2.1.354, live, zwt).
+func wtRefused(format string, args ...any) (tools.Result, error) {
+	return tools.Result{Output: tools.ToolUseError(fmt.Sprintf(format, args...)), IsError: true}, nil
+}
+
 // wtEnterIsolatedText is Claude Code's refusal of EnterWorktree without
 // `path` in an agent whose working directory was pinned: an agent that
 // runs below its repository's main folder (a worktree kept inside it) is
@@ -460,14 +466,14 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		return wtError("ExitWorktree: calling session not found")
 	}
 	if isolated(sess) {
-		return wtError("%s", wtExitIsolated)
+		return wtRefused("%s", wtExitIsolated)
 	}
 	st := worktreeSessionOf(sess)
 	if st == nil {
 		st = launchWorktreeOf(sess)
 	}
 	if st == nil {
-		return wtError("%s", wtNoop)
+		return wtRefused("%s", wtNoop)
 	}
 	tmuxName := sess.Metadata[MetaTmuxSession]
 	remove := req.Action == "remove"
@@ -480,15 +486,15 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 			if st.EnteredExisting {
 				lead = "Use"
 			}
-			return wtError(`Another sxh session (session %s) is running in this worktree, though it may be idle, so this tool will not remove %s, even with discard_changes. %s action: "keep" to return to %s. Tell the user which session is using the worktree. Do not end that session yourself, and do not remove the worktree with a shell command while it is running.`, other, st.WorktreePath, lead, st.OriginalPath)
+			return wtRefused(`Another sxh session (session %s) is running in this worktree, though it may be idle, so this tool will not remove %s, even with discard_changes. %s action: "keep" to return to %s. Tell the user which session is using the worktree. Do not end that session yourself, and do not remove the worktree with a shell command while it is running.`, other, st.WorktreePath, lead, st.OriginalPath)
 		}
 	}
 	if remove && st.EnteredExisting {
-		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
+		return wtRefused(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
 	}
 	if remove && !req.DiscardChanges {
 		if id := m.runningTaskIn(ctx, sess.ID, st.WorktreePath); id != "" {
-			return wtError("Nothing was removed: task %s is still running and may be working in this worktree, and removing the worktree now could lose that work or land it in the main checkout. %s", id, wtTaskWait)
+			return wtRefused("Nothing was removed: task %s is still running and may be working in this worktree, and removing the worktree now could lose that work or land it in the main checkout. %s", id, wtTaskWait)
 		}
 	}
 	files, commits, changesErr := 0, 0, error(nil)
@@ -501,10 +507,10 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		}
 		if !req.DiscardChanges {
 			if changesErr != nil {
-				return wtError("Could not verify worktree state at %s. %s", curlyQuote(st.WorktreePath), wtRefuse)
+				return wtRefused("Could not verify worktree state at %s. %s", curlyQuote(st.WorktreePath), wtRefuse)
 			}
 			if files > 0 || commits > 0 {
-				return wtError("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
+				return wtRefused("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
 			}
 		}
 	}
@@ -557,7 +563,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
+	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(workspace.Leaving(rctx), sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
 	if errors.Is(err, workspace.ErrWorktreeMount) {
 		// Claude Code 2.1.353 (captures cc-2.1.353/worktree-mount): no
 		// reason, the paths in curly quotes.

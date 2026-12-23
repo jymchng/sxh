@@ -113,11 +113,8 @@ func (s *Services) ToollessRequest(ctx context.Context, sessionID string, req pr
 	if err != nil {
 		return req, err
 	}
-	identity := ccprompt.IdentityInteractive
-	if ms.Headless {
-		identity = ccprompt.IdentityAgent
-	}
-	req.SystemBlocks = []providers.SystemBlock{{Text: identity, Kind: providers.SystemIdentity}}
+	// The agent's line in the terminal too.
+	req.SystemBlocks = []providers.SystemBlock{{Text: ccprompt.IdentityAgent, Kind: providers.SystemIdentity}}
 	req.System = providers.JoinSystem(req.SystemBlocks)
 	req.Interactive, req.Metadata = !ms.Headless, s.RequestMetadata(sess)
 	if req.Effort == "" && strings.HasPrefix(providers.CanonicalClaude(req.Model), "claude-") {

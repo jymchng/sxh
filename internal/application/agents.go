@@ -967,6 +967,11 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 		}
 		slices.SortStableFunc(out, func(a, b tools.Definition) int { return rank(a) - rank(b) })
 	}
+	// SubagentHandback is the last one (2.1.354, live, told/forwarded-words).
+	if i := slices.IndexFunc(out, func(d tools.Definition) bool { return d.Name == builtin.ToolSubagentHandback }); i >= 0 {
+		d := out[i]
+		out = append(slices.Delete(out, i, i+1), d)
+	}
 	return out
 }
 
@@ -1043,6 +1048,10 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 		case NoticeAgentTypes:
 			// A subagent reads them after its first tool results
 			// (2.1.354, live, captures cc-2.1.354/told/agent-messages).
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
+		case NoticeAutoMode:
+			// So is the auto mode notice (live, told/forwarded-words), in the
+			// form of a session without a user.
 			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
@@ -1672,11 +1681,17 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		input = codemode.SubagentTask(asked, answering, input)
 	}
 	var blocks []string
+	if skills := m.s.skillBlocks(ctx, child); len(skills) > 0 && !fork {
+		blocks = append([]string{strings.TrimSuffix(input, "\n") + "\n"}, skills...)
+	}
 	if !teammate && !fork && dream == nil {
 		// Claude Code 2.1.346: a child that starts while other named
 		// agents run is told who they are (knowledge 06:133).
 		if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
-			blocks = []string{strings.TrimSuffix(input, "\n") + "\n", roster} // two texts of one message
+			if blocks == nil {
+				blocks = []string{strings.TrimSuffix(input, "\n") + "\n"} // two texts of one message
+			}
+			blocks = append(blocks, roster)
 		}
 		if req.TypedLine != "" {
 			name, args, _ := strings.Cut(strings.TrimPrefix(req.TypedLine, "/"), " ")

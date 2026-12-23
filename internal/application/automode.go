@@ -384,6 +384,9 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
 	interactive := !unattended
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil && sess.Kind == session.KindSubagent {
+		interactive = false // it cannot ask the user (2.1.354, live)
+	}
 	if m.s.simpleMode(ctx, info.SessionID) {
 		return "", "auto", nil // Claude Code 2.1.354 under --bare (live, zsys)
 	}

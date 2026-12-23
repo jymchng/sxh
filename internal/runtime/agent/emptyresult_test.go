@@ -157,8 +157,8 @@ func storedResults(t *testing.T, s *richStore) []map[string]any {
 }
 
 // TOOL-86 (the owner's capture): a shell command that kills its own
-// shell ends with exit code 143 and no output. Its result reads "Exit
-// code 143", as Claude Code 2.1.337's does, the API accepts the next
+// shell ends with exit code 144 and no output. Its result reads "Exit
+// code 144", as Claude Code 2.1.354's (live, zsig) does, the API accepts the next
 // request, and the session goes on in the next turn.
 func TestShellKilledWithoutOutputKeepsTheSessionWorking(t *testing.T) {
 	if shellenv.Detect("", os.Getenv("SHELL")).Kind == shellenv.Posix {
@@ -180,11 +180,11 @@ func TestShellKilledWithoutOutputKeepsTheSessionWorking(t *testing.T) {
 		t.Fatalf("turn 1 = %q, %v (rejected requests: %d)", final, err, api.rejected)
 	}
 	res := api.toolResults(1)
-	if len(res) != 1 || res[0]["content"] != "Exit code 143" || res[0]["is_error"] != true {
+	if len(res) != 1 || res[0]["content"] != "Exit code 144" || res[0]["is_error"] != true {
 		t.Fatalf("tool_result sent = %v", res)
 	}
 	stored := storedResults(t, env.store)
-	if len(stored) != 1 || stored[0]["output"] != "Exit code 143" || stored[0]["is_error"] != true || stored[0]["exit_code"] != float64(143) {
+	if len(stored) != 1 || stored[0]["output"] != "Exit code 144" || stored[0]["is_error"] != true || stored[0]["exit_code"] != float64(144) {
 		t.Fatalf("stored result = %v", stored)
 	}
 
@@ -193,7 +193,7 @@ func TestShellKilledWithoutOutputKeepsTheSessionWorking(t *testing.T) {
 	if final, err = loop.Run(context.Background(), env.turn("trn_2")); err != nil || final != "still here" {
 		t.Fatalf("turn 2 = %q, %v", final, err)
 	}
-	if res = api.toolResults(2); len(res) != 1 || res[0]["content"] != "Exit code 143" {
+	if res = api.toolResults(2); len(res) != 1 || res[0]["content"] != "Exit code 144" {
 		t.Fatalf("replayed tool_result = %v", res)
 	}
 	if api.rejected != 0 {

@@ -38,6 +38,7 @@ type extensions struct {
 	compactionLookup  CompactionLookup
 	modelFallbacks    ModelFallbackFunc
 	stopHookInput     StopHookInputFunc
+	agentSkillBlocks  func(context.Context, *session.Session) []string
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
 	deferredTools     func(sessionID string) []tools.Definition

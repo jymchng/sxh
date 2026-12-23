@@ -23,7 +23,7 @@ func TestAttachmentGatedKinds(t *testing.T) {
 			t.Errorf("notice kind %q is not gated", k)
 		}
 	}
-	for _, k := range []string{NoticeAgentSkills, noticeHookStart, noticeSubagentStart, noticeHookPrompt, "hook_notes", "invoked_skills", "unloaded_tools"} {
+	for _, k := range []string{noticeHookStart, noticeSubagentStart, noticeHookPrompt, "hook_notes", "invoked_skills", "unloaded_tools"} {
 		if slices.Contains(gated, k) {
 			t.Errorf("notice kind %q is gated", k)
 		}

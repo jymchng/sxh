@@ -30,11 +30,12 @@ import (
 // "system_prompt_snapshot".
 //
 // What sxh tells the model through a system prompt section that follows
-// the session's state — the auto mode instructions, the brief mode
-// section, the agents a prompt mentions and the total tokens reminder —
-// is not frozen: the record keeps the place of each such section and
+// the session's state, such as the brief mode section, is not frozen: the record keeps the place of each such section and
 // every call fills it with the section's current text. (Claude Code
 // sends the same information in messages, outside its system prompt.)
+// The total tokens line is as in the first call, also after a change of
+// the model (2.1.354, live, zhk): only records of older versions have a
+// place for it.
 
 // ConfigSystemPromptSnapshot is "on" or "off" ("" = on, off in bare
 // mode).
@@ -162,6 +163,9 @@ func (m *promptSnapshotModule) stateSections(ctx context.Context, info agent.Tur
 	return out
 }
 
+// tokensSection is the slot of the total tokens reminder.
+const tokensSection = 3
+
 func stateMarker(i int) string { return "\x00sxh-state-section-" + strconv.Itoa(i) + "\x00" }
 
 // markState replaces each state section of text by its marker.
@@ -216,7 +220,7 @@ func (m *promptSnapshotModule) beforeModel(ctx context.Context, cs *agent.CallSt
 	rec, ok := m.load(cs.SessionID)
 	if !ok {
 		m.mu.Lock()
-		m.pending[cs.SessionID] = sections
+		m.pending[cs.SessionID] = sections[:tokensSection]
 		m.mu.Unlock()
 		return nil
 	}
@@ -227,7 +231,7 @@ func (m *promptSnapshotModule) beforeModel(ctx context.Context, cs *agent.CallSt
 		blocks = append(blocks, providers.SystemBlock{Text: fillState(b.Text, sections, make([]bool, len(sections))), Cache: b.Cache, Kind: b.Kind})
 	}
 	for i, sec := range sections {
-		if sec == "" || placed[i] {
+		if sec == "" || placed[i] || i == tokensSection {
 			continue
 		}
 		system = appendState(system, sec)

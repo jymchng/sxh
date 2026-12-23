@@ -71,6 +71,10 @@ func Static(m Main) string {
 			// 2026-12-20; claude-sonnet-4-6 and claude-haiku-4-5 have it).
 			body = strings.Replace(body, legacyTaskCreateBullet, "", 1)
 		}
+		if m.movedMemory() {
+			head, text, _ := strings.Cut(body, legacyTextOutput)
+			body = head + strings.TrimRight(m.Memory, "\n") + "\n\n\n\n" + legacyTextOutput + text
+		}
 		return opening + LegacyOpeningSuffix + "\n\n" + Security + "\n" + LegacyURLWarning + "\n\n" + body
 	}
 	turns := ReminderTagsNote
@@ -146,6 +150,13 @@ func MainPrompt(m Main) (static, session string) {
 	return Static(m), strings.Join(Sections(m), "\n\n")
 }
 
+const legacyTextOutput = "# Text output (does not apply to tool calls)\n"
+
+// movedMemory: the auto memory section without its directory is the same
+// in every session, so it stands in the older prompt's static part, before
+// "# Text output" (2.1.354, live, zdis).
+func (m Main) movedMemory() bool { return m.Legacy && m.NoDynamic && m.Memory != "" }
+
 // legacySections are the older prompt's session sections: the auto
 // memory section ends with a blank line of its own.
 func legacySections(m Main) []string {
@@ -167,7 +178,7 @@ func legacySections(m Main) []string {
 	if len(bullets) > 0 {
 		out = append(out, sessionGuidanceHead+"\n - "+strings.Join(bullets, "\n - "))
 	}
-	if m.Memory != "" {
+	if m.Memory != "" && !m.movedMemory() {
 		out = append(out, strings.TrimRight(m.Memory, "\n")+"\n\n")
 	}
 	out = append(out, m.environment(), ContextManagement, ActDontRederive)

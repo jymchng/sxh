@@ -208,6 +208,9 @@ func (m *AgentsModule) handbackEnforceNext(ctx context.Context, info agent.TurnI
 	if _, ok := m.handbackSession(ctx, info.SessionID); !ok {
 		return ""
 	}
+	if m.waitingOf(ctx, info.SessionID) != nil {
+		return "" // it goes on when its background work ends (2.1.354, live, zfi_nested, zfj_mid)
+	}
 	st := m.handbackState(ctx, info.SessionID)
 	m.mu.Lock()
 	defer m.mu.Unlock()

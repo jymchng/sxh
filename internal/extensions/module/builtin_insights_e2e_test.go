@@ -30,7 +30,7 @@ func TestInsightsNothingToReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := e.d.Fake().Requests()
-	if sys := reqs[len(reqs)-1].SystemBlocks; len(sys) != 1 || sys[0].Text != ccprompt.IdentityInteractive {
+	if sys := reqs[len(reqs)-1].SystemBlocks; len(sys) != 1 || sys[0].Text != ccprompt.IdentityAgent {
 		t.Fatalf("system of an analysis request: %+v", sys)
 	}
 	want := "The user just ran /insights, but no session qualified for analysis, so there is no report to share.\n\n" +
