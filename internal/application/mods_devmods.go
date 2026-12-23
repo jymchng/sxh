@@ -28,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -62,7 +63,7 @@ func (s *Services) ModsArmDevMods(ctx context.Context, sessionID string) string 
 		return ""
 	}
 	r.watch()
-	if _, inCall := tools.CallFrom(ctx); inCall && r.headless {
+	if r.headless {
 		r.nobodyToAsk(ctx)
 	}
 	return r.devDir
@@ -70,7 +71,9 @@ func (s *Services) ModsArmDevMods(ctx context.Context, sessionID string) string 
 
 // nobodyToAsk tells the model of a print session, once, that the mods it
 // writes are not loaded where the person would have been asked (2.1.354,
-// live, xskill). The modes that turn them on, and dontAsk, say nothing.
+// live, xskill): after the results of the Skill call, or, where the
+// person typed the skill, with the turn's other notices (xslash). The
+// modes that turn them on, and dontAsk, say nothing.
 func (r *modRoot) nobodyToAsk(ctx context.Context) {
 	r.mu.Lock()
 	told := r.hot != ""
@@ -81,9 +84,31 @@ func (r *modRoot) nobodyToAsk(ctx context.Context) {
 	}
 	r.setHot(ctx, "off")
 	text := "<task-notification>\n" + fmt.Sprintf(modsOffUnasked, r.devDir) + "\n</task-notification>"
+	if _, inCall := tools.CallFrom(ctx); !inCall {
+		r.mu.Lock()
+		r.offNote = text
+		r.mu.Unlock()
+		return
+	}
 	if _, err := r.m.s.EnqueueInput(ctx, r.sid(), text, SourceSystem, map[string]string{procs.MetaKind: TriggerModsHotReload}); err != nil {
 		r.m.s.log.Warn("mods: hot-reload notice", "session", r.sid(), "err", err)
 	}
+}
+
+// hotReloadNotice hands over the note nobodyToAsk left for a typed skill.
+func (m *modsModule) hotReloadNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	r, agentID := m.s.modRoot(ctx, info.SessionID, false)
+	if r == nil || agentID != "" {
+		return "", announced, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	text := r.offNote
+	if text == "" {
+		return "", announced, nil
+	}
+	r.offNote = ""
+	return agent.FramedTaskNotification(text), "off", nil
 }
 
 func (r *modRoot) setHot(ctx context.Context, v string) {

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -222,7 +223,10 @@ const AutoModeApprovalParagraph = "If you ask the user in your message to approv
 // Without the Bash tool there is no program to stop and no Bash way: a
 // watched session keeps the head and the approval paragraph, a -p run
 // gets no notice (2.1.354, live, zab).
-func AutoModeNoticeFor(model string, interactive, bash bool) string {
+//
+// edits says that the session has Edit or Write: with neither, the Bash
+// paragraph, which stands in for them, is left out (2.1.354, live, zbt).
+func AutoModeNoticeFor(model string, interactive, bash, edits bool) string {
 	if !bash {
 		if !interactive {
 			return ""
@@ -233,7 +237,7 @@ func AutoModeNoticeFor(model string, interactive, bash bool) string {
 	if interactive {
 		n = autoModeNoticeHead + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
 	}
-	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
+	if p := ccprompt.AutoModeBashParagraph(model); p != "" && edits {
 		return n + "\n\n" + p
 	}
 	return n
@@ -281,12 +285,12 @@ const (
 // auto-mode guidance to fix what the task exposed and not end the turn
 // on an offer no longer applies."), which no measured model got: it
 // answers an entry paragraph that none of them is sent.
-func AutoModeExitNoticeFor(model string, legacy bool) string {
+func AutoModeExitNoticeFor(model string, legacy, edits bool) string {
 	n := AutoModeExitNotice
 	if legacy {
 		return n + autoModeExitAsk
 	}
-	if ccprompt.AutoModeBashParagraph(model) != "" {
+	if ccprompt.AutoModeBashParagraph(model) != "" && edits {
 		n += autoModeExitTools
 	}
 	return n
@@ -319,7 +323,7 @@ const bypassNoticeHead = "While bypass permissions mode is active:\n\n"
 
 // bypassNotice is what a main conversation in bypass permissions mode is
 // told: the model's paragraph on working through Bash, where it has one
-// ("" else, and without Bash; 2.1.354, live, zbp, zbq). Another mode
+// ("" else, without Bash, and with neither Edit nor Write; 2.1.354, live, zbp, zbq, zbt). Another mode
 // after it takes nothing back.
 func (m *AutoModeModule) bypassNotice(ctx context.Context, info agent.TurnInfo) string {
 	p := ccprompt.AutoModeBashParagraph(info.Model)
@@ -329,10 +333,19 @@ func (m *AutoModeModule) bypassNotice(ctx context.Context, info agent.TurnInfo) 
 	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
 		return ""
 	}
-	if am, ok := m.s.Module(AgentsModuleName).(*AgentsModule); ok && !am.ToolOffered(ctx, info.SessionID, "Bash") {
+	if !m.toolOffered(ctx, info, "Bash") || !m.toolOffered(ctx, info, "Edit", "Write") {
 		return ""
 	}
 	return bypassNoticeHead + p
+}
+
+// toolOffered reports whether the session has one of the tools.
+func (m *AutoModeModule) toolOffered(ctx context.Context, info agent.TurnInfo, names ...string) bool {
+	am, ok := m.s.Module(AgentsModuleName).(*AgentsModule)
+	if !ok {
+		return true
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return am.ToolOffered(ctx, info.SessionID, n) })
 }
 
 // notice is the auto-mode notice: announced once when the session is
@@ -349,7 +362,7 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if mode == permissions.ModeBypass && announced != "bypass" {
 		text := m.bypassNotice(ctx, info)
 		if announced == "auto" {
-			exit := AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info))
+			exit := AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info), m.toolOffered(ctx, info, "Edit", "Write"))
 			if text == "" {
 				return exit, "exited", nil
 			}
@@ -362,7 +375,7 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	if mode != permissions.ModeAuto {
 		if announced == "auto" {
-			return AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info)), "exited", nil
+			return AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info), m.toolOffered(ctx, info, "Edit", "Write")), "exited", nil
 		}
 		return "", announced, nil
 	}
@@ -374,14 +387,11 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if m.s.simpleMode(ctx, info.SessionID) {
 		return "", "auto", nil // Claude Code 2.1.354 under --bare (live, zsys)
 	}
-	bash := true
-	if am, ok := m.s.Module(AgentsModuleName).(*AgentsModule); ok {
-		bash = am.ToolOffered(ctx, info.SessionID, "Bash")
-	}
+	bash := m.toolOffered(ctx, info, "Bash")
 	if m.s.legacyModel(ctx, info) {
 		return AutoModeLegacyNoticeFor(interactive, bash), "auto", nil
 	}
-	return AutoModeNoticeFor(info.Model, interactive, bash), "auto", nil
+	return AutoModeNoticeFor(info.Model, interactive, bash, m.toolOffered(ctx, info, "Edit", "Write")), "auto", nil
 }
 
 // bashAvoidLine is the Bash text's bullet that sends the model to the

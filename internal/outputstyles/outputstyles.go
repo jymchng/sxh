@@ -75,6 +75,11 @@ type Style struct {
 	// the system prompt stays while this style is active (frontmatter
 	// key keep-coding-instructions; true for every built-in).
 	KeepCodingInstructions bool `json:"keep_coding_instructions"`
+	// TurnReminder is the style's own text of the per-call reminder, and
+	// WaitingReminder the one while background work of the main
+	// conversation runs ("" for the common text; built-in styles only).
+	TurnReminder    string `json:"-"`
+	WaitingReminder string `json:"-"`
 	// Prompt is the text added to the system prompt ("" for default).
 	Prompt string `json:"-"`
 }
@@ -90,6 +95,14 @@ var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
 func Key(name string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), " ", "-")
 }
+
+// The per-call reminders of the styles that have their own (Claude Code
+// 2.1.354, live, zsys and zpr).
+const (
+	proactiveReminder = "Execute autonomously, minimize interruptions, prefer action over planning."
+	proactiveWaiting  = "Execute autonomously and minimize interruptions. If the only work left is waiting for a background task or monitor you started, end your turn now: you will be notified when it finishes or fires. Do not poll, sleep, or re-read its output while you wait."
+	conciseReminder   = "Be concise: lead with the result, skip preamble and narration, keep only what the user needs."
+)
 
 // styleIntro opens the texts of the Proactive and Concise styles.
 const styleIntro = "You are an interactive CLI tool that helps users with software engineering tasks. "
@@ -136,9 +149,9 @@ func Builtins() []Style {
 		// ("- default (current)" in /output-style) and words the others
 		// about Claude, "the model" here (live capture 2026-12-11).
 		{Name: Default, Source: SourceBuiltin, KeepCodingInstructions: true},
-		{Name: "Proactive", Source: SourceBuiltin, Prompt: proactivePrompt, KeepCodingInstructions: true,
+		{Name: "Proactive", Source: SourceBuiltin, TurnReminder: proactiveReminder, WaitingReminder: proactiveWaiting, Prompt: proactivePrompt, KeepCodingInstructions: true,
 			Description: "The model executes immediately, minimizes interruptions, and prefers action over planning"},
-		{Name: "Concise", Source: SourceBuiltin, Prompt: concisePrompt, KeepCodingInstructions: true,
+		{Name: "Concise", Source: SourceBuiltin, TurnReminder: conciseReminder, Prompt: concisePrompt, KeepCodingInstructions: true,
 			Description: "The model responds tersely, leading with results and skipping preamble and narration"},
 		{Name: "Explanatory", Source: SourceBuiltin, Prompt: explanatoryPrompt, KeepCodingInstructions: true,
 			Description: "The model explains its implementation choices and codebase patterns"},

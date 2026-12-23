@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/workspace/facts"
@@ -321,10 +324,49 @@ func (m *workspaceModule) styleReminderNotice(ctx context.Context, info agent.Tu
 		return "", announced, nil
 	}
 	state := fmt.Sprintf("%s#%d", info.TurnID, info.Iteration)
-	if state == announced {
+	if state == announced || !m.remindsOfStyle(ctx, info) {
 		return "", announced, nil
 	}
-	return ccprompt.OutputStyleReminder(style.Name), state, nil
+	text := style.TurnReminder
+	if style.WaitingReminder != "" && m.s.waitsForShell(ctx, info.SessionID) {
+		text = style.WaitingReminder
+	}
+	return ccprompt.OutputStyleReminder(style.Name, text), state, nil
+}
+
+// remindsOfStyle is false in a subagent, and in the first request of a
+// turn a task notification started in a terminal session (2.1.354,
+// live, zpr; -p has it there).
+func (m *workspaceModule) remindsOfStyle(ctx context.Context, info agent.TurnInfo) bool {
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
+		return false
+	}
+	if info.Iteration > 1 {
+		return true
+	}
+	if _, unattended := m.s.unattendedRoot(ctx, info.SessionID); unattended {
+		return true
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
+	return err != nil || tr.Metadata[turn.MetaSource] == SourceUser || !agent.IsTaskNotification(tr.Input)
+}
+
+// waitsForShell reports whether a background command or a monitor of
+// the session runs. Background agents do not count (2.1.354, live, zpr).
+func (s *Services) waitsForShell(ctx context.Context, sessionID string) bool {
+	pm, ok := s.Module(ProcsModuleName).(*ProcsModule)
+	if !ok || pm.Manager() == nil {
+		return false
+	}
+	if list, err := pm.Manager().List(ctx, sessionID); err == nil {
+		for _, p := range list {
+			if p.Status == procs.StatusRunning {
+				return true
+			}
+		}
+	}
+	mons, err := pm.Manager().ListMonitors(ctx, sessionID)
+	return err == nil && slices.ContainsFunc(mons, func(mo *procs.Monitor) bool { return mo.State == procs.MonitorActive })
 }
 
 // languageNotice announces the language setting, and its clearing.

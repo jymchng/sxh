@@ -23,9 +23,13 @@ func OutputStyle(name, prompt string) string {
 // default (bundle X7t).
 const OutputStyleReset = "The output style was reset to the default. Respond in your usual style."
 
-// OutputStyleReminder is the per-call output style reminder.
-func OutputStyleReminder(name string) string {
-	return name + " output style is active. Remember to follow the specific guidelines for this style."
+// OutputStyleReminder is the per-call output style reminder ("" text:
+// the style has none of its own).
+func OutputStyleReminder(name, text string) string {
+	if text == "" {
+		text = "Remember to follow the specific guidelines for this style."
+	}
+	return name + " output style is active. " + text
 }
 
 // Language is the language notice (bundle Bhr).
