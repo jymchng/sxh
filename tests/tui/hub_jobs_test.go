@@ -118,8 +118,8 @@ func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
 // HUB-29, HUB-31, HUB-33 (Claude Code 2.1.337, agents-hub-parity.md §10):
 // the session a hub was opened from reads `current session` under Needs
 // input with Claude Code's notice until its first prompt; a dispatched
-// task reads the first three words of its prompt, then the generated
-// title; leaving sxh from that hub ends the session that never got a
+// task reads the first three words of its prompt, then the label the
+// model gives it (Claude Code 2.1.354, D354-135); leaving sxh from that hub ends the session that never got a
 // prompt.
 func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	f := newFixture(t, harness.DaemonOptions{
@@ -146,7 +146,8 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	}
 	term.Checkpoint("hub-current-session")
 
-	// A dispatched task: three words of the prompt, then the title.
+	// A dispatched task: three words of the prompt, then the
+	// lowercase label the model gives a background session.
 	term.Type("e2e hello from the hub")
 	term.Send(harness.KeyEnter)
 	sawLabel := false
@@ -154,12 +155,12 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 		if s.Contains("e2e hello from…") {
 			sawLabel = true
 		}
-		return s.Contains("✻ Greeting check")
+		return s.Contains("✻ greeting check")
 	})
 	if !sawLabel {
 		t.Logf("the turn was named before a frame showed the three-word label")
 	}
-	if row := rowWith(s, "Greeting check"); !strings.Contains(row, "Hello from the scripted fake provider.") {
+	if row := rowWith(s, "greeting check"); !strings.Contains(row, "Hello from the scripted fake provider.") {
 		t.Fatalf("the finished row %q:\n%s", row, s.Framed())
 	}
 	if s.Contains("e2e hello from…") {
@@ -167,7 +168,7 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	}
 	var named map[string]any
 	for _, ss := range f.sessions() {
-		if ss["name"] == "Greeting check" {
+		if ss["name"] == "greeting check" {
 			named = ss
 		}
 	}
