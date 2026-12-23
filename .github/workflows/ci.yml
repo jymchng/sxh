@@ -231,6 +231,9 @@ jobs:
         # Silicon runners (macos-latest) were often not available, and
         # the job was cancelled after ~16 min. The release still builds
         # darwin/arm64 binaries; they are not tested on Apple Silicon.
+        # Intel runners can be missing too (2026-12-23, twice: "The job was
+        # not acquired by Runner"): the run then concludes failure, which
+        # the release gate refuses, so a new commit has to be checked.
         os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
