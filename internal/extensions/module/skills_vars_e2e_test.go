@@ -56,7 +56,7 @@ func TestSkillTurnModelAndTools(t *testing.T) {
 		"~/skills/mdl/SKILL.md":   "---\ndescription: Model.\nmodel: skill-model-9\nallowed-tools: Bash(touch:*)\ndisallowed-tools: Read\n---\nMDL-BODY\n",
 		"~/skills/plain/SKILL.md": "---\ndescription: Plain.\n---\nPLAIN-BODY\n",
 		"notes.txt":               "hello\n",
-	}, nil)
+	}, allowSkills)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	made := func(n string) bool {

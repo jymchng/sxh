@@ -28,7 +28,7 @@ func TestBundledSkills(t *testing.T) {
 	e := fullEnv(t, map[string]string{
 		"~/skills/mine/SKILL.md":     "---\ndescription: Mine.\n---\nMINE\n",
 		"~/skills/simplify/SKILL.md": "---\ndescription: My simplify.\n---\nMY-SIMPLIFY\n",
-	}, nil)
+	}, allowSkills)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 
@@ -244,8 +244,9 @@ func TestBundledCodeReview(t *testing.T) {
 	}})
 
 	// The model loads it with the Skill tool: a forked review in the
-	// foreground, whose subagent has ReportFindings (Claude Code 2.1.354,
-	// captures/cc-2.1.354/print/skill-fork-tools.txt).
+	// background, whose subagent goes without ReportFindings (2.1.354,
+	// live, captures cc-2.1.354/told/forwarded-words; under -p it runs
+	// in the foreground and has it: print/skill-fork-tools.txt).
 	if tr := e.run(e.c, sid, "please review"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
@@ -258,6 +259,7 @@ func TestBundledCodeReview(t *testing.T) {
 	if i, j := strings.Index(first, listing), strings.Index(first, "- simplify: Review the changed code for reuse"); i < 0 || j < i {
 		t.Fatalf("skill listing lacks the bundled skills in order")
 	}
+	waitFor(t, "the review's request", func() bool { return len(e.d.Fake().RequestsFor("review")) > 0 })
 	review := e.d.Fake().RequestsFor("review")
 	if len(review) == 0 {
 		t.Fatal("no review subagent request")
@@ -266,7 +268,7 @@ func TestBundledCodeReview(t *testing.T) {
 	if !strings.Contains(rt, "high effort \\u2192 4 inline angles (bugs + conventions)") && !strings.Contains(rt, "high effort → 4 inline angles (bugs + conventions)") {
 		t.Fatalf("review prompt: %.400s", rt)
 	}
-	if !hasTool(review[0], "ReportFindings") {
+	if hasTool(review[0], "ReportFindings") {
 		t.Fatalf("subagent tools = %v", toolNames(review[0]))
 	}
 
@@ -277,7 +279,7 @@ func TestBundledCodeReview(t *testing.T) {
 		t.Fatalf("render /review low = %+v, %v", r, err)
 	}
 	run, err := e.c.SkillsRun(ctx, sid, "code-review", "low")
-	if err != nil || run.Name != "code-review" || run.ChildSessionID == "" {
+	if err != nil || run.Name != "code-review-2" || run.ChildSessionID == "" {
 		t.Fatalf("skills.run = %+v, %v", run, err)
 	}
 	// No level typed: the last one is reused, and the user is told so.
@@ -293,10 +295,10 @@ func TestBundledCodeReview(t *testing.T) {
 		t.Fatalf("notice = %q, %v", r.Notice, err)
 	}
 	run2, err := e.c.SkillsRun(ctx, sid, "code-review", "")
-	if err != nil || run2.Name != "code-review-2" {
+	if err != nil || run2.Name != "code-review-3" {
 		t.Fatalf("second skills.run = %+v, %v", run2, err)
 	}
-	if cs, err := e.c.SessionGet(ctx, run2.ChildSessionID); err != nil || cs.Name != "code-review-2" {
+	if cs, err := e.c.SessionGet(ctx, run2.ChildSessionID); err != nil || cs.Name != "code-review-3" {
 		t.Fatalf("child = %+v, %v", cs, err)
 	}
 	waitFor(t, "the second review's prompt", func() bool {
@@ -416,7 +418,7 @@ func own(l *client.CommandList) []client.CommandInfo {
 // what to tell the user.
 func TestBundledSecurityReview(t *testing.T) {
 	t.Parallel()
-	e := fullEnv(t, map[string]string{"app.py": "print('hi')\n"}, nil)
+	e := fullEnv(t, map[string]string{"app.py": "print('hi')\n"}, allowSkills)
 	ctx := context.Background()
 	git := func(dir string, args ...string) {
 		t.Helper()

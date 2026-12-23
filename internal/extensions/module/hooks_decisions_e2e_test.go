@@ -276,7 +276,7 @@ func TestSkillFrontmatterHooks(t *testing.T) {
 	e := fullEnv(t, map[string]string{
 		".sxh/skills/guard/SKILL.md": skill,
 		"notes.txt":                  "NOTES",
-	}, nil)
+	}, allowSkills)
 	ctx := context.Background()
 	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
 		t.Fatal(err)

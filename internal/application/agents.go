@@ -1038,12 +1038,20 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 		case NoticeAgentTypes:
 			// A subagent reads them after its first tool results
 			// (2.1.354, live, captures cc-2.1.354/told/agent-messages).
-			return order, info.Iteration > 1
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
 		}
 		return order, true
 	}
+}
+
+// hasToolResults reports whether a session's conversation holds the
+// result of a tool.
+func (m *AgentsModule) hasToolResults(ctx context.Context, sessionID string) bool {
+	var one int
+	return m.s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM conversation_items WHERE session_id=? AND type=? AND rewound_at IS NULL LIMIT 1`,
+		sessionID, string(conversation.ToolResult)).Scan(&one) == nil
 }
 
 // noticeDeferredTools is the extensions module's notice kind of the

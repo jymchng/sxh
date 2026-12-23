@@ -620,7 +620,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
 		}
 		if bg, _ := res.Data["background"].(bool); bg && !res.IsError {
-			res.Output = forkedSkillLaunched(sk.Name, req.Name)
+			res.Output = forkedSkillLaunched(sk.Name, note, req.Name)
 		} else {
 			res = forkedSkillResult(sk.Name, note, res)
 		}
@@ -978,9 +978,10 @@ func (m *Module) forksInBackground(ctx context.Context, sessionID string) bool {
 	return err == nil && sess.Kind != session.KindSubagent && sess.Config[application.ConfigEntrypoint] != application.EntrypointHeadless
 }
 
-// forkedSkillLaunched is the Skill tool's result for such a skill.
-func forkedSkillLaunched(name, agent string) string {
-	return "Skill \"" + name + "\" launched (forked execution, running in the background).\n\nRunning in the background as @" + agent
+// forkedSkillLaunched is the Skill tool's result for such a skill; note
+// as in forkedSkillResult.
+func forkedSkillLaunched(name, note, agent string) string {
+	return "Skill \"" + name + "\" launched (forked execution, running in the background).\n\n" + note + "Running in the background as @" + agent
 }
 
 // skillPriority ranks skills for a listing over its budget by their use

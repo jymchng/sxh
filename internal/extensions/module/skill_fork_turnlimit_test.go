@@ -20,7 +20,7 @@ func TestForkedSkillKeepsTheTurnLimitNote(t *testing.T) {
 		Data:   map[string]any{"turn_limit": map[string]any{"turns": uint64(1), "note": note}},
 	}
 	got := forkedSkillResult("fm", "", in)
-	if want := "Skill \"fm\" completed (forked execution).\n\nResult:\n" + note; got.Output != want {
+	if want := "<tools-used-before-summary>Bash</tools-used-before-summary>\nSkill \"fm\" completed (forked execution).\n\nResult:\n" + note; got.Output != want {
 		t.Fatalf("output = %q, want %q", got.Output, want)
 	}
 	if want := "NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report. Send the agent a message (SendMessage) to let it continue from where it stopped."; note != want {

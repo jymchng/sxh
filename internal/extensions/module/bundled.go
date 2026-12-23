@@ -771,7 +771,7 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 			res.Data = map[string]any{}
 		}
 		if bg, _ := res.Data["background"].(bool); bg && !res.IsError {
-			res.Output = forkedSkillLaunched(sk.Name, req.Name)
+			res.Output = forkedSkillLaunched(sk.Name, "", req.Name)
 		} else {
 			res = forkedSkillResult(sk.Name, "", res)
 		}
