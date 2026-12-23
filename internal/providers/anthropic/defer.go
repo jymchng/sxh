@@ -102,6 +102,8 @@ func toolReferences(text string) (names []string, rest string, ok bool) {
 // captures/cc-2.1.351/requests/p-toolsearch-2.1.351.json).
 const toolLoadedText = "Tool loaded."
 
+const skillToolName = "Skill"
+
 // saysToolLoaded: claude-fable-5-2, claude-mythos-5-2 and models Claude
 // Code does not know get the tool_reference blocks alone (2.1.354, live,
 // ztl).
@@ -127,8 +129,8 @@ type deferredMessage struct {
 }
 
 // applyDeferWire rewrites a built body into the deferred-loading shape:
-// ToolSearch results become tool_reference blocks followed by a
-// "Tool loaded." text block, the referenced deferred tools get
+// ToolSearch results become tool_reference blocks, with a "Tool loaded."
+// text block behind the message's results for each, the referenced deferred tools get
 // defer_loading, and the placeholder goes before the last tool. marked
 // (the caller's cache breakpoints) is moved along with the inserted
 // blocks. It returns the tool list as the cache layout sees it and the
@@ -136,29 +138,41 @@ type deferredMessage struct {
 func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map[string]string, marked [][2]int) ([]providers.ToolDef, *deferUndo) {
 	undo := &deferUndo{tools: append([]anthropicTool(nil), body.Tools...), msgs: map[int]deferredMessage{}}
 	referenced := map[string]bool{}
+	say := saysToolLoaded(body.Model)
 	for mi := range body.Messages {
 		orig := body.Messages[mi].Content
-		var out []block
-		var inserted []int
-		changed := false
-		for _, b := range orig {
-			if b.Type != "tool_result" || b.IsError || len(b.Blocks) > 0 || toolNames[b.ToolUseID] != toolSearchName {
-				out = append(out, b)
+		out := append([]block(nil), orig...)
+		// after are the blocks to add behind the results, by the number of
+		// skills loaded before the ToolSearch call: each skill's text and
+		// each "Tool loaded." stand in the order of the calls.
+		type added struct {
+			skills int
+			blocks []block
+		}
+		var after []added
+		skills, results := 0, 0
+		for i, b := range orig {
+			if b.Type != "tool_result" {
+				continue
+			}
+			results = i + 1
+			if toolNames[b.ToolUseID] == skillToolName && !b.IsError {
+				skills++
+			}
+			if b.IsError || len(b.Blocks) > 0 || toolNames[b.ToolUseID] != toolSearchName {
 				continue
 			}
 			names, rest, ok := toolReferences(b.Content)
 			if !ok {
-				out = append(out, b)
 				continue
 			}
-			changed = true
 			for _, n := range names {
 				b.Blocks = append(b.Blocks, block{Type: "tool_reference", ToolName: n})
 				referenced[n] = true
 			}
-			var added []block
-			if saysToolLoaded(body.Model) {
-				added = append(added, block{Type: "text", Text: toolLoadedText})
+			add := added{skills: skills}
+			if say {
+				add.blocks = append(add.blocks, block{Type: "text", Text: toolLoadedText})
 			}
 			if strings.HasPrefix(rest, "<system-reminder>\n") {
 				// The reminders of a model without mid-conversation system
@@ -168,29 +182,55 @@ func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map
 					if i > 0 {
 						r = "<system-reminder>\n" + r
 					}
-					added = append(added, block{Type: "text", Text: r})
+					add.blocks = append(add.blocks, block{Type: "text", Text: r})
 				}
 			} else if rest != "" {
 				b.Blocks = append(b.Blocks, block{Type: "text", Text: rest})
 			}
-			out = append(out, b)
-			k := len(out) - 1 // the result's index in the new content
-			for i := range added {
-				inserted = append(inserted, k+1+i)
+			out[i] = b
+			after = append(after, add)
+		}
+		if after == nil {
+			continue
+		}
+		tail := out[results:]
+		out = out[:results:results]
+		var inserted []int
+		at := make([]int, len(tail)) // where the blocks of tail went
+		for i := 0; i <= len(tail); i++ {
+			for len(after) > 0 && (after[0].skills <= i || i == len(tail)) {
+				for _, b := range after[0].blocks {
+					inserted = append(inserted, len(out))
+					out = append(out, b)
+				}
+				after = after[1:]
 			}
-			out = append(out, added...)
-			// The blocks after the result move; a breakpoint on the
-			// result moves to the last block after it.
+			if i < len(tail) {
+				at[i] = len(out)
+				out = append(out, tail[i])
+			}
+		}
+		if n := len(inserted); n > 0 {
+			// A text between two others ends in a newline (live, ztm).
+			for i := results + 1; i < len(out)-1; i++ {
+				if out[i].Type == "text" && !strings.HasPrefix(out[i].Text, "<system-reminder>") && !strings.HasSuffix(out[i].Text, "\n") {
+					out[i].Text += "\n"
+				}
+			}
+			// The blocks after the results move; a breakpoint on the last
+			// block stays on the last.
 			for i := range marked {
-				if marked[i][0] == mi && marked[i][1] >= k {
-					marked[i][1] += len(added)
+				switch {
+				case marked[i][0] != mi:
+				case marked[i][1] == len(orig)-1:
+					marked[i][1] = len(out) - 1
+				case marked[i][1] >= results:
+					marked[i][1] = at[marked[i][1]-results]
 				}
 			}
 		}
-		if changed {
-			undo.msgs[mi] = deferredMessage{orig: orig, inserted: inserted}
-			body.Messages[mi].Content = out
-		}
+		undo.msgs[mi] = deferredMessage{orig: orig, inserted: inserted}
+		body.Messages[mi].Content = out
 	}
 	layout := make([]providers.ToolDef, 0, len(req.Tools))
 	for i, t := range req.Tools {

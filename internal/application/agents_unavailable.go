@@ -26,7 +26,7 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 	asks := name == "AskUserQuestion" || name == "EnterPlanMode" || name == "ExitPlanMode"
 	disabled := head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
 	switch {
-	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash"):
+	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash") && !m.toolsLeaveOut(ctx, sess, name):
 		// A deny of Bash takes Monitor with it; the answer names neither.
 		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case slices.Contains(ccdefs.Names(), name) && m.sessionWithout(ctx, sess, name):
@@ -49,18 +49,24 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 // tool takes it (2.1.354, live, zun).
 func (m *AgentsModule) sessionWithout(ctx context.Context, sess *session.Session, name string) bool {
 	root := m.s.rootSession(ctx, sess)
-	switch raw := strings.TrimSpace(root.Config[ConfigTools]); raw {
-	case "", "default":
-	case ToolsNone:
+	if m.toolsLeaveOut(ctx, sess, name) {
 		return true
-	default:
-		if !toolNameSet(raw)[name] {
-			return true
-		}
 	}
 	if toolNameSet(root.Config[ConfigDisallowedTools])[name] {
 		return true
 	}
 	sm := m.s.settingsMod()
 	return sm != nil && len(sm.filterDenied(ctx, agent.TurnInfo{SessionID: root.ID, WorkspacePath: root.WorkspacePath}, []tools.Definition{{Name: name}})) == 0
+}
+
+// toolsLeaveOut reports that --tools does not name the tool.
+func (m *AgentsModule) toolsLeaveOut(ctx context.Context, sess *session.Session, name string) bool {
+	switch raw := strings.TrimSpace(m.s.rootSession(ctx, sess).Config[ConfigTools]); raw {
+	case "", "default":
+		return false
+	case ToolsNone:
+		return true
+	default:
+		return !toolNameSet(raw)[name]
+	}
 }

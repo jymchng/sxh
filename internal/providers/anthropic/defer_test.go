@@ -194,3 +194,32 @@ func TestToolLoadedModels(t *testing.T) {
 		}
 	}
 }
+
+// Several ToolSearch and Skill calls in one step (live 2.1.354, ztm): the
+// results stand together, then "Tool loaded." and the skills' texts in
+// the order of the calls.
+func TestToolLoadedAfterAllResults(t *testing.T) {
+	res := func(id, text string) block { return block{Type: "tool_result", ToolUseID: id, Content: text} }
+	def := `<functions><function>{"name": "SendMessage"}</function></functions>`
+	orig := []block{res("t1", def), res("b", "a"), res("s1", "Launching skill: run"), res("t2", def), res("s2", "Launching skill: x"),
+		{Type: "text", Text: "run text\n"}, {Type: "text", Text: "x text"}}
+	body := &anthropicRequest{Model: "claude-opus-5-6", Messages: []anthropicMessage{{Role: "user", Content: append([]block(nil), orig...)}}}
+	marked := [][2]int{{0, 6}}
+	_, undo := applyDeferWire(body, providers.Request{}, map[string]string{"t1": "ToolSearch", "t2": "ToolSearch", "s1": "Skill", "s2": "Skill", "b": "Bash"}, marked)
+	var got []string
+	for _, b := range body.Messages[0].Content {
+		if b.Type == "tool_result" {
+			got = append(got, b.ToolUseID)
+		} else {
+			got = append(got, b.Text)
+		}
+	}
+	want := []string{"t1", "b", "s1", "t2", "s2", "Tool loaded.", "run text\n", "Tool loaded.\n", "x text"}
+	if strings.Join(got, "|") != strings.Join(want, "|") || marked[0][1] != len(want)-1 {
+		t.Fatalf("got %q, breakpoint %v", got, marked)
+	}
+	undo.restore(body)
+	if n := len(body.Messages[0].Content); n != len(orig) || len(body.Messages[0].Content[0].Blocks) != 0 {
+		t.Fatalf("restored %d blocks", n)
+	}
+}

@@ -381,7 +381,7 @@ worktree. Transport role: controller (same as `session.create`).
 |---|---|---|
 | `name` | string | session name, required |
 | `workspace_path` | string | a directory inside the source repository, required |
-| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`). With feature `worktree_pull_request`: `#<n>` or a pull request URL (`https://<host>/<owner>/<repo>/pull/<n>`) fetches `pull/<n>/head` from `origin` and creates the worktree `pr-<n>` at that commit (-32602 when the fetch fails). That fetch alone runs with the daemon's own environment, the user's: their git config, credential helper and SSH agent reach a private repository; it never prompts (`GIT_TERMINAL_PROMPT=0`), and every other git command of the daemon keeps its clean environment |
+| `worktree.name` | string | label of the worktree; default is generated (three words, `jolly-dancing-shore`). With feature `worktree_pull_request`: `#<n>` or a pull request URL (`https://<host>/<owner>/<repo>/pull/<n>`) fetches `pull/<n>/head` from `origin` and creates the worktree `pr-<n>` at that commit (-32602 when the fetch fails). That fetch alone runs with the daemon's own environment, the user's: their git config, credential helper and SSH agent reach a private repository; it never prompts (`GIT_TERMINAL_PROMPT=0`), and every other git command of the daemon keeps its clean environment |
 | `worktree.branch` | string | branch to check out; an existing local branch is reused, otherwise it is created from HEAD. Default `sxh/<name>` |
 | `worktree.path` | string | absolute target directory; must not exist or be empty. Default `<data_dir>/worktrees/<repo>-<id>/<name>` |
 | `idempotency_key` | string | optional; a repeated call with the same key returns the same session and creates no second worktree |
@@ -390,8 +390,8 @@ worktree. Transport role: controller (same as `session.create`).
 Result: the session object of `session.create` plus
 
 ```json
-{"worktree": {"path": "/var/lib/sxh/worktrees/project-1a2b3c4d5e6f/wt-9f8e7d6c",
-              "name": "wt-9f8e7d6c", "branch": "sxh/wt-9f8e7d6c",
+{"worktree": {"path": "/var/lib/sxh/worktrees/project-1a2b3c4d5e6f/jolly-dancing-shore",
+              "name": "jolly-dancing-shore", "branch": "sxh/jolly-dancing-shore",
               "repo_root": "/home/u/project", "created_branch": true}}
 ```
 

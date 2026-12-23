@@ -130,19 +130,23 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
 	cwd := info.WorkspacePath
+	worktree := isGitWorktree(info.WorkspacePath)
 	if m.s.repos != nil {
 		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil {
 			cwd = SessionCwd(sess) // a `cd` of an earlier command
+			// One a WorktreeCreate hook made counts, outside Git too
+			// (live, zwt).
+			worktree = worktree || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil
 		}
 	}
-	body := environmentText(info.WorkspacePath, cwd, roots, shell)
+	body := environmentBody(worktree, isGitRepo(info.WorkspacePath), cwd, roots, shell)
 	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
 		return "", announced, nil
 	}
-	if delta, ok := environmentDelta(info.WorkspacePath, cwd, shell, announced, roots); ok {
+	if delta, ok := environmentDelta(worktree, isGitRepo(info.WorkspacePath), cwd, shell, announced, roots); ok {
 		return delta, body, nil
 	}
 	head := "# Environment"
@@ -155,8 +159,9 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 // environmentDelta is Claude Code's "# Environment update" when only the
 // working directory (after a `cd`; 2.1.354, live in yfiles/bash) or the
 // additional working directories (2.1.341) changed since the announced
-// environment: what changed, not the whole environment again.
-func environmentDelta(workspace, cwd, shell, announced string, roots []string) (string, bool) {
+// environment, or the session entered or left a worktree (2.1.354, live,
+// zwt): what changed, not the whole environment again.
+func environmentDelta(worktree, repo bool, cwd, shell, announced string, roots []string) (string, bool) {
 	if announced == "" {
 		return "", false
 	}
@@ -177,12 +182,24 @@ func environmentDelta(workspace, cwd, shell, announced string, roots []string) (
 			in = false
 		}
 	}
-	if environmentText(workspace, oldCwd, old, shell) != strings.TrimSuffix(announced, "\n - "+EnvNoTools) {
+	wasWorktree := strings.Contains(announced, "\n - "+ccprompt.EnvWorktree+"\n")
+	const repoLine = " - Is a git repository: "
+	wasRepo := strings.Contains(announced, "\n"+repoLine+"true\n")
+	if environmentBody(wasWorktree, wasRepo, oldCwd, old, shell) != strings.TrimSuffix(announced, "\n - "+EnvNoTools) {
 		return "", false
 	}
 	lines := []string{"# Environment update"}
 	if oldCwd != cwd {
 		lines = append(lines, primaryDirLine+cwd+" (was "+oldCwd+")")
+	}
+	switch {
+	case worktree && !wasWorktree:
+		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
+	case wasWorktree && !worktree:
+		lines = append(lines, " - "+ccprompt.EnvNoWorktree)
+	}
+	if repo != wasRepo {
+		lines = append(lines, repoLine+boolText(repo))
 	}
 	list := func(head string, from, minus []string) {
 		var out []string
@@ -211,11 +228,15 @@ const primaryDirLine = " - Primary working directory: "
 // environmentText is EnvironmentText of a session whose commands start
 // in cwd.
 func environmentText(workspace, cwd string, extraRoots []string, shell string) string {
+	return environmentBody(isGitWorktree(workspace), isGitRepo(workspace), cwd, extraRoots, shell)
+}
+
+func environmentBody(worktree, repo bool, cwd string, extraRoots []string, shell string) string {
 	lines := []string{primaryDirLine + cwd}
-	if isGitWorktree(workspace) {
+	if worktree {
 		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
 	}
-	lines = append(lines, " - Is a git repository: "+boolText(isGitRepo(workspace)))
+	lines = append(lines, " - Is a git repository: "+boolText(repo))
 	if len(extraRoots) > 0 {
 		lines = append(lines, " - Additional working directories:")
 		for _, r := range extraRoots {

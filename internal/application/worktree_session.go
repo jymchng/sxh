@@ -2,8 +2,6 @@ package application
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -362,9 +360,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	} else {
 		name := req.Name
 		if name == "" {
-			var b [4]byte
-			_, _ = rand.Read(b[:])
-			name = "wt-" + hex.EncodeToString(b[:])
+			name = workspace.WorktreeSlug()
 		}
 		path := filepath.Join(top, builtin.WorktreeDir, filepath.FromSlash(name))
 		branch := builtin.WorktreeBranchPrefix + name
