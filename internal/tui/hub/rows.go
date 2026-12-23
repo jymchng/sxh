@@ -89,7 +89,7 @@ func taskStoppedRows(_, result *state.Item, c transcript.RenderCtx) []string {
 			shown = strings.Join(lines[:2], "\n")
 		}
 		if term.Width(shown) > 160 {
-			shown = term.Truncate(shown, 160)
+			shown = term.TruncateWith(shown, 160, "")
 		}
 		shown = strings.TrimSpace(shown)
 	}
