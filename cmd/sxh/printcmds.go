@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 	"sync"
@@ -74,6 +75,9 @@ type renderLink struct {
 	// expansions it left unrun for that (Claude Code 2.1.348).
 	piped       bool
 	pipedNotRun int
+	// raw: the output format is text or json, where a review's findings
+	// are not formatted.
+	raw bool
 }
 
 func (l *renderLink) Call(ctx context.Context, method string, params, out any) error {
@@ -104,6 +108,11 @@ func (l *renderLink) Call(ctx context.Context, method string, params, out any) e
 		l.reason = renderFailure(err)
 		l.mu.Unlock()
 		return err
+	}
+	if p, ok := params.(map[string]any); ok && l.raw && method == "skills.run" {
+		q := maps.Clone(p)
+		q["raw"] = true
+		params = q
 	}
 	err := l.Link.Call(ctx, method, params, out)
 	if err != nil && (method == "commands.render" || method == "skills.run") {
@@ -267,7 +276,7 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 			return slashOutcome{handled: true, text: text}
 		}
 	}
-	rl := &renderLink{Link: r.link, piped: r.piped}
+	rl := &renderLink{Link: r.link, piped: r.piped, raw: r.format != "stream-json"}
 	o := app.Options{Link: rl, Caps: r.caps, Role: daemonlink.RoleController, Snapshot: snap,
 		Term: term.Caps{Glyphs: term.Unicode}, Workspace: r.workspace, Version: version.String()}
 	if lname == "config" && !custom {

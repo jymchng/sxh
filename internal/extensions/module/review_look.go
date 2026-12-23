@@ -115,11 +115,11 @@ func (m *Module) reviewSecondLook(ctx context.Context, end agent.TurnEnd) bool {
 	if l == nil {
 		return false
 	}
-	if l.asked || end.Err != nil || !l.review.HasList(end.FinalText) {
+	if l.asked || end.Err != nil || !l.review.WantsLook(end.FinalText) {
 		// The review ends here: its report is filtered (a first reply
 		// without a list is left as it is).
 		m.forgetReview(end.SessionID)
-		if end.Err == nil && (l.asked || l.review.HasList(end.FinalText)) {
+		if end.Err == nil && (l.asked || l.review.WantsLook(end.FinalText)) {
 			m.app.Agents().SetReportRewrite(end.SessionID, m.rewrite(end.SessionID, l.review, l.first))
 		}
 		return false

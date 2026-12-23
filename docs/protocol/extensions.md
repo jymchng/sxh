@@ -33,6 +33,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_fork_foreground` | `skills.run {foreground: true}`: the forked skill runs in the foreground (the call returns when its subagent ended, with the subagent's last text in `result`), as Claude Code runs a forked skill in print mode |
 | `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
 | `command_stack` | several commands in one message: `commands.render {stack}` (`stacked`, `arguments`, `stack_warnings`), `turn.submit {command: {stacked}}`; `context` items of source `command_stacked` |
+| `skill_fork_raw` | `skills.run {raw: true}`: a review's result without the numbered list |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `bundled_skills` | the bundled skills `code-review` (alias `review`) and `simplify` (Claude Code 2.1.337): `commands.list` `aliases` and `menu_description`, `commands.render` `notice`, `turn.submit command.notice`, `session.record_local_command {notice}`, `skills.run` `result` and names `<skill>-2`, …; the `ReportFindings` tool (below) |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
@@ -590,6 +591,9 @@ the subagent runs in the foreground and the result has `result`: its
 final text (for `code-review`, a JSON array of findings becomes Claude
 Code's numbered list, `formatForegroundForkResult`), which the client
 records as the command's output in place of "Running in the background".
+With `raw: true` (feature `skill_fork_raw`) the result stays as the
+reviewer wrote it: the filtered JSON, without the line "Second look didn't
+finish. …"; `sxh -p` asks for it with text and json output.
 
 `subagent.started` / `subagent.completed` and `skill.loaded {context:
 "fork", child_session_id}` are emitted on the session; the result reaches

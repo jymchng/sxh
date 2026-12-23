@@ -200,6 +200,10 @@ const secondLookHead = "The first list is in, and every finding on it stays as y
 
 const secondLookTail = "\n\nWhere the instructions gave another command for the diff, use that one in place of `git diff`. If they had you put a line for the user outside the list, such as one on the effort level or on REVIEW.md, put it in the same place again, word for word. Beside the list, write only the lines that these instructions ask for: no summary, no counts and no findings that are not on it. What REVIEW.md had you leave out, lower or limit still holds. Start no subagent for this."
 
+// secondLookActs closes the second look of a review that fixes or posts
+// its findings (live 2.1.354, captures cc-2.1.354/told/review-fix).
+const secondLookActs = "\n\nBefore you give the list, post or fix the new findings by the same instructions as the first ones, and do not post or fix a finding twice. Follow the list with a brief summary of all that was posted, fixed or skipped in this review, under the same rule on what to mention."
+
 // defaultLimit is the list's limit when none was asked: the cell's
 // usual one, which the second look raises (to 10 for the low recipe's
 // 4, to 25 otherwise; live 2.1.353).
@@ -222,6 +226,7 @@ type Review struct {
 	SecondLook string
 	lines      bool
 	nits, pre  bool
+	acts       bool // --fix or --comment
 }
 
 // SecondLookNotFinished opens a result whose second look gave no list.
@@ -237,7 +242,7 @@ func ReviewOf(arguments string, env Env) (Review, bool) {
 	level := a.Level(env)
 	cell := CellOf(Family(env.Model), level).ID
 	l := a.findingsLimit(env, cell, false)
-	r := Review{lines: lineCells[cell], nits: a.IncludeNits, pre: a.IncludePreExisting}
+	r := Review{lines: lineCells[cell], nits: a.IncludeNits, pre: a.IncludePreExisting, acts: a.Fix || a.Comment}
 	form := "as one fenced JSON array in the same form"
 	if r.lines {
 		form = "one line per finding in the same form"
@@ -251,8 +256,15 @@ func ReviewOf(arguments string, env Env) (Review, bool) {
 		lim = strconv.Itoa(raised) + " findings in place of " + strconv.Itoa(n)
 	}
 	r.SecondLook = secondLookHead + form + ": the findings of the first list word for word, together with the new ones, most severe first. The limit for this list is " + lim + "." + secondLookTail
+	if r.acts {
+		r.SecondLook += secondLookActs
+	}
 	return r, true
 }
+
+// WantsLook reports a first reply that gets the second look: one that
+// holds a list, or any reply of a review that fixes or posts.
+func (r Review) WantsLook(text string) bool { return r.acts || r.HasList(text) }
 
 // HasList reports a reply that holds a list of findings.
 func (r Review) HasList(text string) bool {
@@ -261,13 +273,14 @@ func (r Review) HasList(text string) bool {
 }
 
 // Result is the review's result: the final list filtered, or, when the
-// second look gave none, the first list's under SecondLookNotFinished.
+// second look gave none, the first list's under SecondLookNotFinished
+// (the last reply as it is when the review fixes or posts).
 // allHidden reports a list whose every finding the filter hid.
 func (r Review) Result(first, final string) (out string, allHidden bool) {
 	if s, ok, all := r.filter(final); ok {
 		return strings.TrimSpace(s), all
 	}
-	if s, ok, all := r.filter(first); ok {
+	if s, ok, all := r.filter(first); ok && !r.acts {
 		return SecondLookNotFinished + "\n\n" + strings.TrimSpace(s), all
 	}
 	return final, false

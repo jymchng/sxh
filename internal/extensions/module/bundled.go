@@ -717,7 +717,12 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		// foreground, and its result is shown formatted (Claude Code's
 		// formatForegroundForkResult).
 		out.Result = foregroundText(res.Output)
-		if r.format {
+		if skillRaw(ctx) {
+			// Print mode's text and json output: the filtered list as the
+			// reviewer wrote it (live 2.1.354).
+			m.takeAllHidden(out.ChildSessionID)
+			out.Result = strings.TrimPrefix(out.Result, codereview.SecondLookNotFinished+"\n\n")
+		} else if r.format {
 			out.Result = codereview.FormatReviewResult(out.Result, m.takeAllHidden(out.ChildSessionID))
 		}
 	}

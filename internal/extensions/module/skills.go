@@ -700,6 +700,15 @@ func skillForeground(ctx context.Context) bool {
 	return on
 }
 
+// skillRawKey marks a skills.run {raw: true} call: a review's result is
+// not made into a numbered list.
+type skillRawKey struct{}
+
+func skillRaw(ctx context.Context) bool {
+	on, _ := ctx.Value(skillRawKey{}).(bool)
+	return on
+}
+
 // SkillsRun implements skills.run: the user ran a "context: fork" skill
 // as /name. The skill starts in a background subagent of the session;
 // its result is delivered to the session like any background subagent's

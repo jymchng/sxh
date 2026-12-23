@@ -218,3 +218,28 @@ func TestFlagHintsCC353(t *testing.T) {
 		t.Error(ComposerHint)
 	}
 }
+
+// A review that fixes or posts its findings gets the second look after
+// any first reply, with a paragraph on doing both, and its last reply is
+// its result with or without a list (live 2.1.354, captures
+// cc-2.1.354/told/review-fix).
+func TestSecondLookOfAFixingReview(t *testing.T) {
+	for _, args := range []string{"--fix", "low --fix", "--comment", "--fix --include-nits --include-pre-existing"} {
+		r, ok := ReviewOf(args, opus55(false))
+		if !ok || !strings.HasSuffix(r.SecondLook, "Start no subagent for this."+secondLookActs) {
+			t.Fatalf("%s: second look %v %q", args, ok, r.SecondLook)
+		}
+		if !r.WantsLook("ok done") {
+			t.Errorf("%s: no second look without a list", args)
+		}
+		if out, _ := r.Result("```json\n[]\n```", "second reply"); out != "second reply" {
+			t.Errorf("%s: result %q", args, out)
+		}
+	}
+	if r, _ := ReviewOf("medium", opus55(false)); r.WantsLook("ok done") || strings.Contains(r.SecondLook, "post or fix") {
+		t.Error("a review that only reports")
+	}
+	if _, ok := ReviewOf("max --fix", opus55(false)); ok {
+		t.Error("max --fix has a second look")
+	}
+}
