@@ -48,6 +48,12 @@ type TaskRequest struct {
 	// slot but the concurrency limit never refuses it, and it forks
 	// whether or not fork mode is on (Claude Code).
 	UserStarted bool
+	// Skill is the forked skill the subagent runs: it cannot start it
+	// again with the Skill tool.
+	Skill string
+	// TypedLine is the line with which a person started the subagent
+	// ("/name args" of a "context: fork" skill), not yet recorded.
+	TypedLine string
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn

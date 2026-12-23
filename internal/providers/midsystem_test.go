@@ -121,7 +121,7 @@ func TestReminderSystemModel(t *testing.T) {
 	// These take system messages and the current prompt, without the
 	// per-turn-control beta.
 	for _, m := range []string{"claude-opus-4-8", "claude-opus-5", "claude-fable-5", "claude-mythos-5-1", "claude-opus-5[1m]"} {
-		if LegacyClaude(m, nil) || PerTurnControl(m, nil) || !NoPerTurnControl(m) {
+		if LegacyClaude(m, nil) || PerTurnControl(m, nil) {
 			t.Errorf("%s: legacy %v per turn %v", m, LegacyClaude(m, nil), PerTurnControl(m, nil))
 		}
 	}

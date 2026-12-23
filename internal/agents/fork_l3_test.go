@@ -22,7 +22,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		{Name: "parent", Match: "^fork it$", Steps: []fake.ScriptStep{
 			calls(fake.ToolCall{ID: "f1", Name: "Agent", Args: args}), text("forked"),
 		}},
-		{Name: "child", Match: "Your directive: FORKCHILD go$", Steps: []fake.ScriptStep{text("fork report")}},
+		{Name: "child", Match: "Your directive: FORKCHILD go$", Steps: []fake.ScriptStep{{Text: []string{"fork report"}, Usage: &fake.UsageSpec{Input: 100, Output: 10}}}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -70,6 +70,10 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		t.Fatalf("no agent types notice:\n%s", requestText(preq))
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })
+	// The calls it inherited are not its own (live 2.1.354, xsub fork).
+	if got := requestText(h.req("notice", 0)); !strings.Contains(got, "<tool_uses>0</tool_uses>") {
+		t.Fatalf("the fork's usage:\n%s", got)
+	}
 }
 
 // agent.fork (feature agent_fork_directive): a client starts a forked
@@ -83,7 +87,7 @@ func TestClientForkDirective(t *testing.T) {
 		// Claude Code 2.1.351 signed in (OWN-094): a fork from a /btw
 		// answer gets one user message, the question and the answer
 		// quoted in its directive.
-		{Name: "child", Match: "from a side chat followed up here:", Steps: []fake.ScriptStep{text("fork report")}},
+		{Name: "child", Match: "from a side chat followed up here:", Steps: []fake.ScriptStep{{Text: []string{"fork report"}, Usage: &fake.UsageSpec{Input: 100, Output: 10}}}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")

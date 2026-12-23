@@ -1,0 +1,206 @@
+{
+ "name": "proactive",
+ "description": "The Proactive style while a background command runs",
+ "prompt": "x",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "settings": {
+  "outputStyle": "Proactive",
+  "daemon": {
+   "permissions": {
+    "allowBypass": true
+   }
+  },
+  "skipDangerousModePermissionPrompt": true
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "zpsub",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpmon",
+    "match": {
+     "prompt": "zpmon",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "description": "d",
+        "command": "sleep 6",
+        "timeout_ms": 20000,
+        "persistent": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpmon1",
+    "match": {
+     "prompt": "zpmon",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{orking directory: (\\S+)}}/host.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpbash",
+    "match": {
+     "prompt": "zpbash",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 6",
+        "description": "d",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpbash1",
+    "match": {
+     "prompt": "zpbash",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{orking directory: (\\S+)}}/host.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpagent",
+    "match": {
+     "prompt": "zpagent",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "zpsub do",
+        "subagent_type": "general-purpose",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zpagent1",
+    "match": {
+     "prompt": "zpagent",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{orking directory: (\\S+)}}/host.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 9000
+  }
+ ],
+ "variants": [
+  {
+   "name": "zpbash",
+   "prompt": "zpbash go",
+   "modes": [
+    "text"
+   ],
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ]
+  }
+ ],
+ "files": {
+  "host.txt": "host\n"
+ }
+}

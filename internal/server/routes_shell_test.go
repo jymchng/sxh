@@ -58,10 +58,12 @@ func (e *e1) shellTool(tool string, args map[string]any) string {
 		}
 		e.t.Fatalf("%s: %d provider requests", name, len(reqs))
 	}
-	last := reqs[1].Messages[len(reqs[1].Messages)-1]
-	for _, blk := range last.Blocks {
-		if v, ok := blk.(providers.ToolResultBlock); ok {
-			return "\n" + v.Content
+	// The result may be followed by notes (the Environment update after cd).
+	for i := len(reqs[1].Messages) - 1; i >= 0; i-- {
+		for _, blk := range reqs[1].Messages[i].Blocks {
+			if v, ok := blk.(providers.ToolResultBlock); ok {
+				return "\n" + v.Content
+			}
 		}
 	}
 	e.t.Fatalf("%s: no tool result in the second request", name)

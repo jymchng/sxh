@@ -125,6 +125,8 @@ type ToolResultInfo struct {
 	// result's summary ({type, lines, size, cells, pages}); Notebook a
 	// NotebookEdit result's ({edit_mode, cell_id, new_source, ...}).
 	Edit, Read, Notebook json.RawMessage
+	// SkillTools is the number of tools a loaded skill allows.
+	SkillTools int
 	// Auto is the auto mode classifier's decision.
 	Auto AutoDecision
 	// Shell is a Bash result's rendered data.
@@ -226,6 +228,7 @@ type resultExtras struct {
 	Edit        json.RawMessage `json:"edit"`
 	Read        json.RawMessage `json:"read"`
 	Notebook    json.RawMessage `json:"notebook"`
+	SkillTools  int             `json:"skill_tools"`
 	Truncated   bool            `json:"truncated"`
 	AutoMode    AutoDecision    `json:"auto_mode"`
 	FullSize    int64           `json:"full_size"`
@@ -236,7 +239,7 @@ type resultExtras struct {
 
 func (r *ToolResultInfo) setExtras(x *resultExtras) {
 	r.Interrupted, r.Edit, r.Read, r.Notebook = x.Interrupted, x.Edit, x.Read, x.Notebook
-	r.Auto = x.AutoMode
+	r.Auto, r.SkillTools = x.AutoMode, x.SkillTools
 	r.Truncated, r.FullSize, r.ArtifactID = x.Truncated, x.FullSize, x.Artifact.ID
 }
 

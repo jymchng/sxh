@@ -118,12 +118,14 @@ type Candidate struct {
 	// Workspace and State are shown when a target is ambiguous.
 	Workspace string
 	State     string
+	// Main: the main conversation the sender's agents belong to.
+	Main bool
 }
 
 // Target keywords of the SendMessage tool.
 const (
 	TargetParent   = "parent"
-	TargetMain     = "main" // Claude Code's name for the lead: the parent of a child
+	TargetMain     = "main" // the main conversation, for an agent at any depth
 	TargetChildren = "children"
 	TargetReply    = "reply" // written "@reply"
 )
@@ -193,7 +195,7 @@ func TargetKeyword(to string) string {
 }
 
 // Resolve maps the `to` string of the SendMessage tool onto one
-// candidate. Order: the keyword "parent" (alias "main"); an exact session
+// candidate. Order: the keywords "parent" and "main"; an exact session
 // id; an exact handle; a unique handle prefix; a unique title
 // (case-insensitive). It never guesses: several matches at the deciding
 // step are an ambiguous_target refusal that lists the candidates (id,
@@ -229,6 +231,13 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 		return Candidate{}, Refuse(ReasonSelf, "a session cannot message itself")
 	}
 	if strings.EqualFold(to, TargetParent) || strings.EqualFold(to, TargetMain) {
+		if strings.EqualFold(to, TargetMain) {
+			for _, c := range candidates {
+				if c.Main {
+					return c, nil
+				}
+			}
+		}
 		for _, c := range candidates {
 			if c.Relation == RelationParent {
 				return c, nil

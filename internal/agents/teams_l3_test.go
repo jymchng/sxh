@@ -62,7 +62,7 @@ func TestAgentTeamsTeammateMailboxes(t *testing.T) {
 			t.Fatalf("lead Agent schema lacks %s: %s", k, agentSchema)
 		}
 	}
-	if got := toolResultText(h.req("lead", 1).Messages[len(h.req("lead", 1).Messages)-1]); !strings.HasPrefix(got, "Spawned successfully.") ||
+	if got := lastToolResult(h.req("lead", 1)); !strings.HasPrefix(got, "Spawned successfully.") ||
 		!strings.Contains(got, "\nname: mate\nThe agent is now running and will receive instructions via mailbox.") {
 		t.Fatalf("spawn result %q", got)
 	}
@@ -93,7 +93,7 @@ func TestAgentTeamsTeammateMailboxes(t *testing.T) {
 	if !strings.Contains(hasAgent, teams.AgentToolTeammateLimit) {
 		t.Fatalf("teammate Agent description:\n%s", hasAgent)
 	}
-	sent := toolResultText(h.req("mate", 1).Messages[len(h.req("mate", 1).Messages)-1])
+	sent := lastToolResult(h.req("mate", 1))
 	if !strings.HasPrefix(sent, `{"success":true,"message":"Message sent to team-lead's inbox.`) || !strings.Contains(sent, `"senderColor":"blue"`) {
 		t.Fatalf("teammate send result %s", sent)
 	}
@@ -169,7 +169,7 @@ func TestAgentTeamsLimits(t *testing.T) {
 	h.eventually("mate turn", func() bool { return len(h.d.Fake().RequestsFor("mate")) >= 3 })
 	last := func(i int) string {
 		r := h.req("mate", i)
-		return toolResultText(r.Messages[len(r.Messages)-1])
+		return lastToolResult(r)
 	}
 	if got := strings.TrimSpace(last(1)); got != teams.NestedTeammate {
 		t.Fatalf("nested teammate: %q", got)
@@ -187,7 +187,7 @@ func TestAgentTeamsLimits(t *testing.T) {
 	s2 := h2.session("solo", "controller")
 	h2.waitTurn(s2, h2.submit(s2, "go"), "COMPLETED")
 	r := h2.req("solo", 1)
-	if got := strings.TrimSpace(toolResultText(r.Messages[len(r.Messages)-1])); got != teams.ProtocolOff {
+	if got := strings.TrimSpace(lastToolResult(r)); got != teams.ProtocolOff {
 		t.Fatalf("protocol message without teams: %q", got)
 	}
 }
@@ -217,7 +217,7 @@ func TestAgentTeamsShutdown(t *testing.T) {
 	h.waitTurn(sid, h.lastTurn(sid), "COMPLETED")
 	h.waitTurn(sid, h.submit(sid, "stop it"), "COMPLETED")
 	r := h.req("stop", 1)
-	res := toolResultText(r.Messages[len(r.Messages)-1])
+	res := lastToolResult(r)
 	if !strings.HasPrefix(res, `{"success":true,"message":"Shutdown request sent to mate. Request ID: shutdown-`) {
 		t.Fatalf("shutdown_request result %s", res)
 	}
@@ -231,7 +231,7 @@ func TestAgentTeamsShutdown(t *testing.T) {
 	// text).
 	h.eventually("teammate answers", func() bool { return len(h.d.Fake().RequestsFor("matestop")) >= 2 })
 	r = h.req("matestop", 1)
-	if got := toolResultText(r.Messages[len(r.Messages)-1]); !strings.HasPrefix(got, `{"success":false,"message":"`+teams.ShutdownUnknownRequest) {
+	if got := lastToolResult(r); !strings.HasPrefix(got, `{"success":false,"message":"`+teams.ShutdownUnknownRequest) {
 		t.Fatalf("bogus shutdown_response: %s", got)
 	}
 }

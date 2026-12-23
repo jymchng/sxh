@@ -153,8 +153,9 @@ func updateConfig() Skill {
 		MenuDescription: "Change settings: hooks, permissions, environment variables",
 		Description:     "Use this skill to configure the sxh harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions (\"allow X\", \"add permission\", \"move permission to\"), auto mode (\"where do I manage approvals\"), env vars (\"set X=Y\"), hook troubleshooting, or any change to settings.json/settings.local.json. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"set DEBUG=true\", \"when claude stops show X\". For simple settings like theme/model, suggest the /config command.",
 		AllowedTools:    []string{"Read"},
-		// Claude Code 2.1.337 sends the whole schema inline (its per-key
-		// files variant is not the default); the files hold the schema.
+		// Claude Code 2.1.354 sends the whole schema inline to a -p run,
+		// and in a terminal the list of the keys, whose schemas are files.
+		Files: "update-config/files", TerminalFiles: true,
 		Prompt: func(e Env) string {
 			if rest, ok := strings.CutPrefix(e.Args, "[hooks-only]"); ok {
 				out := text("update-config/hooks-only.md")

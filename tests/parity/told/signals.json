@@ -1,0 +1,191 @@
+{
+ "name": "signals",
+ "description": "Commands ended by a signal",
+ "prompt": "parity sig",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Read,Edit,Write,Monitor,Skill,TaskStop,ScheduleWakeup,AskUserQuestion,Agent"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "kill -9 $$",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo a; kill -TERM $$",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "kill -INT $$",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s3",
+    "match": {
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "kill -SEGV $$",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s4",
+    "match": {
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "bash -c 'kill -9 $$'",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s5",
+    "match": {
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "exit 137",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s6",
+    "match": {
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "exit 143",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s7",
+    "match": {
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "exit 130",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s8",
+    "match": {
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ }
+}

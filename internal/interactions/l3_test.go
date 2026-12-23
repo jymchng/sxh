@@ -566,6 +566,14 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := session(t, d, c, "approver")
+	// A prompt before plan mode names nothing (Claude Code 2.1.354, live,
+	// captures/cc-2.1.354/told/zbq).
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hello"}})
+	early, err := c.TurnSubmitWith(ctx, sid, "Something else entirely first", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, early.ID, "COMPLETED")
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +630,7 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); res.IsError || res.Content != want {
 		t.Fatalf("plan result = %+v", res)
 	}
-	sys := messagesText(d.Fake().Requests()[0])
+	sys := messagesText(d.Fake().Requests()[1])
 	if !strings.Contains(sys, "No plan file exists yet. You should create your plan at "+planPath+" using the Write tool.") {
 		t.Fatalf("plan-mode section lacks the plan file: %q", sys)
 	}
@@ -647,13 +655,10 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode.") {
 		t.Fatalf("result = %+v", res)
 	}
-	// Without tool search nothing is deferred: ExitPlanMode is not
-	// declared outside plan mode (Claude Code 2.1.351 lists it there
-	// only as a deferred tool).
-	for _, td := range d.Fake().Requests()[0].Tools {
-		if td.Name == "ExitPlanMode" {
-			t.Fatal("ExitPlanMode offered outside plan mode")
-		}
+	// Without tool search nothing is deferred, and it is declared in full
+	// outside plan mode too (Claude Code 2.1.354, live, zsys_nosearch).
+	if !slices.ContainsFunc(d.Fake().Requests()[0].Tools, func(td providers.ToolDef) bool { return td.Name == "ExitPlanMode" }) {
+		t.Fatal("ExitPlanMode not offered outside plan mode")
 	}
 	if list, _ := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid}); len(list) != 0 {
 		t.Fatalf("interactions = %+v", list)
@@ -771,10 +776,11 @@ func TestL3EnterPlanMode(t *testing.T) {
 		return false
 	}
 	reqs := d.Fake().Requests()
-	if !offered(0, "EnterPlanMode") || offered(0, "ExitPlanMode") {
+	if !offered(0, "EnterPlanMode") || !offered(0, "ExitPlanMode") {
 		t.Fatal("tools offered outside plan mode")
 	}
-	if last := len(reqs) - 1; offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
+	// A terminal session keeps EnterPlanMode there (2.1.354, live).
+	if last := len(reqs) - 1; !offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
 		t.Fatal("tools offered in plan mode")
 	}
 }
@@ -819,7 +825,7 @@ func TestL3ExtendedQuestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTurn(t, off, sid2, tr2.ID, "COMPLETED")
-	if res := toolResult(t, off.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "not available here") {
+	if res := toolResult(t, off.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "InputValidationError: AskUserQuestion failed") {
 		t.Fatalf("extended input without the setting: %+v", res)
 	}
 }

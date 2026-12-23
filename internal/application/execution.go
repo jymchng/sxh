@@ -358,7 +358,8 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
 		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
-		AutoMode:     s.autoModeOn(sess),
+		Workflow:     sess.Metadata[MetaWorkflowRunID] != "" && !s.headlessTree(sess),
+		AutoMode:     s.classifierMode(context.Background(), sess) != "",
 		Teammate:     sess.Config[ConfigTeammate] != "",
 		OutputStyle:  styled,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
@@ -595,6 +596,20 @@ func (s *Services) autoModeOn(sess *session.Session) bool {
 	}
 	m, _ := s.perms.ModeOf(context.Background(), s.db.SQL(), sess)
 	return m == permissions.ModeAuto
+}
+
+// classifierMode is the permission mode of a session whose requests
+// carry the auto mode classifier's context, "" of any other: auto, and
+// plan while useAutoModeDuringPlan is on (Claude Code 2.1.354 under
+// --permission-mode plan, -p and terminal, every model; live, zsys).
+func (s *Services) classifierMode(ctx context.Context, sess *session.Session) permissions.Mode {
+	switch {
+	case s.autoModeOn(sess):
+		return permissions.ModeAuto
+	case s.inPlanMode(sess) && s.autoDuringPlan(ctx, sess):
+		return permissions.ModePlan
+	}
+	return ""
 }
 
 // inPlanMode reports a session whose permission mode is plan.

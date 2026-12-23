@@ -32,6 +32,7 @@
 package outputstyles
 
 import (
+	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -74,6 +75,11 @@ type Style struct {
 	// the system prompt stays while this style is active (frontmatter
 	// key keep-coding-instructions; true for every built-in).
 	KeepCodingInstructions bool `json:"keep_coding_instructions"`
+	// TurnReminder is the style's own text of the per-call reminder, and
+	// WaitingReminder the one while background work of the main
+	// conversation runs ("" for the common text; built-in styles only).
+	TurnReminder    string `json:"-"`
+	WaitingReminder string `json:"-"`
 	// Prompt is the text added to the system prompt ("" for default).
 	Prompt string `json:"-"`
 }
@@ -90,7 +96,18 @@ func Key(name string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), " ", "-")
 }
 
-const proactivePrompt = `You should work proactively and autonomously, executing immediately and minimizing interruptions.
+// The per-call reminders of the styles that have their own (Claude Code
+// 2.1.354, live, zsys and zpr).
+const (
+	proactiveReminder = "Execute autonomously, minimize interruptions, prefer action over planning."
+	proactiveWaiting  = "Execute autonomously and minimize interruptions. If the only work left is waiting for a background task or monitor you started, end your turn now: you will be notified when it finishes or fires. Do not poll, sleep, or re-read its output while you wait."
+	conciseReminder   = "Be concise: lead with the result, skip preamble and narration, keep only what the user needs."
+)
+
+// styleIntro opens the texts of the Proactive and Concise styles.
+const styleIntro = "You are an interactive CLI tool that helps users with software engineering tasks. "
+
+const proactivePrompt = styleIntro + `You should work proactively and autonomously, executing immediately and minimizing interruptions.
 
 # Proactive Style Active
 The user chose continuous, autonomous execution. You should:
@@ -102,7 +119,7 @@ The user chose continuous, autonomous execution. You should:
 5. **Do not take overly destructive actions** — This is not a license to destroy. Anything that deletes data or modifies shared or production systems still needs explicit user confirmation. If you reach such a decision point, ask and wait, or course correct to a safer method instead.
 6. **Avoid data exfiltration** — Post even routine messages to chat platforms or work tickets only if the user has directed you to. You must not share secrets (e.g. credentials, internal documentation) unless the user has explicitly authorized both that specific secret and its destination.`
 
-const concisePrompt = `Keep your responses short and direct while doing the work just as thoroughly.
+const concisePrompt = styleIntro + `Keep your responses short and direct while doing the work just as thoroughly.
 
 # Concise Style Active
 The user chose brevity over narration. You should:
@@ -116,33 +133,14 @@ The user chose brevity over narration. You should:
 
 Where these rules conflict with more general communication or formatting guidance elsewhere in your instructions, these rules win.`
 
-const explanatoryPrompt = `You are in the "explanatory" output style. Besides completing the task, help the user understand the codebase and the choices you make.
-
-Before and after writing code, give brief educational insights about implementation choices, using this format:
-
-★ Insight ─────────────────────────────────────
-[2-3 key points that explain why the code is written this way]
-─────────────────────────────────────────────────
-
-Focus on insights that are specific to this codebase or to the code you just wrote, not on general programming concepts. Do not wait until the end to share them; give them while you work. You may be longer than usual, but stay focused on the task.`
-
-const learningPrompt = `You are in the "learning" output style. Besides completing the task, help the user learn by doing: ask them to write small, meaningful pieces of the code themselves.
-
-Ask for a human contribution of 2 to 10 lines when a piece involves a design decision (error handling, data structure, trade-off), business logic with several valid approaches, or a key algorithm. Do not ask for boilerplate or trivial code. To ask:
-
-1. Prepare the surrounding code first, and put a ` + "`TODO(human)`" + ` marker exactly where the contribution goes. Have exactly one such marker in the code at a time.
-2. Then write a request in this format and stop, waiting for the user:
-
-● Learn by Doing
-Context: [what is built and why this decision matters]
-Your Task: [the function or section to write, naming the file and the TODO(human) marker]
-Guidance: [trade-offs and constraints to consider]
-
-After the user contributes, share one insight that connects their code to broader patterns, without praise or repetition. Also give short educational insights as you work, in this format:
-
-★ Insight ─────────────────────────────────────
-[2-3 key points specific to this codebase]
-─────────────────────────────────────────────────`
+// The texts of Claude Code 2.1.354's Explanatory and Learning styles, as
+// it sends them (parity harness, live), spaces at line ends included.
+var (
+	//go:embed styles/explanatory.md
+	explanatoryPrompt string
+	//go:embed styles/learning.md
+	learningPrompt string
+)
 
 // Builtins returns the built-in styles, in Claude Code's order.
 func Builtins() []Style {
@@ -151,9 +149,9 @@ func Builtins() []Style {
 		// ("- default (current)" in /output-style) and words the others
 		// about Claude, "the model" here (live capture 2026-12-11).
 		{Name: Default, Source: SourceBuiltin, KeepCodingInstructions: true},
-		{Name: "Proactive", Source: SourceBuiltin, Prompt: proactivePrompt, KeepCodingInstructions: true,
+		{Name: "Proactive", Source: SourceBuiltin, TurnReminder: proactiveReminder, WaitingReminder: proactiveWaiting, Prompt: proactivePrompt, KeepCodingInstructions: true,
 			Description: "The model executes immediately, minimizes interruptions, and prefers action over planning"},
-		{Name: "Concise", Source: SourceBuiltin, Prompt: concisePrompt, KeepCodingInstructions: true,
+		{Name: "Concise", Source: SourceBuiltin, TurnReminder: conciseReminder, Prompt: concisePrompt, KeepCodingInstructions: true,
 			Description: "The model responds tersely, leading with results and skipping preamble and narration"},
 		{Name: "Explanatory", Source: SourceBuiltin, Prompt: explanatoryPrompt, KeepCodingInstructions: true,
 			Description: "The model explains its implementation choices and codebase patterns"},

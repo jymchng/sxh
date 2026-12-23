@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 func defsFor(names ...string) []tools.Definition {
@@ -34,23 +35,23 @@ func names(defs []tools.Definition) []string {
 
 func TestSearchTools(t *testing.T) {
 	defs := defsFor("mcp__slack__send_message", "mcp__slack__list_channels", "mcp__github__create_issue", "mcp__notes__send")
-	m, missing := searchTools(defs, "select:mcp__github__create_issue, nope ,mcp__github__create_issue", 5)
-	if got := names(m); !reflect.DeepEqual(got, []string{"mcp__github__create_issue"}) || !reflect.DeepEqual(missing, []string{"nope"}) {
-		t.Fatalf("select = %v missing %v", got, missing)
+	m := searchTools(defs, nil, "select:mcp__github__create_issue, nope ,mcp__github__create_issue", 5)
+	if got := names(m); !reflect.DeepEqual(got, []string{"mcp__github__create_issue"}) {
+		t.Fatalf("select = %v", got)
 	}
-	m, _ = searchTools(defs, "send", 5)
+	m = searchTools(defs, nil, "send", 5)
 	if got := names(m); !reflect.DeepEqual(got, []string{"mcp__notes__send", "mcp__slack__send_message"}) {
 		t.Fatalf("keyword = %v", got)
 	}
-	m, _ = searchTools(defs, "+slack send", 5)
+	m = searchTools(defs, nil, "+slack send", 5)
 	if got := names(m); len(got) != 2 || got[0] != "mcp__slack__send_message" {
 		t.Fatalf("+required = %v", got)
 	}
-	m, _ = searchTools(defs, "send", 1)
+	m = searchTools(defs, nil, "send", 1)
 	if len(m) != 1 {
 		t.Fatalf("limit = %v", names(m))
 	}
-	if m, _ = searchTools(defs, "zzz", 5); len(m) != 0 {
+	if m = searchTools(defs, nil, "zzz", 5); len(m) != 0 {
 		t.Fatalf("no match = %v", names(m))
 	}
 }
@@ -135,17 +136,17 @@ func TestChannelText(t *testing.T) {
 // TOOL-70: select and keyword queries take Claude Code's tool names.
 func TestSearchToolsClaudeCodeNames(t *testing.T) {
 	defs := defsFor("TodoWrite", "CronList", "WebFetch", "NotebookEdit", "TaskStop")
-	m, missing := searchTools(defs, "select:TodoWrite,CronList,WebFetch,TodoWrite,Nope", 10)
-	if got := names(m); !reflect.DeepEqual(got, []string{"TodoWrite", "CronList", "WebFetch"}) || !reflect.DeepEqual(missing, []string{"Nope"}) {
-		t.Fatalf("select by Claude Code names = %v missing %v", got, missing)
+	m := searchTools(defs, nil, "select:TodoWrite,CronList,WebFetch,TodoWrite,Nope", 10)
+	if got := names(m); !reflect.DeepEqual(got, []string{"TodoWrite", "CronList", "WebFetch"}) {
+		t.Fatalf("select by Claude Code names = %v", got)
 	}
-	if m, _ = searchTools(defs, "select:TaskStop,NotebookEdit", 10); !reflect.DeepEqual(names(m), []string{"TaskStop", "NotebookEdit"}) {
+	if m = searchTools(defs, nil, "select:TaskStop,NotebookEdit", 10); !reflect.DeepEqual(names(m), []string{"TaskStop", "NotebookEdit"}) {
 		t.Fatalf("select TaskStop,NotebookEdit = %v", names(m))
 	}
-	if m, _ = searchTools(defs, "+taskstop", 5); !reflect.DeepEqual(names(m), []string{"TaskStop"}) {
+	if m = searchTools(defs, nil, "+taskstop", 5); !reflect.DeepEqual(names(m), []string{"TaskStop"}) {
 		t.Fatalf("+taskstop = %v", names(m))
 	}
-	if m, _ = searchTools(defs, "webfetch", 5); len(m) == 0 || m[0].Name != "WebFetch" {
+	if m = searchTools(defs, nil, "webfetch", 5); len(m) == 0 || m[0].Name != "WebFetch" {
 		t.Fatalf("webfetch = %v", names(m))
 	}
 }
@@ -207,4 +208,49 @@ func TestPromptAboutName(t *testing.T) {
 	if ab := plain.PromptAbout(); ab.Name != "probe — Slowrw" {
 		t.Fatalf("untitled = %+v", ab)
 	}
+}
+
+// Claude Code 2.1.354's answers (live, wsearch), over its own texts of
+// the deferred tools of a -p session.
+func TestSearchToolsRanking(t *testing.T) {
+	var defs []tools.Definition
+	for _, n := range []string{"CronCreate", "CronDelete", "CronList", "EnterWorktree", "ExitWorktree", "Monitor", "NotebookEdit", "SendMessage", "TaskStop", "WebFetch", "WebSearch"} {
+		defs = append(defs, tools.Definition{Name: n, Description: builtin.ClaudeCodeDescription(n)})
+	}
+	offered := defsFor("Read", "Bash")
+	for q, want := range wantSearches {
+		if got := names(searchTools(defs, offered, q, 5)); !reflect.DeepEqual(got, strings.Fields(want)) {
+			t.Errorf("%s: %v, want %s", q, got, want)
+		}
+	}
+}
+
+var wantSearches = map[string]string{
+	"cron":                   "CronDelete CronList CronCreate",
+	"web":                    "WebSearch WebFetch",
+	"notebook jupyter":       "NotebookEdit",
+	"plan mode":              "SendMessage",
+	"worktree":               "EnterWorktree ExitWorktree",
+	"+web fetch":             "WebFetch WebSearch",
+	"schedule":               "CronCreate Monitor",
+	"stop":                   "TaskStop Monitor",
+	"monitor":                "Monitor",
+	"send message":           "SendMessage Monitor",
+	"CronCreate":             "CronCreate",
+	"a":                      "CronCreate TaskStop SendMessage WebSearch CronDelete",
+	"fetch url":              "WebFetch Monitor WebSearch",
+	"+cron delete":           "CronDelete CronList CronCreate",
+	"schedule recurring job": "CronCreate CronDelete Monitor",
+	"git":                    "EnterWorktree ExitWorktree",
+	"background task":        "TaskStop SendMessage CronCreate EnterWorktree ExitWorktree",
+	"Read":                   "Read",
+	"select:Read,Bash":       "Read Bash",
+	"select:Read,CronList":   "Read CronList",
+	"bash":                   "Bash",
+	"edit cell":              "NotebookEdit",
+	"search":                 "WebSearch",
+	"exit":                   "ExitWorktree EnterWorktree Monitor",
+	"url":                    "WebFetch Monitor WebSearch",
+	"list":                   "CronList EnterWorktree SendMessage WebSearch",
+	"process":                "Monitor CronCreate SendMessage",
 }

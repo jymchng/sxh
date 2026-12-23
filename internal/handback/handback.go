@@ -66,6 +66,17 @@ func ToolsNote(tools []string) string {
 	return toolsOpen + strings.Join(tools, ", ") + toolsClose
 }
 
+// NotedTools reads the tools back from a text that is, tags of a system
+// reminder aside, just a ToolsNote (nil for any other text).
+func NotedTools(text string) []string {
+	text = strings.TrimSpace(text)
+	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "<system-reminder>"), "</system-reminder>"))
+	if !strings.HasPrefix(text, toolsOpen) || !strings.HasSuffix(text, toolsClose) || strings.Contains(text, "\n") {
+		return nil
+	}
+	return strings.Split(text[len(toolsOpen):len(text)-len(toolsClose)], ", ")
+}
+
 func indented(text string) string {
 	return indent + strings.ReplaceAll(text, "\n", "\n"+indent)
 }

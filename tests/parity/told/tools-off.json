@@ -1,0 +1,170 @@
+{
+ "name": "tools-off",
+ "description": "Tools turned off by --tools, --disallowedTools and the settings",
+ "prompt": "zun go",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "script": {
+  "rules": [
+   {
+    "name": "t",
+    "match": {
+     "prompt": "zun",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo a",
+        "description": "d"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "/x/y",
+        "content": "a"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "WebFetch",
+       "input": {
+        "url": "https://example.com",
+        "prompt": "p"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "* * * * *",
+        "prompt": "p"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "init"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "x"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Nope",
+       "input": {}
+      },
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {}
+      },
+      {
+       "type": "tool_use",
+       "name": "AskUserQuestion",
+       "input": {}
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "x"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "x"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "a"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 1000
+  }
+ ],
+ "variants": [
+  {
+   "name": "tools",
+   "args": [
+    "--tools",
+    "Read,Edit"
+   ]
+  },
+  {
+   "name": "dis",
+   "args": [
+    "--disallowedTools",
+    "Bash,Write,CronCreate,WebFetch"
+   ]
+  },
+  {
+   "name": "set",
+   "settings": {
+    "permissions": {
+     "deny": [
+      "Bash",
+      "Write",
+      "CronCreate",
+      "WebFetch"
+     ]
+    }
+   }
+  },
+  {
+   "name": "none",
+   "args": [
+    "--tools",
+    ""
+   ]
+  }
+ ]
+}

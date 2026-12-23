@@ -127,7 +127,7 @@ func (s *Services) RemoteAgentStart(ctx context.Context, o RemoteAgentStartOptio
 	spec.Base = o.Commit // the pushed commit, whatever worktree.base_ref says
 	wt, err := workspace.CreateSessionWorktree(ctx, spec)
 	if err != nil {
-		return nil, invalidParams("Cannot create a worktree for the agent: %s", strings.TrimPrefix(err.Error(), "workspace: "))
+		return nil, invalidParams("%s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
 	excludeWorktreeDir(ctx, top)
 	cfg := map[string]string{}

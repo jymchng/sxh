@@ -44,6 +44,9 @@ func CheckSyntax(text, full string) error {
 
 func parseErrorText(perr *parser.Error, text, full string) string {
 	msg := perr.Message
+	if strings.HasPrefix(msg, "Unexpected ") {
+		msg = "Unexpected token" // acorn's word for all of them
+	}
 	if perr.File == nil || perr.Offset < 0 {
 		return fmt.Sprintf("Script parse error: %s. %s", msg, ParseHint)
 	}

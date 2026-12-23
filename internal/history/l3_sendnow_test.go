@@ -78,7 +78,7 @@ func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	// it will be notified.
 	for _, want := range []string{
 		") so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: ",
-		" You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.",
+		" You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("the shell result lacks %q:\n%s", want, text)

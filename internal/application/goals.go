@@ -10,10 +10,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/hookfeedback"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -259,6 +261,25 @@ func StopBlockCap(lookup envx.Source) int {
 // StopHookInputFunc builds the Stop event's JSON of a session's turn.
 type StopHookInputFunc func(ctx context.Context, sessionID, turnID, lastMessage string, active bool) string
 
+// SetAgentSkillBlocks installs the extensions module's texts of the
+// skills a subagent's definition preloads.
+func (s *Services) SetAgentSkillBlocks(f func(context.Context, *session.Session) []string) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentSkillBlocks = f
+}
+
+// skillBlocks are the texts of the skills sess preloads.
+func (s *Services) skillBlocks(ctx context.Context, sess *session.Session) []string {
+	s.ext.mu.RLock()
+	f := s.ext.agentSkillBlocks
+	s.ext.mu.RUnlock()
+	if f == nil || sess.Config[ConfigAgentSkills] == "" {
+		return nil
+	}
+	return f(ctx, sess)
+}
+
 // SetStopHookInput installs the extensions module's StopHookInputFunc.
 func (s *Services) SetStopHookInput(f StopHookInputFunc) {
 	s.ext.mu.Lock()
@@ -274,7 +295,7 @@ func (m *GoalsModule) hookInput(ctx context.Context, end goals.TurnEnd) string {
 	if f == nil {
 		return ""
 	}
-	return f(ctx, end.SessionID, end.TurnID, end.FinalText, end.Continued)
+	return string(hooks.WithoutTurnID([]byte(f(ctx, end.SessionID, end.TurnID, end.FinalText, end.Continued))))
 }
 
 // complete asks the goal's evaluator: a prompt hook's request (the

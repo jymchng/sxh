@@ -6,6 +6,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestSkillPaths(t *testing.T) {
 	if sys := modelContext(reqs[0]); !strings.Contains(sys, "always") || strings.Contains(sys, "gostyle") || strings.Contains(sys, "Docs rules") {
 		t.Fatalf("skills offered before any matching file:\n%s", sys)
 	}
-	if txt := reqText(reqs[1]); !strings.Contains(txt, `unknown skill \"gostyle\"`) || strings.Contains(txt, "GOSTYLE-BODY") {
+	if txt := reqText(reqs[1]); !strings.Contains(txt, `Unknown skill: gostyle`) || strings.Contains(txt, "GOSTYLE-BODY") {
 		t.Fatalf("inactive skill was loadable: %s", txt)
 	}
 
@@ -246,7 +247,7 @@ func TestSkillShellExpansions(t *testing.T) {
 		"~/skills/granted/SKILL.md": "---\ndescription: Granted.\nallowed-tools: Bash(touch:*), Bash(echo:*)\n---\nMade: !`touch granted-$0`\nResult: !`echo SHELL-OUT-$0`\nNote: $1\n",
 		"~/skills/failing/SKILL.md": "---\ndescription: Failing.\nallowed-tools: Bash\n---\nOne: !`sh -c 'echo out; echo err >&2; exit 3'`\n",
 		"~/skills/silent/SKILL.md":  "---\ndescription: Silent.\nallowed-tools: Bash\n---\nOne: !`sh -c 'exit 1'`\n",
-	}, nil)
+	}, allowSkills)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	made := func(n string) bool {
@@ -365,15 +366,19 @@ func TestSkillFork(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 	started := e.events(sid, "subagent.started")
-	if len(started) != 1 || started[0]["subagent_type"] != "general-purpose" || started[0]["background"] != false || started[0]["call_id"] != "s1" {
+	if len(started) != 1 || started[0]["subagent_type"] != "general-purpose" || started[0]["background"] != true || started[0]["call_id"] != "s1" {
 		t.Fatalf("subagent.started = %v", started)
 	}
+	waitFor(t, "the skill's result", func() bool {
+		reqs := e.d.Fake().Requests()
+		return strings.Contains(reqText(reqs[len(reqs)-1]), "FORK-RESULT-42")
+	})
 	child := e.d.Fake().RequestsFor("child")
 	if len(child) != 1 || !strings.Contains(reqText(child[0]), "FORK-BODY about tea") || !strings.Contains(reqText(child[0]), "Base directory for this skill:") {
 		t.Fatalf("child requests = %d", len(child))
 	}
 	parent := e.d.Fake().RequestsFor("parent")
-	if txt := reqText(parent[len(parent)-1]); !strings.Contains(txt, "FORK-RESULT-42") || strings.Contains(txt, "FORK-BODY") {
+	if txt := reqText(parent[len(parent)-1]); !strings.Contains(txt, "Running in the background as @research") || strings.Contains(txt, "FORK-BODY") {
 		t.Fatalf("the parent got the instructions instead of the result: %s", txt)
 	}
 	loaded := e.events(sid, "skill.loaded")
@@ -390,12 +395,12 @@ func TestSkillFork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.ChildSessionID == "" || run.ChildTurnID == "" || run.Name != "research" {
+	if run.ChildSessionID == "" || run.ChildTurnID == "" || run.Name != "research-2" {
 		t.Fatalf("skills.run = %+v", run)
 	}
 	// The subagent is named after the skill, as in Claude Code ("Running
-	// in the background as @research").
-	if cs, err := e.c.SessionGet(ctx, run.ChildSessionID); err != nil || cs.Name != "research" {
+	// in the background as @research"), the second one -2.
+	if cs, err := e.c.SessionGet(ctx, run.ChildSessionID); err != nil || cs.Name != "research-2" {
 		t.Fatalf("child session = %+v, %v", cs, err)
 	}
 	waitFor(t, "the forked skill's completion", func() bool {
@@ -577,7 +582,7 @@ func TestSkillForkResultAndMissingAgent(t *testing.T) {
 		"~/skills/lost/SKILL.md":     "---\ndescription: Names an agent nobody has.\ncontext: fork\nagent: nosuchagent\n---\nLOST-BODY\n",
 		"~/skills/tail/SKILL.md":     "---\ndescription: Ends on a tool call.\ncontext: fork\nagent: general-purpose\n---\nTAIL-BODY\n",
 	}, nil)
-	sid := e.session(e.c, "admin")
+	sid := e.headless(e.c, "admin")
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "pa", Match: "^look into tea$", Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{skillCall("s1", "research", "tea")}},
@@ -630,11 +635,50 @@ func TestSkillForkResultAndMissingAgent(t *testing.T) {
 	if got := result("pb", "use lost"); got != want {
 		t.Fatalf("missing-agent result = %q, want %q", got, want)
 	}
+	// In a terminal session it runs in the background, under the skill's
+	// name (2.1.354, live, captures cc-2.1.354/told/forwarded-words).
+	inTerminal := e.session(e.c, "admin")
+	if tr := e.run(e.c, inTerminal, "use lost"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	want = "Skill \"lost\" launched (forked execution, running in the background).\n\nNOTE: the agent 'nosuchagent' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.\nRunning in the background as @lost"
+	if !slices.ContainsFunc(e.d.Fake().RequestsFor("pb"), func(r providers.Request) bool {
+		return slices.ContainsFunc(r.Messages[len(r.Messages)-1].Blocks, func(b providers.ContentBlock) bool {
+			tr, ok := b.(providers.ToolResultBlock)
+			return ok && tr.Content == want
+		})
+	}) {
+		t.Fatalf("no result %q", want)
+	}
 	var types []any
 	for _, ev := range e.events(sid, "subagent.started") {
 		types = append(types, ev["subagent_type"])
 	}
 	if len(types) != 3 || types[2] != "general-purpose" {
 		t.Fatalf("subagent types = %v", types)
+	}
+}
+
+// A skill the user starts in a subagent begins no turn, yet the session
+// is titled from its line and the "/" menu's description of it (2.1.354,
+// live, captures cc-2.1.354/told/forwarded-words).
+func TestTypedForkTitlesTheSession(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/research/SKILL.md": "---\ndescription: Research a topic.\ncontext: fork\n---\nFORK-BODY about $ARGUMENTS\n",
+	}, func(c *config.Config) { on := true; c.Agents.AutoName = &on })
+	for name, want := range map[string]string{
+		"research":    "<session>\n/research green tea Research a topic.\n</session>",
+		"code-review": "<session>\n/code-review green tea Review the current diff or a PR for bugs\n</session>",
+	} {
+		sid := e.session(e.c, "admin")
+		if _, err := e.c.SkillsRun(context.Background(), sid, name, "green tea"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the title request of /"+name, func() bool {
+			return slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+				return strings.Contains(r.Messages[len(r.Messages)-1].Text(), want)
+			})
+		})
 	}
 }

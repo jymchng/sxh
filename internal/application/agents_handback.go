@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/handback"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -32,7 +32,7 @@ import (
 //     hand-back frame (internal/handback, every line indented), or
 //     handbackNoReport when none came.
 //
-// Not offered: under -p (a headless tree, as Claude Code's print mode),
+// Not offered: under -p outside auto mode, to "context: fork" skills,
 // to forks (they send their parent's tools, 2.1.351 signed in), to
 // teammates, workflow agents, remote agents and auto-dream forks, and
 // when CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK is set (agents.
@@ -57,7 +57,8 @@ const (
 	handbackRefused    = "Not sent: this agent has already reported."
 	handbackParentGone = "Nothing was sent: the agent that spawned you is no longer running."
 	handbackNoReport   = "The subagent ended without delivering a report through SubagentHandback, so no report was delivered."
-	handbackAskReport  = " If it has not messaged you since, send it a message (SendMessage with to: '%s') to ask it to deliver its report."
+	handbackUnsent     = " Its unsent text is not shown."
+	handbackAskReport  = " Send the agent a message (SendMessage) to ask it to deliver its report.\n"
 	handbackSecondCall = "This agent called SubagentHandback again after that report and was refused (one report per result), so anything new in that call has not reached you through it."
 )
 
@@ -82,8 +83,16 @@ func (m *AgentsModule) handbackOn(ctx context.Context, parent *session.Session, 
 	// SubagentHandback tool and no reminder (capture
 	// cc-2.1.351/signedin/29-btw-fork-request.txt); its last text is
 	// its report.
-	if fork || teammate || dream || m.s.cfg.Agents.DisableSubagentHandback || m.headlessTree(ctx, parent) {
+	if fork || teammate || dream || m.s.cfg.Agents.DisableSubagentHandback {
 		return false
+	}
+	// Claude Code 2.1.354 has it in auto mode, in the terminal and under
+	// -p alike (live, forwarded-words); that sxh's interactive sessions
+	// have it in every mode is an owner decision (2026-12-18).
+	if m.headlessTree(ctx, parent) {
+		if mode, _, err := m.s.PermissionMode(ctx, parent.ID); err != nil || mode != permissions.ModeAuto {
+			return false
+		}
 	}
 	return !providers.EnvTruthy(m.s.sessionLookup(ctx, parent), envDisableSubagentHandback)
 }
@@ -199,6 +208,9 @@ func (m *AgentsModule) handbackEnforceNext(ctx context.Context, info agent.TurnI
 	if _, ok := m.handbackSession(ctx, info.SessionID); !ok {
 		return ""
 	}
+	if m.waitingOf(ctx, info.SessionID) != nil {
+		return "" // it goes on when its background work ends (2.1.354, live, zfi_nested, zfj_mid)
+	}
 	st := m.handbackState(ctx, info.SessionID)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -236,7 +248,7 @@ func (m *AgentsModule) handbackReport(ctx context.Context, childID string) (repo
 	sent, report, refused := st.sent, st.report, st.refused
 	m.mu.Unlock()
 	if !sent && report == "" {
-		return "", handbackNoReport + fmt.Sprintf(handbackAskReport, childID), true
+		return "", handbackNoReport + handbackUnsent + handbackAskReport, true
 	}
 	if refused {
 		note = handbackSecondCall

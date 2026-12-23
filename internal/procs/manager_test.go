@@ -199,6 +199,8 @@ type harness struct {
 	// deferred counts TurnQueued answers of true: monitor flushes that
 	// held their batch back because the previous input was still queued.
 	deferred int
+	// onEnqueue looks at each input before it is queued.
+	onEnqueue func(meta map[string]string)
 }
 
 type delivered struct {
@@ -234,6 +236,9 @@ func (h *harness) newManager(mut func(*Config)) *Manager {
 			h.output = append(h.output, payload)
 		},
 		Enqueue: func(_ context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+			if h.onEnqueue != nil {
+				h.onEnqueue(meta)
+			}
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			if h.enqErr != nil {

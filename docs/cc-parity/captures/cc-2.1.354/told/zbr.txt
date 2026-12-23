@@ -1,0 +1,104 @@
+=== zbr.tui
+--- claude-opus-5-6, 3 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zbp go
+[system text] # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: $RUN/ws
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: bash
+ - OS Version: Linux 7.0.0-38-generic
+ - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.
+ - In `curl`, send untrusted values with `--form-string`, not `-F`.
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+CronCreate
+CronDelete
+CronList
+EnterPlanMode
+EnterWorktree
+ExitPlanMode
+ExitWorktree
+McpTaskCheck: When the user asks how a background MCP task is going, whether it is done, or whether its stop worked, use it to find out, and not TaskGet; never to wait for a task or to poll it.
+Monitor
+NotebookEdit
+SendMessage
+TaskStop
+WebFetch
+WebSearch
+
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- claude-code-guide: Use this agent when the user asks questions ("Can Claude...", "Does Claude...", "How do I...") about: (1) Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) Claude Agent SDK - building custom agents; (3) Claude API (formerly Anthropic API) - Messages API for directly passing messages to Claude, Tool Runner (`client.beta.messages.tool_runner`) for running an agentic loop over your own tools, manual tool-use loops, Managed Age [… 1674 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of [… 5450 characters …] e chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.
+- init: Initialize a new CLAUDE.md file with codebase documentation
+- security-review: Complete a security review of the pending changes on the current branch
+
+Today's date is 2026-12-23.
+[assistant text] ok done
+[user text] zbp two
+[system text] ## Exited Plan Mode
+
+You have exited plan mode. You can now make edits, run tools, and take actions.
+
+While auto mode is active:
+
+If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often.
+
+Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.
+
+You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.
+[assistant text] ok done
+[user text] zbp three
+[system text] ## Exited Auto Mode
+
+You have exited auto mode. Resume using the dedicated tools for file reads, searches, and edits.
+--- claude-opus-5-6, 1 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] <local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>
+
+[user text] <command-name>/clear</command-name>
+            <command-message>clear</command-message>
+            <command-args></command-args>
+
+[user text] <local-command-stdout></local-command-stdout>
+
+[user text] zbp four
+[system text] […]
+
+You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+
+[…]
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+
+The following skills are available for use with the Skill tool:
+
+[…]
+
+## Exited Plan Mode
+
+You have exited plan mode. You can now make edits, run tools, and take actions.
+
+While auto mode is active:
+
+[…]
+
+Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.
+
+[…]
+
+Today's date is 2026-12-23.

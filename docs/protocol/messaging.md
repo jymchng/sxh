@@ -66,7 +66,12 @@ A delivered message is a conversation item of type `inbound_message` in the
  "in_reply_to": "msg_…", "sent_at": "…", "round": 2}
 ```
 
-`kind`, `summary`, `in_reply_to` and `round` are omitted when empty. A client
+`kind`, `summary`, `in_reply_to` and `round` are omitted when empty.
+The item may also have `from_agent` (the sending agent's name, as
+SendMessage takes it), `tools_used` (tools the sender has used that the
+recipient has not been told of) and `words` (what the user typed in the
+sender's conversation, handed on in auto mode): they are what the model is
+told around the text. A client
 that does not know the item type renders it as a generic line.
 
 A **notice** to the user of a session (never sent to the model) is a

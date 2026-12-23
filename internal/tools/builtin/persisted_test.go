@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Claude Code's byte formatter (TOOL-30).
@@ -68,7 +69,7 @@ func TestBackgroundTexts(t *testing.T) {
 	}
 	// Moved for a message the user sent now (Claude Code 2.1.337, live).
 	msg := &BackgroundProcess{ID: "prc_3", LogPath: "/d/l", ForMessage: true}
-	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path." {
+	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path." {
 		t.Fatal(got)
 	}
 	if got := backgroundCwdHint("cd /tmp && make", "/w"); got != "\nSession cwd remains /w; directory changes made by the backgrounded command do not apply to subsequent commands." {
@@ -78,6 +79,9 @@ func TestBackgroundTexts(t *testing.T) {
 		t.Fatal(got)
 	}
 	auto := &BackgroundProcess{ID: "prc_2", LogPath: "/d/l", Auto: true, After: 1500 * 1e6, Timeout: 120 * 1e9}
+	if got := backgroundedText(&BackgroundProcess{ID: "prc_4", LogPath: "/d/l", Auto: true, Timeout: 5 * time.Millisecond}, ""); !strings.HasPrefix(got, "Command did not complete within its 1s timeout and was moved to the background (ID: prc_4).") {
+		t.Fatalf("a timeout of 5 ms: %q", got)
+	}
 	if got := backgroundedText(auto, "so far"); !strings.HasPrefix(got, "so far\nCommand was moved to the background (ID: prc_2) after running for 2s. Output is being written to: /d/l. You will be notified") ||
 		strings.Contains(got, "No output had been read") || strings.Contains(got, "TaskStop") {
 		t.Fatal(got)

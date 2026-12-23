@@ -289,9 +289,20 @@ func pluginAuthoring() Skill {
 		MenuDescription: "Write a mod: a live pane, view or behaviour change in sxh",
 		Description:     "Make a mod: a change to Claude's own interface or behaviour, such as a theme, a panel or pane that stays beside the chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.",
 		Files:           "plugin-authoring/files",
+		TerminalText:    pluginTypesInTerminal,
 		Prompt:          pluginAuthoringPrompt,
 	}
 }
+
+// pluginTypesInTerminal turns the type file, which describes the tools a
+// -p session offers, into a terminal session's: Claude Code writes each
+// session's own tool texts there (2.1.354, live).
+var pluginTypesInTerminal = strings.NewReplacer(
+	"      /** Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work. */\n      run_in_background?: boolean\n", "",
+	"          description: string\n          /** Optional preview content rendered when this option is focused. Use for mockups, code snippets, or visual comparisons that help users compare options. See the tool description for the expected content format. */\n          preview?: string\n", "          description: string\n",
+	" With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). If a command needs longer, split it or first tell the user, who can raise the max with BASH_MAX_TIMEOUT_MS.", "",
+	"Deadlines above 600000ms are capped to 600000ms.", "Deadlines above 1800000ms are capped to 1800000ms.",
+)
 
 // pluginAuthoringPrompt is Claude Code's text with the skill's folder
 // and the session's mods folder (<user dir>/dev-mods/<session>). Claude

@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,10 +18,14 @@ func TestOtherToolLines(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	run := func(id, name string, args map[string]any, out string) {
+	run := func(id, name string, args map[string]any, out string, extra ...map[string]any) {
+		var more map[string]any
+		if len(extra) > 0 {
+			more = extra[0]
+		}
 		f.call("T1", id, name, args)
 		f.toolStarted("T1", id, name)
-		f.resultWith("T1", id, out, false, nil)
+		f.resultWith("T1", id, out, false, more)
 		f.toolEnded("T1", id, name, false)
 	}
 	run("c1", "skill", map[string]any{"name": "review"}, "Skill: review\n...")
@@ -37,11 +42,18 @@ func TestOtherToolLines(t *testing.T) {
 		"Monitor started (task mon_4, expires in 1m 30s unless the source ends first; you get one notice at expiry \u2014 re-arm if you still need the watch). You will be notified on each event.")
 	run("c6", "EnterPlanMode", map[string]any{}, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.")
 	run("c4", "mcp__github__create_issue", map[string]any{"title": "Crash", "labels": []string{"bug"}}, "created #12")
+	// A skill that allows tools says how many (2.1.354, live, zskt).
+	for i, n := range []int{1, 3} {
+		id := fmt.Sprintf("cs%d", i)
+		run(id, "Skill", map[string]any{"skill": id}, "Launching skill: "+id, map[string]any{"skill_tools": n})
+	}
 	o := opts()
 	o.Clock = anim.Clock24()
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
 		"● Skill(review)\n  ⎿ \u00a0Loaded skill",
+		"● Skill(cs0)\n  ⎿ \u00a0Loaded skill · 1 tool allowed",
+		"● Skill(cs1)\n  ⎿ \u00a0Loaded skill · 3 tools allowed",
 		"● Monitor(build log)\n  ⎿ \u00a0Monitor started · task mon_1 · timeout 5m",
 		"● Monitor(test log)\n  ⎿ \u00a0Monitor started · task mon_2 · timeout 10m",
 		// Claude Code 2.1.337's result text (BG-36); the row is as before.

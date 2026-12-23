@@ -16,9 +16,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/bundledskills"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -474,6 +477,27 @@ func shellFailureOutput(out string) string {
 	return "[stderr]\n" + out
 }
 
+// skillInItsFork is Claude Code's answer to a forked skill's subagent
+// that calls the Skill tool for that skill (2.1.354, live, yskill).
+const skillInItsFork = "<tool_use_error>Skill %s is already executing in this forked context — you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.</tool_use_error>"
+
+// userOnlySkill is Claude Code 2.1.354's answer to a Skill call on a
+// skill with disable-model-invocation (live, xskill/debug).
+const userOnlySkill = "<tool_use_error>Skill %s cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /%s themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>"
+
+// userOnly reports a skill or command only the user may run.
+func userOnly(snap *snapshot, name string) bool {
+	if sk, ok := snap.skill(name); ok {
+		return sk.DisableModelInvocation && sk.UserInvocable
+	}
+	for _, c := range snap.commands {
+		if c.Name == name {
+			return c.DisableModelInvocation
+		}
+	}
+	return false
+}
+
 // Load implements builtin.SkillLoader: the skill tool of a session.
 func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
 	if l.snap == nil {
@@ -501,7 +525,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		}
 	}
 	if !ok {
+		if userOnly(l.snap, name) {
+			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(userOnlySkill, name, name)}, true
+		}
 		return builtin.LoadedSkill{}, false
+	}
+	if _, inCall := tools.CallFrom(ctx); inCall && l.sessionID != "" {
+		if sess, err := l.m.app.SessionGet(ctx, l.sessionID); err == nil && sess.Metadata[application.MetaForkedSkill] == sk.Name {
+			return builtin.LoadedSkill{Name: sk.Name, Error: fmt.Sprintf(skillInItsFork, sk.Name)}, true
+		}
 	}
 	if isBundled(sk) {
 		return l.loadBundled(ctx, sk, arguments), true
@@ -518,7 +550,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
-	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk)}
+	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk), AllowedTools: len(sk.AllowedTools)}
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
@@ -540,8 +572,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if !inCall {
 			prompt = "Skill: " + sk.Name + "\n" + prompt
 		}
-		if b, ok := bundledskills.Lookup(sk.Name); ok && b.Files != "" {
-			if d, err := bundledskills.Extract(b); err == nil {
+		facts := l.m.bundledFacts(ctx, l.sessionID, l.snap)
+		if b, ok := bundledskills.Lookup(sk.Name); ok && b.FilesFor(facts) {
+			if d, err := bundledskills.ExtractFor(b, facts); err == nil {
 				out.Dir = d
 			}
 		}
@@ -570,7 +603,10 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			return out, true
 		}
 		req := builtin.TaskRequest{
-			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
+			Description: skillLine(sk.Name, arguments), Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort, Skill: sk.Name,
+		}
+		if l.m.forksInBackground(ctx, l.sessionID) {
+			req.Background, req.Name = true, l.m.app.FreeSubagentName(ctx, l.sessionID, sk.Name)
 		}
 		res, err := l.m.app.RunSubagent(ctx, req)
 		note := ""
@@ -584,7 +620,11 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if err != nil {
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
 		}
-		res = forkedSkillResult(sk.Name, note, res)
+		if bg, _ := res.Data["background"].(bool); bg && !res.IsError {
+			res.Output = forkedSkillLaunched(sk.Name, note, req.Name)
+		} else {
+			res = forkedSkillResult(sk.Name, note, res)
+		}
 		if res.Data == nil {
 			res.Data = map[string]any{}
 		}
@@ -661,6 +701,15 @@ func skillForeground(ctx context.Context) bool {
 	return on
 }
 
+// skillRawKey marks a skills.run {raw: true} call: a review's result is
+// not made into a numbered list.
+type skillRawKey struct{}
+
+func skillRaw(ctx context.Context) bool {
+	on, _ := ctx.Value(skillRawKey{}).(bool)
+	return on
+}
+
 // SkillsRun implements skills.run: the user ran a "context: fork" skill
 // as /name. The skill starts in a background subagent of the session;
 // its result is delivered to the session like any background subagent's
@@ -684,9 +733,9 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	if !sk.Fork {
 		return dto.SkillRun{}, invalid("skill %q does not have context: fork; render it with commands.render and submit the prompt", name)
 	}
-	out := dto.SkillRun{Name: sk.Name, Agent: sk.Agent}
+	out := dto.SkillRun{Agent: sk.Agent}
 	sk = m.withVars(ctx, sessionID, snap, sk)
-	prompt, err := extensions.SkillPromptWith(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan, sk.AllowedTools...)))
+	prompt, err := extensions.SkillInvocationPrompt(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan, sk.AllowedTools...)))
 	if err != nil {
 		if ctx.Err() != nil {
 			return dto.SkillRun{}, ctx.Err()
@@ -696,19 +745,18 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	// As in Claude Code the subagent is named after the skill (the user
 	// can address it as @<skill>) and described by the line the user
 	// typed, "/name args".
-	line := "/" + sk.Name
-	if a := strings.TrimSpace(arguments); a != "" {
-		line += " " + a
+	line := skillLine(sk.Name, arguments)
+	req := builtin.TaskRequest{
+		Description: line, TypedLine: line, Name: m.app.FreeSubagentName(ctx, sessionID, sk.Name), Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: !skillForeground(ctx), Skill: sk.Name,
 	}
-	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: !skillForeground(ctx),
-	})
+	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), req)
 	if err != nil {
 		return dto.SkillRun{}, err
 	}
 	if res.IsError {
 		return dto.SkillRun{}, conflict("%s", res.Output)
 	}
+	out.Name = req.Name
 	out.ChildSessionID, _ = res.Data["child_session_id"].(string)
 	out.ChildTurnID, _ = res.Data["child_turn_id"].(string)
 	if bg, _ := res.Data["background"].(bool); !bg {
@@ -918,9 +966,32 @@ func forkedSkillResult(name, note string, res tools.Result) tools.Result {
 	if res.IsError {
 		return res
 	}
-	text := agentReportText(res.Output)
-	res.Output = "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
+	text, used := agentReportText(res.Output), ""
+	if p, ok := handback.Parse(res.Output); ok && len(p.Tools) > 0 {
+		used = handback.ToolsNote(p.Tools) + "\n" // 2.1.354, live, yskill
+	}
+	res.Output = used + "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
 	return res
+}
+
+// skillLine is the line that names a run of a skill, "/name args".
+func skillLine(name, arguments string) string {
+	return strings.TrimSpace("/" + name + " " + strings.TrimSpace(arguments))
+}
+
+// forksInBackground reports whether a "context: fork" skill the model
+// calls runs in the background: in the conversation of a terminal
+// session (Claude Code 2.1.354, live, forwarded-words); under -p and in
+// a subagent its caller waits for it.
+func (m *Module) forksInBackground(ctx context.Context, sessionID string) bool {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	return err == nil && sess.Kind != session.KindSubagent && sess.Config[application.ConfigEntrypoint] != application.EntrypointHeadless
+}
+
+// forkedSkillLaunched is the Skill tool's result for such a skill; note
+// as in forkedSkillResult.
+func forkedSkillLaunched(name, note, agent string) string {
+	return "Skill \"" + name + "\" launched (forked execution, running in the background).\n\n" + note + "Running in the background as @" + agent
 }
 
 // skillPriority ranks skills for a listing over its budget by their use

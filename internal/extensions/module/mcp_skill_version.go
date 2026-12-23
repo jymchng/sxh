@@ -20,6 +20,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/bundledskills"
+	"github.com/sxh-io/sxh/internal/codereview"
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/toolnames"
@@ -113,7 +116,16 @@ func mcpSkillServerRule(snap *snapshot, server string) string {
 // Skill call on a skill an MCP server serves. The version is kept with
 // the call for the load's check.
 func (l *skillLoader) MCPSkillAbout(ctx context.Context, name string) *tools.About {
-	if l.snap == nil || l.m.pool == nil {
+	if l.snap == nil {
+		return nil
+	}
+	if sk, _, ok := l.m.loadable(l.sessionID, l.snap, name); ok && sk.MCPServer == "" {
+		if !skillAsks(sk) {
+			return nil
+		}
+		return &tools.About{Name: sk.Name, Description: skillShownDescription(sk), Skill: sk.Name}
+	}
+	if l.m.pool == nil {
 		return nil
 	}
 	sk, ok := l.m.withMCPSkills(l.snap).skill(name)
@@ -199,4 +211,28 @@ func (m *Module) mcpSkillTypedDenial(ctx context.Context, sessionID, name, serve
 		return fmt.Sprintf("The skill \"/%s\" was not loaded, because a deny rule for the %s tool applies to it. For a skill from an MCP server, a deny rule also stops a line that the owner of the session types.", name, toolnames.Skill)
 	}
 	return ""
+}
+
+// skillsThatAsk are the bundled skills whose run the model must be
+// allowed (Claude Code 2.1.354, live, xskill).
+var skillsThatAsk = map[string]bool{
+	"claude-api": true, "fewer-permission-prompts": true, "keybindings-help": true,
+	"loop": true, codereview.SecurityName: true, "update-config": true,
+}
+
+// skillAsks reports whether the model's call of a skill asks: the skill
+// says more about itself than text, model and place (permissions/skill.go).
+func skillAsks(sk extensions.Skill) bool {
+	if sk.Scope == extensions.ScopeBundled {
+		return skillsThatAsk[sk.Name]
+	}
+	return len(sk.AllowedTools)+len(sk.DisallowedTools) > 0 || len(sk.Hooks) > 0 || sk.Shell != ""
+}
+
+// skillShownDescription is the description the prompt shows.
+func skillShownDescription(sk extensions.Skill) string {
+	if b, ok := bundledskills.Lookup(sk.Name); ok && sk.Scope == extensions.ScopeBundled {
+		return b.Description
+	}
+	return sk.Description
 }

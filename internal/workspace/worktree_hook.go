@@ -27,6 +27,29 @@ func WithWorktreeHook(ctx context.Context, h WorktreeHook) context.Context {
 	return context.WithValue(ctx, worktreeHookKey{}, h)
 }
 
+// CreateHook is a WorktreeHook that says without running whether it makes
+// worktrees.
+type CreateHook interface{ CreatesWorktrees() bool }
+
+// HookMakesWorktrees reports whether ctx has a hook that makes the
+// worktrees: a folder outside Git then gets one too.
+func HookMakesWorktrees(ctx context.Context) bool {
+	h, ok := worktreeHookFrom(ctx).(CreateHook)
+	return ok && h.CreatesWorktrees()
+}
+
+type leavingKey struct{}
+
+// Leaving marks ctx for RemoveWorktree of the worktree its session works
+// in (ExitWorktree): the hook's input then names it as cwd (Claude Code
+// 2.1.354, live, zwt).
+func Leaving(ctx context.Context) context.Context {
+	return context.WithValue(ctx, leavingKey{}, true)
+}
+
+// IsLeaving reports a context of Leaving.
+func IsLeaving(ctx context.Context) bool { return ctx.Value(leavingKey{}) != nil }
+
 func worktreeHookFrom(ctx context.Context) WorktreeHook {
 	h, _ := ctx.Value(worktreeHookKey{}).(WorktreeHook)
 	return h

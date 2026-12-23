@@ -3,7 +3,9 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -258,5 +260,62 @@ func TestCommandTurnPromptHook(t *testing.T) {
 	got := log.wait("prompt", 1)
 	if got[0]["prompt"] != "/x hello there" {
 		t.Fatalf("UserPromptSubmit payload = %v", got[0])
+	}
+}
+
+// A session started with /insights or /team-onboarding is titled from the
+// line and the "/" menu's words (Claude Code 2.1.354, live, zst).
+func TestPromptCommandTitlesTheSession(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, func(c *config.Config) { on := true; c.Agents.AutoName = &on })
+	for name, want := range map[string]string{
+		"insights":        "<session>\n/insights now Generate a report analyzing your sxh sessions\n</session>",
+		"team-onboarding": "<session>\n/team-onboarding now Help teammates ramp on sxh with a guide from your usage\n</session>",
+	} {
+		sid := e.session(e.c, "admin")
+		if _, err := e.c.TurnSubmitWith(context.Background(), sid, "/"+name+" now",
+			client.SubmitOptions{Command: &client.SubmitCommand{Name: name, Args: "now", Prompt: "the prompt"}}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the title request of /"+name, func() bool {
+			return slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+				return strings.Contains(r.Messages[len(r.Messages)-1].Text(), want)
+			})
+		})
+	}
+}
+
+// A session with a main agent (the "agent" setting, --agent) is not
+// titled (Claude Code 2.1.354, live, zsys_agent).
+func TestMainAgentSessionHasNoTitleRequest(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, func(c *config.Config) { on := true; c.Agents.AutoName = &on })
+	if _, err := e.c.WorkspaceTrustSet(context.Background(), e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(e.ws, ".sxh", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"agent":"Explore"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	titled := func(words string) bool {
+		return slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+			return strings.Contains(r.Messages[len(r.Messages)-1].Text(), "<session>\n"+words)
+		})
+	}
+	if tr := e.run(e.c, e.session(e.c, "admin"), "words for the agent"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the title request of a session without one", func() bool {
+		e.run(e.c, e.session(e.c, "admin"), "words for nobody")
+		return titled("words for nobody")
+	})
+	if titled("words for the agent") {
+		t.Fatal("the session of the agent was titled")
 	}
 }

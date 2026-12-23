@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -290,6 +291,10 @@ func (m *AgentsModule) CancelMessage(ctx context.Context, messageID, clientID st
 
 // ---- tool output ----
 
+// readWarning is a Read result that is only the tool's own warning (an
+// empty file, an offset past the end).
+var readWarning = regexp.MustCompile(`^<system-reminder>Warning: the file exists but [^<>]*</system-reminder>$`)
+
 // neutralizeToolOutput is an AfterToolCall hook: framing tags inside a
 // tool's output (a file, a web page, a command's output) are made inert,
 // with the harness note, before the model sees them (MSG-07). The task
@@ -299,6 +304,9 @@ func neutralizeToolOutput(_ context.Context, call *agent.ToolCallInfo, res *tool
 	switch call.Name {
 	case builtin.SendMessageToolName, builtin.ListAgentsToolName, builtin.TaskToolName:
 		return
+	}
+	if call.Name == "Read" && readWarning.MatchString(res.Output) {
+		return // Read's own words, not the file's
 	}
 	if out, changed := messaging.NeutralizeOutput(res.Output); changed {
 		res.Output = out

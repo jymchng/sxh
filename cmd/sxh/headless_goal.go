@@ -32,7 +32,15 @@ func (g *goalFollow) event(e state.Event) {
 			Reason string `json:"reason"`
 			Error  string `json:"error"`
 		}
-		if e.Decode(&p) == nil && !p.Met && p.Error == "" {
+		if e.Decode(&p) != nil {
+			return
+		}
+		if p.Error != "" {
+			// A check that gave no verdict: nothing asks again in print
+			// mode, and the run ends with its answer (2.1.354, live,
+			// xslash_goal_finish_it).
+			g.ended = true
+		} else if !p.Met {
 			g.reason = p.Reason
 		}
 	case "goal.achieved", "goal.cleared", "goal.paused", "goal.deferred", goals.EventStopOverridden:

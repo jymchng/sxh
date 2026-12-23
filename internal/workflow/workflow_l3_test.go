@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -148,6 +149,9 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 	a := h.d.Fake().RequestsFor("a")
 	if len(a) == 0 || !strings.Contains(a[0].System, "You are a subagent spawned by a workflow orchestration script.") {
 		t.Fatal("the text agent did not get the workflow subagent prompt")
+	}
+	if !strings.HasPrefix(a[0].System, ccprompt.IdentityInteractive) { // 2.1.354, live, zfi_work
+		t.Fatalf("a terminal session's workflow agent opens with %.80q", a[0].System)
 	}
 	// The relayed request and the task are two text blocks of one user
 	// message, as Claude Code sends them.

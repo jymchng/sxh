@@ -41,6 +41,10 @@ type Main struct {
 	// Fork: the Agent tool offers the "fork" type (the older prompt's
 	// fork bullet).
 	Fork bool
+	// NoDynamic leaves out the bullets on slash commands and fast mode
+	// (--exclude-dynamic-system-prompt-sections; Claude Code 2.1.354,
+	// live, zsys and zdis).
+	NoDynamic bool
 }
 
 // Identity returns the identity line: Claude Code's interactive line,
@@ -67,6 +71,10 @@ func Static(m Main) string {
 			// 2026-12-20; claude-sonnet-4-6 and claude-haiku-4-5 have it).
 			body = strings.Replace(body, legacyTaskCreateBullet, "", 1)
 		}
+		if m.movedMemory() {
+			head, text, _ := strings.Cut(body, legacyTextOutput)
+			body = head + strings.TrimRight(m.Memory, "\n") + "\n\n\n\n" + legacyTextOutput + text
+		}
 		return opening + LegacyOpeningSuffix + "\n\n" + Security + "\n" + LegacyURLWarning + "\n\n" + body
 	}
 	turns := ReminderTagsNote
@@ -92,13 +100,13 @@ func Sections(m Main) []string {
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
 	}
-	if g := SessionGuidance(m.Interactive, m.Skills); g != "" {
+	if g := SessionGuidance(m.Interactive, m.Skills && !m.NoDynamic); g != "" {
 		out = append(out, g)
 	}
 	if m.Memory != "" {
 		out = append(out, strings.TrimRight(m.Memory, "\n"))
 	}
-	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, m.environment(), ContextManagement, ActDontRederive)
 	return append(out, ModelSections(m.Model)...)
 }
 
@@ -124,6 +132,13 @@ func Environment() string {
 	return environmentHead + "\n - " + LatestModels + "\n - " + ProductAvailability + "\n - " + FastModeNote
 }
 
+func (m Main) environment() string {
+	if m.NoDynamic {
+		return strings.TrimSuffix(Environment(), "\n - "+FastModeNote)
+	}
+	return Environment()
+}
+
 // FastModeNote is Claude Code's fast mode bullet (bundle sUs, the
 // first-party text), the product name adapted.
 const FastModeNote = "Fast mode for " + Product + " gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast."
@@ -134,6 +149,13 @@ const FastModeNote = "Fast mode for " + Product + " gives faster output on this 
 func MainPrompt(m Main) (static, session string) {
 	return Static(m), strings.Join(Sections(m), "\n\n")
 }
+
+const legacyTextOutput = "# Text output (does not apply to tool calls)\n"
+
+// movedMemory: the auto memory section without its directory is the same
+// in every session, so it stands in the older prompt's static part, before
+// "# Text output" (2.1.354, live, zdis).
+func (m Main) movedMemory() bool { return m.Legacy && m.NoDynamic && m.Memory != "" }
 
 // legacySections are the older prompt's session sections: the auto
 // memory section ends with a blank line of its own.
@@ -150,15 +172,15 @@ func legacySections(m Main) []string {
 			bullets = append(bullets, LegacyGuidanceForkHeadless)
 		}
 	}
-	if m.Skills {
+	if m.Skills && !m.NoDynamic {
 		bullets = append(bullets, GuidanceSkills)
 	}
 	if len(bullets) > 0 {
 		out = append(out, sessionGuidanceHead+"\n - "+strings.Join(bullets, "\n - "))
 	}
-	if m.Memory != "" {
+	if m.Memory != "" && !m.movedMemory() {
 		out = append(out, strings.TrimRight(m.Memory, "\n")+"\n\n")
 	}
-	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, m.environment(), ContextManagement, ActDontRederive)
 	return append(out, ModelSections(m.Model)...)
 }

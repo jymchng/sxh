@@ -1,6 +1,7 @@
 package application
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -27,6 +28,11 @@ func TestUnknownCommandNote(t *testing.T) {
 			t.Errorf("got  %q\nwant %q", got, head+tc.want+tail)
 		}
 	}
+	for _, name := range []string{"commit", "design", "skill-doctor", "theme"} {
+		if got := UnknownCommandNote(name, nil, 0); !strings.HasSuffix(got, " tell the user it is not available in this session. Do not say the command ran.") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 	if got := skillListingNames("intro\n- dataviz: charts\n  more\n- init: Initialize\n- dataviz: again"); len(got) != 2 || got[0] != "dataviz" || got[1] != "init" {
 		t.Errorf("listing names = %q", got)
 	}
@@ -35,7 +41,7 @@ func TestUnknownCommandNote(t *testing.T) {
 // text_provenance after a local command record: the authors app and
 // other before the typed one (Claude Code 2.1.351 after /model).
 func TestProvenanceWithLocalCommandRecord(t *testing.T) {
-	m := &requestMetaModule{authors: map[string]string{}}
+	m := &requestMetaModule{}
 	sess := &session.Session{ID: "s1", Config: map[string]string{}}
 	plain := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}}}
 	if p := m.provenance(sess, plain); len(p.Authors) != 1 || p.Authors[0].Author != "typed" {

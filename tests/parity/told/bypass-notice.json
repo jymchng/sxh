@@ -1,0 +1,113 @@
+{
+ "name": "bypass-notice",
+ "description": "What bypass permissions mode adds, by model and tools",
+ "prompt": "zbp go",
+ "modes": [
+  "text"
+ ],
+ "timeout": 90,
+ "settings": {
+  "skipDangerousModePermissionPrompt": true,
+  "daemon": {
+   "permissions": {
+    "allowBypass": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "zbsub"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "zbp",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "zbsub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "opus-5-6",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions",
+    "--model",
+    "claude-opus-5-6"
+   ]
+  },
+  {
+   "name": "sonnet-5-6",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions",
+    "--model",
+    "claude-sonnet-5-6"
+   ]
+  },
+  {
+   "name": "fable-5-2",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions",
+    "--model",
+    "claude-fable-5-2"
+   ]
+  },
+  {
+   "name": "nobash",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions",
+    "--disallowedTools",
+    "Bash"
+   ]
+  },
+  {
+   "name": "accept",
+   "args": [
+    "--permission-mode",
+    "acceptEdits"
+   ]
+  }
+ ]
+}

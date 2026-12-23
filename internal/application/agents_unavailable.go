@@ -3,9 +3,13 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // unavailableText is what Claude Code 2.1.354 adds to the error of a
@@ -20,16 +24,49 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 	}
 	head := "<tool_use_error>Error: No such tool available: " + name + ". " + name
 	asks := name == "AskUserQuestion" || name == "EnterPlanMode" || name == "ExitPlanMode"
+	disabled := head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
 	switch {
+	case name == "Monitor" && m.sessionWithout(ctx, sess, "Bash") && !m.toolsLeaveOut(ctx, sess, name):
+		// A deny of Bash takes Monitor with it; the answer names neither.
+		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
+	case slices.Contains(ccdefs.Names(), name) && m.sessionWithout(ctx, sess, name):
+		return disabled
 	case sess.Kind == session.KindSubagent:
 		switch name {
 		case "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ScheduleWakeup", "Workflow":
 			return head + " is not available inside subagents. Complete the task with the tools provided and return findings to the orchestrator.</tool_use_error>"
-		case "ListAgents", "ReportFindings", "CronCreate", "CronDelete", "CronList":
+		case "Agent", "ListAgents", "ReportFindings", "CronCreate", "CronDelete", "CronList":
 			return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 		}
 	case asks && (sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"):
-		return head + " is disabled for this session, in subagents as well as here.</tool_use_error>"
+		return disabled
 	}
 	return ""
+}
+
+// sessionWithout reports that the whole session goes without a tool:
+// --tools leaves it out, or --disallowedTools or a deny rule on the whole
+// tool takes it (2.1.354, live, zun).
+func (m *AgentsModule) sessionWithout(ctx context.Context, sess *session.Session, name string) bool {
+	root := m.s.rootSession(ctx, sess)
+	if m.toolsLeaveOut(ctx, sess, name) {
+		return true
+	}
+	if toolNameSet(root.Config[ConfigDisallowedTools])[name] {
+		return true
+	}
+	sm := m.s.settingsMod()
+	return sm != nil && len(sm.filterDenied(ctx, agent.TurnInfo{SessionID: root.ID, WorkspacePath: root.WorkspacePath}, []tools.Definition{{Name: name}})) == 0
+}
+
+// toolsLeaveOut reports that --tools does not name the tool.
+func (m *AgentsModule) toolsLeaveOut(ctx context.Context, sess *session.Session, name string) bool {
+	switch raw := strings.TrimSpace(m.s.rootSession(ctx, sess).Config[ConfigTools]); raw {
+	case "", "default":
+		return false
+	case ToolsNone:
+		return true
+	default:
+		return !toolNameSet(raw)[name]
+	}
 }

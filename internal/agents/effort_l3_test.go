@@ -64,7 +64,7 @@ func TestSubagentEffortPrecedence(t *testing.T) {
 		}
 	}
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[len(reqs)-1].Messages[len(reqs[len(reqs)-1].Messages)-1]); !strings.Contains(got, `unknown effort "turbo"`) {
+	if got := lastToolResult(reqs[len(reqs)-1]); !strings.HasPrefix(got, "<tool_use_error>InputValidationError: ") || !strings.Contains(got, `"effort"`) {
 		t.Fatalf("bad level result: %q", got)
 	}
 	started := h.events(sid, "subagent.started")

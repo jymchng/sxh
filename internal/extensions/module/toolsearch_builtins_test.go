@@ -55,10 +55,10 @@ func TestBuiltinDeferral(t *testing.T) {
 		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	notLoaded := lastToolResult(reqs[1])
-	if !strings.HasPrefix(notLoaded, "InputValidationError: TaskStop failed due to the following issue:\nThe parameter `task_id` type is expected as `string` but provided as `number`\n\nThis tool's schema was not sent to the API") {
+	if !strings.HasPrefix(notLoaded, "<tool_use_error>InputValidationError: TaskStop failed due to the following issue:\nThe parameter `task_id` type is expected as `string` but provided as `number`\n\nThis tool's schema was not sent to the API") {
 		t.Fatalf("not-loaded text = %q", notLoaded)
 	}
-	if res := lastToolResult(reqs[2]); res != "No task found with ID: early" {
+	if res := lastToolResult(reqs[2]); res != "<tool_use_error>No task found with ID: early</tool_use_error>" {
 		t.Fatalf("a not-loaded call whose input fits = %q", res)
 	}
 	if names := toolNames(reqs[2]); contains(names, "TaskStop") {
@@ -75,7 +75,7 @@ func TestBuiltinDeferral(t *testing.T) {
 	if names := toolNames(reqs[3]); !contains(names, "TaskStop") || contains(names, "CronCreate") || contains(names, "Monitor") {
 		t.Fatalf("after loading tools = %v", names)
 	}
-	if res := lastToolResult(reqs[4]); res != "No task found with ID: nope" {
+	if res := lastToolResult(reqs[4]); res != "<tool_use_error>No task found with ID: nope</tool_use_error>" {
 		t.Fatalf("TaskStop (called as TaskStop) result = %q", res)
 	}
 	if res := lastToolResult(reqs[5]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "Cron`) {

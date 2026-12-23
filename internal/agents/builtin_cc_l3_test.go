@@ -76,7 +76,7 @@ func TestClaudeCodeBuiltinAgents(t *testing.T) {
 		t.Fatalf("statusline tools %v", got)
 	}
 	c := one("claude")
-	if !strings.HasPrefix(c.System, "You are sxh") || !strings.HasSuffix(strings.TrimSpace(c.System), strings.TrimSpace(ccprompt.ClaudeAgentPrompt)) {
+	if !strings.HasPrefix(c.System, "You are a Claude agent, built on sxh.\n") || !strings.Contains(c.System, strings.TrimSpace(ccprompt.ClaudeAgentPrompt)) {
 		t.Fatalf("claude system prompt:\n%s", c.System)
 	}
 }

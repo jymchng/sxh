@@ -94,9 +94,10 @@ func TestMonitorStartedText(t *testing.T) {
 }
 
 // TestMonitorDescription: Monitor's description is Claude Code
-// 2.1.337's (TOOL-61).
+// 2.1.337's (TOOL-61), with the limit of a session that is not a -p
+// prompt (2.1.354).
 func TestMonitorDescription(t *testing.T) {
-	if d := (&monitorTool{}).Definition().Description; d != ClaudeCodeDescription("Monitor") {
+	if d := (&monitorTool{}).Definition().Description; d != strings.Replace(ClaudeCodeDescription("Monitor"), "at most 10 minutes", "at most 30 minutes", 1) {
 		t.Fatalf("description = %q", d)
 	}
 }

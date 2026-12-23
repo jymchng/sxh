@@ -1,0 +1,157 @@
+=== ybg_fail.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 1; echo boom; exit 4", "description": "Run", "run_in_background": true}
+[user result] Command running in background with ID: bthx1mazy. Output is being written to: /tmp/claude-1001/-RUN-ws/e523e804-bf27-416a-8916-60e2e8ce39cd/tasks/bthx1mazy.output. You will be notified when it completes. To check interim output, use Read on that file path.
+[assistant text] ok done
+[user text] <system-reminder>
+[SYSTEM NOTIFICATION - NOT USER INPUT]
+This is an automated background-task event, NOT a message from the user.
+Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.
+No human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.
+
+<task-notification>
+<task-id>bthx1mazy</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/e523e804-bf27-416a-8916-60e2e8ce39cd/tasks/bthx1mazy.output</output-file>
+<status>failed</status>
+<summary>Background command "Run" failed with exit code 4</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_fail.tui
+--- claude-opus-5-6, 1 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+
+=== ybg_moved.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 6; echo y", "description": "Run", "timeout": 1500}
+[user result] Command did not complete within its 2s timeout and was moved to the background (ID: bjin7uqv6). Output is being written to: /tmp/claude-1001/-RUN-ws/a09da29d-5fe2-4fb0-9b99-45f9f4729021/tasks/bjin7uqv6.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bjin7uqv6</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/a09da29d-5fe2-4fb0-9b99-45f9f4729021/tasks/bjin7uqv6.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_moved.tui
+--- claude-opus-5-6, 3 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 6; echo y", "description": "Run", "timeout": 1500}
+[user result] Command did not complete within its 2s timeout and was moved to the background (ID: b1b9l5bhq). Output is being written to: /tmp/claude-1001/-RUN-ws/1e69072f-993c-4d05-a80c-c324e5bd54e6/tasks/b1b9l5bhq.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>b1b9l5bhq</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/1e69072f-993c-4d05-a80c-c324e5bd54e6/tasks/b1b9l5bhq.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_pipe.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 1; false | tail -3; echo x; true", "description": "Run", "run_in_background": true}
+[user result] Command running in background with ID: b7l5ap5tl. Output is being written to: /tmp/claude-1001/-RUN-ws/09e4d0b7-9a63-43a7-98e4-e90c31d6a217/tasks/b7l5ap5tl.output. You will be notified when it completes. To check interim output, use Read on that file path.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>b7l5ap5tl</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/09e4d0b7-9a63-43a7-98e4-e90c31d6a217/tasks/b7l5ap5tl.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_pipe.tui
+--- claude-opus-5-6, 3 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 1; false | tail -3; echo x; true", "description": "Run", "run_in_background": true}
+[user result] Command running in background with ID: bc2mx4wi0. Output is being written to: /tmp/claude-1001/-RUN-ws/d64f5888-e2d2-4995-a5b2-c3d3df00f5d2/tasks/bc2mx4wi0.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>bc2mx4wi0</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/d64f5888-e2d2-4995-a5b2-c3d3df00f5d2/tasks/bc2mx4wi0.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_stop.text
+--- claude-opus-5-6, 5 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 60", "description": "Run", "run_in_background": true}
+[user result] Command running in background with ID: byo31p5c9. Output is being written to: /tmp/claude-1001/-RUN-ws/7981c47d-52bc-443b-ac07-3708e47b3ffa/tasks/byo31p5c9.output. You will be notified when it completes. To check interim output, use Read on that file path.
+[assistant call] ToolSearch {"query": "select:TaskStop"}
+[user result] {"type": "tool_reference", "tool_name": "TaskStop"}
+[user text] Tool loaded.
+[assistant call] TaskStop {"task_id": "nope"}
+[user error] <tool_use_error>No task found with ID: nope</tool_use_error>
+[assistant text] ok done
+[user text] […]
+
+<task-notification>
+<task-id>byo31p5c9</task-id>
+<tool-use-id>toolu_stub0001</tool-use-id>
+<output-file>/tmp/claude-1001/-RUN-ws/7981c47d-52bc-443b-ac07-3708e47b3ffa/tasks/byo31p5c9.output</output-file>
+<status>completed</status>
+<summary>Background command "Run" completed (exit code 0)</summary>
+</task-notification>
+</system-reminder>
+
+=== ybg_stop.tui
+--- claude-opus-5-6, 4 request(s); tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are Claude Code, Anthropic's official CLI for Claude.
+[system prompt] [as in xgit.txt, xgit.tui:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity bg
+[system text] [as in wslowt.txt, wslowt.tui: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 60", "description": "Run", "run_in_background": true}
+[user result] Command running in background with ID: bl3k1gikc. Output is being written to: /tmp/claude-1001/-RUN-ws/41a47b6d-b3d9-4bbd-a4f9-29f21fdba52c/tasks/bl3k1gikc.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[assistant call] ToolSearch {"query": "select:TaskStop"}
+[user result] {"type": "tool_reference", "tool_name": "TaskStop"}
+[user text] Tool loaded.
+[assistant call] TaskStop {"task_id": "nope"}
+[user error] <tool_use_error>No task found with ID: nope</tool_use_error>

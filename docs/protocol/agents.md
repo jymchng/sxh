@@ -592,8 +592,8 @@ lists say.
   refused (one report per result), so anything new in that call has not
   reached you through it.` above the frame. Without a report it reads `The
   subagent ended without delivering a report through SubagentHandback, so
-  no report was delivered. If it has not messaged you since, send it a
-  message (SendMessage with to: '<id>') to ask it to deliver its report.`
+  no report was delivered. Its unsent text is not shown. Send the agent
+  a message (SendMessage) to ask it to deliver its report.`
 - Failed and stopped runs report as before.
 
 ## 3. Methods
@@ -1340,6 +1340,10 @@ log.
   definition's `color`: red, blue, green, yellow, purple, orange, pink or
   cyan; absent for general-purpose and types without one). Clients paint
   the type with it, as Claude Code does (bold, inverse text on the colour).
+- `subagent.started.from_session_id` (0.1.118) names the foreground
+  subagent that started the child and has given its report: its running
+  background agents go to its caller, which gets this event for each and
+  then their `subagent.completed` and notifications.
 - `subagent.started.turn_id` is the parent turn that spawned the child;
   `child_turn_id` is the child's turn (present for a resumed run; the spawn's
   child turn is in `subagent.completed`). `run` counts runs of the child (1

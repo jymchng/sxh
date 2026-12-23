@@ -109,8 +109,7 @@ func TestSubagentHandbackEnforcedThenNoReport(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "bg"), "COMPLETED")
 	notice := h.waitNotice("notice")
 	last := notice.Messages[len(notice.Messages)-1].Text()
-	child := h.children(sid)[0]
-	want := "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '" + child + "') to ask it to deliver its report.</result>"
+	want := "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report.\n</result>"
 	if !strings.Contains(last, want) || strings.Contains(last, "plain 4") {
 		t.Fatalf("notice %q", last)
 	}
@@ -146,7 +145,7 @@ func TestSubagentHandbackNotInHeadless(t *testing.T) {
 		t.Fatalf("headless child offered SubagentHandback: %v", toolNames(c))
 	}
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "[Subagent hand-back] ") || !strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: ") {
+	if got := lastToolResult(reqs[1]); !strings.HasPrefix(got, "[Subagent hand-back] ") || !strings.Contains(got, "The report follows:\n  the answer is 42\nagentId: ") {
 		t.Fatalf("tool result %q", got)
 	}
 }

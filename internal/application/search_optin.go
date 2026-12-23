@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // searchToolsOn reports whether a session is offered Glob and Grep.
@@ -38,15 +40,13 @@ func namesSearchTool(cfg map[string]string) bool {
 	if raw := cfg[ConfigCLIPermissionRules]; raw != "" {
 		var l cliRuleLists
 		if json.Unmarshal([]byte(raw), &l) == nil {
+			if deniesBash(cfg) {
+				return true
+			}
 			// Bash removed as a whole (--restricted, --disallowedTools
 			// Bash): nothing else carries the search, so Claude Code
 			// 2.1.339 offers Glob and Grep again (live: its --restricted
 			// tool list has both).
-			for _, r := range l.Deny {
-				if strings.TrimSpace(r) == "Bash" {
-					return true
-				}
-			}
 			for _, r := range l.Allow {
 				name := strings.TrimSpace(r)
 				if i := strings.IndexByte(name, '('); i >= 0 {
@@ -73,6 +73,18 @@ func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session
 	if sess == nil {
 		return false
 	}
+	if sess.Kind == session.KindSubagent {
+		// The launch's tools and rules are the root's (2.1.354, live,
+		// zbp_nobash: a subagent without Bash has both).
+		if am := s.Agents(); am != nil {
+			if root, err := s.SessionGet(ctx, am.rootOf(ctx, sess.ID)); err == nil && s.searchToolsOn(root) {
+				return true
+			}
+		}
+	}
+	if sm := s.settingsMod(); sm != nil && len(sm.filterDenied(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: sess.WorkspacePath}, []tools.Definition{{Name: "Bash"}})) == 0 {
+		return true // the settings deny Bash (2.1.354, live, zun_set)
+	}
 	named := sess.Config[ConfigAgentTools]
 	if def, ok := s.mainAgent(ctx, sess); ok {
 		named = strings.Join(def.Tools, ",")
@@ -82,4 +94,18 @@ func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session
 	}
 	set := toolNameSet(named)
 	return (set["Glob"] || set["Grep"]) && !set["Bash"]
+}
+
+// deniesBash reports a command line that denies the whole Bash tool.
+func deniesBash(cfg map[string]string) bool {
+	var l cliRuleLists
+	if json.Unmarshal([]byte(cfg[ConfigCLIPermissionRules]), &l) != nil {
+		return false
+	}
+	for _, r := range l.Deny {
+		if strings.TrimSpace(r) == "Bash" {
+			return true
+		}
+	}
+	return false
 }

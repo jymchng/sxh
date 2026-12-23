@@ -172,6 +172,23 @@ func (e *env) session(c *client.Client, role string) string {
 	return sid
 }
 
+// allowSkills lets the Skill tool load every skill without asking (one
+// with allowed-tools or hooks asks).
+func allowSkills(c *config.Config) {
+	c.Permissions.Rules = append([]config.RuleConfig{{Tools: []string{"Skill"}, Effect: "allow"}}, c.Permissions.Rules...)
+}
+
+// headless is a session of sxh -p, where a forked skill the model calls
+// runs in the foreground.
+func (e *env) headless(c *client.Client, role string) string {
+	e.t.Helper()
+	sid := e.session(c, role)
+	if err := c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+		e.t.Fatal(err)
+	}
+	return sid
+}
+
 // run submits a user turn and waits for a final status.
 func (e *env) run(c *client.Client, sid, input string) *client.Turn {
 	e.t.Helper()

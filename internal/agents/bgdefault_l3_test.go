@@ -37,7 +37,7 @@ func TestTaskRunsInTheBackgroundByDefault(t *testing.T) {
 		strings.Contains(desc, "run_in_background") {
 		t.Fatalf("task tool description:\n%s", desc)
 	}
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "in the background") {
+	if got := lastToolResult(reqs[1]); !strings.Contains(got, "in the background") {
 		t.Fatalf("default call was not backgrounded: %q", got)
 	}
 	started := h.events(sid, "subagent.started")
@@ -67,7 +67,7 @@ func TestDisableBackgroundTasksRunsSubagentsInTheForeground(t *testing.T) {
 			t.Fatalf("description with background disabled:\n%s", tl.Description)
 		}
 	}
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "sync report") {
+	if got := lastToolResult(reqs[1]); !strings.Contains(got, "sync report") {
 		t.Fatalf("the call did not wait for the report: %q", got)
 	}
 	if started := h.events(sid, "subagent.started"); len(started) != 1 || payload(started[0])["background"] != false {

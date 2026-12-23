@@ -10,7 +10,8 @@ const (
 	EnvUntrustedDownloads = "Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run."
 	EnvCurl               = "In `curl`, send untrusted values with `--form-string`, not `-F`."
 	EnvWorktree           = "This is a git worktree \u2014 an isolated copy of the repository. Run all commands from this directory. Do NOT `cd` to the original repository root."
-	EnvGitStash           = "The git stash stack is shared with the main checkout and all other worktrees, and other Claude sessions may push or pop it concurrently. Never use bare `git stash` / `git stash pop` — you could pop another session's changes. Prefer a temporary WIP commit to set work aside; if you must stash, use `git stash push -u -m \"<unique-tag>\"`, immediately capture your entry's SHA via `git stash list --format='%H %gs'`, restore with `git stash apply <sha>` (not pop), and afterwards drop the entry, re-finding its current `stash@{{n}}` by tag first."
+	EnvNoWorktree         = "The primary working directory is no longer a git worktree."
+	EnvGitStash           = "The git stash stack is shared with the main checkout and all other worktrees, and other Claude sessions may push or pop it concurrently. Never use bare `git stash` / `git stash pop` — you could pop another session's changes. Prefer a temporary WIP commit to set work aside; if you must stash, use `git stash push -u -m \"<unique-tag>\"`, immediately capture your entry's SHA via `git stash list --format='%H %gs'`, restore with `git stash apply <sha>` (not pop), and afterwards drop the entry, re-finding its current `stash@{n}` by tag first."
 )
 
 // OutputStyle is the output style instructions notice (bundle Hhr).
@@ -22,9 +23,13 @@ func OutputStyle(name, prompt string) string {
 // default (bundle X7t).
 const OutputStyleReset = "The output style was reset to the default. Respond in your usual style."
 
-// OutputStyleReminder is the per-call output style reminder.
-func OutputStyleReminder(name string) string {
-	return name + " output style is active. Remember to follow the specific guidelines for this style."
+// OutputStyleReminder is the per-call output style reminder ("" text:
+// the style has none of its own).
+func OutputStyleReminder(name, text string) string {
+	if text == "" {
+		text = "Remember to follow the specific guidelines for this style."
+	}
+	return name + " output style is active. " + text
 }
 
 // Language is the language notice (bundle Bhr).

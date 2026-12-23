@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
@@ -500,7 +501,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 				run.Abandon()
 			}
 			run.Cleanup = nil // the command still runs: Exited does it
-			out := backgroundedResult(res, t.withLimit(bg))
+			out := backgroundedResult(res, t.withLimit(ctx, bg))
 			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil
@@ -521,13 +522,16 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 
-	// A command ended by a signal reports 128+signal, as a shell does
-	// (the process manager already does). A command stopped at its
-	// timeout reports 143 whatever it did with the SIGTERM, as Claude
-	// Code 2.1.337 reports it.
+	// A command whose shell a signal ended reports 144 after SIGTERM and
+	// 1 after any other (Claude Code 2.1.354, live, zsig; a signal that
+	// ends a command of the shell is 128+signal, the shell's own code).
+	// A command stopped at its timeout reports 143 whatever it did with
+	// the SIGTERM, as Claude Code 2.1.337 reports it.
 	code := res.ExitCode
 	if code < 0 && res.Signal > 0 {
-		code = 128 + res.Signal
+		if code = 1; res.Signal == int(syscall.SIGTERM) {
+			code = 144
+		}
 	}
 	if res.TimedOut {
 		code = execution.TimeoutExitCode

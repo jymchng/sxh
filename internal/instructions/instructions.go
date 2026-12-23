@@ -132,6 +132,9 @@ type File struct {
 	// Bytes is the size of Content (after comment stripping and caps).
 	Bytes   int    `json:"bytes"`
 	Content string `json:"-"`
+	// Raw is Content with the blank lines around it, as an on-demand
+	// file is told to the model (Claude Code 2.1.354, live, zinst).
+	Raw string `json:"-"`
 	// ImportedBy is the path of the file whose "@path" pulled this one in.
 	ImportedBy string `json:"imported_by,omitempty"`
 	// Globs are the `paths:` patterns of a path-scoped rule.
@@ -729,8 +732,8 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	if scope == ScopeRule || scope == ScopeUserRule || (scope == ScopeManaged && tmpl != nil) {
 		_, text = ParseFrontmatter(text)
 	}
-	content, imports := scanText(text)
-	content = strings.TrimSpace(content)
+	untrimmed, imports := scanText(text)
+	content := strings.TrimSpace(untrimmed)
 
 	f := File{Path: real, Scope: scope, ImportedBy: importedBy, External: external}
 	if tmpl != nil {
@@ -749,7 +752,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		cut, reason = cutText(cut, ld.opts.MaxFileBytes), fmt.Sprintf("the file exceeds %d bytes", ld.opts.MaxFileBytes)
 	}
 	if reason != "" {
-		content = cut
+		content, untrimmed = cut, ""
 		f.Truncated = true
 		ld.diag(real, DiagTruncated, reason+"; only the beginning was loaded", importedBy)
 		content += "\n\n[truncated: read the rest of " + real + " with the file tools]"
@@ -759,7 +762,10 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		return
 	}
 	if content != "" {
-		f.Content, f.Bytes = content, len(content)
+		f.Content, f.Bytes, f.Raw = content, len(content), untrimmed
+		if f.Raw == "" {
+			f.Raw = content
+		}
 		ld.total += len(content)
 		ld.bundle.Files = append(ld.bundle.Files, f)
 	}

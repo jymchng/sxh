@@ -53,7 +53,7 @@ func TestAgentBackgroundAndForeground(t *testing.T) {
 	}
 	h.waitTurn(sid, tid, "COMPLETED") // the parent did not wait for the held child
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "Async agent launched successfully.") {
+	if got := lastToolResult(reqs[1]); !strings.HasPrefix(got, "Async agent launched successfully.") {
 		t.Fatalf("task result after agent.background: %q", got)
 	}
 	if again, err := h.c.AgentBackground(h.ctx, child); err != nil || again.Moved {

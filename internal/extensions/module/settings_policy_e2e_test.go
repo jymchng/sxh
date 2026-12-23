@@ -221,7 +221,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 		}
 	}
 	txt := reqText(reqs[1])
-	if !strings.Contains(txt, `unknown skill \"manual\"`) || !strings.Contains(txt, `unknown skill \"gone\"`) || !strings.Contains(txt, "QUIET-BODY") {
+	if !strings.Contains(txt, `Skill manual cannot be used with Skill tool due to disable-model-invocation`) || !strings.Contains(txt, `Unknown skill: gone`) || !strings.Contains(txt, "QUIET-BODY") {
 		t.Fatalf("skill tool results: %s", txt)
 	}
 

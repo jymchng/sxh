@@ -12,6 +12,7 @@
 package extmodule
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -376,7 +377,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
 	// A subagent's preloaded skills (its definition's skills key).
-	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
+	s.SetAgentSkillBlocks(m.agentSkillBlocks)
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterPromptInput(m.promptInput) // promptstate.go
 	m.agentDefs.onChange = m.promptChanged
@@ -392,7 +393,21 @@ func (m *Module) Init(s *application.Services) error {
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {
-				return sk.Description
+				menu := ""
+				if isBundled(sk) {
+					menu = bundledMenu[sk.Name].menu
+				}
+				return cmp.Or(sk.MenuDescription, menu, sk.Description)
+			}
+			if c, ok := snap.command(name); ok {
+				return c.Description
+			}
+		}
+		if name == "insights" || name == "team-onboarding" {
+			for _, c := range guideTail {
+				if c.Name == name {
+					return c.Description
+				}
 			}
 		}
 		return ""

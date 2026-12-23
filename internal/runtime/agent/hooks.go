@@ -56,6 +56,10 @@ type ModelSettings struct {
 	// Code's -p, "sdk-cli" entrypoint): the identity line and the
 	// session guidance follow.
 	Headless bool
+	// Workflow: a workflow's agent. In a terminal session it has the
+	// interactive identity line, as no other subagent has (Claude Code
+	// 2.1.354, live, zfi_work).
+	Workflow bool
 	// AutoMode: the session is in auto permission mode
 	// (providers.Request.AutoMode).
 	AutoMode bool
@@ -209,6 +213,9 @@ type ToolCallInfo struct {
 	// HookDecision is the permission decision of the PreToolUse hooks
 	// (allow or ask), handed to the permission check.
 	HookDecision *tools.HookDecision
+	// HookNotes is the additionalContext of the PreToolUse hooks, for
+	// the model after the call's result.
+	HookNotes []string
 	// EndTurn, set by a BeforeToolCall hook with its result, ends the
 	// turn after this call without another model request (a PreToolUse
 	// hook's "defer" in print mode).
@@ -645,10 +652,6 @@ func (h *Hooks) userContext(ctx context.Context, info TurnInfo) ([]string, error
 		if s != "" {
 			out = append(out, s)
 		}
-	}
-	if n := len(out); n > 0 {
-		// Claude Code ends its user context with a newline.
-		out[n-1] += "\n"
 	}
 	return out, nil
 }

@@ -2,6 +2,8 @@ package builtin
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -100,6 +102,16 @@ func parseGitignoreLine(line string) (globRule, bool) {
 	return r, true
 }
 
+// checkGlob returns the refusal of a glob ripgrep does not take, "" for
+// one it takes.
+func checkGlob(glob string) string {
+	line := strings.TrimPrefix(strings.TrimRight(glob, " "), "!")
+	if _, err := globToRegexp(line); err != nil {
+		return fmt.Sprintf("%srg: error parsing glob '%s': %v", grepRejected, glob, err)
+	}
+	return ""
+}
+
 // globToRegexp translates a glob (globset syntax, with literal
 // separators: "*" and "?" stop at "/", "**" crosses folders, "[...]"
 // classes, "{a,b}" alternatives, "\" escapes) into a regular expression.
@@ -140,13 +152,17 @@ func globToRegexp(g string) (string, error) {
 				j++
 			}
 			if j >= len(g) {
-				b.WriteString(regexp.QuoteMeta("["))
-				continue
+				return "", errors.New("unclosed character class; missing ']'")
 			}
 			class := g[i+1 : j]
 			neg := false
 			if strings.HasPrefix(class, "!") || strings.HasPrefix(class, "^") {
 				neg, class = true, class[1:]
+			}
+			for rs, k := []rune(class), 1; k+1 < len(rs); k++ {
+				if rs[k] == '-' && rs[k-1] > rs[k+1] {
+					return "", fmt.Errorf("invalid range; '%c' > '%c'", rs[k-1], rs[k+1])
+				}
 			}
 			b.WriteString("[")
 			if neg {
@@ -161,14 +177,15 @@ func globToRegexp(g string) (string, error) {
 			b.WriteString("]")
 			i = j
 		case '{':
-			depth++
+			if depth++; depth > 1 {
+				return "", errors.New("nested alternate groups are not allowed")
+			}
 			b.WriteString("(?:")
 		case '}':
+			// One that closes nothing is passed over.
 			if depth > 0 {
 				depth--
 				b.WriteString(")")
-			} else {
-				b.WriteString(regexp.QuoteMeta("}"))
 			}
 		case ',':
 			if depth > 0 {
@@ -179,16 +196,16 @@ func globToRegexp(g string) (string, error) {
 		case '\\':
 			if i+1 < len(g) {
 				i++
-				b.WriteString(regexp.QuoteMeta(string(g[i])))
+				b.WriteString(regexp.QuoteMeta(g[i : i+1]))
 			} else {
-				b.WriteString(regexp.QuoteMeta("\\"))
+				return "", errors.New(`dangling '\'`)
 			}
 		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
+			b.WriteString(regexp.QuoteMeta(g[i : i+1]))
 		}
 	}
-	for ; depth > 0; depth-- {
-		b.WriteString(")")
+	if depth > 0 {
+		return "", errors.New("unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)")
 	}
 	return b.String(), nil
 }

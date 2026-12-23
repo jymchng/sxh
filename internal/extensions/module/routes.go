@@ -26,7 +26,7 @@ var Features = []string{
 	// piped_arguments: commands.render {piped_arguments} and
 	// CommandRender.piped_not_run (Claude Code 2.1.348, D348-62).
 	"piped_arguments",
-	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
+	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_fork_raw", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
 	// internal/server (FeatureBundledSkills).
@@ -179,7 +179,7 @@ var Features = []string{
 	// version (OWN-045). mcp_event_headers: x-mcp-header arguments go
 	// as Mcp-Param-* headers. mcp_event_cursor_file: subscription
 	// cursors kept in mcp-event-cursors.json across restarts.
-	"mcp_skill_versions", "mcp_event_headers", "mcp_event_cursor_file",
+	"mcp_skill_versions", "skill_prompts", "mcp_event_headers", "mcp_event_cursor_file",
 }
 
 // MethodMCPResetChoices removes the stored approvals and rejections of
@@ -300,12 +300,18 @@ func routes(s *server.Server) []server.RouteSpec {
 			// Foreground: wait for the skill's subagent and return its
 			// result (print mode, which has nobody to notify later).
 			Foreground bool `json:"foreground"`
+			// Raw: the result as it is, without the formatting of a
+			// review's findings (print mode's text and json output).
+			Raw bool `json:"raw"`
 		}) (any, error) {
 			if strings.TrimSpace(p.Name) == "" {
 				return nil, invalid("name is required")
 			}
 			if p.Foreground {
 				ctx = context.WithValue(ctx, skillForegroundKey{}, true)
+			}
+			if p.Raw {
+				ctx = context.WithValue(ctx, skillRawKey{}, true)
 			}
 			return m.SkillsRun(ctx, p.SessionID, p.Name, p.Arguments)
 		})},

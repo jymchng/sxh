@@ -42,7 +42,25 @@ func additionalContextText(label string, texts []string) string {
 // blockingErrorText words a hook's exit-2 or "block" answer for the
 // model (Claude Code's hook_blocking_error).
 func blockingErrorText(label string, o hooks.Outcome) string {
-	return label + ` hook blocking error from command: "` + o.Hook.Command + `": [` + o.Hook.Command + "]: " + o.Message
+	if o.JSON {
+		// A decision in the output: its reason alone (2.1.354, live, wpre).
+		return label + ` hook blocking error from command: "` + o.Hook.Command + `": ` + o.Message
+	}
+	return label + ` hook blocking error from command: "` + o.Hook.Command + `": [` + o.Hook.Command + "]: " + o.Message + stderrEnd(o)
+}
+
+// stderrEnd is the white space a hook that ended with exit code 2 wrote
+// after its message: Claude Code gives the model the hook's stderr as it
+// is (2.1.354, live, yhook and wpre: "…: nope\n").
+func stderrEnd(o hooks.Outcome) string {
+	if o.ExitCode != 2 || o.Message == "" {
+		return ""
+	}
+	said := strings.TrimRight(o.Stderr, " \t\r\n")
+	if !strings.HasSuffix(said, o.Message) {
+		return ""
+	}
+	return o.Stderr[len(said):]
 }
 
 // postToolUseFailure runs PostToolUseFailure hooks for a call that ran
@@ -75,9 +93,7 @@ func (m *Module) postToolUseFailure(ctx context.Context, call *agent.ToolCallInf
 	if len(res.Context) > 0 {
 		extra = append(extra, additionalContextText(label, res.Context))
 	}
-	if len(extra) > 0 {
-		result.Output = strings.TrimRight(result.Output, "\n") + "\n\n" + strings.Join(extra, "\n\n")
-	}
+	addHookNotes(result, extra)
 }
 
 // permissionDenied runs PermissionDenied hooks when the auto mode
@@ -115,6 +131,18 @@ func (m *Module) permissionDenied(ctx context.Context, call *agent.ToolCallInfo,
 	}
 }
 
+// addHookNotes puts what hooks said after a tool's result, each in a
+// system reminder (Claude Code 2.1.354: a system message after the
+// results, where the model takes one; live, wpre).
+func addHookNotes(result *tools.Result, notes []string) {
+	for _, n := range notes {
+		if result.Followup != "" {
+			result.Followup += "\n"
+		}
+		result.Followup += systemReminder(n)
+	}
+}
+
 // postToolBatch runs PostToolBatch hooks once every call of a response
 // has its result: additionalContext goes to the model once for the
 // batch; exit 2, "block" or continue: false end the turn.
@@ -131,7 +159,7 @@ func (m *Module) postToolBatch(ctx context.Context, info agent.TurnInfo, batch [
 	res := m.run(ctx, snap, hookRun{log: info.SessionID, turnID: info.TurnID},
 		hooks.PostToolBatch, "", info.WorkspacePath, hooks.Payload{SessionID: info.SessionID, TurnID: info.TurnID, ToolCalls: calls})
 	if len(res.Context) > 0 {
-		out.Context = []string{additionalContextText(hooks.PostToolBatch, res.Context)}
+		out.Context = []string{systemReminder(additionalContextText(hooks.PostToolBatch, res.Context))}
 	}
 	if res.Blocked {
 		out.Stop = true
@@ -578,6 +606,11 @@ func (m *Module) worktreeHookFor(ctx context.Context, sessionID, workspacePath s
 	return &worktreeHooks{m: m, sessionID: sessionID, snap: snap}
 }
 
+// CreatesWorktrees implements workspace.CreateHook.
+func (w *worktreeHooks) CreatesWorktrees() bool {
+	return len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) > 0
+}
+
 // CreateWorktree runs the WorktreeCreate hooks: the worktree is the last
 // non-empty stdout line of the first hook that succeeds (or its
 // hookSpecificOutput.worktreePath); a relative path is taken from cwd.
@@ -633,8 +666,12 @@ func (w *worktreeHooks) RemoveWorktree(ctx context.Context, cwd, path string) (b
 	if !made && len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) == 0 {
 		return false, nil
 	}
+	at := cwd
+	if workspace.IsLeaving(ctx) {
+		at = path
+	}
 	res := w.m.run(ctx, w.snap, hookRun{log: w.logSession(), cannotBlock: "WorktreeRemove hooks cannot block"}, hooks.WorktreeRemove, "", cwd, hooks.Payload{
-		SessionID: w.sessionID, Cwd: cwd, WorktreePath: path,
+		SessionID: w.sessionID, Cwd: at, WorktreePath: path,
 	})
 	for _, o := range res.Outcomes {
 		if o.ExitCode != 0 {

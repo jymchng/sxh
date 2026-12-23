@@ -22,7 +22,7 @@ const (
 	NoBackground = "In-process teammates cannot spawn background agents. Use run_in_background=false for synchronous subagents."
 
 	// ProtocolOff: a structured message without agent teams.
-	ProtocolOff = "Structured team-protocol messages are only available with agent teams enabled."
+	ProtocolOff = "<tool_use_error>InputValidationError: SendMessage failed due to the following issue:\nThe parameter `message` type is expected as `string` but provided as `object`</tool_use_error>"
 
 	// Shutdown texts.
 	ShutdownRequestSent    = "Shutdown request sent to %s. Request ID: %s"

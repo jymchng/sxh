@@ -76,6 +76,19 @@ func (s *Services) withMainAgent(sess *session.Session) (*session.Session, strin
 	if len(p) > maxSystemPrompt {
 		p = p[:maxSystemPrompt]
 	}
+	if def.Source == agents.SourceBuiltin {
+		// Claude Code 2.1.354 (live, --agent claude and Explore): under
+		// -p a built-in agent keeps the default prompt and brings its
+		// tools and model alone; in the terminal the claude agent's text
+		// follows the default prompt and another's replaces it.
+		if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+			return &cp, ""
+		}
+		if def.AppendPrompt {
+			cp.Config[ConfigAppendSystemPrompt] = joinAppend(p, cp.Config[ConfigAppendSystemPrompt])
+			return &cp, ""
+		}
+	}
 	return &cp, p
 }
 

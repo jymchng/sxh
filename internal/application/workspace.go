@@ -114,11 +114,11 @@ func (m *workspaceModule) Init(s *Services) error {
 		// prompt's session sections; the instruction files, the git
 		// status (no attribution: an owner decision) at the start of the first user
 		// message; the output style and the language in notices.
-		Sections:            []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
+		Sections:            []agent.Section{{Kind: "memory", Build: m.memorySection}},
 		ContextBuilders:     []agent.ContextBuilder{s.doneMeansMergedSection},
 		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.autoMemoryContext, m.gitStatusContext},
 		Notices:             m.notices(),
-		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook},
+		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook, m.s.slow.afterCall},
 		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.recallBoundary},
 		BeforeToolCall:      []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
@@ -1472,7 +1472,7 @@ func (m *workspaceModule) nestedNotice(ctx context.Context, info agent.TurnInfo,
 		}
 		paths = append(paths, f.Path)
 		if !had[f.Path] {
-			texts = append(texts, "Contents of "+f.Path+":\n\n"+strings.TrimSpace(f.Content))
+			texts = append(texts, "Contents of "+f.Path+":\n\n"+f.Raw)
 		}
 	}
 	if len(texts) == 0 {
@@ -1625,6 +1625,9 @@ func (s *Services) activateInstructions(ctx context.Context, sess *session.Sessi
 		if isFresh[f.Path] || isFresh[f.ImportedBy] {
 			loaded = append(loaded, f)
 		}
+	}
+	for _, f := range loaded {
+		noteInstructionFile(sess.ID, f.Path)
 	}
 	payload := map[string]any{"trigger": "path", "touched": path, "files": fileRefs(loaded)}
 	for k, v := range extra {

@@ -2849,8 +2849,8 @@
   },
   "TOOL-02": {
     "status": "done",
-    "impl": "internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go)",
-    "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate; internal/tools/builtin: TestGrepEndOfLineInCRLFFile",
+    "impl": "internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go); grep_rust.go (patterns as ripgrep reads them)",
+    "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate; internal/tools/builtin: TestGrepEndOfLineInCRLFFile; internal/tools/builtin: TestSearchAnswersAsClaudeCode354, TestGlobLetters",
     "notes": "Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md. | Gap wave P4 (2026-12-13): D346-14: Grep `$` matches at the end of CRLF lines. S346-02: Claude Code's refusals of a backreference, a look-around and a NUL pattern (TestGrepPatternsClaudeCodeRefuses)."
   },
   "TOOL-10": {
@@ -2964,8 +2964,8 @@
   "TOOL-32": {
     "status": "done",
     "impl": "internal/tools/builtin/process.go (processStop, stopMonitor); internal/tools/context.go (ResourceKey alternatives); internal/tui/hub/rows.go",
-    "tests": "internal/server: TestE1AgentProcessToolsStayInTheirSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "tests": "internal/server: TestE1AgentProcessToolsStayInTheirSession; internal/tui/hub: TestStopTaskRow; tests/parity: TestTold (task-stop)",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md. OWN-112: the JSON result of 2.1.354."
   },
   "TOOL-33": {
     "status": "done",
@@ -5701,7 +5701,7 @@
   },
   "AGENT-36": {
     "impl": "internal/application/agents_handback.go; internal/tools/builtin/handback.go; internal/runtime/agent (DataEndsTurn)",
-    "notes": "Built from Claude Code 2.1.339's bundle texts; the tool could not be captured from an isolated Claude Code (docs/differences-from-cc.md).",
+    "notes": "The texts are Claude Code 2.1.354's; it offers the tool in auto mode only (docs/differences-from-cc.md).",
     "status": "done",
     "tests": "internal/agents/handback_l3_test.go: TestSubagentHandbackDeliversReport, TestSubagentHandbackEnforcedThenNoReport, TestSubagentHandbackNotInHeadless; internal/application/agents_handback_test.go: TestHandbackText"
   },
@@ -7696,6 +7696,12 @@
     "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
     "status": "done",
     "tests": "internal/history: TestL3QueuedPromptAfterAStopCarriesTheReminder, TestL3BackgroundReportAfterAStopCarriesTheReminder; internal/runtime/agent: TestTaskStopByClaudeIsNotARefusal, TestTaskStopEndsTheSubagentsBackgroundCommands; internal/extensions/module: TestSubagentStopBlocksAHandback"
+  },
+  "AGENT-39": {
+    "impl": "internal/ccprompt; internal/application (agents.go, notices.go, automode.go, forward_words.go, plan_slug.go, slowcommand.go); internal/providers/noteorder.go; internal/tools/ccdefs",
+    "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md, docs/cc-parity/captures/cc-2.1.354/told); OWN-112",
+    "status": "done",
+    "tests": "tests/parity: TestTold, TestCompareTold; internal/agents: TestRosterKeepsEndedAgents, TestSubagentMessagesItself; internal/application: TestLocalCommandOutputs354; internal/extensions/module: TestSubagentPermissionModeNotice, TestAgentPreloadedSkillsFollowThePrompt"
   },
   "CFG-24": {
     "impl": "internal/cli/doctor_machine.go, purge.go; internal/sxhhome; internal/settings; internal/history",

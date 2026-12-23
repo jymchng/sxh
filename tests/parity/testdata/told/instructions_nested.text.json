@@ -1,0 +1,39 @@
+{
+ "run": "instructions/nested.text",
+ "conversations": [
+  {
+   "opening": "truetext parity instr",
+   "model": "claude-opus-5-6",
+   "requests": 4,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text \u003csystem-reminder\u003e\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow the … 14de1c466be87dedc1662098ef7a0789d67e43a9484ece611a4614c6d75ba92f … do thing 54\n- Rule number 55 says do thing 55\n- Rule number 56 says do thing 56\n- Rule number 57 says do thing 57\n- Rule number 58 says do thing 58\n- Rule number 59 says do thing 59\n\u003c/system-reminder\u003e",
+    "user text parity instr",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 8897c369ba3b4c908752804afd5549553f6739acf9d6afa21860d50f38985a05 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Read {\"file_path\":\"\u003cws\u003e/sub/a.txt\"}",
+    "user result text 1\ta\n2\t",
+    "user text \u003csystem-reminder\u003e\nContents of \u003cws\u003e/sub/CLAUDE.md:\n\n# sub\nrule s\n\n\u003c/system-reminder\u003e",
+    "assistant call Bash {\"command\":\"sed -i 's/rule s/rule t/' sub/CLAUDE.md\",\"description\":\"Run\"}",
+    "user result text [This command modified 1 file you've previously read: sub/CLAUDE.md. Call Read before editing.]",
+    "system text Note: \u003cws\u003e/sub/CLAUDE.md changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\t# sub\n2\trule t",
+    "assistant call Edit {\"file_path\":\"\u003cws\u003e/sub/CLAUDE.md\",\"new_string\":\"rule u\",\"old_string\":\"rule t\",\"replace_all\":false}",
+    "user result text The file \u003cws\u003e/sub/CLAUDE.md has been updated successfully. (file state is current in your context — no need to Read it back)"
+   ]
+  }
+ ]
+}

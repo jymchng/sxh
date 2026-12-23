@@ -1054,21 +1054,19 @@ sxh ships these four of Claude Code 2.1.339's bundled skills, in its listing ord
 - **plugin-authoring** is Claude Code's text and files (about 1.5 MB), with `sxh plugin validate`, `sxh --debug` and `sxh -p`, and the mods folder `~/.sxh/dev-mods/<session>/`. sxh-daemon's mod engine (`internal/mods`) runs what the skill describes: hooks modules, `$.ui`, hot reloading of the dev-mods folder and `sxh plugin test`. Claude Code words one paragraph by the session's surface; sxh always uses its print-mode wording.
 - **init** is listed as "Initialize a new AGENTS.md file with codebase documentation" and its prompt writes AGENTS.md (owner decision). With `CLAUDE_CODE_NEW_INIT` (`SXH_NEW_INIT`) it is Claude Code's interactive variant, "Initialize new AGENTS.md file(s) and optional skills/hooks with codebase documentation", whose prompt (captured from 2.1.339) names AGENTS.md, CLAUDE.local.md and `.sxh/`. The TUI has no /init of its own: the skill is the command.
 
-## SubagentHandback is on in interactive sessions (best guess 2026-12-10; owner decision, 2026-12-18)
+## SubagentHandback is on in interactive sessions (owner decision, 2026-12-18)
 
-Claude Code 2.1.339's SubagentHandback tool could not be captured from an
-isolated Claude Code (it stays off without a claude.ai login). sxh builds
-it from the bundle's texts: on by default for the subagents of an
-interactive session, off under `-p`, for teammates and for workflow and
-remote agents, and off with `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`,
-`SXH_DISABLE_SUBAGENT_HANDBACK` or `agents.disable_subagent_handback`.
-The enforcement text, the 2-space indent of the report, the second-call
-refusal and the SendMessage hint after the no-report notice are
-reconstructed from bundle fragments (docs/protocol/agents.md §2.6).
-The owner decided on 2026-12-18 that it stays on (parity harness entries
-`b-handback`, `b-handback-notice`). A fork of a main conversation is not
-offered it (owner decision, 2026-12-20, OWN-094): signed in, Claude Code
-2.1.351's fork sends its parent's tools and no hand-back reminder.
+Claude Code 2.1.354 offers a subagent SubagentHandback in auto mode, in
+the terminal and under `-p`, and in no other mode (live, 2026-12-22:
+docs/cc-parity/captures/cc-2.1.354/told, zfe and zfh). sxh offers it to the
+subagents of an interactive session in every permission mode: the owner
+decided on 2026-12-18 that it stays on (parity harness entries
+`b-handback`, `b-handback-notice`). It is off with
+`CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`, `SXH_DISABLE_SUBAGENT_HANDBACK`
+or `agents.disable_subagent_handback`. As in Claude Code, teammates,
+workflow and remote agents, forks and forked skills have none, its texts
+and its place in the tools are the same, and an agent whose own background
+work still runs is not reminded of it.
 
 ## Environment of the processes a session starts (owner decision, 2026-12-10)
 
@@ -1310,15 +1308,21 @@ Code's changelog or on a few strings: the rule itself is bytecode.
 
 ## Worktree and cross-session tool texts (W-20, adapted)
 
-EnterWorktree, ExitWorktree and SendMessage keep Claude Code's structure,
-but their texts describe sxh (docs/cc-parity/diff-2.1.346-2.1.351.md
-W-20): worktrees in `.sxh-worktrees/` of the repository on branch
-`worktree-<name>` (setting `worktree.base_ref`), no WorktreeCreate or
-WorktreeRemove hooks, no refusal for running tasks, no pinned-agent
-switching; SendMessage reaches the agents and sessions of this daemon
-(`ses_…` ids, `<agent_message from_session="…">`), not Claude Code's
-other machines, Remote Control and cloud sessions or their delivery and
-idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
+EnterWorktree, ExitWorktree and SendMessage are Claude Code 2.1.354's, with
+these differences in what the model is told:
+
+- worktrees are in `.sxh-worktrees/` of the repository (setting
+  `worktree.base_ref`), and leaving sxh in one asks nothing, so "On session
+  exit, … the user will be prompted to keep or remove it" is left out;
+- SendMessage reaches the agents and sessions of this daemon (`ses_…` ids,
+  `<agent_message from_session="…">`), not Claude Code's other machines,
+  Remote Control and cloud sessions or their delivery and idle notices
+  (parity harness entry `b-w20-worktree-sendmessage`);
+- the older parameter names and the ids `sxh` prints are accepted beside
+  Claude Code's;
+- a session without a name is `<folder>-<MMDD-HHMM>` in ListAgents, Claude
+  Code's `<folder>-<two hex digits>`;
+- Cron's texts say that a session-only job "dies when sxh-daemon exits".
 
 ## stream-json init of sxh -p (observed 2026-12-18)
 

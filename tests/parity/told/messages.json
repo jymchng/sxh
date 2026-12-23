@@ -1,0 +1,312 @@
+{
+ "name": "messages",
+ "description": "Messages between agents",
+ "prompt": "parity send",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Agent,SendMessage,ListAgents,TaskStop"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "slow",
+    "match": {
+     "prompt": "child slow",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 12; echo slow",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "slow2",
+    "match": {
+     "prompt": "child slow"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "slow child done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "fast",
+    "match": {
+     "prompt": "child fast"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "fast child done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "parity send",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:SendMessage,TaskStop,ListAgents",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "parity send",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "slow one",
+        "prompt": "child slow",
+        "name": "turtle",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "parity send",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "fast one",
+        "prompt": "child fast",
+        "name": "hare",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "parity send",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m4",
+    "match": {
+     "prompt": "parity send",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ListAgents",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "m5",
+    "match": {
+     "prompt": "parity send",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "turtle",
+        "message": "do more",
+        "summary": "ask for a bit more"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m6",
+    "match": {
+     "prompt": "parity send",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "hare",
+        "message": "do more",
+        "summary": "ask for a bit more"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m7",
+    "match": {
+     "prompt": "parity send",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 2; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m8",
+    "match": {
+     "prompt": "parity send",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "turtle",
+        "message": "again",
+        "summary": "ask for a bit more"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m9",
+    "match": {
+     "prompt": "parity send",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 14; true",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m10",
+    "match": {
+     "prompt": "parity send",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "SendMessage",
+       "input": {
+        "to": "turtle",
+        "message": "late",
+        "summary": "ask for a bit more"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m11",
+    "match": {
+     "prompt": "parity send",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ }
+}

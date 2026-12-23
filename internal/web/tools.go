@@ -342,9 +342,6 @@ func (t *SearchTool) Validate(_ context.Context, input json.RawMessage) string {
 	if in.Query == "" {
 		return "Error: Missing query"
 	}
-	if len([]rune(in.Query)) < 2 {
-		return "query: String must contain at least 2 character(s)"
-	}
 	if len(in.AllowedDomains) > 0 && len(in.BlockedDomains) > 0 {
 		return "Error: Cannot specify both allowed_domains and blocked_domains in the same request"
 	}

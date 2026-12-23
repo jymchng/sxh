@@ -69,7 +69,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 	if !strings.Contains(scribeReqs[0].System, "You take notes.\n\n# Persistent Agent Memory\n\nYou have a persistent, file-based memory system at `"+agentDir+"/`") {
 		t.Fatalf("scribe lacks its agent scope:\n%s", scribeReqs[0].System)
 	}
-	if got := toolResultText(scribeReqs[1].Messages[len(scribeReqs[1].Messages)-1]); strings.Contains(strings.ToLower(got), "error") {
+	if got := lastToolResult(scribeReqs[1]); strings.Contains(strings.ToLower(got), "error") {
 		t.Fatalf("memory write in the agent scope: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(agentDir, "MEMORY.md")); err != nil {

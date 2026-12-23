@@ -80,7 +80,6 @@ func (m *Module) Init(s *application.Services) error {
 		})
 	}
 	s.AddHooks(&agent.Hooks{
-		ToolFilters:      []agent.ToolFilter{m.filterTools},
 		UnavailableTexts: map[string]string{builtin.ToolExitPlanMode: notInPlanMode},
 	})
 	return nil
@@ -112,25 +111,6 @@ func (c committer) Commit(ctx context.Context, sessionID string, fn func(tx *sql
 	}
 	_, err := c.ev.Commit(ctx, sessionID, fn, out...)
 	return err
-}
-
-// filterTools offers EnterPlanMode only outside plan mode. ExitPlanMode
-// is offered in every mode, as Claude Code 2.1.351 lists it (parity
-// harness: agentbg.tui, teams.tui, permtool in default mode); outside
-// plan mode it answers notInPlanMode.
-func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
-	hide := ""
-	if err == nil && mode == permissions.ModePlan {
-		hide = builtin.ToolEnterPlanMode
-	}
-	out := defs[:0:0]
-	for _, d := range defs {
-		if d.Name != hide {
-			out = append(out, d)
-		}
-	}
-	return out
 }
 
 // notInPlanMode answers ExitPlanMode outside plan mode (Claude Code's

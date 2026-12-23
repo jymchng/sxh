@@ -1,0 +1,107 @@
+{
+ "name": "skill-asks",
+ "description": "Skill calls that ask, under -p",
+ "prompt": "parity sk",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--permission-mode",
+  "acceptEdits"
+ ],
+ "timeout": 90,
+ "script": {
+  "rules": [
+   {
+    "name": "m0",
+    "match": {
+     "prompt": "parity sk",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "osk"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m1",
+    "match": {
+     "prompt": "parity sk",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "psk"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m2",
+    "match": {
+     "prompt": "parity sk",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "update-config",
+        "args": "a b"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "m3",
+    "match": {
+     "prompt": "parity sk",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "files": {
+  ".claude/skills/osk/SKILL.md": "---\nname: osk\ndescription: Own skill\nallowed-tools: Bash(ls *)\n---\nDo it.\n",
+  ".claude/skills/psk/SKILL.md": "---\nname: psk\ndescription: Plain skill\n---\nDo it plainly.\n"
+ }
+}

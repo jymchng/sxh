@@ -268,8 +268,11 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 		want    string
 		code    int
 	}{
-		// The owner's capture: the command kills its own shell (SIGTERM).
-		{`kill -TERM $$`, "Exit code 143", 143},
+		// The command kills its own shell: Claude Code 2.1.354 (live,
+		// zsig); 143 after SIGTERM in the owner's older capture.
+		{`kill -TERM $$`, "Exit code 144", 144},
+		{`kill -9 $$`, "Exit code 1", 1},
+		{`kill -INT $$`, "Exit code 1", 1},
 		{`exit 143`, "Exit code 143", 143},
 		{`exit 3`, "Exit code 3", 3},                                    // "Exit code 3"
 		{`false`, "Exit code 1", 1},                                     // "Exit code 1"

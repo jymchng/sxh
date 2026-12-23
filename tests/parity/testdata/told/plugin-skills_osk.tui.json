@@ -1,0 +1,34 @@
+{
+ "run": "plugin-skills/osk.tui",
+ "conversations": [
+  {
+   "opening": "truetext \u003ccommand-message\u003eosk\u003c/command-message\u003e\n\u003ccommand-name\u003e/osk\u003c/command-name",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "AskUserQuestion",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are \u003cproduct\u003e, a CLI for Claude.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 6830463d1623aab4cb5fb2f013e63b852d0f33c93852ffd839cbd45d653acf77 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text \u003ccommand-message\u003eosk\u003c/command-message\u003e\n\u003ccommand-name\u003e/osk\u003c/command-name\u003e",
+    "user text Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/osk\n\nDo it. ",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 872192e29add26d6e5130375e267d93617ff8ab25b88f60ea2498a4472d2fc9d … te tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.\n\nToday's date.",
+    "assistant text ok done",
+    "user text now two"
+   ]
+  }
+ ]
+}

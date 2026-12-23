@@ -1,0 +1,71 @@
+{
+ "name": "slash-commands",
+ "description": "Prompts of the built-in slash commands",
+ "prompt": "/doctor",
+ "modes": [
+  "text"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ],
+  "default": {
+   "content": [
+    {
+     "type": "text",
+     "text": "ok done"
+    }
+   ]
+  }
+ },
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": ""
+ },
+ "variants": [
+  {
+   "name": "init",
+   "prompt": "/init"
+  },
+  {
+   "name": "code-review",
+   "prompt": "/code-review"
+  },
+  {
+   "name": "simplify",
+   "prompt": "/simplify"
+  },
+  {
+   "name": "run",
+   "prompt": "/run"
+  },
+  {
+   "name": "steward",
+   "prompt": "/steward"
+  },
+  {
+   "name": "schedule",
+   "prompt": "/schedule"
+  },
+  {
+   "name": "skill-doctor",
+   "prompt": "/skill-doctor"
+  }
+ ]
+}

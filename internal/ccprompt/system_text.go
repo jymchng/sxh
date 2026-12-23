@@ -14,6 +14,11 @@ const (
 	// every subagent. Claude Code: "You are a Claude agent, built on
 	// Anthropic's Claude Agent SDK."
 	IdentityAgent = "You are a Claude agent, built on " + Product + "."
+	// IdentityAgentAppend opens a headless session's prompt when
+	// something is appended to it (--append-system-prompt). Claude Code
+	// 2.1.354: "You are Claude Code, Anthropic's official CLI for
+	// Claude, running within the Claude Agent SDK."
+	IdentityAgentAppend = "You are " + Product + ", a CLI for Claude, running within the Claude Agent SDK."
 )
 
 // Openings of the static part (bundle Foo).

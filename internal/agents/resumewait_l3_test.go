@@ -27,7 +27,7 @@ func TestSendMessageWaitsForTheResumedAgent(t *testing.T) {
 			ok + "  <tools-used-before-summary>Read</tools-used-before-summary>\n  \n" + handback.Frame + "\n  read it"},
 		{"failure", true, []fake.ScriptStep{{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "bad thing"}}},
 			`{"success":false,"message":"Agent \"AGENT\" was resumed but failed while running: `},
-		{"background tasks on", false, []fake.ScriptStep{text("second report")}, "Resumed "},
+		{"background tasks on", false, []fake.ScriptStep{text("second report")}, `{"success":true,"message":"Resuming agent the-job","resumedAgentId":"AGENT","pin":{"id":"AGENT",`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := start(t, func(c *config.Config) { c.Agents.DisableBackgroundTasks = tc.disabled })

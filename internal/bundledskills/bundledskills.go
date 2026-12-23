@@ -30,6 +30,7 @@ package bundledskills
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -78,6 +79,13 @@ type Skill struct {
 	SurvivesKillSwitch bool
 	// Files are the skill's reference files, by slash path ("" none).
 	Files string
+	// TerminalFiles gives the files only to a session a terminal draws: a
+	// -p run has their text in the prompt (Claude Code's update-config,
+	// 2.1.354, live, zst).
+	TerminalFiles bool
+	// TerminalText rewrites the files for a session a terminal draws (nil
+	// when every session has the same files).
+	TerminalText *strings.Replacer
 	// Gate names the switch a skill that ships off waits for ("" for a
 	// skill that is always offered): GateGit, GateCowork, GateEvalBuilder.
 	Gate string
@@ -222,8 +230,8 @@ func (s Skill) Render(args string, facts Facts) string {
 
 // RenderWith is Render with the whole Env given (Dir is filled here).
 func (s Skill) RenderWith(env Env) string {
-	if s.Files != "" {
-		if dir, err := Extract(s); err == nil {
+	if s.FilesFor(env.Facts) {
+		if dir, err := ExtractFor(s, env.Facts); err == nil {
 			env.Dir = dir
 		}
 	}
@@ -232,6 +240,20 @@ func (s Skill) RenderWith(env Env) string {
 		out = "Base directory for this skill: " + env.Dir + "\n\n" + out
 	}
 	return out
+}
+
+// FilesFor reports whether an invocation with these facts names the
+// skill's files.
+func (s Skill) FilesFor(facts Facts) bool {
+	if s.Files == "" || !s.TerminalFiles {
+		return s.Files != ""
+	}
+	return inTerminal(facts)
+}
+
+func inTerminal(facts Facts) bool {
+	t, ok := facts.(TerminalFacts)
+	return ok && t.Terminal()
 }
 
 // FileList returns the skill's files by slash path.
@@ -274,19 +296,31 @@ func extractRoot() string {
 	return rootDir
 }
 
-// Extract writes the skill's files (once per process; again when the
+// Extract writes the files a -p session gets; see ExtractFor.
+func Extract(s Skill) (string, error) { return ExtractFor(s, nil) }
+
+// ExtractFor writes the skill's files for a session (once per process; again when the
 // directory was removed) and returns their directory. Directories are
 // 0700 and files 0600, as in Claude Code; an existing file must hold the
 // same content.
-func Extract(s Skill) (string, error) {
+func ExtractFor(s Skill, facts Facts) (string, error) {
 	files := s.FileList()
 	if len(files) == 0 {
 		return "", errors.New("no files")
 	}
 	rootMu.Lock()
 	defer rootMu.Unlock()
-	dir := filepath.Join(extractRoot(), s.Name)
-	if d, ok := written[s.Name]; ok {
+	root, key := extractRoot(), s.Name
+	if s.TerminalText != nil && inTerminal(facts) {
+		// A directory of their own: both kinds of session run at once.
+		sum := sha256.Sum256([]byte(root))
+		root, key = filepath.Join(filepath.Dir(root), hex.EncodeToString(sum[:16])), key+" terminal"
+		for rel, body := range files {
+			files[rel] = s.TerminalText.Replace(body)
+		}
+	}
+	dir := filepath.Join(root, s.Name)
+	if d, ok := written[key]; ok {
 		if _, err := os.Stat(d); err == nil {
 			return d, nil
 		}
@@ -310,7 +344,7 @@ func Extract(s Skill) (string, error) {
 			return "", err
 		}
 	}
-	written[s.Name] = dir
+	written[key] = dir
 	return dir, nil
 }
 

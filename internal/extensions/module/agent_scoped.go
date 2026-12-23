@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
-	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // A subagent's own extensions, from its agent definition (Claude Code's
@@ -58,25 +58,15 @@ func withAgentServers(dynamic, raw string) string {
 	return string(b)
 }
 
-// NoticeAgentSkills is the notice kind of a subagent's preloaded skills.
-const NoticeAgentSkills = "agent_skills"
-
-// agentSkillsNotice preloads a subagent's frontmatter skills into its
-// context once, as Claude Code does: per skill, its loading metadata,
-// then its content.
-func (m *Module) agentSkillsNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
-	if announced != "" || info.SessionID == "" {
-		return "", announced, nil
-	}
-	sess, err := m.app.SessionGet(ctx, info.SessionID)
-	if err != nil || sess.Config[application.ConfigAgentSkills] == "" {
-		return "", announced, nil
-	}
+// agentSkillBlocks are a subagent's frontmatter skills as they follow its
+// prompt in its first message: per skill, its loading metadata, then its
+// content (Claude Code 2.1.354, live, zfm_preload).
+func (m *Module) agentSkillBlocks(ctx context.Context, sess *session.Session) []string {
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, false)
 	if snap == nil || snap.off {
-		return "", "done", nil
+		return nil
 	}
-	var parts []string
+	var blocks []string
 	for _, name := range strings.Split(sess.Config[application.ConfigAgentSkills], ",") {
 		name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 		if name == "" {
@@ -87,13 +77,13 @@ func (m *Module) agentSkillsNotice(ctx context.Context, info agent.TurnInfo, ann
 			m.app.Logger().Warn("agents: a skill named in the agent definition was not found", "session", sess.ID, "skill", name)
 			continue
 		}
-		prompt, err := extensions.SkillPromptWith(m.withVars(ctx, sess.ID, snap, sk), "", snap.shellFor(m.shellRunner(ctx, sess.ID, info.TurnID, "", "skill:"+sk.Name, nil, sk.AllowedTools...)))
+		prompt, err := extensions.SkillInvocationPrompt(m.withVars(ctx, sess.ID, snap, sk), "", snap.shellFor(m.shellRunner(ctx, sess.ID, "", "", "skill:"+sk.Name, nil, sk.AllowedTools...)))
 		if err != nil {
 			continue
 		}
-		parts = append(parts, skillLoadingMetadata(sk.Name)+"\n\n"+prompt)
+		blocks = append(blocks, skillLoadingMetadata(sk.Name), prompt+"\n")
 	}
-	return strings.Join(parts, "\n\n"), "done", nil
+	return blocks
 }
 
 // skillLoadingMetadata is Claude Code's formatSkillLoadingMetadata.

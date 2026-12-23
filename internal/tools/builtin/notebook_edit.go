@@ -110,7 +110,7 @@ func (t *notebookEdit) check(ctx context.Context, loc workspace.Location, a note
 		return ln, "new_source is required."
 	}
 	if filepath.Ext(loc.Abs) != ".ipynb" {
-		return ln, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the Edit tool."
+		return ln, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the FileEdit tool."
 	}
 	if a.EditMode == "insert" && a.CellType == "" {
 		return ln, "Cell type is required when using edit_mode=insert."

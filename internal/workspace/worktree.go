@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -74,9 +73,7 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 	if h := worktreeHookFrom(ctx); h != nil {
 		name := spec.Name
 		if name == "" {
-			var b [4]byte
-			_, _ = rand.Read(b[:])
-			name = "wt-" + hex.EncodeToString(b[:])
+			name = WorktreeSlug()
 		}
 		path, handled, err := h.CreateWorktree(ctx, spec.Repo, name)
 		if err != nil {
@@ -96,11 +93,7 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 	}
 	name := spec.Name
 	if name == "" {
-		var b [4]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			return WorktreeResult{}, err
-		}
-		name = "wt-" + hex.EncodeToString(b[:])
+		name = WorktreeSlug()
 	}
 	if !worktreeNameRE.MatchString(name) || strings.Contains(name, "..") || strings.HasSuffix(name, ".lock") {
 		return WorktreeResult{}, fmt.Errorf("workspace: invalid worktree name %q", name)

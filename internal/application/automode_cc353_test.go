@@ -98,7 +98,7 @@ func TestAutoModeExitNoticeByModel(t *testing.T) {
 		{"claude-sonnet-5", true, head + ask},
 		{"claude-opus-4-6", true, head + ask},
 	} {
-		if got := AutoModeExitNoticeFor(c.model, c.legacy); got != c.want {
+		if got := AutoModeExitNoticeFor(c.model, c.legacy, true); got != c.want {
 			t.Errorf("%s legacy=%v: %q", c.model, c.legacy, got)
 		}
 	}

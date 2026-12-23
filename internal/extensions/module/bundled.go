@@ -693,15 +693,12 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		return dto.SkillRun{}, invalid("skill %q runs in the conversation; render it with commands.render and submit the prompt", sk.Name)
 	}
 	name := m.app.FreeSubagentName(ctx, sessionID, sk.Name)
-	line := "/" + sk.Name
-	if a := strings.TrimSpace(arguments); a != "" {
-		line += " " + a
-	}
+	line := skillLine(sk.Name, arguments)
 	if r.review != nil {
 		m.expectReview(sessionID, name, *r.review)
 	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx),
+		Description: line, TypedLine: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx), Skill: sk.Name,
 	})
 	if err != nil || res.IsError {
 		m.dropExpectedReview(sessionID, name)
@@ -720,7 +717,12 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		// foreground, and its result is shown formatted (Claude Code's
 		// formatForegroundForkResult).
 		out.Result = foregroundText(res.Output)
-		if r.format {
+		if skillRaw(ctx) {
+			// Print mode's text and json output: the filtered list as the
+			// reviewer wrote it (live 2.1.354).
+			m.takeAllHidden(out.ChildSessionID)
+			out.Result = strings.TrimPrefix(out.Result, codereview.SecondLookNotFinished+"\n\n")
+		} else if r.format {
 			out.Result = codereview.FormatReviewResult(out.Result, m.takeAllHidden(out.ChildSessionID))
 		}
 	}
@@ -737,7 +739,7 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 // foreground subagent whose result is the tool's (Claude Code formats a
 // forked result only for a command the user ran in the foreground).
 func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, arguments string) builtin.LoadedSkill {
-	out := builtin.LoadedSkill{Name: sk.Name, Source: "bundled:" + sk.Name}
+	out := builtin.LoadedSkill{Name: sk.Name, Source: "bundled:" + sk.Name, AllowedTools: len(sk.AllowedTools)}
 	if sk.Name == codereview.SecurityName {
 		cc, inCall := tools.CallFrom(ctx)
 		var run extensions.ShellFunc
@@ -760,16 +762,24 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 	out.Prompt = r.prompt
 	cc, inCall := tools.CallFrom(ctx)
 	if r.fork && inCall {
-		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{
-			Description: "skill " + sk.Name, Prompt: r.prompt, Effort: r.effort,
-		})
+		req := builtin.TaskRequest{
+			Description: skillLine(sk.Name, arguments), Prompt: r.prompt, Effort: r.effort, Skill: sk.Name,
+		}
+		if l.m.forksInBackground(ctx, l.sessionID) {
+			req.Background, req.Name = true, l.m.app.FreeSubagentName(ctx, l.sessionID, sk.Name)
+		}
+		res, err := l.m.app.RunSubagent(ctx, req)
 		if err != nil {
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
 		}
 		if res.Data == nil {
 			res.Data = map[string]any{}
 		}
-		res = forkedSkillResult(sk.Name, "", res)
+		if bg, _ := res.Data["background"].(bool); bg && !res.IsError {
+			res.Output = forkedSkillLaunched(sk.Name, "", req.Name)
+		} else {
+			res = forkedSkillResult(sk.Name, "", res)
+		}
 		res.Data["name"], res.Data["context"] = sk.Name, "fork"
 		out.Result = &res
 		return out

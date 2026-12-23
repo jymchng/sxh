@@ -1,0 +1,207 @@
+{
+ "name": "agent-definitions",
+ "description": "Preloaded skills, and agents without auto mode",
+ "prompt": "x",
+ "modes": [
+  "tui"
+ ],
+ "timeout": 80,
+ "files": {
+  ".claude/skills/fsk/SKILL.md": "---\nname: fsk\ndescription: Fork skill\ncontext: fork\nagent: nosuchagent\n---\nFork body $ARGUMENTS\n",
+  ".claude/agents/pre.md": "---\nname: pre\ndescription: preloads\nskills: inl\n---\nYou are PRE.\n",
+  ".claude/skills/inl/SKILL.md": "---\nname: inl\ndescription: Inline skill\n---\nInline body $ARGUMENTS\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "notools",
+    "match": {
+     "tools": false
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "<severity>0</severity>"
+      }
+     ]
+    }
+   },
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "sub do"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "pp",
+    "match": {
+     "prompt": "zfw pre",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "pre"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "rv",
+    "match": {
+     "prompt": "zfw review",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "code-review",
+        "args": "low"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a",
+    "match": {
+     "prompt": "zfw agent",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s",
+    "match": {
+     "prompt": "zfw skill",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "fsk",
+        "args": "by model"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 2500
+  }
+ ],
+ "variants": [
+  {
+   "name": "noagentp",
+   "prompt": "zfw skill please",
+   "settings": {
+    "hooks": {
+     "PreToolUse": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "modes": [
+    "text"
+   ],
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  },
+  {
+   "name": "preload",
+   "prompt": "zfw pre please",
+   "settings": {
+    "hooks": {
+     "PreToolUse": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "modes": [
+    "text"
+   ],
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  }
+ ]
+}

@@ -422,7 +422,7 @@ func TestWakeup(t *testing.T) {
 		t.Fatalf("wake-up fired %d", n)
 	}
 	f := h.fired[0]
-	if !strings.Contains(f.input, "check the build again") || !strings.HasPrefix(f.input, "[scheduled wake-up") || f.meta[MetaKind] != KindWakeup {
+	if f.input != "check the build again" || f.meta[MetaKind] != KindWakeup {
 		t.Fatalf("wake-up input: %+v", f)
 	}
 	if cur := h.get(sch.ID); cur.EndReason != EndCompleted || cur.RunCount != 1 {

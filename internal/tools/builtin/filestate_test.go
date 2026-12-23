@@ -52,10 +52,10 @@ func TestEditWriteUnreadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated := "The file a.txt has been updated successfully."
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != updated {
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != updated+unseenEditHead+"\n[your edit]\n2\ttwo" {
 		t.Fatalf("edit unread: %+v", res)
 	}
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError || res.Output != updated {
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError || res.Output != updated+unseenEditHead+"\n1\t1" {
 		t.Fatalf("second edit, still unseen: %+v", res)
 	}
 	if data, _ := os.ReadFile(p); string(data) != "1\n2\n" {
@@ -334,8 +334,10 @@ func TestCatCountsAsRead(t *testing.T) {
 	if res := call("Edit", map[string]any{"path": "h.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != "The file h.txt has been updated successfully." {
 		t.Fatalf("after head: %+v", res)
 	}
-	for cmd, want := range map[string]bool{"cat c.txt": true, "cat -n c.txt": false, "cat c.txt | wc": false, "cat a b": false, "tac c.txt": false} {
-		if got := catFile(cmd, ws.Root()) != ""; got != want {
+	for cmd, want := range map[string]bool{"cat c.txt": true, "cat -n c.txt": true, "nl c.txt": true, "cat c.txt; true": true, "head -5 c.txt": true, "head -n 5 c.txt": true, "tail -5 c.txt": true, "sed -n '2,4p' c.txt": true, "sed -n 2,4p c.txt": true,
+		"cat c.txt | wc": false, "cat a b": false, "tac c.txt": false, "cd . && cat c.txt": false, "sed -n '/x/p' c.txt": false, "head -5 c.txt d.txt": false, "grep x c.txt": false, "sed -n 2,4p c.txt | cat": false} {
+		p, _, _ := shownFile(cmd, ws.Root())
+		if got := p != ""; got != want {
 			t.Errorf("%s: %v", cmd, got)
 		}
 	}

@@ -35,14 +35,21 @@ func hookSource(h hooks.Hook) string {
 //   - "allow" and "ask" go to the permission check (tools.HookDecision).
 func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, res hooks.Result) (*tools.Result, error) {
 	name := hooks.HookName(hooks.PreToolUse, call.Name)
+	var said []string
+	if len(res.Context) > 0 {
+		said = []string{additionalContextText(name, res.Context)}
+	}
 	if res.Blocked {
 		m.recordHookDenial(call.SessionID, call.TurnID, call.CallID, call.Name, hooks.PreToolUse, res)
-		return &tools.Result{
-			Output:  res.Reason,
+		out := &tools.Result{
+			Output:  res.Reason + blockedEnd(res),
 			IsError: true,
 			Data:    map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse},
-		}, nil
+		}
+		addHookNotes(out, said)
+		return out, nil
 	}
+	call.HookNotes = said
 	if res.Decision == "defer" {
 		if headless, _, _ := m.headlessOf(ctx, call.SessionID); headless {
 			return &tools.Result{NotRun: true, Data: map[string]any{agent.DataHookDeferred: name}}, nil
@@ -51,14 +58,15 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 		res.Decision = ""
 	}
 	if len(res.UpdatedInput) > 0 && tools.IsJSONObject(res.UpdatedInput) {
-		if refusal := tools.CheckInput(call.Name, call.Definition.InputSchema, res.UpdatedInput); refusal != "" {
+		// Fields the tool does not have are left out (D352-43).
+		updated := knownInputFields(call.Name, call.Definition.InputSchema, res.UpdatedInput)
+		if refusal := tools.CheckInput(call.Name, call.Definition.InputSchema, updated); refusal != "" {
 			msg := name + " hook returned updatedInput that failed schema validation: " +
 				strings.TrimPrefix(refusal, "InputValidationError: ") + "\n" + updatedInputNote
 			return &tools.Result{Output: msg, IsError: true, NotRun: true,
 				Data: map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse}}, nil
 		}
-		// Fields the tool does not have are left out (D352-43).
-		call.Input = knownInputFields(call.Name, call.Definition.InputSchema, res.UpdatedInput)
+		call.Input = updated
 	}
 	if res.Decision == "allow" || res.Decision == "ask" {
 		d := &tools.HookDecision{Decision: res.Decision, Reason: res.DecisionReason, Hook: name}
@@ -70,4 +78,14 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 		call.HookDecision = d
 	}
 	return nil, nil
+}
+
+// blockedEnd is stderrEnd of the hook that blocked the call.
+func blockedEnd(res hooks.Result) string {
+	for _, o := range res.Outcomes {
+		if o.Blocked {
+			return stderrEnd(o)
+		}
+	}
+	return ""
 }

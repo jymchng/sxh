@@ -52,9 +52,8 @@ func TestAnthropicAdaptiveEffortMapping(t *testing.T) {
 }
 
 func TestAnthropicBudgetEffortMapping(t *testing.T) {
-	// Claude Code's clamp: max(1024, min(max_tokens - 1, budget)), with
-	// max_tokens (32000 here) left as it is.
-	want := map[string]float64{"low": 2048, "medium": 8192, "high": 16384, "xhigh": 31999, "max": 31999}
+	// Claude Code 2.1.354 (live, yeff): max_tokens - 1 at every effort.
+	want := map[string]float64{"low": 31999, "medium": 31999, "high": 31999, "xhigh": 31999, "max": 31999}
 	for effort, budget := range want {
 		var body map[string]any
 		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), effortReq(effort, providers.ThinkingBudget))

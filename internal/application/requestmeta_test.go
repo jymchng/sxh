@@ -198,3 +198,36 @@ func TestClassifierContextCLIRules351(t *testing.T) {
 		t.Fatalf("rules.allow = %s, want %s", c.Rules.Allow, want)
 	}
 }
+
+// Claude Code 2.1.354 (live, yinstr.tui): the second prompt after a turn
+// that ended has an author of its own, and system_reminders says that it
+// answers the model; a prompt after a stopped turn has no such note.
+func TestClassifierContextHumanReply(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	ctx := context.Background()
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "s", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"permission_mode": "auto", "entrypoint": "cli"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, prompt := range []string{"first", "second"} {
+		tr, err := app.TurnSubmit(ctx, sess.ID, prompt, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, app, sess.ID, tr.ID)
+		reqs := f.Requests()
+		var c struct {
+			Reminders []map[string]string      `json:"system_reminders"`
+			Text      struct{ Typed []string } `json:"text_provenance"`
+		}
+		if err := json.Unmarshal(reqs[len(reqs)-1].Safeguards, &c); err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Text.Typed) != i+1 || len(c.Reminders) != i || i == 1 && (c.Reminders[0]["provenance"] != "human_reply" || c.Text.Typed[0] == c.Text.Typed[1]) {
+			t.Errorf("prompt %d: %+v", i+1, c)
+		}
+	}
+}

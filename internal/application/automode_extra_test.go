@@ -233,31 +233,44 @@ func TestSandboxCredentialWriteHint(t *testing.T) {
 func TestAutoModeNoticeApprovalParagraph(t *testing.T) {
 	const para = "If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often."
 	const stop = "Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
-	if got, want := AutoModeNoticeFor("claude-haiku-4-5", true), "While auto mode is active:\n\n"+para+"\n\n"+stop; got != want {
+	if got, want := AutoModeNoticeFor("claude-haiku-4-5", true, true, true), "While auto mode is active:\n\n"+para+"\n\n"+stop; got != want {
 		t.Errorf("interactive notice:\n got %q\nwant %q", got, want)
 	}
-	if got := AutoModeNoticeFor("claude-haiku-4-5", false); strings.Contains(got, para) || got != AutoModeNotice {
+	if got := AutoModeNoticeFor("claude-haiku-4-5", false, true, true); strings.Contains(got, para) || got != AutoModeNotice {
 		t.Errorf("headless notice has the paragraph: %q", got)
 	}
-	legacy := AutoModeLegacyNoticeFor(true)
+	legacy := AutoModeLegacyNoticeFor(true, true)
 	if !strings.HasSuffix(legacy, "double-check the file's contents before pushing.\n\n"+para+"\n\n"+stop) {
 		t.Errorf("interactive legacy notice: %q", legacy)
 	}
-	if AutoModeLegacyNoticeFor(false) != AutoModeLegacyNotice {
+	if AutoModeLegacyNoticeFor(false, true) != AutoModeLegacyNotice {
 		t.Error("headless legacy notice changed")
+	}
+	// Without the Bash tool (2.1.354, live, zab).
+	if got := AutoModeNoticeFor("claude-opus-5-6", true, false, true); got != "While auto mode is active:\n\n"+para {
+		t.Errorf("interactive, no Bash: %q", got)
+	}
+	if got := AutoModeNoticeFor("claude-opus-5-6", false, false, true); got != "" {
+		t.Errorf("headless, no Bash: %q", got)
+	}
+	if got := AutoModeLegacyNoticeFor(false, false); !strings.HasSuffix(got, "file's contents before pushing.") {
+		t.Errorf("legacy, no Bash: %q", got)
 	}
 }
 
 func TestAutoModeNoticeForModel(t *testing.T) {
-	opus := AutoModeNoticeFor("claude-opus-5-5", false)
+	opus := AutoModeNoticeFor("claude-opus-5-5", false, true, true)
 	if !strings.HasPrefix(opus, AutoModeNotice+"\n\nYou can do much of your work through the Bash tool when it is the simpler route:") {
 		t.Errorf("opus 5.5: %q", opus)
 	}
-	if f := AutoModeNoticeFor("claude-fable-5-1", false); !strings.HasPrefix(f, AutoModeNotice+"\n\nDo your work through the Bash tool wherever it can accomplish the job:") {
+	if got := AutoModeNoticeFor("claude-opus-5-5", false, true, false); got != AutoModeNotice {
+		t.Errorf("without Edit and Write (live, zbt): %q", got)
+	}
+	if f := AutoModeNoticeFor("claude-fable-5-1", false, true, true); !strings.HasPrefix(f, AutoModeNotice+"\n\nDo your work through the Bash tool wherever it can accomplish the job:") {
 		t.Errorf("fable 5.1: %q", f)
 	}
 	for _, m := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "sxh-fake-1"} {
-		if got := AutoModeNoticeFor(m, false); got != AutoModeNotice {
+		if got := AutoModeNoticeFor(m, false, true, true); got != AutoModeNotice {
 			t.Errorf("%s: %q", m, got)
 		}
 	}
@@ -326,7 +339,7 @@ func TestOpus5AgentListing(t *testing.T) {
 		}
 	}
 	defs := []tools.Definition{{Name: "ToolSearch", Description: ccdefs.Description("ToolSearch")}}
-	s := &Services{}
+	s := newPermissionSettingsServices(t)
 	got := s.legacyToolTexts(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-opus-4-8"}, defs)
 	if !strings.Contains(got[0].Description, "Deferred tools appear by name in <system-reminder> messages.") || defs[0].Description != ccdefs.Description("ToolSearch") {
 		t.Fatalf("claude-opus-4-8 ToolSearch text: %q", got[0].Description)

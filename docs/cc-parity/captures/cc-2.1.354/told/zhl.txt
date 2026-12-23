@@ -1,0 +1,70 @@
+=== zhl_bare0.text
+--- claude-haiku-4-5, 1 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-4-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> # Environment You have been invoked in the…]
+[user text] [as in yeff.txt, yeff_haiku-4-5_low.text: <system-reminder> You are powered by the model named Haiku 4…]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following deferred tools are now avail…]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> Available agent types for the Agent tool: …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following skills are available for use…]
+[user text] <system-reminder>
+<total_tokens>15000000 tokens left</total_tokens>
+</system-reminder>
+[user text] <system-reminder>
+Today's date is 2026-12-23.
+</system-reminder>
+
+[user text] parity sys
+
+=== zhl_second.text
+--- claude-opus-5-6, 2 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> # Environment You have been invoked in the…]
+[user text] [as in zhk.txt, zhk_second.text: <system-reminder> You are powered by the model named Opus 5.…]
+[user text] [as in zhk.txt, zhk_second.text: <system-reminder> The following deferred tools are now avail…]
+[user text] <system-reminder>
+Available agent types for the Agent tool:
+- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+- Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: "medium" for moderate exploration, "very thorough" for multiple locations and naming conventions. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlan [… 519 characters …] es critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)
+- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+
+When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+</system-reminder>
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following skills are available for use…]
+[user text] <system-reminder>
+Today's date is 2026-12-23.
+</system-reminder>
+
+[user text] parity sys one
+[assistant text] ok done
+[user text] [as in yeff.txt, yeff_haiku-4-5_low.text: <system-reminder> You are powered by the model named Haiku 4…]
+[user text] [as in zhk.txt, zhk_second.text: <system-reminder> The following deferred tools are now avail…]
+[user text] <system-reminder>
+<total_tokens>15000000 tokens left</total_tokens>
+</system-reminder>
+
+[user text] parity sys
+
+=== zhl_skill.text
+--- claude-haiku-4-5, 1 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in xmodel.txt, xmodel_claude-opus-4-5.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> # Environment You have been invoked in the…]
+[user text] [as in yeff.txt, yeff_haiku-4-5_low.text: <system-reminder> You are powered by the model named Haiku 4…]
+[user text] <system-reminder>
+# Language
+Always respond in French. Use French for all explanations, comments, and communications with the user. Technical terms and code identifiers should remain in their original form.
+Maintain full orthographic correctness for French, including all required diacritical marks, accents, and special characters. Never substitute accented characters with their ASCII equivalents (e.g., never write "nao" for "não", "fur" for "für", or "loeschen" for "löschen").
+</system-reminder>
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following deferred tools are now avail…]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> Available agent types for the Agent tool: …]
+[user text] [as in xmodel.txt, xmodel_claude-opus-4-5.text: <system-reminder> The following skills are available for use…]
+[user text] <system-reminder>
+<total_tokens>15000000 tokens left</total_tokens>
+</system-reminder>
+[user text] <system-reminder>
+Today's date is 2026-12-23.
+</system-reminder>
+
+[user text] parity sys

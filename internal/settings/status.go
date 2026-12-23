@@ -61,7 +61,7 @@ var statusTable = map[string]keyStatus{
 	"attributionProject":              stored(whyAccount),
 	"attributionProjectPolicy":        stored(whyAccount),
 	"includeCoAuthoredBy":             stored("sxh adds no co-author trailer to commits, so there is nothing to switch off."),
-	"includeGitInstructions":          stored("sxh's system prompt has no separate commit and pull request section."),
+	"includeGitInstructions":          applied("false: the Bash tool's text has no section on git, and the conversation starts without the git status."),
 	"fileSuggestion":                  applied("The TUI runs the command for @ completion (stdin {session_id, cwd, hook_event_name, query}; the paths are its stdout lines), under the statusLine hook policy."),
 	"respectGitignore":                applied("The TUI's @ completion lists ignored files too when false (workspace.files respect_gitignore, feature workspace_files_ignored)."),
 	"breakReminder":                   stored("Claude Code 2.1.337 does not ship the wellbeing nudges (\"Wellbeing settings aren't available in this version\"), so the key has no effect there either."),

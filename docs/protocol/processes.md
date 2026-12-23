@@ -175,10 +175,14 @@ All tools act only on processes and monitors of the calling session.
   completes. …`
   The process log is one of the session's own files, so `Read` reads
   it without a prompt (TOOL-31).
-- `TaskStop` answers `Successfully stopped task: <id> (<command or
-  monitor description>)`; an id that is neither a process nor a monitor of
-  the session gives `No task found with ID: <id>`, an ended one `Task <id>
-  is not running (status: <status>)` (TOOL-32).
+- `TaskStop` answers, as Claude Code 2.1.354, with
+  `{"message":"Successfully stopped task: <id> (<command>)","task_id":"<id>","task_type":"<type>","command":"<command>"}`:
+  `local_bash` with a process's or a monitor's command, `local_agent` and
+  `local_workflow` with the description, `mcp_task` with the tool. An id
+  that names nothing running of the session, an ended process or monitor
+  included, gives `No task found with ID: <id>`; an agent or a workflow
+  that has ended `Task <id or name> is not running (status: completed)`,
+  or `killed` (TOOL-32).
 - `Monitor` answers `Monitor started (task <id>, timeout <ms>ms). You will
   be notified on each event. Keep working — do not poll or sleep. …`
   (TOOL-33). Started by a synchronous subagent it is stopped at that

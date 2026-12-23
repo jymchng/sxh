@@ -233,11 +233,40 @@ const ArgumentsPlaceholder = "$ARGUMENTS"
 
 // PromptWithArguments puts the input JSON in a hook prompt: $ARGUMENTS
 // is replaced, else "ARGUMENTS: <json>" is appended (Claude Code's vQe).
+//
+// turn_id, which sxh adds to a hook's input, is left out: the text is the
+// model's (2.1.354, live, xslash_goal_finish_it).
 func PromptWithArguments(prompt string, input []byte) string {
+	input = WithoutTurnID(input)
 	if strings.Contains(prompt, ArgumentsPlaceholder) {
 		return strings.ReplaceAll(prompt, ArgumentsPlaceholder, string(input))
 	}
 	return prompt + "\n\nARGUMENTS: " + string(input)
+}
+
+// WithoutTurnID is a hook input without its turn_id, else as it is.
+func WithoutTurnID(input []byte) []byte {
+	dec := json.NewDecoder(bytes.NewReader(input))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return input
+	}
+	for dec.More() {
+		start := dec.InputOffset()
+		k, err := dec.Token()
+		var v json.RawMessage
+		if err != nil || dec.Decode(&v) != nil {
+			return input
+		}
+		if k != "turn_id" {
+			continue
+		}
+		end := dec.InputOffset()
+		if input[start] != ',' && end < int64(len(input)) && input[end] == ',' {
+			end++ // the first key: its comma follows
+		}
+		return append(append([]byte(nil), input[:start]...), input[end:]...)
+	}
+	return input
 }
 
 // Verdict is a prompt or agent hook's answer ({"ok", "reason",

@@ -577,6 +577,9 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		MergeOutput: true,
 	})
 	out := execution.Result{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr, Duration: res.Duration, TimedOut: res.TimedOut}
+	if res.Signal != "" && !res.TimedOut && res.ExitCode > 128 {
+		out.ExitCode, out.Signal = -1, res.ExitCode-128 // the Bash tool names it (as execution.Run reports it)
+	}
 	if err != nil {
 		return out, nil, err
 	}
@@ -760,6 +763,13 @@ const (
 // ConfigPrintSingleShot marks a -p session that runs one text prompt
 // (not --input-format stream-json): its background limit is 10 minutes.
 const ConfigPrintSingleShot = "print_single_shot"
+
+// printSingleShot reports whether the root of sessionID's tree is a -p
+// run of one text prompt.
+func (s *Services) printSingleShot(ctx context.Context, sessionID string) bool {
+	root, _ := s.unattendedRoot(ctx, sessionID)
+	return root != nil && root.Config[ConfigPrintSingleShot] == "true"
+}
 
 // backgroundLimits returns the default background time limit of the
 // session and its maximum; 0, 0 for a session someone watches.

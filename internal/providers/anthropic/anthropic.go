@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -231,6 +232,8 @@ var resultShapes = map[string]struct{ errorSet, textBlocks bool }{
 	"Bash":  {errorSet: true},
 	"Agent": {textBlocks: true},
 	"Task":  {textBlocks: true},
+	// 2.1.354 (live, zextra).
+	"SendMessage": {textBlocks: true},
 }
 
 // toolInputDefaults are the input fields Claude Code's replayed tool_use
@@ -243,6 +246,23 @@ var toolInputDefaults = map[string][2]string{
 // replayInput is a tool_use input as Claude Code replays it: the
 // defaults of toolInputDefaults added when absent.
 func replayInput(name string, input json.RawMessage) json.RawMessage {
+	raw, unparsed := providers.Unparsed(input)
+	if !unparsed && !bytes.HasPrefix(bytes.TrimSpace(input), []byte("{")) {
+		raw, unparsed = string(input), true
+	}
+	if unparsed {
+		// An input that is no object is replayed as Claude Code 2.1.354
+		// keeps it (live, zstrict); the API takes objects only.
+		type kept struct {
+			Raw string `json:"raw"`
+			Len int    `json:"len"`
+		}
+		out, err := json.Marshal(map[string]kept{"__unparsedToolInput": {raw, len(utf16.Encode([]rune(raw)))}})
+		if err != nil {
+			return json.RawMessage("{}")
+		}
+		return out
+	}
 	def, ok := toolInputDefaults[name]
 	if !ok {
 		return input
@@ -252,6 +272,17 @@ func replayInput(name string, input json.RawMessage) json.RawMessage {
 		return input
 	}
 	if _, has := m[def[0]]; has {
+		return input
+	}
+	// Claude Code 2.1.354 (live, zextra) leaves an input that failed its
+	// check as it came.
+	known := 0
+	for _, k := range []string{"file_path", "old_string", "new_string"} {
+		if _, has := m[k]; has {
+			known++
+		}
+	}
+	if known != 3 || len(m) != 3 {
 		return input
 	}
 	m[def[0]] = json.RawMessage(def[1])
@@ -572,8 +603,19 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				switch {
 				case tb.SendParts():
 					rb.Blocks = resultBlocks(tb.Parts)
-				case shape.textBlocks && strings.TrimSpace(rb.Content) != "":
+				case toolNames[tb.CallID] == "Read" && !tb.IsError && strings.HasPrefix(rb.Content, "<cell id="),
+					// A notebook (2.1.354, live, yfiles/read).
+					shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":
 					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
+					if said, ok := strings.CutSuffix(rb.Content, "\n\n"+strings.Join(tb.Notes, "\n\n")); ok && len(tb.Notes) > 0 {
+						// A model without mid-conversation system messages
+						// (2.1.354, live, claude-opus-4-6): the reminders
+						// are blocks after the result's text.
+						rb.Blocks[0].Text = said + "\n"
+						for _, n := range tb.Notes {
+							rb.Blocks = append(rb.Blocks, block{Type: "text", Text: n})
+						}
+					}
 				}
 				am.Content = append(am.Content, rb)
 			}
@@ -664,7 +706,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl) &&
 		providers.PerTurnControl(model, lookup)
 	if perTurn {
-		setPerTurnEffort(&body)
+		setPerTurnEffort(&body, len(req.Tools) > 0 && !req.Helper)
 	}
 	if req.Speed != "" {
 		// Fast mode (Claude Code: speed after output_config, with the
@@ -941,8 +983,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 // mid-conversation system message (the environment message), as Claude
 // Code 2.1.339 does with per-turn-control: {"role":"system",
 // "content":…, "output_config":{"effort":…}}. Nothing is stated without
-// a top-level effort or a system message.
-func setPerTurnEffort(body *anthropicRequest) {
+// a top-level effort or a system message; a conversation without one
+// (bare: simple mode) gets an empty message for it after its first user
+// message (2.1.354, live, zsi).
+func setPerTurnEffort(body *anthropicRequest, conversation bool) {
 	if body.OutputConfig == nil || body.OutputConfig.Effort == "" {
 		return
 	}
@@ -951,6 +995,10 @@ func setPerTurnEffort(body *anthropicRequest) {
 			body.Messages[i].OutputConfig = &outputConfig{Effort: body.OutputConfig.Effort}
 			return
 		}
+	}
+	if conversation && len(body.Messages) > 0 && body.Messages[0].Role == "user" {
+		empty := anthropicMessage{Role: "system", Content: []block{}, OutputConfig: &outputConfig{Effort: body.OutputConfig.Effort}}
+		body.Messages = slices.Insert(body.Messages, 1, empty)
 	}
 }
 
@@ -1136,29 +1184,32 @@ var perTurnRefusalRE = regexp.MustCompile(`messages\.\d+\.output_config: Extra i
 // messagesPath is the Messages endpoint as Claude Code calls it.
 const messagesPath = "/v1/messages?beta=true"
 
-// thinkingBudgets maps effort levels to reasoning token budgets for
-// models that take an explicit budget.
-var thinkingBudgets = map[string]int{
-	providers.EffortLow:    2048,
-	providers.EffortMedium: 8192,
-	providers.EffortHigh:   16384,
-	providers.EffortXHigh:  32768,
-	providers.EffortMax:    60000,
-}
-
-// thinkingBudget is Claude Code's budget of a budgeted thinking request
-// (bundle 2.1.337, the request builder): the asked budget, else the one
-// of the effort, else everything under max_tokens; clamped to
-// max(1024, min(max_tokens - 1, budget)). max_tokens is never raised.
+// thinkingBudget is Claude Code's budget of a budgeted thinking request:
+// the asked budget (MAX_THINKING_TOKENS), else everything under
+// max_tokens, whatever the effort (2.1.354, live: 31999 for
+// claude-haiku-4-5, claude-sonnet-4-5 and claude-opus-4-5 at low, high
+// and max); clamped to max(1024, min(max_tokens - 1, budget)).
+// max_tokens is never raised.
 func thinkingBudget(req providers.Request, maxTokens int) int {
 	budget := req.ThinkingBudget
-	if budget <= 0 {
-		budget = thinkingBudgets[req.Effort]
-	}
 	if budget <= 0 {
 		budget = maxTokens - 1
 	}
 	return max(1024, min(maxTokens-1, budget))
+}
+
+// budgetEffort is the effort a model with budgeted thinking is sent
+// beside its budget: claude-opus-4-5 takes one, at most "high" and
+// "high" by default (Claude Code 2.1.354, live: low, max and no
+// choice); "" for the other models.
+func budgetEffort(model, effort string) string {
+	if providers.CanonicalClaude(model) != "claude-opus-4-5" {
+		return ""
+	}
+	if effort == "" || providers.EffortRank(effort) > providers.EffortRank(providers.EffortHigh) {
+		return providers.EffortHigh
+	}
+	return effort
 }
 
 // disabledEffortCap is the highest effort a model that caps effort
@@ -1220,6 +1271,9 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return
+	}
+	if e := budgetEffort(body.Model, req.Effort); e != "" {
+		body.OutputConfig = &outputConfig{Effort: e}
 	}
 	if !continuationHasThinking(body.Messages) {
 		return

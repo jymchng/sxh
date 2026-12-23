@@ -225,7 +225,7 @@ func TestMCPToolSearch(t *testing.T) {
 		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	res := lastToolResult(reqs[1])
-	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || !strings.Contains(res, "Not found: mcp__test__nope") {
+	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || strings.Contains(res, "mcp__test__nope") {
 		t.Fatalf("ToolSearch result = %q", res)
 	}
 	if names1 := toolNames(reqs[1]); !contains(names1, "mcp__test__echo") || contains(names1, "mcp__test__ask") {
@@ -392,7 +392,7 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
 	reqs := e.d.Fake().Requests()
-	if res := lastToolResult(reqs[n+1]); res != "Task "+tasks[1].ID+" (“test/slow”) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks." {
+	if res := lastToolResult(reqs[n+1]); res != `{"message":"Task `+tasks[1].ID+" (“test/slow”) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks."+`","task_id":"`+tasks[1].ID+`","task_type":"mcp_task","command":"test/slow"}` {
 		t.Fatalf("TaskStop result = %q", res)
 	}
 	waitFor(t, "second mcp.task_ended", func() bool { ended = e.events(sid, "mcp.task_ended"); return len(ended) == 2 })

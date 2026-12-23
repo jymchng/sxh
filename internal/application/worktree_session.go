@@ -2,8 +2,6 @@ package application
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -109,7 +107,7 @@ const (
 	// 2.1.337: `ln=vr().omit({cwd:!0})`; only a plugin's agent.spawn hook
 	// sets it), and its refusal names the parameter all the same.
 	wtEnterIsolated        = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. "
-	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by Claude Code (under .claude/worktrees/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
+	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by sxh (under " + builtin.WorktreeDir + "/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
 	wtEnterIsolatedOther   = "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
 	wtExitIsolated         = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
 	wtLeaveHint            = "Use ExitWorktree to leave mid-session."
@@ -129,6 +127,12 @@ func (m *workspaceModule) worktreeProvider(ws *workspace.Workspace, _ builtin.Se
 
 func wtError(format string, args ...any) (tools.Result, error) {
 	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
+}
+
+// wtRefused is wtError for what ExitWorktree checks before it runs: Claude
+// Code sends such a text in <tool_use_error> tags (2.1.354, live, zwt).
+func wtRefused(format string, args ...any) (tools.Result, error) {
+	return tools.Result{Output: tools.ToolUseError(fmt.Sprintf(format, args...)), IsError: true}, nil
 }
 
 // wtEnterIsolatedText is Claude Code's refusal of EnterWorktree without
@@ -208,12 +212,11 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 	return tools.Result{}, false
 }
 
-// Claude Code 2.1.354's refusals outside a git repository. Its text for a
-// new worktree goes on about hooks for other version control systems,
-// which sxh does not have.
+// Claude Code 2.1.354's refusals outside a git repository without a hook
+// that makes worktrees (live, zwt, zun).
 const (
 	wtEnterNoGit  = "Cannot enter worktree: the current directory is not in a git repository."
-	wtCreateNoGit = "Cannot create a worktree: not in a git repository."
+	wtCreateNoGit = "Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads."
 )
 
 // RefuseEnterWorktree says why an EnterWorktree call cannot work, before
@@ -231,12 +234,29 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if worktreeSessionOf(sess) != nil && !isolated(sess) {
 			return wtAlreadyIn
 		}
+		if !isolated(sess) && !gitRepositoryAt(sess.WorkspacePath) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
+			return tools.Bare(wtCreateNoGit) // live, yfiles/web: without the tags
+		}
 		return ""
 	}
 	if _, err := workspace.TopLevel(ctx, sess.WorkspacePath); err != nil && !gitRepositoryAt(sess.WorkspacePath) {
 		return wtEnterNoGit
 	}
 	return ""
+}
+
+// RefuseExitWorktree says before anybody is asked that there is no
+// worktree to leave (Claude Code 2.1.354, live, yfiles/web).
+func (m *workspaceModule) RefuseExitWorktree(ctx context.Context) string {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return ""
+	}
+	sess, err := m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil || isolated(sess) || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
+		return ""
+	}
+	return wtNoop
 }
 
 // gitRepositoryAt reports a .git in dir or above it: git's own error says
@@ -294,6 +314,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	cur := sess.WorkspacePath
 	top, err := workspace.TopLevel(ctx, cur)
+	if err != nil && req.Path == "" && workspace.HookMakesWorktrees(s.worktreeCtx(ctx, sess.ID, cur)) {
+		top, err = cur, nil // the hook needs no git repository
+	}
 	if err != nil {
 		if !gitRepositoryAt(cur) {
 			if req.Path != "" {
@@ -343,9 +366,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	} else {
 		name := req.Name
 		if name == "" {
-			var b [4]byte
-			_, _ = rand.Read(b[:])
-			name = "wt-" + hex.EncodeToString(b[:])
+			name = workspace.WorktreeSlug()
 		}
 		path := filepath.Join(top, builtin.WorktreeDir, filepath.FromSlash(name))
 		branch := builtin.WorktreeBranchPrefix + name
@@ -368,6 +389,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 					return wtError("%s", workspace.NoCommitsInPlaceText)
 				}
 				return wtError("%s", err.Error())
+			}
+			if err != nil && strings.HasPrefix(err.Error(), "WorktreeCreate hook failed") {
+				return wtError("%s", err.Error()) // live, zwt
 			}
 			if err != nil {
 				return wtError("No worktree was made: %s", strings.TrimPrefix(err.Error(), "workspace: "))
@@ -442,14 +466,14 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		return wtError("ExitWorktree: calling session not found")
 	}
 	if isolated(sess) {
-		return wtError("%s", wtExitIsolated)
+		return wtRefused("%s", wtExitIsolated)
 	}
 	st := worktreeSessionOf(sess)
 	if st == nil {
 		st = launchWorktreeOf(sess)
 	}
 	if st == nil {
-		return wtError("%s", wtNoop)
+		return wtRefused("%s", wtNoop)
 	}
 	tmuxName := sess.Metadata[MetaTmuxSession]
 	remove := req.Action == "remove"
@@ -462,15 +486,15 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 			if st.EnteredExisting {
 				lead = "Use"
 			}
-			return wtError(`Another sxh session (session %s) is running in this worktree, though it may be idle, so this tool will not remove %s, even with discard_changes. %s action: "keep" to return to %s. Tell the user which session is using the worktree. Do not end that session yourself, and do not remove the worktree with a shell command while it is running.`, other, st.WorktreePath, lead, st.OriginalPath)
+			return wtRefused(`Another sxh session (session %s) is running in this worktree, though it may be idle, so this tool will not remove %s, even with discard_changes. %s action: "keep" to return to %s. Tell the user which session is using the worktree. Do not end that session yourself, and do not remove the worktree with a shell command while it is running.`, other, st.WorktreePath, lead, st.OriginalPath)
 		}
 	}
 	if remove && st.EnteredExisting {
-		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
+		return wtRefused(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
 	}
 	if remove && !req.DiscardChanges {
 		if id := m.runningTaskIn(ctx, sess.ID, st.WorktreePath); id != "" {
-			return wtError("Nothing was removed: task %s is still running and may be working in this worktree, and removing the worktree now could lose that work or land it in the main checkout. %s", id, wtTaskWait)
+			return wtRefused("Nothing was removed: task %s is still running and may be working in this worktree, and removing the worktree now could lose that work or land it in the main checkout. %s", id, wtTaskWait)
 		}
 	}
 	files, commits, changesErr := 0, 0, error(nil)
@@ -483,10 +507,10 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		}
 		if !req.DiscardChanges {
 			if changesErr != nil {
-				return wtError("Could not verify worktree state at %s. %s", st.WorktreePath, wtRefuse)
+				return wtRefused("Could not verify worktree state at %s. %s", curlyQuote(st.WorktreePath), wtRefuse)
 			}
 			if files > 0 || commits > 0 {
-				return wtError("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
+				return wtRefused("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
 			}
 		}
 	}
@@ -539,12 +563,18 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
+	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(workspace.Leaving(rctx), sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
 	if errors.Is(err, workspace.ErrWorktreeMount) {
 		// Claude Code 2.1.353 (captures cc-2.1.353/worktree-mount): no
 		// reason, the paths in curly quotes.
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s. Session is now back in %s.",
 			curlyQuote(st.WorktreePath), curlyQuote(back)), Data: data}, nil
+	}
+	if err != nil && !gitRepositoryAt(st.RepoRoot) {
+		// A worktree a hook made, and no WorktreeRemove hook (2.1.354,
+		// live, zwt).
+		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s. Couldn't confirm that deleting the folder is safe. %s",
+			curlyQuote(st.WorktreePath), backNote), Data: data}, nil
 	}
 	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",

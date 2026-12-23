@@ -342,3 +342,35 @@ func TestRecordLocalCommandMeta(t *testing.T) {
 	}
 	t.Fatalf("record missing:\n%s", strings.Join(userTexts(req), "\n"))
 }
+
+// A skill the user started in a subagent: the line as typed, then the
+// output and the launch record in one text (2.1.354, live, captures
+// cc-2.1.354/told/forwarded-words).
+func TestRecordForkedSkillLaunch(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
+	launch := `<forked-skill-launch>{"agentId":"ses_1","skillName":"fsk","description":"/fsk typed args"}</forked-skill-launch>`
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "fsk", "args": "typed args", "stdout": "Running in the background as @fsk", "meta": []string{launch},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the item", func() bool { return len(itemsOfType(listItems(t, c, sid), "local_command")) == 1 })
+	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
+	want := "/fsk typed args\n|<local-command-stdout>Running in the background as @fsk</local-command-stdout>\n" + launch + "\n|go on"
+	var got []string
+	for _, m := range withoutUserContext(lastRequest(t, d)).Messages {
+		if len(m.Blocks) != 4 {
+			continue
+		}
+		for _, b := range m.Blocks[1:] {
+			got = append(got, b.(providers.TextBlock).Text)
+		}
+	}
+	if s := strings.Join(got, "|"); s != want {
+		t.Fatalf("the model reads\n%q\nwant\n%q", s, want)
+	}
+}

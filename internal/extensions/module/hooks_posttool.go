@@ -313,19 +313,24 @@ func updatedOutputText(tool string, raw json.RawMessage) (string, bool) {
 }
 
 // postToolUseFeedback is what the model gets from PostToolUse hooks
-// after the result, as Claude Code words it: each blocking error
-// ("<hook> hook blocking error from command: \"<command>\": <error>")
-// and the additional context ("<hook> hook additional context: …"), in
-// system reminders.
+// after the result, as Claude Code 2.1.354 words it: each blocking error
+// ("<hook> hook blocking error from command: \"<command>\": [<command>]:
+// <stderr>") and the additional context ("<hook> hook additional
+// context: …"), each in a system reminder. A model that takes system
+// messages gets them as one (providers.PlaceSystemMessages).
 func postToolUseFeedback(name string, res hooks.Result) []string {
 	var out []string
 	for _, o := range res.Outcomes {
 		if o.Blocked {
-			out = append(out, "<system-reminder>\n"+name+" hook blocking error from command: \""+o.Hook.Label()+"\": "+o.Message+"\n</system-reminder>")
+			out = append(out, systemReminder(blockingErrorText(name, o)))
 		}
 	}
 	if len(res.Context) > 0 {
-		out = append(out, "<system-reminder>\n"+name+" hook additional context: "+strings.Join(res.Context, "\n")+"\n</system-reminder>")
+		out = append(out, systemReminder(additionalContextText(name, res.Context)))
 	}
 	return out
+}
+
+func systemReminder(text string) string {
+	return "<system-reminder>\n" + text + "\n</system-reminder>"
 }

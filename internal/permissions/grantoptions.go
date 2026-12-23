@@ -270,6 +270,9 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 			if q.Mode == ModeDefault && riskOf(q, floor) == RiskLow {
 				out = append(out, GrantOption{Scope: ScopeOnce, ThenMode: string(ModeAcceptEdits), Label: thenAcceptEdits + shiftTabHint})
 			}
+		case q.SkillAsks != "":
+			out = append(out, GrantOption{Scope: ScopeLocal, SettingsRules: []string{SkillTool + "(" + q.SkillAsks + ")"},
+				Label: "Yes, and don't ask again for " + q.SkillAsks + " in " + q.WorkspaceRoot})
 		default:
 			out = append(out, GrantOption{Scope: ScopeLocal, SettingsRules: []string{q.Tool},
 				Label: "Yes, and don't ask again for " + toolLabel(q) + " commands in " + q.WorkspaceRoot})

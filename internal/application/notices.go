@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/workspace/facts"
@@ -55,6 +58,7 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: m.dateNotice},
 		{Kind: NoticeAutoMemory, Order: agent.NoticeOrderDate + 2, Build: m.autoMemoryNotice},
+		{Kind: NoticeSlowCommand, Order: agent.NoticeOrderHookPrompt - 1, Build: m.slowCommandNotice},
 		{Kind: NoticePastedContent, Order: agent.NoticeOrderHookPrompt - 1, Build: m.pastedContentNotice},
 	}
 }
@@ -128,14 +132,24 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	}
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
-	body := EnvironmentText(info.WorkspacePath, roots, shell)
+	cwd := info.WorkspacePath
+	worktree := isGitWorktree(info.WorkspacePath)
+	if m.s.repos != nil {
+		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil {
+			cwd = SessionCwd(sess) // a `cd` of an earlier command
+			// One a WorktreeCreate hook made counts, outside Git too
+			// (live, zwt).
+			worktree = worktree || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil
+		}
+	}
+	body := environmentBody(worktree, isGitRepo(info.WorkspacePath), cwd, roots, shell)
 	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
 		return "", announced, nil
 	}
-	if delta, ok := rootsDelta(info.WorkspacePath, shell, announced, roots); ok {
+	if delta, ok := environmentDelta(worktree, isGitRepo(info.WorkspacePath), cwd, shell, announced, roots); ok {
 		return delta, body, nil
 	}
 	head := "# Environment"
@@ -145,12 +159,18 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
 }
 
-// rootsDelta is Claude Code 2.1.341's "# Environment update" when only
-// the additional working directories changed since the announced
-// environment: the directories added and removed, not the whole
-// environment again.
-func rootsDelta(workspace, shell, announced string, roots []string) (string, bool) {
+// environmentDelta is Claude Code's "# Environment update" when only the
+// working directory (after a `cd`; 2.1.354, live in yfiles/bash) or the
+// additional working directories (2.1.341) changed since the announced
+// environment, or the session entered or left a worktree (2.1.354, live,
+// zwt): what changed, not the whole environment again.
+func environmentDelta(worktree, repo bool, cwd, shell, announced string, roots []string) (string, bool) {
 	if announced == "" {
+		return "", false
+	}
+	first, _, _ := strings.Cut(announced, "\n")
+	oldCwd, ok := strings.CutPrefix(first, primaryDirLine)
+	if !ok {
 		return "", false
 	}
 	var old []string
@@ -165,10 +185,25 @@ func rootsDelta(workspace, shell, announced string, roots []string) (string, boo
 			in = false
 		}
 	}
-	if EnvironmentText(workspace, old, shell) != announced {
+	wasWorktree := strings.Contains(announced, "\n - "+ccprompt.EnvWorktree+"\n")
+	const repoLine = " - Is a git repository: "
+	wasRepo := strings.Contains(announced, "\n"+repoLine+"true\n")
+	if environmentBody(wasWorktree, wasRepo, oldCwd, old, shell) != strings.TrimSuffix(announced, "\n - "+EnvNoTools) {
 		return "", false
 	}
 	lines := []string{"# Environment update"}
+	if oldCwd != cwd {
+		lines = append(lines, primaryDirLine+cwd+" (was "+oldCwd+")")
+	}
+	switch {
+	case worktree && !wasWorktree:
+		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
+	case wasWorktree && !worktree:
+		lines = append(lines, " - "+ccprompt.EnvNoWorktree)
+	}
+	if repo != wasRepo {
+		lines = append(lines, repoLine+boolText(repo))
+	}
 	list := func(head string, from, minus []string) {
 		var out []string
 		for _, r := range from {
@@ -188,11 +223,23 @@ func rootsDelta(workspace, shell, announced string, roots []string) (string, boo
 // EnvironmentText lists the environment as Claude Code does; shell is
 // the "Shell:" value (shellenv.Shell.EnvironmentName).
 func EnvironmentText(workspace string, extraRoots []string, shell string) string {
-	lines := []string{" - Primary working directory: " + workspace}
-	if isGitWorktree(workspace) {
+	return environmentText(workspace, workspace, extraRoots, shell)
+}
+
+const primaryDirLine = " - Primary working directory: "
+
+// environmentText is EnvironmentText of a session whose commands start
+// in cwd.
+func environmentText(workspace, cwd string, extraRoots []string, shell string) string {
+	return environmentBody(isGitWorktree(workspace), isGitRepo(workspace), cwd, extraRoots, shell)
+}
+
+func environmentBody(worktree, repo bool, cwd string, extraRoots []string, shell string) string {
+	lines := []string{primaryDirLine + cwd}
+	if worktree {
 		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
 	}
-	lines = append(lines, " - Is a git repository: "+boolText(isGitRepo(workspace)))
+	lines = append(lines, " - Is a git repository: "+boolText(repo))
 	if len(extraRoots) > 0 {
 		lines = append(lines, " - Additional working directories:")
 		for _, r := range extraRoots {
@@ -255,6 +302,9 @@ func isGitWorktree(dir string) bool {
 // outputStyleNotice announces the active output style's instructions,
 // and the reset to the default when a style is dropped.
 func (m *workspaceModule) outputStyleNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
+		return "", announced, nil // the main conversation's (2.1.354, live, zpr_zpagent)
+	}
 	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
 	state := ""
 	if ok && strings.TrimSpace(style.Prompt) != "" {
@@ -277,10 +327,49 @@ func (m *workspaceModule) styleReminderNotice(ctx context.Context, info agent.Tu
 		return "", announced, nil
 	}
 	state := fmt.Sprintf("%s#%d", info.TurnID, info.Iteration)
-	if state == announced {
+	if state == announced || !m.remindsOfStyle(ctx, info) {
 		return "", announced, nil
 	}
-	return ccprompt.OutputStyleReminder(style.Name), state, nil
+	text := style.TurnReminder
+	if style.WaitingReminder != "" && m.s.waitsForShell(ctx, info.SessionID) {
+		text = style.WaitingReminder
+	}
+	return ccprompt.OutputStyleReminder(style.Name, text), state, nil
+}
+
+// remindsOfStyle is false in a subagent, and in the first request of a
+// turn a task notification started in a terminal session (2.1.354,
+// live, zpr; -p has it there).
+func (m *workspaceModule) remindsOfStyle(ctx context.Context, info agent.TurnInfo) bool {
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
+		return false
+	}
+	if info.Iteration > 1 {
+		return true
+	}
+	if _, unattended := m.s.unattendedRoot(ctx, info.SessionID); unattended {
+		return true
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
+	return err != nil || tr.Metadata[turn.MetaSource] == SourceUser || !isTaskNotice(tr)
+}
+
+// waitsForShell reports whether a background command or a monitor of
+// the session runs. Background agents do not count (2.1.354, live, zpr).
+func (s *Services) waitsForShell(ctx context.Context, sessionID string) bool {
+	pm, ok := s.Module(ProcsModuleName).(*ProcsModule)
+	if !ok || pm.Manager() == nil {
+		return false
+	}
+	if list, err := pm.Manager().List(ctx, sessionID); err == nil {
+		for _, p := range list {
+			if p.Status == procs.StatusRunning {
+				return true
+			}
+		}
+	}
+	mons, err := pm.Manager().ListMonitors(ctx, sessionID)
+	return err == nil && slices.ContainsFunc(mons, func(mo *procs.Monitor) bool { return mo.State == procs.MonitorActive })
 }
 
 // languageNotice announces the language setting, and its clearing.

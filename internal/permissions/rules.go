@@ -207,6 +207,8 @@ type Query struct {
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (OWN-045, mcp_skill.go).
 	MCPSkill *tools.MCPSkill
+	// SkillAsks names the skill of a Skill call that asks (skill.go).
+	SkillAsks string
 	// Effects are the tool's declared effect classes (EffectClass*).
 	Effects []string
 	Mode    Mode
@@ -885,6 +887,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				return finish(Allow, SourceMode, "", acceptReason)
 			}
 		}
+	}
+	if q.SkillAsks != "" && q.Tool == SkillTool {
+		return evaluateSkill(q, rs, finish)
 	}
 	// classifiable: the classifier answers in place of the prompt (auto
 	// mode, and plan mode with PlanAuto for what plan mode does not deny).

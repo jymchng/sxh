@@ -67,6 +67,13 @@ func TaskNotificationText(text string) string {
 	return reminderOpen + systemNotificationFrame + reminderCloseTag.ReplaceAllString(text, "&lt;/system-reminder&gt;") + reminderClose
 }
 
+// FramedTaskNotification is TaskNotificationText without the
+// system-reminder tags: the form of a notice, which stands in the
+// system message.
+func FramedTaskNotification(text string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(TaskNotificationText(text), reminderOpen), reminderClose)
+}
+
 // TaskNotificationInHumanTurnText is the model-visible text of a task
 // notification delivered with the user's own message: Claude Code's
 // renderedInHumanTurn (fxd in a system reminder).

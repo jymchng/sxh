@@ -29,7 +29,7 @@ func TestJobHelperModel(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := &Services{cfg: &config.Config{}}
-			s.cfg.Providers.Registry = map[string]config.ProviderConfig{"p": {Type: "anthropic", BaseURL: c.base}}
+			s.cfg.Providers.Registry = map[string]config.ProviderConfig{"p": {Type: "anthropic", BaseURL: c.base, APIKeyEnv: "PARITY_TEST_KEY"}}
 			t.Setenv("ANTHROPIC_BASE_URL", "")
 			t.Setenv("SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", c.small)
 			t.Setenv("CLAUDE_CODE_EXTRA_BODY", c.extra)
@@ -48,11 +48,15 @@ func TestTitleModelBehindABaseURL(t *testing.T) {
 	const own = "claude-opus-5-6"
 	t.Setenv("ANTHROPIC_BASE_URL", "")
 	t.Setenv("SXH_ANTHROPIC_SMALL_FAST_MODEL", "")
-	for _, c := range []struct{ base, small, want string }{
-		{"http://127.0.0.1:1", "", own}, {"http://127.0.0.1:1", "claude-haiku-4-5", "claude-haiku-4-5"}, {"", "", firstPartyHaiku},
+	for _, c := range []struct{ base, small, key, want string }{
+		{"http://127.0.0.1:1", "", "", own}, {"http://127.0.0.1:1", "claude-haiku-4-5", "", "claude-haiku-4-5"}, {"", "", "", firstPartyHaiku},
+		// A key of Anthropic's: what is behind the base URL passes on to
+		// Anthropic (live, zhm).
+		{"http://127.0.0.1:1", "", "sk-ant-api03-x", firstPartyHaiku}, {"http://127.0.0.1:1", "", "sk-ant-x", own},
 	} {
+		t.Setenv("PARITY_TEST_KEY", c.key)
 		s := &Services{cfg: &config.Config{}}
-		s.cfg.Providers.Registry = map[string]config.ProviderConfig{"p": {Type: "anthropic", BaseURL: c.base}}
+		s.cfg.Providers.Registry = map[string]config.ProviderConfig{"p": {Type: "anthropic", BaseURL: c.base, APIKeyEnv: "PARITY_TEST_KEY"}}
 		t.Setenv("SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", c.small)
 		if got := s.titleModel(context.Background(), nil, agent.ModelSettings{Provider: &anthropic.Adapter{}, ProviderName: "p", Model: own}); got != c.want {
 			t.Errorf("base %q small %q: %s, want %s", c.base, c.small, got, c.want)

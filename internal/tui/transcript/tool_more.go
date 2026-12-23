@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,8 +36,17 @@ func init() {
 			}
 			return strings.TrimPrefix(name, "/")
 		},
-		Body: func(_, _ *state.Item, c RenderCtx) []string {
-			return oneResultRow("Loaded skill", theme.Spec{}, c)
+		Body: func(_, res *state.Item, c RenderCtx) []string {
+			row := "Loaded skill"
+			if res != nil {
+				switch n := res.ResultInfo().SkillTools; {
+				case n == 1:
+					row += " · 1 tool allowed"
+				case n > 1:
+					row += " · " + strconv.Itoa(n) + " tools allowed"
+				}
+			}
+			return oneResultRow(row, theme.Spec{}, c)
 		},
 	})
 	// Claude Code draws EnterPlanMode as "Entered plan mode" (its

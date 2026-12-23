@@ -83,7 +83,8 @@ func withoutDefaults(list []string) []string {
 //     `Bash`, and `Task(Plan)` is `Agent(Plan)`;
 //   - a rule on the whole of WebSearch or WebFetch is left out
 //     (classifierDenyRule), and so is a rule on a whole tool that comes
-//     from the flag settings (`--settings`).
+//     from the flag settings (`--settings`) or the command line
+//     (`--disallowedTools`; 2.1.354, live, zsys and zdis).
 func autoModeDenyShown(rules []permissions.PolicyRule) []string {
 	type shown struct {
 		text  string
@@ -107,7 +108,7 @@ func autoModeDenyShown(rules []permissions.PolicyRule) []string {
 			continue
 		}
 		seen[e.text] = true
-		if e.whole && (!classifierDenyRule(e.text) || e.scope == settings.ScopeFlag || e.scope == settings.ScopeProfile) {
+		if e.whole && (!classifierDenyRule(e.text) || !fromSettingsFile(e.scope)) {
 			continue
 		}
 		kept = append(kept, e)
@@ -121,6 +122,16 @@ func autoModeDenyShown(rules []permissions.PolicyRule) []string {
 		return nil
 	}
 	return out
+}
+
+// fromSettingsFile reports a scope that is a settings file of the user,
+// the project or the organization.
+func fromSettingsFile(sc settings.Scope) bool {
+	switch sc {
+	case settings.ScopeUser, settings.ScopeProject, settings.ScopeLocal, settings.ScopeManaged:
+		return true
+	}
+	return false
 }
 
 // denyScopeRank orders the settings sources as Claude Code lists them.

@@ -72,7 +72,15 @@ type BackgroundProcess struct {
 	// Limit is the session's background time limit (0 = none): the
 	// command is stopped when it has run this long in the background.
 	Limit time.Duration
+	// EndsWithCaller: a subagent its caller waits for started it, and
+	// it is ended with that subagent's final response.
+	EndsWithCaller bool
 }
+
+// backgroundEndsText is what Claude Code 2.1.354 tells a subagent its
+// caller waits for instead of "You will be notified when it completes."
+// (live, zfgbash, zfhfg).
+const backgroundEndsText = "If it exits while you are still working you will be notified, but it is terminated when you give your final response and no notification can follow that \u2014 so do not end your turn to wait for it; if you need its result, wait for it before giving your final response."
 
 // backgroundLimitText is Claude Code's XXr: what a moved command is told
 // about the background time limit; "" without one.
@@ -164,7 +172,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 		time.Duration(a.Timeout)*time.Millisecond > t.cfg.BackgroundMax {
 		data["backgroundTimeoutCutToMs"] = t.cfg.BackgroundMax.Milliseconds()
 	}
-	return tools.Result{Output: backgroundStartText(bg, t.cfg.Unattended) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
+	return tools.Result{Output: backgroundStartText(t.withLimit(ctx, bg), t.cfg.Unattended) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
 }
 
 // backgroundCwdHint is Claude Code's note under the result of a
@@ -197,6 +205,9 @@ func backgroundCwdHint(command, dir string) string {
 // session nobody watches (unattended: -p, the SDK) gets Claude Code
 // 2.1.351's print-mode text (parity harness bgbash, 2026-12-17).
 func backgroundStartText(bg *BackgroundProcess, unattended bool) string {
+	if bg.EndsWithCaller && bg.LogPath != "" {
+		return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. "+backgroundEndsText+" To check interim output, use Read on that file path.", bg.ID, bg.LogPath)
+	}
 	if unattended && bg.LogPath != "" {
 		return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes. To check interim output, use Read on that file path.", bg.ID, bg.LogPath)
 	}
@@ -227,9 +238,11 @@ func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Resul
 	}
 }
 
-// withLimit returns bg with the session's background time limit.
-func (t *executeShell) withLimit(bg *BackgroundProcess) *BackgroundProcess {
+// withLimit returns bg with the session's background time limit, and
+// whether it ends with the calling subagent.
+func (t *executeShell) withLimit(ctx context.Context, bg *BackgroundProcess) *BackgroundProcess {
 	if bg != nil {
+		bg.EndsWithCaller = t.cfg.EndsWithCaller != nil && t.cfg.EndsWithCaller(ctx)
 		bg.Limit = t.cfg.BackgroundLimit
 	}
 	return bg
@@ -261,9 +274,12 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 	// told: the model is told what follows (not for the user's Ctrl+B,
 	// which Claude Code reports with the one sentence).
 	told := true
+	// unfinished: the command is still needed (a message cut the wait).
+	unfinished := false
 	switch {
 	case bg.ForMessage:
 		msg = "Command was moved to the background (ID: " + bg.ID + ") so that a message that arrived while it was running can reach you; it was not interrupted." + where
+		unfinished = true
 	case !bg.Auto:
 		msg = "Command was manually backgrounded by user with ID: " + bg.ID + "." + where
 		told = false
@@ -280,8 +296,16 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
 	if told {
-		msg += " You will be notified when it completes."
-		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" {
+		if bg.EndsWithCaller {
+			msg += " " + backgroundEndsText
+		} else {
+			msg += " You will be notified when it completes."
+		}
+		if unfinished {
+			// Claude Code 2.1.354 (live, ystop/queued).
+			msg += " Until then it has not finished, whatever its output shows, so do not start a step that needs its result."
+		}
+		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" && !bg.EndsWithCaller {
 			msg += " " + lt
 		}
 		msg += " It is running now: do not start a second copy while it runs."
@@ -402,7 +426,7 @@ func (b procTool) noTaskFound(ctx context.Context, id string) tools.Result {
 			text += ". " + s
 		}
 	}
-	return tools.Result{Output: text, IsError: true}
+	return tools.Result{Output: tools.ToolUseError(text), IsError: true}
 }
 
 func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool) {
@@ -415,6 +439,41 @@ func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool)
 		}
 	}
 	return tools.Result{}, false
+}
+
+// The kinds of task in TaskStop's result.
+const (
+	TaskShell    = "local_bash" // also a monitor's command
+	TaskAgent    = "local_agent"
+	TaskWorkflow = "local_workflow"
+	TaskMCP      = "mcp_task"
+)
+
+// TaskStopped is TaskStop's result as Claude Code 2.1.354 writes it:
+// what was stopped, as JSON (captures cc-2.1.354/told/zts). command is
+// a shell's command, an agent's or a workflow's description.
+func TaskStopped(id, kind, command string) string {
+	return TaskStoppedWith(fmt.Sprintf("Successfully stopped task: %s (%s)", id, command), id, kind, command)
+}
+
+// TaskStoppedWith is TaskStopped with a message of its own.
+func TaskStoppedWith(message, id, kind, command string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(struct {
+		Message string `json:"message"`
+		TaskID  string `json:"task_id"`
+		Type    string `json:"task_type"`
+		Command string `json:"command"`
+	}{message, id, kind, command})
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// TaskNotRunning is TaskStop's refusal for a task that has ended: ref is
+// the id or name it was called with.
+func TaskNotRunning(ref, status string) string {
+	return tools.ToolUseError(fmt.Sprintf("Task %s is not running (status: %s)", ref, status))
 }
 
 // processStop is Claude Code's TaskStop: it stops a background process
@@ -462,7 +521,7 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	id := stopID(input)
 	if id == "" {
-		return tools.Result{Output: "task_id is required", IsError: true}, nil
+		return tools.Result{Output: tools.ToolUseError("Missing required parameter: task_id"), IsError: true}, nil
 	}
 	rec, err := t.process(ctx, id)
 	if err != nil {
@@ -472,15 +531,15 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 		return t.stopMonitor(ctx, id)
 	}
 	if rec.Status.Terminal() {
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", rec.ID, rec.Status), IsError: true,
-			Data: map[string]any{"process_id": rec.ID, "status": string(rec.Status)}}, nil
+		// Claude Code forgets a command and a monitor when they end.
+		return t.noTaskFound(ctx, id), nil
 	}
 	out, err := t.m.Stop(ctx, rec.ID, "", "stopped by agent")
 	if err != nil {
 		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, out.Command),
+		Output: TaskStopped(out.ID, TaskShell, out.Command),
 		Data:   map[string]any{"process_id": out.ID, "status": string(out.Status)},
 	}, nil
 }
@@ -488,23 +547,19 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 // stopMonitor stops a monitor of this session for TaskStop.
 func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result, error) {
 	mon, err := t.m.GetMonitor(ctx, id)
-	if err != nil || mon.SessionID != t.session(ctx) {
+	if err != nil || mon.SessionID != t.session(ctx) || mon.State != procs.MonitorActive {
 		return t.noTaskFound(ctx, id), nil
-	}
-	if mon.State != procs.MonitorActive {
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", mon.ID, mon.State), IsError: true,
-			Data: map[string]any{"monitor_id": mon.ID, "state": string(mon.State)}}, nil
 	}
 	out, err := t.m.StopMonitor(ctx, mon.ID, "stopped by agent")
 	if err != nil {
 		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
 	}
-	what := out.Description
+	what := out.Command
 	if what == "" {
-		what = "monitor"
+		what = out.Description
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, what),
+		Output: TaskStopped(out.ID, TaskShell, what),
 		Data:   map[string]any{"monitor_id": out.ID, "state": string(out.State)},
 	}, nil
 }
@@ -514,10 +569,11 @@ func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result,
 type monitorTool struct{ procTool }
 
 func (t *monitorTool) Definition() tools.Definition {
+	desc, schema := monitorTexts(t.mon.maxDeadline(context.Background(), t.sessionID))
 	return tools.Definition{
 		Name:        "Monitor",
-		Description: ClaudeCodeDescription("Monitor") + t.mon.promptSuffix(t.sessionID),
-		InputSchema: ClaudeCodeSchema("Monitor"),
+		Description: desc + t.mon.promptSuffix(t.sessionID),
+		InputSchema: schema,
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -573,6 +629,7 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	if sid == "" {
 		return tools.Result{Output: "monitor needs a session", IsError: true}, nil
 	}
+	deadline = min(deadline, t.mon.maxDeadline(ctx, sid))
 	cc, _ := tools.CallFrom(ctx)
 	spec := procs.MonitorSpec{
 		SessionID: sid, TurnID: cc.TurnID, Command: a.Command, ProcessID: a.ProcessID,

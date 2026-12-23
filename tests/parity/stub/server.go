@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -278,6 +279,37 @@ func writeError(w http.ResponseWriter, status int, typ, msg string, headers map[
 	writeJSON(w, status, map[string]any{"type": "error", "error": map[string]any{"type": typ, "message": msg}, "request_id": "req_stub"})
 }
 
+// foundRE is a value a script takes from the request it answers, such as
+// an id the program made: "{{Task ID: (\\w+)}}" is what the expression's
+// group matched last.
+var foundRE = regexp.MustCompile(`\{\{(.+?\))\}\}`)
+
+func fillFound(input json.RawMessage, req *Request) json.RawMessage {
+	if !foundRE.Match(input) {
+		return input
+	}
+	var text strings.Builder
+	text.WriteString(req.SystemText() + "\n")
+	for _, m := range req.Messages {
+		text.WriteString(m.Text() + "\n")
+	}
+	return foundRE.ReplaceAllFunc(input, func(m []byte) []byte {
+		var expr string
+		if json.Unmarshal([]byte(`"`+string(m[2:len(m)-2])+`"`), &expr) != nil {
+			return m
+		}
+		re, err := regexp.Compile(expr)
+		if err != nil {
+			return m
+		}
+		all := re.FindAllStringSubmatch(text.String(), -1)
+		if len(all) == 0 {
+			return m
+		}
+		return []byte(all[len(all)-1][1])
+	})
+}
+
 // reply writes the answer to a /v1/messages request.
 func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 	if rp.DelayMS > 0 {
@@ -308,6 +340,7 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 			if len(input) == 0 {
 				input = json.RawMessage(`{}`)
 			}
+			input = fillFound(input, req)
 			content = append(content, map[string]any{"type": "tool_use", "id": id, "name": b.Name, "input": input})
 			if stop == "" {
 				stop = "tool_use"

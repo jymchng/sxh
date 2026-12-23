@@ -1,0 +1,64 @@
+=== yslow_125.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity slow
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 125", "description": "Run", "timeout": 200000}
+[user result] (Bash completed with no output)
+[system text] [as in tslow.txt, tslow_agrun.text: One of your commands was slow. From now on, make slow comman…]
+[assistant call] Bash {"command": "echo hi", "description": "Run"}
+[user result] hi
+
+=== yslow_20.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity slow
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 20", "description": "Run", "timeout": 200000}
+[user result] (Bash completed with no output)
+[system text] [as in tslow.txt, tslow_agrun.text: One of your commands was slow. From now on, make slow comman…]
+[assistant call] Bash {"command": "echo hi", "description": "Run"}
+[user result] hi
+
+=== yslow_40.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity slow
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 40", "description": "Run", "timeout": 200000}
+[user result] (Bash completed with no output)
+[system text] [as in tslow.txt, tslow_agrun.text: One of your commands was slow. From now on, make slow comman…]
+[assistant call] Bash {"command": "echo hi", "description": "Run"}
+[user result] hi
+
+=== yslow_65.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity slow
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 65", "description": "Run", "timeout": 200000}
+[user result] (Bash completed with no output)
+[system text] [as in tslow.txt, tslow_agrun.text: One of your commands was slow. From now on, make slow comman…]
+[assistant call] Bash {"command": "echo hi", "description": "Run"}
+[user result] hi
+
+=== yslow_95.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity slow
+[system text] [as in rslow.txt, rslow_lost.text: # Environment You have been invoked in the following environ…]
+[assistant call] Bash {"command": "sleep 95", "description": "Run", "timeout": 200000}
+[user result] (Bash completed with no output)
+[system text] [as in tslow.txt, tslow_agrun.text: One of your commands was slow. From now on, make slow comman…]
+[assistant call] Bash {"command": "echo hi", "description": "Run"}
+[user result] hi

@@ -83,7 +83,7 @@ func TestBareSystemPrompt(t *testing.T) {
 	if len(parts) != 1 || parts[0].Text != system {
 		t.Fatalf("parts %+v", parts)
 	}
-	if len(blocks) != 2 || blocks[0].Text != "ID" || blocks[1].Text != "\n"+place {
+	if len(blocks) != 3 || blocks[0].Text != "ID" || blocks[1].Text != "\n" || blocks[2].Text != place {
 		t.Fatalf("blocks %+v", blocks)
 	}
 	system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true, place: place, user: "USER\n", appendix: "APPENDED"}, sections)

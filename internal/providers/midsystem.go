@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"github.com/sxh-io/sxh/internal/claudemodel"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +46,7 @@ func ReminderSystemMessages(model string) bool { return reminderSystemModels[can
 // inside <system-reminder> tags (ReminderSystemMessages). msgs is not
 // modified.
 func WrapSystemMessages(msgs []Message) []Message {
+	msgs = sinkNested(hoistReminders(orderNotes(msgs))) // before the tags go on
 	out := make([]Message, len(msgs))
 	for i, m := range msgs {
 		if m.Role == RoleSystem {
@@ -63,31 +65,21 @@ func WrapSystemMessages(msgs []Message) []Message {
 	return out
 }
 
-// noPerTurnControl are the models that take mid-conversation system
-// messages but whose calls Claude Code 2.1.351 sends without the
-// per-turn-control beta: the effort is in the body's output_config
-// only (live, 2026-12-20, same captures). claude-opus-5-5,
-// claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-1,
-// claude-fable-5-2 and claude-mythos-5-2 state it per turn.
-var noPerTurnControl = map[string]bool{
-	"claude-opus-4-8": true, "claude-opus-5": true, "claude-fable-5": true, "claude-mythos-5-1": true,
-}
-
-// NoPerTurnControl reports whether model is one of those.
-func NoPerTurnControl(model string) bool {
-	m := canonicalClaude(model)
-	return noPerTurnControl[m] || reminderSystemModels[m]
+// perTurnControl are the models whose calls Claude Code 2.1.354 sends
+// with the per-turn-control beta (live, 2026-12-22): the effort is
+// stated on the mid-conversation system message. Every other model,
+// one it does not know (claude-haiku-5, claude-unknown-9) included,
+// has it in the body's output_config only.
+var perTurnControl = map[string]bool{
+	"claude-opus-5-5": true, "claude-opus-5-6": true, "claude-sonnet-5-5": true, "claude-sonnet-5-6": true, "claude-haiku-5-5": true,
+	"claude-fable-5-1": true, "claude-fable-5-2": true, "claude-mythos-5-2": true,
 }
 
 // PerTurnControl reports whether model's calls state the effort per
-// turn (Claude Code's per-turn-control beta): a Claude model that
-// takes mid-conversation system messages, except noPerTurnControl.
+// turn (Claude Code's per-turn-control beta).
 func PerTurnControl(model string, lookup func(string) (string, bool)) bool {
-	m := canonicalClaude(model)
-	return strings.HasPrefix(m, "claude-") && AcceptsMidConversationSystem(model, lookup) && !noPerTurnControl[m] && !reminderSystemModels[m]
+	return perTurnControl[canonicalClaude(model)] && AcceptsMidConversationSystem(model, lookup)
 }
-
-var ()
 
 // canonicalClaude reduces a model id to Claude Code's canonical name:
 // case, a [1m] tag, a provider prefix (anthropic., us.anthropic.), a
@@ -125,9 +117,10 @@ const SystemSeparator = "\n\n"
 //
 //   - each announcement of a system message is its own <system-reminder>
 //     text block;
-//   - after a user prompt they go in the prompt's message, before the
-//     prompt's own blocks (after any reminders already at its start), so
-//     the prompt stays the last block;
+//   - after a user prompt they go at the start of the prompt's message:
+//     the announcements, the reminders already there (the user context),
+//     the date, then the prompt's own blocks; the last block before the
+//     prompt's text ends with a newline (2.1.354, live, zhk and zhl);
 //   - after tool results, they, and a <system-reminder> text that
 //     follows the results (the total tokens reminder), are added to the
 //     text of the last result, each after a blank line;
@@ -135,6 +128,7 @@ const SystemSeparator = "\n\n"
 //
 // msgs is not modified.
 func LegacyReminders(msgs []Message) []Message {
+	msgs = sinkNested(orderNotes(msgs))
 	out := make([]Message, 0, len(msgs))
 	// lastResult returns the index in out of the message whose last
 	// block is a plain tool result, or -1.
@@ -148,16 +142,23 @@ func LegacyReminders(msgs []Message) []Message {
 		}
 		return -1
 	}
+	var names map[string]string
 	toResult := func(n int, reminders []string) {
 		m := out[n]
 		m.Blocks = append([]ContentBlock(nil), m.Blocks...)
 		tr := m.Blocks[len(m.Blocks)-1].(ToolResultBlock)
-		for _, r := range reminders {
-			if tr.Content == "" {
-				tr.Content = r
-			} else {
-				tr.Content += "\n\n" + r
+		if strings.TrimSpace(tr.Content) == "" {
+			// A result without output keeps its own text (2.1.354, live).
+			if names == nil {
+				names = ToolNames(msgs)
 			}
+			tr.Content = tr.ModelText(names[tr.CallID])
+		}
+		tr.Content = strings.TrimRight(tr.Content, " \t\r\n") // Read's empty last line loses its tab
+		for _, r := range reminders {
+			r = strings.TrimSuffix(r, "\n")
+			tr.Content += "\n\n" + r
+			tr.Notes = append(tr.Notes[:len(tr.Notes):len(tr.Notes)], r)
 		}
 		m.Blocks[len(m.Blocks)-1] = tr
 		out[n] = m
@@ -200,9 +201,25 @@ func LegacyReminders(msgs []Message) []Message {
 			for at < len(prev.Blocks) && isReminder(prev.Blocks[at]) {
 				at++
 			}
+			// The user context goes between the notices and the date.
+			date := len(blocks)
+			if strings.HasPrefix(reminders[date-1], reminderHead+"Today's date is ") {
+				date--
+			}
 			nb := make([]ContentBlock, 0, len(prev.Blocks)+len(blocks))
-			nb = append(append(append(nb, prev.Blocks[:at]...), blocks...), prev.Blocks[at:]...)
-			prev.Blocks = nb
+			nb = append(nb, blocks[:date]...)
+			for _, b := range prev.Blocks[:at] {
+				tb := b.(TextBlock)
+				tb.Text = strings.TrimSuffix(tb.Text, "\n")
+				nb = append(nb, tb)
+			}
+			nb = append(nb, blocks[date:]...)
+			if at < len(prev.Blocks) {
+				tb := nb[len(nb)-1].(TextBlock)
+				tb.Text += "\n" // before the prompt's own text
+				nb[len(nb)-1] = tb
+			}
+			prev.Blocks = append(nb, prev.Blocks[at:]...)
 			out[n] = prev
 			continue
 		}
@@ -319,7 +336,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = joinInterrupted(msgs)
+	msgs = sinkNested(hoistReminders(orderNotes(joinInterrupted(msgs))))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {
@@ -359,6 +376,147 @@ func PlaceSystemMessages(msgs []Message) []Message {
 		carry = append(carry, block)
 	}
 	return out
+}
+
+const (
+	reminderHead = "<system-reminder>\n"
+	reminderTail = "\n</system-reminder>"
+)
+
+const nestedHead = "Contents of /"
+
+// sinkNested moves the instruction files a tool call reached (the notice
+// "Contents of <path>:") from the system message after the results into
+// the results' message, a reminder block for each file: Claude Code
+// 2.1.354 sends them so to every model (live, zinst). msgs is not
+// modified.
+func sinkNested(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		at := i - 1
+		if m.Role != RoleSystem || at < 0 || msgs[at].Role != RoleTool || !slices.ContainsFunc(m.Blocks, isNested) {
+			if out != nil {
+				out = append(out, m)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+		}
+		results := &out[len(out)-1]
+		results.Blocks = results.Blocks[:len(results.Blocks):len(results.Blocks)]
+		var rest []ContentBlock
+		for _, b := range m.Blocks {
+			if !isNested(b) {
+				rest = append(rest, b)
+				continue
+			}
+			for k, t := range strings.Split(b.(TextBlock).Text, "\n\n"+nestedHead) {
+				if k > 0 {
+					t = nestedHead + t
+				}
+				results.Blocks = append(results.Blocks, TextBlock{Text: SystemReminder(t)})
+			}
+		}
+		if len(rest) > 0 {
+			m.Blocks = rest
+			out = append(out, m)
+		}
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+func isNested(b ContentBlock) bool {
+	tb, ok := b.(TextBlock)
+	return ok && strings.HasPrefix(tb.Text, nestedHead)
+}
+
+// hoistReminders sends the reminders that follow tool results (what a
+// PostToolUse hook said, the notification of a background task that
+// ended while the model works) as Claude Code 2.1.354 does to a model
+// that takes system messages: in a system message after the results,
+// without the tags (live, yhook and yfiles/bash). The history keeps them
+// as text blocks after the results or a user message of their own. The
+// instruction files of a folder a tool reached stay there (zinst), and a
+// message sent while the model works stays the user's (unwrapMidTurn).
+// msgs is not modified.
+func hoistReminders(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		keep, notes := m.Blocks, []ContentBlock(nil)
+		if m.Role == RoleTool || m.Role == RoleUser && afterResults(msgs, i) {
+			n := len(m.Blocks)
+			for n > 0 {
+				tb, ok := m.Blocks[n-1].(TextBlock)
+				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) || strings.HasPrefix(tb.Text, reminderHead+"Contents of ") {
+					break
+				}
+				n--
+			}
+			if m.Role == RoleTool || n == 0 {
+				for _, b := range m.Blocks[n:] {
+					text := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(b.(TextBlock).Text, "\n"), reminderHead), reminderTail)
+					for _, t := range strings.Split(text, reminderTail+"\n"+reminderHead) {
+						if n := len(notes) - 1; n >= 0 && isToolsNote(notes[n].(TextBlock).Text) {
+							// The tools an agent used stand on the line above
+							// what it says.
+							notes[n] = TextBlock{Text: notes[n].(TextBlock).Text + "\n" + t}
+							continue
+						}
+						notes = append(notes, TextBlock{Text: t})
+					}
+				}
+				keep = m.Blocks[:n:n]
+			}
+		}
+		if len(notes) == 0 {
+			if out != nil {
+				if n := len(out) - 1; m.Role == RoleSystem && n >= 0 && out[n].Role == RoleSystem {
+					out[n].Blocks = append(out[n].Blocks[:len(out[n].Blocks):len(out[n].Blocks)], m.Blocks...)
+					continue
+				}
+				out = append(out, m)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]Message, 0, len(msgs)+1), msgs[:i]...)
+		}
+		if len(keep) > 0 {
+			m.Blocks = keep
+			out = append(out, m)
+		}
+		if n := len(out) - 1; n >= 0 && out[n].Role == RoleSystem {
+			out[n].Blocks = append(out[n].Blocks[:len(out[n].Blocks):len(out[n].Blocks)], notes...)
+			continue
+		}
+		out = append(out, Message{Role: RoleSystem, Blocks: notes})
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+// isToolsNote tells whether a note is just the line that names the tools
+// an agent used (handback.ToolsNote).
+func isToolsNote(s string) bool {
+	return strings.HasPrefix(s, "<tools-used-before-summary>") && strings.HasSuffix(s, "</tools-used-before-summary>") && !strings.Contains(s, "\n")
+}
+
+// afterResults reports whether message i follows tool results, system
+// messages and reminders aside.
+func afterResults(msgs []Message, i int) bool {
+	for i--; i >= 0; i-- {
+		if msgs[i].Role == RoleSystem || msgs[i].Role == RoleUser && allReminders(msgs[i].Blocks) {
+			continue
+		}
+		return msgs[i].Role == RoleTool
+	}
+	return false
 }
 
 // interruptedByUser is tools.InterruptedByUser, the record of a turn the

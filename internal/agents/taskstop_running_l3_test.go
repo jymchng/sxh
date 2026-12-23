@@ -37,7 +37,7 @@ func TestTaskStopUnknownIDListsRunningAgents(t *testing.T) {
 	}
 	bgID, _ := payload(started[0])["child_session_id"].(string)
 	reqs := h.d.Fake().RequestsFor("parent")
-	got := toolResultText(reqs[3].Messages[len(reqs[3].Messages)-1])
+	got := lastToolResult(reqs[3])
 	want := "No task found with ID: nosuch. Named agents running or waiting: helper. Background agents running or waiting: " + bgID + " (bg first)"
 	if !strings.Contains(got, want) {
 		t.Fatalf("TaskStop result %q\nwant %q", got, want)
@@ -73,7 +73,7 @@ func TestTaskStopUnknownIDListsTeammates(t *testing.T) {
 		}
 	}
 	team := teams.Name(sid)
-	got := toolResultText(h.req("lead", 4).Messages[len(h.req("lead", 4).Messages)-1])
+	got := lastToolResult(h.req("lead", 4))
 	want := "No task found with ID: nosuch. Running teammates: mate@" + team + ", mate2@" + team +
 		". Background agents running or waiting: " + bgID + " (bg first)"
 	if !strings.Contains(got, want) {

@@ -283,8 +283,13 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	})); err != nil {
 		return workflow.AgentOutcome{Err: fmt.Errorf("could not record the agent: %v", err)}
 	}
+	blocks := append(m.forwardedWords(ctx, parent, child.ID, wordsWorkflow, ""), spec.Blocks...)
+	if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
+		blocks = append(blocks, roster)
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
-		SessionID: child.ID, Blocks: spec.Blocks, Source: SourceSubagent,
+		SessionID: child.ID, Input: strings.Join(spec.Blocks, "\n\n"),
+		Blocks: blocks, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": spec.ParentCallID},
 	})
 	if err != nil {

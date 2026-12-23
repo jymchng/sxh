@@ -1,0 +1,34 @@
+{
+ "run": "tool-loaded/sonnet-5-6.text",
+ "conversations": [
+  {
+   "opening": "truetext ztl go",
+   "model": "claude-sonnet-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 2447d39a17596c7de6ba3d43d22e513a4a38315edd0f7de2236bcfbdc96da9d7 … life or physical safety, the user's included. If your concern is a loss that can't be undone, go ahead only once they've acknowledged that consequence; repeating the request or a plain yes isn't that.",
+    "user text ztl go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 422a1f982d88fb7976bb8034f7ef32333b02ab58c9dee513ca903acd72770f6a … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call ToolSearch {\"query\":\"select:SendMessage\"}",
+    "user result {\"tool_name\":\"SendMessage\",\"type\":\"tool_reference\"}",
+    "user text Tool loaded."
+   ]
+  }
+ ]
+}

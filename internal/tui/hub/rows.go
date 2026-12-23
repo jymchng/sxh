@@ -51,17 +51,12 @@ func init() {
 		Title: "Monitor",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
 	})
-	// The model's stop tools read `Stop Task` (BG-18, cc FI §2.15).
+	// The model's stop tools read `Stop Task` (BG-18, cc FI §2.15), with
+	// what was stopped below and nothing beside it.
 	transcript.RegisterTool("TaskStop", transcript.ToolRenderer{
 		Title: "Stop Task",
-		Arg: func(a json.RawMessage) string {
-			for _, k := range []string{"task_id", "shell_id", "process_id"} {
-				if v := argStr(a, k); v != "" {
-					return v
-				}
-			}
-			return ""
-		},
+		Arg:   func(json.RawMessage) string { return "" },
+		Body:  taskStoppedRows,
 	})
 	// monitor_stop was removed in sxh 0.1.34 (TaskStop stops monitors);
 	// kept so that older sessions render.
@@ -69,6 +64,44 @@ func init() {
 		Title: "Stop Task",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "monitor_id") },
 	})
+}
+
+// taskStoppedRows is `<command or description> · stopped`: two lines and
+// 160 cells of it at most, all of it in the detailed view (Claude Code
+// 2.1.354, its aS and UB). nil for a result without the command (a
+// refusal, a session of before 0.1.119).
+func taskStoppedRows(_, result *state.Item, c transcript.RenderCtx) []string {
+	var res struct {
+		Output struct {
+			Output string `json:"output"`
+		} `json:"output"`
+	}
+	var task struct {
+		Command string `json:"command"`
+	}
+	if result == nil || json.Unmarshal(result.Content, &res) != nil ||
+		json.Unmarshal([]byte(res.Output.Output), &task) != nil || task.Command == "" {
+		return nil
+	}
+	shown := task.Command
+	if !c.O.Detailed {
+		if lines := strings.Split(shown, "\n"); len(lines) > 2 {
+			shown = strings.Join(lines[:2], "\n")
+		}
+		if term.Width(shown) > 160 {
+			shown = term.TruncateWith(shown, 160, "")
+		}
+		shown = strings.TrimSpace(shown)
+	}
+	end := " " + c.O.Glyphs.Sep + " stopped"
+	if shown != task.Command {
+		end = c.O.Glyphs.Ellipsis + end
+	}
+	var rows []string
+	for _, l := range strings.Split(term.Sanitize(shown, term.ToolOutput)+end, "\n") {
+		rows = append(rows, term.Wrap(l, c.W-transcript.ResultIndent)...)
+	}
+	return transcript.ResultRows(c, rows)
 }
 
 func argStr(a json.RawMessage, key string) string {
@@ -1102,6 +1135,8 @@ func sentMessageRows(call, result *state.Item, c transcript.RenderCtx) []string 
 		line = "Delivered: " + who + " started a turn"
 	case "resumed":
 		line = "Resumed " + who
+	case "unreachable":
+		line = "Not sent: " + who + " is not reachable"
 	default:
 		return nil
 	}

@@ -423,6 +423,8 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 // cannot undo it: the reason (and any additional context) is appended
 // to the result the model sees.
 func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, result *tools.Result) {
+	addHookNotes(result, call.HookNotes) // the PreToolUse hooks' context
+	call.HookNotes = nil
 	// A call that never ran (refused, denied, or blocked by a
 	// PreToolUse hook) has neither hook, as in Claude Code.
 	if result.NotRun || result.Data != nil && result.Data["blocked_by"] == "hook" {

@@ -110,7 +110,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 		t.Fatalf("skill list:\n%s", sys[strings.Index(sys, "The following skills are available for use with the Skill tool:"):])
 	}
 	last := reqText(reqs[len(reqs)-1])
-	if !strings.Contains(last, "DEPLOY-TEMPLATE to prod") || strings.Contains(last, "SECRET-TEMPLATE") || !strings.Contains(last, `unknown skill \"kit:secret\"`) {
+	if !strings.Contains(last, "DEPLOY-TEMPLATE to prod") || strings.Contains(last, "SECRET-TEMPLATE") || !strings.Contains(last, `Skill kit:secret cannot be used with Skill tool due to disable-model-invocation`) {
 		t.Fatalf("skill tool results: %.600s", last[strings.Index(last, `"Messages"`):])
 	}
 	loaded := e.events(sid, "skill.loaded")

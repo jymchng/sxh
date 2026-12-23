@@ -128,3 +128,21 @@ func TestProxyTerminatesTLS(t *testing.T) {
 		t.Fatalf("records: %+v", recs)
 	}
 }
+
+// A script takes ids and folders from the request it answers.
+func TestFillFound(t *testing.T) {
+	req := &Request{System: json.RawMessage(`"in /w now"`), Messages: []Message{
+		{Role: "user", Content: json.RawMessage(`"Task ID: w1"`)},
+		{Role: "user", Content: json.RawMessage(`[{"type":"tool_result","content":"Task ID: w2 \"x\""}]`)},
+	}}
+	for in, want := range map[string]string{
+		`{"task_id":"{{Task ID: (\\w+)}}"}`: `{"task_id":"w2"}`,
+		`{"path":"{{in (\\S+)}}/a"}`:        `{"path":"/w/a"}`,
+		`{"x":"{{none: (\\w+)}}"}`:          `{"x":"{{none: (\\w+)}}"}`,
+		`{"x":{"y":{}}}`:                    `{"x":{"y":{}}}`,
+	} {
+		if got := string(fillFound(json.RawMessage(in), req)); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}

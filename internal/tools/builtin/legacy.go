@@ -81,6 +81,9 @@ func LegacyDefinition(d tools.Definition, headless bool) tools.Definition {
 		desc = legacyBash(old, desc, string(d.InputSchema))
 	case d.Name == "Read":
 		desc = strings.ReplaceAll(old, "Claude Code", "sxh")
+	case d.Name == "WebSearch" && !strings.Contains(desc, "US-only."):
+		// Another search engine than Anthropic's (web.SearchTool).
+		desc = strings.Replace(old, "\n  - Web search is only available in the US", "", 1)
 	default:
 		desc = old
 	}

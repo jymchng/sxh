@@ -71,12 +71,21 @@ func envTruthyValue(v string) bool {
 // chose one or the provider is the Anthropic API itself, else the
 // session's model — a gateway may not serve the small, fast one (Claude
 // Code 2.1.354, probes of 2026-12-22,
-// captures/cc-2.1.354/prompt-hook-models).
+// captures/cc-2.1.354/prompt-hook-models). An API key of Anthropic's own
+// ("sk-ant-api…") tells that what stands behind the base URL passes
+// requests on to Anthropic: then the small, fast model serves too (live,
+// 2026-12-23, captures/cc-2.1.354/told/zhm).
 func (s *Services) hookDefaultModel(ctx context.Context, sess *session.Session, prov providers.Provider, provName, model string) string {
-	if providerKind(prov) == "anthropic" && !s.FirstPartyProvider(ctx, provName) && !smallFastPinned(ctx) {
+	if providerKind(prov) == "anthropic" && !s.FirstPartyProvider(ctx, provName) && !smallFastPinned(ctx) && !s.anthropicKey(ctx, provName) {
 		return model
 	}
 	return s.smallFastModel(ctx, sess, prov, provName, model)
+}
+
+// anthropicKey reports whether the provider's API key is one of
+// Anthropic's.
+func (s *Services) anthropicKey(ctx context.Context, provName string) bool {
+	return strings.HasPrefix(s.cfg.Providers.Registry[provName].APIKeyFrom(netx.LookupFor(ctx)), "sk-ant-api")
 }
 
 // smallFastPinned reports whether the environment names the small, fast
@@ -89,6 +98,29 @@ func smallFastPinned(ctx context.Context) bool {
 		}
 	}
 	return false
+}
+
+// ToollessRequest completes a question to a session's own model outside
+// its conversation (/insights): Claude Code's identity line as the whole
+// system prompt, the model's default effort and the session's metadata
+// (2.1.354, live, xslash_insights).
+func (s *Services) ToollessRequest(ctx context.Context, sessionID string, req providers.Request) (providers.Request, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return req, err
+	}
+	ms, err := s.modelSettingsNoCache(sess)
+	if err != nil {
+		return req, err
+	}
+	// The agent's line in the terminal too.
+	req.SystemBlocks = []providers.SystemBlock{{Text: ccprompt.IdentityAgent, Kind: providers.SystemIdentity}}
+	req.System = providers.JoinSystem(req.SystemBlocks)
+	req.Interactive, req.Metadata = !ms.Headless, s.RequestMetadata(sess)
+	if req.Effort == "" && strings.HasPrefix(providers.CanonicalClaude(req.Model), "claude-") {
+		req.Effort = providers.DefaultEffortFor(req.Model)
+	}
+	return req, nil
 }
 
 // hookEval is one question to a hook evaluator.

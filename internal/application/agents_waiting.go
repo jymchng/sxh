@@ -230,17 +230,22 @@ func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun
 		an.Result = m.boundedResult(strings.TrimSpace(tr.Result), run.ChildSessionID)
 		if c := tr.Metadata[MetaFromCallID]; c != "" {
 			an.ToolUseID = c
+		} else if isTaskNotice(tr) {
+			an.ToolUseID = ""
 		}
 	}
 	an.Usage = &procs.AgentUsage{DurationMs: dur}
 	if u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), run.ChildSessionID, turnID); known {
 		_, an.Usage.TotalTokens = m.requestTokens(ctx, run.ChildSessionID)
-		an.Usage.ToolUses = u.ToolCalls
+		an.Usage.ToolUses = m.toolUses(ctx, run.ChildSessionID, u.ToolCalls)
 	}
-	notice := procs.AgentNotification(an).XML()
+	tn := procs.AgentNotification(an)
+	tn.OutputFile = m.agentOutputFile(ctx, run.ChildSessionID)
+	blocks := m.noticeBlocks(ctx, run.ParentSessionID, run.ChildSessionID, tn.XML(), an.Result != "")
 	parentID, childID := run.ParentSessionID, run.ChildSessionID
+	blocks = m.withWords(ctx, parentID, blocks)
 	m.goAsync(func(actx context.Context) {
-		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
+		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": "waiting",
 		}); err != nil {
 			m.s.log.Warn("agents: waiting notice not delivered", "parent", parentID, "child", childID, "err", err)

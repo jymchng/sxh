@@ -184,3 +184,14 @@ func LegacyAutoMemory(dir string) string {
 	}
 	return "# auto memory\n\nYou have a persistent, file-based memory system at `" + dir + agentMemoryBody
 }
+
+// LegacyAutoMemoryMoved is LegacyAutoMemory without its directory, and
+// the directory's own section (--exclude-dynamic-system-prompt-sections;
+// Claude Code 2.1.354, live, zdis).
+func LegacyAutoMemoryMoved(dir string) (section, moved string) {
+	if !strings.HasSuffix(dir, "/") {
+		dir += "/"
+	}
+	return "# auto memory\n\nYou have a persistent, file-based memory system. The directory path is provided in your session context" + strings.TrimPrefix(agentMemoryBody, "`"),
+		"# auto memory\nMemory directory: `" + dir + "`"
+}

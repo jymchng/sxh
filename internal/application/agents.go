@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/codemode"
 	"maps"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -185,7 +186,9 @@ type AgentsModule struct {
 	// handbacks are the SubagentHandback states of the children's runs
 	// and handbackReminded the children told about it
 	// (agents_handback.go).
-	handbacks        map[string]*handbackRun
+	handbacks map[string]*handbackRun
+	// wordsGiven: the typed messages each subagent has been given (forward_words.go).
+	wordsGiven       map[string]map[string]bool
 	handbackReminded map[string]bool
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
@@ -332,6 +335,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 	// Message delivery at tool-round boundaries (after core steering);
 	// the SubagentHandback reminder joins a subagent's first prompt.
+	before := m.deliverSentBefore
+	s.messagesBefore.Store(&before)
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.handbackRemind, m.atBoundary}
 	s.AddHooks(hooks)
 
@@ -692,10 +697,11 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 			set = m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 		}
 	}
-	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && !m.s.searchToolsOn(sess) {
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && (!m.s.searchToolsOn(sess) || deniesBash(sess.Config)) {
 		// Claude Code 2.1.351 (parity harness, every .tui run): without
 		// Glob and Grep the listing shows claude-code-guide with Bash
-		// (Tools: Bash, Read, WebFetch, WebSearch), the tools it gets.
+		// (Tools: Bash, Read, WebFetch, WebSearch), the tools it gets;
+		// 2.1.354 with Bash denied too (live, zsys).
 		for i, d := range set.Definitions {
 			if d.Name == agents.Guide && d.Source == agents.SourceBuiltin {
 				set.Definitions[i] = agents.GuideWithoutSearchTools(d)
@@ -803,7 +809,7 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
 		return "", announced, nil
 	}
-	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+	if !m.offersAgentTool(ctx, info) {
 		return "", announced, nil
 	}
 	// The state is the listing's lines; a state from before the delta
@@ -838,6 +844,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	return text, state, nil
 }
 
+// offersAgentTool reports whether the session's requests carry the Agent
+// tool: an agent's own tool list, --tools and the permission rules can
+// all leave it out, and the agent types are then not listed (Claude Code
+// 2.1.354, live: --tools "Read,Bash", --tools "").
+func (m *AgentsModule) offersAgentTool(ctx context.Context, info agent.TurnInfo) bool {
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return false
+	}
+	return slices.ContainsFunc(m.s.sessionToolsDefinitions(ctx, info), func(d tools.Definition) bool { return d.Name == builtin.TaskToolName })
+}
+
 // ListedAgentTypes are the agent types the session's agent listing
 // names ("Available agent types for the Agent tool"), in its order;
 // nil for a session that gets no listing (no Agent tool, the depth
@@ -850,7 +867,7 @@ func (m *AgentsModule) ListedAgentTypes(ctx context.Context, sessionID string) [
 	if m.depthOf(ctx, sessionID) >= m.s.cfg.Agents.Depth() {
 		return nil
 	}
-	if f := m.toolFilterOf(ctx, sessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+	if !m.offersAgentTool(ctx, agent.TurnInfo{SessionID: sessionID, WorkspacePath: sess.WorkspacePath}) {
 		return nil
 	}
 	return m.s.modsOfferFilter(ctx, sessionID, m.SessionDefinitions(ctx, sessionID, sess.WorkspacePath).Definitions)
@@ -950,6 +967,11 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 		}
 		slices.SortStableFunc(out, func(a, b tools.Definition) int { return rank(a) - rank(b) })
 	}
+	// SubagentHandback is the last one (2.1.354, live, told/forwarded-words).
+	if i := slices.IndexFunc(out, func(d tools.Definition) bool { return d.Name == builtin.ToolSubagentHandback }); i >= 0 {
+		d := out[i]
+		out = append(slices.Delete(out, i, i+1), d)
+	}
 	return out
 }
 
@@ -969,14 +991,26 @@ func toolOrder(names []string) map[string]int {
 
 // ToolOffered reports whether a session's tool restrictions (its agent
 // definition's tools and disallowedTools, the main-thread agent's, the
-// client's tools and disallowed tools, the tools no subagent gets)
+// client's tools and disallowed tools, the tools no subagent gets, the
+// deny rules on a whole tool)
 // leave the built-in tool name in its tool list.
 func (m *AgentsModule) ToolOffered(ctx context.Context, sessionID, name string) bool {
 	f := m.toolFilterOf(ctx, sessionID)
 	if f.builtin != nil && !f.builtin[name] {
 		return false
 	}
-	return (f.allow == nil || f.allow[name]) && !f.deny[name]
+	if (f.allow != nil && !f.allow[name]) || f.deny[name] {
+		return false
+	}
+	// A deny rule on the whole tool (--disallowedTools, the settings)
+	// takes it out of the list too.
+	if sm := m.s.settingsMod(); sm != nil {
+		if sess, err := m.s.SessionGet(ctx, sessionID); err == nil {
+			info := agent.TurnInfo{SessionID: sessionID, WorkspacePath: sess.WorkspacePath}
+			return len(sm.filterDenied(ctx, info, []tools.Definition{{Name: name}})) > 0
+		}
+	}
+	return true
 }
 
 // toolFilter is a session's tool restriction: allow nil means no
@@ -1000,7 +1034,7 @@ type toolFilter struct {
 // teammate's too) as Claude Code 2.1.351 writes it (parity harness:
 // agent.stream-json, agentbg.tui, teams.stream-json, teams.tui): the
 // deferred tools come first, before the environment, and there is no
-// agent types listing (the Agent tool's own text lists them).
+// agent types listing: that comes after its first tool results.
 func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo, afterCompaction bool) func(string, int) (int, bool) {
 	if afterCompaction {
 		return nil
@@ -1012,12 +1046,26 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 	return func(kind string, order int) (int, bool) {
 		switch kind {
 		case NoticeAgentTypes:
-			return order, false
+			// A subagent reads them after its first tool results
+			// (2.1.354, live, captures cc-2.1.354/told/agent-messages).
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
+		case NoticeAutoMode:
+			// So is the auto mode notice (live, told/forwarded-words), in the
+			// form of a session without a user.
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
 		}
 		return order, true
 	}
+}
+
+// hasToolResults reports whether a session's conversation holds the
+// result of a tool.
+func (m *AgentsModule) hasToolResults(ctx context.Context, sessionID string) bool {
+	var one int
+	return m.s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM conversation_items WHERE session_id=? AND type=? AND rewound_at IS NULL LIMIT 1`,
+		sessionID, string(conversation.ToolResult)).Scan(&one) == nil
 }
 
 // noticeDeferredTools is the extensions module's notice kind of the
@@ -1040,6 +1088,9 @@ var SubagentWithheldTools = []string{
 // (its caller waits for it) or by a workflow: it gets more tools than a
 // background one (toolFilterOf).
 const MetaForeground = "foreground"
+
+// MetaForkedSkill names the forked skill a subagent session runs.
+const MetaForkedSkill = "forked_skill"
 
 // subagentCronTools are the scheduled-task tools a subagent that is not
 // a teammate goes without.
@@ -1298,6 +1349,12 @@ func (m *AgentsModule) headlessTree(ctx context.Context, s *session.Session) boo
 	return err == nil && root.Config[ConfigEntrypoint] == EntrypointHeadless
 }
 
+// headlessTree is AgentsModule.headlessTree, false without the module.
+func (s *Services) headlessTree(sess *session.Session) bool {
+	m := s.Agents()
+	return m != nil && m.headlessTree(context.Background(), sess)
+}
+
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
 	if m.s.cfg.Agents.DisableBackgroundTasks {
@@ -1320,12 +1377,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	allowed := m.mainAgentTypes(ctx, parent)
 	// available lists the types the model may name, as Claude Code's
-	// "Available agents: …" (the fork first when it is on).
+	// "Available agents: …" (the fork is not among them, 2.1.354 live).
 	available := func() string {
 		var names []string
-		if !m.s.cfg.Agents.DisableFork && typeAllowed(allowed, agents.Fork) {
-			names = append(names, agents.Fork)
-		}
 		for _, n := range set.Names() {
 			if typeAllowed(allowed, n) {
 				names = append(names, n)
@@ -1489,15 +1543,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if len(p) > maxSystemPrompt {
 			p = p[:maxSystemPrompt]
 		}
-		if def.AppendPrompt {
-			// Claude Code's appendSystemPrompt: the main prompt, then
-			// the agent's text.
-			cfg[ConfigAppendSystemPrompt] = p
-		} else {
-			cfg[ConfigSystemPrompt] = p
-		}
+		cfg[ConfigSystemPrompt] = p
 	}
-	if !fork && !def.AppendPrompt {
+	if !fork {
 		cfg[ConfigAgentPrompt] = AgentPromptSubagent
 	}
 	if len(def.Tools) > 0 {
@@ -1533,6 +1581,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	if req.Skill != "" {
+		meta[MetaForkedSkill] = req.Skill
+	}
 	if !req.Background {
 		meta[MetaForeground] = "1"
 	}
@@ -1540,7 +1591,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir
 	}
-	if m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
+	if req.Skill == "" && m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
 		cfg[ConfigHandback] = "1"
 	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
@@ -1636,11 +1687,27 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		input = codemode.SubagentTask(asked, answering, input)
 	}
 	var blocks []string
+	if skills := m.s.skillBlocks(ctx, child); len(skills) > 0 && !fork {
+		blocks = append([]string{strings.TrimSuffix(input, "\n") + "\n"}, skills...)
+	}
 	if !teammate && !fork && dream == nil {
 		// Claude Code 2.1.346: a child that starts while other named
 		// agents run is told who they are (knowledge 06:133).
 		if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
-			blocks = []string{input, roster}
+			if blocks == nil {
+				blocks = []string{strings.TrimSuffix(input, "\n") + "\n"} // two texts of one message
+			}
+			blocks = append(blocks, roster)
+		}
+		if req.TypedLine != "" {
+			name, args, _ := strings.Cut(strings.TrimPrefix(req.TypedLine, "/"), " ")
+			m.titleTypedLine(ctx, parent.ID, name, args)
+		}
+		if words := m.forwardedWords(ctx, parent, child.ID, wordsSpawn, req.TypedLine); len(words) > 0 {
+			if blocks == nil {
+				blocks = []string{input}
+			}
+			blocks = append(words, blocks...)
 		}
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -1810,7 +1877,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			case err == nil && m.followedTo(turnID) != "":
 				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
 				continue
-			case err == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
+			case err == nil && run.Status == sqlite.RunRunning && (m.continuedFrom(childID, turnID) || m.waitsFrom(childID, turnID)):
 				// Continued; its next turn is not bound yet: wait for it.
 			default:
 				return result(ctx, childID, tr, data), nil
@@ -2009,16 +2076,20 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 			m.stopRunShells(ctx, childID)
 		}
 		// Background work the child started keeps the run open
-		// (AGENT-11); its completion notice continues the run.
-		if w := m.waitingOf(ctx, childID); w != nil {
+		// (AGENT-11); its completion notice continues the run. A
+		// foreground subagent returns its report at once: the agents
+		// it started report to its caller (handOver; Claude Code
+		// 2.1.354, live, zfgagent).
+		if w := m.waitingOf(ctx, childID); w != nil && run.Background {
 			m.enterWaiting(ctx, run, turnID, w)
 			return
 		}
 		// The notice of that work may already wait for this turn to
 		// end (a monitor's end notice queued while the turn ran, the
 		// monitor ended since): it continues the run, which is not
-		// finished yet.
-		if run.Background && m.noticePending(ctx, childID, turnID) {
+		// finished yet, a foreground run as well (2.1.354, live,
+		// zextra).
+		if m.noticePending(ctx, childID, turnID) {
 			m.mu.Lock()
 			m.waitNoticed[childID] = turnID
 			m.mu.Unlock()
@@ -2108,6 +2179,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		m.s.log.Warn("agents: finish run", "child", childID, "turn", turnID, "err", err)
 		return
 	}
+	if !run.Background && !recovering {
+		m.handOver(ctx, run)
+	}
 	m.signalWaiters(childID)
 	if m.dreamEnded(ctx, childID, status) {
 		return // a dream reports to nobody (autodream.go)
@@ -2129,6 +2203,8 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage
+	} else if isTaskNotice(tr) {
+		an.ToolUseID = "" // its own background work resumed it (2.1.354, live, zfgmonc)
 	}
 	if n := m.turnLimitOf(ctx, turnID); n > 0 && status == agents.StatusCompleted {
 		// Stopped at its maxTurns (D346-19): the note, then what it wrote.
@@ -2144,7 +2220,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	case agents.StatusCompleted:
 		if known {
 			_, tokens := m.requestTokens(ctx, childID)
-			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds()}
+			an.Usage = &procs.AgentUsage{TotalTokens: tokens, ToolUses: m.toolUses(ctx, childID, u.ToolCalls), DurationMs: now.Sub(run.StartedAt).Milliseconds()}
+			if child, err := m.s.SessionGet(ctx, childID); err == nil && run.Runs > 1 {
+				// A resumed agent's figures count from its launch
+				// (2.1.354, live, zsend).
+				an.Usage.DurationMs = now.Sub(child.CreatedAt).Milliseconds()
+			}
 		}
 	case agents.StatusFailed:
 		an.Status, an.Error, an.Result = procs.TaskFailed, errText, ""
@@ -2176,13 +2257,10 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		tn.Body = strings.Replace(tn.Body, "</note>", limitNote+"</note>", 1)
 	}
 	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
-	blocks := []string{tn.XML()}
-	if status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "" {
-		if used := m.toolsUsed(ctx, turnID); len(used) > 0 {
-			blocks = []string{toolsNotice(used), agent.TaskNotificationText(blocks[0])}
-		}
-	}
+	blocks := m.noticeBlocks(ctx, run.ParentSessionID, childID, tn.XML(),
+		status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "")
 	parentID := run.ParentSessionID
+	blocks = m.withWords(ctx, parentID, blocks)
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": status,
@@ -2295,6 +2373,9 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 		waited := continued || m.waitNoticed[t.SessionID] == run.ChildTurnID
 		if waited && continuesWaitingRun(t) {
 			delete(m.waitNoticed, t.SessionID)
+			if !run.Background {
+				m.followed[run.ChildTurnID] = t.TurnID // the caller waits for this turn
+			}
 		}
 		m.mu.Unlock()
 		if waited && continuesWaitingRun(t) {
@@ -2314,6 +2395,9 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			waited := m.waitNoticed[t.SessionID] == run.ChildTurnID && continuesWaitingRun(t)
 			if waited {
 				delete(m.waitNoticed, t.SessionID)
+				if !run.Background {
+					m.followed[run.ChildTurnID] = t.TurnID
+				}
 			}
 			m.mu.Unlock()
 			if waited {
@@ -2779,9 +2863,9 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		if c.Relation != messaging.RelationChild || (c.SessionID != ref && c.Name != ref && c.Handle != ref) {
 			continue
 		}
-		name := c.Name
-		if name == "" {
-			name = c.SessionID
+		what := c.Name
+		if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), c.SessionID); err == nil && run.Description != "" {
+			what = run.Description
 		}
 		cancelled, status, err := m.cancelBy(ctx, c.SessionID, StoppedByParent)
 		if err != nil {
@@ -2789,12 +2873,16 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		}
 		if !cancelled {
 			if status == "" {
-				status = "idle"
+				status = "completed"
 			}
-			return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", c.SessionID, status), IsError: true,
+			said := status
+			if said == sqlite.RunCancelled {
+				said = "killed"
+			}
+			return tools.Result{Output: builtin.TaskNotRunning(ref, said), IsError: true,
 				Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
 		}
-		return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", c.SessionID, name),
+		return tools.Result{Output: builtin.TaskStopped(c.SessionID, builtin.TaskAgent, what),
 			Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
 	}
 	return tools.Result{}, false
@@ -2926,8 +3014,10 @@ func RosterReminderText(names []string) string {
 }
 
 // rosterReminder is the roster for the child childID of parentID: "main"
-// and the named agents of the same parent that are running, oldest
-// first; "" when there is no named one.
+// and the named agents of the same parent, by name, also those that have
+// ended or were stopped: SendMessage still reaches them (2.1.354, live,
+// captures cc-2.1.354/told/agent-messages, roster-ended); "" when there
+// is no named one.
 func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID string) string {
 	runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), parentID)
 	if err != nil {
@@ -2935,16 +3025,21 @@ func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID str
 	}
 	names := []string{"main"}
 	for _, r := range runs {
-		if r.ChildSessionID == childID || r.Status != sqlite.RunRunning {
+		if r.ChildSessionID == childID {
 			continue
 		}
-		if sess, err := m.s.SessionGet(ctx, r.ChildSessionID); err == nil && sess.Metadata[MetaAgentName] != "" {
-			names = append(names, sess.Metadata[MetaAgentName])
+		sess, err := m.s.SessionGet(ctx, r.ChildSessionID)
+		if err != nil {
+			continue
+		}
+		if n := sess.Metadata[MetaAgentName]; n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
 		}
 	}
 	if len(names) == 1 {
 		return ""
 	}
+	sort.Strings(names[1:])
 	return RosterReminderText(names)
 }
 

@@ -304,8 +304,7 @@ func TestSearchTool(t *testing.T) {
 		t.Fatalf("budget: %q", res.Output)
 	}
 	for in, want := range map[string]string{
-		`{"query":""}`:  "Error: Missing query",
-		`{"query":"x"}`: "query: String must contain at least 2 character(s)",
+		`{"query":""}`: "Error: Missing query",
 		`{"query":"xy","allowed_domains":["a.com"],"blocked_domains":["b.com"]}`: "Error: Cannot specify both allowed_domains and blocked_domains in the same request",
 	} {
 		if got := tool.Validate(context.Background(), json.RawMessage(in)); got != want {

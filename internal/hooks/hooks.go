@@ -445,9 +445,9 @@ type Payload struct {
 	// TurnID is sxh's turn (an sxh extra); PromptID is Claude Code's
 	// prompt_id, the id of the user prompt the turn serves (absent before
 	// the first input).
-	TurnID   string `json:"turn_id,omitempty"`
-	PromptID string `json:"prompt_id,omitempty"`
 	Cwd      string `json:"cwd"`
+	PromptID string `json:"prompt_id,omitempty"`
+	TurnID   string `json:"turn_id,omitempty"`
 	// ScratchpadDir is the session's scratchpad directory, when it has one.
 	ScratchpadDir string `json:"scratchpad_dir,omitempty"`
 	// PermissionMode is the session's mode in Claude Code's spelling

@@ -290,6 +290,17 @@
   "sxh_only": "^-( /)? ?init: Initialize a new AGENTS\\.md file with codebase documentation$"
  },
  {
+   "id": "b-attribution-legacy-newline",
+   "class": "b",
+   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+   "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+   "title": "The last reminder of the older models' first message ends with a newline (owner decision, see b-attribution)",
+   "note": "The reminder right before the prompt ends with a line break: Claude Code's attribution reminder, and as sxh adds none, its date reminder.",
+   "location": "internal/providers/noteorder.go",
+   "cc": "^<system-reminder>\\nToday's date is ",
+   "sxh_only": "^$"
+ },
+ {
   "id": "b-attribution-heal-shift",
   "field": "^body\\.messages\\[0\\]\\.content\\[[67]\\]\\.text$",
   "class": "b",
@@ -363,7 +374,7 @@
   "field": "^body\\.tools\\[(EnterWorktree|ExitWorktree|SendMessage)\\]\\.(description|input_schema\\.properties\\.(action|discard_changes|notify_when_idle|to)\\.description)$",
   "class": "b",
   "title": "EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)",
-  "note": "docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-<name> (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
+  "note": "sxh's worktrees live in .sxh-worktrees/ of the repository and nothing is asked at exit; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
  },
  {
   "id": "a-sdk-tool-text",
@@ -613,7 +624,7 @@
   "field": "^count\\[unmatched\\]$",
   "run": "^(agentbg|guide)\\.tui$",
   "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
-  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
+  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. Claude Code 2.1.354 offers the tool in auto mode only and makes none of these requests in the default mode. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
   "location": "internal/application/agents_handback.go"
  },
  {

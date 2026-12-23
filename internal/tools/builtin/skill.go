@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -35,6 +34,17 @@ type LoadedSkill struct {
 	// Source is the skill's origin as Claude Code labels it
 	// ("projectSettings:<name>").
 	Source string
+	// AllowedTools are the skill's allowed-tools.
+	AllowedTools int
+}
+
+// data describes the loaded skill for clients.
+func (sk LoadedSkill) data() map[string]any {
+	d := map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path}
+	if sk.AllowedTools > 0 {
+		d["skill_tools"] = sk.AllowedTools
+	}
+	return d
 }
 
 // SkillLoader resolves skills for one session. Load returns ok=false
@@ -73,7 +83,8 @@ func (t *skillTool) Definition() tools.Definition {
 }
 
 // CallAbout implements tools.CallAbouter: the prompt of a Skill call on
-// a skill an MCP server serves names its version and server.
+// a skill an MCP server serves names its version and server, and that of
+// a skill that asks its name and description.
 func (t *skillTool) CallAbout(ctx context.Context, input json.RawMessage) *tools.About {
 	ma, ok := t.loader.(MCPSkillAbouter)
 	if !ok {
@@ -104,15 +115,8 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}
 	sk, ok := t.loader.Load(ctx, a.Name, a.Arguments)
 	if !ok {
-		names := t.loader.Names()
-		sort.Strings(names)
-		msg := fmt.Sprintf("unknown skill %q", a.Name)
-		if len(names) > 0 {
-			msg += "; available skills: " + strings.Join(names, ", ")
-		} else {
-			msg += "; no skills are available in this session"
-		}
-		return tools.Result{Output: msg, IsError: true}, nil
+		// Claude Code 2.1.354 (live).
+		return tools.Result{Output: tools.ToolUseError("Unknown skill: " + a.Name), IsError: true}, nil
 	}
 	if sk.Error != "" {
 		return tools.Result{Output: sk.Error, IsError: true, Data: map[string]any{"name": sk.Name}}, nil
@@ -126,12 +130,12 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		// content follows in the same message.
 		return tools.Result{
 			Output: "Launching skill: " + sk.Name, Followup: sk.Followup,
-			Data: map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path},
+			Data: sk.data(),
 		}, nil
 	}
 	return tools.Result{
 		Output: sk.Prompt,
-		Data:   map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path},
+		Data:   sk.data(),
 	}, nil
 }
 

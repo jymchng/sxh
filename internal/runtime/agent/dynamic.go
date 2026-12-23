@@ -8,14 +8,15 @@ import (
 
 // Dynamic sections (Claude Code's excludeDynamicSections): the parts of
 // the system prompt that differ per user and per machine — the
-// instruction files (AGENTS.md, CLAUDE.md and the user's own) and the
 // auto-memory section with its directories and index — leave the
-// system prompt when ModelSettings.ExcludeDynamic is
-// set and open the first user message instead, in one
-// <system-reminder> block, so the system prompt is a prefix that caches
-// across users and folders. (The workspace root and the rest of the
-// environment are never in the system prompt: they go in the
-// environment notice.)
+// system prompt when ModelSettings.ExcludeDynamic is set and go after
+// the user context at the start of the first user message instead, each
+// in a <system-reminder> block, so the system prompt is a prefix that
+// caches across users and folders. The bullets on slash commands and
+// fast mode are left out (ccprompt.Main.NoDynamic). Print mode only: an
+// interactive session ignores it (2.1.354, live, zsys and zdis). (The
+// workspace root and the rest of the environment are never in the system
+// prompt: they go in the environment notice.)
 
 type dynamicKey struct{}
 
@@ -24,22 +25,20 @@ type dynamicCollector struct {
 	parts []string
 }
 
-// DynamicSection marks a context builder's section as per-user: with
-// ExcludeDynamic it moves to the first user message.
-func DynamicSection(b ContextBuilder) ContextBuilder {
-	return func(ctx context.Context, info TurnInfo) (string, error) {
-		s, err := b(ctx, info)
-		if err != nil || s == "" {
-			return s, err
-		}
-		if c, _ := ctx.Value(dynamicKey{}).(*dynamicCollector); c != nil {
-			c.mu.Lock()
-			c.parts = append(c.parts, strings.TrimRight(s, "\n"))
-			c.mu.Unlock()
-			return "", nil
-		}
-		return s, nil
+// dynamicNote ends a section that was moved out of the system prompt.
+const dynamicNote = "\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
+
+// MoveDynamic moves text to the first user message and reports true when
+// ctx builds a prompt without its dynamic sections.
+func MoveDynamic(ctx context.Context, text string) bool {
+	c, _ := ctx.Value(dynamicKey{}).(*dynamicCollector)
+	if c == nil {
+		return false
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.parts = append(c.parts, "<system-reminder>\n"+strings.Trim(text, "\n")+dynamicNote+"\n</system-reminder>")
+	return true
 }
 
 func withDynamicCollector(ctx context.Context) (context.Context, *dynamicCollector) {
@@ -47,19 +46,9 @@ func withDynamicCollector(ctx context.Context) (context.Context, *dynamicCollect
 	return context.WithValue(ctx, dynamicKey{}, c), c
 }
 
-// reminder renders the moved sections (after the workspace root, when
-// one is given).
-func (c *dynamicCollector) reminder(workspace string) string {
+// reminders are the moved sections.
+func (c *dynamicCollector) reminders() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var b strings.Builder
-	b.WriteString("<system-reminder>\n")
-	if workspace != "" {
-		b.WriteString("Workspace root: " + workspace + "\n")
-	}
-	for _, p := range c.parts {
-		b.WriteString("\n" + p + "\n")
-	}
-	b.WriteString("</system-reminder>")
-	return b.String()
+	return c.parts
 }

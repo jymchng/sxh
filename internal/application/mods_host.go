@@ -79,8 +79,11 @@ type modRoot struct {
 	dev   *devWatcher   // the dev-mods folder
 	// hot is the session's answer about the mods Claude writes ("",
 	// "on", "off"); asking is set while the question is open.
-	hot    string
-	asking bool
+	hot string
+	// offNote waits for the typed plugin-authoring skill's first request
+	// (hotReloadNotice).
+	offNote string
+	asking  bool
 	// ctx ends when the mods close (hostCtx).
 	ctx    context.Context
 	cancel context.CancelFunc

@@ -54,14 +54,13 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		"You are a status line setup agent for sxh. Your job is to create or update the statusLine command in the user's sxh settings.",
 		"3. Update the user's ~/.sxh/settings.json with:",
 		"~/.sxh/statusline-command.sh",
-		`"pending_approvals": number`,
-		"   - $(cat | jq -r '.sxh.permission_mode')\n\n   Or store it in a variable first:",
+		`"rate_limits": {`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("statusline prompt lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "${") || strings.Contains(s, "~/.claude") || strings.Contains(s, "rate_limits") || strings.Contains(s, "Claude Code") {
+	if strings.Contains(s, "${") || strings.Contains(s, "~/.claude") || strings.Contains(s, "Claude Code") {
 		t.Fatalf("statusline prompt:\n%s", s)
 	}
 }

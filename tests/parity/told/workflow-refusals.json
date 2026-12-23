@@ -1,0 +1,129 @@
+{
+ "name": "workflow-refusals",
+ "description": "Refusals of the Workflow tool",
+ "prompt": "zwf go",
+ "modes": [
+  "text"
+ ],
+ "timeout": 60,
+ "files": {
+  "ws.js": ""
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "t",
+    "match": {
+     "prompt": "zwf",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "x"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "scriptPath": "nope.js"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "scriptPath": "ws.js"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "this is {{ not js"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "return 1"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name:'a',description:'d'}\nreturn 1"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name:'a',description:'d'}\nreturn Date.now()"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {}
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "resumeFromRunId": "wf_nope",
+        "script": "export const meta = {name:'a',description:'d'}\nreturn 1"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name:'a',description:'d'}\nreturn 1",
+        "args": "{\"a\":1}"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "name": "deep-research"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "def"
+  },
+  {
+   "name": "dont",
+   "args": [
+    "--permission-mode",
+    "dontAsk"
+   ]
+  }
+ ]
+}

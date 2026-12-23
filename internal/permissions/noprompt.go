@@ -93,6 +93,12 @@ func askMessage(q Query, v Verdict) string {
 	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {
 		return MCPSkillNeedsApproval(q.MCPSkill)
 	}
+	if q.SkillAsks != "" && v.Reason == skillReason(q.SkillAsks) {
+		return skillNoPrompt(q)
+	}
+	if q.Tool == "Workflow" && genericReason(v.Reason) {
+		return "Review dynamic workflow before running" // 2.1.354, live, zwf
+	}
 	// An ask rule's own words ("Rule … says to ask.") are the prompt's:
 	// Claude Code 2.1.351's print mode (-p) refuses such a call with its
 	// generic sentence (live 2026-12-17, D347-13: ask rules on Agent and

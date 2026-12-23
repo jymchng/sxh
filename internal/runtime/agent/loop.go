@@ -275,6 +275,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// silent counts the turn's tool steps in a row whose response had no
 	// text for the user (silenceNudge).
 	silent := 0
+	// nudged counts the silence nudges since the last text.
+	nudged := 0
 	// loweredAt is the iteration whose call was made again with the
 	// output limit the provider stated when it refused max_tokens.
 	loweredAt := 0
@@ -334,6 +336,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Interactive:     !settings.Headless,
 			AutoMode:        settings.AutoMode,
+			Simple:          settings.Bare,
 			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}
@@ -535,7 +538,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		text := res.Message.Text()
-		uses := l.resolveAliases(res.Message.ToolUses())
+		uses := l.resolveAliases(res.Message.ToolUses(), allowed)
 		cut := res.StopReason == providers.StopMaxTokens
 		if cut {
 			// The response stopped at the output limit: its tool calls
@@ -994,10 +997,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if strings.TrimSpace(text) == "" {
 			silent++
 		} else {
-			silent = 0
+			silent, nudged = 0, 0
 		}
-		if silent >= SilenceNudgeSteps && silenceNudge(settings) {
+		if silent >= SilenceNudgeSteps && nudged < SilenceNudgeMost && silenceNudge(settings) {
 			silent = 0
+			nudged++
 			notes = append(notes, SilenceNudgeText)
 		}
 		for _, n := range notes {
@@ -1257,8 +1261,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		content["code_mode"] = cm
 	}
 	// Read and NotebookEdit describe what they did for clients
-	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
-	for _, k := range []string{"read", "notebook"} {
+	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>"), Skill
+	// how many tools the skill allows.
+	for _, k := range []string{"read", "notebook", "skill_tools"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}
@@ -1534,6 +1539,11 @@ const SilenceNudgeText = "The user hasn't heard from you in a while. As you cont
 // does not reset it).
 const SilenceNudgeSteps = 5
 
+// SilenceNudgeMost is how many nudges follow each other without a text
+// for the user; a text and a new turn start over (2.1.354, live,
+// zquiet).
+const SilenceNudgeMost = 3
+
 // silenceNudge reports whether the turn's model call gets the silence
 // nudge: the main conversation (not a subagent or a teammate) of a model
 // Claude Code gives it to (ccprompt.SilenceNudge).
@@ -1635,7 +1645,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	sctx := ctx
 	// A bare prompt has no section to move out.
 	bare := settings.Bare && !replace && !settings.Subagent
-	if settings.ExcludeDynamic && !replace && !bare {
+	moved := settings.ExcludeDynamic && settings.Headless && !replace && !bare
+	if moved {
 		sctx, dyn = withDynamicCollector(ctx)
 	}
 	sections, err := hooks.contextSections(sctx, info)
@@ -1648,7 +1659,11 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if dyn != nil {
 		// The workspace root is not in the system prompt: it goes in the
 		// environment notice (a mid-conversation system message).
-		asm.dynamic = append(asm.dynamic, dyn.reminder(""))
+		asm.dynamic = append(asm.dynamic, dyn.reminders()...)
+	}
+	if n := len(asm.dynamic); n > 0 {
+		// Claude Code ends its user context with a newline.
+		asm.dynamic[n-1] += "\n"
 	}
 	if settings.Bare && settings.ExcludeDynamic {
 		settings.BarePlace = ""
@@ -1662,12 +1677,16 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			Skills:      slices.Contains(names, "Skill"),
 			Model:       settings.Model,
 			Legacy:      providers.LegacyClaude(settings.Model, netx.LookupFor(ctx)),
+			NoDynamic:   moved,
 			Fork:        strings.Contains(asm.allowed["Agent"].Description, `subagent_type: "fork"`),
 		},
 	}
 	if settings.Subagent || settings.Headless || settings.Teammate {
-		if spec.identity == CodingIdentity {
+		if spec.identity == CodingIdentity && (settings.Headless || !settings.Workflow) {
 			spec.identity = ccprompt.IdentityAgent
+			if spec.appendix != "" && !settings.Subagent && !settings.Teammate {
+				spec.identity = ccprompt.IdentityAgentAppend
+			}
 		}
 	}
 	asm.system, asm.parts, asm.blocks = systemPrompt(spec, sections)
@@ -1752,11 +1771,17 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		// The auto mode rules reminder stays first, before the user
 		// context (Claude Code 2.1.353, D353-97); its closing line end
 		// is there only when the prompt's text follows it directly.
-		if len(rest) > 0 {
-			if tb, ok := rest[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, ccprompt.AutoModeRulesOpen) {
-				tb.Text = strings.TrimSuffix(tb.Text, "\n")
-				blocks, rest = append(blocks, tb), rest[1:]
+		for len(rest) > 0 {
+			tb, ok := rest[0].(providers.TextBlock)
+			if !ok || !leadsContext(tb.Text) {
+				break
 			}
+			blocks, rest = append(blocks, tb), rest[1:]
+		}
+		if n := len(blocks) - 1; n >= 0 {
+			tb := blocks[n].(providers.TextBlock)
+			tb.Text = strings.TrimSuffix(tb.Text, "\n")
+			blocks[n] = tb
 		}
 		for _, d := range dynamic {
 			blocks = append(blocks, providers.TextBlock{Text: d})
@@ -1766,6 +1791,14 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		return out
 	}
 	return msgs
+}
+
+// leadsContext reports a reminder of the prompt that stands before the
+// user context: the auto mode rules, the note on an unknown slash
+// command (2.1.354, live, xslash) and the user's words copied to a
+// subagent (forwarded-words).
+func leadsContext(text string) bool {
+	return strings.HasPrefix(text, ccprompt.AutoModeRulesOpen) || strings.HasPrefix(text, ccprompt.ForwardedWordsOpen) || strings.HasPrefix(text, "<system-reminder>\n"+ccprompt.UnknownCommandHead)
 }
 
 // abandonCalls records error results for persisted tool calls that will
@@ -2213,41 +2246,29 @@ type promptSpec struct {
 // system blocks.
 //
 // With replace the user text stands in place of the whole default
-// prompt, identity and static part included (Claude Code's
-// --system-prompt): only the context sections follow it.
+// prompt (Claude Code's --system-prompt, or the main thread's agent):
+// the identity line, the text and what --append-system-prompt adds.
+// Claude Code 2.1.354 sends no "# Memory" section then (live, zsys);
+// an agent's own memory and the other context sections follow the text.
 func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
 	if spec.bare && !spec.replace && !spec.subagent {
 		// Claude Code's bare prompt (2.1.337 tUs, kind "bare"): the
 		// identity line and the place, nothing of the default prompt.
-		system := spec.identity
-		for i, e := range []string{spec.place, spec.user, spec.appendix} {
-			if strings.TrimSpace(e) == "" {
+		return identityPrompt(spec.identity, []SystemPart{
+			{Kind: "system", Text: spec.place}, {Kind: "system", Text: spec.user}, {Kind: "system", Text: spec.appendix}})
+	}
+	if spec.replace {
+		texts := []SystemPart{{Kind: "system", Text: spec.user}}
+		for _, s := range sections {
+			if s.Kind == "memory" && !strings.HasPrefix(s.Text, "# Persistent Agent Memory") {
 				continue
 			}
-			sep := "\n\n"
-			if i == 0 {
-				sep = "\n"
-			}
-			system += sep + strings.TrimRight(e, "\n")
+			texts = append(texts, s)
 		}
-		return system, []SystemPart{{Kind: "system", Text: system}}, providers.IdentityBlocks(system)
+		return identityPrompt(spec.identity, append(texts, SystemPart{Kind: "system", Text: spec.appendix}))
 	}
 	if spec.appendix != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: spec.appendix})
-	}
-	if spec.replace {
-		head := strings.TrimRight(spec.user, "\n") + "\n"
-		parts := []SystemPart{{Kind: "system", Text: head}}
-		system := head
-		for _, s := range sections {
-			text := "\n" + s.Text
-			if !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-			system += text
-			parts = addPart(parts, s.Kind, text)
-		}
-		return system, parts, providers.IdentityBlocks(system)
 	}
 	if spec.subagent {
 		// Claude Code's subagent prompt: the identity line, then the
@@ -2339,6 +2360,36 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
 }
 
+// identityPrompt is a prompt without Claude Code's static part: the
+// identity line in a block of its own and texts, a blank line between
+// them, in a second one (no newline at its start). Empty texts are left
+// out.
+func identityPrompt(identity string, texts []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+	parts := []SystemPart{{Kind: "system", Text: identity}}
+	rest := ""
+	for _, t := range texts {
+		if strings.TrimSpace(t.Text) == "" {
+			continue
+		}
+		text, sep := strings.TrimRight(t.Text, "\n"), "\n\n"
+		if rest == "" {
+			sep = ""
+		}
+		rest += sep + text
+		if rest == text {
+			sep = "\n"
+		}
+		parts = addPart(parts, t.Kind, sep+text)
+	}
+	if rest == "" {
+		return identity, parts, providers.IdentityBlocks(identity)
+	}
+	if identity == "" {
+		return rest, []SystemPart{{Kind: "system", Text: rest}}, providers.IdentityBlocks(rest)
+	}
+	return identity + "\n" + rest, parts, providers.SubagentBlocks(identity, rest)
+}
+
 // addPart appends text to the last part when it has the same kind.
 func addPart(parts []SystemPart, kind, text string) []SystemPart {
 	if last := len(parts) - 1; last >= 0 && parts[last].Kind == kind {
@@ -2373,9 +2424,10 @@ func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use provider
 
 // resolveAliases maps calls made by a Claude Code name of an sxh tool
 // (Read, TaskStop; tools.Registry.RegisterAlias) onto the sxh tool and
-// its input, before they are recorded, announced or run: the history
+// its input, and converts the strings a schema wants as numbers or
+// booleans (tools.ReplayedInput), before they are recorded, announced or run: the history
 // then names the tool the model was given.
-func (l *Loop) resolveAliases(uses []providers.ToolUseBlock) []providers.ToolUseBlock {
+func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]tools.Definition) []providers.ToolUseBlock {
 	if l.executor == nil || l.executor.Registry() == nil {
 		return uses
 	}
@@ -2383,6 +2435,9 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock) []providers.ToolUse
 		name, input := l.executor.Registry().Resolve(use.Name, use.Input)
 		if name != use.Name {
 			uses[i].Name, uses[i].Input = name, input
+		}
+		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
+			uses[i].Input = tools.ReplayedInput(name, d.InputSchema, uses[i].Input)
 		}
 	}
 	return uses

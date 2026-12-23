@@ -33,6 +33,16 @@ type vcsHook struct {
 	inner   workspace.WorktreeHook
 }
 
+// CreatesWorktrees implements workspace.CreateHook: a mod's vcs.isolate
+// or a settings hook beneath it.
+func (v *vcsHook) CreatesWorktrees() bool {
+	if v.h.Hooked("vcs.isolate") {
+		return true
+	}
+	inner, ok := v.inner.(workspace.CreateHook)
+	return ok && inner.CreatesWorktrees()
+}
+
 func (v *vcsHook) CreateWorktree(ctx context.Context, cwd, name string) (string, bool, error) {
 	if !v.h.Hooked("vcs.isolate") {
 		if v.inner == nil {

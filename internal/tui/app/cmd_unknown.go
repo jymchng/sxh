@@ -72,6 +72,12 @@ func (m *Model) modelOnlyText(name string) string {
 	if !ok {
 		return ""
 	}
+	return ModelOnlyText(skill)
+}
+
+// ModelOnlyText is modelOnlyText for a skill known to be model-only
+// (print mode asks the daemon itself).
+func ModelOnlyText(skill string) string {
 	return "This skill can only be invoked by the model, not directly by users. Ask the model to use the \"" + skill + "\" skill for you."
 }
 

@@ -46,7 +46,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
 	req := reqs[len(reqs)-1]
-	if !strings.HasPrefix(req.System, "You are a pirate.\n") || strings.Contains(req.System, "You are sxh, an autonomous coding agent.") {
+	if !strings.HasPrefix(req.System, "You are sxh, a CLI for Claude.\nYou are a pirate.\n") || strings.Contains(req.System, "You are sxh, an autonomous coding agent.") {
 		t.Fatalf("system prompt does not start with the replacement:\n%s", req.System)
 	}
 	if !strings.HasSuffix(strings.TrimSpace(req.System), "Always end with ARRR.") {
@@ -247,7 +247,7 @@ func TestStructuredOutput(t *testing.T) {
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^compute$", Steps: []fakeStep{
 		{Text: []string{"the answer is 42"}},
 	}}, {Match: "MUST call the StructuredOutput", Steps: []fakeStep{
-		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":"42"}`)}}},
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":"forty-two"}`)}}},
 		{ToolCalls: []fake.ToolCall{{ID: "s2", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":42}`)}}},
 		{Text: []string{"done"}},
 	}}}})
@@ -411,7 +411,7 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 		return b.String()
 	}
 	first, last = run(map[string]any{}, toAuto)
-	if first != last || strings.Contains(last, "Auto mode is active") || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true)) {
+	if first != last || strings.Contains(last, "Auto mode is active") || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true, true, true)) {
 		t.Fatalf("entering auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 	fromAuto := func(sid string) {
@@ -420,7 +420,7 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 		}
 	}
 	first, last = run(map[string]any{"permission_mode": "auto"}, fromAuto)
-	if first != last || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true)) || !strings.Contains(lastText(), application.AutoModeExitNotice) {
+	if first != last || !strings.Contains(lastText(), application.AutoModeNoticeFor("", true, true, true)) || !strings.Contains(lastText(), application.AutoModeExitNotice) {
 		t.Fatalf("leaving auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 }
@@ -604,9 +604,14 @@ func TestSystemPromptReplaceDropsGitStatus(t *testing.T) {
 		}
 	}
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"hi"}}}}}})
-	sent := func(replace bool) string {
+	sent := func(replace, print bool) string {
 		t.Helper()
 		sid := newSession(t, c, ws, "controller")
+		if print {
+			if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if replace {
 			if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt": "You are a pirate.", "system_prompt_replace": "true"}, nil); err != nil {
 				t.Fatal(err)
@@ -621,10 +626,14 @@ func TestSystemPromptReplaceDropsGitStatus(t *testing.T) {
 		b, _ := json.Marshal(reqs[len(reqs)-1])
 		return string(b)
 	}
-	if got := sent(false); !strings.Contains(got, "This is the git status at the start of the conversation") {
+	if got := sent(false, true); !strings.Contains(got, "This is the git status at the start of the conversation") {
 		t.Fatalf("the default prompt has no git status:\n%s", got[max(0, len(got)-2500):])
 	}
-	if got := sent(true); strings.Contains(got, "This is the git status at the start of the conversation") {
+	// A terminal session keeps it (Claude Code 2.1.354).
+	if got := sent(true, false); !strings.Contains(got, "This is the git status at the start of the conversation") {
+		t.Fatalf("a replaced system prompt of a terminal session has no git status:\n%.2000s", got)
+	}
+	if got := sent(true, true); strings.Contains(got, "This is the git status at the start of the conversation") {
 		t.Fatalf("a replaced system prompt still carries the git status:\n%.2000s", got)
 	}
 }

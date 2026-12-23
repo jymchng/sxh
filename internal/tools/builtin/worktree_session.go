@@ -62,36 +62,14 @@ func NewWorktreeTools(ws *workspace.Workspace, m WorktreeMover) []tools.Tool {
 	return []tools.Tool{&enterWorktree{ws: ws, m: m}, &exitWorktree{ws: ws, m: m}}
 }
 
-// enterWorktreeEdits turn Claude Code 2.1.337's EnterWorktree text and
-// schema into sxh's: its directory and setting name, and no sentences
-// about what sxh lacks (WorktreeCreate hooks, pinned agents, the
-// exit-time prompt). Worktrees of a repository nested in the launch
-// directory are entered as in Claude Code, after the trust question.
+// enterWorktreeEdits turn Claude Code's EnterWorktree text into sxh's:
+// the folder of the worktrees. A session goes on in the
+// daemon when its terminal closes, so nobody is asked then what becomes
+// of its worktree.
 var enterWorktreeEdits = []string{
-	"- Must be in a git repository, OR have WorktreeCreate/WorktreeRemove hooks configured in settings.json", "- Must be in a git repository",
-	"- In a git repository: creates a new git worktree inside `.claude/worktrees/` on a new branch. The base ref is governed by the `worktree.baseRef` setting",
-	"- Creates a new git worktree inside `" + worktreesDir + "/` of the repository on a new branch (`worktree-<name>`). The base ref is governed by the `worktree.base_ref` setting",
-	"\n- Outside a git repository: delegates to WorktreeCreate/WorktreeRemove hooks for VCS-agnostic isolation", "",
+	".claude/worktrees/", worktreesDir + "/",
+	".claude/worktrees/", worktreesDir + "/",
 	" On session exit, if still in the worktree, the user will be prompted to keep or remove it", "",
-	", and from agents whose working directory was pinned at launch (subagent isolation or explicit cwd). In both cases the target must be a worktree under `.claude/worktrees/` of the same repository, and from a pinned agent the switch only affects this agent, not the parent session. After a further switch, previously-visited worktrees are no longer writable — re-issue EnterWorktree with `path` to return to one.",
-	".",
-}
-
-var enterWorktreeSchemaEdits = []string{}
-
-// exitWorktreeEdits: sxh has no worktree hooks or task guard, and keeps
-// no cwd caches beyond the file-read state. The tmux sentence stays: a
-// session opened with `sxh -w --tmux` has a tmux session (TERM-24).
-var exitWorktreeEdits = []string{
-	"and its branch too unless a hook made the worktree or git refuses the delete", "and its branch too unless git refuses the delete",
-	" The tool also refuses while a task may be running in the worktree: wait for the task, or ask the user before stopping it, then call the tool again, or use `keep`.", "",
-	"- Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory",
-	"- Clears CWD-dependent state (file-read state; the system prompt and instruction files are loaded from the original directory from the next turn on)",
-}
-
-var exitWorktreeSchemaEdits = []string{
-	"unless a hook made it or git refuses", "unless git refuses",
-	" It also removes the worktree under any task still running there, so set it only after the user has confirmed.", "",
 }
 
 type enterWorktree struct {
@@ -103,7 +81,7 @@ func (t *enterWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolEnterWorktree,
 		Description: ClaudeCodeDescription(ToolEnterWorktree, enterWorktreeEdits...),
-		InputSchema: ClaudeCodeSchema(ToolEnterWorktree, enterWorktreeSchemaEdits...),
+		InputSchema: ClaudeCodeSchema(ToolEnterWorktree),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "name",
 	}
@@ -184,8 +162,8 @@ type exitWorktree struct {
 func (t *exitWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolExitWorktree,
-		Description: ClaudeCodeDescription(ToolExitWorktree, exitWorktreeEdits...),
-		InputSchema: ClaudeCodeSchema(ToolExitWorktree, exitWorktreeSchemaEdits...),
+		Description: ClaudeCodeDescription(ToolExitWorktree),
+		InputSchema: ClaudeCodeSchema(ToolExitWorktree),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "action",
 	}
@@ -205,6 +183,16 @@ func (t *exitWorktree) Summary(input json.RawMessage) string {
 		return "leave the worktree and remove it"
 	}
 	return "leave the worktree and keep it"
+}
+
+// Validate implements tools.Validator.
+func (t *exitWorktree) Validate(ctx context.Context, _ json.RawMessage) string {
+	if r, ok := t.m.(interface {
+		RefuseExitWorktree(ctx context.Context) string
+	}); ok {
+		return r.RefuseExitWorktree(ctx)
+	}
+	return ""
 }
 
 func (t *exitWorktree) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {

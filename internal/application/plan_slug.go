@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 )
 
 // MetaPlanSlug is the session metadata key of the plan file's slug.
@@ -82,18 +83,19 @@ func (s *Services) PlanFileName(ctx context.Context, sessionID, dir, seed string
 			root = p
 		}
 		if root.ParentSessionID == "" {
-			if slug := s.planSlugOf(ctx, root, dir, ""); slug != "" {
+			if slug := s.planSlugOf(ctx, root, dir, "", s.inPlanMode(sess)); slug != "" {
 				return slug + "-agent-" + sessionID
 			}
 		}
 		return sessionID
 	}
-	return s.planSlugOf(ctx, sess, dir, seed)
+	return s.planSlugOf(ctx, sess, dir, seed, false)
 }
 
 // planSlugOf returns (drawing and storing it if need be) the plan slug
-// of a top-level session.
-func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, seed string) string {
+// of a top-level session; childPlans: for a subagent that plans, whatever
+// the session itself does.
+func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, seed string, childPlans bool) string {
 	s.planSlugMu.Lock()
 	defer s.planSlugMu.Unlock()
 	if v := sess.Metadata[MetaPlanSlug]; v != "" {
@@ -106,9 +108,12 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 	if _, err := os.Stat(filepath.Join(dir, sess.ID+".md")); err == nil {
 		slug = sess.ID // a plan file from before the slugs
 	} else {
+		if !childPlans && !s.inPlanMode(sess) {
+			return "" // named after the prompt that plans, not the first one (2.1.354, live, zbq)
+		}
 		if seed == "" {
 			var asked bool
-			seed, asked = s.latestPrompt(ctx, sess.ID)
+			seed, asked = s.latestPrompt(ctx, sess.ID, childPlans)
 			if !asked {
 				// No prompt yet (a client asking for the plan file of a
 				// session started in plan mode): Claude Code draws the
@@ -137,15 +142,23 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 	return slug
 }
 
-// latestPrompt is the input of the session's latest user turn: the
-// prompt that is planning (Claude Code's planSlugSeed); ok is false when
-// the session has no user turn yet.
-func (s *Services) latestPrompt(ctx context.Context, sessionID string) (prompt string, ok bool) {
+// latestPrompt is the input of the user turn that runs: the prompt that
+// is planning (Claude Code's planSlugSeed); ok is false when no turn
+// runs. With ended, the latest user turn's, running or not.
+func (s *Services) latestPrompt(ctx context.Context, sessionID string, ended bool) (prompt string, ok bool) {
 	turns, err := s.TurnList(ctx, sessionID, 8)
 	if err != nil {
 		return "", false
 	}
+	running := ended // turns still queued come first
 	for _, t := range turns {
+		running = running || t.Status != turn.Pending && t.Status != turn.Queued && !turnEnded(t.Status)
+		if !running {
+			if turnEnded(t.Status) {
+				return "", false // no prompt is being answered
+			}
+			continue
+		}
 		if src := t.Metadata["source"]; src == "" || src == SourceUser {
 			return t.Input, true
 		}

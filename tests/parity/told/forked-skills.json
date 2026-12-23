@@ -1,0 +1,155 @@
+{
+ "name": "forked-skills",
+ "description": "Skills that fork, started by the user and by the model",
+ "prompt": "x",
+ "modes": [
+  "tui"
+ ],
+ "timeout": 80,
+ "files": {
+  ".claude/skills/fsk/SKILL.md": "---\nname: fsk\ndescription: Fork skill\ncontext: fork\n---\nFork body $ARGUMENTS\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "notools",
+    "match": {
+     "tools": false
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "<severity>0</severity>"
+      }
+     ]
+    }
+   },
+   {
+    "name": "sub",
+    "match": {
+     "prompt": "sub do"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "sub done"
+      }
+     ]
+    }
+   },
+   {
+    "name": "a",
+    "match": {
+     "prompt": "zfw agent",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "d",
+        "prompt": "sub do it",
+        "subagent_type": "general-purpose"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s",
+    "match": {
+     "prompt": "zfw skill",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Skill",
+       "input": {
+        "skill": "fsk",
+        "args": "by model"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "tui": [
+  {
+   "preset": "start"
+  },
+  {
+   "preset": "ask"
+  },
+  {
+   "wait": "ok done",
+   "timeout": 40
+  },
+  {
+   "settle": 2500
+  }
+ ],
+ "variants": [
+  {
+   "name": "trep",
+   "prompt": "zfw skill please",
+   "tui": [
+    {
+     "preset": "start"
+    },
+    {
+     "preset": "ask"
+    },
+    {
+     "settle": 6000
+    },
+    {
+     "type": "/fsk again"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "settle": 7000
+    },
+    {
+     "capture": "after"
+    }
+   ],
+   "settings": {
+    "hooks": {
+     "PreToolUse": [
+      {
+       "hooks": [
+        {
+         "type": "command",
+         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

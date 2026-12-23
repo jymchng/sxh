@@ -119,13 +119,16 @@ Not found: nope`
 	short.Messages = req.Messages[:1]
 	sub := short
 	sub.Subagent = true
-	for want, r := range map[string]providers.Request{"Read,DeferredToolPlaceholder*,Grep": short, "Read,Grep": sub} {
+	off := short // ENABLE_TOOL_SEARCH=false
+	off.NoToolSearch = true
+	off.Tools = []providers.ToolDef{{Name: "Read"}, {Name: "Glob"}}
+	for want, r := range map[string]providers.Request{"Read,DeferredToolPlaceholder*,Grep": short, "Read,Grep": sub, "Read,Glob": off} {
 		got = nil
 		if err := drain(t, New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()}), r); err != nil {
 			t.Fatal(err)
 		}
-		if g := strings.Join(names(got[0].body), ","); g != want {
-			t.Errorf("tools %s, want %s", g, want)
+		if g := strings.Join(names(got[0].body), ","); g != want || strings.Contains(g, placeholderName) != strings.Contains(got[0].beta, betaAdvancedToolUse) {
+			t.Errorf("tools %s, want %s (beta %s)", g, want, got[0].beta)
 		}
 	}
 
@@ -180,5 +183,46 @@ func TestDeferredMCPToolKeepsGlobalScope(t *testing.T) {
 	}
 	if a.systemLayout(true, []providers.ToolDef{{Name: "mcp__x__y"}}) != providers.LayoutPlain {
 		t.Fatal("inline MCP tool kept the global scope")
+	}
+}
+
+// Which models hear "Tool loaded." (live 2.1.354, ztl).
+func TestToolLoadedModels(t *testing.T) {
+	for model, want := range map[string]bool{
+		"claude-opus-5-6": true, "claude-sonnet-5-6": true, "claude-haiku-4-5": true, "claude-fable-5-1": true, "claude-mythos-5-1": true, "claude-opus-4-8": true,
+		"claude-fable-5-2": false, "claude-mythos-5-2": false, "claude-unknown-9": false,
+	} {
+		if got := saysToolLoaded(model); got != want {
+			t.Errorf("%s: %v", model, got)
+		}
+	}
+}
+
+// Several ToolSearch and Skill calls in one step (live 2.1.354, ztm): the
+// results stand together, then "Tool loaded." and the skills' texts in
+// the order of the calls.
+func TestToolLoadedAfterAllResults(t *testing.T) {
+	res := func(id, text string) block { return block{Type: "tool_result", ToolUseID: id, Content: text} }
+	def := `<functions><function>{"name": "SendMessage"}</function></functions>`
+	orig := []block{res("t1", def), res("b", "a"), res("s1", "Launching skill: run"), res("t2", def), res("s2", "Launching skill: x"),
+		{Type: "text", Text: "run text\n"}, {Type: "text", Text: "x text"}}
+	body := &anthropicRequest{Model: "claude-opus-5-6", Messages: []anthropicMessage{{Role: "user", Content: append([]block(nil), orig...)}}}
+	marked := [][2]int{{0, 6}}
+	_, undo := applyDeferWire(body, providers.Request{}, map[string]string{"t1": "ToolSearch", "t2": "ToolSearch", "s1": "Skill", "s2": "Skill", "b": "Bash"}, marked)
+	var got []string
+	for _, b := range body.Messages[0].Content {
+		if b.Type == "tool_result" {
+			got = append(got, b.ToolUseID)
+		} else {
+			got = append(got, b.Text)
+		}
+	}
+	want := []string{"t1", "b", "s1", "t2", "s2", "Tool loaded.", "run text\n", "Tool loaded.\n", "x text"}
+	if strings.Join(got, "|") != strings.Join(want, "|") || marked[0][1] != len(want)-1 {
+		t.Fatalf("got %q, breakpoint %v", got, marked)
+	}
+	undo.restore(body)
+	if n := len(body.Messages[0].Content); n != len(orig) || len(body.Messages[0].Content[0].Blocks) != 0 {
+		t.Fatalf("restored %d blocks", n)
 	}
 }

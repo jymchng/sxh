@@ -2,10 +2,23 @@ package tools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
+
+// The older names TaskStop and ScheduleWakeup take are no unexpected
+// parameters; others are.
+func TestOlderParamsPass(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"task_id":{"type":"string"}},"additionalProperties":false}`)
+	if got := CheckInput("TaskStop", schema, json.RawMessage(`{"process_id":"prc_1"}`)); got != "" {
+		t.Errorf("process_id: %s", got)
+	}
+	if got := CheckInput("TaskStop", schema, json.RawMessage(`{"foo":1}`)); !strings.Contains(got, "unexpected parameter `foo`") {
+		t.Errorf("foo: %q", got)
+	}
+}
 
 // OUT-12: Claude Code's InputValidationError texts (bundle bW, Cui).
 func TestCheckInputGolden(t *testing.T) {
@@ -17,26 +30,102 @@ func TestCheckInputGolden(t *testing.T) {
 		{`{"file_path":"a","content":"b","extra":1}`, "InputValidationError: Write failed due to the following issue:\nAn unexpected parameter `extra` was provided"},
 		{`{"file_path":1,"content":"b"}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `file_path` type is expected as `string` but provided as `number`"},
 		{`{"file_path":"a","content":"b","limit":"5","replace_all":"true"}`, ""},
-		{`{"file_path":"a","content":"b","limit":1.5}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `limit` type is expected as `integer` but provided as `number`"},
+		{`{"file_path":"a","content":"b","limit":1.5}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `limit` type is expected as `int` but provided as `number`"},
 		// Claude Code 2.1.341 (live): a non-number for an integer.
 		{`{"file_path":"a","content":"b","limit":"x"}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `limit` type is expected as `number` but provided as `string`"},
 		// sxh's older spelling.
 		{`{"path":"a","content":"b"}`, ""},
 	}
 	for _, c := range cases {
-		if got := CheckInputStrict("Write", schema, json.RawMessage(c.in)); got != c.want {
+		if got := CheckInput("Write", schema, json.RawMessage(c.in)); got != c.want {
 			t.Errorf("CheckInput(%s) =\n%s\nwant\n%s", c.in, got, c.want)
 		}
 	}
-	if got := CheckInput("Write", schema, json.RawMessage(`{"file_path":"a","content":"b","extra":1}`)); got != "" {
-		t.Errorf("non-strict check refused an extra parameter: %q", got)
+	if got := CheckInput("Skill", schema, json.RawMessage(`{"file_path":"a","content":"b","extra":1}`)); got != "" {
+		t.Errorf("a lenient tool refused an extra parameter: %q", got)
 	}
 	monitor := json.RawMessage(`{"type":"object","properties":{"description":{"type":"string"},"timeout_ms":{"type":"number","default":300000}},"required":["description","timeout_ms"]}`)
-	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x"}`)); got != "" {
+	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x","command":"true"}`)); got != "" {
 		t.Errorf("a required property with a default was refused: %q", got)
+	}
+	const oneOf = "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"exactly one of command or ws\"\n  }\n]"
+	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x"}`)); got != oneOf {
+		t.Errorf("a monitor of nothing: %q", got)
+	}
+	bash := json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"number"}},"required":["command"],"additionalProperties":false}`)
+	for in, want := range map[string]string{
+		`"x"`: "InputValidationError: Bash failed due to the following issues:\nThe required parameter `command` is missing\nAn unexpected parameter `0` was provided",
+		`{"command":"true","run_in_background":"yes"}`:  "InputValidationError: Bash failed due to the following issue:\nThe parameter `run_in_background` type is expected as `boolean` but provided as `string`",
+		`{"command":"true","run_in_background":"true"}`: "",
+	} {
+		if got := CheckInput("Bash", bash, json.RawMessage(in)); got != want {
+			t.Errorf("CheckInput(Bash, %s) =\n%s\nwant\n%s", in, got, want)
+		}
+	}
+	// What the conversation keeps of an input with strings for numbers.
+	read := json.RawMessage(`{"type":"object","properties":{"file_path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["file_path"],"additionalProperties":false}`)
+	for _, c := range []struct{ tool, in, want string }{
+		{"Bash", `{"command":"true","timeout":"5000"}`, `{"command":"true","timeout":5000}`},
+		{"Bash", `{"command":"true","run_in_background":"false"}`, `{"command":"true","run_in_background":false}`},
+		{"Bash", `{"command":"true","timeout":"5000","foo":1}`, `{"command":"true","timeout":"5000","foo":1}`},
+		{"Read", `{"file_path":"a","offset":"-1"}`, `{"file_path":"a","offset":-1}`},
+		{"Read", `{"file_path":"a","limit":"1"}`, `{"file_path":"a","limit":"1"}`},
+	} {
+		schema := bash
+		if c.tool == "Read" {
+			schema = read
+		}
+		if got := string(ReplayedInput(c.tool, schema, json.RawMessage(c.in))); got != c.want {
+			t.Errorf("ReplayedInput(%s, %s) = %s, want %s", c.tool, c.in, got, c.want)
+		}
 	}
 	want := "InputValidationError: Write was called with input that could not be parsed as JSON.\nCommon causes: unescaped backslashes in file paths (use / or \\\\), unescaped control characters, or truncated output. Retry with valid JSON."
 	if got := CheckInput("Write", schema, providers.UnparsedInput(`{"file_path":"a","content":"cut`)); got != want {
 		t.Errorf("unparsed = %q", got)
+	}
+}
+
+// Claude Code 2.1.354 (live, zextra and zstrict; capture
+// docs/cc-parity/captures/cc-2.1.354/told).
+func TestCheckInputValues(t *testing.T) {
+	schema := json.RawMessage(`{"properties":{"url":{"type":"string","format":"uri"},"query":{"type":"string","minLength":2},"action":{"type":"string","enum":["keep","remove"]},"timeout_ms":{"type":"number","minimum":1000}},"additionalProperties":false}`)
+	for _, c := range []struct{ tool, in, want string }{
+		{"WebFetch", `{"url":"https://example.com/a"}`, ""},
+		{"WebFetch", `{"url":"nope"}`, "InputValidationError: [\n  {\n    \"code\": \"invalid_format\",\n    \"format\": \"url\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid URL\"\n  }\n]"},
+		{"WebFetch", `{"url":"nope","foo":1}`, "InputValidationError: WebFetch failed due to the following issues:\nAn unexpected parameter `foo` was provided\nThe parameter `url` is invalid: Invalid URL"},
+		{"WebSearch", `{"query":"x"}`, "InputValidationError: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_small\",\n    \"minimum\": 2,\n    \"inclusive\": true,\n    \"path\": [\n      \"query\"\n    ],\n    \"message\": \"Too small: expected string to have >=2 characters\"\n  }\n]"},
+		{"ExitWorktree", `{"action":"x","foo":1}`, "InputValidationError: ExitWorktree failed due to the following issues:\nAn unexpected parameter `foo` was provided\nThe parameter `action` is invalid: Invalid option: expected one of \"keep\"|\"remove\""},
+		{"Bash", `{"timeout_ms":null}`, "InputValidationError: Bash failed due to the following issue:\nThe parameter `timeout_ms` type is expected as `number` but provided as `null`"},
+		{"Bash", `{"timeout_ms":"1e3"}`, "InputValidationError: Bash failed due to the following issue:\nThe parameter `timeout_ms` type is expected as `number` but provided as `string`"},
+	} {
+		if got := CheckInput(c.tool, schema, json.RawMessage(c.in)); got != c.want {
+			t.Errorf("%s %s:\n%s\nwant\n%s", c.tool, c.in, got, c.want)
+		}
+	}
+}
+
+func TestCoerceInput(t *testing.T) {
+	schema := json.RawMessage(`{"properties":{"b":{"type":"boolean"},"n":{"type":"number"},"i":{"type":"integer"},"s":{"type":"string"}}}`)
+	for in, want := range map[string]string{
+		`{"b":"true","n":" 5 ","i":"-1","s":"7"}`: `{"b":true,"i":-1,"n":5,"s":"7"}`,
+		`{"b":"True"}`: `{"b":"True"}`, `{"b":"yes"}`: `{"b":"yes"}`, `{"n":"1e3"}`: `{"n":"1e3"}`, `{"i":"1.5"}`: `{"i":"1.5"}`, `{"n":""}`: `{"n":""}`, `"x"`: `"x"`,
+	} {
+		if got := string(CoerceInput("Bash", schema, json.RawMessage(in))); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// Workflow's args written as text: an object or a list becomes the value,
+// other text stays text (2.1.354, live, zwg).
+func TestCoerceWorkflowArgs(t *testing.T) {
+	for in, want := range map[string]string{
+		`"[1,2]"`: `[1,2]`, `" {\"a\":1} "`: `{"a":1}`, `"[]"`: `[]`,
+		`"5"`: `"5"`, `"true"`: `"true"`, `"null"`: `"null"`, `"{bad"`: `"{bad"`, `""`: `""`, `5`: `5`,
+	} {
+		in, want = `{"args":`+in+`}`, `{"args":`+want+`}`
+		if got := string(CoerceInput("Workflow", json.RawMessage(`{"properties":{"args":{}}}`), json.RawMessage(in))); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
 	}
 }

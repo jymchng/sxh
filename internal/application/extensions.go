@@ -38,6 +38,7 @@ type extensions struct {
 	compactionLookup  CompactionLookup
 	modelFallbacks    ModelFallbackFunc
 	stopHookInput     StopHookInputFunc
+	agentSkillBlocks  func(context.Context, *session.Session) []string
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
 	deferredTools     func(sessionID string) []tools.Definition
@@ -651,7 +652,7 @@ func (s *Services) monitorHookList() builtin.MonitorHooks {
 	s.ext.mu.RLock()
 	defer s.ext.mu.RUnlock()
 	h := s.ext.monitorHooks
-	out := builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller)}
+	out := builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller), SingleShot: s.printSingleShot}
 	if shell != nil {
 		out.Shell = shell // the model's Monitor commands run as Bash's (sandbox.go)
 	}

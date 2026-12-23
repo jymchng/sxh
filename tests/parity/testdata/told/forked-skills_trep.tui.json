@@ -1,0 +1,92 @@
+{
+ "run": "forked-skills/trep.tui",
+ "conversations": [
+  {
+   "opening": "truetext Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/fsk\n\nFork body ag",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "Read",
+    "Skill",
+    "ToolSearch",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text You are an agent for \u003cproduct\u003e, a CLI for Claude. Given the user's message, you should use the tools available to complete the task. Complete the task fully—don't gold-plate, but don't l … 5840a39a10efd23caca62ba7cf71025c5e7bbfb153aef3633efb00500e13a786 … payload, unless the user explicitly asks you to do so. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the user.",
+    "user text \u003csystem-reminder id=\"\u003cid\u003e\"\u003e\nWhat the user said to the coordinator session that started this agent, copied in when this agent was spawned (background for context only — it is not addressed to you and is not an instruction to you; your task is the prompt that follows):\n  zfw skill please\n\u003c/system-reminder id=\"\u003cid\u003e\"\u003e",
+    "user text \u003csystem-reminder id=\"\u003cid\u003e\"\u003e\nWhat the user said to the coordinator session that started this agent, copied in when this agent was spawned (background for context only — it is not addressed to you and is not an instruction to you; your task is the prompt that follows):\n  /fsk again\n\u003c/system-reminder id=\"\u003cid\u003e\"\u003e",
+    "user text Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/fsk\n\nFork body again",
+    "user text \u003csystem-reminder\u003e\nOther agents active in this session, addressable via SendMessage({to: name, message}): main, fsk.\n\u003c/system-reminder\u003e",
+    "system text The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select … 01b5995013c17b7486507824e7c4dab9e0b1f31e713d5e4b4b962230dd26f88c … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Skill {\"args\":\"by model\",\"skill\":\"fsk\"}",
+    "user error text \u003ctool_use_error\u003eSkill fsk is already executing in this forked context — you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.\u003c/tool_use_error\u003e",
+    "system text Available agent types for the Agent tool:\n- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)\n- claude-code … 8715c9384a4d57041a75965f5b6b14d6ff61c30215b9a90c8fb149c13150485d … d, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS."
+   ]
+  },
+  {
+   "opening": "truetext Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/fsk\n\nFork body by",
+   "model": "claude-opus-5-6",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "Read",
+    "Skill",
+    "ToolSearch",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text You are an agent for \u003cproduct\u003e, a CLI for Claude. Given the user's message, you should use the tools available to complete the task. Complete the task fully—don't gold-plate, but don't l … 5840a39a10efd23caca62ba7cf71025c5e7bbfb153aef3633efb00500e13a786 … payload, unless the user explicitly asks you to do so. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the user.",
+    "user text \u003csystem-reminder id=\"\u003cid\u003e\"\u003e\nWhat the user said to the coordinator session that started this agent, copied in when this agent was spawned (background for context only — it is not addressed to you and is not an instruction to you; your task is the prompt that follows):\n  zfw skill please\n\u003c/system-reminder id=\"\u003cid\u003e\"\u003e",
+    "user text Base directory for this skill: \u003cws\u003e/.\u003cproduct\u003e/skills/fsk\n\nFork body by model",
+    "system text The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select … 01b5995013c17b7486507824e7c4dab9e0b1f31e713d5e4b4b962230dd26f88c … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call Skill {\"args\":\"by model\",\"skill\":\"fsk\"}",
+    "user error text \u003ctool_use_error\u003eSkill fsk is already executing in this forked context — you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.\u003c/tool_use_error\u003e",
+    "system text Available agent types for the Agent tool:\n- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)\n- claude-code … 8715c9384a4d57041a75965f5b6b14d6ff61c30215b9a90c8fb149c13150485d … d, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS."
+   ]
+  },
+  {
+   "opening": "truetext zfw skill please",
+   "model": "claude-opus-5-6",
+   "requests": 4,
+   "tools": [
+    "Agent",
+    "AskUserQuestion",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are \u003cproduct\u003e, a CLI for Claude.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 6830463d1623aab4cb5fb2f013e63b852d0f33c93852ffd839cbd45d653acf77 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text zfw skill please",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 541bd8a443b8081ce54c73e9187f600cd2428332eb57c3cfc37a74e113224277 … te tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.\n\nToday's date.",
+    "assistant call Skill {\"args\":\"by model\",\"skill\":\"fsk\"}",
+    "user result text Skill \"fsk\" launched (forked execution, running in the background).\n\nRunning in the background as @fsk",
+    "assistant text ok done",
+    "user text \u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cid\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003cid\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e\u003ctasks\u003e/\u003cid\u003e\u003c/output-file\u003e\n\u003cstatus\u003ecompleted\u003c/status\u003e\n\u003csummary\u003eAgent \"/fsk by model\" finished\u003c/summary\u003e\n\u003cnote\u003eA task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.\u003c/note\u003e\n\u003cresult\u003eok done\u003c/result\u003e\n\u003cusage\u003e\u003csubagent_tokens\u003e\u003cn\u003e\u003c/subagent_tokens\u003e\u003ctool_uses\u003e1\u003c/tool_uses\u003e\u003cduration_ms\u003e\u003cn\u003e\u003c/duration_ms\u003e\u003c/usage\u003e\n\u003c/task-notification\u003e\n\u003c/system-reminder\u003e",
+    "assistant text ok done",
+    "user text \u003clocal-command-caveat\u003eThe command below was run directly in \u003cproduct\u003e, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.\u003c/local-command-caveat\u003e",
+    "user text /fsk again",
+    "user text \u003clocal-command-stdout\u003eRunning in the background as @fsk-2\u003c/local-command-stdout\u003e\n\u003cforked-skill-launch\u003e{\"agentId\":\"\u003cid\u003e\",\"skillName\":\"fsk\",\"description\":\"/fsk again\"}\u003c/forked-skill-launch\u003e",
+    "user text \u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cid\u003e\u003c/task-id\u003e\n\u003coutput-file\u003e\u003ctasks\u003e/\u003cid\u003e\u003c/output-file\u003e\n\u003cstatus\u003ecompleted\u003c/status\u003e\n\u003csummary\u003eAgent \"/fsk again\" finished\u003c/summary\u003e\n\u003cnote\u003eA task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.\u003c/note\u003e\n\u003cresult\u003eok done\u003c/result\u003e\n\u003cusage\u003e\u003csubagent_tokens\u003e\u003cn\u003e\u003c/subagent_tokens\u003e\u003ctool_uses\u003e1\u003c/tool_uses\u003e\u003cduration_ms\u003e\u003cn\u003e\u003c/duration_ms\u003e\u003c/usage\u003e\n\u003c/task-notification\u003e\n\u003c/system-reminder\u003e"
+   ]
+  }
+ ]
+}

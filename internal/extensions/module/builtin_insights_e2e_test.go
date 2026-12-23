@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -15,6 +16,7 @@ import (
 // usage-data directory.
 func TestInsightsNothingToReport(t *testing.T) {
 	e := newEnv(t, envOpts{})
+	e.session(e.c, "controller") // without a prompt: Claude Code has no transcript of it, and it does not count
 	sid := e.session(e.c, "controller")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(e.c, sid, "hello")
@@ -26,6 +28,10 @@ func TestInsightsNothingToReport(t *testing.T) {
 	if err := e.c.Do(context.Background(), "commands.builtin_prompt",
 		map[string]any{"session_id": sid, "name": "insights"}, &got); err != nil {
 		t.Fatal(err)
+	}
+	reqs := e.d.Fake().Requests()
+	if sys := reqs[len(reqs)-1].SystemBlocks; len(sys) != 1 || sys[0].Text != ccprompt.IdentityAgent {
+		t.Fatalf("system of an analysis request: %+v", sys)
 	}
 	want := "The user just ran /insights, but no session qualified for analysis, so there is no report to share.\n\n" +
 		"Respond with exactly the following, and nothing else. Do not add, omit, or reword any line:\n\n" +

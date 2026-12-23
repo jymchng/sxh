@@ -1,0 +1,143 @@
+=== zwt_bad.text
+--- claude-opus-5-6, 4 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {"name": "abc"}
+[user error] WorktreeCreate hook failed: echo no such >&2; exit 1: no such
+[assistant call] Bash {"command": "pwd; ls hw; cat rm.json | tr , '\\n' | grep -v session_id", "description": "d"}
+[user result] $RUN/ws
+ls: cannot access 'hw': No such file or directory
+cat: rm.json: No such file or directory
+
+=== zwt_gen.text
+--- claude-opus-5-6, 4 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {}
+[user result] Created worktree at “$RUN/ws/hw/jolly-dancing-shore”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.
+[system text] # Environment update
+ - Primary working directory: $RUN/ws/hw/jolly-dancing-shore (was $RUN/ws)
+ - This is a git worktree — an isolated copy of the repository. Run all commands from this directory. Do NOT `cd` to the original repository root.
+ - The git stash stack is shared with the main checkout and all other worktrees, and other Claude sessions may push or pop it concurrently. Never use bare `git stash` / `git stash pop` — you could pop another session's changes. Prefer a temporary WIP commit to set work aside; if you must stash, use `git stash push -u -m "<unique-tag>"`, immediately capture your entry's SHA via `git stash list --format='%H %gs'`, restore with `git stash apply <sha>` (not pop), and afterwards drop the entry, re-finding its current `stash@{n}` by tag first.
+[assistant call] Bash {"command": "pwd; cat f", "description": "d"}
+[user result] $RUN/ws/hw/jolly-dancing-shore
+x
+
+=== zwt_keep.text
+--- claude-opus-5-6, 7 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {"name": "abc"}
+[user result] Created worktree at “$RUN/ws/hw/abc”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.
+[system text] # Environment update
+ - Primary working directory: $RUN/ws/hw/abc (was $RUN/ws)
+ - This is a git worktree — an isolated copy of the repository. Run all commands from this directory. Do NOT `cd` to the original repository root.
+ - The git stash stack is shared with the main checkout and all other worktrees, and other Claude sessions may push or pop it concurrently. Never use bare `git stash` / `git stash pop` — you could pop another session's changes. Prefer a temporary WIP commit to set work aside; if you must stash, use `git stash push -u -m "<unique-tag>"`, immediately capture your entry's SHA via `git stash list --format='%H %gs'`, restore with `git stash apply <sha>` (not pop), and afterwards drop the entry, re-finding its current `stash@{n}` by tag first.
+[assistant call] EnterWorktree {"name": "abc"}
+[user error] <tool_use_error>Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree.</tool_use_error>
+[assistant call] ExitWorktree {"action": "keep"}
+[user result] Exited worktree. Your work is preserved at “$RUN/ws/hw/abc”. Session is now back in “$RUN/ws”.
+[system text] # Environment update
+ - Primary working directory: $RUN/ws (was $RUN/ws/hw/abc)
+ - The primary working directory is no longer a git worktree.
+[assistant call] Bash {"command": "pwd; ls hw; cat rm.json | tr , '\\n' | grep -v session_id", "description": "d"}
+[user result] $RUN/ws
+abc
+cat: rm.json: No such file or directory
+[system text] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] EnterWorktree {"name": "abc"}
+[user result] Created worktree at “$RUN/ws/hw/abc”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.
+[system text] [as in zwt.txt, zwt_keep.text: # Environment update  - Primary working directory: $RUN/ws/h…]
+
+=== zwt_norm.text
+--- claude-opus-5-6, 5 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {"name": "abc"}
+[user result] Created worktree at “$RUN/ws/hw/abc”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.
+[system text] [as in zwt.txt, zwt_keep.text: # Environment update  - Primary working directory: $RUN/ws/h…]
+[assistant call] ExitWorktree {"action": "remove", "discard_changes": true}
+[user result] Exited worktree but could not remove it. It is kept at “$RUN/ws/hw/abc”. Couldn't confirm that deleting the folder is safe. Session is now back in “$RUN/ws”.
+[system text] # Environment update
+ - Primary working directory: $RUN/ws (was $RUN/ws/hw/abc)
+ - The primary working directory is no longer a git worktree.
+[assistant call] Bash {"command": "pwd; ls hw; cat rm.json | tr , '\\n' | grep -v session_id", "description": "d"}
+[user result] $RUN/ws
+abc
+cat: rm.json: No such file or directory
+
+=== zwt_path.text
+--- claude-opus-5-6, 3 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {"path": "hw/abc"}
+[user error] <tool_use_error>Cannot enter worktree: the current directory is not in a git repository.</tool_use_error>
+
+=== zwt_rm.text
+--- claude-opus-5-6, 7 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] zwt go
+[system text] [as in zbp.txt, zbp_dang.text: # Environment You have been invoked in the following environ…]
+[assistant call] ToolSearch {"query": "select:EnterWorktree,ExitWorktree"}
+[user result] {"type": "tool_reference", "tool_name": "EnterWorktree"}
+{"type": "tool_reference", "tool_name": "ExitWorktree"}
+[user text] Tool loaded.
+[assistant call] EnterWorktree {"name": "abc"}
+[user result] Created worktree at “$RUN/ws/hw/abc”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.
+[system text] [as in zwt.txt, zwt_keep.text: # Environment update  - Primary working directory: $RUN/ws/h…]
+[assistant call] Bash {"command": "pwd; cat f", "description": "d"}
+[user result] $RUN/ws/hw/abc
+x
+[assistant call] ExitWorktree {"action": "remove"}
+[user error] <tool_use_error>Could not verify worktree state at “$RUN/ws/hw/abc”. Refusing to remove without explicit confirmation. Confirm with the user, then re-invoke with discard_changes: true to proceed — or use action: "keep" to preserve the worktree.</tool_use_error>
+[assistant call] ExitWorktree {"action": "remove", "discard_changes": true}
+[user result] Exited and removed worktree at “$RUN/ws/hw/abc”. Session is now back in “$RUN/ws”.
+[system text] # Environment update
+ - Primary working directory: $RUN/ws (was $RUN/ws/hw/abc)
+ - The primary working directory is no longer a git worktree.
+
+The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+[assistant call] Bash {"command": "pwd; ls hw; cat rm.json | tr , '\\n' | grep -v session_id", "description": "d"}
+[user result] $RUN/ws
+"transcript_path":"$RUN/home/.claude/projects/-RUN-ws/44070d0e-1105-42ed-a175-2db510c51fa3.jsonl"
+"cwd":"$RUN/ws/hw/abc"
+"prompt_id":"169ba1c1-2d57-43b5-abe3-a6b5201c4cb8"
+"hook_event_name":"WorktreeRemove"
+"worktree_path":"$RUN/ws/hw/abc"}

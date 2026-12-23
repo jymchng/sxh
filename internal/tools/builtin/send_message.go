@@ -114,7 +114,7 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
 	}
 	if strings.TrimSpace(in.To) == "" {
-		return tools.Result{Output: "message refused: unknown_target: `to` is required", IsError: true}, nil
+		return tools.Result{Output: tools.ToolUseError("to must not be empty"), IsError: true}, nil
 	}
 	var structured json.RawMessage
 	if m := strings.TrimSpace(string(in.Message)); strings.HasPrefix(m, "{") {
@@ -130,7 +130,7 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 		in.Text = s
 	}
 	if strings.TrimSpace(in.Text) == "" {
-		return tools.Result{Output: "message refused: invalid: `message` is required", IsError: true}, nil
+		return tools.Result{Output: tools.ToolUseError("message must not be empty"), IsError: true}, nil
 	}
 	if t.send == nil {
 		return tools.Result{Output: "messaging is not available in this daemon", IsError: true}, nil

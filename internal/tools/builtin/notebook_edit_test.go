@@ -40,7 +40,7 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 		{map[string]any{"path": "nb.ipynb", "cell_id": "zzz", "new_source": "q"}, `Cell with ID "zzz" not found in notebook.`, true},
 		{map[string]any{"path": "nb.ipynb", "cell_id": "cell-9", "new_source": "q"}, "Cell with index 9 does not exist in notebook.", true},
 		{map[string]any{"path": "nb.ipynb", "new_source": "q"}, "Cell ID must be specified when not inserting a new cell.", true},
-		{map[string]any{"path": "short.txt", "cell_id": "a", "new_source": "q"}, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the Edit tool.", true},
+		{map[string]any{"path": "short.txt", "cell_id": "a", "new_source": "q"}, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the FileEdit tool.", true},
 		{map[string]any{"path": "nb.ipynb", "edit_mode": "delete", "cell_id": "cell-0", "new_source": ""}, "Deleted cell cell-0", false},
 		{map[string]any{"notebook_path": "nb.ipynb", "edit_mode": "insert", "cell_type": "markdown", "new_source": "# top"}, "", false},
 	}

@@ -1,0 +1,34 @@
+{
+ "run": "tool-loaded/opus-5-5.text",
+ "conversations": [
+  {
+   "opening": "truetext ztl go",
+   "model": "claude-opus-5-5",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 88faa155bf5f3269df4e6fcb9de0fe9fb0cd823a48d465946f7ccd54f2465640 … cs, and games from the user's own designs and assets. Don't build a recreation of a specific existing game (its name, characters, art, music, levels or look), even if it is renamed or called original.",
+    "user text ztl go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 4bab7dc96050630e32c3baf5364d842a646ddcb720c633d7441f1159be5f6484 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call ToolSearch {\"query\":\"select:SendMessage\"}",
+    "user result {\"tool_name\":\"SendMessage\",\"type\":\"tool_reference\"}",
+    "user text Tool loaded."
+   ]
+  }
+ ]
+}

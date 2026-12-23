@@ -47,7 +47,7 @@ func TestSkillForkRefusals(t *testing.T) {
 		"~/plugins/kit/skills/usehuge/SKILL.md": "---\ndescription: Uses the huge agent.\ncontext: fork\nagent: kit:huge\n---\nHUGE-BODY\n",
 	}, nil)
 	ctx := context.Background()
-	sid := e.session(e.c, "admin")
+	sid := e.headless(e.c, "admin")
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "kit", Scope: "user"}); err != nil {
 		t.Fatal(err)
 	}

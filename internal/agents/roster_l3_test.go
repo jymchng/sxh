@@ -49,3 +49,54 @@ func TestRosterOfNamedSiblingsAtAChildsStart(t *testing.T) {
 		t.Fatalf("alpha, the first named child, got a roster: %q", got)
 	}
 }
+
+// Claude Code 2.1.354 (live, captures/cc-2.1.354/told/agent-messages): a
+// named agent stays in the roster after it has ended, as SendMessage
+// still reaches it.
+func TestRosterKeepsEndedAgents(t *testing.T) {
+	h := start(t)
+	agent := func(name, prompt string) []byte {
+		b, _ := json.Marshal(map[string]any{"description": name + " work", "prompt": prompt, "name": name, "subagent_type": "general-purpose", "run_in_background": true})
+		return b
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "a1", Name: "Agent", Args: agent("alpha", "CHILD alpha work")}), text("started")}},
+		{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "a2", Name: "Agent", Args: agent("beta", "CHILD beta work")}), text("started")}},
+		{Name: "alpha", Match: "^CHILD alpha work", Steps: []fake.ScriptStep{text("alpha done")}},
+		{Name: "beta", Match: "^CHILD beta work", Steps: []fake.ScriptStep{text("beta done")}},
+	}})
+	p := h.headlessSession("root", "controller")
+	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
+	h.eventually("alpha ended", func() bool { return len(h.events(p, "subagent.completed")) == 1 })
+	h.waitTurn(p, h.submitIdle(p, "again"), "COMPLETED")
+	h.eventually("beta ran", func() bool { return len(h.d.Fake().RequestsFor("beta")) > 0 })
+	blocks := h.req("beta", 0).Messages[0].Blocks
+	if tb, _ := blocks[len(blocks)-1].(providers.TextBlock); !strings.Contains(tb.Text, "): main, alpha.") {
+		t.Fatalf("beta's first message ends with %q, want alpha in the roster", tb.Text)
+	}
+}
+
+// A subagent's SendMessage to its own name is queued and reaches it at
+// its next tool round (Claude Code 2.1.354, live, zfj_slow).
+func TestSubagentMessagesItself(t *testing.T) {
+	h := start(t)
+	args, _ := json.Marshal(map[string]any{"description": "work", "prompt": "CHILD self work", "name": "helper", "subagent_type": "general-purpose", "run_in_background": true})
+	send, _ := json.Marshal(map[string]any{"to": "helper", "message": "go on please", "summary": "go on"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "a1", Name: "Agent", Args: args}), text("started")}},
+		{Name: "self", Match: "^CHILD self work", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "SendMessage", Args: send}), text("done")}},
+	}})
+	p := h.headlessSession("root", "controller")
+	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
+	child := h.children(p)
+	if len(child) != 1 {
+		t.Fatalf("children: %v", child)
+	}
+	h.eventually("the child ended", func() bool { return len(h.events(child[0], "turn.completed")) == 1 })
+	b, _ := json.Marshal(h.d.Fake().Requests())
+	for _, want := range []string{"Message queued for delivery to helper at its next tool round", `\ngo on please\n\u003c/agent-message`} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("missing %q in %s", want, b)
+		}
+	}
+}

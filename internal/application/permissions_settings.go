@@ -94,12 +94,32 @@ func (s *Services) wirePermissionSettings() {
 	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{s.filterPermissionTools}, FinalToolFilters: []agent.ToolFilter{s.legacyToolTexts}})
 }
 
+// noGitInstructions reports includeGitInstructions false: Bash's text has
+// no section on git and the conversation no git status (Claude Code
+// 2.1.354, live, zsys).
+func (s *Services) noGitInstructions(ctx context.Context, info agent.TurnInfo) bool {
+	sm := s.settingsMod()
+	return sm != nil && sm.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).AnyBool("includeGitInstructions", false)
+}
+
 // legacyToolTexts gives a Claude model that takes no mid-conversation
 // system message Claude Code 2.1.339's older tool texts
 // (builtin.LegacyDefinition).
 func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	if info.SessionID == "" || info.Model == "" {
 		return defs
+	}
+	if s.noGitInstructions(ctx, info) {
+		defs = builtin.WithoutGitText(defs)
+	}
+	if s.simpleMode(ctx, info.SessionID) {
+		// --bare, CLAUDE_CODE_SIMPLE: Claude Code 2.1.354's one-line
+		// descriptions, on every model.
+		out := make([]tools.Definition, len(defs))
+		for i, d := range defs {
+			out[i] = builtin.SimpleWording(d)
+		}
+		return out
 	}
 	if claudemodel.Canonical(info.Model) == "claude-opus-4-8" {
 		// The current texts in the older words (builtin.ReminderWording).

@@ -333,7 +333,7 @@ func TestCreateSessionWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Created || res.Branch != "existing" || !strings.HasPrefix(res.Name, "wt-") {
+	if res.Created || res.Branch != "existing" || strings.Count(res.Name, "-") != 2 {
 		t.Fatalf("existing branch: %+v", res)
 	}
 	// Generated names are unique.

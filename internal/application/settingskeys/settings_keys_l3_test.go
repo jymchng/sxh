@@ -294,7 +294,7 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := h.turn(h.session(map[string]any{"agent": "reviewer"}), "hi")
-	if !strings.HasPrefix(r.System, "You are the REVIEWER agent.") {
+	if !strings.HasPrefix(r.System, "You are sxh, a CLI for Claude.\nYou are the REVIEWER agent.") {
 		t.Fatalf("agent prompt does not replace the base prompt:\n%s", r.System)
 	}
 	names := toolNames(r)

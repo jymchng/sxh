@@ -1,0 +1,33 @@
+{
+ "run": "tool-loaded/fable-5-2.text",
+ "conversations": [
+  {
+   "opening": "truetext ztl go",
+   "model": "claude-fable-5-2",
+   "requests": 2,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … 88d5fcbedfea04b1d0f7fabad7bb277a11bdc1f475726bc91ca71abcb2c09342 … til a human gives confirmation (even if you wrote it yourself).\n\nDon't create planning, decision, or analysis documents unless the user asks for them — work from the context, not intermediate files.",
+    "user text ztl go",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 66d58e247336534d66b42518c2f74eed136c97a19768f10007503cd8bcb071ab … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call ToolSearch {\"query\":\"select:SendMessage\"}",
+    "user result {\"tool_name\":\"SendMessage\",\"type\":\"tool_reference\"}"
+   ]
+  }
+ ]
+}

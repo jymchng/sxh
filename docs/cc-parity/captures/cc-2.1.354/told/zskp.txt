@@ -1,0 +1,17 @@
+=== zskp.text
+--- claude-opus-5-6, 4 request(s); tools: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
+[system prompt] You are a Claude agent, built on Anthropic's Claude Agent SDK.
+[system prompt] [as in rslow.txt, rslow_lost.text:  You are an agent working with the user toward their goals, …]
+[user text] [as in rslow.txt, rslow_lost.text: <system-reminder> Attribution for git commits and pull reque…]
+[user text] parity sk
+[system text] [as in zska.txt, zska.text: # Environment You have been invoked in the following environ…]
+[assistant call] Skill {"skill": "osk"}
+[user error] Execute skill: osk. The user can add the allow rule Skill(osk) to .claude/settings.local.json to let it run without asking.
+[assistant call] Skill {"skill": "psk"}
+[user result] Launching skill: psk
+[user text] Base directory for this skill: $RUN/ws/.claude/skills/psk
+
+Do it plainly.
+
+[assistant call] Skill {"skill": "update-config", "args": "a b"}
+[user error] Execute skill: update-config. The user can add the allow rule Skill(update-config) to .claude/settings.local.json to let it run without asking.
