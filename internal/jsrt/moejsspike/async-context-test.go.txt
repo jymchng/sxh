@@ -1,0 +1,87 @@
+package tests
+
+import (
+	"testing"
+
+	"github.com/MoeForge/moejs"
+)
+
+// Each of three interleaved calls keeps its own context across await of a
+// pending promise, of a plain value and of a thenable, then, a rejection,
+// queueMicrotask, async generators and Promise.all.
+func TestAsyncContext(t *testing.T) {
+	rt := moejs.NewRuntime(moejs.Options{})
+	r := rt.Realm()
+	who := func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		s, _ := r.AsyncContext().(string)
+		return moejs.String(s), nil
+	}
+	var settle []func(moejs.Value) error
+	host := func(_ *moejs.Realm, _ moejs.Value, a []moejs.Value) (moejs.Value, error) {
+		p, res, rej := rt.NewPromise()
+		if moejs.Arg(a, 0).IsTrue() {
+			res = rej
+		}
+		settle = append(settle, res)
+		return p, nil
+	}
+	if err := rt.SetGlobal("who", moejs.NativeFunc(who)); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.SetGlobal("host", moejs.NativeFunc(host)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := moejs.CompileScript("t.js", `(async () => {
+  const o = [who()];
+  await host(); o.push(who());
+  await 1; o.push(who());
+  await { then(f) { o.push(who()); f() } }; o.push(who());
+  await host().then(() => o.push(who()));
+  try { await host(true) } catch { o.push(who()) }
+  await new Promise((f) => queueMicrotask(() => { o.push(who()); f() }));
+  async function* g() { await host(); yield who(); await 0; yield who() }
+  for await (const x of g()) o.push(x, who());
+  await Promise.all([host().then(() => o.push(who())), (async () => { await 0; o.push(who()) })()]); o.push(who());
+  return o.join("");
+})`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn, err := rt.RunScript(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ps []moejs.Value
+	for _, f := range []string{"A", "B", "C"} {
+		old := r.SetAsyncContext(f)
+		p, err := rt.CallFunction(fn, moejs.Undefined())
+		r.SetAsyncContext(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ps = append(ps, p)
+	}
+	for len(settle) > 0 { // newest first, so the calls interleave
+		f := settle[len(settle)-1]
+		settle = settle[:len(settle)-1]
+		if err := f(moejs.Undefined()); err != nil {
+			t.Fatal(err)
+		}
+		if r.AsyncContext() != nil {
+			t.Fatal("the context leaked out of the jobs")
+		}
+	}
+	for i, want := range []string{"A", "B", "C"} {
+		_, v, _ := moejs.PromiseResult(ps[i])
+		got := v.String()
+		if len(got) != 15 {
+			t.Errorf("%d contexts: %q", len(got), got)
+		}
+		for _, c := range got {
+			if string(c) != want {
+				t.Errorf("call %s ran as %q", want, got)
+				break
+			}
+		}
+	}
+}

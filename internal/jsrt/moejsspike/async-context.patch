@@ -1,0 +1,100 @@
+diff --git a/engine/builtin_promise.go b/engine/builtin_promise.go
+index 0dc87d3..3f68689 100644
+--- a/engine/builtin_promise.go
++++ b/engine/builtin_promise.go
+@@ -141,6 +141,7 @@ type promiseReaction struct {
+ 	cap                     promiseCapability
+ 	onFulfilled, onRejected *Object
+ 	reactor                 promiseReactor
++	ctx                     any // the async context it was registered in
+ }
+ 
+ // promiseReactor is what await and the async iteration machinery react to a
+@@ -303,7 +304,7 @@ func (r *Realm) settlePromise(p *Object, v Value, rejected bool) {
+ 	for re != nil {
+ 		next := re.next
+ 		re.next = nil
+-		r.enqueue(job{reaction: re, arg: v, rejected: rejected})
++		r.enqueueJob(job{reaction: re, arg: v, rejected: rejected, ctx: re.ctx})
+ 		re = next
+ 	}
+ }
+@@ -313,6 +314,7 @@ func (r *Realm) performPromiseThen(p *Object, re *promiseReaction) {
+ 	d := dataOf(p, kindPromise)
+ 	switch d.state {
+ 	case PromisePending:
++		re.ctx = r.jobState().ctx
+ 		if d.last == nil {
+ 			re.next = re
+ 		} else {
+diff --git a/engine/jobs.go b/engine/jobs.go
+index c5f4b05..cf6ea01 100644
+--- a/engine/jobs.go
++++ b/engine/jobs.go
+@@ -40,6 +40,7 @@ type job struct {
+ 	fn       *Object
+ 	arg      Value
+ 	rejected bool
++	ctx      any // the async context the job runs in (AsyncContext)
+ }
+ 
+ // jobState is the realm's job queue and the [[KeptAlive]] list of the
+@@ -54,6 +55,8 @@ type jobState struct {
+ 	// which only its Go frame holds: under a memory limit, a root of the
+ 	// measurements made between the jobs (endJob, betweenJobs).
+ 	result Value
++	// ctx is the current async context (Realm.AsyncContext).
++	ctx any
+ 	// tracker receives the HostPromiseRejectionTracker operations.
+ 	tracker func(p *Object, op PromiseRejectionOperation)
+ 	// af is the state of the async function call the running job resumes,
+@@ -81,6 +84,12 @@ func (j *jobState) pending() bool {
+ 
+ // enqueue appends a job (HostEnqueuePromiseJob).
+ func (r *Realm) enqueue(jb job) {
++	jb.ctx = r.jobState().ctx
++	r.enqueueJob(jb)
++}
++
++// enqueueJob is enqueue for a job that has its async context.
++func (r *Realm) enqueueJob(jb job) {
+ 	j := r.jobState()
+ 	j.queue = append(j.queue, jb)
+ 	r.jobsPending = true
+@@ -142,7 +151,10 @@ func (r *Realm) drainJobs(err error) error {
+ 			clear(j.queue[n:])
+ 			j.queue, j.head = j.queue[:n], 0
+ 		}
++		outer := j.ctx
++		j.ctx = jb.ctx
+ 		jerr := r.runJob(&jb)
++		j.ctx = outer
+ 		j.clearKept()
+ 		if m != nil && m.allocated > m.room {
+ 			r.betweenJobs(m)
+@@ -278,6 +290,25 @@ func (r *Realm) ReleaseJobs(err error) error {
+ 	return err
+ }
+ 
++// AsyncContext returns the value SetAsyncContext made current. A promise
++// reaction (then, await) and a queueMicrotask callback run with the value
++// that was current when they were registered, so a host can tell which of
++// its calls the code after an await belongs to.
++func (r *Realm) AsyncContext() any {
++	if r.lazy == nil || r.lazy.jobs == nil {
++		return nil
++	}
++	return r.lazy.jobs.ctx
++}
++
++// SetAsyncContext makes v the current async context and returns the one
++// before, for the host to restore after its call.
++func (r *Realm) SetAsyncContext(v any) (old any) {
++	j := r.jobState()
++	old, j.ctx = j.ctx, v
++	return old
++}
++
+ // runJob runs one job.
+ func (r *Realm) runJob(jb *job) error {
+ 	switch {
