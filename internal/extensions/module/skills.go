@@ -572,8 +572,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if !inCall {
 			prompt = "Skill: " + sk.Name + "\n" + prompt
 		}
-		if b, ok := bundledskills.Lookup(sk.Name); ok && b.FilesFor(l.m.bundledFacts(ctx, l.sessionID, l.snap)) {
-			if d, err := bundledskills.Extract(b); err == nil {
+		facts := l.m.bundledFacts(ctx, l.sessionID, l.snap)
+		if b, ok := bundledskills.Lookup(sk.Name); ok && b.FilesFor(facts) {
+			if d, err := bundledskills.ExtractFor(b, facts); err == nil {
 				out.Dir = d
 			}
 		}
