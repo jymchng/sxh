@@ -63,7 +63,7 @@ func TestTaskStopByClaudeIsNotARefusal(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	script(child)
 	h.waitTurn(sid, h.submit(sid, "stop it"), "COMPLETED")
-	if got := lastToolResult(h.req("stop", 1)); !strings.HasPrefix(got, "Successfully stopped task: "+child) {
+	if got := lastToolResult(h.req("stop", 1)); !strings.HasPrefix(got, `{"message":"Successfully stopped task: `+child+" (") || !strings.Contains(got, `","task_id":"`+child+`","task_type":"local_agent","command":"`) {
 		t.Fatalf("TaskStop result %q", got)
 	}
 	h.eventually("the child's calls are recorded", func() bool { return len(results()) == 2 })

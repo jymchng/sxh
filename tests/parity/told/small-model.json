@@ -60,10 +60,8 @@
    ]
   },
   {
-   "name": "goal_without",
-   "env": {
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""
-   },
+   "name": "goal_with",
+   "env": {},
    "modes": [
     "text"
    ],

@@ -451,6 +451,41 @@ func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool)
 	return tools.Result{}, false
 }
 
+// The kinds of task in TaskStop's result.
+const (
+	TaskShell    = "local_bash" // also a monitor's command
+	TaskAgent    = "local_agent"
+	TaskWorkflow = "local_workflow"
+	TaskMCP      = "mcp_task"
+)
+
+// TaskStopped is TaskStop's result as Claude Code 2.1.354 writes it:
+// what was stopped, as JSON (captures cc-2.1.354/told/zts). command is
+// a shell's command, an agent's or a workflow's description.
+func TaskStopped(id, kind, command string) string {
+	return TaskStoppedWith(fmt.Sprintf("Successfully stopped task: %s (%s)", id, command), id, kind, command)
+}
+
+// TaskStoppedWith is TaskStopped with a message of its own.
+func TaskStoppedWith(message, id, kind, command string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(struct {
+		Message string `json:"message"`
+		TaskID  string `json:"task_id"`
+		Type    string `json:"task_type"`
+		Command string `json:"command"`
+	}{message, id, kind, command})
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// TaskNotRunning is TaskStop's refusal for a task that has ended: ref is
+// the id or name it was called with.
+func TaskNotRunning(ref, status string) string {
+	return tools.ToolUseError(fmt.Sprintf("Task %s is not running (status: %s)", ref, status))
+}
+
 // processStop is Claude Code's TaskStop: it stops a background process
 // or a monitor of this session by its id.
 type processStop struct{ procTool }
@@ -506,15 +541,15 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 		return t.stopMonitor(ctx, id)
 	}
 	if rec.Status.Terminal() {
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", rec.ID, rec.Status), IsError: true,
-			Data: map[string]any{"process_id": rec.ID, "status": string(rec.Status)}}, nil
+		// Claude Code forgets a command and a monitor when they end.
+		return t.noTaskFound(ctx, id), nil
 	}
 	out, err := t.m.Stop(ctx, rec.ID, "", "stopped by agent")
 	if err != nil {
 		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, out.Command),
+		Output: TaskStopped(out.ID, TaskShell, out.Command),
 		Data:   map[string]any{"process_id": out.ID, "status": string(out.Status)},
 	}, nil
 }
@@ -522,23 +557,19 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 // stopMonitor stops a monitor of this session for TaskStop.
 func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result, error) {
 	mon, err := t.m.GetMonitor(ctx, id)
-	if err != nil || mon.SessionID != t.session(ctx) {
+	if err != nil || mon.SessionID != t.session(ctx) || mon.State != procs.MonitorActive {
 		return t.noTaskFound(ctx, id), nil
-	}
-	if mon.State != procs.MonitorActive {
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", mon.ID, mon.State), IsError: true,
-			Data: map[string]any{"monitor_id": mon.ID, "state": string(mon.State)}}, nil
 	}
 	out, err := t.m.StopMonitor(ctx, mon.ID, "stopped by agent")
 	if err != nil {
 		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
 	}
-	what := out.Description
+	what := out.Command
 	if what == "" {
-		what = "monitor"
+		what = out.Description
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, what),
+		Output: TaskStopped(out.ID, TaskShell, what),
 		Data:   map[string]any{"monitor_id": out.ID, "state": string(out.State)},
 	}, nil
 }

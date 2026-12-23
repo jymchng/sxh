@@ -1,0 +1,824 @@
+{
+ "name": "search",
+ "description": "Glob and Grep",
+ "prompt": "zgg go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Glob,Grep"
+ ],
+ "timeout": 120,
+ "files": {
+  "a.txt": "foo\nbar\nfoo foo\n",
+  "b.txt": "foo\nbaz\n",
+  "sub/c.txt": "x foo\nbar\n",
+  "sp ace.txt": "foo\n",
+  "x.js": "let foo = 1\n",
+  "y.ts": "foo\nbar\nfoo\nbar\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch -d '2020-01-01' b.txt; touch -d '2021-01-01' a.txt; touch -d '2019-01-01' sub/c.txt; touch -d '2022-01-01' 'sp ace.txt' x.js y.ts; echo ok",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Glob",
+       "input": {
+        "pattern": "**/*.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Glob",
+       "input": {
+        "pattern": "*.none"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s3",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Glob",
+       "input": {
+        "pattern": "*.txt",
+        "path": "nodir"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s4",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Glob",
+       "input": {
+        "pattern": "*.{js,ts}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s5",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s6",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 6
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "*.js *.ts"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s7",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 7
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "*.js,*.ts"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s8",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 8
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "*.{js,ts}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s9",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 9
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "sp ace.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 10
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "sp?ace.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 11
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "!*.js"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 12
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "content"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 13
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "content",
+        "-n": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 14
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "count"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 15
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo\\nbar",
+        "output_mode": "count",
+        "multiline": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 16
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "count",
+        "multiline": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 17
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo\\nbar",
+        "output_mode": "content",
+        "multiline": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s18",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 18
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "count",
+        "head_limit": 1
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s19",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 19
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "head_limit": 2
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s20",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 20
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "output_mode": "content",
+        "head_limit": 2,
+        "offset": 1
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s21",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 21
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "nomatch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s22",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 22
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "nomatch",
+        "output_mode": "content"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s23",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 23
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "nomatch",
+        "output_mode": "count"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s24",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 24
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo("
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s25",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 25
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "type": "js"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s26",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 26
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "type": "zork"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s27",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 27
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "path": "nodir"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s28",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 28
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "path": "a.txt",
+        "output_mode": "content"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s29",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 29
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "FOO",
+        "-i": true,
+        "output_mode": "content",
+        "-C": 1
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s30",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 30
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "bar",
+        "output_mode": "content",
+        "-B": 1,
+        "-A": 1,
+        "path": "a.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s31",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 31
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo\\nbar"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s32",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 32
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "interface{}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s33",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 33
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "(?<=f)oo",
+        "output_mode": "content"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s34",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 34
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "path": "a.txt",
+        "output_mode": "count"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s35",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 35
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "path": "a.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s36",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 36
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "-o": true,
+        "output_mode": "content"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s37",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 37
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "^",
+        "output_mode": "count"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s38",
+    "match": {
+     "prompt": "zgg",
+     "tools": true,
+     "step": 38
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Grep",
+       "input": {
+        "pattern": "foo",
+        "glob": "zz.*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

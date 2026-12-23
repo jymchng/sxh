@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // EXT-10: what happens while an MCP tool call runs.
@@ -664,10 +665,10 @@ func (m *Module) stopTask(_ context.Context, sessionID, id string) (tools.Result
 		return tools.Result{}, false
 	}
 	if _, stopped := m.calls.stop(id, "agent"); !stopped {
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", task.ID, task.Status), IsError: true,
+		return tools.Result{Output: builtin.TaskNotRunning(task.ID, string(task.Status)), IsError: true,
 			Data: map[string]any{"mcp_task_id": task.ID, "status": task.Status}}, true
 	}
-	return tools.Result{Output: taskStoppedText(task),
+	return tools.Result{Output: builtin.TaskStoppedWith(taskStoppedText(task), task.ID, builtin.TaskMCP, task.Description),
 		Data: map[string]any{"mcp_task_id": task.ID, "status": TaskStopped}}, true
 }
 

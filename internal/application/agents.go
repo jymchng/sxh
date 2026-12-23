@@ -2857,9 +2857,9 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		if c.Relation != messaging.RelationChild || (c.SessionID != ref && c.Name != ref && c.Handle != ref) {
 			continue
 		}
-		name := c.Name
-		if name == "" {
-			name = c.SessionID
+		what := c.Name
+		if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), c.SessionID); err == nil && run.Description != "" {
+			what = run.Description
 		}
 		cancelled, status, err := m.cancelBy(ctx, c.SessionID, StoppedByParent)
 		if err != nil {
@@ -2867,12 +2867,16 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		}
 		if !cancelled {
 			if status == "" {
-				status = "idle"
+				status = "completed"
 			}
-			return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", c.SessionID, status), IsError: true,
+			said := status
+			if said == sqlite.RunCancelled {
+				said = "killed"
+			}
+			return tools.Result{Output: builtin.TaskNotRunning(ref, said), IsError: true,
 				Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
 		}
-		return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", c.SessionID, name),
+		return tools.Result{Output: builtin.TaskStopped(c.SessionID, builtin.TaskAgent, what),
 			Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
 	}
 	return tools.Result{}, false

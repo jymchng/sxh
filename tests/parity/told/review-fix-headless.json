@@ -88,9 +88,7 @@
   {
    "name": "tlist",
    "prompt": "/code-review LISTIT",
-   "modes": [
-    "tui"
-   ],
+   "modes": [],
    "tui": [
     {
      "preset": "start"

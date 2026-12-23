@@ -55,7 +55,8 @@ var toldRules = []struct {
 	{regexp.MustCompile(`/tmp/(claude|<product>)-\d+/bundled-skills/[0-9a-z.-]+/<hex>`), "<skills>"},
 	{regexp.MustCompile(` is available as a CLI in the terminal[^\n]*`), " is available as a CLI in the terminal."}, // no desktop or web app
 	{regexp.MustCompile(`\b(b[a-z0-9]{8}\b|prc_[0-9a-f]{24}|mon_[0-9a-f]{24}|a[0-9a-f]{16}|toolu_stub\d+)(\.log|\.output|\.jsonl)?`), "<id>"},
-	{regexp.MustCompile(`<((ses|toolu)-id|uuid)>(\.log|\.output|\.jsonl)?`), "<id>"},
+	{regexp.MustCompile(`(This session is )\S+ \[`), "${1}<name> ["},
+	{regexp.MustCompile(`<((ses|trn|toolu)-id|uuid)>(\.log|\.output|\.jsonl)?`), "<id>"},
 	{regexp.MustCompile(`Anthropic's official CLI for Claude`), "a CLI for Claude"},
 	{regexp.MustCompile(`https://github\.com/[a-z/<>-]+/issues`), "<issues>"},
 	{regexp.MustCompile(`(</?system-reminder id=)"[0-9a-f]{16}">`), `${1}"<id>">`},

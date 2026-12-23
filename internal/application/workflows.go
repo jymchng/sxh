@@ -1097,9 +1097,9 @@ func (m *workflowsModule) stopFromTool(_ context.Context, sessionID, id string) 
 		r.mu.Lock()
 		st := r.Status
 		r.mu.Unlock()
-		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", r.TaskID, st), IsError: true}, true
+		return tools.Result{Output: builtin.TaskNotRunning(r.TaskID, string(st)), IsError: true}, true
 	}
-	return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", r.TaskID, r.Description),
+	return tools.Result{Output: builtin.TaskStopped(r.TaskID, builtin.TaskWorkflow, r.Description),
 		Data: map[string]any{"task_id": r.TaskID, "status": WorkflowKilled}}, true
 }
 

@@ -1,8 +1,10 @@
 package builtin
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +87,7 @@ func TestGrepOutputModes(t *testing.T) {
 		t.Fatalf("-C groups:\n%s", out)
 	}
 	out, _ = call(map[string]any{"pattern": "func", "output_mode": "count", "glob": "*.go"})
-	if out != ".hidden/e.go:1\na.go:2\nFound 3 total occurrences across 2 files." {
+	if out != ".hidden/e.go:1\na.go:2\n\nFound 3 total occurrences across 2 files." {
 		t.Fatalf("count:\n%s", out)
 	}
 	out, _ = call(map[string]any{"pattern": "struct \\{[\\s\\S]*?name", "output_mode": "content", "multiline": true})
@@ -118,7 +120,7 @@ func TestGrepPagination(t *testing.T) {
 		t.Fatalf("offset:\n%s", out)
 	}
 	out, _ = call(map[string]any{"pattern": "func", "output_mode": "content", "glob": "*.go", "head_limit": "2"})
-	if out != ".hidden/e.go:1:func Alpha() {}\na.go:3:func Alpha() {}\n[Showing results with pagination = limit: 2]" {
+	if out != ".hidden/e.go:1:func Alpha() {}\na.go:3:func Alpha() {}\n\n[Showing results with pagination = limit: 2]" {
 		t.Fatalf("content limit:\n%s", out)
 	}
 	out, _ = call(map[string]any{"pattern": "(?i)alpha", "head_limit": 0})
@@ -135,7 +137,7 @@ func TestGrepErrorsAndLegacyInput(t *testing.T) {
 	if out, isErr := call(map[string]any{"pattern": "(", "output_mode": "content"}); !isErr || out != "Search failed — ripgrep rejected the pattern, glob, or file type without searching:\nrg: regex parse error:\n    (?:()\n    ^\nerror: unclosed group" {
 		t.Fatalf("bad regex: %q", out)
 	}
-	if out, isErr := call(map[string]any{"pattern": "x", "type": "nosuchtype"}); !isErr || out != "unrecognized file type: nosuchtype" {
+	if out, isErr := call(map[string]any{"pattern": "x", "type": "nosuchtype"}); !isErr || out != grepRejected+"rg: unrecognized file type: nosuchtype" {
 		t.Fatalf("bad type: %q", out)
 	}
 	if out, isErr := call(map[string]any{"pattern": "x", "path": "missing"}); !isErr || out != "Path does not exist: missing. Note: your current working directory is "+root+"." {
@@ -211,5 +213,64 @@ func TestGrepPatternsClaudeCodeRefuses(t *testing.T) {
 	}
 	if out, isErr := call(map[string]any{"pattern": `[\\(]?<=x`}); isErr {
 		t.Fatalf("an escaped paren is no look-around: %q", out)
+	}
+}
+
+// Every pattern, glob and mode of a run of Claude Code 2.1.354 gives the
+// same text here (OWN-112; captures/cc-2.1.354/told/zgg, zgh, zgi).
+func TestSearchAnswersAsClaudeCode354(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	for i, f := range [][2]string{
+		{"sub/c.txt", "x foo\nbar\n"}, {"b.txt", "foo\nbaz\n"}, {"a.txt", "foo\nbar\nfoo foo\n"},
+		{"sp ace.txt", "foo\n"}, {"x.js", "let foo = 1\n"}, {"y.ts", "foo\nbar\nfoo\nbar\n"},
+	} {
+		p := filepath.Join(root, f[0])
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(f[1]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2020+i, 1, 1, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := os.ReadFile("testdata/rg-2.1.354.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Tool   string
+		Input  map[string]any
+		Output string
+		Error  bool
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 175 {
+		t.Fatalf("%d cases, %v", len(cases), err)
+	}
+	call := sessionCaller(t, reg, "ses_rg")
+	sorted := func(s string) string {
+		lines := strings.Split(s, "\n")
+		slices.Sort(lines)
+		return strings.Join(lines, "\n")
+	}
+	for _, c := range cases {
+		// The runs' files had other times: the order of files is tested in
+		// TestGrepOutputModes.
+		if res := call(c.Tool, c.Input); sorted(res.Output) != sorted(c.Output) || res.IsError != c.Error {
+			t.Errorf("%s %v (error %v):\n%s\nwant (error %v):\n%s", c.Tool, c.Input, res.IsError, res.Output, c.Error, c.Output)
+		}
+	}
+}
+
+// A glob names letters beyond ASCII, and a stray "}" is passed over.
+func TestGlobLetters(t *testing.T) {
+	for glob, name := range map[string]string{"é*.txt": "été.txt", `\é?.go`: "éa.go", "*.{txt,js}}": "a.js"} {
+		r, ok := parseGitignoreLine(glob)
+		if !ok || !r.re.MatchString(name) {
+			t.Errorf("%s does not match %s", glob, name)
+		}
 	}
 }

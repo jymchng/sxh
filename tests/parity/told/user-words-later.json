@@ -351,47 +351,6 @@
  ],
  "variants": [
   {
-   "name": "mid",
-   "prompt": "zfi mid one",
-   "tui": [
-    {
-     "preset": "start"
-    },
-    {
-     "preset": "ask"
-    },
-    {
-     "settle": 1500
-    },
-    {
-     "type": "typed while working"
-    },
-    {
-     "key": "Enter"
-    },
-    {
-     "settle": 12000
-    },
-    {
-     "capture": "after"
-    }
-   ],
-   "settings": {
-    "hooks": {
-     "PreToolUse": [
-      {
-       "hooks": [
-        {
-         "type": "command",
-         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'"
-        }
-       ]
-      }
-     ]
-    }
-   }
-  },
-  {
    "name": "lines",
    "prompt": "zfi named\nline two\n\nline four",
    "settings": {

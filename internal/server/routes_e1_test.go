@@ -515,7 +515,7 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 	if r := result(1); r != "No task found with ID: "+theirs.ID {
 		t.Fatalf("another session's process was stoppable: %q", r)
 	}
-	if r := result(2); !strings.HasPrefix(r, "Successfully stopped task: "+mine.ID+" (") {
+	if r := result(2); !strings.HasPrefix(r, `{"message":"Successfully stopped task: `+mine.ID+" (") || !strings.Contains(r, `"task_type":"local_bash","command":"`) {
 		t.Fatalf("TaskStop task_id: %q", r)
 	}
 	if p, _ := e.c.ProcessGet(ctx, theirs.ID); !p.Running() {

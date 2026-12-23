@@ -1,0 +1,692 @@
+{
+ "name": "task-stop",
+ "description": "TaskStop: what it answers for each kind of task",
+ "prompt": "zts go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Monitor,TaskStop,Agent,Workflow"
+ ],
+ "timeout": 100,
+ "script": {
+  "rules": [
+   {
+    "name": "kidq",
+    "match": {
+     "prompt": "ztskid quick"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "fast"
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid",
+    "match": {
+     "prompt": "ztskid"
+    },
+    "reply": {
+     "delay_ms": 40000,
+     "content": [
+      {
+       "type": "text",
+       "text": "late"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s0",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:TaskStop,Monitor"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s1",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 50; echo hi",
+        "description": "Sleep long",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s2",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 2
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{background with ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s3",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 3
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{background with ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s4",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 4
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 51",
+        "description": "B",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s5",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 5
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "shell_id": "{{background with ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s6",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 6
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo quick",
+        "description": "quick",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s7",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 7
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 2",
+        "description": "w"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s8",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 8
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{background with ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s9",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 9
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "while true; do sleep 5; done",
+        "description": "watch it",
+        "timeout_ms": 60000,
+        "persistent": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 10
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Monitor started .task (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 11
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Monitor started .task (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 12
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "slow one",
+        "prompt": "ztskid a",
+        "run_in_background": true,
+        "name": "slowy"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 13
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "slow two",
+        "prompt": "ztskid b",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 14
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "slowy"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 15
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "slowy"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 16
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 17
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{agentId: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s18",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 18
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{agentId: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s19",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 19
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "fast one",
+        "prompt": "ztskid quick",
+        "run_in_background": true,
+        "name": "fasty"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s20",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 20
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "w"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s21",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 21
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "fasty"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s22",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 22
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{agentId: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s23",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 23
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Workflow",
+       "input": {
+        "script": "export const meta = {name:'wf-one', description:'A flow'}\nawait agent('ztskid c')\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s24",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 24
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 1",
+        "description": "w"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s25",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 25
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s26",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 26
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Task ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s27",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 27
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "{{Task ID: (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s28",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 28
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 52",
+        "description": "B two",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s29",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 29
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "while true; do sleep 5; done",
+        "description": "watch it",
+        "timeout_ms": 60000,
+        "persistent": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s30",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 30
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s31",
+    "match": {
+     "prompt": "zts go",
+     "tools": true,
+     "step": 31
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskStop",
+       "input": {
+        "task_id": "nope",
+        "shell_id": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

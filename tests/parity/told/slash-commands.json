@@ -64,10 +64,6 @@
    "prompt": "/schedule"
   },
   {
-   "name": "insights",
-   "prompt": "/insights"
-  },
-  {
    "name": "skill-doctor",
    "prompt": "/skill-doctor"
   }

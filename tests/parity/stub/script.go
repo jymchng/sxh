@@ -110,7 +110,8 @@ type Block struct {
 	Text string `json:"text,omitempty"`
 	// Thinking text of a thinking block.
 	Thinking string `json:"thinking,omitempty"`
-	// Tool call: Name and Input; ID defaults to toolu_stub_<n>.
+	// Tool call: Name and Input; ID defaults to toolu_stub_<n>. A
+	// "{{expression}}" in Input is taken from the request (foundRE).
 	ID    string          `json:"id,omitempty"`
 	Name  string          `json:"name,omitempty"`
 	Input json.RawMessage `json:"input,omitempty"`

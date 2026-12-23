@@ -120,6 +120,9 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 	if err != nil {
 		return fail(err.Error())
 	}
+	if bad := checkGlob(pattern); bad != "" {
+		return fail(bad)
+	}
 	limit := grepTimeLimit(netx.LookupFor(ctx)) // Grep's: both are rg in Claude Code
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, limit)

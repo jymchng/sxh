@@ -191,7 +191,7 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.Multiline.v {
 		flags = strings.TrimSuffix(flags, ")") + "s)"
 	}
-	re, refusal := compileGrepPattern(flags, a.Pattern)
+	re, src, refusal := compileGrepPattern(flags, a.Pattern, a.Multiline.v)
 	if re == nil {
 		return fail(refusal)
 	}
@@ -199,7 +199,7 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 		// Claude Code 2.1.346: `$` also matches at the end of a CRLF
 		// line. A line search drops the "\r" before matching; a
 		// multiline search sees the whole file, so `$` allows it.
-		if crlf, cerr := regexp.Compile(crlfEndOfLine(flags + a.Pattern)); cerr == nil {
+		if crlf, cerr := regexp.Compile(crlfEndOfLine(src)); cerr == nil {
 			re = crlf
 		}
 	}
@@ -207,7 +207,7 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.Type != "" {
 		var ok bool
 		if types, ok = compileType(a.Type); !ok {
-			return fail(fmt.Sprintf("unrecognized file type: %s", a.Type))
+			return fail(grepRejected + "rg: unrecognized file type: " + a.Type)
 		}
 	}
 
@@ -226,8 +226,14 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var files []string
+	globs := splitGlobs(a.Glob)
+	for _, glob := range globs {
+		if bad := checkGlob(glob); bad != "" {
+			return fail(bad)
+		}
+	}
 	if g.isDir {
-		files, g.timedOut = walkSearch(ctx, loc.Real, newOverrides(loc.Real, splitGlobs(a.Glob)), types)
+		files, g.timedOut = walkSearch(ctx, loc.Real, newOverrides(loc.Real, globs), types)
 	} else {
 		files = []string{loc.Real}
 	}
@@ -685,7 +691,7 @@ func (g *grepRun) render(limit int, unlimited bool, offset int) (string, map[str
 			}
 		}
 		if note := paginationNote(limit, limited, offset); note != "" {
-			text += "\n[Showing results with pagination = " + note + "]"
+			text += "\n\n[Showing results with pagination = " + note + "]"
 		}
 		return text, data
 	case "count":
@@ -705,7 +711,7 @@ func (g *grepRun) render(limit int, unlimited bool, offset int) (string, map[str
 				text = "No entries at this offset"
 			}
 		}
-		text += fmt.Sprintf("\nFound %d total %s across %d %s.", matches, plural(matches, "occurrence", "occurrences"), len(g.files), plural(len(g.files), "file", "files"))
+		text += fmt.Sprintf("\n\nFound %d total %s across %d %s.", matches, plural(matches, "occurrence", "occurrences"), len(g.files), plural(len(g.files), "file", "files"))
 		if note := paginationNote(limit, limited, offset); note != "" {
 			text += " with pagination = " + note
 		}

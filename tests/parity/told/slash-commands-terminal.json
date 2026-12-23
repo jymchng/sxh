@@ -46,10 +46,6 @@
   {
    "name": "loop_5m_check_it",
    "prompt": "/loop 5m check it"
-  },
-  {
-   "name": "code-review_high",
-   "prompt": "/code-review high"
   }
  ],
  "tui": [

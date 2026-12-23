@@ -502,6 +502,27 @@ func TestRowsStillRunningAndStopTask(t *testing.T) {
 	}
 }
 
+// The row under `Stop Task` is what was stopped, cut at two lines and
+// 160 cells (Claude Code 2.1.354).
+func TestStopTaskRow(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{"sleep 50; echo hi", "● Stop Task\n  ⎿  sleep 50; echo hi · stopped"},
+		{"a\nb\nc", "● Stop Task\n  ⎿  a\n     b… · stopped"},
+		{strings.Repeat("x", 200), strings.Repeat("x", 6) + "… · stopped"},
+	} {
+		f := newFx(t)
+		f.turn("t1", nil, state.TurnRunning)
+		f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "TaskStop", "arguments": map[string]any{"task_id": "prc_1"}})
+		out, _ := json.Marshal(map[string]any{"message": "Successfully stopped task: prc_1", "task_id": "prc_1", "task_type": "local_bash", "command": tc.command})
+		f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": string(out)}})
+		f.turn("t1", nil, state.TurnCompleted)
+		got := strings.ReplaceAll(f.render(100, false), "\u00a0", " ")
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "prc_1") {
+			t.Errorf("want %q in:\n%s", tc.want, got)
+		}
+	}
+}
+
 // TestPanelQueuedAndUnread: a child's panel row counts the messages
 // waiting for it and marks an unread message from it (MSG-16).
 func TestPanelQueuedAndUnread(t *testing.T) {

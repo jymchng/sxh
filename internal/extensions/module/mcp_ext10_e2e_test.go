@@ -392,7 +392,7 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
 	reqs := e.d.Fake().Requests()
-	if res := lastToolResult(reqs[n+1]); res != "Task "+tasks[1].ID+" (“test/slow”) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks." {
+	if res := lastToolResult(reqs[n+1]); res != `{"message":"Task `+tasks[1].ID+" (“test/slow”) is stopped. Cancellations are fire and forget, so there is no confirmation from the MCP server, and it may already have done some of the work. Only check on it if the user asks."+`","task_id":"`+tasks[1].ID+`","task_type":"mcp_task","command":"test/slow"}` {
 		t.Fatalf("TaskStop result = %q", res)
 	}
 	waitFor(t, "second mcp.task_ended", func() bool { ended = e.events(sid, "mcp.task_ended"); return len(ended) == 2 })
