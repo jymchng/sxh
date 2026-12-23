@@ -94,6 +94,17 @@ func (m *Model) imagesIn(rs []rune) []Image {
 	return out
 }
 
+// ImageAtCaret is the image whose chip ends at the caret, or a space
+// before it, with nothing typed since.
+func (m *Model) ImageAtCaret() (Image, bool) {
+	for _, sp := range m.imageSpans(m.buf) {
+		if m.cur == sp.end || m.cur == sp.end+1 && m.buf[sp.end] == ' ' {
+			return m.images[sp.n], true
+		}
+	}
+	return Image{}, false
+}
+
 // imageSpans finds the chips of known images in rs.
 func (m *Model) imageSpans(rs []rune) []span {
 	if len(m.images) == 0 {

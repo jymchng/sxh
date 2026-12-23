@@ -168,13 +168,13 @@ func TestThumbBoxes(t *testing.T) {
 	if rows[top] != "  ╭"+strings.Repeat("─", 20)+"╮" || rows[top+6] != "  ╰"+strings.Repeat("─", 20)+"╯" {
 		t.Fatalf("box:\n%s", strings.Join(rows, "\n"))
 	}
-	ps := o.Thumbs.Placements(frame, m.Width())
+	ps := o.Thumbs.Placements(frame)
 	if len(ps) != 1 || ps[0].X != 3 || ps[0].Y != top+1 || ps[0].Cols != 20 || ps[0].Rows != 5 || ps[0].Top != 0 ||
 		!ps[0].Contains(3, top+1) || ps[0].Contains(2, top+1) {
 		t.Fatalf("placements %+v", ps)
 	}
 	whole := o.Thumbs.PNG(ps[0])
-	part := o.Thumbs.Placements(frame[top+3:], m.Width())
+	part := o.Thumbs.Placements(frame[top+3:])
 	if len(part) != 1 || part[0].Y != 0 || part[0].Top != 2 || part[0].Rows != 3 {
 		t.Fatalf("scrolled: %+v", part)
 	}

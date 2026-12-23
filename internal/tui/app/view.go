@@ -308,6 +308,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		upper = m.joinDock(upper, cw, side)
 		m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
 	}
+	upper = m.previewOver(upper, w)
 	// The slash menu overlays the rows right above the composer, as
 	// Claude Code's fullscreen renderer draws it (composer/slashview.go).
 	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {

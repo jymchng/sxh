@@ -146,7 +146,8 @@ func (m *Model) rewindPicker(pts []rewind.Checkpoint) *rewind.Picker {
 
 // fileCheckpoints reports whether file changes are kept for a restore.
 func (m *Model) fileCheckpoints() bool {
-	return m.o.Caps.Gate(daemonlink.GateFileSnapshots) && m.prefs.Bool(prefs.Checkpointing, true)
+	return m.o.Caps.Gate(daemonlink.GateFileSnapshots) && m.prefs.Bool(prefs.Checkpointing, true) &&
+		!m.ccEnvTrue("CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING")
 }
 
 // rewindAction runs the chosen option. A running turn is interrupted

@@ -1,0 +1,10 @@
+=== gsettings get org.gnome.desktop.a11y.interface reduced-motion
+DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null
+HOME=/home/sxh-user1/.cache/sxh-own112-setup/r/gsh-2.1.354/home
+PWD=/
+SHLVL=1
+=== gsettings get org.gnome.desktop.interface enable-animations
+DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null
+HOME=/home/sxh-user1/.cache/sxh-own112-setup/r/gsh-2.1.354/home
+PWD=/
+SHLVL=1

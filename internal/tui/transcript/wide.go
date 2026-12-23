@@ -226,6 +226,3 @@ func (w wideRow) copied(lo, hi int, first, last bool) string {
 	}
 	return ansi.Cut(w.text, from, to)
 }
-
-// Width is the width the transcript was last drawn at.
-func (m *Model) Width() int { return m.w }

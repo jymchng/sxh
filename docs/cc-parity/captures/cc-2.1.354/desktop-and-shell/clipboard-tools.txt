@@ -1,0 +1,54 @@
+# Wayland
+=== wl-copy n=2
+<<--type>>
+<<text/plain>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end
+=== wl-copy n=3
+<<--primary>>
+<<--type>>
+<<text/plain>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end
+
+# X11, xclip
+=== xclip n=2
+<<-selection>>
+<<clipboard>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end
+=== xclip n=2
+<<-selection>>
+<<primary>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end
+
+# X11, xsel only
+=== xsel n=2
+<<--clipboard>>
+<<--input>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end
+=== xsel n=2
+<<--primary>>
+<<--input>>
+--stdin
+-----BEGIN CERTIFICATE-----
+MIIabc
+-----END CERTIFICATE-----
+--end

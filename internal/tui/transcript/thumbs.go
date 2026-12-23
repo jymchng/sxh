@@ -61,6 +61,8 @@ type Thumbs struct {
 type thumbPic struct {
 	id       int
 	w, h     int // the picture's pixels
+	small    int // the most columns it may take, and when large
+	large    int
 	png      []byte
 	big      bool // clicked: shown large
 	ok, busy bool
@@ -108,45 +110,63 @@ func (t *Thumbs) Toggle(id int) {
 // size is the cells picture path takes in a transcript of w columns
 // (false: not loaded yet, or no picture).
 func (t *Thumbs) size(path string, w int) (id, cols, rows int, ok bool) {
+	return t.sizeOf(path, func() ([]byte, error) { return readPicture(path) }, (w-8)/3, w-4)
+}
+
+// sizeOf is size for a picture read by read, at most small columns wide,
+// or big after a click.
+func (t *Thumbs) sizeOf(path string, read func() ([]byte, error), small, big int) (id, cols, rows int, ok bool) {
 	t.mu.Lock()
 	p := t.pics[path]
 	if p == nil {
-		p = &thumbPic{id: len(t.byID), busy: true}
+		p = &thumbPic{id: len(t.byID), busy: true, small: small, large: big}
 		t.pics[path] = p
 		t.byID = append(t.byID, p)
 		if t.notify != nil {
 			notify := t.notify
 			go func() {
-				t.load(p, path)
+				t.load(p, read)
 				notify()
 			}()
 		} else {
 			t.mu.Unlock()
-			t.load(p, path)
+			t.load(p, read)
 			t.mu.Lock()
 		}
 	}
 	defer t.mu.Unlock()
+	p.small, p.large = small, big
 	if p.busy || !p.ok {
 		return 0, 0, 0, false
 	}
-	maxCols, maxRows := (w-8)/3, thumbRows
+	cols, rows = t.fit(p)
+	return p.id, cols, rows, cols > 0
+}
+
+// fit is the cells p takes at the widths it was last asked for.
+func (t *Thumbs) fit(p *thumbPic) (cols, rows int) {
+	maxCols, maxRows := p.small, thumbRows
 	if p.big {
-		maxCols, maxRows = w-4, max(t.rows-12, thumbRows)
+		maxCols, maxRows = p.large, max(t.rows-12, thumbRows)
 	}
 	maxRows = min(maxRows, 1<<thumbRowBits-1)
 	if maxCols < 1 {
-		return 0, 0, 0, false
+		return 0, 0
 	}
 	pw, ph := float64(p.w)/float64(t.cellW), float64(p.h)/float64(t.cellH)
 	scale := min(1, float64(maxRows)/ph, float64(maxCols)/pw)
 	cols = min(max(int(pw*scale+0.5), 1), maxCols)
 	rows = min(max(int(ph*scale+0.5), 1), maxRows)
-	return p.id, cols, rows, true
+	return cols, rows
 }
 
-func (t *Thumbs) load(p *thumbPic, path string) {
-	data, w, h, err := thumbnail(path)
+func (t *Thumbs) load(p *thumbPic, read func() ([]byte, error)) {
+	var data []byte
+	var w, h int
+	raw, err := read()
+	if err == nil {
+		data, w, h, err = thumbnail(raw)
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p.png, p.w, p.h, p.ok, p.busy = data, w, h, err == nil, false
@@ -155,25 +175,26 @@ func (t *Thumbs) load(p *thumbPic, path string) {
 
 var errNoThumb = errors.New("no preview")
 
-// thumbnail reads the picture and returns it as PNG, at most thumbKeepSide
+// readPicture reads a picture's file.
+func readPicture(path string) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > thumbMaxBytes {
+		return nil, errNoThumb
+	}
+	return os.ReadFile(path)
+}
+
+// thumbnail decodes a picture and returns it as PNG, at most thumbKeepSide
 // pixels a side, with the size it had.
-func thumbnail(path string) (data []byte, w, h int, err error) {
+func thumbnail(raw []byte) (data []byte, w, h int, err error) {
 	defer func() {
 		if recover() != nil { // a decoder tripped over a damaged file
 			err = errNoThumb
 		}
 	}()
-	fi, err := os.Stat(path)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	if !fi.Mode().IsRegular() || fi.Size() > thumbMaxBytes {
-		return nil, 0, 0, errNoThumb
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, 0, 0, err
-	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
 		return nil, 0, 0, err
@@ -229,19 +250,40 @@ func thumbBox(path string, c RenderCtx) []string {
 		return nil
 	}
 	id, cols, rows, ok := c.O.Thumbs.size(path, c.W)
-	if !ok || id >= 1<<(24-thumbRowBits) {
+	if !ok {
 		return nil
 	}
-	o := c.O.withDefaults()
+	return boxOf(id, cols, rows, "  ", c.O)
+}
+
+// ThumbPreview is the box of a picture in memory, for a screen of w
+// columns (the image just put in the prompt). name tells pictures apart.
+func ThumbPreview(name string, data []byte, w int, o Options) []string {
+	if o.Thumbs == nil {
+		return nil
+	}
+	id, cols, rows, ok := o.Thumbs.sizeOf("\x00"+name, func() ([]byte, error) { return data, nil }, (w-6)/3, (w-6)/3)
+	if !ok {
+		return nil
+	}
+	return boxOf(id, cols, rows, "", o)
+}
+
+// boxOf is the rounded box of blank cells picture id stands in.
+func boxOf(id, cols, rows int, indent string, o Options) []string {
+	if id >= 1<<(24-thumbRowBits) {
+		return nil
+	}
+	o = o.withDefaults()
 	g := o.Glyphs
 	edge := func(s string) string { return o.Theme.Render(theme.Subtle, s) }
-	out := []string{"  " + edge(g.RoundTL+strings.Repeat(g.BoxH, cols)+g.RoundTR)}
+	out := []string{indent + edge(g.RoundTL+strings.Repeat(g.BoxH, cols)+g.RoundTR)}
 	blank := strings.Repeat(string(thumbCell), cols)
 	for y := range rows {
 		v := id<<thumbRowBits | y
-		out = append(out, fmt.Sprintf("  %s\x1b[38;2;%d;%d;%dm%s\x1b[m%s", edge(g.BoxV), v>>16, v>>8&0xff, v&0xff, blank, edge(g.BoxV)))
+		out = append(out, fmt.Sprintf("%s%s\x1b[38;2;%d;%d;%dm%s\x1b[m%s", indent, edge(g.BoxV), v>>16, v>>8&0xff, v&0xff, blank, edge(g.BoxV)))
 	}
-	return append(out, "  "+edge(g.RoundBL+strings.Repeat(g.BoxH, cols)+g.RoundBR))
+	return append(out, indent+edge(g.RoundBL+strings.Repeat(g.BoxH, cols)+g.RoundBR))
 }
 
 // Placement is a picture, or the part of it in view, on a frame. X and Y
@@ -261,7 +303,7 @@ func (p Placement) Contains(x, y int) bool {
 var thumbColor = regexp.MustCompile(`38;2;(\d+);(\d+);(\d+)`)
 
 // Placements finds the pictures on a frame.
-func (t *Thumbs) Placements(frame []string, w int) []Placement {
+func (t *Thumbs) Placements(frame []string) []Placement {
 	if t == nil {
 		return nil
 	}
@@ -289,27 +331,14 @@ func (t *Thumbs) Placements(frame []string, w int) []Placement {
 		}
 		out = append(out, Placement{ID: id, X: x, Y: y, Cols: cols, Rows: 1, Top: row})
 	}
-	for i := range out {
-		out[i].size = t.cells(out[i].ID, w)
-	}
-	return out
-}
-
-// cells is the whole size of a loaded picture.
-func (t *Thumbs) cells(id, w int) [2]int {
 	t.mu.Lock()
-	path := ""
-	for p, pic := range t.pics {
-		if pic.id == id {
-			path = p
+	defer t.mu.Unlock()
+	for i := range out {
+		if id := out[i].ID; id < len(t.byID) {
+			out[i].size[0], out[i].size[1] = t.fit(t.byID[id])
 		}
 	}
-	t.mu.Unlock()
-	if path == "" {
-		return [2]int{}
-	}
-	_, cols, rows, _ := t.size(path, w)
-	return [2]int{cols, rows}
+	return out
 }
 
 // PNG is the part of the picture a placement shows, at the pixels of its

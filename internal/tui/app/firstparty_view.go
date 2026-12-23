@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
@@ -120,7 +122,7 @@ func (m *Model) thumbs() *transcript.Thumbs {
 func (m *Model) placeThumbs(frame []string) {
 	r := richUI(m)
 	t := m.thumbs()
-	placed := t.Placements(frame, m.tr.Width())
+	placed := t.Placements(frame)
 	if len(placed) == 0 && len(r.placed) == 0 {
 		return
 	}
@@ -128,6 +130,33 @@ func (m *Model) placeThumbs(frame []string) {
 	if r.out != nil {
 		r.out.setPictures(t, placed)
 	}
+}
+
+// previewOver draws the picture of the image chip the caret stands at,
+// as just after a paste, over the last rows above the prompt: at the
+// right, two columns in, a row free under it. Typing takes it away
+// (Claude Code 2.1.354, captures cc-2.1.354/image-thumbnails).
+func (m *Model) previewOver(upper []string, w int) []string {
+	t := m.thumbs()
+	if t == nil || m.dlg.Top() != nil {
+		return upper
+	}
+	im, ok := m.comp.ImageAtCaret()
+	if !ok {
+		return upper
+	}
+	box := transcript.ThumbPreview(fmt.Sprintf("%s/%d/%d", m.sid(), im.N, len(im.Data)), im.Data, w, m.trOptions())
+	top := len(upper) - 1 - len(box)
+	if len(box) == 0 || top < 0 {
+		return upper
+	}
+	left := w - 2 - term.Width(box[0])
+	upper = slices.Clone(upper)
+	for i, l := range box {
+		row := ansi.Truncate(upper[top+i], left, "")
+		upper[top+i] = row + "\x1b[m" + strings.Repeat(" ", left-term.Width(row)) + l
+	}
+	return upper
 }
 
 // thumbClick shows the picture under the click large, or small again.

@@ -159,6 +159,25 @@ func TestImageThumbnails(t *testing.T) {
 	}
 	f.checkFrame()
 
+	// The image just put in the prompt shows above it, at the right, until
+	// something is typed.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.m.comp.AddImage("image/png", raw)
+	_ = f.m.drawView()
+	p := richUI(f.m).placed
+	if n := len(p) - 1; n < 1 || p[n].X != 120-3-16 || p[n].Rows != 8 || p[n].Cols != 16 {
+		t.Fatalf("preview %+v\n%s", p, f.screen())
+	}
+	f.checkFrame()
+	f.typeText("x")
+	_ = f.m.drawView()
+	if p := richUI(f.m).placed; len(p) != 1 || p[0] != small {
+		t.Fatalf("after typing: %+v", p)
+	}
+
 	// The output: after the frame's blank cells, and not after a write
 	// that leaves them alone.
 	for _, p := range []string{"x\u2800\x1b[?25h", "tick"} {
