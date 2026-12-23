@@ -18,7 +18,7 @@ import (
 //
 // The texts are those of a session in Claude Code's default shape: not a
 // cloud session, no brief mode (SendUserMessage), monitors bounded by
-// timeout_ms (at most 10 minutes), and a model that writes its status
+// timeout_ms, and a model that writes its status
 // after the tool call.
 
 // Loop sentinels (Claude Code's U_n, DLt, cgc, M6s).
@@ -65,7 +65,19 @@ func expiryDays(f Facts) string {
 	return strconv.Itoa(DefaultRecurringExpiryDays)
 }
 
+// loopPrompt gives the Monitor call the session's longest time: the
+// texts have a -p run's 10 minutes; a terminal session gets 30 (2.1.354,
+// live, zst).
 func loopPrompt(e Env) string {
+	out := loopText(e)
+	if t, ok := e.Facts.(TerminalFacts); ok && t.Terminal() {
+		out = strings.NewReplacer("`timeout_ms: 600000`", "`timeout_ms: 1800000`",
+			"expires after at most 10 minutes", "expires after at most 30 minutes").Replace(out)
+	}
+	return out
+}
+
+func loopText(e Env) string {
 	input := strings.TrimSpace(e.Args)
 	every := loopEveryRE.FindStringSubmatch(input)
 	empty := input == ""

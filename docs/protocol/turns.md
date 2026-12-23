@@ -465,7 +465,8 @@ size}` ("Read PDF (1.2MB)"), `{type: "pdf_pages", pages, first_page,
 size}` ("Read 3 pages (1.2MB)"), `{type: "notebook", cells, ...}` ("Read
 4 cells"). `notebook` summarises a `NotebookEdit` call: `{edit_mode,
 cell_id, cell_type, language, new_source, old_source?, old_cell_type?}`
-("Updated cell <cell_id>:" and the new source). The tools themselves are
+("Updated cell <cell_id>:" and the new source). `skill_tools` is the
+number of tools a loaded skill allows ("Loaded skill · 1 tool allowed"). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
 #### Edit hunks

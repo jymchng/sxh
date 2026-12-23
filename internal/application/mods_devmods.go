@@ -28,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // TriggerModsHotReload marks (turn metadata "trigger") the turn the
@@ -42,6 +43,7 @@ const ModsNoticePlugin = "Mods"
 const (
 	modsOnSilentRow  = "In this permission mode the mods Claude writes turn on without asking."
 	modsOnByMode     = "The permission mode turned on mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
+	modsOffUnasked   = "Mod hot-reloading is off in this session (nobody could be asked): mods under %s are not loaded."
 	modsOnByPerson   = "The person enabled mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
 	devWatchDebounce = 250 * time.Millisecond
 )
@@ -60,7 +62,28 @@ func (s *Services) ModsArmDevMods(ctx context.Context, sessionID string) string 
 		return ""
 	}
 	r.watch()
+	if _, inCall := tools.CallFrom(ctx); inCall && r.headless {
+		r.nobodyToAsk(ctx)
+	}
 	return r.devDir
+}
+
+// nobodyToAsk tells the model of a print session, once, that the mods it
+// writes are not loaded where the person would have been asked (2.1.354,
+// live, xskill). The modes that turn them on, and dontAsk, say nothing.
+func (r *modRoot) nobodyToAsk(ctx context.Context) {
+	r.mu.Lock()
+	told := r.hot != ""
+	r.mu.Unlock()
+	mode, _, _ := r.m.s.PermissionMode(ctx, r.sid())
+	if told || mode == permissions.ModeAuto || mode == permissions.ModeBypass || mode == permissions.ModeDontAsk {
+		return
+	}
+	r.setHot(ctx, "off")
+	text := "<task-notification>\n" + fmt.Sprintf(modsOffUnasked, r.devDir) + "\n</task-notification>"
+	if _, err := r.m.s.EnqueueInput(ctx, r.sid(), text, SourceSystem, map[string]string{procs.MetaKind: TriggerModsHotReload}); err != nil {
+		r.m.s.log.Warn("mods: hot-reload notice", "session", r.sid(), "err", err)
+	}
 }
 
 func (r *modRoot) setHot(ctx context.Context, v string) {

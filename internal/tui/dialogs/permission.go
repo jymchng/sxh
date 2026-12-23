@@ -1325,6 +1325,12 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	if a.Tool == "Workflow" {
 		return describeWorkflow(args)
 	}
+	if a.About != nil && a.About.Skill != "" {
+		// Claude Code 2.1.354 (live, zskt).
+		return spec{title: `Use skill "` + term.Sanitize(a.About.Skill, term.Inline) + `"?`, ownTitle: true, noSummary: true, ownReason: true,
+			intent: "sxh may use instructions, code, or files from this Skill.", subject: strings.TrimSpace(a.About.Description),
+			question: "Do you want to proceed?", noun: "skill"}
+	}
 	if a.Tool == sandboxNetworkTool {
 		// Claude Code 2.1.337's question about a host off the sandbox's
 		// allow list: the title, "Host: <host>", the question; no rules

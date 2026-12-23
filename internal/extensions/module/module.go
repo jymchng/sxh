@@ -12,6 +12,7 @@
 package extmodule
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -392,7 +393,10 @@ func (m *Module) Init(s *application.Services) error {
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {
-				return sk.Description
+				return cmp.Or(sk.MenuDescription, sk.Description)
+			}
+			if c, ok := snap.command(name); ok {
+				return c.Description
 			}
 		}
 		return ""

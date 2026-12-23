@@ -737,7 +737,7 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 // foreground subagent whose result is the tool's (Claude Code formats a
 // forked result only for a command the user ran in the foreground).
 func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, arguments string) builtin.LoadedSkill {
-	out := builtin.LoadedSkill{Name: sk.Name, Source: "bundled:" + sk.Name}
+	out := builtin.LoadedSkill{Name: sk.Name, Source: "bundled:" + sk.Name, AllowedTools: len(sk.AllowedTools)}
 	if sk.Name == codereview.SecurityName {
 		cc, inCall := tools.CallFrom(ctx)
 		var run extensions.ShellFunc

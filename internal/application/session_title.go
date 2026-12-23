@@ -138,11 +138,12 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 		prose = titleOneLine(prose)
 	}
 	if name := tr.Metadata[turn.MetaCommandName]; prose == "" && name != "" {
-		// A skill the user ran: Claude Code asks for a title from the
-		// command line and the skill's description
-		// ("<session>\n/name\n<description>\n</session>").
+		// A skill or command the user ran: Claude Code asks for a title
+		// from its line and the "/" menu's description of it
+		// ("<session>\n/name args description\n</session>"; 2.1.354,
+		// live, zpa, zst).
 		if d := m.s.commandDescription(ctx, tr.SessionID, name); d != "" {
-			prose = "/" + name + "\n" + d
+			prose = titleOneLine("/" + name + " " + tr.Metadata[turn.MetaCommandArgs] + " " + d)
 		}
 	}
 	if prose == "" {

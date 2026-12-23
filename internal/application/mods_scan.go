@@ -2,8 +2,7 @@ package application
 
 // plugin-authoring's secret scan, mcp__plugin-authoring__scan_secrets
 // (Claude Code 2.1.341, checked live 2026-12-10): offered, deferred
-// behind ToolSearch, from the turn after the plugin-authoring skill
-// loads; it asks before it reads a folder ("A yes holds for this folder
+// behind ToolSearch, once the plugin-authoring skill loaded; it asks before it reads a folder ("A yes holds for this folder
 // until /clear or Claude Code restarts") and answers internal/mods/
 // secrets' report.
 
@@ -11,9 +10,11 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/mods/secrets"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -59,18 +60,49 @@ func (s *Services) scanOffered(ctx context.Context, sessionID string) bool {
 	return err == nil && sess.Metadata[MetaModsScan] == "on"
 }
 
-// armScan offers the scan to the session from its next model call.
+// scanArmed: the skill's own prompt goes to the model first; the scan is
+// offered from the request after it (2.1.354, live, zpa).
+const scanArmed = "armed"
+
+// armScan offers the scan to the session: from its next model call when
+// the model loaded the skill, from the one after when the user ran it.
 func (s *Services) armScan(ctx context.Context, sessionID string) {
-	if s.scanOffered(ctx, sessionID) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil || sess.Metadata[MetaModsScan] != "" {
 		return
 	}
-	if _, err := s.modsMetadata(ctx, sessionID, map[string]string{MetaModsScan: "on"}); err != nil {
+	state := scanArmed
+	if _, inCall := tools.CallFrom(ctx); inCall {
+		state = "on"
+	}
+	s.setScan(ctx, sessionID, state)
+}
+
+// scanAfterCall offers an armed scan once the model was called.
+func (s *Services) scanAfterCall(ctx context.Context, sessionID string) {
+	if sess, err := s.SessionGet(ctx, sessionID); err == nil && sess.Metadata[MetaModsScan] == scanArmed {
+		s.setScan(ctx, sessionID, "on")
+	}
+}
+
+// scanFilter takes the scan out of the tools until it is offered: the
+// skill may load in the middle of a turn, whose tools are made before.
+func (m *modsModule) scanFilter(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	i := slices.IndexFunc(defs, func(d tools.Definition) bool { return d.Name == ScanSecretsTool })
+	if i < 0 || m.s.scanOffered(ctx, info.SessionID) {
+		return defs
+	}
+	return slices.Delete(slices.Clone(defs), i, i+1)
+}
+
+func (s *Services) setScan(ctx context.Context, sessionID, state string) {
+	if _, err := s.modsMetadata(ctx, sessionID, map[string]string{MetaModsScan: state}); err != nil {
 		s.log.Warn("mods: secret scan", "session", sessionID, "err", err)
 	}
 }
 
 func (m *modsModule) scanProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-	if !m.s.scanOffered(context.Background(), info.SessionID) {
+	if info.SessionID == "" {
 		return nil, nil
 	}
 	return []tools.Tool{&scanTool{s: m.s, sessionID: info.SessionID, cwd: info.WorkspacePath}}, nil

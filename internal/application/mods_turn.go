@@ -43,6 +43,7 @@ func (m *modsModule) loopHooks() *agent.Hooks {
 		AfterModelCall:  []func(ctx context.Context, cs *agent.CallState, res *agent.ModelResult){m.afterModelCall},
 		OnTurnEnd:       []func(ctx context.Context, end agent.TurnEnd){m.turnEnd},
 		Notices:         []agent.Notice{{Kind: NoticeModNotes, Order: agent.NoticeOrderStyleReminder + 10, Build: m.modNotesNotice}},
+		ToolFilters:     []agent.ToolFilter{m.scanFilter},
 		NoticeFilters:   []func(ctx context.Context, info agent.TurnInfo, kind, text string) string{m.noticeFilter},
 	}
 }
@@ -97,6 +98,7 @@ func (m *modsModule) beforeModelCall(ctx context.Context, cs *agent.CallState) e
 
 // afterModelCall sums a turn's usage for turn.complete.
 func (m *modsModule) afterModelCall(ctx context.Context, cs *agent.CallState, res *agent.ModelResult) {
+	m.s.scanAfterCall(ctx, cs.SessionID)
 	r, _ := m.s.modRoot(ctx, cs.SessionID, false)
 	if r == nil || res == nil {
 		return

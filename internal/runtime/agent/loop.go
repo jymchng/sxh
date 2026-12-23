@@ -1261,8 +1261,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		content["code_mode"] = cm
 	}
 	// Read and NotebookEdit describe what they did for clients
-	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
-	for _, k := range []string{"read", "notebook"} {
+	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>"), Skill
+	// how many tools the skill allows.
+	for _, k := range []string{"read", "notebook", "skill_tools"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}

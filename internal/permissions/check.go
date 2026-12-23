@@ -199,6 +199,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		if req.About.MCPSkill != nil && req.Tool == SkillTool {
 			q.MCPSkill = req.About.MCPSkill
 		}
+		if req.Tool == SkillTool {
+			q.SkillAsks = req.About.Skill
+		}
 	}
 	sessionID := ""
 	if req.SessionID != "" {

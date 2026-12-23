@@ -549,7 +549,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
-	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk)}
+	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk), AllowedTools: len(sk.AllowedTools)}
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
@@ -571,7 +571,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if !inCall {
 			prompt = "Skill: " + sk.Name + "\n" + prompt
 		}
-		if b, ok := bundledskills.Lookup(sk.Name); ok && b.Files != "" {
+		if b, ok := bundledskills.Lookup(sk.Name); ok && b.FilesFor(l.m.bundledFacts(ctx, l.sessionID, l.snap)) {
 			if d, err := bundledskills.Extract(b); err == nil {
 				out.Dir = d
 			}

@@ -40,6 +40,8 @@ type ToolAbout struct {
 	// MCPSkill: the call loads a skill an MCP server serves, approved
 	// per version (OWN-045).
 	MCPSkill *MCPSkillAbout `json:"mcp_skill,omitempty"`
+	// Skill names the skill the call loads, one that asks.
+	Skill string `json:"skill,omitempty"`
 }
 
 // MCPSkillAbout is the skill an MCP skill's prompt is about: its name,

@@ -26,6 +26,10 @@ type About struct {
 	// (Claude Code's metadata.mcpSkill): an approval is for this version
 	// only.
 	MCPSkill *MCPSkill `json:"mcp_skill,omitempty"`
+	// Skill names the skill a Skill call loads when running it is asked
+	// for: one with allowed-tools, hooks or the like (feature
+	// skill_prompts). Description is the skill's.
+	Skill string `json:"skill,omitempty"`
 }
 
 // MCPSkill is what a permission prompt says about a skill an MCP server

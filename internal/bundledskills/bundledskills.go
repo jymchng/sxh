@@ -78,6 +78,10 @@ type Skill struct {
 	SurvivesKillSwitch bool
 	// Files are the skill's reference files, by slash path ("" none).
 	Files string
+	// TerminalFiles gives the files only to a session a terminal draws: a
+	// -p run has their text in the prompt (Claude Code's update-config,
+	// 2.1.354, live, zst).
+	TerminalFiles bool
 	// Gate names the switch a skill that ships off waits for ("" for a
 	// skill that is always offered): GateGit, GateCowork, GateEvalBuilder.
 	Gate string
@@ -222,7 +226,7 @@ func (s Skill) Render(args string, facts Facts) string {
 
 // RenderWith is Render with the whole Env given (Dir is filled here).
 func (s Skill) RenderWith(env Env) string {
-	if s.Files != "" {
+	if s.FilesFor(env.Facts) {
 		if dir, err := Extract(s); err == nil {
 			env.Dir = dir
 		}
@@ -232,6 +236,16 @@ func (s Skill) RenderWith(env Env) string {
 		out = "Base directory for this skill: " + env.Dir + "\n\n" + out
 	}
 	return out
+}
+
+// FilesFor reports whether an invocation with these facts names the
+// skill's files.
+func (s Skill) FilesFor(facts Facts) bool {
+	if s.Files == "" || !s.TerminalFiles {
+		return s.Files != ""
+	}
+	t, ok := facts.(TerminalFacts)
+	return ok && t.Terminal()
 }
 
 // FileList returns the skill's files by slash path.
