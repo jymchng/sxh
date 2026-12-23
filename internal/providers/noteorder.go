@@ -7,7 +7,7 @@ import (
 
 // orderNotes puts what follows tool results in the order Claude Code
 // 2.1.354 has it (live, captures cc-2.1.354/told/agent-messages): the
-// listing of agent types, then what came while the model worked (hook
+// listing of agent types, a subagent's notice of the permission mode, then what came while the model worked (hook
 // notes, messages of agents, task notifications), then the note that the
 // user has not heard from the model, then the tokens left. The history
 // keeps them in the order they were stored. msgs is not modified.
@@ -67,7 +67,10 @@ func noteRank(b ContentBlock) int {
 	case strings.HasPrefix(text, "The user hasn't heard from you in a while."):
 		return 1
 	case strings.HasPrefix(text, "Available agent types for the Agent tool:"):
-		return -1
+		return -2
+	case strings.HasPrefix(text, "While auto mode is active:"), strings.HasPrefix(text, "While bypass permissions mode is active:"),
+		strings.HasPrefix(text, "## Auto Mode Active"):
+		return -1 // a subagent's, with its first tool results
 	}
 	return 0
 }

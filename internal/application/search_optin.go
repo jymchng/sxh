@@ -71,6 +71,15 @@ func (s *Services) searchToolsOffered(ctx context.Context, sess *session.Session
 	if sess == nil {
 		return false
 	}
+	if sess.Kind == session.KindSubagent {
+		// The launch's tools and rules are the root's (2.1.354, live,
+		// zbp_nobash: a subagent without Bash has both).
+		if am := s.Agents(); am != nil {
+			if root, err := s.SessionGet(ctx, am.rootOf(ctx, sess.ID)); err == nil && s.searchToolsOn(root) {
+				return true
+			}
+		}
+	}
 	named := sess.Config[ConfigAgentTools]
 	if def, ok := s.mainAgent(ctx, sess); ok {
 		named = strings.Join(def.Tools, ",")

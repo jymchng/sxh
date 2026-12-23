@@ -22,14 +22,18 @@ func TestOrderNotes(t *testing.T) {
 		{Role: RoleSystem, Blocks: []ContentBlock{TextBlock{Text: "The user hasn't heard from you in a while. As"}}},
 		user("a hook said"),
 		{Role: RoleSystem, Blocks: []ContentBlock{TextBlock{Text: "Available agent types for the Agent tool:\n- x"}}},
+		user("While auto mode is active:\n\nx"),
 		{Role: RoleAssistant, Blocks: []ContentBlock{TextBlock{Text: "ok"}}},
 	}
 	before := len(msgs[1].Blocks)
 	var order []string
-	for _, m := range orderNotes(msgs)[1:5] {
-		order = append(order, strings.TrimPrefix(m.Blocks[0].(TextBlock).Text, reminderHead)[:9])
+	out := orderNotes(msgs)
+	for _, m := range out[1 : len(out)-1] {
+		for _, b := range m.Blocks {
+			order = append(order, strings.TrimPrefix(b.(TextBlock).Text, reminderHead)[:9])
+		}
 	}
-	if want := []string{"Available", "a hook sa", "The user ", "<total_to"}; !reflect.DeepEqual(order, want) {
+	if want := []string{"Available", "While aut", "a hook sa", "The user ", "<total_to"}; !reflect.DeepEqual(order, want) {
 		t.Fatalf("order %q, want %q", order, want)
 	}
 	if len(msgs[1].Blocks) != before {

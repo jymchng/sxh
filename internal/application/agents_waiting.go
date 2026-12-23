@@ -243,6 +243,7 @@ func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun
 	tn.OutputFile = m.agentOutputFile(ctx, run.ChildSessionID)
 	blocks := m.noticeBlocks(ctx, run.ParentSessionID, run.ChildSessionID, tn.XML(), an.Result != "")
 	parentID, childID := run.ParentSessionID, run.ChildSessionID
+	blocks = m.withWords(ctx, parentID, blocks)
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": "waiting",

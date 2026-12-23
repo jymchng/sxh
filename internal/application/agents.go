@@ -2254,7 +2254,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	blocks := m.noticeBlocks(ctx, run.ParentSessionID, childID, tn.XML(),
 		status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "")
 	parentID := run.ParentSessionID
-	blocks = append(m.wordsForNotice(ctx, parentID), blocks...)
+	blocks = m.withWords(ctx, parentID, blocks)
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": status,

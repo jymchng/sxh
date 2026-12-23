@@ -41,6 +41,9 @@ func TestSkillThatAsks(t *testing.T) {
 	if got := askMessage(qq, ask(ModeDefault)); got != "Execute skill: osk. The user can add the allow rule Skill(osk) to .sxh/settings.local.json to let it run without asking." {
 		t.Errorf("nobody to ask: %q", got)
 	}
+	if v := ask(ModeDontAsk); v.Denial != DontAskDenied(SkillTool)+" Execute skill: osk. The user can add the allow rule Skill(osk) to .sxh/settings.local.json to let it run without asking." {
+		t.Errorf("dontAsk mode's refusal: %q", v.Denial)
+	}
 	var local bool
 	for _, o := range GrantOptionsWith(qq, RuleSet{Default: Ask}) {
 		if o.Scope == ScopeLocal {

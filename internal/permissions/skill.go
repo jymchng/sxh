@@ -38,5 +38,8 @@ func evaluateSkill(q Query, rs RuleSet, finish func(Effect, Source, string, stri
 	if v.Effect == Ask && (q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto)) {
 		v.Classify = true
 	}
+	if v.Effect == Deny && v.Reason == dontAskReason {
+		v.Denial = DontAskDenied(SkillTool) + " " + skillNoPrompt(q) // 2.1.354, live, zskd
+	}
 	return v
 }

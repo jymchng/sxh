@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/tests/parity/stub"
 )
 
 // Told is what one run told its models: one entry for each
@@ -106,7 +109,10 @@ func ToldOf(res *Result) *Told {
 		n     int
 	}
 	var convs []*conv
-	for _, rec := range res.Records {
+	at := func(r stub.Record) time.Time { t, _ := time.Parse(time.RFC3339Nano, r.Time); return t }
+	records := slices.Clone(res.Records) // numbered when they were read whole
+	slices.SortStableFunc(records, func(a, b stub.Record) int { return at(a).Compare(at(b)) })
+	for _, rec := range records {
 		var body map[string]any
 		if rec.Path != "/v1/messages" || json.Unmarshal(rec.Body, &body) != nil {
 			continue

@@ -321,16 +321,13 @@ func (m *AutoModeModule) autoAfterBypass(sessionID string, auto bool) bool {
 // bypassNoticeHead opens the notice of bypass permissions mode.
 const bypassNoticeHead = "While bypass permissions mode is active:\n\n"
 
-// bypassNotice is what a main conversation in bypass permissions mode is
-// told: the model's paragraph on working through Bash, where it has one
+// bypassNotice is what a conversation in bypass permissions mode is told
+// (a subagent with its first tool results): the model's paragraph on working through Bash, where it has one
 // ("" else, without Bash, and with neither Edit nor Write; 2.1.354, live, zbp, zbq, zbt). Another mode
 // after it takes nothing back.
 func (m *AutoModeModule) bypassNotice(ctx context.Context, info agent.TurnInfo) string {
 	p := ccprompt.AutoModeBashParagraph(info.Model)
 	if p == "" || m.s.legacyModel(ctx, info) || m.s.simpleMode(ctx, info.SessionID) {
-		return ""
-	}
-	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
 		return ""
 	}
 	if !m.toolOffered(ctx, info, "Bash") || !m.toolOffered(ctx, info, "Edit", "Write") {

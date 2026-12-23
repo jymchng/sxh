@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // The user's own words, copied to the subagents of a session in auto
@@ -122,6 +123,19 @@ func (m *AgentsModule) wordsForNotice(ctx context.Context, sessionID string) []s
 		return nil
 	}
 	return m.forwardedWords(ctx, parent, sessionID, wordsResume, "")
+}
+
+// withWords puts wordsForNotice before the texts of a notice, which
+// then has its frame of its own.
+func (m *AgentsModule) withWords(ctx context.Context, sessionID string, notice []string) []string {
+	words := m.wordsForNotice(ctx, sessionID)
+	if len(words) == 0 {
+		return notice
+	}
+	if last := len(notice) - 1; agent.IsTaskNotification(notice[last]) {
+		notice[last] = agent.TaskNotificationText(notice[last])
+	}
+	return append(words, notice...)
 }
 
 // wordsOf are the keys of the words a subagent has been given.
