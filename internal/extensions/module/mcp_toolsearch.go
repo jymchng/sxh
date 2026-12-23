@@ -326,7 +326,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 			m.promptChanged()
 		}
 		m.search.setDeclared(info.SessionID, false, len(defs) > 0)
-		return upfrontDescriptions(dropNamed(m.withoutIdleExitPlan(ctx, info, defs), ToolSearchName))
+		return upfrontDescriptions(dropNamed(defs, ToolSearchName))
 	}
 	loaded := m.loadedTools(ctx, info.SessionID)
 	out := defs[:0:0]
@@ -473,6 +473,8 @@ func (m *Module) attachDeferred(_ context.Context, cs *agent.CallState) error {
 	m.search.mu.Unlock()
 	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
 	cs.Request.DeferredTools = defs
+	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	cs.Request.NoToolSearch = mode == "off"
 	return nil
 }
 
@@ -998,17 +1000,4 @@ func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, ann
 	}
 	return "The following tools were loaded earlier in this conversation, but their schemas are no longer in your context. A call without the schema can have wrong or missing input. Before you call one of them, use " + ToolSearchName + " with query \"select:<name>[,<name>...]\" to load its schema. Load only the tools that you need. The tools are:\n" +
 		strings.Join(names, "\n"), strings.Join(names, ","), nil
-}
-
-// withoutIdleExitPlan leaves ExitPlanMode out of a request that defers
-// nothing, outside plan mode. Claude Code 2.1.351 lists it in every mode
-// as a deferred tool (a line of the deferred-tools list); declared in
-// full it would cost every request its long text for a call that only
-// answers "You are not in plan mode" (interactions.filterTools).
-func (m *Module) withoutIdleExitPlan(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
-	if err == nil && string(mode) == "plan" {
-		return defs
-	}
-	return dropNamed(defs, "ExitPlanMode")
 }

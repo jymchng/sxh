@@ -119,13 +119,16 @@ Not found: nope`
 	short.Messages = req.Messages[:1]
 	sub := short
 	sub.Subagent = true
-	for want, r := range map[string]providers.Request{"Read,DeferredToolPlaceholder*,Grep": short, "Read,Grep": sub} {
+	off := short // ENABLE_TOOL_SEARCH=false
+	off.NoToolSearch = true
+	off.Tools = []providers.ToolDef{{Name: "Read"}, {Name: "Glob"}}
+	for want, r := range map[string]providers.Request{"Read,DeferredToolPlaceholder*,Grep": short, "Read,Grep": sub, "Read,Glob": off} {
 		got = nil
 		if err := drain(t, New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()}), r); err != nil {
 			t.Fatal(err)
 		}
-		if g := strings.Join(names(got[0].body), ","); g != want {
-			t.Errorf("tools %s, want %s", g, want)
+		if g := strings.Join(names(got[0].body), ","); g != want || strings.Contains(g, placeholderName) != strings.Contains(got[0].beta, betaAdvancedToolUse) {
+			t.Errorf("tools %s, want %s (beta %s)", g, want, got[0].beta)
 		}
 	}
 

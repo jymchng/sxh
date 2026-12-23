@@ -66,7 +66,7 @@ func (a *Adapter) deferWire(req providers.Request) bool {
 // mid-conversation-tool-changes beta, not for a subagent, a helper or a
 // request without tools; captures/cc-2.1.354/print/agent-tools.txt).
 func (a *Adapter) stubWire(req providers.Request, toolChanges bool) bool {
-	return toolChanges && !req.Simple && len(req.Tools) > 0 && !req.Subagent && !req.Helper &&
+	return toolChanges && !req.Simple && !req.NoToolSearch && len(req.Tools) > 0 && !req.Subagent && !req.Helper &&
 		!req.Cache.NoBetas && !a.deferRefused.Load() && !a.refused.has(betaMidConvToolChanges)
 }
 
