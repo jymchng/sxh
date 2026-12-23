@@ -5839,7 +5839,7 @@ If a hook isn't running:
       "type": "string"
     },
     "downloadsMirrorUrl": {
-      "description": "Anthropic-run mirror from which native installs download sxh releases (claude install, claude update, and auto-updates), instead of https://downloads.sxh.ai. Must be exactly https://claude.fedstart.com/claude-downloads (Claude for Government). Any other value stops installs and updates with an error. CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC normally turns auto-updates off, but not with this mirror set. Only read from managed (policy) settings.",
+      "description": "Anthropic-run mirror from which native installs download sxh releases (claude install, claude update, and auto-updates), instead of https://downloads.claude.ai. Must be exactly https://claude.fedstart.com/claude-downloads (Claude for Government). Any other value stops installs and updates with an error. CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC normally turns auto-updates off, but not with this mirror set. Only read from managed (policy) settings.",
       "type": "string"
     },
     "plansDirectory": {
@@ -5924,7 +5924,7 @@ If a hook isn't running:
       "type": "string"
     },
     "autoMemoryEnabled": {
-      "description": "Enable auto-memory for this project. When false, Claude will not read from or write to the auto-memory directory.",
+      "description": "Enable auto-memory for this project. When false, the model will not read from or write to the auto-memory directory.",
       "type": "boolean"
     },
     "autoMemoryDirectory": {
@@ -6163,7 +6163,7 @@ If a hook isn't running:
       "type": "boolean"
     },
     "agentPushNotifEnabled": {
-      "description": "Allow Claude to push proactive mobile notifications",
+      "description": "Allow the model to push proactive mobile notifications",
       "type": "boolean"
     },
     "skipAutoPermissionPrompt": {
