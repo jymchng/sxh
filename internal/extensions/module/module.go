@@ -403,6 +403,13 @@ func (m *Module) Init(s *application.Services) error {
 				return c.Description
 			}
 		}
+		if name == "insights" || name == "team-onboarding" {
+			for _, c := range guideTail {
+				if c.Name == name {
+					return c.Description
+				}
+			}
+		}
 		return ""
 	})
 	s.AddHooks(&agent.Hooks{

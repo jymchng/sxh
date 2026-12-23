@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -258,5 +259,27 @@ func TestCommandTurnPromptHook(t *testing.T) {
 	got := log.wait("prompt", 1)
 	if got[0]["prompt"] != "/x hello there" {
 		t.Fatalf("UserPromptSubmit payload = %v", got[0])
+	}
+}
+
+// A session started with /insights or /team-onboarding is titled from the
+// line and the "/" menu's words (Claude Code 2.1.354, live, zst).
+func TestPromptCommandTitlesTheSession(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, func(c *config.Config) { on := true; c.Agents.AutoName = &on })
+	for name, want := range map[string]string{
+		"insights":        "<session>\n/insights now Generate a report analyzing your sxh sessions\n</session>",
+		"team-onboarding": "<session>\n/team-onboarding now Help teammates ramp on sxh with a guide from your usage\n</session>",
+	} {
+		sid := e.session(e.c, "admin")
+		if _, err := e.c.TurnSubmitWith(context.Background(), sid, "/"+name+" now",
+			client.SubmitOptions{Command: &client.SubmitCommand{Name: name, Args: "now", Prompt: "the prompt"}}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the title request of /"+name, func() bool {
+			return slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+				return strings.Contains(r.Messages[len(r.Messages)-1].Text(), want)
+			})
+		})
 	}
 }
