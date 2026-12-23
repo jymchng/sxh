@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/builtincmds"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -62,11 +63,23 @@ func (u *UnknownCommand) Valid() bool {
 	return !strings.ContainsAny(u.Name, " \t\n<>")
 }
 
+// offeredElsewhere are commands that exist but wait for a switch, an
+// account or another kind of session: the note does not call them
+// missing (2.1.354, live, xslash).
+var offeredElsewhere = map[string]bool{
+	"commit": true, "design": true, "design-sync": true, "eval-builder": true,
+	"explain-usage": true, "pr": true, "setup-claude": true, "skill-doctor": true,
+}
+
 // UnknownCommandNote is Claude Code 2.1.354's note for an unknown slash
 // command: named are the commands it names, more the number of the
 // others.
 func UnknownCommandNote(name string, named []string, more int) string {
 	var b strings.Builder
+	absent := "installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. "
+	if offeredElsewhere[name] || builtincmds.Is(name) && name != "remember" {
+		absent = "available in this session. "
+	}
 	b.WriteString(ccprompt.UnknownCommandHead + name +
 		", but no command with that name is available in this session, so it did not run. ")
 	switch {
@@ -89,7 +102,7 @@ func UnknownCommandNote(name string, named []string, more int) string {
 		b.WriteString(". ")
 	}
 	b.WriteString("Treat the message as a plain request and do the task with the tools you have. " +
-		"If the task needs that command, tell the user it is not available in this session. " +
+		"If the task needs that command, tell the user it is not " + absent +
 		"Do not say the command ran.")
 	return b.String()
 }
