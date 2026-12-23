@@ -675,24 +675,24 @@ func TestShellStatusSnapshotAndCapabilities(t *testing.T) {
 
 // TOOL-86 (the owner's captures): a command that ends its own shell with
 // SIGTERM, as `pkill -f <words of its own command line>` does, has exit
-// code 143, no output and no timeout. The model reads "Exit code 143",
-// as from Claude Code 2.1.337, and the stored result holds the same
+// code 144, no output and no timeout. The model reads "Exit code 144",
+// as from Claude Code 2.1.354 (captures cc-2.1.354/told/zsig), and the stored result holds the same
 // text: an empty error result was rejected by the Anthropic API in every
 // later request of the session.
 func TestShellKilledWithoutOutputHasAText(t *testing.T) {
 	needUserShell(t)
 	e := startE1(t, nil)
-	if out := e.shell(map[string]any{"command": "kill -TERM $$", "timeout": 90000}); out != "\nExit code 143" {
+	if out := e.shell(map[string]any{"command": "kill -TERM $$", "timeout": 90000}); out != "\nExit code 144" {
 		t.Fatalf("self-killed command: %q", out)
 	}
 	res := e.lastShellResult()
-	if res["output"] != "Exit code 143" || res["exit_code"] != float64(143) || res["is_error"] != true || res["timed_out"] != false || res["timeout_ms"] != float64(90000) {
+	if res["output"] != "Exit code 144" || res["exit_code"] != float64(144) || res["is_error"] != true || res["timed_out"] != false || res["timeout_ms"] != float64(90000) {
 		t.Fatalf("stored result: %v", res)
 	}
 	// pkill -f matches the shell that runs the command line (the marker
 	// is unique to this run, so nothing else is matched).
 	marker := fmt.Sprintf("sxh-own-line-%d-%d", os.Getpid(), time.Now().UnixNano())
-	if out := e.run("pkill -f " + marker + "; echo not reached"); out != "\nExit code 143" {
+	if out := e.run("pkill -f " + marker + "; echo not reached"); out != "\nExit code 144" {
 		t.Fatalf("pkill of the own command line: %q", out)
 	}
 	// Other failures without output, and exit codes that are none.
