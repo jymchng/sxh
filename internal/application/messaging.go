@@ -1156,6 +1156,9 @@ type inboundContent struct {
 	// Tools are the tools the sender had used that the recipient's
 	// requests did not name yet (handback.ToolsNote).
 	Tools []string `json:"tools_used,omitempty"`
+	// Words are the reminders of what the user typed in the sender's
+	// conversation (forward_words.go).
+	Words []string `json:"words,omitempty"`
 }
 
 // MetaResumedAfterStop marks a message wake that resumes a subagent the
@@ -1207,6 +1210,15 @@ func (m *AgentsModule) deliverSentBefore(ctx context.Context, sessionID, turnID 
 		if msg.Relation == messaging.RelationChild || msg.Relation == messaging.RelationTree {
 			content.FromAgent = m.agentNameOf(ctx, msg.FromSessionID)
 			content.Tools = m.toolsUnnamed(ctx, sessionID, msg.FromSessionID, msg.CreatedAt)
+		}
+		if msg.Relation == messaging.RelationParent {
+			if parent, err := m.s.SessionGet(ctx, msg.FromSessionID); err == nil {
+				when := wordsLive
+				if round <= 1 {
+					when = wordsMessage
+				}
+				content.Words = m.forwardedWords(ctx, parent, sessionID, when, "")
+			}
 		}
 		raw, _ := json.Marshal(content)
 		item, err := conversation.New(sessionID, turnID, conversation.InboundMessage, raw)
@@ -1290,6 +1302,9 @@ func frameMessage(c inboundContent) providers.Message {
 	blocks := []providers.ContentBlock{providers.TextBlock{Text: text}}
 	if t := toolsNotice(c.Tools); t != "" {
 		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: t}}, blocks...)
+	}
+	for i := len(c.Words) - 1; i >= 0; i-- {
+		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: c.Words[i]}}, blocks...)
 	}
 	if c.ResumedAfterStop {
 		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: "<system-reminder>\n" + ResumedAfterStopText + "\n</system-reminder>"}}, blocks...)

@@ -51,6 +51,10 @@ type TaskRequest struct {
 	// Skill is the forked skill the subagent runs: it cannot start it
 	// again with the Skill tool.
 	Skill string
+	// TypedLine is the line with which a person started the subagent
+	// ("/name args" of a "context: fork" skill): it reports with its
+	// last text, as Claude Code's does.
+	TypedLine string
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn

@@ -146,6 +146,17 @@ type localCommandContent struct {
 	Notice string `json:"notice,omitempty"`
 }
 
+// forkLaunch is the launch record of a "context: fork" skill among the
+// record's meta messages, "" when the command started none.
+func (c localCommandContent) forkLaunch() string {
+	for _, m := range c.Meta {
+		if strings.HasPrefix(m, "<forked-skill-launch>") {
+			return m
+		}
+	}
+	return ""
+}
+
 // Limits of a record's meta messages.
 const (
 	maxLocalCommandMeta     = 8
@@ -344,10 +355,20 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
 	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
+	launch := c.forkLaunch()
+	if launch != "" {
+		// A skill the user started in a subagent (2.1.354, live): the
+		// line as typed, then the output with the launch record.
+		texts[1] = escapeHarnessTags(typedLine("", c.Command, c.Args))
+		texts[2] += "\n" + launch
+	}
 	if c.Display == LocalCommandDisplaySystem {
 		texts = texts[1:]
 	}
 	for _, m := range c.Meta {
+		if launch != "" && m == launch {
+			continue
+		}
 		texts = append(texts, "<system-reminder>\n"+m+"\n</system-reminder>")
 	}
 	if c.Retry != nil && c.Retry.Record && c.Retry.Text != "" {

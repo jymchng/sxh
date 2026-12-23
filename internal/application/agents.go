@@ -186,7 +186,9 @@ type AgentsModule struct {
 	// handbacks are the SubagentHandback states of the children's runs
 	// and handbackReminded the children told about it
 	// (agents_handback.go).
-	handbacks        map[string]*handbackRun
+	handbacks map[string]*handbackRun
+	// wordsGiven: the typed messages each subagent has been given (forward_words.go).
+	wordsGiven       map[string]map[string]bool
 	handbackReminded map[string]bool
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
@@ -1561,7 +1563,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir
 	}
-	if m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
+	if req.TypedLine == "" && m.handbackOn(ctx, parent, teammate, dream != nil, fork) {
 		cfg[ConfigHandback] = "1"
 	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
@@ -1662,6 +1664,16 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		// agents run is told who they are (knowledge 06:133).
 		if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
 			blocks = []string{strings.TrimSuffix(input, "\n") + "\n", roster} // two texts of one message
+		}
+		if req.TypedLine != "" {
+			name, args, _ := strings.Cut(strings.TrimPrefix(req.TypedLine, "/"), " ")
+			m.titleTypedLine(ctx, parent.ID, name, args)
+		}
+		if words := m.forwardedWords(ctx, parent, child.ID, wordsSpawn, req.TypedLine); len(words) > 0 {
+			if blocks == nil {
+				blocks = []string{input}
+			}
+			blocks = append(words, blocks...)
 		}
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -2214,6 +2226,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	blocks := m.noticeBlocks(ctx, run.ParentSessionID, childID, tn.XML(),
 		status == agents.StatusFailed || status == agents.StatusCompleted && strings.TrimSpace(report) != "")
 	parentID := run.ParentSessionID
+	blocks = append(m.wordsForNotice(ctx, parentID), blocks...)
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNoticeBlocks(actx, parentID, blocks, SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": status,

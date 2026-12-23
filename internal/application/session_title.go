@@ -95,29 +95,8 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	if json.Unmarshal(env.Payload, &p) != nil || p.TurnID == "" {
 		return
 	}
-	t := &m.titles
-	t.mu.Lock()
-	t.init()
-	skip := t.done[env.SessionID]
-	t.mu.Unlock()
-	if skip {
-		return
-	}
-	sess, err := m.s.SessionGet(ctx, env.SessionID)
-	if err != nil {
-		return
-	}
-	kind := sess.Kind
-	if kind == "" {
-		kind = session.KindPrimary
-	}
-	// Claude Code 2.1.339 titles interactive sessions only: -p (the
-	// sdk-cli entrypoint) makes no title request.
-	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
-	if kind != session.KindPrimary || headless || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
-		t.mu.Lock()
-		t.done[env.SessionID] = true
-		t.mu.Unlock()
+	sess := m.titleWanted(ctx, env.SessionID)
+	if sess == nil {
 		return
 	}
 	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), p.TurnID)
@@ -146,6 +125,58 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 			prose = titleOneLine("/" + name + " " + tr.Metadata[turn.MetaCommandArgs] + " " + d)
 		}
 	}
+	m.titlePrompt(ctx, sess, prose)
+}
+
+// titleTypedLine titles the session from a skill the user started in a
+// subagent: a line that starts no turn of the session (2.1.354, live,
+// forwarded-words).
+func (m *AgentsModule) titleTypedLine(ctx context.Context, sessionID, name, args string) {
+	if !m.s.cfg.Agents.AutoNameOn() {
+		return
+	}
+	sess := m.titleWanted(ctx, sessionID)
+	if sess == nil {
+		return
+	}
+	if d := m.s.commandDescription(ctx, sessionID, name); d != "" {
+		m.titlePrompt(ctx, sess, titleOneLine("/"+name+" "+args+" "+d))
+	}
+}
+
+// titleWanted is the session when it still wants a title, nil otherwise.
+func (m *AgentsModule) titleWanted(ctx context.Context, sessionID string) *session.Session {
+	t := &m.titles
+	t.mu.Lock()
+	t.init()
+	skip := t.done[sessionID]
+	t.mu.Unlock()
+	if skip {
+		return nil
+	}
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	kind := sess.Kind
+	if kind == "" {
+		kind = session.KindPrimary
+	}
+	// Claude Code 2.1.339 titles interactive sessions only: -p (the
+	// sdk-cli entrypoint) makes no title request.
+	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
+	if kind != session.KindPrimary || headless || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
+		t.mu.Lock()
+		t.done[sessionID] = true
+		t.mu.Unlock()
+		return nil
+	}
+	return sess
+}
+
+// titlePrompt adds a prompt to what the session is titled from and
+// makes the first request.
+func (m *AgentsModule) titlePrompt(ctx context.Context, sess *session.Session, prose string) {
 	if prose == "" {
 		return
 	}
@@ -155,17 +186,18 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	if EnvTruthy(m.s.SessionEnvLookup(ctx, sess.ID), "CLAUDE_CODE_DISABLE_TERMINAL_TITLE") {
 		return
 	}
+	t := &m.titles
 	t.mu.Lock()
-	t.prompts[env.SessionID] = append(t.prompts[env.SessionID], prose)
-	first := t.tries[env.SessionID] == 0 && !t.inFlight[env.SessionID]
-	text := strings.Join(t.prompts[env.SessionID], "\n\n")
+	t.prompts[sess.ID] = append(t.prompts[sess.ID], prose)
+	first := t.tries[sess.ID] == 0 && !t.inFlight[sess.ID]
+	text := strings.Join(t.prompts[sess.ID], "\n\n")
 	if !first || len([]rune(text)) < ccprompt.SessionTitleMinChars {
 		t.mu.Unlock()
 		return
 	}
-	t.tries[env.SessionID]++
-	t.sent[env.SessionID] = len(t.prompts[env.SessionID])
-	t.inFlight[env.SessionID] = true
+	t.tries[sess.ID]++
+	t.sent[sess.ID] = len(t.prompts[sess.ID])
+	t.inFlight[sess.ID] = true
 	t.mu.Unlock()
 	go m.titleSession(sess, text, false)
 }

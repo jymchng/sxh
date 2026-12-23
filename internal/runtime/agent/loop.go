@@ -1771,11 +1771,17 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		// The auto mode rules reminder stays first, before the user
 		// context (Claude Code 2.1.353, D353-97); its closing line end
 		// is there only when the prompt's text follows it directly.
-		if len(rest) > 0 {
-			if tb, ok := rest[0].(providers.TextBlock); ok && leadsContext(tb.Text) {
-				tb.Text = strings.TrimSuffix(tb.Text, "\n")
-				blocks, rest = append(blocks, tb), rest[1:]
+		for len(rest) > 0 {
+			tb, ok := rest[0].(providers.TextBlock)
+			if !ok || !leadsContext(tb.Text) {
+				break
 			}
+			blocks, rest = append(blocks, tb), rest[1:]
+		}
+		if n := len(blocks) - 1; n >= 0 {
+			tb := blocks[n].(providers.TextBlock)
+			tb.Text = strings.TrimSuffix(tb.Text, "\n")
+			blocks[n] = tb
 		}
 		for _, d := range dynamic {
 			blocks = append(blocks, providers.TextBlock{Text: d})
@@ -1788,10 +1794,11 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 }
 
 // leadsContext reports a reminder of the prompt that stands before the
-// user context: the auto mode rules and the note on an unknown slash
-// command (2.1.354, live, xslash).
+// user context: the auto mode rules, the note on an unknown slash
+// command (2.1.354, live, xslash) and the user's words copied to a
+// subagent (forwarded-words).
 func leadsContext(text string) bool {
-	return strings.HasPrefix(text, ccprompt.AutoModeRulesOpen) || strings.HasPrefix(text, "<system-reminder>\n"+ccprompt.UnknownCommandHead)
+	return strings.HasPrefix(text, ccprompt.AutoModeRulesOpen) || strings.HasPrefix(text, ccprompt.ForwardedWordsOpen) || strings.HasPrefix(text, "<system-reminder>\n"+ccprompt.UnknownCommandHead)
 }
 
 // abandonCalls records error results for persisted tool calls that will

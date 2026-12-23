@@ -558,7 +558,7 @@ func (m *Model) skillRan(r skillRunMsg) tea.Cmd {
 	}
 	// The model also reads Claude Code's launch record of the fork:
 	// <forked-skill-launch>{"agentId","skillName","description"}</forked-skill-launch>.
-	return m.recordFull(r.name, r.args, out, r.notice, recUser, []string{forkedSkillLaunch(r.childID, r.agent, r.name, r.args)}, toast)
+	return m.recordFull(r.name, r.args, out, r.notice, recUser, []string{forkedSkillLaunch(r.childID, r.name, r.name, r.args)}, toast)
 }
 
 // forkedSkillLaunch is Claude Code's record of a skill started in a
