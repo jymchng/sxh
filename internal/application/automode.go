@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
@@ -50,6 +51,11 @@ type AutoModeModule struct {
 	s *Services
 	// complete replaces the model call (tests).
 	complete func(ctx context.Context, sess *session.Session, system, user string, maxTokens int) (text, model string, err error)
+
+	// bashSimple holds, by root session and model, whether the Bash text
+	// goes without bashAvoidLine (bashText).
+	bashMu     sync.Mutex
+	bashSimple map[string]map[string]bool
 }
 
 func (*AutoModeModule) Name() string { return AutoModeModuleName }
@@ -69,6 +75,9 @@ func (m *AutoModeModule) Init(s *Services) error {
 	// The instructions kept for the classifier go with the session.
 	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
 		rememberClaudeMd(sess.ID, "")
+		m.bashMu.Lock()
+		delete(m.bashSimple, sess.ID)
+		m.bashMu.Unlock()
 	})
 	return nil
 }
@@ -285,6 +294,27 @@ func AutoModeExitNoticeFor(model string, legacy bool) string {
 // total-tokens and date notices (Claude Code 2.1.351).
 const autoModeNoticeOrder = agent.NoticeOrderPlanMode + 3
 
+// bypassNoticeHead opens the notice of bypass permissions mode.
+const bypassNoticeHead = "While bypass permissions mode is active:\n\n"
+
+// bypassNotice is what a main conversation in bypass permissions mode is
+// told: the model's paragraph on working through Bash, where it has one
+// ("" else, and without Bash; 2.1.354, live, zbp, zbq). Another mode
+// after it takes nothing back.
+func (m *AutoModeModule) bypassNotice(ctx context.Context, info agent.TurnInfo) string {
+	p := ccprompt.AutoModeBashParagraph(info.Model)
+	if p == "" || m.s.legacyModel(ctx, info) || m.s.simpleMode(ctx, info.SessionID) {
+		return ""
+	}
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
+		return ""
+	}
+	if am, ok := m.s.Module(AgentsModuleName).(*AgentsModule); ok && !am.ToolOffered(ctx, info.SessionID, "Bash") {
+		return ""
+	}
+	return bypassNoticeHead + p
+}
+
 // notice is the auto-mode notice: announced once when the session is
 // in auto mode (again after a compaction), and the exit notice once
 // when it leaves it.
@@ -292,6 +322,20 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	mode, _, err := m.s.PermissionMode(ctx, info.SessionID)
 	if err != nil {
 		return "", announced, nil
+	}
+	if mode == permissions.ModeBypass && announced != "bypass" {
+		text := m.bypassNotice(ctx, info)
+		if announced == "auto" {
+			exit := AutoModeExitNoticeFor(info.Model, m.s.legacyModel(ctx, info))
+			if text == "" {
+				return exit, "exited", nil
+			}
+			text = exit + "\n\n" + text
+		}
+		if text == "" {
+			return "", announced, nil
+		}
+		return text, "bypass", nil
 	}
 	if mode != permissions.ModeAuto {
 		if announced == "auto" {
@@ -301,6 +345,9 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	}
 	if announced == "auto" {
 		return "", announced, nil
+	}
+	if announced == "bypass" {
+		return "", "auto", nil // what bypass mode said still stands (live, zbp)
 	}
 	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
 	interactive := !unattended
@@ -321,20 +368,46 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 // dedicated tools.
 const bashAvoidLine = "\n- IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user."
 
-// bashText drops bashAvoidLine from the Bash tool's text while the
-// session is in auto mode on a model whose auto-mode notice has the Bash
+// bashText drops bashAvoidLine from the Bash tool's text in a session
+// whose first request was made in auto mode or bypass permissions mode
+// on a model whose auto-mode notice has the Bash
 // paragraph (ccprompt.AutoModeBashParagraph: "You can do much of your
 // work through the Bash tool …"). Claude Code 2.1.351 does so in every
 // such request and in no other (parity harness 2026-12-20: plain.tui,
 // thinking/tui.tui, errors/credit.tui, bgbashtui.tui and
 // bash/auto.stream-json on claude-opus-5-5 lack the bullet; the auto
 // mode runs on claude-sonnet-5-5, claude-haiku-5-5 and claude-fable-5-2
-// and every run in another mode have it).
+// and every run in another mode have it). The text stays as the first
+// request had it when the mode changes, in the subagents too (2.1.354,
+// live, zbp, zbr), so the prompt cache holds.
 func (m *AutoModeModule) bashText(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	if info.SessionID == "" || ccprompt.AutoModeBashParagraph(info.Model) == "" {
 		return defs
 	}
-	if mode, _, err := m.s.PermissionMode(ctx, info.SessionID); err != nil || mode != permissions.ModeAuto || m.s.legacyModel(ctx, info) {
+	root := info.SessionID
+	if sess, err := m.s.SessionGet(ctx, root); err == nil {
+		root = m.s.rootSession(ctx, sess).ID
+	}
+	m.bashMu.Lock()
+	simple, known := m.bashSimple[root][info.Model]
+	m.bashMu.Unlock()
+	if !known {
+		mode, _, err := m.s.PermissionMode(ctx, info.SessionID)
+		if err != nil {
+			return defs
+		}
+		simple = (mode == permissions.ModeAuto || mode == permissions.ModeBypass) && !m.s.legacyModel(ctx, info)
+		m.bashMu.Lock()
+		if m.bashSimple == nil {
+			m.bashSimple = map[string]map[string]bool{}
+		}
+		if m.bashSimple[root] == nil {
+			m.bashSimple[root] = map[string]bool{}
+		}
+		m.bashSimple[root][info.Model] = simple
+		m.bashMu.Unlock()
+	}
+	if !simple {
 		return defs
 	}
 	return withoutBashAvoidLine(defs)

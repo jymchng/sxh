@@ -76,3 +76,20 @@ func TestHoistReminders(t *testing.T) {
 		t.Fatalf("a user's message moved: %#v", got)
 	}
 }
+
+// The instruction files a tool reached stand behind its result, one
+// reminder each (live 2.1.354, zinst).
+func TestSinkNested(t *testing.T) {
+	r := SystemReminder
+	result := Message{Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{CallID: "c1", Content: "out"}}}
+	msgs := []Message{result, {Role: RoleSystem, Blocks: []ContentBlock{
+		TextBlock{Text: "Contents of /a/CLAUDE.md:\n\nA\n\n\nContents of /b/CLAUDE.md:\n\nB\n"}, TextBlock{Text: "skills"}}}}
+	got := sinkNested(msgs)
+	want := []Message{
+		{Role: RoleTool, Blocks: []ContentBlock{result.Blocks[0], TextBlock{Text: r("Contents of /a/CLAUDE.md:\n\nA\n")}, TextBlock{Text: r("Contents of /b/CLAUDE.md:\n\nB\n")}}},
+		{Role: RoleSystem, Blocks: []ContentBlock{TextBlock{Text: "skills"}}},
+	}
+	if !reflect.DeepEqual(got, want) || len(msgs[0].Blocks) != 1 {
+		t.Fatalf("got  %#v\nwant %#v", got, want)
+	}
+}

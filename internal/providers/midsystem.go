@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"github.com/sxh-io/sxh/internal/claudemodel"
+	"slices"
 	"strings"
 )
 
@@ -45,7 +46,7 @@ func ReminderSystemMessages(model string) bool { return reminderSystemModels[can
 // inside <system-reminder> tags (ReminderSystemMessages). msgs is not
 // modified.
 func WrapSystemMessages(msgs []Message) []Message {
-	msgs = hoistReminders(orderNotes(msgs)) // before the tags go on
+	msgs = sinkNested(hoistReminders(orderNotes(msgs))) // before the tags go on
 	out := make([]Message, len(msgs))
 	for i, m := range msgs {
 		if m.Role == RoleSystem {
@@ -127,7 +128,7 @@ const SystemSeparator = "\n\n"
 //
 // msgs is not modified.
 func LegacyReminders(msgs []Message) []Message {
-	msgs = orderNotes(msgs)
+	msgs = sinkNested(orderNotes(msgs))
 	out := make([]Message, 0, len(msgs))
 	// lastResult returns the index in out of the message whose last
 	// block is a plain tool result, or -1.
@@ -335,7 +336,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = hoistReminders(orderNotes(joinInterrupted(msgs)))
+	msgs = sinkNested(hoistReminders(orderNotes(joinInterrupted(msgs))))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {
@@ -381,6 +382,57 @@ const (
 	reminderHead = "<system-reminder>\n"
 	reminderTail = "\n</system-reminder>"
 )
+
+const nestedHead = "Contents of /"
+
+// sinkNested moves the instruction files a tool call reached (the notice
+// "Contents of <path>:") from the system message after the results into
+// the results' message, a reminder block for each file: Claude Code
+// 2.1.354 sends them so to every model (live, zinst). msgs is not
+// modified.
+func sinkNested(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		at := i - 1
+		if m.Role != RoleSystem || at < 0 || msgs[at].Role != RoleTool || !slices.ContainsFunc(m.Blocks, isNested) {
+			if out != nil {
+				out = append(out, m)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+		}
+		results := &out[len(out)-1]
+		results.Blocks = results.Blocks[:len(results.Blocks):len(results.Blocks)]
+		var rest []ContentBlock
+		for _, b := range m.Blocks {
+			if !isNested(b) {
+				rest = append(rest, b)
+				continue
+			}
+			for k, t := range strings.Split(b.(TextBlock).Text, "\n\n"+nestedHead) {
+				if k > 0 {
+					t = nestedHead + t
+				}
+				results.Blocks = append(results.Blocks, TextBlock{Text: SystemReminder(t)})
+			}
+		}
+		if len(rest) > 0 {
+			m.Blocks = rest
+			out = append(out, m)
+		}
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+func isNested(b ContentBlock) bool {
+	tb, ok := b.(TextBlock)
+	return ok && strings.HasPrefix(tb.Text, nestedHead)
+}
 
 // hoistReminders sends the reminders that follow tool results (what a
 // PostToolUse hook said, the notification of a background task that
