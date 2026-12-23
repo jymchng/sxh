@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.120 — 2026-12-23 — messages to remote agents
+
+- **Messages to a running remote agent arrive.** Before, sxh said "Delivered" and the message was lost. When the agent has ended or its machine cannot be reached, sxh now says that the message was not delivered, and why.
+- **sxh works on a machine whose daemon has access tokens** (`auth.tokens`): set `SXH_AUTH_TOKEN` to an admin token there. Before, it failed with `unauthorized`. The setup guide for remote agents explains it.
+
 ## v0.1.119 — 2026-12-23 — what the model is told
 
 - **What sxh tells the model** (system prompt, reminders, tool texts and results, notices) follows Claude Code 2.1.354, in print mode, in the terminal and for subagents.
