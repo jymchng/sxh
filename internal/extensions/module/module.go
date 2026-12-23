@@ -393,7 +393,11 @@ func (m *Module) Init(s *application.Services) error {
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {
-				return cmp.Or(sk.MenuDescription, sk.Description)
+				menu := ""
+				if isBundled(sk) {
+					menu = bundledMenu[sk.Name].menu
+				}
+				return cmp.Or(sk.MenuDescription, menu, sk.Description)
 			}
 			if c, ok := snap.command(name); ok {
 				return c.Description

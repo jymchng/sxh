@@ -658,3 +658,27 @@ func TestSkillForkResultAndMissingAgent(t *testing.T) {
 		t.Fatalf("subagent types = %v", types)
 	}
 }
+
+// A skill the user starts in a subagent begins no turn, yet the session
+// is titled from its line and the "/" menu's description of it (2.1.354,
+// live, captures cc-2.1.354/told/forwarded-words).
+func TestTypedForkTitlesTheSession(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/research/SKILL.md": "---\ndescription: Research a topic.\ncontext: fork\n---\nFORK-BODY about $ARGUMENTS\n",
+	}, func(c *config.Config) { on := true; c.Agents.AutoName = &on })
+	for name, want := range map[string]string{
+		"research":    "<session>\n/research green tea Research a topic.\n</session>",
+		"code-review": "<session>\n/code-review green tea Review the current diff or a PR for bugs\n</session>",
+	} {
+		sid := e.session(e.c, "admin")
+		if _, err := e.c.SkillsRun(context.Background(), sid, name, "green tea"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the title request of /"+name, func() bool {
+			return slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+				return strings.Contains(r.Messages[len(r.Messages)-1].Text(), want)
+			})
+		})
+	}
+}

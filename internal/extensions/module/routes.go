@@ -179,7 +179,7 @@ var Features = []string{
 	// version (OWN-045). mcp_event_headers: x-mcp-header arguments go
 	// as Mcp-Param-* headers. mcp_event_cursor_file: subscription
 	// cursors kept in mcp-event-cursors.json across restarts.
-	"mcp_skill_versions", "mcp_event_headers", "mcp_event_cursor_file",
+	"mcp_skill_versions", "skill_prompts", "mcp_event_headers", "mcp_event_cursor_file",
 }
 
 // MethodMCPResetChoices removes the stored approvals and rejections of
