@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math/rand"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -299,8 +300,19 @@ func hookCostCheck(t *testing.T, small *Model, sd daemonlink.EventsMsg, big *Mod
 		}
 		cs := hookCPU(func() { s.run(small, sd) })
 		cb := hookCPU(func() { s.run(big, bd) })
+		grows := func() bool { return cb > hookGrowthFloor && cb > 8*max(cs, 250*time.Nanosecond) }
+		// The clock counts the whole process, and the rounds of one hook
+		// last about 10 ms: a collection of the 5,000-item heap or a busy
+		// moment of the machine covers them all. So a cost over the
+		// limits is measured on, for up to 2 s, and the least one counts;
+		// a hook that scans the session is over them in every round.
+		for i := 0; i < 10 && (grows() || cb > hookLimit()); i++ {
+			runtime.GC()
+			time.Sleep(time.Duration(i) * 40 * time.Millisecond)
+			cb = min(cb, hookCPU(func() { s.run(big, bd) }))
+		}
 		switch {
-		case cb > hookGrowthFloor && cb > 8*max(cs, 250*time.Nanosecond):
+		case grows():
 			t.Errorf("%s: %v CPU per call at 5,000 items, %v at 100: it grows with the session", s.name, cb, cs)
 		case cb > hookLimit():
 			t.Errorf("%s: %v CPU per call at 5,000 items, budget %v", s.name, cb, hookLimit())
