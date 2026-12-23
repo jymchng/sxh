@@ -106,6 +106,9 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 	if _, err := os.Stat(filepath.Join(dir, sess.ID+".md")); err == nil {
 		slug = sess.ID // a plan file from before the slugs
 	} else {
+		if !s.inPlanMode(sess) {
+			return "" // named after the prompt that plans, not the first one (2.1.354, live, zbq)
+		}
 		if seed == "" {
 			var asked bool
 			seed, asked = s.latestPrompt(ctx, sess.ID)

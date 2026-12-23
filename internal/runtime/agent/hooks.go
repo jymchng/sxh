@@ -56,6 +56,10 @@ type ModelSettings struct {
 	// Code's -p, "sdk-cli" entrypoint): the identity line and the
 	// session guidance follow.
 	Headless bool
+	// Workflow: a workflow's agent. In a terminal session it has the
+	// interactive identity line, as no other subagent has (Claude Code
+	// 2.1.354, live, zfi_work).
+	Workflow bool
 	// AutoMode: the session is in auto permission mode
 	// (providers.Request.AutoMode).
 	AutoMode bool

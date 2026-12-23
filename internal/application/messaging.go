@@ -235,7 +235,12 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			c, err := messaging.Resolve(o.To, from.ID, cands)
 			if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget && from.Name != "" {
 				t := strings.TrimPrefix(strings.TrimSpace(o.To), "@")
-				if strings.EqualFold(t, from.Name) || t == handleOf(from) {
+				self := strings.EqualFold(t, from.Name) || t == handleOf(from)
+				if self && from.Kind == session.KindSubagent {
+					// A subagent's message to its own name reaches it at its
+					// next tool round (Claude Code 2.1.354, live, zfj_slow).
+					c, err = messaging.Candidate{SessionID: from.ID}, nil
+				} else if self {
 					return nil, messaging.Refuse(messaging.ReasonSelf, "%q is this session's own name; a session cannot message itself", t)
 				}
 			}
@@ -245,7 +250,7 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			toID = c.SessionID
 		}
 	}
-	if from != nil && toID == from.ID {
+	if from != nil && toID == from.ID && from.Kind != session.KindSubagent {
 		return nil, messaging.Refuse(messaging.ReasonSelf, "a session cannot message itself")
 	}
 	if from != nil {

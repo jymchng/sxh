@@ -400,8 +400,13 @@ func LocalCommandBlocks(command, args string, stdout, stderr *string) []string {
 	case stderr != nil:
 		tag, out = "local-command-stderr", *stderr
 	}
-	if out == "" {
+	switch {
+	case out == "" && stderr == nil && command == "clear":
+		// /clear's record has an empty output (Claude Code 2.1.354, live, zbr).
+	case out == "":
 		out = localCommandNoContent
+	case command == "compact" && stderr == nil:
+		out = "\x1b[2m" + out + "\x1b[22m" // dim, for the model too (2.1.354, live, zst)
 	}
 	return []string{localCommandCaveat, record, "<" + tag + ">" + escapeHarnessTags(out) + "</" + tag + ">"}
 }

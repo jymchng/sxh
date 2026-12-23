@@ -3004,9 +3004,10 @@ func RosterReminderText(names []string) string {
 }
 
 // rosterReminder is the roster for the child childID of parentID: "main"
-// and the named agents of the same parent that are running, by name
-// (2.1.354, live, captures cc-2.1.354/told/agent-messages); "" when
-// there is no named one.
+// and the named agents of the same parent, by name, also those that have
+// ended or were stopped: SendMessage still reaches them (2.1.354, live,
+// captures cc-2.1.354/told/agent-messages, roster-ended); "" when there
+// is no named one.
 func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID string) string {
 	runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), parentID)
 	if err != nil {
@@ -3014,11 +3015,15 @@ func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID str
 	}
 	names := []string{"main"}
 	for _, r := range runs {
-		if r.ChildSessionID == childID || r.Status != sqlite.RunRunning {
+		if r.ChildSessionID == childID {
 			continue
 		}
-		if sess, err := m.s.SessionGet(ctx, r.ChildSessionID); err == nil && sess.Metadata[MetaAgentName] != "" {
-			names = append(names, sess.Metadata[MetaAgentName])
+		sess, err := m.s.SessionGet(ctx, r.ChildSessionID)
+		if err != nil {
+			continue
+		}
+		if n := sess.Metadata[MetaAgentName]; n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
 		}
 	}
 	if len(names) == 1 {

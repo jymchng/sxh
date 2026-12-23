@@ -1682,7 +1682,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		},
 	}
 	if settings.Subagent || settings.Headless || settings.Teammate {
-		if spec.identity == CodingIdentity {
+		if spec.identity == CodingIdentity && (settings.Headless || !settings.Workflow) {
 			spec.identity = ccprompt.IdentityAgent
 			if spec.appendix != "" && !settings.Subagent && !settings.Teammate {
 				spec.identity = ccprompt.IdentityAgentAppend

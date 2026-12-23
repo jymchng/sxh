@@ -302,6 +302,9 @@ func isGitWorktree(dir string) bool {
 // outputStyleNotice announces the active output style's instructions,
 // and the reset to the default when a style is dropped.
 func (m *workspaceModule) outputStyleNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Kind == session.KindSubagent {
+		return "", announced, nil // the main conversation's (2.1.354, live, zpr_zpagent)
+	}
 	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
 	state := ""
 	if ok && strings.TrimSpace(style.Prompt) != "" {
