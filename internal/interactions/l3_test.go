@@ -774,7 +774,8 @@ func TestL3EnterPlanMode(t *testing.T) {
 	if !offered(0, "EnterPlanMode") || offered(0, "ExitPlanMode") {
 		t.Fatal("tools offered outside plan mode")
 	}
-	if last := len(reqs) - 1; offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
+	// A terminal session keeps EnterPlanMode there (2.1.354, live).
+	if last := len(reqs) - 1; !offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
 		t.Fatal("tools offered in plan mode")
 	}
 }
@@ -819,7 +820,7 @@ func TestL3ExtendedQuestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTurn(t, off, sid2, tr2.ID, "COMPLETED")
-	if res := toolResult(t, off.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "not available here") {
+	if res := toolResult(t, off.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "InputValidationError: AskUserQuestion failed") {
 		t.Fatalf("extended input without the setting: %+v", res)
 	}
 }
