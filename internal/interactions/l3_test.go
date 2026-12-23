@@ -566,6 +566,14 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := session(t, d, c, "approver")
+	// A prompt before plan mode names nothing (Claude Code 2.1.354, live,
+	// captures/cc-2.1.354/told/zbq).
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hello"}})
+	early, err := c.TurnSubmitWith(ctx, sid, "Something else entirely first", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, early.ID, "COMPLETED")
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +630,7 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); res.IsError || res.Content != want {
 		t.Fatalf("plan result = %+v", res)
 	}
-	sys := messagesText(d.Fake().Requests()[0])
+	sys := messagesText(d.Fake().Requests()[1])
 	if !strings.Contains(sys, "No plan file exists yet. You should create your plan at "+planPath+" using the Write tool.") {
 		t.Fatalf("plan-mode section lacks the plan file: %q", sys)
 	}

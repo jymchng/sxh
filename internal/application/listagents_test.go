@@ -21,7 +21,7 @@ func TestListAgentsText(t *testing.T) {
 		Children: []Peer{{SessionID: "ses_k", Handle: "looker", Status: "running", CreatedAt: at(21 * time.Second)}, {SessionID: "ses_l", Status: "completed", SubagentType: "Explore", CreatedAt: at(5 * time.Minute)}},
 		Peers:    []Peer{{SessionID: "ses_o", Handle: "other-one", Relation: messaging.RelationOther, Status: "completed", CreatedAt: at(3 * time.Hour)}},
 	}, nil, false, nil, now)
-	want := head + "Subagents (2):\n  looker" + ref("ses_k") + "  ·  general-purpose  ·  running  ·  started 21s ago\n  ses_l  ·  Explore  ·  completed  ·  started 5m ago\n\n" +
+	want := head + "Subagents (2):\n  ses_l  ·  Explore  ·  completed  ·  started 5m ago\n  looker" + ref("ses_k") + "  ·  general-purpose  ·  running  ·  started 21s ago\n\n" +
 		"Peer sessions (1):\n  other-one" + ref("ses_o") + "  ·  interactive  ·  idle  ·  started 3h ago"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
