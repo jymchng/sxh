@@ -41,6 +41,12 @@ check sxh's trees against it: `cmd/sxh` (`TestOptionsMatchClaudeCode`:
 root and commands), `internal/cli` (auto-mode), `internal/plugins/plugincli`
 and `internal/mcp/mcpcli`. Each allows only the sxh additions listed here.
 
+Note (2026-12-24): the tables below are the 2.1.339 comparison. The
+tests now read later records (`cmd/sxh` reads `cc-2.1.341-options.txt`;
+`cc-2.1.351-options.txt` and `cc-2.1.353-options.txt` exist too). What
+later versions added is in
+[Options and commands added after 2.1.339](#options-and-commands-added-after-21339).
+
 ## Parsing, errors, version and help
 
 | Behaviour | Claude Code 2.1.339 | sxh |
@@ -93,8 +99,8 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `claude agents` | `sxh agents` | fixed | extra operands are an error, as in Claude Code |
 | `claude attach` | `sxh attach` | fixed | 2.1.339's help text; extra operands warn "extra arguments ignored" |
 | `claude auth` | `sxh auth` | fixed | without a subcommand: help on stderr, status 1 (it crashed) |
-| `claude auth login` | `sxh auth login` | owner decision | no account sign-in: providers authenticate with apiKeyEnv or apiKeyHelper |
-| `claude auth logout` | `sxh auth logout` | owner decision | no account sign-in |
+| `claude auth login` | `sxh auth login` | owner decision | no account sign-in: providers authenticate with apiKeyEnv or apiKeyHelper. Since Claude Code 2.1.347's gateway sign-in there is one case where it signs in: when managed settings name a gateway (`inferenceIdpOidc`), it signs in to that gateway (added 2026-12-24: internal/cli/auth_gateway.go authLoginRun; `TestGatewayLogin`) |
+| `claude auth logout` | `sxh auth logout` | owner decision | no account sign-in; with a gateway named by managed settings it signs out of that gateway (added 2026-12-24: internal/cli/auth_gateway.go authLogoutRun) |
 | `claude auth status` | `sxh auth status` | same |  |
 | — | `sxh auth set <provider>` | sxh addition (owner decision 2026-12-10) | stores a provider's API key in the Keychain, the secret service or `~/.sxh/credentials.json`, as `/login` stores Claude Code's; AUTH-01 |
 | — | `sxh auth remove <provider>` | sxh addition (owner decision 2026-12-10) | deletes it |
@@ -138,10 +144,10 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `claude plugin prune` | `sxh plugin prune` | same |  |
 | `claude plugin restore-set-aside` | `sxh plugin restore-set-aside` | differs | nothing is ever set aside: "No options or secrets are set aside for X." |
 | `claude plugin tag` | `sxh plugin tag` | same |  |
-| `claude plugin test` | `sxh plugin test` | owner decision | sxh has no mods to test |
+| `claude plugin test` | `sxh plugin test` | same | corrected 2026-12-24 (it said "owner decision: sxh has no mods to test"): sxh has mods (internal/mods) and the command runs a mod's `*.test.ts` and `*.test.tsx` files: internal/plugins/plugincli/modtest.go runModTests, internal/mods/testkit; `TestPluginTest` |
 | `claude plugin uninstall` | `sxh plugin uninstall` | fixed | "--json cannot be used with --prune" |
 | `claude plugin update` | `sxh plugin update` | same |  |
-| `claude plugin validate` | `sxh plugin validate` | fixed | --strict makes warnings exit 1; --profile is refused (no plugin directory) |
+| `claude plugin validate` | `sxh plugin validate` | fixed | --strict makes warnings exit 1; `--profile directory` also exits 1 on what the plugin directory would refuse, as Claude Code 2.1.353 (corrected 2026-12-24, it said "--profile is refused": internal/plugins/plugincli/plugincli.go validationVerdict; `TestPluginValidateCC353`) |
 | `claude purge` | `sxh purge` | fixed | extra operands are an error, as in Claude Code |
 | `claude respawn` | `sxh respawn` | fixed | extra operands warn "extra arguments ignored"; text: restarts sxh-daemon in place |
 | `claude rm` | `sxh rm` | fixed | extra operands warn "extra arguments ignored"; text: no WorktreeRemove hook |
@@ -235,11 +241,11 @@ the epilog "If the terminal is left in a bad state", not a command.
 | — | `--workspace <directory>` | sxh addition |  |
 | `-w, --worktree [name]` | `-w, --worktree [name]` | same |  |
 | `--advisor <value>` (hidden) | `--advisor <model>` (hidden) | same |  |
-| `--agent-color <value>` (hidden) | `--agent-color <color>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
-| `--agent-id <value>` (hidden) | `--agent-id <id>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
-| `--agent-name <value>` (hidden) | `--agent-name <name>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
+| `--agent-color <value>` (hidden) | `--agent-color <color>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
+| `--agent-id <value>` (hidden) | `--agent-id <id>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
+| `--agent-name <value>` (hidden) | `--agent-name <name>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
 | — | `--agent-teams` (hidden) | sxh addition | turns agent teams on (Claude Code 2.1.337 read it; 2.1.339 refuses it as unknown) |
-| `--agent-type <value>` (hidden) | `--agent-type <type>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
+| `--agent-type <value>` (hidden) | `--agent-type <type>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
 | `--agents-view-if-allowed` (hidden) | `--agents-view-if-allowed` (hidden) | same |  |
 | `--allow-other-models` (hidden) | `--allow-other-models` (hidden) | owner decision | sxh has no signed client configuration documents; models are configured per provider in ~/.sxh/settings.json |
 | `--append-subagent-system-prompt <value>` (hidden) | `--append-subagent-system-prompt <prompt>` (hidden) | same |  |
@@ -273,13 +279,13 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `--initialize-fields <value>` (hidden) | `--initialize-fields <names>` (hidden) | owner decision | sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md) |
 | `--instruction-dirs <value>` (hidden) | `--instruction-dirs <json>` (hidden) | same |  |
 | `--launch-model-request <value>` (hidden) | `--launch-model-request <request>` (hidden) | owner decision | sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md) |
-| `--lead-verify-key <value>` (hidden) | `--lead-verify-key <time.key>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
+| `--lead-verify-key <value>` (hidden) | `--lead-verify-key <time.key>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
 | `--maintenance` (hidden) | `--maintenance` (hidden) | same |  |
 | `--managed-settings <value>` (hidden) | `--managed-settings <json>` (hidden) | same |  |
 | `--managed-settings-in-initialize` (hidden) | `--managed-settings-in-initialize` (hidden) | owner decision | sxh has no SDK host process protocol; managed settings are /etc/sxh/managed-settings.json |
 | `--max-thinking-tokens <value>` (hidden) | `--max-thinking-tokens <tokens>` (hidden) | fixed | commander's "must be a number" check |
 | `--max-turns <value>` (hidden) | `--max-turns <turns>` (hidden) | same |  |
-| `--messaging-socket-path <value>` (hidden) | `--messaging-socket-path <path>` (hidden) | same |  |
+| `--messaging-socket-path <value>` (hidden) | `--messaging-socket-path <path>` (hidden) | differs | accepted and ignored (`TestArgvScannedFlags`): sessions message through sxh-daemon's socket, so there is no per-session messaging socket and Claude Code's checks of the path are not made (corrected 2026-12-24, it said "same") |
 | `--metadata <value>` (hidden) | `--metadata <key=value>` (hidden) | owner decision | sxh has no cloud sessions or self-hosted environments |
 | `--on-branch <value>` (hidden) | `--on-branch <branch>` (hidden) | owner decision | sxh has no cloud sessions; use --worktree for a session on its own branch |
 | `--parent-session-id <value>` (hidden) | `--parent-session-id <id>` (hidden) | owner decision | sxh records no analytics; a subagent's parent is set by sxh-daemon |
@@ -306,8 +312,8 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `--session-mirror` (hidden) | `--session-mirror` (hidden) | owner decision | sxh has no SDK host process protocol; sxh-daemon keeps every session's event log (events.replay) |
 | `--system-prompt-file <value>` (hidden) | `--system-prompt-file <file>` (hidden) | same |  |
 | `--task-budget <value>` (hidden) | `--task-budget <tokens>` (hidden) | same |  |
-| `--team-name <value>` (hidden) | `--team-name <name>` (hidden) | owner decision | sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`) |
-| `--teammate-mode <value>` (hidden) | `--teammate-mode <mode>` (hidden) | same |  |
+| `--team-name <value>` (hidden) | `--team-name <name>` (hidden) | owner decision | refused with "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)". sxh has agent teams ([protocol/agents.md §7](../protocol/agents.md)), but a teammate is a session that sxh-daemon starts, not an `sxh` process started with these flags, so nothing reads the flag (wording made exact 2026-12-24) |
+| `--teammate-mode <value>` (hidden) | `--teammate-mode <mode>` (hidden) | same | read by the TUI for the teammate panes, and wins over the `teammateMode` setting: internal/tui/app/teammate_panes.go teammateModeOverride |
 | `--thinking <value>` (hidden) | `--thinking <mode>` (hidden) | same |  |
 | `--thinking-display <value>` (hidden) | `--thinking-display <display>` (hidden) | fixed | accepts `highlights` (2.1.339) |
 | `--tree-ready-file <value>` (hidden) | `--tree-ready-file <path>` (hidden) | same |  |
@@ -746,18 +752,35 @@ Options: `--daemon-settings`, `--include-sxh-events`, `--linear`,
 hidden: `--agent-teams`, `--trust-workspace`, `--screen-reader`,
 `--config`; `sxh plugin eval --mock-server` (internal).
 
-Commands: `daemon`, `events`, `instructions`, `memory`, `message`,
+Commands: `config` (owner decision 2026-12-12, see the Commands table),
+`daemon`, `events`, `instructions`, `memory`, `message`,
 `peers`, `permission`, `profile`, `session`, `turn`, `version`,
-`worker`.
+`worker`; subcommands `auth set` and `auth remove`
+(cmd/sxh/ccoptions_test.go `sxhCommands`, `sxhSubcommands`).
+
+## Options and commands added after 2.1.339
+
+Added 2026-12-24 from the code. These came with later Claude Code
+versions and are not in the 2.1.339 tables above.
+
+| Claude Code | sxh | Status | Note |
+|---|---|---|---|
+| `--allow-account-switch` (2.1.341, in `--help`) | `--allow-account-switch` | differs | with API keys in place of sign-ins: a `-p` resume continues a session that began with another API key (cmd/sxh/keyswitch.go; `TestKeySwitchRefusal`) |
+| `--args-from-env` (2.1.341, hidden) | `--args-from-env` (hidden) | same | counts only as the first argument: the arguments come from `CLAUDE_CODE_ARGS_FROM_ENV` (cmd/sxh/argsenv.go; `TestArgsFromEnv`) |
+| `--checkout-stand-in`, `--stand-in-rules-from-checkout`, `--host-keeps-route`, `--self-hosted-runner-wizard` (2.1.341, hidden) | the same names (hidden) | owner decision | refused with "sxh has no self-hosted runner" (cmd/sxh/flags.go) |
+| `claude self-hosted-runner` (hidden, parses its own arguments) | `sxh self-hosted-runner` (hidden) | owner decision | follows Claude Code up to where Anthropic's service begins (cmd/sxh/fleetflags.go, OWN-038; `TestSelfHostedRunner`) |
+| `claude auth login --organization-gateway` (2.1.347, hidden) | `sxh auth login --organization-gateway` (hidden) | same | hidden as in Claude Code; managed settings with `inferenceIdpOidc` make `auth login` sign in to the gateway with or without it (internal/cli/doctor.go, internal/cli/auth_gateway.go; D347-05) |
 
 ## Remaining differences and open questions
 
 - `--proactivity`: sxh has no proactivity levels; a valid value is
   refused with the reason (question for the owner: implement it?).
-- `plugin test` needs mods, which sxh does not have; `plugin configure`
-  and `restore-set-aside` have nothing to act on (no `userConfig`);
+- `restore-set-aside` has nothing to act on (sxh sets nothing aside);
   `plugin eval --verbose`, `--no-publish`, `--publish-report` keep
-  sxh's behaviour (reports are never published).
+  sxh's behaviour (reports are never published). Corrected 2026-12-24:
+  this item also said that `plugin test` needs mods, which sxh does not
+  have, and that `plugin configure` has nothing to act on. Both work
+  now: see their rows in the Commands table.
 - Hidden options of subcommands were probed for `agents`, `auth
   logout` and `plugin eval init` only; other subcommands may have hidden
   options that are not recorded.

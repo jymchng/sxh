@@ -1,5 +1,17 @@
 # Claude Code ↔ sxh parity matrix
 
+> **Superseded snapshot (note of 2026-12-24).** This matrix was made on
+> 2026-12-01 for the earlier Rust project (`/root/rust_projects/sxh`,
+> see [README.md](README.md)). Its "sxh today" column, its counts and
+> its work packages do not describe this Go repository, and the paths it
+> names (`docs/research/tui/…`, `sxh-cli`) are that project's. Many rows
+> marked `missing` exist here, for example agent teams (since v0.1.72:
+> `internal/teams`, [docs/protocol/agents.md](../protocol/agents.md) §7),
+> skills, workflows and `/code-review`. The current state is in
+> [KNOWLEDGE.md](KNOWLEDGE.md) (the `sxh:` status of each fact in
+> [knowledge/](knowledge/)), [docs/tui/traceability.md](../tui/traceability.md)
+> and [docs/differences-from-cc.md](../differences-from-cc.md).
+
 - Status: **complete for this study (2026-12-01).** One row per Claude Code feature found by the study; counts and work packages in §4.
 - Inventory behind the rows: `docs/research/tui/claude-code-tui-features.md`
 - Trials: `docs/tui/claude-code-hands-on-journal.md` (ids `T-…`)

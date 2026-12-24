@@ -1,5 +1,20 @@
 # What remains to reach Claude Code parity
 
+> **Superseded snapshot (note of 2026-12-24).** This list describes
+> v0.1.49 (2026-12-09) and is kept as history; it is not the current
+> state. Most of what it calls gap, partial, planned or "in flight" has
+> been built since. One example: agent teams (item 14 and "Agent teams
+> and team messaging" below) exist since v0.1.72 (`internal/teams`,
+> `internal/application/agents_teams.go`, [docs/protocol/agents.md](../protocol/agents.md) §7).
+> The current state is in:
+> the `sxh:` status of each fact in [knowledge/](knowledge/) (entry
+> point [KNOWLEDGE.md](KNOWLEDGE.md));
+> [docs/tui/traceability.md](../tui/traceability.md) for each requirement;
+> [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md) and the later
+> `diff-*.md` studies for the figures and the gap lists;
+> [docs/differences-from-cc.md](../differences-from-cc.md) for the
+> owner's deliberate differences.
+
 Part of the [Claude Code knowledge base](KNOWLEDGE.md). This is the single
 list for waves 2 to 4 of the plan in [ANSWERS.md](../../ANSWERS.md)
 (2026-12-08, "plan to reach 100% parity"). It was made on 2026-12-08 by

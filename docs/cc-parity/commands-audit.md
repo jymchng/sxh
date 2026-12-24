@@ -4,6 +4,17 @@ Audit of every slash command (owner request, 2026-12-08: "their
 description and all aspects of it must align"). Work in progress: the
 per-command tables are filled as the research groups report.
 
+Note (2026-12-24): every section below is a dated record of one round
+(2.1.337 on 2026-12-08, 2.1.339 on 2026-12-09, 2.1.341 on 2026-12-11,
+2.1.352/353 on 2026-12-21). "sxh:" and "sxh before" lines describe sxh
+before that round's fix, so the files and line numbers they cite
+(`cmd_vim.go`, `cmd_init.go`, `cmd_loop.go:49-53`, …) may be gone; the
+"Fixed:" and "Now" lines give the state after it. Later changes are in
+the diff-2.1.*.md studies and [knowledge/14-tui.md](knowledge/14-tui.md);
+the code is the truth (`internal/tui/commands`,
+`internal/tui/app/cmd_*.go`). Statements that later work made wrong
+carry a "2026-12-24" correction where they stand.
+
 Sources: the 2.1.337 bundle (command table `nfd()`, command objects,
 typeahead `JG`/`RRe`, matcher `e1r`/`K`/`D`, list `Qkt`/`Fe`), and a live
 capture of Claude Code 2.1.337 in tmux (isolated `CLAUDE_CONFIG_DIR`,
@@ -52,6 +63,8 @@ Differences to fix:
 1. Replace the pane with a text output kept as a user record, in exactly the format above (self line, section headers with counts, row format, empty-list texts).
 
 Fixed: 1ab28254 (worktree-agent-cmd-a). The listing is a user record in this format; "Claude" reads "sxh" ("Other sxh sessions (N):", "No subagents, teammates or other sxh sessions…"). Subagents are the session's children, every other session (parent, tree, rest of the daemon) is under "Other sxh sessions"; sxh has no teams, so no "Teammates" section. `session.peers` gained `created_at` and `subagent_type` (feature `peers_started`) for `started 5m ago` and the agent type.
+
+Corrected 2026-12-24: "sxh has no teams" was true when this was written. sxh has agent teams since v0.1.72 ([protocol/agents.md §7](../protocol/agents.md), internal/teams, internal/application/agents_teams.go). In the code as of this date the listing still has no `Teammates (N):` section: a teammate is a child session and is listed under `Subagents (N):` (internal/tui/dialogs/peers.go ListAgentsText; `TestListAgentsText`). The integration owner is adding the section on 2026-12-24 (OWN-117; knowledge/06-agents-and-background.md "Agent teams").
 
 #### /mcp
 CC (`xu`, module ~64210313):
@@ -194,6 +207,8 @@ Differences to fix:
 5. Unknown arguments should open the dialog, not print usage.
 Fixed: 01e51a0b (plugin.uninstall), a4fe3084 (worktree-agent-cmd-c). Discover, Marketplaces and Stats wait for the owner's decision on a marketplace backend.
 Discover, Marketplaces and Stats depend on a marketplace backend that sxh lacks. Flag this to the owner as a decision.
+
+Corrected 2026-12-24: sxh has the marketplace since then (internal/plugins/market, `sxh plugin marketplace …`), and the dialog's tabs are `Discover`, `Installed`, `Built-in`, `Marketplaces`, `Errors` (internal/tui/dialogs/plugins/plugins.go).
 
 #### /release-notes
 CC (module 63749272):
@@ -467,6 +482,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 ## 5. Behaviour, group 1 (research findings)
 
 **One gap affects several commands:** Claude Code prints paths in bold in these messages (`Fe.bold`). sxh records show plain text (add-dir, cd, color, config).
+
+Corrected 2026-12-24: closed. Records are styled per command (internal/tui/app `styleRecords` for add-dir, branch, cd and model; cmd_add_dir.go `addDirBold`), and /config's record has its value in bold ([config-2.1.346.md](config-2.1.346.md), "Record and files").
 
 #### /add-dir
 CC (module @65611702; dialog @63975430; messages `dQe` @18796720):
@@ -1505,7 +1522,7 @@ cloud, apps or models.
 | /radio | in the `/` menu | command | hidden stub (owner decision) |
 | /brief | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (feature flag) |
 | /design-consent | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
-| /design-login | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /design-login | registered; hidden or gated in this session | isn't available | isn't available (CMD-49); 2026-12-24: since 2026-12-17 (ba3ac78dc, D349-54: Claude Code 2.1.349 dropped the command) the name is not in `ccServiceCommands` and sxh answers `Unknown command` |
 | /design-revoke | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
 | /extra-usage | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
 | /install | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (`sxh install` is the CLI's) |
@@ -1528,7 +1545,7 @@ cloud, apps or models.
 | /claude-api | in the `/` menu (bundled skill) | bundled skill | present: files (Claude API reference) extracted per daemon run; `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` |
 | /workflow-authoring | in the `/` menu (bundled skill) | daemon command | present (workflows area, bundled skill, daemon `commands.list`) |
 | /run | in the `/` menu (bundled skill) | bundled skill | present |
-| /plugin-authoring | in the `/` menu (bundled skill) | bundled skill | present: Claude Code's text and files; sxh has no mod engine (differences-from-cc.md) |
+| /plugin-authoring | in the `/` menu (bundled skill) | bundled skill | present: Claude Code's text and files; ~~sxh has no mod engine~~ corrected 2026-12-24: sxh-daemon's mod engine (internal/mods) runs what the skill describes (differences-from-cc.md, "Bundled skills") |
 | /run-skill-generator | in the `/` menu (bundled skill) | bundled skill | present |
 | /claude-in-chrome | registered; hidden or gated in this session (bundled skill) | isn't available | isn't available (CMD-49) |
 | /deep-research | in the `/` menu | daemon command | present (workflows area, built-in workflow `/deep-research`) |
@@ -1585,7 +1602,7 @@ The bundled skills and workflows in the menu are all present in sxh:
 
 | Command | Why it is missing or unavailable | sxh |
 |---|---|---|
-| /buddy | New in 2.1.341: a pet beside the prompt (built-in mod). Gated: it is not in the `-p` list and did not appear in the isolated session. | Unknown command. Owner question Q3. |
+| /buddy | New in 2.1.341: a pet beside the prompt (built-in mod). Gated: it is not in the `-p` list and did not appear in the isolated session. | Unknown command. Owner decision 2026-12-10: left out ([differences-from-cc.md](../differences-from-cc.md), CMD-83). |
 | /advisor | Uses an Anthropic advisor model. | isn't available |
 | /chrome, /claude-in-chrome | Need the Claude in Chrome extension. | isn't available |
 | /desktop | Needs the Claude desktop app. | isn't available |
@@ -2167,6 +2184,11 @@ and was checked live.
   /status for details` on the notifications row); `/ide open` → `No IDEs
   with the Claude Code extension found.` sxh has no extension to install:
   `Connect to an IDE`, `No available IDEs detected` (differences-from-cc.md).
+  Corrected 2026-12-24: sxh still has no extension of its own, but since
+  OWN-037 `/ide` installs Anthropic's extension into a running editor of
+  VS Code's family as Claude Code does (internal/ide/install.go,
+  internal/tui/app/cmd_ide.go); `/ide open` with none found answers
+  `No IDEs with the sxh extension found.`
 
 ### /init, /insights
 - Prompt commands: no local output; the prompt goes to the model. Same
@@ -2188,6 +2210,9 @@ and was checked live.
 - sxh before: `completed`/`failed` states, no fork mark. Now as Claude
   Code; sxh lists every daemon session (D13). Tests: internal/tui/dialogs `TestListAgentsText`, internal/tui/app
   `TestListAgentsIsARecord`, `TestTUI5GoldenPeers`.
+- 2026-12-24: teammates of an agent team (sxh has teams since v0.1.72)
+  are listed under `Subagents (N):`; Claude Code's `Teammates (N):`
+  section is being added on this date (OWN-117), see the note in §3.
 
 ### /login, /logout
 - `/login`: `Login` dialog with the three sign-in methods; Esc → `Login
@@ -2469,6 +2494,7 @@ Menu lines and hints: `menu.txt`, `cc-hints*.txt`.
 **/release-notes** (menu `View release notes`, no argument hint, no alias)
 - CC: the changelog is fetched from GitHub into `~/.claude/cache/changelog.md` and read at start; offline with no cache, the only answer is the notice `∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md` (`cc-rn-offline`). With a cache (`cc-rn-cached`): bold `Release notes`, rows `❯ All versions      3 versions`, `Version 2.1.341   2 items` (no indexes, the counts in a dim column three cells after the longest label), hint `↑/↓ to navigate · enter to view · esc to close`; a long list fills the pane and ends with `↓ 17 more` (`cc-rn-long`, 37 rows at 45 lines, 22 at 30). Enter on a version adds the notice row `∷ Version 2.1.337:` with `  · Gamma item` under it, dim italics; `All versions` adds every version oldest first, a blank line between; Esc adds nothing; an argument is ignored (the picker opens). Items are the `- ` lines, first line only (a continuation line and `* ` bullets are dropped); Markdown stays raw. `lastReleaseNotesSeen` is kept in `.claude.json`.
 - sxh before: `All versions · 53 versions` rows, every version at once, hint `enter to view · esc to close`, a plain dim notice. Now (CMD-109): the column, `↓ N more`, the hint and the `∷` notice row, from sxh's CHANGELOG.md embedded at build time (nothing fetched); a wrapped item's lines are joined (kept). Tests: `TestReleaseNotes`, `TestReleaseNotesLongListScrolls`, `TestReleaseNotesParseTheRepositoryChangelog`, golden `release-notes`.
+- 2026-12-24: superseded. Since the 2.1.346 work (D345-34, 2026-12-13) the command is `/changelog`, Claude Code 2.1.346's dialog with a search field, and `/release-notes` is its alias (internal/tui/app/cmd_release_notes.go). The first two tests and the golden are now `TestChangelog`, `TestChangelogLongListScrolls` and `TestGoldenChangelog` (goldens `changelog_*`); `TestReleaseNotesParseTheRepositoryChangelog` is unchanged.
 
 **/reload-plugins** (hint `[--force]`), **/reload-skills**
 - CC: `/reload-skills` records `Reloaded skills: 13 skills available (none added or removed).` sxh: the same sentence with its count. Matching.
@@ -2581,7 +2607,9 @@ because Claude Code's own name and `.claude/` are longer than `sxh` and
 `.sxh/`.
 
 Tests: `internal/tui/dialogs` `TestTrustDialog`,
-`TestTrustDialogPlainAsClaudeCode`, `TestTrustDialogRepository`,
+`TestTrustTextAsClaudeCode` (2026-12-24: it replaced
+`TestTrustDialogPlainAsClaudeCode`, removed on 2026-12-21 with the 2.1.353
+trust dialog), `TestTrustDialogRepository`,
 `TestMCPApprovalDialog`; `internal/tui/app` `TestTrustGoldens` (golden
 `trust_*`), `TestLiveWorkspaceTrust`, `TestMCPApprovalFlow`;
 `internal/trust` `TestDiscloseStatusLineAndHomeAsClaudeCode`; `cmd/sxh`
@@ -2666,7 +2694,7 @@ Rows: [diff-2.1.351-2.1.353.md](diff-2.1.351-2.1.353.md); captures under
 | `/mcp` | 2.1.352: a project's `.mcp.json` servers that are pending approval or were rejected are listed under their own headings with what to do, not counted and not selectable (D352-51) | done |
 | `/permissions` | 2.1.352: the Allow tab's intro names the hidden rules | done |
 | `/cd`, `/add-dir` | 2.1.353: the trust prompt's `Learn more: …/permissions` link | done |
-| `/goal` | 2.1.352: the evaluator is told the turns worked since the goal was set (`Turns worked since the goal was …`) (D352-33) | done (TestGoalEvaluatorTurns…; see 12-compaction/06-agents knowledge) |
+| `/goal` | 2.1.352: the evaluator is told the turns worked since the goal was set (`Turns worked since the goal was …`) (D352-33) | done (internal/goals `TestEvaluatorToldTurnsWorked`; see 12-compaction/06-agents knowledge) |
 | `/background` | 2.1.353: asks first when a running sandboxed command would lose its network access (D353-102) | adapted: an sxh session and its sandbox proxy live in sxh-daemon; `/background` moves nothing and the command keeps its access |
 | `/claude-api`, `/update-config`, `/debug`, `/run-skill-generator` | 2.1.352/2.1.353 skill texts and files (Rust, guides, auto mode section, `Server stderr:` hint, repeat step 0 in a monorepo unit) (S352-06, S352-07, S352-12, S353-01, S353-06, S353-07) | done (internal/bundledskills, 2.1.353 texts) |
 | `/plugin` | 2.1.353: an Enter that comes less than about 0.7 s after the previous Enter (the one that ran `/plugin` included) is ignored, each ignored Enter restarts the wait, any other key ends it (D353-48); `/plugin validate` in a session prints the CLI report with `•` rows (D353-50) | done (TUI plugin panes, 680 ms; captures plugin-held-enter; plugin.validate `text`) |
