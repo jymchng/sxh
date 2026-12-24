@@ -391,7 +391,9 @@ options above (`betas`, `thinking_display`, `ignore_persisted_trust`,
 `subagent_append_system_prompt`, `exclude_dynamic_sections`,
 `json_schema`, `agents`, `plugin_dirs`, `plugin_dirs_no_mcp`,
 `permission_prompt_tool`, `mcp_channels`, `system_prompt_snapshot`,
-`project_config_root`, `instruction_dirs`, `brief`, `advisor_model`).
+`project_config_root`, `instruction_dirs`, `brief`, `advisor_model`,
+and `agent_teams` for `--agent-teams` or
+`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the shell).
 A key whose feature sxh-daemon does not advertise answers with the
 option's name. `--allowedTools` and
 `--disallowedTools` become session permission rules; the daemon's
