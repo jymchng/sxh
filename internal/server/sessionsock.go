@@ -542,6 +542,22 @@ func (ss *SessionSockets) registryStatus(ctx context.Context, sess *session.Sess
 	return "idle", ""
 }
 
+// registryWaitingFor gives the registry's two keys for what a waiting
+// session waits for: sxh's waiting_for and Claude Code's waitingFor
+// (2.1.337, its table dxn: "permission prompt", "sandbox request",
+// "input needed", ...).
+func registryWaitingFor(waiting string) (sxhValue, ccValue string) {
+	switch waiting {
+	case "sandbox":
+		// The sandbox proxy asks about a host.
+		return "approval", "sandbox request"
+	case "input needed":
+		// An MCP server's input request.
+		return waiting, "input needed"
+	}
+	return waiting, "permission prompt"
+}
+
 func (ss *SessionSockets) writeRegistry(so *sessionSock, sess *session.Session) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -558,14 +574,7 @@ func (ss *SessionSockets) writeRegistry(so *sessionSock, sess *session.Session) 
 		"status": status, "updated_at": time.Now().UnixMilli(),
 	}
 	if waiting != "" {
-		rec["waiting_for"] = waiting
-		// Claude Code's key and value for a pending permission prompt
-		// (2.1.337: waitingFor "permission prompt").
-		rec["waitingFor"] = "permission prompt"
-		if waiting == "sandbox" {
-			// "sandbox request": the sandbox proxy asks about a host.
-			rec["waiting_for"], rec["waitingFor"] = "approval", "sandbox request"
-		}
+		rec["waiting_for"], rec["waitingFor"] = registryWaitingFor(waiting)
 	}
 	// The same facts under the keys of Claude Code's sessions/<pid>.json
 	// (status and kind already have its values), for a reader that
