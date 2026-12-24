@@ -320,7 +320,7 @@ Settings files are strict JSON: comments are not allowed in them.
 | `~/.sxh.json` | state: trusted folders, user MCP servers, UI choices |
 | `<project>/.sxh/` | project settings, skills, agents, commands |
 | `<project>/.mcp.json` | project MCP servers |
-| `SXH.md`, `CLAUDE.md` (`AGENTS.md` where a project has no `CLAUDE.md`) | instructions loaded into every session |
+| `CLAUDE.md` (`AGENTS.md` where a project has no `CLAUDE.md`) | instructions loaded into every session |
 
 `SXH_CONFIG_DIR` moves `~/.sxh`. Sessions without activity for 30 days
 are deleted; `cleanupPeriodDays` changes that.

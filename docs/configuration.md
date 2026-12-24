@@ -46,7 +46,7 @@ sxh config validate                                # exit status 1 when a file h
   key is never written: the provider names its variable (`apiKeyEnv`).
   The provider takes its models from the endpoint (`discoverModels`)
   when a base URL is set; otherwise it names the default model of its
-  API. No other default is pinned, so later defaults still apply.
+  API. No setting is pinned, so later defaults still apply.
   `--minimal` writes `$schema` and the provider only.
 - **`~/.sxh/settings.example.jsonc`**: every key with a comment. sxh
   never reads this file; it is a reference to copy from, and init

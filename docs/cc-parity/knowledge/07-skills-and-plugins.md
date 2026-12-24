@@ -262,3 +262,8 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 - 2.1.354: the record of `/clear` has an empty `<local-command-stdout>`, that of `/compact` dim escape codes; an unknown command is a note with the nearest name.<br>live: [zbr](../captures/cc-2.1.354/told/zbr.txt), [xslash](../captures/cc-2.1.354/told/xslash.txt)<br>sxh: matching (TestLocalCommandOutputs354)
 - 2.1.354: `/team-onboarding` counts only sessions in which something was said; `/insights` opens with the same identity line in both modes.<br>live: [xslash](../captures/cc-2.1.354/told/xslash.txt), [zst](../captures/cc-2.1.354/told/zst.txt)<br>sxh: matching (team_onboarding_e2e_test.go)
 - 2.1.354: Workflow checks its script before it asks; `args` given as a JSON string are parsed.<br>live: [zwf](../captures/cc-2.1.354/told/zwf.txt), [zwg](../captures/cc-2.1.354/told/zwg.txt)<br>sxh: matching (`TestTold` workflow-refusals)
+
+## Found while fixing the docs audit's defects (2026-12-24, OWN-119)
+
+- `plugin list --json --data-size [plugin]` adds `dataDirSize {bytes, human}` to each installed plugin, `dataDirUnreadable` on a read error, and refuses a plugin that is not installed.<br>bundle: 2.1.337<br>sxh: matching (internal/plugins/plugincli/manage.go; `TestPluginListDataSize`)
+- `plugin restore-set-aside` brings back a marketplace that an organization's declaration replaced.<br>bundle: 2.1.337<br>sxh: never replaces a registered marketplace, so nothing is set aside and it answers with Claude Code's empty-case text (`TestPluginRestoreSetAsideHasNothing`)

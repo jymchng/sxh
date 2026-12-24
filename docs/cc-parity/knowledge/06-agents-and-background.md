@@ -479,3 +479,7 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 - 2.1.354: a workflow that TaskStop ended sends no notice, an agent that TaskStop ended does ("was stopped by Claude").<br>live: [zts](../captures/cc-2.1.354/told/zts.txt)<br>sxh: matching (`TestTold` task-stop)
 - 2.1.354: `<tools-used-before-summary>` leaves out a tool that a request already out names, also when its answer is still awaited.<br>live: told/idle-agents, 4 runs<br>sxh: matching (TestToolsNamedByTheRequestInFlight)
 - 2.1.354: a second fork of a typed skill is `@<name>-2`.<br>live: [zff](../captures/cc-2.1.354/told/zff.txt)<br>sxh: matching
+
+## Found while fixing the docs audit's defects (2026-12-24, OWN-119)
+
+- A mention `@agent-<name>` takes the characters `[\w:.@-]+`, so `@agent-<plugin>:<name>` names a plugin's agent; the name is looked up as written, then with `agent-` in front.<br>bundle: 2.1.337 `p3r`, `G9o`<br>sxh: matching, and a trailing `.`, `:` or `@` is left to the sentence (internal/agents/mention.go; `TestMentionedAgents`)

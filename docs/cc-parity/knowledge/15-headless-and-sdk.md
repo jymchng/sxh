@@ -391,3 +391,8 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 
 - 2.1.354: `-p "/goal …"` ends without a verdict when the goal is met or given up. Built-in commands answer on stdout or say that they need the terminal.<br>live: [zhm](../captures/cc-2.1.354/told/zhm.txt), [xslash](../captures/cc-2.1.354/told/xslash.txt)<br>sxh: matching (TestPrintGoalEndsWithoutVerdict, TestPrintSlashCommands)
 - 2.1.354: behind a base URL prompt hooks, goals and session titles go to the small model with a key that starts with `sk-ant-api`, else to the session's model.<br>live: [zhm](../captures/cc-2.1.354/told/zhm.txt), [zhk2](../captures/cc-2.1.354/told/zhk2.txt)<br>sxh: matching (`TestTold` small-model; TestTitleModelBehindABaseURL)
+
+## Found while fixing the docs audit's defects (2026-12-24, OWN-119)
+
+- Fast-mode price per model (USD per Mtok, input/output): Fable 5.2 and Mythos 5.2 $16/$80, Opus 5.5 $8/$40, Opus 4.8 and Opus 5 $10/$50, any other $30/$150; shown as `$8/$40 per Mtok` with Anthropic's own API and as `2x <model> standard price` on other platforms.<br>bundle: 2.1.337 `bS`, `pS`, `Nur`, `$Ri`, `A6s`<br>sxh: matching for `anthropic` providers (internal/usage/fastmode.go `fastRates`; `TestFastRates`, `TestFastPanelPriceFromDaemon`)
+- The session registry's `waitingFor` is `permission prompt`, `sandbox request` or `input needed`, among others.<br>bundle: 2.1.337, the table of waiting reasons<br>sxh: matching for these three (internal/server/sessionsock.go `registryWaitingFor`; `TestRegistryWaitingFor`)

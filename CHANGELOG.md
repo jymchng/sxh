@@ -9,6 +9,12 @@
 - **Agent teams: hooks.** `TaskCompleted` hooks run when a teammate ends its turn with tasks in progress, and task hooks are told `teammate_name` and `team_name`.
 - **Security: `allowManagedPermissionRulesOnly` now also covers `allowed-tools`.** Since v0.1.51 (commands) and v0.1.62 (skills), the `allowed-tools` of any command or skill, a project's included, still gave permission under this managed setting. Now only those from the managed folder, sxh itself, and official or managed plugins do.
 - **Fixed:** the clean-up of old files could delete the folder and task list of an agent team whose session still exists.
+- **`@agent-<plugin>:<name>`** starts an agent of a plugin. Before, the mention was ignored.
+- **`/fast`** names the price, such as `$8/$40 per Mtok`.
+- **`sxh plugin list --json --data-size`** gives the size of each plugin's data.
+- **A model name that several providers list** goes to the same provider everywhere: the default one, then the first in your settings file.
+- **Mods: `forceHotReloadPrompt`** (managed settings) asks before mods that Claude writes turn on.
+- **Fixed:** `/claude-api`, `/artifacts` and `/plugin-authoring` were called unavailable; a monitor deadline between 10 and 30 minutes was refused in the settings; `--help` named an instruction file that sxh does not read.
 - **Documentation** checked against the code from end to end, with a new guide to agent teams in `docs/getting-started.md`.
 
 ## v0.1.120 — 2026-12-23 — messages to remote agents

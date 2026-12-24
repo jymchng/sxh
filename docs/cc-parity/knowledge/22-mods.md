@@ -143,3 +143,8 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 ## Models 5.6 in 2.1.354 (OWN-106, recorded 2026-12-22)
 
 - 2.1.354: section ids of the main prompt: claude-opus-5-6 lean_body, pronouns, action_caution, user_privacy, llm_rnd_capabilities, session_guidance, memory, env_info_simple, context_management, act_dont_rederive; claude-sonnet-5-6 adds original_works and legitimate_work.<br>live: [captures/cc-2.1.354/models](../captures/cc-2.1.354/models/)<br>sxh: done (internal/mods/events; prompt_test.go)
+
+## Found while fixing the docs audit's defects (2026-12-24, OWN-119)
+
+- `agent.report`'s `review` is `off` where the session that gets the report is not in auto mode and `none` where it is and nothing was held against the report; `cleared`, `flagged`, `refused` and `unavailable` come from the classifier's check of a report.<br>bundle: 2.1.337<br>sxh: `off` and `none` only (internal/application/mods_session.go `reportReview`; `TestModsSubagentEvents`)
+- `forceHotReloadPrompt` (managed options of cc-plugin-sec-default) asks once a session, header `Organization`, before the first mod Claude writes turns on; a yes is stored per session.<br>bundle: 2.1.337, its plugin.register hook<br>sxh: matching (internal/mods/host/guard.go; `TestGuardForceHotReloadPrompt`, `TestConfirmHotReloadAsksOnce`; not tried with a real dialog)

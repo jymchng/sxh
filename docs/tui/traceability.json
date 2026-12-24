@@ -1470,7 +1470,7 @@
   },
   "KEY-03": {
     "impl": "internal/tui/app/tmode.go (transcriptMode, toggleTranscriptMode, footer `Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all`, TranscriptExit on q/ctrl+o/esc, TranscriptToggleShowAll on ctrl+e); internal/tui/app/keys.go (isGlobal: ctrl+o honoured under modal panes; under a permission pane it expands in place)",
-    "notes": "Under an open permission prompt Ctrl+O expands the transcript in place instead of switching screens, so the prompt is never hidden. The E2E scenario tests/tui TestTODOTranscriptDetailAndSearch is still a pending placeholder.",
+    "notes": "Under an open permission prompt Ctrl+O expands the transcript in place instead of switching screens, so the prompt is never hidden.",
     "status": "done",
     "tests": "internal/tui/app: TestTranscriptModeOpensAndLeaves, TestTranscriptModeNavigationAndSearch, TestTranscriptModeUnderPermissionPane"
   },

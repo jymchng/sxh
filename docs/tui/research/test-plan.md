@@ -288,7 +288,7 @@ func TestContractErrors(t *testing.T)         // invalid ids, wrong session, wro
 | `todos_test.go` | todo-write tool, then a todos-updated event and get; ordering and status; the latest state is persisted |
 | `subagents_test.go` | spawn a subagent through the task tool; agent started, progress and completed events nested under the parent turn; the subagent's own fake rule matches its prompt; parent cancel cascades; concurrent subagents; failure propagates |
 | `messaging_test.go` | agent-to-agent and session-to-session messages: send, inbox, ack, delivery ordering, authorization (cannot post into a session you are not attached to), durable delivery across restart |
-| `memory_test.go` | instruction memory (`SXH.md` / `CLAUDE.md`-style) loaded into the system prompt (asserted via `Fake.Requests()[i].System`); memory add, list and remove; scope (user, project); persistence |
+| `memory_test.go` | instruction memory (`CLAUDE.md` / `AGENTS.md`) loaded into the system prompt (asserted via `Fake.Requests()[i].System`); memory add, list and remove; scope (user, project); persistence |
 | `tool_output_test.go` | streamed `tool.output` ephemeral events; bytes preserved (ANSI included) in the protocol, because sanitising is the TUI's job; truncation markers; artifacts for large output |
 | `thinking_test.go` | reasoning deltas become `agent.thinking` events, never `message.delta`; persisted as reasoning items; excluded from the next request according to provider rules |
 

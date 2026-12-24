@@ -245,11 +245,8 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   has the modes and the tool now, so both scenarios run.
 - `TestObserverCannotSubmit` skips when `sxh` has no `--role` flag. sxh
   has it now (`--role observer`), so the scenario runs.
-- `pending_test.go` holds one `TestTODO…` per feature of TUI-2 to TUI-6
-  (history search, queued prompts, scoped approvals, question pane, resume
-  picker, model picker, subagents and background tasks, detail view, mouse
-  selection, themes and linear mode). These placeholders still skip, though
-  the features exist and other test files cover them.
+- `pending_test.go`, with one `TestTODO…` placeholder per feature of TUI-2
+  to TUI-6, was removed on 2026-12-24: other tests cover those features.
 
 ### What the scenarios need from sxh
 

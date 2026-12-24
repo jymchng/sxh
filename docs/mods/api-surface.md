@@ -86,9 +86,10 @@ Out of scope for sxh, with reasons:
   verdicts): written when sxh had no auto mode (plan.md D5). sxh now has
   one ([../protocol/permissions.md](../protocol/permissions.md)), and
   `tool.judge` fires where its classifier runs (sxh-plan §6.1 decision
-  7; `internal/mods/engine/tool.go` `registerJudge`). `agent.report` is
-  raised without a `review` field (`internal/mods/events/agent.go`
-  `AgentReport`).
+  7; `internal/mods/engine/tool.go` `registerJudge`). `agent.report`'s
+  `review` is `none` where the parent is in auto mode, else `off`
+  (`internal/application/mods_session.go` `reportReview`); its other
+  verdicts need a classifier of reports, which sxh does not have.
 
 ## Totals
 

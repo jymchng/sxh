@@ -459,7 +459,7 @@ through the methods and events above and the session's own ones.
   name), which write `enabledPlugins`. The list with groups,
   descriptions and switches is `Services.ModsBuiltins`
   ([../mods/interfaces.md §9.1](../mods/interfaces.md)), meant for
-  `mods.list` as `builtins`; `mods.list` does not carry that field yet.
+  `mods.list` as `builtins` (feature `mods_builtins`).
 - `/clear`: `session.create {cleared_from: <old id>}` moves the old
   root's mods to the new session as Claude Code keeps them loaded: they
   hear `session.end` (`reason: "clear"`, the old `sessionId`), `$.state`
@@ -479,3 +479,15 @@ through the methods and events above and the session's own ones.
 - plugin-authoring's `mcp__plugin-authoring__scan_secrets` is offered from
   the turn after the plugin-authoring skill loads, and asks with the
   dialog `Secret scan` before it reads a folder.
+
+## The organization's question (`forceHotReloadPrompt`)
+
+With `forceHotReloadPrompt` in the managed
+`pluginConfigs["cc-plugin-sec-default@builtin"].options` (on for any value
+but `false`), a mod Claude writes loads only after a person agreed, in any
+permission mode. The session asks once, in a question dialog headed
+`Organization`: `Your organization asks you to confirm before mods Claude
+writes turn on. Turn them on in this session?`, with `Turn them on` and
+`Not now`. `Turn them on` is kept with the session; `Not now` holds while
+the session runs; no answer, or nobody to ask (`-p`), refuses this load and
+asks again at the next one.

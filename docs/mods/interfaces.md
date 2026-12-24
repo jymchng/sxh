@@ -390,7 +390,7 @@ uses and requests:
   Claude Code 2.1.341 (capture 66): no part row under Plugin authoring
   (2.1.339's `└ plugin-authoring  MCP` was the mod's tool server), and
   lower-case key hints.
-- **`mods.list`**: `builtins` is not read (the settings answer); `bar`,
+- **`mods.list`**: `builtins` is served (feature `mods_builtins`) and not read by the TUI (the settings answer); `bar`,
   `statuses`, `panes`, `placed` are read on attach.
 - **Pane close by the person** (`ctrl+x x`, `✕`, Esc with
   `closeOnEscape`): the TUI sends `mods.ui_event` kind `close`

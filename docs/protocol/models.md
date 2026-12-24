@@ -44,6 +44,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage_safety_stops` | `safety_stops` in `UsageTotals`: the responses the model's safeguards stopped |
 | `prompt_cache` | `cache_write_1h_tokens` in `usage.recorded`, priced by `pricing.cache_write_1h_per_mtok` |
 | `session_fast_mode_state` | `model.list {session_id}` `session.fast_mode_state` and `fast_mode_disabled_reason` (below, "Fast mode") |
+| `fast_mode_price` | `model.list {session_id}` `session.fast_price`: the words for the price of fast output (below, "Fast mode") |
 
 The area also registers `model_notice` ([settings](settings.md)) and
 `api_system_items` ([protocol](../protocol.md)).
@@ -292,7 +293,7 @@ A model reference (feature `model_ref`) is one of:
 |---|---|
 | `provider/model` | that provider and model (id or alias). The part before the first `/` must be a configured provider name; otherwise the whole string is a model id (gateway ids such as `openai/gpt-4o` contain slashes) |
 | `provider/` | that provider with its default model |
-| an id or alias | the session's current provider when it lists the name; else the default provider, then the other providers in name order, the first that lists it; when none lists it, the current provider (whose list then decides whether the name is accepted) |
+| an id or alias | the session's current provider when it lists the name; else the default provider, then the other providers in the order of the settings file (detected ones after them, by name), the first that lists it; when none lists it, the current provider (whose list then decides whether the name is accepted) |
 
 A call that sets `model` without `provider` is completed by the daemon:
 the reference is resolved, and when it names another provider than the
@@ -752,7 +753,11 @@ Claude Code's message:
 calls ask for fast output, else `off`) and `fast_mode_disabled_reason`
 (`disabled_by_env`, or `sdk_opt_in_required` in a `sxh -p` session; absent
 when fast mode is available, also on a model without it): feature
-`session_fast_mode_state`, Claude Code's fields of the same names.
+`session_fast_mode_state`, Claude Code's fields of the same names. Its
+`session.fast_price` (feature `fast_mode_price`) is what fast output
+costs, in words: `$8/$40 per Mtok` with an `anthropic` provider (Claude
+Code's price per model), `priority service tier` with an `openai` one,
+else `faster output`.
 
 The client adds ` (this session only)` when it does not save the choice. In the
 TUI, `/fast` is described as Claude Code's "Toggle fast mode (<model>)", the model
