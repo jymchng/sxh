@@ -32,6 +32,7 @@ Methods, events, tools and capability strings of the extensions area
 | `piped_arguments` | `commands.render {piped_arguments}`: with `run_shell`, a shell expansion that reads arguments that came in on piped input runs only when they are one plain word; otherwise it is left for the model with Claude Code 2.1.348's text and counted in `piped_not_run` |
 | `skill_fork_foreground` | `skills.run {foreground: true}`: the forked skill runs in the foreground (the call returns when its subagent ended, with the subagent's last text in `result`), as Claude Code runs a forked skill in print mode |
 | `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
+| `allowed_tools_ignored` | `commands.render` result `allowed_tools_ignored {tools, from, reason}`: the allowed-tools a command or skill declares and the session does not apply under the managed setting `allowManagedPermissionRulesOnly`; `allowed_tools` is then empty. `Turn.metadata.command_trusted_tools` lists the rules of a command turn that hold under that setting |
 | `command_stack` | several commands in one message: `commands.render {stack}` (`stacked`, `arguments`, `stack_warnings`), `turn.submit {command: {stacked}}`; `context` items of source `command_stacked` |
 | `skill_fork_raw` | `skills.run {raw: true}`: a review's result without the numbered list |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
@@ -453,6 +454,27 @@ model never gets it.
   `parent_turn_id` is the turn, at any depth). They are session rules of
   those evaluations only: no grant is stored, and they end with the turn.
   `Turn.metadata.command_allowed_tools` lists them, one per line.
+  Under the managed setting `allowManagedPermissionRulesOnly` (Claude Code
+  2.1.337: only managed settings add allow rules) a rule holds only when
+  the daemon itself finds it in the allowed-tools of the command named
+  `command.name` (or a stacked one), and that command comes from the
+  managed folder, from sxh (a bundled skill, a built-in command such as
+  `/statusline`) or from a plugin of an official marketplace or one that
+  managed `enabledPlugins` enables. The daemon records those rules in
+  `Turn.metadata.command_trusted_tools`, one per line; a client cannot set
+  it. Every other rule stays listed in `command_allowed_tools` and allows
+  nothing, in the turn's subagents too; so does every rule of a turn
+  recorded before this key existed. The same holds for the allowed-tools
+  of the skills a turn loads. `commands.render` says so beforehand
+  (feature `allowed_tools_ignored`): `allowed_tools` is empty and
+  `allowed_tools_ignored` is `{tools, from, reason}`, with `tools` as the
+  frontmatter wrote them, `from` the command as Claude Code names it
+  (`"/deploy (project)"`, `"/deploy (<plugin>)"`) and `reason`
+  `"managed_rules_only"`. `sxh -p` with text output prints Claude Code's
+  line on stderr: `allowed-tools from /deploy (project) ignored: your
+  organization restricts permission rules to managed settings
+  (allowManagedPermissionRulesOnly). Ask an admin to add the rules it
+  needs to managed settings.`
 - `Turn.metadata` carries `command_name` and `command_args`. The prompt is
   not part of the public `Turn`.
 - When the turn starts it writes two items:
