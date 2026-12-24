@@ -56,10 +56,10 @@ and explains how to research Claude Code again.
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.
-- **What remains**: [remaining.md](remaining.md) is the single list of
-  every requirement gap and partial, every knowledge fact still partial or
-  gap, the owner questions, and the proposed implementation waves, with
-  the parity figures (refreshed 2026-12-08 against main cf0bba63).
+- **What remains**: [remaining.md](remaining.md) is a superseded snapshot (the gaps, partials, owner questions and
+  waves as of 2026-12-08, main cf0bba63); most of it is built since. The current state (noted 2026-12-24) is in
+  [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md), the later `diff-*.md` studies, each fact's `sxh:` status in the
+  area files, and [../tui/traceability.md](../tui/traceability.md) for the requirements.
 - **Claude Code 2.1.341 (the parity target until 2026-12-12; now 2.1.346)**:
   [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md) lists what changed
   since 2.1.339, with live captures of both versions side by side and a
@@ -138,13 +138,13 @@ captures in [captures/prompts/](captures/prompts/) and [captures/prompt-caching/
 - Proxy: first non-empty of `https_proxy, HTTPS_PROXY, http_proxy,
   HTTP_PROXY`; `ALL_PROXY` not used for API traffic; `NO_PROXY` forms
   host, `.domain`, `*.domain`, `host:port`, IP, CIDR, `*`; SOCKS refused.
-  sxh: matching (SOCKS refused at daemon start instead).
+  sxh: matching (since 2026-12-13 a SOCKS proxy fails each request with Claude Code's text, not the daemon's start: internal/netx/proxy.go).
 - Local IPC (2.1.336): a daemon per config home at
   `/tmp/cc-daemon-<uid>/<8 hex>/control.sock` with per-session `pty/`
   and `rv/` sockets; a messaging socket per process at
   `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock` (fallback `/tmp/cc-socks-<uid>/`
   when the path exceeds 103 bytes); registry `~/.claude/sessions/<pid>.json`.
-  sxh: different by design (sessions live in sxh-daemon), same socket shape for messaging.
+  sxh: different by design (sessions live in sxh-daemon and messaging goes through it); each open session also has its own socket, `<runtime dir>/s/<short>.sock` (internal/runtimedir/session.go, [session-sockets.md](session-sockets.md); corrected 2026-12-24).
 
 ### 2. System prompt and context assembly
 
@@ -191,8 +191,8 @@ Studies: [tool-audit.md](tool-audit.md), [tool-scope.md](tool-scope.md),
   ToolSearch `CronCreate/Delete/List, EnterPlanMode, ExitPlanMode,
   EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage,
   TaskStop, WebFetch, WebSearch`; opt-in only (named by `--tools` or
-  `--allowedTools`) `Glob, Grep, TodoWrite`. sxh: matching except
-  ReportFindings and Workflow (not offered).
+  `--allowedTools`) `Glob, Grep, TodoWrite`. sxh: matching (corrected 2026-12-24:
+  ReportFindings and Workflow are offered too; TestAlwaysLoadedToolSet pins the loaded set).
 - `Task` is still accepted as the Agent tool's old name.
   TaskOutput/BashOutput/KillShell were removed (2.1.336): background
   output is read with Read.
@@ -269,8 +269,8 @@ Studies: [background-wakeup.md](background-wakeup.md), [midturn-queue.md](midtur
   completion arrives as a `<task-notification>` that starts a turn.
   Headless sessions get a different text. sxh: matching.
 - The Agent tool in an interactive 2.1.337 session is background only;
-  `-p` keeps `run_in_background`. sxh: deviation D7 (foreground by
-  default), [../tui/plan.md](../tui/plan.md).
+  `-p` keeps `run_in_background`. sxh: matching (corrected 2026-12-24: D7, foreground by
+  default, was superseded on 2026-12-08: [../tui/plan.md](../tui/plan.md) D7; TestTaskRunsInTheBackgroundByDefault).
 - Subagents never count as hub rows; the agent panel and the
   `← N agents · M background tasks` footer show them.
 - ScheduleWakeup delay is clamped to [60, 3600] s; a user interrupt
@@ -313,8 +313,8 @@ Studies: [research/mcp-advanced.md](research/mcp-advanced.md),
 - MCP tools are deferred behind ToolSearch by default.
 - `MCP_TIMEOUT` start-up 30 s; `MCP_TOOL_TIMEOUT` default `1e8` ms, a
   per-server `timeout` wins; calls past 2 min go to the background
-  (`tengu_mcp_auto_background`, default on). sxh: differs (120 s, no
-  per-server timeout).
+  (`tengu_mcp_auto_background`, default on). sxh: matching (corrected 2026-12-24: call default 1e8 ms, a per-server
+  `timeout` from 1000 ms, background after 2 min: internal/mcp/pool.go DefaultCallTimeout, internal/extensions/module/mcp_calls.go autoBackgroundDelay).
 - Elicitation (form and url modes), channels
   (`notifications/claude/channel`, blocked on third-party providers) and
   OAuth (`MCP_OAUTH_CALLBACK_PORT`, no credentials over non-https token
@@ -448,7 +448,7 @@ Studies: [research/usage.md](research/usage.md), [local-command-records.md](loca
 - `-p` uses `cc_entrypoint=sdk-cli` and the Agent SDK identity line;
   hook payloads report `permission_mode` "default" there.
 - Exit code 0 on success, non-zero on failure; SIGTERM exits 143 and runs
-  only SessionEnd hooks. sxh: deviation D15 (distinct exit codes).
+  only SessionEnd hooks. sxh: matching (corrected 2026-12-24: D15's distinct exit codes were superseded on 2026-12-10 by Claude Code 2.1.339's; 11 is kept: [../tui/plan.md](../tui/plan.md) D15).
 - `--bare` (`CLAUDE_CODE_SIMPLE=1`) skips hooks, skills, plugins, MCP,
   memory and CLAUDE.md discovery.
 
@@ -495,7 +495,7 @@ All facts: [knowledge/18-first-party-vs-third-party.md](knowledge/18-first-party
 All facts: [knowledge/19-known-quirks.md](knowledge/19-known-quirks.md).
 
 - `ultrathink` runs a turn at xhigh and does nothing at xhigh or max
-  (sxh maps it to max: a recorded defect).
+  (sxh: matching, corrected 2026-12-24: xhigh for the turn, nothing at xhigh or max; TestUltrathinkMapsToXHighEffort).
 - `enabledPlugins: false` in user settings is overridden by a project's
   `true`; only `settings.local.json` turns it off.
 - `--setting-sources ""` drops all hooks and the project model.
@@ -591,7 +591,7 @@ reading order, settled disagreements (M1–M7) and open questions (O1–O10):
 | 20 | Deferred tools on the wire | prompt-caching.md says sxh never sends `defer_loading` | Claude Code sends a `DeferredToolPlaceholder` tool with `defer_loading:true`, and under `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` sends every tool inline (23 instead of 12). An sxh difference the study did not list. |
 | 21 | Classifier with no verdict | the header comment of `internal/permissions/automode.go` (asks the user) vs permission-modes.md §2.3/§4.3 and its captures | Fail closed (blocked, reason "Classifier unavailable"); sxh matches; the header comment is stale. |
 | 22 | Bypass label and Shift+Tab | ANSWERS.md 2026-12-05 (`⏵⏵ auto on`, owner), [composer-parity.md](composer-parity.md), plan D5 (bypass always, no auto) vs requirements.md PERM-08/27/30 (2026-12-07) vs [../differences-from-cc.md](../differences-from-cc.md) §8 (2026-12-08) | Current: label `⏵⏵ bypass permissions on` (Claude Code's, owner 2026-12-07); Claude Code offers bypass in the cycle only after a launch flag; sxh **always** offers it (owner, 2026-12-08: default → accept edits → plan → bypass → auto), and a refused bypass is skipped (CHANGELOG v0.1.41), not "moves on to default" (PROGRESS 2026-12-03). |
-| 23 | Subagents foreground or background | plan D7 (sxh: foreground) vs requirements AGENT-02/TOOL-90 | Claude Code 2.1.337 interactive: always background; `-p` keeps `run_in_background`. D7 is an sxh deviation; TOOL-90's "as Claude Code" wording conflicts with it. |
+| 23 | Subagents foreground or background | plan D7 (sxh: foreground) vs requirements AGENT-02/TOOL-90 | Claude Code 2.1.337 interactive: always background; `-p` keeps `run_in_background`. D7 was an sxh deviation until it was superseded on 2026-12-08 (plan.md D7: sxh does as Claude Code), so TOOL-90's "as Claude Code" wording no longer conflicts (noted 2026-12-24). |
 | 24 | Spinner loop period | [lessons-learned.md](lessons-learned.md) "about 1.4 s" vs [animation-research.md](animation-research.md) §4.1 measured 2.0 s (n=66) | 2.0 s (measured, 2.1.333). Not found in the bundle. |
 | 25 | Monitor deadline | docs (default 5 min, max 30) vs requirements TOOL-33 (`timeout_ms` 1000-3600000, capped at 1800000) | Consistent: 60 min is accepted, then capped to 30 (10 under `-p`). |
 | 26 | ScheduleWakeup in sxh | [goal-deferral.md](goal-deferral.md) (no clamp, no stop/noop) | Stale: sxh clamps to [60, 3600] s and takes stop/noop (tool-audit.md, 2026-12-07). |
