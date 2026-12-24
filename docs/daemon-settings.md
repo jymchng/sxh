@@ -29,7 +29,7 @@ Whoever sets the daemon's environment can already change what the daemon
 runs, so the variable adds no power; it keeps project files, the model and
 other clients from moving the policy. A daemon already running keeps the
 folder it started with: `sxh daemon restart` after changing it. Built
-from a best guess ([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+from a best guess ([differences-from-cc.md](differences-from-cc.md#10-built-from-a-best-guess-owner-decision-2026-12-09)).
 
 **Policy helpers.** `policyHelper` and `policyHelpers` in the managed
 settings name a program that computes the managed settings. sxh-daemon
@@ -43,7 +43,7 @@ for every session. A helper that fails falls back to the entry's
 failure, and `"continue"` starts it on the managed files with a warning
 in `/status`. A refresh that fails keeps the last good output. The
 exchange is a best guess
-([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+([differences-from-cc.md](differences-from-cc.md#10-built-from-a-best-guess-owner-decision-2026-12-09)).
 
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
@@ -86,8 +86,11 @@ Keys are camelCase, as Claude Code writes its settings (`baseUrl`,
 key the daemon does not know under `daemon`, `providers` or `sandbox` is
 an error that names the file and the key, with the nearest known key.
 
-The daemon reads the files and the environment once, at start: run
-`sxh daemon restart` after changing them. When `sxh` starts the daemon
+The daemon reads the files and the environment once, at start. After a
+change in the files it restarts itself (see "Changes while the daemon
+runs" above); run `sxh daemon restart` when that is turned off, and
+`sxh daemon stop` and a new start after a change of its environment.
+When `sxh` starts the daemon
 (autostart or `sxh daemon start`) it passes the flag settings and the
 socket explicitly, so both sides agree.
 
@@ -309,6 +312,7 @@ spaces, no `/`). Keys of one provider:
 | `apiKeyHelper` | string | — | shell command that prints the API key (see [API key helper](#api-key-helper)) |
 | `apiKeyHelperTtl` | duration | `5m` | how long the helper's key is kept |
 | `headers`, `headerEnv`, `customHeadersEnv` | | — | [custom request headers](#custom-request-headers) |
+| `customHeadersHelper` | string | — | shell command that prints a JSON object of headers added to the provider's model requests (Claude Code's `customHeadersHelper`); kept for `CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS` (default 5 minutes). The top-level key of that name is the helper of the default provider when that provider names none |
 | `model` | string | first entry of `models`, else the first model the endpoint lists | the provider's default model |
 | `models` | list | `[]` | the models you name: ids, or objects with `id`, `aliases`, `display`, `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `thinkingMode` (`adaptive` or `budget`, Anthropic only), `rejectsDisabledThinking`, `effortCostIndex` (relative cost per effort level, for `/effort`), `pricing`, `cacheControl` |
 | `discoverModels` | bool | `false` | list the models of the endpoint (`GET {baseUrl}/models`; Anthropic: `GET /v1/models`) |
@@ -631,8 +635,11 @@ Also read from the environment:
   `Resume this conversation?` first.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER` are
-  accepted. sxh sends no telemetry, error reports or update checks, so
-  they change nothing, except that
+  accepted. sxh sends no telemetry or error reports, so the telemetry
+  and error-report variables change nothing. `DISABLE_AUTOUPDATER`
+  (also `DISABLE_UPDATES`) and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+  turn off the terminal client's auto-updater, which otherwise checks
+  for a newer release at start and every 30 minutes;
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` also turns `/feedback` and
   `/bug` off (next item).
 - `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND` and
@@ -794,14 +801,14 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both |
 | `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | reads | ask servers for uncompressed responses |
 | `SXH_DISABLE_FEATURE_FLAGS` | `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` | reads | true: Claude Code's flag-gated features take their off state; in sxh it turns off the holdsTools early send (OWN-046) |
-| `SXH_CUSTOM_OAUTH_URL` | `CLAUDE_CODE_CUSTOM_OAUTH_URL` | reads | any value turns off the holdsTools early send, as in Claude Code (sxh has no OAuth sign-in) |
+| `SXH_CUSTOM_OAUTH_URL` | `CLAUDE_CODE_CUSTOM_OAUTH_URL` | reads | any value turns off the holdsTools early send, as in Claude Code (sxh has no Anthropic account sign-in) |
 | `SXH_USE_BEDROCK` | `CLAUDE_CODE_USE_BEDROCK` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code (sxh picks providers in its config) |
 | `SXH_USE_VERTEX` | `CLAUDE_CODE_USE_VERTEX` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_FOUNDRY` | `CLAUDE_CODE_USE_FOUNDRY` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_ANTHROPIC_AWS` | `CLAUDE_CODE_USE_ANTHROPIC_AWS` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_ANTHROPIC_GOOGLE_CLOUD` | `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_MANTLE` | `CLAUDE_CODE_USE_MANTLE` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
-| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; a true value turns `/feedback` and `/bug` off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | any value turns the auto-updater and the holdsTools early send off (sxh sends no telemetry); a true value turns `/feedback` and `/bug` off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does |
 | `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
 | `SXH_PLUGIN_MCPB_DIR` | `CLAUDE_CODE_PLUGIN_MCPB_DIR` | reads | the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of &lt;plugins folder&gt;/mcpb |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
@@ -875,7 +882,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WORKFLOW_SUBAGENT_MODEL` | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | reads | model of workflow agents that name none |
 | `SXH_WORKFLOW_SIZE_WARNING_AGENTS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS` | reads | agents a workflow may schedule before the TUI warns `Large workflow · /workflows to stop` (default: the size guideline's 5, 10 or 50, else 25) |
 | `SXH_WORKFLOW_SIZE_WARNING_TOKENS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS` | reads | tokens, spent or projected, before the TUI warns about a large workflow (default 1500000) |
-| `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH) |
+| `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH), and GitHub marketplaces (owner/repo) are cloned over HTTPS only |
 | `SXH_DISABLE_AGENT_PROGRESS_SUMMARIES` | `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | reads | no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s) |
 | `SXH_SCROLL_SPEED` | `CLAUDE_CODE_SCROLL_SPEED` | reads | lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings) |
 | `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
@@ -1310,8 +1317,10 @@ User-scope MCP servers (every workspace) and the MCP client's limits. How
 to add a server, the server fields and the other scopes (`.mcp.json`,
 `mcp-local.json`, plugins) are in
 [extensions.md, Adding a server](extensions.md#adding-a-server). Read at
-daemon start, like the rest of this file: run `sxh daemon stop` after a
-change.
+daemon start, like the rest of the `daemon` section: the daemon restarts
+itself after a change of these keys (see "Changes while the daemon
+runs"), and needs `sxh daemon stop` and a new start after a change of
+the environment variables.
 
 | Key | Env | Default |
 |---|---|---|
@@ -1355,7 +1364,7 @@ added for background-task parity:
 | `daemon.processes.idleReapAfter` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
 | `daemon.processes.quietCheckin` | `0s` (off) | Report a background command to the agent as still running after this long without output (at least `10s`; the interval doubles after each report). Off by default, as Claude Code's flag without its server. |
 | `daemon.processes.moveForAgentReport` | `false` | Move a foreground command that has run for a minute to the background when a subagent's message or report waits behind it. Off by default, as Claude Code's flag without its server. |
-| `daemon.processes.moveSleepingForMessage` | `false` | Move a foreground command that waits by sleeping (`sleep` of 20 s or more, or a loop that sleeps) to the background when a person's message waits behind it. Off by default, as Claude Code's flag without its server. |
+| `daemon.processes.moveSleepingForMessage` | `true` | Move a foreground command that waits by sleeping (`sleep` of 20 s or more, or a loop that sleeps) to the background when a person's message waits behind it. On by default, as Claude Code since 2.1.349. |
 | `daemon.processes.logCapBytes` | `0` | `0` is Claude Code's limit: the log keeps everything up to 5 GB and a command that writes more is killed. A positive value makes the log a ring of that many bytes: older output is dropped and the record says `log_truncated`. |
 | `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 
@@ -1408,14 +1417,16 @@ neither is the `sxh` you start yourself.
 | Key | Default | Meaning |
 |---|---|---|
 | `daemon.agents.maxDepth` | `3` | nesting of subagents |
-| `daemon.agents.maxParallel` | `20` | subagents running at once |
+| `daemon.agents.maxParallel` | `64` (`32` on a machine with 4 GB of memory or less) | subagents running at once in one session tree (at most 256) |
 | `daemon.agents.subagentModel`, `subagentEffort` | — | model and effort of subagents that name none; `subagentModelForce` applies the model to every subagent, `subagentNoSmallModels` keeps them off the small, fast model |
 | `daemon.agents.disableBackgroundTasks`, `disableExplorePlan`, `disableBuiltin`, `disableFork`, `webFetchAgent`, `disableSubagentHandback` | `false` | switches of the Agent tool: foreground subagents, no Explore/Plan types, no built-in types, no `fork`, WebFetch through a subagent, no SubagentHandback |
+| `daemon.agents.agentTeams` | `false` | agent teams for interactive sessions, as `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` ([protocol/agents.md §7](protocol/agents.md#7-agent-teams)); a session also has them when its settings `env` sets the variable or its client asks (`--agent-teams`) |
 | `daemon.agents.trustProjectDefinitions` | `false` | load a project's agent definitions without asking |
 | `daemon.agents.userDir` | `~/.sxh/agents` | the user's agent definitions |
 | `daemon.agents.messageQueueCap`, `messageHopLimit`, `messageMaxBytes`, `messageBurst`, `messageDedupeSeconds`, `messageTtlSeconds` | `50`, `20`, `64 KiB`, `20`, `30`, 7 days | limits of messages between sessions |
 | `daemon.agents.idleNoticeTtlSeconds`, `stallAfterSeconds` | 12 h, `120` | idle notices; a running turn without progress for this long is reported as stalled (negative: off) |
 | `daemon.agents.autoName` | `true` | name sessions after their first prompt |
+| `daemon.agents.jobStateDetail` | `true` | the small, fast model writes the detail of a background session's `state.json`; `false` keeps the heuristic detail and makes no request |
 | `daemon.history.autoCompact` | `true` | compact when the context fills up |
 | `daemon.history.autoCompactRatio` | `0.9` | share of the window that triggers it |
 | `daemon.history.defaultContextWindow` | `1000000` | window of a model whose size is unknown |
@@ -1423,7 +1434,7 @@ neither is the `sxh` you start yourself.
 | `daemon.history.snapshotRetention` | `100` | checkpoints (prompts with file states) kept per session for `/rewind` |
 | `daemon.history.snapshotMaxFileBytes` | 8 MiB | largest file pre-image kept |
 | `daemon.history.tailBytes`, `tailCalls` | 64 KiB, `256` | live tool output kept in memory |
-| `daemon.instructions.disabled` | `false` | load no instruction files (`SXH.md`, `CLAUDE.md`, …) |
+| `daemon.instructions.disabled` | `false` | load no instruction files (`AGENTS.md`, `CLAUDE.md`, …) |
 | `daemon.instructions.readClaudeUser`, `claudeUserDir` | `false`, `~/.claude` | also read the user's Claude Code `CLAUDE.md` |
 | `daemon.instructions.userDir`, `managedFile` | `~/.sxh`, `/etc/sxh/instructions.md` | user and managed instruction files |
 | `daemon.instructions.maxFileBytes`, `maxTotalBytes`, `exclude` | 64 KiB, 20% of the window, — | limits and excluded files |

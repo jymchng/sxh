@@ -2,9 +2,11 @@
 
 sxh is configured the way Claude Code is: JSON settings files in a few
 fixed places, merged in a fixed order. If you know Claude Code's
-`settings.json`, you know this page: replace `.claude` by `.sxh`. The one
+`settings.json`, you know this page: replace `.claude` by `.sxh`. The main
 thing sxh adds is [providers](#providers): any number of model
-providers, each with its own models.
+providers, each with its own models. Its other own keys are the
+[`daemon` section](#the-daemon-section), `sxhTui`, `pushNotifications`,
+`artifacts` and `designSync`, all described below.
 
 This page is the practical guide. The references are:
 
@@ -42,8 +44,10 @@ sxh config validate                                # exit status 1 when a file h
   from being read (`Read(./.env)`, `Read(./.env.*)`, `Read(~/.ssh/**)`),
   and empty `permissions`, `env` and `hooks` blocks to fill in. The API
   key is never written: the provider names its variable (`apiKeyEnv`).
-  No default is pinned, so later defaults still apply. `--minimal`
-  writes `$schema` and the provider only.
+  The provider takes its models from the endpoint (`discoverModels`)
+  when a base URL is set; otherwise it names the default model of its
+  API. No other default is pinned, so later defaults still apply.
+  `--minimal` writes `$schema` and the provider only.
 - **`~/.sxh/settings.example.jsonc`**: every key with a comment. sxh
   never reads this file; it is a reference to copy from, and init
   rewrites it at each run so that it matches the installed version.
@@ -64,7 +68,7 @@ and `--local` a personal one (`.sxh/settings.local.json`).
 ### Scopes
 
 Every `sxh config` command that reads or writes a file takes
-`--scope user|project|local` (or
+`--scope user|project|local|managed` (or
 `--user`, `--project`, `--local`; `-g`/`--global` is `--user`):
 
 | Scope | File | A change goes there when |
@@ -206,8 +210,23 @@ sxh config describe permissions.defaultMode
 
 `$SXH_CONFIG_DIR` replaces `~/.sxh` (and `~/.sxh.json` becomes
 `$SXH_CONFIG_DIR/.sxh.json`), as `CLAUDE_CONFIG_DIR` does for Claude
-Code. Nothing else is read: there is no `config.json` and no `tui.json`
+Code. There is no `config.json` and no `tui.json`
 (see [Coming from config.json](#coming-from-configjson)).
+
+Three more sources exist, each described in its reference:
+
+- a **profile**, a named settings file (`~/.sxh/profiles/<name>.json`
+  or `<project>/.sxh/profiles/<name>.json`) that a session loads with
+  `--profile` ([config.md, Profiles](config.md#profiles));
+- **Claude Code's own settings files** (`~/.claude/settings.json`, a
+  project's `.claude/settings.json` and `.claude/settings.local.json`,
+  Claude Code's managed file): sxh reads only the network variables
+  (proxy, CA certificates, timeouts) of their `env`
+  ([daemon-settings.md, network](daemon-settings.md#network));
+- `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (or `SXH_MANAGED_SETTINGS_PATH`)
+  in the environment names another folder for the managed files, and
+  the managed `policyHelper` computes managed settings
+  ([daemon-settings.md](daemon-settings.md)).
 
 `~/.sxh.json` is sxh's `~/.claude.json`. sxh writes it; you rarely edit
 it by hand. It holds your MCP servers of the user and local scopes,
@@ -218,6 +237,10 @@ the projects you trusted and a few interface preferences.
 Highest first:
 
 **managed > `--settings` > local > project > user**
+
+A session's profile sits just below its `--settings`. Below the user
+file come the session keys of the daemon's own flag settings
+(`sxh-daemon --settings`), then the `env` of `~/.sxh.json`.
 
 - A **single value** (`model`, `permissions.defaultMode`) comes from the
   highest file that sets it.
@@ -307,6 +330,12 @@ The rules are Claude Code's:
 - A file that is not valid JSON, or that has a value of the wrong type
   or outside its choices, is **skipped whole**. If it loaded before in
   this daemon, its last good version stays in effect until you fix it.
+- Two exceptions. A few keys are lenient (`effortLevel`,
+  `maxEffortLevel`, `modelSettings`, `theme`, ...; marked in
+  [config.md](config.md#keys)): an invalid value is treated as unset
+  and the file loads. A managed file is never skipped for a wrong
+  value: it is read value by value, and a switch that can only restrict
+  takes its restrictive value.
 - A malformed permission rule drops only that rule.
 - A key sxh does not know is ignored without a message.
 - A key that a file may not set is ignored with a note: `autoMode` in a
@@ -353,7 +382,7 @@ The keys are Claude Code's. The ones you will use most:
 | Key | Type | Default | Example |
 |---|---|---|---|
 | `model` | string | the first provider's default model | `"work/fast"`, `"claude-opus-5-6"` |
-| `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | the model's default | `"high"` |
+| `effortLevel` | `low`, `medium`, `high`, `xhigh` (`max` only with `--effort` or `/effort`, and in `maxEffortLevel`) | the model's default | `"high"` |
 | `permissions.allow` | list of rules | `[]` | `["Bash(npm test:*)"]` |
 | `permissions.ask` | list of rules | `[]` | `["Bash(git push:*)"]` |
 | `permissions.deny` | list of rules | `[]` | `["Read(.env)"]` |
@@ -542,7 +571,7 @@ sxh mcp remove files
 | `user` | `~/.sxh.json`, top-level `mcpServers` | to you, in every project |
 | `project` | `<project>/.mcp.json` | to everyone on the project, after each person approves it |
 | `managed` | the `managedMcpServers` settings key | set by the administrator; read-only |
-| `enterprise` | `managed-mcp.json` beside the managed settings (`/etc/sxh/managed-mcp.json`) | when present, the only servers; read-only |
+| `enterprise` | `managed-mcp.json` beside the managed settings (`/etc/sxh/managed-mcp.json`) | when present, the only servers, with the `managed` ones; read-only |
 | `dynamic` | `--mcp-config` | that session only |
 
 When two scopes define the same name, the higher one wins: user <
@@ -580,7 +609,7 @@ the same keys by hand:
 | `~/.sxh/settings.json` | Claude Code's: `theme`, `editorMode`, `verbose`, `statusLine`, `preferredNotifChannel`, `askUserQuestionTimeout`, `model`, `modelSettings.<model>.effortLevel`, ... |
 | `~/.sxh.json` | the global ones: `copyOnSelect`, `copyFullResponse`, `autoConnectIde`, `respectGitignore`, `defaultToAgentsView`, ... |
 | `<project>/.sxh/settings.local.json` | `outputStyle` |
-| `sxhTui` in `~/.sxh/settings.json` | sxh's own: `motion`, `mouse`, `title`, `footerStatus`, `spinnerVerbs`, `screenReader`, `autostart`, `hyperlinks`, `synchronizedOutput`, `focusView` |
+| `sxhTui` in `~/.sxh/settings.json` | sxh's own: `motion`, `mouse`, `title`, `footerStatus`, `planSidebar`, `spinnerVerbs`, `screenReader`, `autostart`, `approvalNotify`, `approvalTitleBadge`, `focusView`, `highContrast`, `hyperlinks`, `synchronizedOutput` |
 
 The agents view reads three of the global ones, as Claude Code does:
 `defaultToAgentsView` (true: a plain `sxh` at a terminal, with no
@@ -647,12 +676,10 @@ UUID: it is private to whoever has the link. Two ways to serve them:
 { "artifacts": { "publishDir": "~/public_html/pages", "baseUrl": "https://me.example/pages" } }
 ```
 
-> [!CAUTION]
-> In v0.1.68 the daemon refuses a top-level `artifacts` key in the user,
-> `--settings` and managed files (it takes it for the `artifacts` section
-> of the former config.json) and does not start; the key is read from no
-> other file. Until that is fixed, serve pages with the daemon's HTTP
-> server, and check a file with `sxh doctor` before restarting the daemon.
+`artifacts` is read from the user, `--settings` and managed files only.
+(Up to v0.1.70 the daemon took a top-level `artifacts` key for the
+`artifacts` section of the former config.json and did not start; fixed
+in v0.1.71.)
 
 The tool is offered when one of the two can serve a page. `/config`
 "Artifacts" (`enableArtifact`), `disableArtifact: true` and

@@ -135,6 +135,9 @@ Code option or command:
   `profile`, `session`, `turn`, `version`, `worker`;
 - `sxh plugin eval --mock-server` (hidden): `plugin eval` runs the sxh
   binary as a suite's mock MCP server.
+- `sxh auth set` and `sxh auth remove` (store and remove a provider's
+  API key), and `sxh respawn --all` declared as an option (Claude
+  Code's usage reads `--all` as a word).
 
 ## 4d. `sxh config` (owner decision, 2026-12-12)
 
@@ -345,8 +348,6 @@ commit stamp counts as a development build and never updates itself
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
-- **TeammateIdle hooks** are accepted and listed but never run: sxh has
-  no agent teams.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
   Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
   runs it only when the setting `autoDreamEnabled` is `true`. The
@@ -589,10 +590,10 @@ commit stamp counts as a development build and never updates itself
   process; the daemon does not know which dialog a client has open.
 - **Background-work switches that Claude Code decides on its servers**
   are settings, off by default as in the bundle: the quiet check-in of a
-  background command (`processes.quiet_checkin`), the move of a command
-  for an agent's report (`processes.move_for_agent_report`) and the
-  `web-fetch` agent (`agents.web_fetch_agent`). The move of a sleeping
-  command for a person's message (`processes.move_sleeping_for_message`)
+  background command (`daemon.processes.quietCheckin`), the move of a command
+  for an agent's report (`daemon.processes.moveForAgentReport`) and the
+  `web-fetch` agent (`daemon.agents.webFetchAgent`). The move of a sleeping
+  command for a person's message (`daemon.processes.moveSleepingForMessage`)
   is on by default since Claude Code 2.1.349 turned it on.
 - **Cron jitter** applies to the jobs of the cron tools, `/loop`'s
   included (the skill makes its job with `CronCreate`), also after
@@ -651,8 +652,6 @@ commit stamp counts as a development build and never updates itself
   row (live, `docs/cc-parity/captures/cc-2.1.346/agent-detail`); an agent
   waiting for a permission answer was not probed. sxh keeps the row for
   that one state, because the daemon lets a background agent ask.
-- **A subagent gets no list of its siblings at start**: Claude Code
-  2.1.337 has no such text outside agent teams, which sxh does not have.
 
 ## 9. Slash commands
 
@@ -760,9 +759,6 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`**: the panel's "this session" mode shows the uncommitted
   changes (sxh has no per-turn selector in the panel).
-- **AskUserQuestion**: an image cannot be attached to the "Type
-  something else" field (the `Attachments` key context exists and binds
-  nothing yet).
 - **Prompt texts that name things sxh lacks** stay as Claude Code wrote
   them:
   - `/powerup` lessons mention `/remote-control`, `/teleport` and
@@ -770,8 +766,6 @@ Defaults kept after the audit (each owner question answered "keep"):
   - `/insights` keeps "CLAUDE.md";
   - `/doctor` keeps Claude Code's installer checks;
   - `/loop` names TaskList.
-- **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
-  prompt.
 
 Commands a–l against Claude Code 2.1.341, checked live side by side
 (2026-12-11, commands-audit.md §12). What still differs, and why:
@@ -994,7 +988,7 @@ Nothing here sends anything to Anthropic.
   host:port", 36428398, 38160159, 38869847) and the validation texts of
   the value (40174939).
 - **`CLAUDE_CODE_AUTO_MODE_MODEL`** pins the auto mode classifier's model
-  (an alias, an id or provider/model) over `auto_mode.model`. Rests on
+  (an alias, an id or provider/model) over `daemon.autoMode.model`. Rests on
   "Auto mode classifier: ignoring CLAUDE_CODE_AUTO_MODE_MODEL=" (37441176);
   sxh has no server-configured classifier model to prefer.
 - **MCP revision 2026-07-28, MCP-served skills, WaitForMcpServers and the connection switches** (internal/mcp/modern.go, internal/mcp/skills.go, internal/extensions/module/mcp_modern.go). Guessed: the order of the probe verdicts, the probe timeouts (stdio min(3000, MCP_TIMEOUT/3), HTTP min(5000, MCP_TIMEOUT/3)), the envelope keys, the `input_required` round, the skills-listing rules and limits, the SKILL.md checks and failure texts, WaitForMcpServers' prompt, schema, 5 s / 50 ms wait and result lines, and the defaults MCP_CONNECT_TIMEOUT_MS 5000, MCP_SERVER_CONNECTION_BATCH_SIZE 3, MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE 20, nonblocking unless MCP_CONNECTION_NONBLOCKING is false. These rest on the 2.1.337 bundle's readable code (SDK schemas near byte 199716843 and 199770165; negotiation verdicts near 200003490 and 200011852; MCP_PROTOCOL_NEGOTIATION near 200495649; skills listing near 200089864 and loading near 181509532; skill-entry validator near 141002455; WaitForMcpServers source near 146808775 and prompt near 140862880) and the 2.1.339 strings ("server/discover" at 64072936 and 67662067, "2026-07-28" at 66398668 and 67689425, the MCP env-var list at 63987465, "WaitForMcpServers" at 66285068 and 70119471). How MCP_CONNECT_TIMEOUT_MS and nonblocking connections fit into a turn is a guess from where Claude Code reads them (wait for a pending server when its tool is used, headless wait at start). Differences: sxh probes a stdio server on the connection itself (Claude Code uses a disposable sibling process) and restarts it after a legacy verdict; legacy verdicts are kept in memory for the daemon's lifetime; an MCP skill whose name is already taken is dropped (Claude Code may qualify it); MCP skills never run shell expansions and their allowed-tools, model and hooks are ignored; WaitForMcpServers has no "Cached" or "Not configured" lines (sxh has no cached-on-first-call or URL-less servers).
@@ -1063,7 +1057,7 @@ subagents of an interactive session in every permission mode: the owner
 decided on 2026-12-18 that it stays on (parity harness entries
 `b-handback`, `b-handback-notice`). It is off with
 `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`, `SXH_DISABLE_SUBAGENT_HANDBACK`
-or `agents.disable_subagent_handback`. As in Claude Code, teammates,
+or `daemon.agents.disableSubagentHandback`. As in Claude Code, teammates,
 workflow and remote agents, forks and forked skills have none, its texts
 and its place in the tools are the same, and an agent whose own background
 work still runs is not reminded of it.
@@ -1110,7 +1104,7 @@ the one Claude Code shows when the count fails: sxh uses the estimate,
 and the first page of a large file is cut where Claude Code would cut it
 with a failed count (live: 7001 lines, estimate 39973 tokens, lines 1-3721;
 with a count of 42743 tokens, lines 1-3480). TOOL-20,
-[read-glob-notebook.md](cc-parity/read-glob-notebook.md#text).
+[read-glob-notebook.md](cc-parity/read-glob-notebook.md#text-tool-20).
 
 ## LSP code intelligence (owner decision, 2026-12-12)
 
@@ -1312,7 +1306,7 @@ EnterWorktree, ExitWorktree and SendMessage are Claude Code 2.1.354's, with
 these differences in what the model is told:
 
 - worktrees are in `.sxh-worktrees/` of the repository (setting
-  `worktree.base_ref`), and leaving sxh in one asks nothing, so "On session
+  `worktree.baseRef`), and leaving sxh in one asks nothing, so "On session
   exit, … the user will be prompted to keep or remove it" is left out;
 - SendMessage reaches the agents and sessions of this daemon (`ses_…` ids,
   `<agent_message from_session="…">`), not Claude Code's other machines,

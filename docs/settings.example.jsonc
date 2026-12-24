@@ -28,9 +28,10 @@
 //
 // Keys marked "user, flag or managed only" are ignored (with a warning)
 // in project and local files. The daemon-level keys (providers, daemon,
-// apiKeyHelper) are read by sxh-daemon when it starts: run
-// `sxh daemon restart` after changing them. `sxh config validate` and
-// `sxh doctor` check the files.
+// apiKeyHelper) are read by sxh-daemon when it starts: after a change
+// the daemon restarts itself once no turn runs (`sxh daemon restart`
+// does it at once). `sxh config validate` and `sxh doctor` check the
+// files.
 //
 // Secrets never go in this file: API keys are named by their environment
 // variable (apiKeyEnv) or printed by a helper command (apiKeyHelper).
@@ -384,7 +385,7 @@
   "autoMemoryEnabled": true,
   "autoMemoryDirectory": "~/.sxh/memory",
   "autoDreamEnabled": false,
-  // CLAUDE.md / SXH.md files not to load (glob patterns).
+  // CLAUDE.md / AGENTS.md files not to load (glob patterns).
   "claudeMdExcludes": ["**/vendor/**"],
 
   // Where plan files go, relative to the project root.
@@ -513,7 +514,7 @@
   // daemon-wide: the user and managed files count).
   "cleanupPeriodDays": 30,
 
-  // `sxh update`: release channel ("latest" or "stable"; sxh publishes one
+  // `sxh update` and the auto-updater: release channel ("latest" or "stable"; sxh publishes one
   // line), and the oldest version it may install.
   "autoUpdatesChannel": "latest",
   "minimumVersion": "0.1.67",
@@ -547,9 +548,13 @@
     },
     "tools": { "shellTimeout": "2m", "maxOutputBytes": 1048576 },
     "network": { "maxRetries": 10, "apiTimeout": "10m" },
+    // callTimeout: one MCP tool call (default about 27.8 hours, as
+    // Claude Code; "10m" here is an example).
     "mcp": { "startupTimeout": "30s", "callTimeout": "10m" },
     "processes": { "maxRunning": 64, "quietCheckin": "0s" },
     "goals": { "maxIterations": 0 },
+    // Subagents running at once (default 64, or 32 with 4 GB of memory
+    // or less; 20 here is an example).
     "agents": { "maxParallel": 20 },
     "history": { "snapshotRetention": 100 },
     // Refuse sessions in folders nobody has trusted.
