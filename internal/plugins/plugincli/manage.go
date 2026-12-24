@@ -3,12 +3,15 @@ package plugincli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/mattn/go-isatty"
@@ -447,6 +450,23 @@ func (c *cli) list(args []string) int {
 	if err != nil {
 		return c.fail("%v", err)
 	}
+	// --data-size [plugin] (Claude Code 2.1.337, Qvc): every installed
+	// plugin's data directory is measured, or only the named one's. The
+	// value may follow the flag as its own argument (list takes no
+	// other). Without --json the flag does nothing.
+	measure, measureID := o.bools["datasize"], o.vals["datasize"]
+	if measure && measureID == "" && len(o.pos) > 0 {
+		measureID = o.pos[0]
+	}
+	if o.bools["json"] && measureID != "" {
+		installed := false
+		for _, p := range list {
+			installed = installed || p.ID == measureID
+		}
+		if !installed {
+			return c.fail("--data-size names a plugin that is not installed")
+		}
+	}
 	sd := c.skillsDirPlugins()
 	states := c.mk.DependencyStates()
 	if o.bools["json"] {
@@ -479,6 +499,14 @@ func (c *cli) list(args []string) int {
 				row["errors"], row["errorDetails"] = msgs, details
 			}
 			listServers(row, p.ReadFrom)
+			if measure && (measureID == "" || measureID == p.ID) {
+				switch n, err := dirSize(c.mk.DataDir(p.ID)); {
+				case err != nil:
+					row["dataDirUnreadable"] = true
+				case n > 0:
+					row["dataDirSize"] = map[string]any{"bytes": n, "human": humanSize(n)}
+				}
+			}
 			rows = append(rows, row)
 		}
 		for _, p := range sd {
@@ -835,9 +863,62 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	return status
 }
 
-// restoreSetAside is `sxh plugin restore-set-aside <plugin>`: sxh sets
-// nothing aside (it has no organization-declared marketplaces that
-// replace another source), so there is never anything to restore.
+// dirSize adds up the sizes of the files under dir, as Claude Code's
+// CSr: a missing directory is 0, a file that cannot be read counts for
+// nothing, a directory that cannot be listed is the error.
+func dirSize(dir string) (int64, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var total int64
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if e.IsDir() {
+			n, err := dirSize(p)
+			if err != nil {
+				return 0, err
+			}
+			total += n
+			continue
+		}
+		if st, err := os.Stat(p); err == nil {
+			total += st.Size()
+		}
+	}
+	return total, nil
+}
+
+// humanSize is Claude Code's size text ("512 bytes", "3KB", "1.2MB"):
+// one decimal, dropped when zero.
+func humanSize(n int64) string {
+	if n < 1024 {
+		return strconv.FormatInt(n, 10) + " bytes"
+	}
+	units := []string{"KB", "MB", "GB"}
+	v := float64(n) / 1024
+	i := 0
+	for v >= 1024 && i < len(units)-1 {
+		v /= 1024
+		i++
+	}
+	return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") + units[i]
+}
+
+// restoreSetAside is `sxh plugin restore-set-aside <plugin>`. Claude
+// Code sets a plugin id's options and secrets aside in one case only:
+// a marketplace the organization declares (managed
+// extraKnownMarketplaces) replaced a registered marketplace of the same
+// name from another source, so the plugin under that id is another
+// one. sxh never makes that replacement: its marketplaces are those of
+// known_marketplaces.json, a settings declaration does not re-register
+// one, and adding a same-named marketplace from another source is
+// refused (Market.Add). So nothing is ever set aside, and the command
+// gives Claude Code 2.1.337's answer for that case, with or without
+// --discard, exit 0.
 func (c *cli) restoreSetAside(args []string) int {
 	o, err := parse(args, map[string]string{"--discard": "discard"})
 	if err != nil {
