@@ -21,6 +21,14 @@ import (
 //	Peer sessions (1):
 //	  other-one [57eac7]  ·  interactive  ·  idle  ·  started 34s ago
 //
+// A team's members are listed under "Teammates (N):" between the two, by
+// the name SendMessage takes, as Claude Code 2.1.337 does (`ye`: name,
+// agent type, `idle` or the run's status, `started … ago`; at most 100
+// rows, then `(… N more not shown)`), not under Subagents:
+//
+//	Teammates (1):
+//	  mate  ·  general-purpose  ·  idle  ·  started 21s ago
+//
 // The peer sessions are every other session of the daemon the caller can
 // message: its parent and the rest of its tree first (their relation in
 // place of "interactive"), since an sxh subagent is a session. listed
@@ -48,7 +56,12 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 	var rows []string
 	children := append([]Peer(nil), p.Children...)
 	sort.SliceStable(children, func(i, j int) bool { return children[i].CreatedAt.Before(children[j].CreatedAt) })
+	var mates []Peer
 	for _, e := range children { // in the order they were started
+		if e.Teammate {
+			mates = append(mates, e)
+			continue
+		}
 		kind := e.SubagentType
 		if kind == "" {
 			kind = agents.GeneralPurpose
@@ -68,10 +81,33 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 		seen[e.SessionID] = true
 	}
 	for _, e := range all {
-		if !seen[e.SessionID] && !listed[e.SessionID] {
+		switch {
+		case seen[e.SessionID]:
+		case e.Teammate && e.Relation == messaging.RelationTree:
+			mates = append(mates, e) // the caller's fellow teammates
+		case !listed[e.SessionID]:
 			others = append(others, e)
 		}
 		seen[e.SessionID] = true
+	}
+	if len(mates) > 0 {
+		rows = nil
+		for i, e := range mates {
+			if i == listAgentsTeammatesMax {
+				rows = append(rows, fmt.Sprintf("  (… %d more not shown)", len(mates)-i))
+				break
+			}
+			parts := []string{orStr(e.TeammateName, "(unnamed)")}
+			if e.SubagentType != "" {
+				parts = append(parts, e.SubagentType)
+			}
+			parts = append(parts, e.Status)
+			if !e.CreatedAt.IsZero() {
+				parts = append(parts, "started "+startedAgo(now.Sub(e.CreatedAt))+" ago")
+			}
+			rows = append(rows, "  "+strings.Join(parts, "  ·  "))
+		}
+		sections = append(sections, fmt.Sprintf("Teammates (%d):\n%s", len(mates), strings.Join(rows, "\n")))
 	}
 	rows = nil
 	more := ""
@@ -98,11 +134,15 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 		sections = append(sections, fmt.Sprintf("Peer sessions (%d):\n%s", len(others), strings.Join(rows, "\n"))+more)
 	case paged:
 		sections = append(sections, "(nothing more to list: every agent this call found is on an earlier page — call again with no cursor to list them from the start)")
-	case len(p.Children) == 0:
+	case len(p.Children) == 0 && len(mates) == 0:
 		sections = append(sections, "No reachable agents — no other sxh session is running on this machine right now (peer messaging itself is available; a session appears here once it is started).")
 	}
 	return strings.Join(sections, "\n\n")
 }
+
+// listAgentsTeammatesMax is how many teammates ListAgents prints
+// (Claude Code: 100).
+const listAgentsTeammatesMax = 100
 
 // startedAgo is an age in its largest unit ("21s", "5m", "2h", "3d").
 func startedAgo(d time.Duration) string {
