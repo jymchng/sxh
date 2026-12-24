@@ -56,6 +56,16 @@ type footState struct {
 	focus *hub.Focus // nil: the composer has the focus
 	// cleared are the finished panel rows the user removed with x.
 	cleared map[string]bool
+	// Idle teammates (hub/panel_idle.go): hidden are the ones whose
+	// rows left the panel, expanded shows the folded ones (Enter on
+	// `N idle agents`, until Esc or the focus leaves the panel), and
+	// selID is the child id of the selected panel row when the focus
+	// was last at row selRow ("" = main): the selection follows that
+	// agent when the rows change.
+	hidden   hub.IdleHidden
+	expanded bool
+	selID    string
+	selRow   int
 	// needYou counts other sessions waiting for the user and others the
 	// other sessions the overview knows (HUB-14); `← for agents` shows
 	// until showUntil.
@@ -126,6 +136,7 @@ func init() {
 	})
 	RegisterStatusValue(hub.ValFocusRow, func(m *Model) string {
 		if f := m.focus(); f != nil {
+			m.syncSel()
 			return strconv.Itoa(f.Row)
 		}
 		return ""
@@ -164,7 +175,9 @@ func init() {
 		if ks := m.keys.KeysFor(keymap.Global, keymap.AgentsStopAll); len(ks) > 0 {
 			stopAll = ks[0]
 		}
-		h := hub.PanelHintRunning(m.panelRows(), f.Row, m.viewing(), stopAll, m.w, m.runningAgents())
+		m.syncSel()
+		collapsible := foot(m).expanded && m.foldable() > hub.IdleFoldAfter
+		h := hub.PanelHintFold(m.panelRows(), f.Row, m.viewing(), stopAll, m.w, m.runningAgents(), collapsible)
 		// Claude Code cuts the hint with an ellipsis inside the row's
 		// two-column margins.
 		return term.TruncateWith(h, max(m.w-4, 1), m.g.Ellipsis)
@@ -201,6 +214,7 @@ func init() {
 		}
 		sel := -1
 		if f := m.focus(); f != nil && f.Pill == hub.PillAgents {
+			m.syncSel()
 			sel = f.Row
 		}
 		// A child view keeps the panel of its root (AGENT-08). A blank
@@ -228,8 +242,9 @@ func init() {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
 		st := foot(m)
-		next := hub.NextLinger(m.panelSession(), m.now) // a finished row leaves
-		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil, hub.NextSubagentsHint(m.panelSession(), m.panelRows(), m.now)} {
+		next := hub.NextLinger(m.panelSession(), m.now)              // a finished row leaves
+		idle := st.hidden.Next(m.panelSession(), m.viewing(), m.now) // an idle teammate's row leaves
+		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil, idle, hub.NextSubagentsHint(m.panelSession(), m.panelRows(), m.now)} {
 			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
 				next = t
 			}
@@ -260,21 +275,94 @@ func (m *Model) viewing() string {
 	return ""
 }
 
-// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main);
-// see panelTree.
+// panelRows are the panel's rows under `main` (row i+1 of the focus; 0 =
+// main): the agents and, while idle teammates fold, the fold row, which
+// is not an agent (hub.IsFold); see panelTree.
 func (m *Model) panelRows() []*state.Subagent {
 	rows, _ := m.panelTree()
 	return rows
 }
 
-// panelTree is the panel's rows in their tree: main's children, and
+// panelAgents are the agents the panel lists (panelRows without the
+// fold row).
+func (m *Model) panelAgents() []*state.Subagent {
+	rows := m.panelRows()
+	for i, a := range rows {
+		if hub.IsFold(a) {
+			return append(rows[:i:i], rows[i+1:]...)
+		}
+	}
+	return rows
+}
+
+// foldable counts the panel's idle teammates that may fold.
+func (m *Model) foldable() int {
+	rows, _ := m.panelTreeAll()
+	return hub.Foldable(rows, m.viewing())
+}
+
+// panelTree is panelTreeAll with the idle teammates folded: more than
+// hub.IdleFoldAfter of them leave one `N idle agents` row, unless the
+// panel is expanded.
+func (m *Model) panelTree() ([]*state.Subagent, hub.PanelTree) {
+	rows, tree := m.panelTreeAll()
+	return hub.FoldIdle(rows, m.viewing(), foot(m).expanded), tree
+}
+
+// syncSel keeps the panel's selection on the selected agent while the
+// rows change under it (Claude Code follows the agent by id; one that
+// got folded leaves the selection on the fold row). A selection a key
+// moved is taken as it is.
+func (m *Model) syncSel() {
+	st := foot(m)
+	f := st.focus
+	if f == nil || f.Pill != hub.PillAgents {
+		st.selID, st.selRow = "", 0
+		return
+	}
+	rows := m.panelRows()
+	idAt := func(row int) string {
+		if row > 0 && row <= len(rows) {
+			return rows[row-1].ChildID
+		}
+		return ""
+	}
+	note := func() {
+		f.Row = max(min(f.Row, len(rows)), 0)
+		st.selID, st.selRow = idAt(f.Row), f.Row
+	}
+	if f.Row != st.selRow || st.selID == "" || idAt(f.Row) == st.selID {
+		note()
+		return
+	}
+	for i, a := range rows {
+		if a.ChildID == st.selID {
+			f.Row = i + 1
+			note()
+			return
+		}
+	}
+	if all, _ := m.panelTreeAll(); hub.Folded(all, m.viewing(), st.selID) {
+		for i, a := range rows {
+			if hub.IsFold(a) {
+				f.Row = i + 1
+			}
+		}
+	}
+	note()
+}
+
+// panelTreeAll is the panel's rows in their tree: main's children, and
 // while an agent is viewed, as in Claude Code 2.1.353 (AGENT-37), the
 // agents the viewed one started, its siblings and its ancestors, less
-// the finished rows the user cleared. The agents below main's children
+// the finished rows the user cleared and the idle teammates whose rows
+// left. The agents below main's children
 // come from the root's session.tree (polled while a child is viewed),
 // the viewed agent's own ones from its mirror when it has them.
-func (m *Model) panelTree() ([]*state.Subagent, hub.PanelTree) {
+func (m *Model) panelTreeAll() ([]*state.Subagent, hub.PanelTree) {
 	ps, viewing := m.panelSession(), m.viewing()
+	hidden := &foot(m).hidden
+	hidden.Update(ps, viewing, m.now)
 	var path []string
 	if viewing != "" {
 		if path = ps.Agents().PathTo(viewing); path == nil {
@@ -287,14 +375,16 @@ func (m *Model) panelTree() ([]*state.Subagent, hub.PanelTree) {
 	}
 	cleared := foot(m).cleared
 	filter := func(list []*state.Subagent) []*state.Subagent {
-		if len(cleared) == 0 {
-			return list
-		}
 		out := list[:0:0]
 		for _, a := range list {
-			if !cleared[a.ChildID] || a.Live() || onPath[a.ChildID] {
-				out = append(out, a)
+			switch {
+			case onPath[a.ChildID]:
+			case hidden.Hidden(a):
+				continue
+			case cleared[a.ChildID] && !a.Live():
+				continue
 			}
+			out = append(out, a)
 		}
 		return out
 	}
@@ -431,6 +521,7 @@ func (m *Model) refocusPanel(childID string) {
 		m.dlg.Push(&footerFocus{m: m})
 	}
 	foot(m).focus = &hub.Focus{Pill: hub.PillAgents, Row: m.panelRowOf(childID)}
+	m.syncSel()
 }
 
 // footerIntercept sees composer keys first.
@@ -530,8 +621,12 @@ func (m *Model) focusFooter() bool {
 	return true
 }
 
+// unfocusFooter gives the focus back to the composer; leaving the panel
+// folds its idle teammates again.
 func (m *Model) unfocusFooter() {
-	foot(m).focus = nil
+	st := foot(m)
+	st.focus, st.expanded = nil, false
+	st.selID, st.selRow = "", 0
 	m.dlg.Remove(footerFocusID)
 }
 
@@ -563,9 +658,10 @@ func (d *footerFocus) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 	if !ok {
 		f.Pill, f.Row = pills[0], 0
 	}
-	if f.Pill == hub.PillAgents {
-		f.Row = max(min(f.Row, len(m.panelRows())), 0)
+	if f.Pill != hub.PillAgents {
+		foot(m).expanded = false
 	}
+	m.syncSel()
 	return nil
 }
 
@@ -575,7 +671,16 @@ func (d *footerFocus) HandleAction(env dialogs.Env, a keymap.Action, key string)
 	// them).
 	switch a {
 	case keymap.AppEscape, keymap.FooterClearSelection:
-		d.m.unfocusFooter()
+		// Esc on an expanded panel folds the idle teammates again, and
+		// keeps the focus while they still fold (Claude Code).
+		m, st := d.m, foot(d.m)
+		if f := st.focus; st.expanded && f != nil && f.Pill == hub.PillAgents && m.foldable() > hub.IdleFoldAfter {
+			m.syncSel()
+			st.expanded = false
+			m.syncSel()
+			return true, nil
+		}
+		m.unfocusFooter()
 		return true, nil
 	case keymap.FooterPrevious:
 		return d.act("left")
@@ -610,6 +715,7 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 		}
 		return false
 	}
+	m.syncSel()
 	rows := m.panelRows()
 	switch move {
 	case "left", "right":
@@ -622,6 +728,7 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			f.Row--
 		case f.Pill == hub.PillAgents && has(hub.PillTasks):
 			f.Pill, f.Row = hub.PillTasks, 0
+			foot(m).expanded = false // the focus left the panel
 		default:
 			m.unfocusFooter()
 		}
@@ -655,6 +762,11 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 				return true, nil // main is shown
 			}
 			return true, m.returnToParentFocused()
+		case f.Row > 0 && f.Row <= len(rows) && hub.IsFold(rows[f.Row-1]):
+			// `N idle agents`: Enter lists them; the selection stays
+			// where it is, on the first of them.
+			foot(m).expanded = true
+			return true, nil
 		case f.Row > 0 && f.Row <= len(rows):
 			id := rows[f.Row-1].ChildID
 			if id == m.viewing() {
@@ -670,10 +782,14 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			return true, m.openTasks()
 		case f.Row > 0 && f.Row <= len(rows):
 			a := rows[f.Row-1]
+			if hub.IsFold(a) {
+				return true, nil // not an agent: nothing to stop
+			}
 			if a.ChildID == m.viewing() {
 				break // the viewed row: x is text for the composer (Claude Code)
 			}
-			if !a.Live() {
+			if !a.Live() && !hub.TeamIdle(a) {
+				// An idle teammate is on the team: x stops it below.
 				// x clears a finished row; the selection moves up.
 				st := foot(m)
 				if st.cleared == nil {

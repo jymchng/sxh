@@ -270,6 +270,14 @@ func PanelHint(rows []*state.Subagent, sel int, viewing, stopAll string, w int) 
 // agent of the whole tree runs, listed or not (2.1.353: `ctrl+x ctrl+k
 // to stop all agents` under one `general-purpose (+6)` row).
 func PanelHintRunning(rows []*state.Subagent, sel int, viewing, stopAll string, w, running int) string {
+	return PanelHintFold(rows, sel, viewing, stopAll, w, running, false)
+}
+
+// PanelHintFold is PanelHintRunning for a panel that folds its idle
+// teammates: the fold row's hint is `enter to expand` alone, and
+// collapsible (the panel is expanded and would fold) adds `esc to
+// collapse` to an agent row's hint, before stop-all.
+func PanelHintFold(rows []*state.Subagent, sel int, viewing, stopAll string, w, running int, collapsible bool) string {
 	if sel < 0 || sel > len(rows) {
 		return ""
 	}
@@ -280,12 +288,19 @@ func PanelHintRunning(rows []*state.Subagent, sel int, viewing, stopAll string, 
 		return HintMain
 	}
 	a := rows[sel-1]
+	if IsFold(a) {
+		return HintFold
+	}
 	hint := HintChild
 	switch {
 	case a.ChildID == viewing:
 		hint = HintViewed
-	case !a.Live():
+	case !a.Live() && !teamIdle(a):
+		// An idle teammate is on the team: x stops it.
 		hint = HintChildDone
+	}
+	if collapsible {
+		hint += " · " + HintCollapse
 	}
 	if running > 1 && stopAll != "" && w >= StopAllMinWidth {
 		hint += " · " + stopAll + " to stop all agents"
@@ -299,7 +314,14 @@ func PanelHintRunning(rows []*state.Subagent, sel int, viewing, stopAll string, 
 // (its activity says since when).
 func panelStatus(a *state.Subagent, now time.Time) string {
 	if teamIdle(a) {
-		return "idle"
+		word := "idle"
+		if awaitingPlan(a) {
+			word = "awaiting approval"
+		}
+		if a.Queued > 0 {
+			word += " · " + itoa(a.Queued) + " queued"
+		}
+		return word
 	}
 	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
 		return ""
@@ -384,7 +406,7 @@ func panelWindow(at, n, size int) (start, end int) {
 // PanelView renders the agent panel for the children of s (rows from
 // PanelRowsAt); see PanelViewRows.
 func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainLabel string, sel int) []string {
-	return PanelViewRows(env, PanelRowsAt(s, viewing, env.Now), w, maxRows, viewing, mainLabel, sel)
+	return PanelViewRows(env, FoldIdle(PanelRowsAt(s, viewing, env.Now), viewing, false), w, maxRows, viewing, mainLabel, sel)
 }
 
 // PanelViewRows renders the agent panel under the footer (AGENT-06/07/08):
@@ -503,6 +525,9 @@ func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, m
 	suffixes := make([]string, len(rows))
 	nameW, statW := 4, 0
 	for i, a := range rows {
+		if IsFold(a) {
+			continue // the fold row has no columns
+		}
 		names[i] = term.Sanitize(a.TypeName(), term.Inline)
 		if a.Teammate && a.Name != "" {
 			names[i] = term.Sanitize(a.Name, term.Inline) // Claude Code lists a teammate by name
@@ -544,6 +569,12 @@ func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, m
 		a := rows[i]
 		selected, viewed := i == sel-1, a.ChildID == viewing
 		tok := role(selected, viewed)
+		if IsFold(a) {
+			// `◯ 3 idle agents`: dim, the suggestion colour when selected.
+			line := prefix(selected) + style(tok, false, padTo(glyphOf(false), glyphW)+" "+a.Name)
+			out = append(out, term.Truncate(line, w-rightPad))
+			continue
+		}
 		// The glyph takes the outcome's colour on a finished row.
 		glyphTok := tok
 		switch {

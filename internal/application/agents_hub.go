@@ -428,6 +428,12 @@ type Peer struct {
 	// agent type).
 	CreatedAt    time.Time `json:"created_at"`
 	SubagentType string    `json:"subagent_type,omitempty"`
+	// Teammate marks an agent-teams member and TeammateName is its name
+	// on the team, the one SendMessage takes (feature peers_teammate:
+	// /list-agents and ListAgents list it under "Teammates", as Claude
+	// Code does). Its Status is "idle" between turns.
+	Teammate     bool   `json:"teammate,omitempty"`
+	TeammateName string `json:"teammate_name,omitempty"`
 }
 
 // Peers is the result of session.peers.
@@ -484,11 +490,22 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 	}
 	peerOf := func(s *session.Session, rel string) Peer {
 		f := m.factsOf(ctx, s, d)
-		return Peer{
+		p := Peer{
 			SessionID: s.ID, Name: s.Name, Handle: handleOf(s), Workspace: s.WorkspacePath, Relation: rel, Kind: f.Kind, Status: f.AgentStatus(),
 			Description: f.Description, QueuedMessages: f.QueuedMessages, LastActivityAt: maxTime(f.LastEventAt, f.UpdatedAt),
 			CreatedAt: s.CreatedAt, SubagentType: s.Metadata["subagent_type"],
 		}
+		if v := s.Config[ConfigTeammate]; v != "" && s.Kind == session.KindSubagent {
+			// A teammate's run lasts as long as it is on the team:
+			// between turns it is idle (Claude Code: isIdle, else the
+			// task's status).
+			_, p.TeammateName, _ = strings.Cut(v, "/")
+			p.Teammate = true
+			if p.Status != agents.StatusFailed && p.Status != agents.StatusCancelled && !f.ActiveTurn && f.QueuedTurns == 0 && s.CurrentTurnID == "" {
+				p.Status = agents.StatusIdle
+			}
+		}
+		return p
 	}
 	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Siblings: []Peer{}, Peers: []Peer{}}
 	seen := map[string]bool{self.ID: true}

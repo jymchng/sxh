@@ -214,6 +214,37 @@
       ]
     },
     {
+      "name": "team-idle",
+      "match": "^e2e team-idle",
+      "steps": [
+        {"tool_calls": [{"id": "call_idle_busy", "name": "Agent", "args": {"name": "busy", "description": "busy-teammate task", "prompt": "e2e teammate-busy go"}}]},
+        {"tool_calls": [
+          {"id": "call_idle_a", "name": "Agent", "args": {"name": "idle-a", "description": "idle-teammate task", "prompt": "e2e teammate-idle go"}},
+          {"id": "call_idle_b", "name": "Agent", "args": {"name": "idle-b", "description": "idle-teammate task", "prompt": "e2e teammate-idle go"}},
+          {"id": "call_idle_c", "name": "Agent", "args": {"name": "idle-c", "description": "idle-teammate task", "prompt": "e2e teammate-idle go"}},
+          {"id": "call_idle_d", "name": "Agent", "args": {"name": "idle-d", "description": "idle-teammate task", "prompt": "e2e teammate-idle go"}}
+        ]},
+        {"text": ["Team-idle-spawned-marker."]}
+      ]
+    },
+    {
+      "name": "team-idle-mate",
+      "match": "^<teammate-message teammate_id=\"team-lead\" summary=\"idle-teammate task\">",
+      "steps": [{"text": ["Teammate-idle-done-marker."]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "team-idle-busy",
+      "match": "^<teammate-message teammate_id=\"team-lead\" summary=\"busy-teammate task\">",
+      "steps": [{"text": ["Teammate-busy-start. ", "Teammate-busy-done-marker."], "hold": "team-busy", "hold_at": 1}]
+    },
+    {
+      "name": "team-idle-mail",
+      "match": "^Another Claude session sent a message:\\n<teammate-message teammate_id=\"(idle-[a-d]|busy)\"",
+      "steps": [{"text": ["Lead-read-idle-mail-marker."]}],
+      "then": "repeat_last"
+    },
+    {
       "name": "team-plan",
       "match": "^e2e team-plan",
       "steps": [

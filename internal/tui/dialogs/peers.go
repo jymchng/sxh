@@ -24,6 +24,10 @@ type Peer struct {
 	LastActivityAt time.Time `json:"last_activity_at"`
 	CreatedAt      time.Time `json:"created_at"`
 	SubagentType   string    `json:"subagent_type"`
+	// Teammate marks an agent-teams member and TeammateName is its name
+	// on the team (feature peers_teammate).
+	Teammate     bool   `json:"teammate"`
+	TeammateName string `json:"teammate_name"`
 }
 
 // Handle is how /msg addresses the peer: its daemon handle, else its
@@ -78,10 +82,17 @@ func startedAgo(now, t time.Time) string {
 	return "started " + mostSignificant(max(now.Sub(t), 0)) + " ago"
 }
 
+// teammatesMax is how many teammates /list-agents prints (Claude Code:
+// 100, then `(… N more not shown)`).
+const teammatesMax = 100
+
 // ListAgentsText is Claude Code 2.1.337's /list-agents output for a
 // session.peers result (r nil: the list could not be read; listErr then
-// explains). Subagents are the session's children; every other session
-// (parent, tree, the rest of the daemon) is under "Other sxh sessions".
+// explains). Subagents are the session's children that are not on its
+// team; the team's members are under "Teammates" (`_na`, `Pe`: `
+// [idle]  ·  mate  ·  general-purpose  ·  started 5m ago`, by the name
+// SendMessage takes); every other session (parent, tree, the rest of
+// the daemon) is under "Other sxh sessions".
 func ListAgentsText(r *PeersResult, now time.Time) string {
 	const sep = "  \u00b7  "
 	var sections []string
@@ -93,7 +104,12 @@ func ListAgentsText(r *PeersResult, now time.Time) string {
 			self = "This session: " + r.Self.token() + " (the name other sessions use to message it)"
 		}
 		var subs []string
+		var mates []Peer
 		for _, c := range r.Children {
+			if c.Teammate {
+				mates = append(mates, c)
+				continue
+			}
 			typ := c.SubagentType
 			if typ == "" {
 				typ = "general-purpose"
@@ -111,6 +127,39 @@ func ListAgentsText(r *PeersResult, now time.Time) string {
 		seen := map[string]bool{}
 		for _, c := range r.Children {
 			seen[c.SessionID] = true
+		}
+		for _, p := range r.Tree {
+			// A teammate's fellow teammates.
+			if p.Teammate && !seen[p.SessionID] && (r.Self == nil || p.SessionID != r.Self.SessionID) {
+				seen[p.SessionID] = true
+				mates = append(mates, p)
+			}
+		}
+		if len(mates) > 0 {
+			var rows []string
+			for i, c := range mates {
+				if i == teammatesMax {
+					rows = append(rows, fmt.Sprintf("  (\u2026 %d more not shown)", len(mates)-i))
+					break
+				}
+				status := c.Status
+				if status == "" {
+					status = "in-process" // Claude Code: the backend, without a status
+				}
+				name := c.TeammateName
+				if name == "" {
+					name = "(unnamed)"
+				}
+				row := "  [" + status + "]" + sep + name
+				if c.SubagentType != "" {
+					row += sep + c.SubagentType
+				}
+				if a := startedAgo(now, c.CreatedAt); a != "" {
+					row += sep + a
+				}
+				rows = append(rows, row)
+			}
+			sections = append(sections, fmt.Sprintf("Teammates (%d):\n%s", len(mates), strings.Join(rows, "\n")))
 		}
 		var all []Peer
 		if r.Parent != nil {

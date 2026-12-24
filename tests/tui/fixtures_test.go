@@ -39,6 +39,7 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 	// read each other's mail in <teammate-message> frames.
 	daemonRules := map[string]bool{"namer": true, "titler": true, "automode_setup": true,
 		"team-planner": true, "team-planner-verdict": true, "team-lead-mail": true,
+		"team-idle-mate": true, "team-idle-busy": true, "team-idle-mail": true,
 		// The system turn after a yes to the sandbox's question.
 		"sandbox-net-retry": true, "sandbox-path-retry": true,
 		// The end-of-turn state classifier of a background session.

@@ -58,3 +58,50 @@ func TestListAgentsText(t *testing.T) {
 		t.Errorf("past the end: %s", last)
 	}
 }
+
+// OWN-118 (Claude Code 2.1.337 `ye`): a team's members are under
+// "Teammates", between Subagents and Peer sessions, by the name
+// SendMessage takes; a teammate's listing has its fellow teammates
+// there and the lead under Peer sessions.
+func TestListAgentsTeammates(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	self := Peer{SessionID: "ses_self", Handle: "lead"}
+	ref := func(id string) string { return " [" + messaging.Ref(id) + "]" }
+	got := listAgentsText(&Peers{Self: self,
+		Children: []Peer{
+			{SessionID: "ses_m2", Handle: "second", Status: "running", Teammate: true, TeammateName: "writer", CreatedAt: now.Add(-5 * time.Second)},
+			{SessionID: "ses_a", Handle: "looker", Status: "running", SubagentType: "Explore", CreatedAt: now.Add(-21 * time.Second)},
+			{SessionID: "ses_m1", Handle: "first", Status: "idle", Teammate: true, TeammateName: "mate", SubagentType: "general-purpose", CreatedAt: now.Add(-3 * time.Minute)},
+		},
+		Peers: []Peer{{SessionID: "ses_o", Handle: "other-one", Relation: messaging.RelationOther, Status: "completed", CreatedAt: now.Add(-34 * time.Second)}},
+	}, nil, false, nil, now)
+	want := "This session is lead" + ref("ses_self") + " — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself).\n\n" +
+		"Subagents (1):\n  looker" + ref("ses_a") + "  ·  Explore  ·  running  ·  started 21s ago\n\n" +
+		"Teammates (2):\n  mate  ·  general-purpose  ·  idle  ·  started 3m ago\n  writer  ·  running  ·  started 5s ago\n\n" +
+		"Peer sessions (1):\n  other-one" + ref("ses_o") + "  ·  interactive  ·  idle  ·  started 34s ago"
+	if got != want {
+		t.Fatalf("listing:\n%s\nwant:\n%s", got, want)
+	}
+	// Teammates alone: no "No reachable agents".
+	got = listAgentsText(&Peers{Self: self, Children: []Peer{{SessionID: "ses_m1", Status: "idle", Teammate: true, TeammateName: "mate"}}}, nil, false, nil, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  mate  ·  idle") {
+		t.Fatalf("teammates alone:\n%s", got)
+	}
+	// A teammate's own listing.
+	got = listAgentsText(&Peers{Self: Peer{SessionID: "ses_m1", Teammate: true, TeammateName: "mate"},
+		Parent: &Peer{SessionID: "ses_self", Handle: "lead", Relation: messaging.RelationParent, Status: "running"},
+		Tree:   []Peer{{SessionID: "ses_m2", Relation: messaging.RelationTree, Status: "running", Teammate: true, TeammateName: "writer"}},
+	}, nil, false, nil, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  writer  ·  running\n\nPeer sessions (1):\n  lead"+ref("ses_self")+"  ·  parent  ·  running") {
+		t.Fatalf("a teammate's listing:\n%s", got)
+	}
+	// More than 100 teammates.
+	var many []Peer
+	for i := 0; i < 103; i++ {
+		many = append(many, Peer{SessionID: fmt.Sprintf("ses_%03d", i), Status: "idle", Teammate: true, TeammateName: fmt.Sprintf("m%d", i), CreatedAt: now.Add(time.Duration(i-200) * time.Second)})
+	}
+	got = listAgentsText(&Peers{Self: self, Children: many}, nil, false, nil, now)
+	if !strings.Contains(got, "Teammates (103):\n  m0  ·  idle") || !strings.HasSuffix(got, "\n  m99  ·  idle  ·  started 1m ago\n  (… 3 more not shown)") {
+		t.Fatalf("many teammates:\n%s", got[len(got)-200:])
+	}
+}
