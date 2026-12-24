@@ -69,6 +69,30 @@ func (m *AgentsModule) planGrantMode(ctx context.Context, leadSessionID string) 
 	return string(mode)
 }
 
+// EventSubagentPlanApproval is committed in the lead's log when a
+// teammate starts or stops waiting for its lead's answer to a plan:
+// {child_session_id, awaiting, request_id} (feature team_plan_wait).
+const EventSubagentPlanApproval = "subagent.plan_approval"
+
+// FeatureTeamPlanWait is advertised in runtime.capabilities: clients
+// are told when a teammate awaits plan approval.
+const FeatureTeamPlanWait = "team_plan_wait"
+
+// planWaitChanged tells the lead's clients that a teammate waits for
+// its plan's approval (requestID) or no longer does ("").
+func (m *AgentsModule) planWaitChanged(ctx context.Context, teammate *session.Session, requestID string) {
+	if teammate == nil || teammate.ParentSessionID == "" {
+		return
+	}
+	payload := map[string]any{"child_session_id": teammate.ID, "awaiting": requestID != ""}
+	if requestID != "" {
+		payload["request_id"] = requestID
+	}
+	if err := m.s.events.Durable(context.WithoutCancel(ctx), teammate.ParentSessionID, EventSubagentPlanApproval, payload); err != nil {
+		m.s.log.Warn("teams: subagent.plan_approval", "session", teammate.ID, "err", err)
+	}
+}
+
 // AwaitingPlanApproval reports whether a teammate session waits for its
 // lead's answer to a plan, and the request's id.
 func (m *AgentsModule) AwaitingPlanApproval(sessionID string) (string, bool) {
@@ -116,6 +140,7 @@ func (m *AgentsModule) SubmitTeammatePlan(ctx context.Context, sessionID, planPa
 		m.team.mu.Unlock()
 		return tools.Result{Output: teams.PlanSubmitFailed, IsError: true}, true
 	}
+	m.planWaitChanged(ctx, sess, id)
 	// The lead's side approves by itself a teammate that had to plan
 	// from its spawn and that nobody put in plan mode since; the lead's
 	// model still reads the request.
@@ -184,6 +209,12 @@ func (m *AgentsModule) teammatePlanMail(ctx context.Context, sessionID string, e
 	w, waiting := m.team.planWait[sessionID]
 	delete(m.team.planWait, sessionID)
 	m.team.mu.Unlock()
+	sess, serr := m.s.SessionGet(ctx, sessionID)
+	if serr == nil {
+		// Also for an answer nobody waits for: a wait a daemon restart
+		// forgot is still shown by clients until an answer comes.
+		m.planWaitChanged(ctx, sess, "")
+	}
 	if !waiting {
 		m.s.log.Info("teams: stale plan_approval_response ignored", "session", sessionID, "request_id", p.RequestID)
 		return "", false
@@ -201,9 +232,8 @@ func (m *AgentsModule) teammatePlanMail(ctx context.Context, sessionID string, e
 	if parsed, err := permissions.ParseMode(granted); err != nil || granted == "" || parsed == permissions.ModePlan || string(parsed) == "dontAsk" {
 		granted = PermissionModeDefault
 	}
-	sess, err := m.s.SessionGet(ctx, sessionID)
-	if err != nil {
-		m.s.log.Warn("teams: leave plan mode", "session", sessionID, "err", err)
+	if serr != nil {
+		m.s.log.Warn("teams: leave plan mode", "session", sessionID, "err", serr)
 		return teams.PlanVerdict(true, p.Feedback), true
 	}
 	own := sess.Config[teammode.KeyOwn]
@@ -247,6 +277,9 @@ func (m *AgentsModule) onTeammateModeChanged(ctx context.Context, env events.Env
 		delete(m.team.planWait, env.SessionID)
 	}
 	m.team.mu.Unlock()
+	if mode != string(permissions.ModePlan) {
+		m.planWaitChanged(ctx, sess, "")
+	}
 	// The lead's mode the change was judged under may be old.
 	m.applyTeammateMode(ctx, sess, "")
 	if !waiting {

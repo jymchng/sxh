@@ -2153,6 +2153,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		// unattributed plain cancel came from a client (turn.cancel).
 		stoppedBy = StoppedByClient
 	}
+	if m.teammateLeaving(childID) {
+		// A teammate that was stopped or shut down is off its team, not
+		// idle (feature teammate_left).
+		payload["left_team"] = true
+		payload["stopped_by"] = nonEmptyStr(nonEmptyStr(stoppedBy, run.StoppedBy), StoppedByShutdown)
+	}
 	if !recovering {
 		// An isolated child's unchanged worktree goes (TOOL-53) before
 		// the run is recorded as ended, so that whoever renders the
@@ -2486,10 +2492,19 @@ func (m *AgentsModule) cancelBy(ctx context.Context, childID, by string) (cancel
 			active = tr
 		}
 	}
+	// Stopping a teammate takes it off its team, working or idle
+	// (agents_teams.go).
+	left := m.teammateStopped(ctx, sess)
 	if active == nil {
 		run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), childID)
 		if err == nil {
 			status = run.Status
+		}
+		if left && err == nil && run.Status != sqlite.RunRunning {
+			if err := m.endIdleTeammate(ctx, run, by); err != nil {
+				return false, "", err
+			}
+			return true, agents.StatusCancelled, nil
 		}
 		// A run waiting on its own background work (§2.4; an /autofix-pr
 		// agent waits on its PR watcher) is stopped by stopping that work:

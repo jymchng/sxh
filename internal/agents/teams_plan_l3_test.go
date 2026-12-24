@@ -302,10 +302,25 @@ func TestAgentTeamsPlanMovedOut(t *testing.T) {
 	h.waitTurn(sid, h.submitIdle(sid, "nudge"), "COMPLETED")
 	h.eventually("teammate waits", func() bool { _, w := h.d.App.Agents().AwaitingPlanApproval(mate); return w })
 	h.req("mateplan", 1)
+	// The lead's clients are told (feature team_plan_wait).
+	waits := func() []map[string]any {
+		var out []map[string]any
+		for _, e := range h.events(sid, "subagent.plan_approval") {
+			out = append(out, payload(e))
+		}
+		return out
+	}
+	id, _ := h.d.App.Agents().AwaitingPlanApproval(mate)
+	if w := waits(); len(w) != 1 || w[0]["child_session_id"] != mate || w[0]["awaiting"] != true || w[0]["request_id"] != id {
+		t.Fatalf("subagent.plan_approval while waiting: %v", w)
+	}
 	h.setMode(mate, "acceptEdits")
 	h.req("moved", 0)
 	if _, waiting := h.d.App.Agents().AwaitingPlanApproval(mate); waiting {
 		t.Fatalf("teammate still waits")
+	}
+	if w := waits(); len(w) != 2 || w[1]["awaiting"] != false {
+		t.Fatalf("subagent.plan_approval after the wait: %v", w)
 	}
 }
 

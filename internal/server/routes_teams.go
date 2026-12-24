@@ -14,8 +14,9 @@ import (
 
 func init() {
 	RegisterRoutes("teams", teamRoutes)
-	// application.FeatureTeamPlanApproval, application.FeatureTeammateMode
-	RegisterFeatures("agent_teams", "team_plan_approval", "teammate_mode_follow")
+	// application.FeatureTeamPlanApproval, FeatureTeammateMode,
+	// FeatureTeamPlanWait, FeatureTeammateLeft
+	RegisterFeatures("agent_teams", "team_plan_approval", "teammate_mode_follow", "team_plan_wait", "teammate_left")
 }
 
 func teamRoutes(s *Server) []RouteSpec {

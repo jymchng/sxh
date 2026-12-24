@@ -100,7 +100,15 @@ type Subagent struct {
 	Background bool   `json:"background,omitempty"`
 	// Teammate marks an agent-teams member (subagent.started teammate):
 	// it reports by mail, not as a background agent.
-	Teammate   bool        `json:"teammate,omitempty"`
+	Teammate bool `json:"teammate,omitempty"`
+	// AwaitingPlan: the teammate submitted a plan and waits for its
+	// lead's answer (subagent.plan_approval, feature team_plan_wait):
+	// Claude Code's `awaiting approval`.
+	AwaitingPlan bool `json:"-"`
+	// LeftTeam: the teammate was stopped or shut down and is off its
+	// team (subagent.completed left_team, feature teammate_left); its
+	// next run (subagent.started) puts it back.
+	LeftTeam   bool        `json:"-"`
 	Depth      int         `json:"depth,omitempty"`
 	Run        int         `json:"run,omitempty"`
 	Status     string      `json:"status"`
@@ -312,7 +320,7 @@ func (a *Agents) RunningBackground() int {
 // failed): Claude Code 2.1.339 draws no turn summary row then.
 func (a *Agents) TeamActive() bool {
 	for _, c := range a.byID {
-		if c.Teammate && c.StoppedBy == "" && c.Status != AgentFailed && c.Status != AgentCancelled {
+		if c.Teammate && !c.LeftTeam && c.StoppedBy == "" && c.Status != AgentFailed && c.Status != AgentCancelled {
 			return true
 		}
 	}
@@ -574,6 +582,7 @@ func init() {
 	Register("subagent.waiting", reduceSubagentWaiting)
 	Register("subagent.shells", reduceSubagentShells)
 	Register("subagent.backgrounded", reduceSubagentBackgrounded)
+	Register("subagent.plan_approval", reduceSubagentPlanApproval)
 	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed",
 		"message.expired", "message.cancelled"} {
 		Register(t, reduceMessage)
@@ -631,10 +640,31 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.Status = AgentRunning
 	c.StartedAt = e.At()
 	c.EndedAt, c.WaitingSince = time.Time{}, time.Time{}
-	c.ResultPrev, c.Error, c.StoppedBy = "", "", ""
+	c.ResultPrev, c.Error, c.StoppedBy, c.LeftTeam = "", "", "", false
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+// reduceSubagentPlanApproval: a teammate started or stopped waiting for
+// its lead's answer to a plan.
+func reduceSubagentPlanApproval(s *Session, e Event) Change {
+	var p struct {
+		ChildID  string `json:"child_session_id"`
+		Awaiting bool   `json:"awaiting"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil || c.AwaitingPlan == p.Awaiting {
+		return Change{}
+	}
+	c.AwaitingPlan = p.Awaiting
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true}
 }
 
 // reduceSubagentBackgrounded: a client moved a foreground child to the
@@ -797,6 +827,7 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 		DurationMs int64         `json:"duration_ms"`
 		Run        int           `json:"run"`
 		StoppedBy  string        `json:"stopped_by"`
+		LeftTeam   bool          `json:"left_team"`
 		Failure    *AgentFailure `json:"failure"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
@@ -820,6 +851,9 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 		c.Status = AgentCompleted
 	}
 	c.ResultPrev, c.Error, c.StoppedBy, c.Failure = p.Preview, p.Error, p.StoppedBy, p.Failure
+	if c.LeftTeam = p.LeftTeam; c.LeftTeam {
+		c.AwaitingPlan = false
+	}
 	c.LastUsage = p.LastUsage
 	if p.Usage != nil {
 		c.Usage = p.Usage
