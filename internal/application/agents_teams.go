@@ -30,6 +30,7 @@ import (
 	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tasks"
 	"github.com/sxh-io/sxh/internal/teams"
@@ -78,9 +79,6 @@ type teamState struct {
 	// planWait: the plan approval request a teammate session waits on
 	// (agents_team_plans.go).
 	planWait map[string]planWait
-	// planHeld: teammate sessions a person put in plan mode; their plans
-	// are the lead's model's to review.
-	planHeld map[string]bool
 	// shownPlans: per lead session, the digest of each plan request it
 	// received, by request id.
 	shownPlans map[string]map[string]string
@@ -93,7 +91,6 @@ func (m *AgentsModule) teamStore() *teams.Store {
 		m.team.shutdown = map[string]string{}
 		m.team.exiting = map[string]bool{}
 		m.team.planWait = map[string]planWait{}
-		m.team.planHeld = map[string]bool{}
 		m.team.shownPlans = map[string]map[string]string{}
 	})
 	return m.team.store
@@ -274,7 +271,6 @@ func (m *AgentsModule) onTeamLeadGone(ctx context.Context, env events.Envelope) 
 	delete(m.team.shownPlans, env.SessionID)
 	for _, mem := range cfg.Members {
 		delete(m.team.planWait, mem.SessionID)
-		delete(m.team.planHeld, mem.SessionID)
 	}
 	m.team.mu.Unlock()
 }
@@ -362,6 +358,8 @@ func (m *AgentsModule) prepareTeammate(ctx context.Context, lead *session.Sessio
 	if m.planModeRequired(ctx, lead) {
 		cfg[ConfigPermissionMode] = string(permissions.ModePlan)
 	}
+	// From here it follows the lead's mode (agents_team_mode.go).
+	m.spawnTeammateMode(ctx, lead, cfg)
 	return team, color, nil
 }
 
@@ -369,7 +367,6 @@ func (m *AgentsModule) prepareTeammate(ctx context.Context, lead *session.Sessio
 func (m *AgentsModule) joinTeam(ctx context.Context, team *teams.Config, child *session.Session, def agents.Definition, name, color, model string, planRequired bool) {
 	m.team.mu.Lock()
 	delete(m.team.planWait, child.ID)
-	delete(m.team.planHeld, child.ID)
 	m.team.mu.Unlock()
 	cfg, err := m.teamStore().AddMember(team.Name, teams.Member{
 		AgentID: teams.AgentID(name, team.Name), Name: name, AgentType: def.Name, Color: color,
@@ -412,7 +409,12 @@ func (m *AgentsModule) teammateIdle(ctx context.Context, childID string, tr *tur
 			failure = apiErr
 		}
 	default:
-		return true // stopped by a person: nothing to report
+		// A person interrupted its work: it is back to idle, and says so
+		// without a result (Claude Code: idleReason "interrupted").
+		if err := m.teamDeliver(ctx, ref.cfg, ref.name, ref.color, teams.LeadName, "", teams.IdleInterrupted(ref.name, time.Now(), note)); err != nil {
+			m.s.log.Warn("teams: idle notification", "team", ref.team, "teammate", ref.name, "err", err)
+		}
+		return true
 	}
 	result := agents.SanitizeReport(strings.TrimSpace(tr.Result))
 	text := teams.IdleNotification(ref.name, time.Now(), note, result, failure)
@@ -690,6 +692,74 @@ func (m *AgentsModule) teammateLeft(ctx context.Context, cfg *teams.Config, ref 
 	if err := m.teamDeliver(ctx, cfg, teams.SystemName, "", teams.LeadName, "", frame); err != nil {
 		m.s.log.Warn("teams: teammate_terminated", "team", cfg.Name, "err", err)
 	}
+}
+
+// FeatureTeammateLeft is advertised in runtime.capabilities: agent.cancel
+// takes a teammate, idle or working, off its team, and the
+// subagent.completed of a teammate that left carries left_team and
+// stopped_by.
+const FeatureTeammateLeft = "teammate_left"
+
+// StoppedByShutdown is subagent.completed's stopped_by of a teammate
+// that approved its shutdown.
+const StoppedByShutdown = "shutdown"
+
+// teammateLeaving reports a teammate session that left its team (a
+// stop or an approved shutdown) and whose turn is ending.
+func (m *AgentsModule) teammateLeaving(sessionID string) bool {
+	m.teamStore()
+	m.team.mu.Lock()
+	defer m.team.mu.Unlock()
+	return m.team.exiting[sessionID]
+}
+
+// teammateStopped takes a teammate that is being stopped off its team
+// (Claude Code 2.1.337, bundle ONr, the kill of an in-process teammate:
+// its task ends "killed", it leaves the lead's roster and the team
+// file's members). Unlike an approved shutdown, nothing is written to
+// the lead's mailbox and its tasks keep their owner: Claude Code gives
+// tasks back (Fxt) only on a shutdown approval and when a session team
+// moves. It reports whether the session was on a team.
+func (m *AgentsModule) teammateStopped(ctx context.Context, sess *session.Session) bool {
+	if sess.Config[ConfigTeammate] == "" {
+		return false
+	}
+	ref, ok := m.memberOf(ctx, sess)
+	if !ok || ref.lead {
+		return false
+	}
+	m.team.mu.Lock()
+	m.team.exiting[sess.ID] = true
+	delete(m.team.planWait, sess.ID)
+	delete(m.team.shutdown, sess.ID)
+	delete(m.team.peerNote, sess.ID)
+	m.team.mu.Unlock()
+	cfg, err := m.teamStore().RemoveMember(ref.team, ref.name)
+	if err != nil {
+		m.s.log.Warn("teams: remove a stopped teammate", "team", ref.team, "teammate", ref.name, "err", err)
+		return false
+	}
+	m.planWaitChanged(ctx, sess, "")
+	m.teamUpdated(ctx, cfg)
+	return true
+}
+
+// endIdleTeammate records the stop of a teammate that was between
+// turns: its run, which had completed, ends cancelled for its clients
+// (subagent.completed with left_team and stopped_by in the lead's log).
+func (m *AgentsModule) endIdleTeammate(ctx context.Context, run *sqlite.SubagentRun, by string) error {
+	now := time.Now().UTC()
+	_, err := m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
+		return m.runs.SetRunStoppedByTx(ctx, tx, run.ChildSessionID, by)
+	}, NewEvent(event.SubagentCompleted, map[string]any{
+		"child_session_id": run.ChildSessionID, "call_id": run.ParentCallID, "child_turn_id": run.ChildTurnID,
+		"status": agents.StatusCancelled, "result_preview": "", "background": run.Background,
+		"duration_ms": now.Sub(run.StartedAt).Milliseconds(), "run": run.Runs, "stopped_by": by, "left_team": true,
+	}))
+	if err == nil {
+		m.signalWaiters(run.ChildSessionID)
+	}
+	return err
 }
 
 // teamCaller is the team member a task tool call runs for: its name,

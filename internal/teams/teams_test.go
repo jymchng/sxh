@@ -85,6 +85,9 @@ func TestTeamTextsAsClaudeCode(t *testing.T) {
 		`{"type":"idle_notification","from":"mate","timestamp":"2026-12-09T23:50:27.891Z","idleReason":"available","result":"mate done"}` {
 		t.Fatalf("idle %s", got)
 	}
+	if got := IdleInterrupted("mate", at, ""); got != `{"type":"idle_notification","from":"mate","timestamp":"`+Timestamp(at)+`","idleReason":"interrupted"}` {
+		t.Fatalf("interrupted: %s", got)
+	}
 	if got := IdleNotification("tm-researcher", at, "[to tm-critic] Forward researcher message", "researcher-done", ""); got !=
 		`{"type":"idle_notification","from":"tm-researcher","timestamp":"2026-12-09T23:50:27.891Z","summary":"[to tm-critic] Forward researcher message","result":"researcher-done"}` {
 		t.Fatalf("idle with summary %s", got)

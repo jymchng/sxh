@@ -205,6 +205,21 @@ func IdleNotification(from string, now time.Time, peerSummary, result, failure s
 	return marshal(v)
 }
 
+// IdleInterrupted is the idle notification of a teammate whose work a
+// person interrupted (Claude Code 2.1.337's in-process runner:
+// idleReason "interrupted", no result).
+func IdleInterrupted(from string, now time.Time, peerSummary string) string {
+	if peerSummary != "" {
+		return IdleNotification(from, now, peerSummary, "", "")
+	}
+	return marshal(struct {
+		Type       string `json:"type"`
+		From       string `json:"from"`
+		Timestamp  string `json:"timestamp"`
+		IdleReason string `json:"idleReason"`
+	}{"idle_notification", from, Timestamp(now), "interrupted"})
+}
+
 // ShutdownRequest is the frame the lead's shutdown_request becomes.
 func ShutdownRequest(requestID, reason string, now time.Time) string {
 	return marshal(struct {

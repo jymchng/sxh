@@ -39,11 +39,14 @@ func NewSendMessageTool(send MessageSender) tools.Tool { return &sendMessageTool
 type sendMessageTool struct{ send MessageSender }
 
 // sendMessageEdits adapt Claude Code 2.1.337's SendMessage text to
-// sxh's messaging: sessions of one daemon (no teammates, cloud, Remote
-// Control or Claude Desktop sessions), the <agent_message> wrapper and
-// its idle notices.
+// sxh's messaging: sessions of one daemon (no cloud, Remote Control or
+// Claude Desktop sessions), the <agent_message> wrapper and its idle
+// notices. The "Teammate by name" row and the "a teammate name" of `to`
+// stay: Claude Code shows them with or without agent teams (bundle: the
+// description's table and both texts of the `to` parameter name
+// teammates whatever CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS says; only the
+// inbox exception and "## Protocol responses (legacy)" need teams).
 var sendMessageEdits = []string{
-	"| `\"researcher\"` | Teammate by name |\n", "",
 	"subagent, another local Claude session |", "subagent, another session on this daemon |",
 	"(format `a...-...`)", "(format `ses_...`)",
 	"(on this machine, on another machine, or in the cloud)", "(on this daemon)",
@@ -59,7 +62,6 @@ var sendMessageEdits = []string{
 }
 
 var sendMessageSchemaEdits = []string{
-	", a teammate name, ", ", ",
 	" Without a message (omit it): a pure subscription that costs the other session nothing.", "",
 }
 

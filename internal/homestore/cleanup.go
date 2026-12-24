@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/teams"
 )
 
 // Retention is the cleanupPeriodDays setting (user or managed settings):
@@ -287,25 +288,34 @@ func (m *Module) sweepFiles(ctx context.Context, cutoff time.Time) int {
 		return id
 	})
 	plain := func(name string) string { return name }
-	sessionKeyed(m.layout.Join(sxhhome.TasksDir), plain)
 	sessionKeyed(m.layout.Join(sxhhome.FileHistoryDir), plain)
 	sessionKeyed(m.layout.Join(sxhhome.SessionEnvDir), plain)
 	sessionKeyed(m.layout.Join(sxhhome.PlansDir), func(name string) string { return strings.TrimSuffix(name, ".md") })
 	sessionKeyed(m.layout.Join(sxhhome.ImageCacheDir), plain)
 	sessionKeyed(m.layout.Join(usageDataDir, sessionMetaDir), func(name string) string { return strings.TrimSuffix(name, ".json") })
 	sessionKeyed(m.layout.Join(usageDataDir, facetsDir), func(name string) string { return strings.TrimSuffix(name, ".json") })
-	// Teams are named by the first eight characters of their session.
-	teams := map[string]bool{}
+	// A team's folder and its task list are named teams.Name of the
+	// lead session (the agents module's name, the only one): those of a
+	// session of the database stay however old they are. Any other
+	// folder is a leftover, the removed mirror's folders included.
+	teamOf := map[string]bool{}
 	for id := range live {
-		teams[teamName(id)] = true
+		teamOf[teams.Name(id)] = true
 	}
 	if ents, err := os.ReadDir(m.layout.Join(teamsDir)); err == nil {
 		for _, e := range ents {
-			if p := filepath.Join(m.layout.Join(teamsDir), e.Name()); e.IsDir() && !teams[e.Name()] && old(p) {
+			if p := filepath.Join(m.layout.Join(teamsDir), e.Name()); e.IsDir() && !teamOf[e.Name()] && old(p) {
 				drop(p)
 			}
 		}
 	}
+	// Task lists: a session's own, or its team's.
+	sessionKeyed(m.layout.Join(sxhhome.TasksDir), func(name string) string {
+		if teamOf[name] {
+			return "" // a live team's list
+		}
+		return name
+	})
 	// Jobs are keyed by the short name of a session.
 	shorts := map[string]bool{}
 	for id := range live {

@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/teams"
 )
 
 // The permissions module wires the permission modes, the
@@ -313,6 +314,16 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 	prev := sess.Config[ConfigPermissionMode]
 	sess.Config[ConfigPermissionMode] = mode
 	changed := map[string]any{ConfigPermissionMode: mode}
+	if sess.Config[ConfigTeammate] != "" && by != teams.LeadName {
+		// As session.configure does (configure.go).
+		mode = teammateModePicked(sess.Config, prev, mode, changed)
+		if parsed, err = permissions.ParseMode(mode); err != nil {
+			return err
+		}
+		if len(changed) == 0 {
+			return nil
+		}
+	}
 	permissions.NotePlanExit(sess.Config, prev, parsed, changed)
 	// Bypass makes plan mode run without prompts from here on; plan mode
 	// the model entered keeps its prompts (permissions.ModeSideEffects).

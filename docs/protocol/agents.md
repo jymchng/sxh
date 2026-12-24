@@ -1695,7 +1695,8 @@ Status: **implemented** (AGENT-16, MSG-22), as Claude Code 2.1.339's
 experimental agent teams (captured live; `docs/cc-parity/knowledge/06-agents-and-background.md`).
 Code: `internal/teams` (files and texts), `internal/application/agents_teams.go`,
 route `internal/server/routes_teams.go`. Features `agent_teams`,
-`team_plan_approval`.
+`team_plan_approval`, `teammate_mode_follow`, `team_plan_wait`,
+`teammate_left`.
 
 **Gate.** A main session has teams when its client asks (`sxh
 --agent-teams`, or `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the client's
@@ -1742,8 +1743,18 @@ teammate_id="<from>" color="…" summary="…">`; the lead's input is framed
 `Another Claude session sent a message:` … with the peer rule. When a
 teammate's turn ends, the lead gets its `idle_notification` (`idleReason`
 `available` and the turn's `result`, or `failure`; `summary` `[to <peer>]
-…` after a message to another teammate). `TeammateIdle` hooks run then;
-exit code 2 keeps the teammate working with the hook's message.
+…` after a message to another teammate; `idleReason` `interrupted`
+without a result after a person interrupted it). Before that, in the
+teammate's stop phase, the `TaskCompleted` hooks run for each task in
+progress that the teammate owns, then the `TeammateIdle` hooks (input
+`teammate_name`, `team_name`). Exit code 2 of any of them keeps the
+teammate working: its next input is the hooks' messages, each as
+`<event> hook feedback:` and `[<command>]: <stderr>` in the hook
+reminder, as a blocking Stop hook's, and the lead is told nothing for
+that stop. `continue: false` lets it go idle whatever the other hooks
+said. The `TaskCreated` and `TaskCompleted` hook input has
+`teammate_name` and `team_name` when a teammate creates or completes the
+task, and neither otherwise.
 
 **Mail the daemon writes** (Claude Code 2.1.337; no new method or
 event: the frames travel as mailbox entries and are read as
@@ -1807,7 +1818,8 @@ team-protocol messages are only available with agent teams enabled.`
 2.1.337, `docs/cc-parity/knowledge/06-agents-and-background.md`). Code:
 `internal/application/agents_team_plans.go`, `internal/teams/texts.go`.
 
-- A teammate has its own permission mode: it does not inherit a lead's
+- A teammate has its own permission mode (see "A teammate's permission
+  mode" below): it does not inherit a lead's
   plan mode through the session lineage (its own subagents follow the
   teammate). A lead in plan mode spawns its teammates in plan mode, and
   the team config marks them `planModeRequired: true`; the `Agent`
@@ -1839,12 +1851,21 @@ team-protocol messages are only available with agent teams enabled.`
   `permissionMode` is the lead's mode when it answers, with `plan` and
   `dontAsk` read as `default`; `planDigest` is the SHA-256 of the plan the
   lead was shown for that request.
+- While a teammate waits for the answer, the lead's log has the durable
+  event `subagent.plan_approval` `{child_session_id, awaiting: true,
+  request_id}` (feature `team_plan_wait`); `{child_session_id, awaiting:
+  false}` follows when the wait ends: an answer was read (a stale one
+  included), a person moved the teammate out of plan mode, or the
+  teammate was stopped. Clients show `awaiting approval` from it (the
+  terminal client: `state.Subagent.AwaitingPlan`).
 - The teammate reads the answer when it is idle or its turn ends, as a
   `<teammate-message teammate_id="team-lead">`: `[Plan Approved] <feedback>`
   (`[Plan Approved] You can now proceed with implementation` without
   feedback) after its session moved to `permissionMode`
-  (`session.config_changed` with `by: "team-lead"`; `default` when a
-  person had put it in plan mode or the mode is refused), or
+  (`session.config_changed` with `by: "team-lead"`; the granted mode
+  becomes its own mode, limited by a mode a person picked for it: see
+  below; `default` when a person had put it in plan mode or the mode is
+  refused), or
   `[Plan Rejected] <feedback>` (`Please revise your plan` without) while
   it stays in plan mode. An answer whose `requestId` is not the pending
   request ends the wait as a rejection (`The team lead's answer did not
@@ -1860,6 +1881,71 @@ team-protocol messages are only available with agent teams enabled.`
 - The waiting state is in memory, as in Claude Code: after a daemon
   restart a late answer is dropped and the teammate, still in plan mode,
   submits again.
+
+**A teammate's permission mode** (feature `teammate_mode_follow`; Claude
+Code 2.1.337). Code: `internal/teammode` (the rule, shared with the
+terminal client), `internal/application/agents_team_mode.go`.
+
+- A teammate's session has three config keys that only the daemon
+  writes (`session.configure` refuses them: unknown configuration key):
+  `teammate_own_mode` (its own mode: its spawn mode, the mode a plan
+  approval granted, or the one a person chose), `teammate_mode_picked`
+  (`"true"` when a person chose the own mode; absent otherwise) and
+  `teammate_lead_mode` (the lead's mode in force, as last applied). They
+  travel in the session's `config` and in `session.config_changed` like
+  any key.
+- Its `permission_mode` is the mode in force, which the permission
+  checks, the transcripts and every client read. With ranks `plan` 0,
+  `default` and `dontAsk` 1, `acceptEdits` 2, `auto` 3,
+  `bypassPermissions` 4, and *a within b* meaning rank a ≤ rank b except
+  that `acceptEdits` is not within `auto`: the mode in force is the own
+  mode when the lead is not in `acceptEdits`, `auto` or
+  `bypassPermissions`, when the own mode is `plan`, or when the mode was
+  picked and is within the lead's; otherwise it is the lead's mode. The
+  lead's mode is its mode in force (a disabled bypass or auto mode reads
+  `default`). Following never changes the own mode: when the lead goes
+  back to `default`, the teammate is back in its own.
+- The daemon works it out again, and writes `permission_mode` and the
+  keys with `by: "team-lead"`, when the lead's `permission_mode` or
+  settings change, at the teammate's spawn, when its plan is approved,
+  after a person's change and when the teammate starts a turn. A
+  permission prompt of the teammate that waits is judged again under
+  the new mode. A mode the teammate's session refuses is replaced by
+  `default`.
+- A `permission_mode` set on a teammate by anyone else (a client's
+  `session.configure`, a permission answer that switches the mode, the
+  teammate's own `EnterPlanMode`) becomes its own mode, picked when it
+  is `plan` or differs from the lead's mode; the same event carries the
+  keys, and its `permission_mode` is the mode in force, which is the
+  lead's when the chosen one does not hold (the key is then absent from
+  `changed` if nothing changed).
+- A plan approval makes the granted mode the own mode. When the mode
+  was picked: a planning teammate gets the granted mode if it is within
+  `default`, else `default`; another keeps its own mode if that is
+  within the granted one, else takes the granted one if that is within
+  its own, else keeps its own.
+- Clients that cycle modes in a teammate's view skip the steps that
+  would not hold: from the mode in force, take the next step of the
+  cycle, up to 8 times, until it is `teammate_lead_mode` or would be the
+  mode in force as a picked mode; if the cycle comes back to the start,
+  use the lead's mode.
+
+**Stopping a teammate** (feature `teammate_left`; Claude Code 2.1.337).
+`agent.cancel` (and the lead's `TaskStop`) on a teammate takes it off
+the team, whether it works or is idle: the team file and `team.updated`
+lose the member, a pending plan wait ends, and mail to its name starts
+no turn. Nothing is written to the lead's mailbox and its tasks keep
+their owner (only an approved shutdown gives tasks back). A working
+teammate's turn is stopped as any child's; for an idle one `agent.cancel`
+answers `{cancelled: true, status: "cancelled"}` and the lead's log gets
+a `subagent.completed` for its run with `status: "cancelled"`. The
+`subagent.completed` of a teammate that left the team, by a stop or an
+approved shutdown, carries `left_team: true` and `stopped_by` (`client`,
+`parent` or `shutdown`); the terminal client keeps them as
+`state.Subagent.LeftTeam` and `StoppedBy`. A teammate whose turn a
+person only interrupts (`turn.cancel`) stays on the team: its
+`subagent.completed` has neither field, and the lead's mailbox gets an
+`idle_notification` with `idleReason` `interrupted` and no result.
 
 ### 7.1 `team.get`
 

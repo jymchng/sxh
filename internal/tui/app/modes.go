@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/teammode"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 )
@@ -54,9 +55,21 @@ func nextMode(cur string, bypass, auto bool) string {
 	return ModeDefault
 }
 
-// cycleNext is the next Shift+Tab step from cur for this session.
+// cycleNext is the next Shift+Tab step from cur for this session. In a
+// teammate's view the steps that would not hold are skipped (Claude Code
+// 2.1.337's via): the teammate follows its lead's acceptEdits, auto or
+// bypassPermissions mode unless the chosen mode is plan or within the
+// lead's. The rule is internal/teammode's, which sxh-daemon applies; the
+// lead's mode is the session's teammate_lead_mode (feature
+// teammate_mode_follow; an older daemon sends none and the cycle is the
+// plain one).
 func (m *Model) cycleNext(cur string) string {
-	return nextMode(cur, m.bypassInCycle(), m.gate(string(daemonlink.GateAutoMode)) && !m.autoRefused())
+	bypass, auto := m.bypassInCycle(), m.gate(string(daemonlink.GateAutoMode)) && !m.autoRefused()
+	plain := func(c string) string { return nextMode(c, bypass, auto) }
+	if lead := m.s.Config(teammode.KeyLead); lead != "" && m.s.Config("teammate") != "" {
+		return teammode.Next(cur, lead, plain)
+	}
+	return plain(cur)
 }
 
 const extAutoRefused = "ui.auto_refused"
