@@ -570,3 +570,18 @@ func TestL3ContextWindowEnvironment(t *testing.T) {
 		t.Fatalf("with SXH_DISABLE_1M_CONTEXT: %d", rep.ContextWindow)
 	}
 }
+
+// CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: the threshold of
+// a model whose window is only the default is enforced (source
+// "unknown-model") unless the variable is set; then it is Claude Code's
+// "auto" and not enforced.
+func TestL3UnknownModelWindowEnforcementOff(t *testing.T) {
+	configure := func(c *config.Config) { c.History.DefaultContextWindow = 80000 }
+	if rep := setup(t, daemontest.Options{Configure: configure}).strategy(t); !rep.Enforced || rep.ThresholdSource != "unknown-model" {
+		t.Fatalf("without the variable: %+v", rep)
+	}
+	t.Setenv("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT", "1")
+	if rep := setup(t, daemontest.Options{Configure: configure}).strategy(t); rep.Enforced || rep.ThresholdSource != "auto" || rep.Threshold != 47000 {
+		t.Fatalf("with the variable: %+v", rep)
+	}
+}
