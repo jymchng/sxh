@@ -9,7 +9,7 @@ skills, hooks and MCP tools. The protocol side is in
 |---|---|---|
 | Custom command | A prompt template run as `/name args` | `commands/**/*.md` |
 | Skill | Instructions the model loads on demand | `skills/<dir>/SKILL.md` |
-| Hook | A shell command run at fixed points of a session | daemon config `hooks`, `.sxh/settings.json` |
+| Hook | A shell command run at fixed points of a session | the `hooks` key of a settings file (`~/.sxh/settings.json`, `.sxh/settings.json`, …) |
 | MCP server | External tools, prompts and resources | `~/.sxh.json`, `.mcp.json`, `sxh mcp add` ([Adding a server](#adding-a-server)) |
 | Plugin | A directory bundling all of the above | `plugins/<name>/plugin.json` |
 
@@ -18,8 +18,8 @@ skills, hooks and MCP tools. The protocol side is in
 There are two scopes.
 
 - **User scope**: the user extension directory, `~/.sxh`
-  (`$SXH_CONFIG_DIR` when that is set; override with the config key
-  `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` of the
+  (`$SXH_CONFIG_DIR` when that is set; override with the setting
+  `daemon.extensions.userDir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` of the
   settings and the MCP servers of `~/.sxh.json`. User-scope extensions
   always load. Older versions used the XDG configuration directory; its
   content is moved into `~/.sxh` automatically
@@ -217,7 +217,8 @@ folders it does not watch are read again only then or at `/reload-skills`; a
 A hook is a shell command the daemon runs at a fixed point. Hooks are
 configured per event as a list of `{matcher, command, timeout}`.
 
-User hooks, in the daemon configuration file:
+User hooks, under the `hooks` key of the user settings file
+(`~/.sxh/settings.json`; the daemon's own `--settings` are read too):
 
 ```json
 {
@@ -233,7 +234,8 @@ User hooks, in the daemon configuration file:
 ```
 
 Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
-(trusted workspaces only), with the same shape. The Claude Code shape
+(trusted workspaces only; `.sxh/settings.local.json` and the managed
+settings are read too), with the same shape. The Claude Code shape
 `{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
 accepted too. A handler is a `command` (the default), an `http` request,
 a `prompt` or an `agent` (a model judges the event) or an `mcp_tool`
@@ -292,7 +294,7 @@ ordinary `PostToolUse` hook. In every other hook the key is ignored.
 |---|---|
 | `matcher` | Which tools the hook applies to: empty or `*` for all; a matcher of letters, digits, `_` and `|` (for most events also `,`, space and `-`) is a list of exact names (`Write|Edit`); anything else is a regular expression searched in the name (`mcp__.*__query`, `^Notebook`), as Claude Code 2.1.337 reads it. For events without a tool the matcher is compared with the trigger (see the table below). |
 | `command` | Run with `sh -c` in the workspace directory, with the daemon's environment plus `SXH_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SXH_HOOK_EVENT` and `SXH_SESSION_ID`. |
-| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 10 min (Claude Code's), maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
+| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 10 min, as in Claude Code (30 s for `UserPromptSubmit`, `Interrupt`, `PreModelSwitch`, `PostModelSwitch` and `prompt` hooks, 60 s for `agent` hooks, 10 s for `MessageDisplay`); there is no maximum. `SessionEnd` hooks get 1.5 s, or their own timeout up to 60 s, or `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`. On timeout the hook's whole process group is killed and the action **continues**. |
 
 ### Events
 
@@ -302,7 +304,7 @@ ordinary `PostToolUse` hook. In every other hook the key is ignored.
 | `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
 | `UserPromptSubmit` | When a turn starts, before the first model call: a typed prompt, and each automatic input (monitor event, background-process exit, agent completion, scheduled prompt) with `source` set to its trigger | — | fails the turn; the reason is shown to the user and is not sent to the model |
 | `Stop` | When a turn ends | — | keeps the agent working: the reason is sent as the next input (`Stop hook feedback:`), whose `Stop` hooks get `stop_hook_active: true`; after 8 blocks in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) the block is overridden |
-| `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
+| `SessionStart` | The first turn of a session (and the first turn after a daemon restart), and after a compaction | `startup`, `resume` (after a restart), `fork` (a forked session), `clear` (after `/clear`), `compact` | cannot block |
 | `Notification` | When the session needs the user: a permission prompt, a question or a plan dialog nobody answered for 6 s (`permission_prompt`), a session idle for 60 s (`idle_prompt`), an MCP elicitation (`elicitation_dialog`, `elicitation_response`), a background agent that waits or ended (`agent_needs_input`, `agent_completed`) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
 | `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
@@ -416,8 +418,9 @@ Hooks run with the daemon user's rights. Only trust a workspace whose
 
 ## MCP servers
 
-sxh is an MCP client for **stdio**, **streamable HTTP** and legacy
-**HTTP+SSE** servers, with OAuth sign-in for remote servers. The daemon
+sxh is an MCP client for **stdio**, **streamable HTTP**, legacy
+**HTTP+SSE** and WebSocket (`ws`) servers, with OAuth sign-in for remote
+servers. The daemon
 starts and talks to the servers; every client attached to a session sees
 the same tools.
 
@@ -455,6 +458,7 @@ sxh mcp list                                              # with health checks
 sxh mcp get docs
 sxh mcp remove scratch
 sxh mcp login docs                                        # OAuth sign-in
+sxh mcp logout docs                                       # forget the sign-in
 sxh mcp reset-project-choices                             # forget .mcp.json approvals
 sxh mcp serve                                             # sxh's tools as an MCP server
 ```
@@ -617,8 +621,8 @@ dialog (↑/↓, Space, Enter, Esc).
   Server-provided hints such as "read only" are shown but never trusted:
   whether a call asks for approval depends only on the daemon's permission
   policy for network tools and your rules. If your policy allows tools by
-  default (`permissions.default_effect: allow`), add
-  `{"tools": ["mcp__*"], "effect": "ask"}` to be asked for every MCP call.
+  default (`daemon.permissions.defaultEffect: allow`), add
+  `{"tools": ["mcp__*"], "effect": "ask"}` to `daemon.permissions.rules` to be asked for every MCP call.
 - **Prompts** are slash commands named `mcp__<server>__<prompt>`: the same
   string in the menu, in completion and when run. Arguments are positional,
   in the order the server declares them.
@@ -644,11 +648,11 @@ dialog (↑/↓, Space, Enter, Esc).
 - **Long calls.** A call still running after 2 minutes moves to the
   background as an MCP task; the turn goes on and the result arrives as an
   automatic message when the call ends. The model stops one with
-  `TaskStop` (`"auto_background": "5m"` or `"off"`;
-  `"background_timeout"` bounds a backgrounded call, default 30 min).
+  `TaskStop` (`daemon.mcp.autoBackground`: `"5m"` or `"off"`;
+  `daemon.mcp.backgroundTimeout` bounds a backgrounded call, default 30 min).
 - **Channels.** A server that pushes channel messages (chat bridges,
   alerts; Claude Code's `--channels`) is heard only when listed:
-  `"channels": ["chat"]`. Each message reaches the workspace's sessions as
+  `daemon.mcp.channels: ["chat"]`. Each message reaches the workspace's sessions as
   `<channel source="chat" …>…</channel>`.
 
 `roots/list` is answered with the session's working folder, and a server
@@ -658,7 +662,8 @@ resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`
 answers that directory listing is not enabled).
 
 Not supported: sampling (the request is answered with "method not
-supported") and answering permission prompts from a channel. The `ws`
+supported"). A channel server answers permission prompts only when
+`daemon.mcp.channelPermissionRelay` is `true` (default off). The `ws`
 transport and OAuth client secrets (`sxh mcp add --client-secret`) are
 supported.
 
@@ -692,8 +697,8 @@ A plugin is a directory with a `plugin.json` manifest:
 |---|---|
 | `name` | Required. Lowercase letters, digits, `-`, `_`. Must equal the directory name. |
 | `version`, `description` | Shown in the plugin list. |
-| `commands`, `skills`, `agents`, `outputStyles`, `themes` | Optional path or list of paths (relative, inside the plugin) replacing the default directories `commands/`, `skills/`, `agents/`, `output-styles/`, `themes/`. |
-| `hooks` | Optional path to a hooks file or an inline hooks object. Default `hooks/hooks.json`. |
+| `commands`, `skills`, `agents`, `outputStyles`, `themes`, `workflows` | Optional path or list of paths (relative, inside the plugin) replacing the default directories `commands/`, `skills/`, `agents/`, `output-styles/`, `themes/`, `workflows/` (workflow scripts, `*.js`). |
+| `hooks` | Optional path to a hooks file or an inline hooks object. Default `hooks/hooks.json`. Its `"modules"` key (a list of one path) names a hooks module, the code of a mod ([cc-parity/knowledge/22-mods.md](cc-parity/knowledge/22-mods.md)). |
 | `userConfig` | Optional options the user sets, as Claude Code's: `{"<key>": {"type": "string"\|"number"\|"boolean"\|"directory"\|"file", "title", "description", "required", "sensitive", "multiple", "default", "min", "max", "options"}}`. Set them with `sxh plugin install <plugin> --config KEY=VALUE` (repeatable), `sxh plugin configure <plugin>` (`--values-stdin` takes a JSON object of strings), `/plugin configure <plugin>`, or `/plugin` → the plugin → **Configure options**; turning on a plugin a required option of which has no value asks for them. Plain values are kept in the user settings' `pluginConfigs["<plugin id>"].options`, sensitive ones in the credential store ([Plugin options](daemon-settings.md#plugin-options)). `${user_config.KEY}` in the plugin's MCP server definitions is replaced by the value (or the option's `default`); a server that uses an option without a value is not started (`Plugin option "KEY" isn't set. Open /plugin manage to configure it, …`). The plugin's hooks get `$CLAUDE_PLUGIN_OPTION_<KEY>` (and `$SXH_PLUGIN_OPTION_<KEY>`) for each saved option; an exec-form hook (`command` + `args`) gets `${user_config.KEY}` replaced (an option without a saved value fails the hook), a shell-form hook that names one fails (the value would be re-parsed by the shell). Skill, command and agent text gets a plain option's value or default; a sensitive one reads `[sensitive option 'KEY' not available in skill content]`. A monitor whose command names an option is not started. Uninstalling the plugin (last scope) or removing its marketplace deletes them. |
 | `mcpServers` | Optional path to a server file, an inline server map, an MCPB bundle (`.mcpb` or `.dxt`: a path inside the plugin or an `https` URL), or an array of those. Default `.mcp.json`. A bundle is unpacked once per content in `<plugins folder>/mcpb/<sha256[:20]>` (`SXH_PLUGIN_MCPB_DIR` / `CLAUDE_CODE_PLUGIN_MCPB_DIR` names another folder); its `manifest.json` `server.mcp_config` (`command`, optional `args`, `env`, `platform_overrides`) is the server, named by the manifest's `name`, run in the session's folder. `${__dirname}`, `${HOME}`, `${DESKTOP}`, `${DOCUMENTS}`, `${DOWNLOADS}`, `${/}` and `${user_config.KEY}` are replaced; an option's value comes from settings `pluginConfigs["<plugin id>"].mcpServers["<server>"]` (a `--plugin-dir` or folder plugin's id is `<name>@inline`) or its `default` (sensitive ones from the credential store; set them with `--config <server>.<key>=VALUE` or `/plugin` → the plugin → **Configure**). A bundle with a required option without a value is not started (the problem says so), as in Claude Code. A plugin that declares `mcpServers` also gets the servers of its `.mcp.json`; on a name clash the plugin.json server wins, as in Claude Code 2.1.351. |
 | `monitors` | Optional path to a monitors file or an inline array. Default `monitors/monitors.json`. |
@@ -701,7 +706,8 @@ A plugin is a directory with a `plugin.json` manifest:
 
 Locations: `~/.sxh/plugins/<name>/` (user) and
 `<workspace>/.sxh/plugins/<name>/` (project, trusted workspaces only). A
-manifest at `.claude-plugin/plugin.json` is accepted. Marketplace
+manifest at `.claude-plugin/plugin.json` is accepted. `sxh --plugin-dir
+<path>` loads a plugin for one session. Marketplace
 installs live in `~/.sxh/plugins/cache/<marketplace>/<plugin>/<version>/`,
 recorded in `~/.sxh/plugins/installed_plugins.json`; the added
 marketplaces are in `~/.sxh/plugins/known_marketplaces.json`.
@@ -753,7 +759,7 @@ network host, with the undeclared ones flagged.
 The same report is available without a daemon from the command line:
 
 ```
-sxh plugin validate [--json] [--strict] [--profile directory] <plugin directory | path to plugin.json>
+sxh plugin validate [--json] [--strict] [--profile directory] <plugin directory | path to plugin.json | path to marketplace.json>
 ```
 
 It prints what Claude Code 2.1.353 prints, in its words: the manifest's
@@ -822,8 +828,10 @@ one with `sxh plugin marketplace add <owner/repo | git URL | URL | folder>`
 or in the Marketplaces tab of `/plugin`, then install with `sxh plugin
 install <name>@<marketplace>` or from the Discover tab. sxh fetches only
 the sources you add (with `git` or an HTTP GET) and nothing from
-Anthropic; Claude Code's built-in plugins and its official directory are
-not offered. Plugins can run code on your computer: install only from
+Anthropic: its official plugin directory is not offered. Claude Code's
+built-in plugins (`cc-plugin-<name>@builtin`) are sxh's own features,
+listed in the Built-in tab of `/plugin` and switched by `enabledPlugins`
+(Privacy is left out). Plugins can run code on your computer: install only from
 sources you trust.
 
 A repository that keeps files in **Git LFS** installs without git-lfs:
@@ -864,8 +872,9 @@ some. Chains are ignored, and so are ids listed in managed
 plugin under its old id in a session where only managed hooks may run.
 
 `sxh plugin` manages them from the shell: `install`, `uninstall`,
-`enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`,
-`init` (scaffold a plugin in `~/.sxh/skills/<name>/`), `tag`, `eval`, and
+`enable`, `disable`, `update`, `list`, `details`, `configure`, `prune`,
+`validate`, `init` (scaffold a plugin in `~/.sxh/skills/<name>/`), `tag`,
+`eval`, `test` (a mod's tests), `restore-set-aside`, and
 `marketplace add|list|remove|update`. Each takes `--help`.
 
 The user's plugins folder (`installed_plugins.json`,
@@ -982,5 +991,6 @@ Which components are used today: commands (also offered to the model
 through the skill tool, unless `disable-model-invocation: true`), skills,
 hooks, MCP servers, agents (`<plugin>:<name>` for the task tool; a plugin
 agent cannot set its permission mode) and output styles
-(`<plugin>:<name>`), themes (offered in `/theme`) and monitors (see
-above). LSP servers are not supported.
+(`<plugin>:<name>`), themes (offered in `/theme`), workflows
+(`<plugin>:<name>`), hooks modules and monitors (see above). LSP servers
+are not supported.

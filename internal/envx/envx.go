@@ -37,11 +37,11 @@ type Alias struct {
 	SXH    string
 	Claude string
 	Kind   Kind
-	// Note is the one-line meaning (docs/configuration.md lists them).
+	// Note is the one-line meaning (docs/daemon-settings.md lists them).
 	Note string
 }
 
-// Aliases is the table of equivalent names. docs/configuration.md
+// Aliases is the table of equivalent names. docs/daemon-settings.md
 // ("Environment variables shared with Claude Code") reproduces it; a test
 // fails when a Claude Code name in the source has no entry.
 var Aliases = []Alias{
@@ -85,14 +85,14 @@ var Aliases = []Alias{
 	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both"},
 	{"SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION", Read, "ask servers for uncompressed responses"},
 	{"SXH_DISABLE_FEATURE_FLAGS", "CLAUDE_CODE_DISABLE_FEATURE_FLAGS", Read, "true: Claude Code's flag-gated features take their off state; in sxh it turns off the holdsTools early send (OWN-046)"},
-	{"SXH_CUSTOM_OAUTH_URL", "CLAUDE_CODE_CUSTOM_OAUTH_URL", Read, "any value turns off the holdsTools early send, as in Claude Code (sxh has no OAuth sign-in)"},
+	{"SXH_CUSTOM_OAUTH_URL", "CLAUDE_CODE_CUSTOM_OAUTH_URL", Read, "any value turns off the holdsTools early send, as in Claude Code (sxh has no Anthropic account sign-in)"},
 	{"SXH_USE_BEDROCK", "CLAUDE_CODE_USE_BEDROCK", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code (sxh picks providers in its config)"},
 	{"SXH_USE_VERTEX", "CLAUDE_CODE_USE_VERTEX", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_FOUNDRY", "CLAUDE_CODE_USE_FOUNDRY", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_AWS", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_MANTLE", "CLAUDE_CODE_USE_MANTLE", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
-	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic; a true value turns /feedback and /bug off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does"},
+	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "any value turns the auto-updater and the holdsTools early send off (sxh sends no telemetry); a true value turns /feedback and /bug off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does"},
 	{"SXH_PLUGIN_CACHE_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", Read, "the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of <user dir>/plugins"},
 	{"SXH_PLUGIN_MCPB_DIR", "CLAUDE_CODE_PLUGIN_MCPB_DIR", Read, "the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of <plugins folder>/mcpb"},
 	// Proxy and TLS.
@@ -169,7 +169,7 @@ var Aliases = []Alias{
 	{"SXH_WORKFLOW_SUBAGENT_MODEL", "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", Read, "model of workflow agents that name none"},
 	{"SXH_WORKFLOW_SIZE_WARNING_AGENTS", "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS", Read, "agents a workflow may schedule before the TUI warns `Large workflow · /workflows to stop` (default: the size guideline's 5, 10 or 50, else 25)"},
 	{"SXH_WORKFLOW_SIZE_WARNING_TOKENS", "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS", Read, "tokens, spent or projected, before the TUI warns about a large workflow (default 1500000)"},
-	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH)"},
+	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH), and GitHub marketplaces (owner/repo) are cloned over HTTPS only"},
 	{"SXH_DISABLE_AGENT_PROGRESS_SUMMARIES", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES", Read, "no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s)"},
 	// Terminal client.
 	{"SXH_SCROLL_SPEED", "CLAUDE_CODE_SCROLL_SPEED", Read, "lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings)"},
