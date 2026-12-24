@@ -21,6 +21,13 @@ Feature strings (`runtime.capabilities.features`):
 | `process_deadline` | the background time limit of a session nobody watches (`detail: "background time limit"`, `metadata.trigger: "process_deadline"`) |
 | `process_checkin` | `processes.quiet_checkin`: a quiet background command is reported as still running (`metadata.trigger: "process_checkin"`) |
 | `background_tasks_disable` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` turns `run_in_background`, `tool.background` and every automatic move off |
+| `process_stop_quiet` | `process.stop {notice: false}` holds no notice for the agent |
+| `task_notification_xml` | a process exit reaches the agent as Claude Code's `<task-notification>` |
+| `task_notification_monitor` | monitor events and ends are `<task-notification>`s (BG-33) |
+| `task_notification_agent` | a background subagent reports with a `<task-notification>` (BG-34, [agents](agents.md)) |
+| `task_notification_human_turn` | a held notification goes into the user's next turn in Claude Code's in-human-turn frame (BG-35) |
+| `tool_aliases` | `settings.get` returns `tool_aliases` ([settings](settings.md)) |
+| `shell_adopt` | background shells outlive the daemon (below); advertised only by a daemon that runs its children under the shim |
 | `message_moves` | a message can move a running command to the background (`via: "agent_message" \| "agent_report" \| "sleep_for_message"`) |
 
 ## Records
@@ -86,9 +93,11 @@ TUI shows `lost` as *interrupted*.
 | `monitor.stop` | `{monitor_id}` | `Monitor` | controller (session of `monitor_id`) |
 
 - `process.start`: `cwd` is relative to the session workspace (default
-  the workspace root) and must stay inside it. The child runs
-  `/bin/sh -c <command>` in its own process group with the daemon's
-  environment. `notify_on_exit` defaults to `false` for user-started
+  the workspace root) and must stay inside it. The child runs in the
+  user's shell with the shell snapshot and the session's environment
+  ([shell](shell.md); `/bin/sh -c <command>` with the daemon's
+  environment in a daemon without the shell module), in its own process
+  group. `notify_on_exit` defaults to `false` for user-started
   processes. Limits: 16 running per session, 64 per daemon
   (`processes.max_per_session`, `processes.max_running`); over the limit
   → -32002 conflict.
@@ -219,8 +228,10 @@ All tools act only on processes and monitors of the calling session.
   approval request has `tool: "Bash"`, `operation: "monitor"`, `title: "Monitor"`,
   and a summary starting `Monitor: <description>`), so denying the shell
   tool also denies monitor commands.
-- `deadline_seconds` defaults to 5 minutes and is clamped to 10 minutes (Claude Code 2.1.351)
-  (`monitors.default_deadline`, `monitors.max_deadline`).
+- `timeout_ms` (1000 to 3600000; `deadline_seconds` of sxh 0.1.34)
+  defaults to 5 minutes and is clamped to 30 minutes, 10 minutes in a
+  `-p` run of one prompt (Claude Code 2.1.351), and to
+  `monitors.max_deadline` (`monitors.default_deadline`).
 - `ws` (BG-19, Claude Code's `ws` source) opens a WebSocket from the
   daemon instead of running a command. `url` must be an ASCII `ws://` or
   `wss://` URL without userinfo, whitespace or control characters;
@@ -259,7 +270,7 @@ system notification frame.
 | monitor end (stream ended, script failed, expired) | `monitor` | `monitor_ended` | `monitor_id`, `process_id` |
 | agent-started process exited | `system` | `process_exit` | `process_id` |
 
-- **Monitor batching**: stdout lines that arrive within a 1 s window
+- **Monitor batching**: stdout lines that arrive within a 200 ms window
   (`monitors.batch_window`) form one `monitor.event` and one input; at
   most 200 lines (`monitors.max_lines`) are quoted, the rest are counted
   (`truncated`, and `[+N lines not shown …]` in the input) and stay in
@@ -421,7 +432,8 @@ names a process run this way. The daemon is not on the output path, so:
   combines both streams). The end is recorded as usual
   (`process.exited`), with the completion notice to the agent when the
   process notifies on exit (also for one that ended while no daemon
-  ran); `process.stop` and `process.kill` work on adopted processes. A
+  ran); `process.stop` (any signal, `KILL` included) works on adopted
+  processes. A
   shim killed with its group (SIGKILL) leaves no status: the process is
   recorded `exited` with `signal: "KILL"`.
 - **Not adopted**: commands owned by a monitor (monitors do not survive
@@ -480,12 +492,15 @@ the daemon been up).
     "max_per_session": 16,
     "auto_background_after": "0s",
     "exit_tail_lines": 20,
-    "idle_reap_after": "0s"
+    "idle_reap_after": "0s",
+    "quiet_checkin": "0s",
+    "move_for_agent_report": false,
+    "move_sleeping_for_message": true
   },
   "monitors": {
     "default_deadline": "5m",
-    "max_deadline": "10m",
-    "batch_window": "1s",
+    "max_deadline": "30m",
+    "batch_window": "200ms",
     "max_lines": 200,
     "max_per_session": 16,
     "ws_allow_private": false
@@ -510,6 +525,12 @@ positive value keeps sxh's ring log of that size (older output dropped,
 offsets kept). `processes.exit_tail_lines` is accepted and
 ignored: the exit notice (Claude Code's `<task-notification>`) quotes no
 output.
+`processes.move_for_agent_report` (off by default) moves a foreground
+command that has run for a minute to the background when a subagent's
+message or report waits behind it (`via: "agent_report"`);
+`processes.move_sleeping_for_message` (on by default) moves a command
+that waits by sleeping at once when a person's message waits behind it
+(`via: "sleep_for_message"`).
 
 ### Output cap and idle reaping (BG-08)
 

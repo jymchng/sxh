@@ -35,9 +35,11 @@ Conventions used below:
 | `add_dir_extensions` | `session.add_dir` of a folder inside the working directory loads its skills, commands and agents (`inside`, `loads`, `included`; session config key `extension_dirs`); the skills, commands and agents of additional directories load too; events `agents.announced` and `skills.announced` count the new entries |
 | `announced_rows` | `agents.announced` and `skills.announced` are durable events: a client reads them back (`events.replay` with `types`) to draw `⎿  N agent types available` / `⎿  N skills available` under their prompt after a resume |
 | `worktree_sessions` | `session.create_worktree` |
+| `worktree_pull_request` | `session.create_worktree` takes `#<n>` or a pull request URL as `worktree.name` |
 | `worktree_tools` | tools `EnterWorktree` and `ExitWorktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `Agent` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
+| `shell_background` | `session.shell_background`; a `!` command runs under the process manager and moves to the background at its timeout; Claude Code's model mapping, caveat and large-output file for `user_shell` items (below) |
 | `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
@@ -61,7 +63,7 @@ Conventions used below:
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
 | `session.todos`, `session.tasks`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
-| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.record_local_command` | — | controller (`session_id`) |
+| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_background`, `session.shell_input`, `session.record_local_command`, `session.generate_name` | — | controller (`session_id`) |
 | `session.shell_output` | — | — (read) |
 | `session.create_worktree` | controller | — (like `session.create`) |
 | `session.configure` key `output_style` | — | controller (core rule) |
@@ -431,7 +433,10 @@ move the **session**:
   refused while the worktree has uncommitted files or commits after the
   commit it was entered at, unless `discard_changes` is true, and always
   for a worktree entered with `path`. Outside a worktree session the tool
-  is a no-op.
+  is a no-op. Result data: `{action, original_cwd, restored_cwd,
+  worktree_path, worktree_branch, tmux_session_name?}`, and after a
+  `remove` `discarded_files`, `discarded_commits` and `branch_kept: true`
+  when git could not delete the branch.
 
 Approvals (Claude Code 2.1.354): outside a git repository `EnterWorktree` is
 refused before anybody is asked. Creating a worktree, or entering one below
@@ -510,21 +515,23 @@ is sent more work. `isolation: "remote"` runs the agent on a remote sxh daemon (
 
 ### `session.shell`
 
-Runs a shell command on behalf of the user in the session's primary
-workspace root. Role: controller. There is no approval: the command is
+Runs a shell command on behalf of the user in the session's shell
+working directory ([shell](shell.md#working-directory); it starts at the
+primary workspace root, and a `cd` carries over to the model's commands). Role: controller. There is no approval: the command is
 user-initiated, the permission rules apply to tool calls of the model only.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `session_id` | string | required |
-| `command` | string | required, run with `/bin/sh -c`, at most 64 KiB |
+| `command` | string | required, at most 64 KiB; run in the user's shell with the shell snapshot, as the model's commands ([shell](shell.md); `/bin/sh -c` in a daemon without the shell module) |
 | `timeout_ms` | int | default: the daemon's shell timeout (`tools.shell_timeout`, 2 minutes); at most 10 minutes |
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
 | `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
 | `async` | bool | feature `shell_async`: return as soon as the command runs (below, "Shell jobs") |
 | `job` | bool | feature `shell_terminal`, with `async` only: the session was created for this command (a hub's `!` job). It sets the session metadata key `shell_job`, which `session.update` keeps; `session.overview` reports `shell_job: true` |
 
-The command inherits the daemon's environment. The call returns when the
+The command gets the environment of the model's commands (the daemon's,
+the snapshot's, the session's launch environment). The call returns when the
 command has ended, or has been moved to the background (feature
 `shell_background`, below):
 
@@ -570,7 +577,8 @@ command has ended, or has been moved to the background (feature
   content `{shell_id, command, stdout, stderr, exit_code, truncated,
   timed_out, duration_ms}`, plus with `shell_background` `no_reply`,
   `background`, `process_id`, `log_path`, `output_file`, `output_size`,
-  `output_cut`, `preview_more` when they apply, and announced with the
+  `output_cut`, `preview_more`, `max_chars` (the session's
+  `bashOutputMaxChars`, when a settings source sets it) when they apply, and announced with the
   durable `message.created {item_id, type: "user_shell"}`. The item has
   no turn.
 - The next model call sees the item as a user message of two text
@@ -975,7 +983,8 @@ sxh's own files take the slots Claude Code keeps for extra names:
    project and user file (only the managed files and the memory load). A
    directory's AGENTS files go before the first project or local file of a
    deeper directory, else after the last project or local file; a file
-   whose content repeats a loaded file is skipped.4. On-demand files activated for the session, in activation order (see
+   whose content repeats a loaded file is skipped.
+4. On-demand files activated for the session, in activation order (see
    below).
 
 A rules folder is read in the directory's own order (Claude Code does not
@@ -1148,7 +1157,8 @@ in their place (below). The settings key `todoFeatureEnabled` does not
 change the tools: set to `false` it hides the terminal client's task
 panel only. They are deferred tools (`ToolSearch`). An agent
 started in the background does not get them (Claude Code's async agent
-allowlist); a foreground agent works on its main session's list.
+allowlist); a foreground agent works on its main session's list, and a
+teammate of an agent team keeps them, on its team's list.
 
 **Storage.** The tasks are files, as Claude Code keeps them under
 `~/.claude/tasks/`: `~/.sxh/tasks/<list id>/<id>.json` (pretty-printed
@@ -1156,7 +1166,9 @@ with two spaces: `id`, `subject`, `description`, `activeForm`?, `owner`?,
 `status`, `blocks`, `blockedBy`, `metadata`?), an empty `.lock` and a
 `.highwatermark` holding the highest id handed out, so a deleted task's
 id never comes back. The list id is `CLAUDE_CODE_TASK_LIST_ID`
-(`SXH_TASK_LIST_ID`) when set, else the main session's id. Deleting a
+(`SXH_TASK_LIST_ID`) when set, else the team's name for a session of an
+agent team (`session-<id8>`, [agents.md §7](agents.md#7-agent-teams)), else the main
+session's id. Deleting a
 session removes its list; `cleanupPeriodDays` sweeps lists of sessions
 that are gone.
 

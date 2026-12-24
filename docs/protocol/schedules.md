@@ -2,7 +2,8 @@
 
 Area BE-E1. Schedules and goals are durable session state owned by the
 daemon: they fire and evaluate with no client attached and survive a
-daemon restart.
+daemon restart (except a `CronCreate` job made without `durable`, which
+is session-only as in Claude Code and ends with the restart).
 
 Feature strings (`runtime.capabilities.features`):
 
@@ -160,7 +161,7 @@ the user stopped it:
 | Event | Payload |
 |---|---|
 | `schedule.created` | `{schedule_id, session_id, schedule: Schedule}` |
-| `schedule.updated` | `{schedule_id, session_id, changed: {enabled?, prompt?}, next_run_at?}` |
+| `schedule.updated` | `{schedule_id, session_id, changed: {enabled?, prompt?, skipped_count?}, next_run_at?, reason?}` (`skipped_count` with `reason`: a run that came due while the daemon was down was skipped) |
 | `schedule.deleted` | `{schedule_id, session_id}` |
 | `schedule.fired` | `{schedule_id, session_id, turn_id, run_count, next_run_at?}` |
 | `schedule.ended` | `{schedule_id, session_id, reason, run_count, detail?}` |
@@ -168,16 +169,27 @@ the user stopped it:
 
 ### Agent tool `ScheduleWakeup`
 
-`{delay_seconds: int (1 … 86400), prompt: string}` (effects: agent)
-creates a one-shot schedule (`created_by: "agent"`) for the calling
-session: after the delay `prompt` comes back to the agent as a turn.
-This is the self-paced loop: the agent decides when it runs next. The
-result names the schedule id and the due time. While the calling session
-has running **background subagents** the call is refused (`IsError`,
-`data.reason: "background_agents_running"`, `data.running: N`): each
-child's completion notification starts the next turn by itself, so a
-wake-up to check on them only adds turns. A pending wake-up is cancelled
-by the user's interrupt and held while a turn runs (above).
+`{delaySeconds: number, reason: string, prompt: string}` or `{stop:
+true}` (Claude Code's schema; `delay_seconds` of sxh 0.1.34 is still
+accepted; effects: agent) creates a one-shot schedule (`created_by:
+"agent"`) for the calling session: after the delay, clamped to 60 … 3600
+seconds, `prompt` comes back to the agent as a turn. This is the
+self-paced loop: the agent decides when it runs next. A new wake-up
+replaces the session's pending one; `stop: true` cancels it. The
+result names the schedule id and the due time. Refusals (`IsError`):
+
+- a delay under 1200 seconds while the calling session has running
+  **background subagents** (`data.reason: "background_agents_running"`,
+  `data.running: N`): each child's completion notification starts the
+  next turn by itself, so a wake-up to check on them only adds turns;
+- a call from a subagent or a teammate (`data.reason:
+  "not_main_conversation"`, Claude Code 2.1.347): only the main
+  conversation schedules a wake-up;
+- a session whose scheduled tasks are off (`data.reason:
+  "scheduled_tasks_off"`, see `CLAUDE_CODE_DISABLE_CRON` below).
+
+A pending wake-up is cancelled by the user's interrupt and held while a
+turn runs (above).
 
 The result data carries Claude Code's output fields next to sxh's own:
 `scheduledFor` (when it fires, Unix milliseconds), `clampedDelaySeconds`
@@ -190,29 +202,33 @@ cancelledWakeups: N`. sxh's keys stay: `schedule_id`, `next_run_at`,
 ### Agent tools `CronCreate`, `CronList`, `CronDelete` (BG-22)
 
 Claude Code's CronCreate, CronList and CronDelete over the same
-schedules, for the calling session only (a subagent's calls act on the
-subagent's own session). These are the only recurring-schedule agent
+schedules, for the calling session only (a subagent's calls act on its
+main conversation's jobs; a teammate has its own). These are the only recurring-schedule agent
 tools; the description tells the model never to use them to wait for
 subagents it started. Feature string: `cron_tools`.
 
-- `CronCreate {cron: string, prompt: string, recurring?: bool = true}`
-  (effects: agent). `cron` is a 5-field expression in the daemon's local
+- `CronCreate {cron: string, prompt: string, recurring?: bool = true,
+  durable?: bool = false}` (effects: agent). Without `durable` the job
+  is session-only, as in Claude Code: it ends (`cancelled`) when the
+  daemon restarts (`created_by: "agent"`; `"agent_durable"` with it). `cron` is a 5-field expression in the daemon's local
   time zone. A recurring job fires on every match until deleted or
   expired (`schedules.default_expiry`, 30 days); `recurring: false`
   fires once at the next match (`max_runs: 1`) and then ends. Result:
-  `Scheduled recurring job <id> (<when>). Next run: <time>. Kept by
-  sxh-daemon (...). Auto-expires after 30 days. Use cron_delete to
-  cancel sooner.` or `Scheduled one-shot task <id> (...) ... It will fire
+  `Scheduled recurring job <id> (<when>). Next run: <time>.
+  Session-only (not kept across a restart, dies when sxh-daemon exits).
+  Auto-expires after 30 days. Use CronDelete to cancel sooner.`
+  (`Persisted by sxh-daemon (survives restarts)` for a durable job) or `Scheduled one-shot task <id> (...) ... It will fire
   once then auto-delete.`; data `{id, cron, human_schedule, recurring,
-  durable: true, next_run_at?, expires_at?}`. Errors use Claude Code's
+  durable, next_run_at?, expires_at?}`. Errors use Claude Code's
   words: `Invalid cron expression '<c>'. Expected 5 fields: M H DoM Mon
   DoW.`, `Cron expression '<c>' does not match any calendar date in the
   next year.`, `Too many scheduled jobs (max N). Cancel one first.`
 - `CronList {}` (effects: read) lists the session's live schedules
   (cron jobs, `/loop` intervals and wake-ups): `<id> — <when>
-  (recurring|one-shot), next run <time>: <prompt>` per line, or `No
+  (recurring|one-shot), next run <time>: <prompt>` per line (with
+  `[session-only]` or `[paused]` after the kind), or `No
   scheduled jobs.`; data `{jobs: [{id, human_schedule, recurring, prompt,
-  enabled, next_run_at?}]}`.
+  enabled, durable, next_run_at?}]}`.
 - `CronDelete {id}` (effects: agent) deletes one of the session's
   schedules: `Cancelled job <id>.`, or `No scheduled job with id '<id>'`.
 
@@ -412,8 +428,9 @@ a fallback; anything else is an evaluator error, never "met").
 
 ### Goals the model proposes (setting `modelProposedGoals`)
 
-The main thread of an interactive session (`session.create {interactive:
-true}`) gets three tools, Claude Code 2.1.337's, under its names:
+With `goals.model_tools` on (off by default, as Claude Code 2.1.346
+offers them only behind a server flag), the main thread of an interactive
+session (`session.create {interactive: true}`) gets three tools, Claude Code 2.1.337's, under its names:
 
 - `SetGoal {condition, ask_user?}` (legacy alias ProposeGoal) sets the
   goal (`set_by` `model:<turn id>`, no start turn: the turn already running
@@ -545,7 +562,8 @@ the session's turns since `goal.set` and of `goal.evaluated.usage`
     "model": "",
     "max_iterations": 0,
     "eval_timeout": "60s",
-    "checkin_interval": "30m"
+    "checkin_interval": "30m",
+    "model_tools": false
   }
 }
 ```
