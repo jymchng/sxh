@@ -35,11 +35,11 @@ func TestLaunchConfigRole(t *testing.T) {
 			t.Errorf("role %s, %v: sent as %s (mcp_non_interactive kept: %v), want %s (%v)", c.role, c.changes, got, kept, c.want, c.kept)
 		}
 	}
-	denied := &daemonlink.RPCError{Method: "session.configure", Code: -32003, Message: "denied", Data: "approver role required to give a session MCP servers"}
+	denied := &daemonlink.RPCError{Method: "session.configure", Code: -32004, Message: "denied", Data: "approver role required to give a session MCP servers"}
 	if got := withDetail(fmt.Errorf("wrapped: %w", denied)); got != "denied: approver role required to give a session MCP servers" {
 		t.Errorf("withDetail = %q", got)
 	}
-	if got := withDetail(&daemonlink.RPCError{Code: -32003, Message: "denied"}); got != "denied" {
+	if got := withDetail(&daemonlink.RPCError{Code: -32004, Message: "denied"}); got != "denied" {
 		t.Errorf("withDetail without data = %q", got)
 	}
 }

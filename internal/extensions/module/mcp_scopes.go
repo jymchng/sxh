@@ -268,7 +268,7 @@ func (m *Module) registerMCPConfig(s *application.Services) {
 		// A stdio server is a program the daemon starts: the right to
 		// add one is the right to approve what the session runs.
 		if !approver(ctx) {
-			return application.NewCodedError(-32003, "denied", "approver role required to give a session MCP servers")
+			return application.NewCodedError(codeDenied, "denied", "approver role required to give a session MCP servers")
 		}
 		if len(c.Value) > maxMCPConfig {
 			return errors.New("the MCP configuration is larger than 1 MiB")
@@ -284,7 +284,7 @@ func (m *Module) registerMCPConfig(s *application.Services) {
 			}
 		}
 		if _, present := m.mcpStore(c.Session.WorkspacePath).EnterprisePresent(); present && len(defs) > 0 {
-			return application.NewCodedError(-32003, "denied", mcp.ErrDynamicWithEnterprise.Error())
+			return application.NewCodedError(codeDenied, "denied", mcp.ErrDynamicWithEnterprise.Error())
 		}
 		return nil
 	})
@@ -295,7 +295,7 @@ func (m *Module) registerMCPConfig(s *application.Services) {
 			return nil
 		case "true":
 			if _, present := m.mcpStore(c.Session.WorkspacePath).EnterprisePresent(); present {
-				return application.NewCodedError(-32003, "denied", mcp.ErrStrictWithEnterprise.Error())
+				return application.NewCodedError(codeDenied, "denied", mcp.ErrStrictWithEnterprise.Error())
 			}
 			return nil
 		}
@@ -309,7 +309,7 @@ func (m *Module) registerMCPConfig(s *application.Services) {
 		case "true":
 			// It approves the project's pending servers for the session.
 			if !approver(ctx) {
-				return application.NewCodedError(-32003, "denied", "approver role required: a non-interactive session uses the project's MCP servers without asking")
+				return application.NewCodedError(codeDenied, "denied", "approver role required: a non-interactive session uses the project's MCP servers without asking")
 			}
 			return nil
 		}
@@ -702,3 +702,7 @@ func (m *Module) dropSelection(_ context.Context, env events.Envelope) {
 	delete(m.sels, env.SessionID)
 	m.mu.Unlock()
 }
+
+// codeDenied is the protocol's "denied" (-32004, docs/protocol.md).
+// These refusals carried -32003, the timeout code.
+const codeDenied = -32004
