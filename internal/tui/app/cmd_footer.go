@@ -242,7 +242,7 @@ func init() {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
 		st := foot(m)
-		next := hub.NextLinger(m.panelSession(), m.now) // a finished row leaves
+		next := hub.NextLinger(m.panelSession(), m.now)              // a finished row leaves
 		idle := st.hidden.Next(m.panelSession(), m.viewing(), m.now) // an idle teammate's row leaves
 		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil, idle, hub.NextSubagentsHint(m.panelSession(), m.panelRows(), m.now)} {
 			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
