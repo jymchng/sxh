@@ -15,22 +15,25 @@ import (
 // killed or lost (lost = it was running when the daemon went away;
 // show it as interrupted).
 type Process struct {
-	ID           string     `json:"id"`
-	SessionID    string     `json:"session_id"`
-	TurnID       string     `json:"turn_id,omitempty"`
-	CallID       string     `json:"call_id,omitempty"`
-	Name         string     `json:"name,omitempty"`
-	Command      string     `json:"command"`
-	Cwd          string     `json:"cwd"`
-	StartedBy    string     `json:"started_by"` // agent | user | monitor
-	PID          int        `json:"pid"`
-	Status       string     `json:"status"`
-	ExitCode     *int       `json:"exit_code,omitempty"`
-	Signal       string     `json:"signal,omitempty"`
-	Detail       string     `json:"detail,omitempty"`
-	NotifyOnExit bool       `json:"notify_on_exit"`
-	Promoted     bool       `json:"promoted,omitempty"`
-	OutputBytes  int64      `json:"output_bytes"`
+	ID           string `json:"id"`
+	SessionID    string `json:"session_id"`
+	TurnID       string `json:"turn_id,omitempty"`
+	CallID       string `json:"call_id,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Command      string `json:"command"`
+	Cwd          string `json:"cwd"`
+	StartedBy    string `json:"started_by"` // agent | user | monitor
+	PID          int    `json:"pid"`
+	Status       string `json:"status"`
+	ExitCode     *int   `json:"exit_code,omitempty"`
+	Signal       string `json:"signal,omitempty"`
+	Detail       string `json:"detail,omitempty"`
+	NotifyOnExit bool   `json:"notify_on_exit"`
+	Promoted     bool   `json:"promoted,omitempty"`
+	OutputBytes  int64  `json:"output_bytes"`
+	// LogTruncated: older output was dropped from the log
+	// (processes.log_cap_bytes); offsets still count from the start.
+	LogTruncated bool       `json:"log_truncated,omitempty"`
 	LogPath      string     `json:"log_path"`
 	RuntimeMS    int64      `json:"runtime_ms"`
 	StartedAt    time.Time  `json:"started_at"`
