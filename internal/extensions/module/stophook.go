@@ -3,7 +3,6 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -62,8 +61,17 @@ func (m *Module) stopChain(ctx context.Context, turnID string) (active bool, blo
 // with its stderr, a prompt or agent hook with its prompt; a JSON answer
 // ({"decision": "block", "reason": …}) gives its reason alone, and errs
 // has a line of it that names the command, for the turn's announcements.
-func stopFeedback(res hooks.Result) (blocks, errs []string) {
-	add := func(text string) { blocks = append(blocks, hookfeedback.Reminder("Stop hook feedback:\n"+text)) }
+func stopFeedback(res hooks.Result) (blocks, errs []string) { return eventFeedback(hooks.Stop, res) }
+
+// eventFeedback is stopFeedback under the event's own name: Claude Code
+// builds a blocking Stop, TeammateIdle, TaskCreated and TaskCompleted
+// hook's message alike, as "<event> hook feedback:\n" and the hook's
+// error (2.1.337 bundle: rEs, used by Jdo and nCa), and gives it to the
+// model as hook text.
+func eventFeedback(event string, res hooks.Result) (blocks, errs []string) {
+	add := func(text string) {
+		blocks = append(blocks, hookfeedback.Reminder(event+" hook feedback:\n"+text))
+	}
 	for _, o := range res.Outcomes {
 		if !o.Blocked {
 			continue
@@ -74,7 +82,7 @@ func stopFeedback(res hooks.Result) (blocks, errs []string) {
 			add("[" + o.Hook.Prompt + "]: " + msg)
 		case o.JSON && msg != "":
 			add(msg)
-			errs = append(errs, "Stop hook blocking error from command: \""+o.Hook.Label()+"\": "+msg)
+			errs = append(errs, event+" hook blocking error from command: \""+o.Hook.Label()+"\": "+msg)
 		case msg == "":
 			add("[" + o.Hook.Label() + "]: No stderr output")
 		default:
@@ -123,24 +131,6 @@ func (m *Module) stopHookInput(ctx context.Context, sessionID, turnID, lastMessa
 		SessionID: sessionID, TurnID: turnID, StopHookActive: &active, LastMessage: lastMessage,
 		BackgroundTasks: &tasks, SessionCrons: &schedules,
 	}))
-}
-
-// hookFeedback is Claude Code's "<event> hook feedback:" input.
-func hookFeedback(event string, res hooks.Result) string {
-	var lines []string
-	for _, o := range res.Outcomes {
-		if o.Blocked {
-			msg := strings.TrimSpace(o.Message)
-			if msg == "" {
-				msg = "No stderr output"
-			}
-			lines = append(lines, fmt.Sprintf("[%s]: %s", o.Hook.Command, msg))
-		}
-	}
-	if len(lines) == 0 {
-		lines = append(lines, res.Reason)
-	}
-	return event + " hook feedback:\n" + strings.Join(lines, "\n")
 }
 
 // stopPrevented reports a Stop hook that answered continue: false:
@@ -200,8 +190,11 @@ func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, 
 
 // teammateIdle runs TeammateIdle hooks when an agent-team teammate's
 // turn completed (AGENT-16): exit code 2 keeps the teammate working,
-// the hook's message as its next input (Claude Code 2.1.339);
-// continue: false ends it ("TeammateIdle hook prevented continuation").
+// the hook's message as its next input, and the lead hears nothing
+// until the teammate really stops (Claude Code 2.1.337: the hooks run
+// in the teammate's stop phase, before its idle notification);
+// continue: false lets it go idle whatever the other hooks said
+// ("TeammateIdle hook prevented continuation").
 func (m *Module) teammateIdle(ctx context.Context, snap *snapshot, end agent.TurnEnd) {
 	if end.Err != nil || m.app.Agents() == nil {
 		return
@@ -223,8 +216,8 @@ func (m *Module) teammateIdle(ctx context.Context, snap *snapshot, end agent.Tur
 	if m.stopCapReached(ctx, end.SessionID, end.TurnID, n) {
 		return
 	}
-	err := m.app.Agents().ContinueRun(ctx, end.SessionID, end.TurnID, hookFeedback(hooks.TeammateIdle, res),
-		map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": end.TurnID})
+	blocks, _ := eventFeedback(hooks.TeammateIdle, res)
+	err := m.app.Agents().ContinueRun(ctx, end.SessionID, end.TurnID, strings.Join(blocks, ""), stopMeta(n, end.TurnID, blocks, nil))
 	if err != nil {
 		m.app.Logger().Warn("hooks: continue after a blocking TeammateIdle hook", "session", end.SessionID, "err", err)
 	}
