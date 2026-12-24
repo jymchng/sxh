@@ -40,6 +40,13 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage_until_turn` | `until_turn` of `session.usage`: the report as of the end of one of the session's turns |
 | `model_aliases` | Claude Code's model aliases (`sonnet`, `opus`, `haiku`, `fable`, `best`, `sonnet[1m]`, `opus[1m]`, `fable[1m]`, `haiku[1m]`, `opusplan`, `opusplan[1m]`, `default`) resolve on an anthropic provider as Claude Code 2.1.351 resolves them; `model.list` lists the family rows (`source: "alias"`, `resolved`) and reports `session.configured` for any chosen model (below, "Claude Code's model aliases") |
 | `usage_attribution` | `runtime.usage {attribution: true, session_id?}` returns `attribution`: what contributed to the usage, by behaviour, skill, agent type, plugin, MCP server and schedule |
+| `usage_web_search` | `web_search_requests` in `UsageTotals` and in `usage.recorded` |
+| `usage_safety_stops` | `safety_stops` in `UsageTotals`: the responses the model's safeguards stopped |
+| `prompt_cache` | `cache_write_1h_tokens` in `usage.recorded`, priced by `pricing.cache_write_1h_per_mtok` |
+| `session_fast_mode_state` | `model.list {session_id}` `session.fast_mode_state` and `fast_mode_disabled_reason` (below, "Fast mode") |
+
+The area also registers `model_notice` ([settings](settings.md)) and
+`api_system_items` ([protocol](../protocol.md)).
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
 
@@ -49,7 +56,8 @@ free. Line counts exist only for edits whose delta is derivable.
 |---|---|---|---|
 | `model.list` | `{session_id?, refresh?, provider?}` | `ModelList` | observer |
 | `session.usage` | `{session_id, include_children?, until_turn?}` | `SessionUsage` | observer |
-| `runtime.usage` | `{since?}` | `RuntimeUsage` | observer |
+| `runtime.usage` | `{since?, stats?, timezone?, attribution?, session_id?}` | `RuntimeUsage` | observer |
+| `session.fast_mode` | `{session_id, mode}` | below, "Fast mode" | controller |
 | `session.configure` | `{session_id, provider?, model?, effort?, …}` | `Session` | controller (core method; this area validates the keys) |
 | `turn.submit` | `{…, effort?}` | `Turn` | controller (core method; `effort` added here) |
 
@@ -92,6 +100,14 @@ free. Line counts exist only for edits whose delta is derivable.
   omitted. Discovery fills them for configured entries that leave them
   unset.
 - `default: true` marks each provider's default model.
+- `pricing.cache_write_1h_per_mtok`: the price of cache writes with the
+  one-hour lifetime; omitted when it is the five-minute price.
+- `rejects_disabled_thinking` (feature `thinking_toggle`): the model
+  cannot turn thinking off; omitted when false.
+- `effort_cost_index`: the relative cost of each effort level, when the
+  model's configuration gives it (`effortCostIndex`); `max_effort`
+  (with `session_id` only): the ceiling the session's `maxEffortLevel`
+  setting puts on the model.
 - `providers[].base_url`: the endpoint the adapter calls: the configured
   `base_url`, else the adapter default (`https://api.openai.com/v1`,
   `https://api.anthropic.com`), with user info, query and fragment
@@ -151,6 +167,11 @@ free. Line counts exist only for edits whose delta is derivable.
   (`effortLevel`), `cap` (clamped by `maxEffortLevel`) or `locked`
   (`lockedEffortLevel` of the managed settings, which wins over every
   other source).
+  `effort_env` is the value of `CLAUDE_CODE_EFFORT_LEVEL` in the
+  session's environment when it sets the effort (a level, `auto` or
+  `unset`; any other value is ignored and absent), over `effort`, and
+  `effort_env_level` the level it means (`auto` for the model's
+  default).
   `key_fingerprint` and `key_fingerprint_at_start` (feature
   `api_key_fingerprint`) are short salted hashes (12 hex digits, never
   the key) of the API key the session's provider sends now and of the
@@ -339,6 +360,7 @@ does not list `xhigh`.
 | `api_ms` | time spent in model calls (request to end of stream, successful attempt) |
 | `requests` | completed model calls that reported usage |
 | `web_search_requests` | web searches the providers ran for those calls (the WebSearch side requests; Anthropic `usage.server_tool_use.web_search_requests`, at least one per search); omitted when 0; feature `usage_web_search` |
+| `safety_stops` | the calls whose response the model's safeguards stopped (stop reason `refusal`); omitted when 0; feature `usage_safety_stops` |
 
 Each `by_model[]` row also carries its **cost basis** (SESS-27):
 `cost_basis` is `configured` (every request priced from the config price
@@ -465,7 +487,10 @@ Code 2.1.337 keeps for its `/usage` line and its status line
   `auto_mode_changed`, `effort_changed`, `thinking_mode_changed`,
   `thinking_display_changed`, `extra_body_changed`,
   `defer_loading_changed`, `messages_rewritten`, `ttl_expired_5m`,
-  `ttl_expired_1h`, `likely_server_side`, `unknown`.
+  `ttl_expired_1h`, `likely_server_side`, `unknown`. With
+  `tools_changed` it has `tools_added` and `tools_removed`, with
+  `system_prompt_changed` `system_char_delta` (the change of the system
+  prompt's length in characters).
 - `hit_ratio` is cache reads over all input tokens (null before any
   input); `recache_tokens_if_cold` is what the next request re-caches if
   the cache is cold by then (null right after a compaction).
@@ -519,7 +544,10 @@ model tier), are approximate and overlap.
 
 `behaviors[].key` is one of `cache_miss`, `long_context`,
 `subagent_heavy`, `high_parallel`, `cron`, `max_effort`, `workflow`,
-`always_on_context`, `large_tool_results`. `text` is the breakdown as
+`always_on_context`, `large_tool_results`. A `loops[]` row has `cron`
+or `interval_s` (a schedule that repeats by interval), `dynamic: true`
+for a wake-up the model sets each time, and `last_run_at` (Unix
+seconds). `text` is the breakdown as
 plain text in Claude Code's wording (its text `/usage`): the `Last 24h`
 and `Last 7d · N requests · M sessions` blocks, each with its
 recommendations and its `Top skills`, `Top subagents`, `Top plugins` and
