@@ -181,6 +181,12 @@ func TestTaskHooksNameTheTeammate(t *testing.T) {
 			line += " by " + name.(string)
 		}
 		got = append(got, line)
+		if in["hook_event_name"] == "TeammateIdle" {
+			// The end of the first turn. A second one follows: taking
+			// task 2 mailed the teammate its own task_assignment, as in
+			// Claude Code, and its hooks may be in the log already.
+			break
+		}
 	}
 	want := []string{
 		"TaskCreated #1", // the lead's own conversation: no teammate fields
