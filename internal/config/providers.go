@@ -66,9 +66,12 @@ type ProviderConfig struct {
 	AllowedModels []string `json:"allowed_models,omitempty"`
 	// APIKeyHelper is a shell command that prints the provider's API key
 	// (Claude Code's apiKeyHelper, per provider). It runs when the key
-	// is first needed, again after APIKeyHelperTTL (default 5m) and
-	// after a request the endpoint refused as unauthorised. It replaces
-	// api_key_env.
+	// is first needed, again once the key is older than APIKeyHelperTTL
+	// (else CLAUDE_CODE_API_KEY_HELPER_TTL_MS in milliseconds, else 5m;
+	// the old key serves while the command runs) and at once after a
+	// request the endpoint refused as unauthorised. A provider with a
+	// helper does not read api_key_env or a stored key
+	// (application.providerKey).
 	APIKeyHelper    string   `json:"api_key_helper,omitempty"`
 	APIKeyHelperTTL Duration `json:"api_key_helper_ttl,omitempty"`
 	// CustomHeadersHelper is a shell command that prints a JSON object
@@ -84,10 +87,11 @@ type ProviderConfig struct {
 	// docs/cc-parity/prompt-caching.md "Beyond Claude Code").
 	//
 	// CacheControl sends Claude Code's cache_control breakpoints on the
-	// content parts of the chat messages, for the Claude (and Gemini)
-	// models of gateways such as LiteLLM and OpenRouter, which cache only
-	// what is marked: "auto" (default) for the model ids known to need
-	// and take them, true for every model, false never. A model's own
+	// content parts of the chat messages, for the Claude models of
+	// gateways such as LiteLLM and OpenRouter, which cache only what is
+	// marked: "auto" (default) for the model ids that contain "claude"
+	// (providers.NeedsCacheControl; Gemini models are left out, they
+	// cache implicitly), true for every model, false never. A model's own
 	// cacheControl (models[]) overrides it.
 	CacheControl AutoBool `json:"cache_control,omitempty"`
 	// PromptCacheKey sends OpenAI's prompt_cache_key (the session's

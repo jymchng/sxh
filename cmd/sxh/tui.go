@@ -222,7 +222,9 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	o.print = p.Has("print")
 	// Flags Claude Code reads from argv outside its option table
 	// (2.1.339, captured). --teammate-mode, --task-budget and
-	// --messaging-socket-path are accepted: sxh has no agent teams and
+	// --messaging-socket-path are accepted here without an effect of
+	// their own: the TUI reads --teammate-mode from the command line
+	// for its agent teams (internal/tui/app/teammate_panes.go), sxh has
 	// no task budget, and its sessions message through sxh-daemon.
 	if p.Has("handle-uri") {
 		// dispatch handles --handle-uri <uri> before the options are parsed;

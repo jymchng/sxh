@@ -1,8 +1,10 @@
-// Package hooks runs user-configured hook commands at fixed points of a
-// session (PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart,
-// SessionEnd, Notification, SubagentStart, SubagentStop, PreCompact,
-// PostCompact, InstructionsLoaded, ConfigChange). A hook is a shell command that receives a
-// JSON payload on stdin; its exit code and optional JSON on stdout decide
+// Package hooks runs user-configured hooks at fixed points of a session:
+// Claude Code 2.1.337's events (Events lists them all: PreToolUse,
+// PostToolUse, UserPromptSubmit, Stop, SessionStart, SessionEnd, ...,
+// TeammateIdle, TaskCreated, TaskCompleted, MessageDisplay). A hook's
+// handler is a shell command (the default), an HTTP request, a model
+// prompt, an agent or an MCP tool (Hook.Type). A command receives a JSON
+// payload on stdin; its exit code and optional JSON on stdout decide
 // whether the action continues.
 //
 // The package is pure mechanism: which hooks apply (user config, trusted

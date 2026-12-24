@@ -70,7 +70,9 @@ type Remote struct {
 	URL string `json:"url"`
 	// TokenEnv names the environment variable of the local daemon that
 	// holds the bearer token of the remote daemon (one of its
-	// auth.tokens, role controller or admin).
+	// auth.tokens, role approver or admin, so the local session can
+	// answer the agent's permission prompts; with controller the agent
+	// runs and its prompts stay with the remote daemon).
 	TokenEnv string `json:"token_env,omitempty"`
 	// TokenHelper is a shell command that prints the token on stdout
 	// (a password manager, a secret store). Tokens are never written in
