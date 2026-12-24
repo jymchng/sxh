@@ -11,6 +11,8 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/teammode"
+	"github.com/sxh-io/sxh/internal/teams"
 )
 
 // Session configuration keys settable through session.configure. They
@@ -395,6 +397,21 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	return s.SessionConfigureWith(ctx, sessionID, changes, by, ConfigureOptions{})
 }
 
+// daemonConfigKeys are the session config keys only sxh-daemon writes
+// after a session's creation (sessionConfigureDaemon).
+var daemonConfigKeys = map[string]bool{teammode.KeyOwn: true, teammode.KeyPicked: true, teammode.KeyLead: true}
+
+// sessionConfigureDaemon is SessionConfigure for sxh-daemon's own
+// changes: the daemon-managed keys are accepted; the other keys are
+// validated as a client's.
+func (s *Services) sessionConfigureDaemon(ctx context.Context, sessionID string, changes map[string]string, by string) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	_, err := s.askActor(ctx, sessionID, cmdConfigure{changes: changes, by: by, daemon: true})
+	return err
+}
+
 // SessionConfigureWith is SessionConfigure with options.
 func (s *Services) SessionConfigureWith(ctx context.Context, sessionID string, changes map[string]string, by string, opts ConfigureOptions) (*session.Session, error) {
 	if len(changes) == 0 {
@@ -484,6 +501,9 @@ type cmdConfigure struct {
 	// actor, whose context does not carry the request's values.
 	caller    Caller
 	hasCaller bool
+	// daemon: sxh-daemon's own change; it may write the daemon-managed
+	// keys (daemonConfigKeys), which no client can set.
+	daemon bool
 }
 
 func (cmdConfigure) Type() string { return "session/configure" }
@@ -523,6 +543,9 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 	}
 	for _, k := range keys {
 		vs := validators[k]
+		if c.daemon && daemonConfigKeys[k] {
+			continue
+		}
 		if len(vs) == 0 {
 			return nil, fmt.Errorf("%w: unknown configuration key %q", ErrInvalidConfig, k)
 		}
@@ -555,6 +578,12 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			// names only (as shell.env_changed).
 			changed[k], _ = settings.RedactEnv(v)
 		}
+	}
+	if mode, ok := changed[ConfigPermissionMode].(string); ok && sess.Config[ConfigTeammate] != "" && c.by != teams.LeadName {
+		// A teammate's mode a person (or the teammate) changes becomes
+		// its own mode; the mode in force may be its lead's
+		// (agents_team_mode.go).
+		mode = teammateModePicked(sess.Config, current[ConfigPermissionMode], mode, changed)
 	}
 	if mode, ok := changed[ConfigPermissionMode].(string); ok && mode != "" {
 		if parsed, err := permissions.ParseMode(mode); err == nil {

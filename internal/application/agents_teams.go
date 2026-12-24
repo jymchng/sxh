@@ -78,9 +78,6 @@ type teamState struct {
 	// planWait: the plan approval request a teammate session waits on
 	// (agents_team_plans.go).
 	planWait map[string]planWait
-	// planHeld: teammate sessions a person put in plan mode; their plans
-	// are the lead's model's to review.
-	planHeld map[string]bool
 	// shownPlans: per lead session, the digest of each plan request it
 	// received, by request id.
 	shownPlans map[string]map[string]string
@@ -93,7 +90,6 @@ func (m *AgentsModule) teamStore() *teams.Store {
 		m.team.shutdown = map[string]string{}
 		m.team.exiting = map[string]bool{}
 		m.team.planWait = map[string]planWait{}
-		m.team.planHeld = map[string]bool{}
 		m.team.shownPlans = map[string]map[string]string{}
 	})
 	return m.team.store
@@ -274,7 +270,6 @@ func (m *AgentsModule) onTeamLeadGone(ctx context.Context, env events.Envelope) 
 	delete(m.team.shownPlans, env.SessionID)
 	for _, mem := range cfg.Members {
 		delete(m.team.planWait, mem.SessionID)
-		delete(m.team.planHeld, mem.SessionID)
 	}
 	m.team.mu.Unlock()
 }
@@ -362,6 +357,8 @@ func (m *AgentsModule) prepareTeammate(ctx context.Context, lead *session.Sessio
 	if m.planModeRequired(ctx, lead) {
 		cfg[ConfigPermissionMode] = string(permissions.ModePlan)
 	}
+	// From here it follows the lead's mode (agents_team_mode.go).
+	m.spawnTeammateMode(ctx, lead, cfg)
 	return team, color, nil
 }
 
@@ -369,7 +366,6 @@ func (m *AgentsModule) prepareTeammate(ctx context.Context, lead *session.Sessio
 func (m *AgentsModule) joinTeam(ctx context.Context, team *teams.Config, child *session.Session, def agents.Definition, name, color, model string, planRequired bool) {
 	m.team.mu.Lock()
 	delete(m.team.planWait, child.ID)
-	delete(m.team.planHeld, child.ID)
 	m.team.mu.Unlock()
 	cfg, err := m.teamStore().AddMember(team.Name, teams.Member{
 		AgentID: teams.AgentID(name, team.Name), Name: name, AgentType: def.Name, Color: color,
