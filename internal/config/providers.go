@@ -15,6 +15,12 @@ type Providers struct {
 	// the registry was detected from ANTHROPIC_API_KEY, OPENAI_API_KEY,
 	// a stored key or apiKeyHelper, or is the unconfigured placeholder.
 	Detected bool `json:"-"`
+	// Order lists the providers as the settings file names them. A bare
+	// model name that several providers list goes to the first of them
+	// in this order, at daemon start (the top-level "model") and for a
+	// session (providers.Catalog.ResolveRef) alike. Providers not named
+	// here (detected ones) follow in name order.
+	Order []string `json:"-"`
 }
 
 // ProviderConfig describes one provider adapter instance. Owned by the

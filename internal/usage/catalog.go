@@ -58,7 +58,7 @@ func BuildCatalogWithKeys(cfg *config.Config, hc *http.Client, addKey AddKeyFunc
 		}
 		specs = append(specs, spec)
 	}
-	return providers.NewCatalog(cfg.Providers.Default, specs...)
+	return providers.NewCatalog(cfg.Providers.Default, specs...).WithOrder(cfg.Providers.Order)
 }
 
 // ModelCachePath is the file a provider's discovered model listing is

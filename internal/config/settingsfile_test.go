@@ -425,3 +425,26 @@ func TestTopLevelAPIKeyHelper(t *testing.T) {
 		t.Fatalf("helper alone: default %q = %+v", cfg.Providers.Default, pc)
 	}
 }
+
+// The providers' file order is kept (Providers.Order): a bare model
+// name that several providers list goes to the first of them in the
+// file, and a session resolves it in the same order
+// (providers.Catalog.WithOrder).
+func TestSettingsKeepProviderFileOrder(t *testing.T) {
+	dir := isolate(t)
+	writeFile(t, filepath.Join(dir, "settings.json"), `{"model": "shared", "providers": {
+	  "main": {"type": "openai", "apiKeyEnv": "K", "models": ["m"]},
+	  "zeta": {"type": "openai", "apiKeyEnv": "K", "models": ["z", "shared"]},
+	  "alpha": {"type": "openai", "apiKeyEnv": "K", "models": ["a", "shared"]}
+	}}`)
+	cfg, err := LoadRuntime("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Providers.Order, ","); got != "main,zeta,alpha" {
+		t.Fatalf("order = %q", got)
+	}
+	if cfg.Providers.Default != "zeta" || cfg.Providers.Registry["zeta"].Model != "shared" {
+		t.Fatalf("default = %s/%s, want zeta/shared", cfg.Providers.Default, cfg.Providers.Registry[cfg.Providers.Default].Model)
+	}
+}
