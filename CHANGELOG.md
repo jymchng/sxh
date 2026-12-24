@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Agent teams: a teammate follows the lead's permission mode** when you switch the lead to accept edits, auto or bypass permissions later. A teammate in plan mode, or one you gave a stricter mode yourself, keeps its own. Shift+Tab in a teammate's view skips modes that would not hold.
+- **Agent teams: idle teammates take less room.** More than three fold into one `N idle agents` row (Enter opens it, Esc closes it), and idle rows leave the panel after 30 seconds. A teammate that waits for plan approval says `awaiting approval` and stays.
+- **Agent teams: `x` on an idle teammate stops it** and takes it off the team. Before, it only hid the row.
+- **`/list-agents`** and the ListAgents tool list teammates in a section of their own, `Teammates (N):`.
+- **Agent teams: hooks.** `TaskCompleted` hooks run when a teammate ends its turn with tasks in progress, and task hooks are told `teammate_name` and `team_name`.
+- **Security: `allowManagedPermissionRulesOnly` now also covers `allowed-tools`.** Since v0.1.51 (commands) and v0.1.62 (skills), the `allowed-tools` of any command or skill, a project's included, still gave permission under this managed setting. Now only those from the managed folder, sxh itself, and official or managed plugins do.
+- **Fixed:** the clean-up of old files could delete the folder and task list of an agent team whose session still exists.
+- **Documentation** checked against the code from end to end, with a new guide to agent teams in `docs/getting-started.md`.
+
 ## v0.1.120 — 2026-12-23 — messages to remote agents
 
 - **Messages to a running remote agent arrive.** Before, sxh said "Delivered" and the message was lost. When the agent has ended or its machine cannot be reached, sxh now says that the message was not delivered, and why.
