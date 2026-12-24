@@ -79,7 +79,7 @@ func (m *Model) subStatusCommand() string {
 // changed.
 func (m *Model) subStatusSchedule() {
 	st := subStatus(m)
-	rows := m.panelRows()
+	rows := m.panelAgents()
 	var ids []string
 	for _, a := range rows {
 		ids = append(ids, a.ChildID+":"+a.Status)
@@ -112,7 +112,7 @@ func (m *Model) subStatusFire() tea.Cmd {
 	if st.running || st.next.IsZero() || m.now.Before(st.next) {
 		return nil
 	}
-	rows := m.panelRows()
+	rows := m.panelAgents()
 	if len(rows) == 0 {
 		st.next = time.Time{}
 		return nil
