@@ -36,7 +36,4 @@ func TestMergeNeedsAuth(t *testing.T) {
 	if m := read(mergeNeedsAuth([]byte("{broken"), []string{"x"}, nil, 5)); len(m) != 1 || m["x"]["timestamp"] != 5 {
 		t.Fatalf("broken: %v", m)
 	}
-	if got := teamName("0f3a9c1e-aaaa-bbbb-cccc-000000000000"); got != "session-0f3a9c1e" {
-		t.Fatalf("team name %q", got)
-	}
 }

@@ -192,8 +192,6 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 		if json.Unmarshal(env.Payload, &p) == nil && p.Child != "" {
 			m.refreshSubagentMeta(ctx, p.Child)
 		}
-	case event.SubagentStarted:
-		m.writeTeam(ctx, env.SessionID)
 	case event.TodoUpdated:
 		m.writeTodos(env)
 	case event.ScheduleCreated, event.ScheduleUpdated, event.ScheduleDeleted, event.ScheduleFired, event.ScheduleEnded:
@@ -202,9 +200,6 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 		event.SessionCompleted, event.SessionArchived, event.SessionFailed:
 		m.recordProject(ctx, env.SessionID, env.Type)
 		m.mirrorSession(ctx, env.SessionID)
-	}
-	if env.Type == event.SubagentCompleted {
-		m.writeTeam(ctx, env.SessionID)
 	}
 	var ended *endedTurn
 	switch env.Type {

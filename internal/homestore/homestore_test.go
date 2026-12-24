@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -617,6 +618,62 @@ func TestRetentionSweep(t *testing.T) {
 	}
 }
 
+// The retention sweep keeps the folder and the task list of a live
+// session's agent team (named teams.Name: "session-" and the first eight
+// characters after "ses_"), however old; leftovers of teams whose
+// session is gone, and the folders the removed team mirror named
+// "session-ses_XXXX", go.
+func TestRetentionSweepKeepsLiveTeams(t *testing.T) {
+	t.Setenv("SXH_SETTINGS_USER_FILE", filepath.Join(t.TempDir(), "settings.json"))
+	e := setup(t, nil)
+	root := e.m.Layout().Root
+	team := teams.Name(e.sid)
+	if !strings.HasPrefix(e.sid, "ses_") || team != "session-"+e.sid[4:12] {
+		t.Fatalf("team of %s = %q", e.sid, team)
+	}
+	legacy := "session-" + e.sid[:8] // the removed mirror's name
+	past := time.Now().Add(-40 * 24 * time.Hour)
+	paths := map[string]string{
+		"live team":       filepath.Join(root, "teams", team),
+		"live task list":  filepath.Join(root, "tasks", team),
+		"own task list":   filepath.Join(root, "tasks", e.sid),
+		"mirror folder":   filepath.Join(root, "teams", legacy),
+		"ended team":      filepath.Join(root, "teams", "session-0f3a9c1e"),
+		"ended task list": filepath.Join(root, "tasks", "session-0f3a9c1e"),
+		"gone session":    filepath.Join(root, "tasks", "ses_0000000000000000000000ff"),
+	}
+	for _, p := range paths {
+		if err := os.MkdirAll(filepath.Join(p, "inboxes"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{filepath.Join(p, "config.json"), filepath.Join(p, "inboxes"), p} {
+			if filepath.Base(f) == "config.json" {
+				if err := os.WriteFile(f, []byte("{\"name\":\"kept\"}\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chtimes(f, past, past); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var res homestore.CleanupResult
+	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	for what, want := range map[string]bool{
+		"live team": true, "live task list": true, "own task list": true,
+		"mirror folder": false, "ended team": false, "ended task list": false, "gone session": false,
+	} {
+		if got := exists(paths[what]); got != want {
+			t.Errorf("%s after the sweep: exists=%v, want %v (%s)", what, got, want, paths[what])
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(paths["live team"], "config.json")); string(b) != "{\"name\":\"kept\"}\n" {
+		t.Fatalf("the live team's config changed: %q", b)
+	}
+}
+
 // STORE-11: without cleanupPeriodDays the default is Claude Code's 30
 // days; a configured longer period keeps what the default would delete;
 // and the sweep is paused, and not recorded, while a settings file has
@@ -829,35 +886,10 @@ func TestSubagentTranscriptAndMeta(t *testing.T) {
 		t.Fatalf("subagent has a top-level transcript: %v", matches)
 	}
 
-	// STORE-15: the session and its subagent are a team, in Claude
-	// Code's teams/session-<id8>/config.json.
-	team := filepath.Join(e.m.Layout().Root, "teams", "session-"+strings.ReplaceAll(e.sid, "-", "")[:8], "config.json")
-	var cfg struct {
-		Name          string `json:"name"`
-		LeadAgentID   string `json:"leadAgentId"`
-		LeadSessionID string `json:"leadSessionId"`
-		CreatedAt     int64  `json:"createdAt"`
-		Members       []struct {
-			AgentID   string `json:"agentId"`
-			Name      string `json:"name"`
-			AgentType string `json:"agentType"`
-			SessionID string `json:"sessionId"`
-			CWD       string `json:"cwd"`
-			JoinedAt  int64  `json:"joinedAt"`
-			IsActive  bool   `json:"isActive"`
-		} `json:"members"`
-	}
-	eventually(t, "team config", func() bool {
-		b, err := os.ReadFile(team)
-		if err != nil || json.Unmarshal(b, &cfg) != nil {
-			return false
-		}
-		return len(cfg.Members) == 2 && !cfg.Members[1].IsActive
-	})
-	if cfg.LeadSessionID != e.sid || cfg.LeadAgentID != cfg.Members[0].AgentID || cfg.Members[0].Name != "team-lead" ||
-		cfg.Members[1].SessionID != child || cfg.Members[1].AgentType == "" || cfg.Members[1].JoinedAt == 0 || cfg.CreatedAt == 0 ||
-		!strings.HasSuffix(cfg.Members[1].AgentID, "@"+cfg.Name) {
-		t.Fatalf("team = %+v", cfg)
+	// A plain subagent makes no team: Claude Code 2.1.337 writes a team
+	// config only for agent teams, and teams/ is the agents module's.
+	if ents, _ := os.ReadDir(filepath.Join(e.m.Layout().Root, "teams")); len(ents) != 0 {
+		t.Fatalf("a session with a plain subagent has a team folder: %v", ents)
 	}
 }
 

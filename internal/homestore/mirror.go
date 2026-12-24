@@ -231,93 +231,26 @@ func mergeNeedsAuth(old []byte, needs, others []string, nowMs int64) []byte {
 	return b
 }
 
-// ---- teams/<team>/config.json ----
+// ---- teams/ ----
+//
+// The agents module owns teams/<team>/ (internal/teams): the config and
+// mailboxes of a session's agent team. This package writes nothing
+// there. Until v0.1.120 it wrote a config.json of its own for every
+// session that started a plain subagent, in a folder named by
+// legacyTeamDir; Claude Code 2.1.337 has no such file (only its swarm
+// start writes a team config, and only a named teammate's spawn adds a
+// member), and the folder's name would now be a real team's.
 
-type teamMember struct {
-	AgentID   string `json:"agentId"`
-	Name      string `json:"name"`
-	AgentType string `json:"agentType,omitempty"`
-	Model     string `json:"model,omitempty"`
-	Prompt    string `json:"prompt,omitempty"`
-	JoinedAt  int64  `json:"joinedAt"`
-	CWD       string `json:"cwd"`
-	SessionID string `json:"sessionId,omitempty"`
-	IsActive  bool   `json:"isActive"`
-	// BackendType is how the member runs: always in the daemon's process.
-	BackendType string `json:"backendType,omitempty"`
-}
-
-type teamConfig struct {
-	Name          string       `json:"name"`
-	Description   string       `json:"description,omitempty"`
-	CreatedAt     int64        `json:"createdAt"`
-	LeadAgentID   string       `json:"leadAgentId"`
-	LeadSessionID string       `json:"leadSessionId"`
-	Members       []teamMember `json:"members"`
-}
-
-// teamName is Claude Code's name for the team of a session: "session-"
-// and the first eight characters of the session's id.
-func teamName(sessionID string) string {
+// legacyTeamDir is the folder the removed mirror used for a session:
+// "session-" and the first eight characters of the whole id, its "ses_"
+// prefix included. The folders left behind go with their session and
+// with the retention sweep.
+func legacyTeamDir(sessionID string) string {
 	id := strings.ReplaceAll(sessionID, "-", "")
 	if len(id) > 8 {
 		id = id[:8]
 	}
 	return "session-" + id
-}
-
-// teamLead is the member name of the session that leads its team.
-const teamLead = "team-lead"
-
-// writeTeam keeps teams/session-<id8>/config.json for a session that
-// started subagents: the lead and one member per subagent, as Claude
-// Code lists the members of an agent team. The file goes with the
-// session.
-func (m *Module) writeTeam(ctx context.Context, leadID string) {
-	lead, err := m.app.SessionGet(ctx, leadID)
-	if err != nil {
-		return
-	}
-	name := teamName(leadID)
-	cfg := teamConfig{
-		Name: name, Description: lead.Name, CreatedAt: lead.CreatedAt.UnixMilli(),
-		LeadAgentID: teamLead + "@" + name, LeadSessionID: leadID,
-		Members: []teamMember{{
-			AgentID: teamLead + "@" + name, Name: teamLead, AgentType: teamLead, JoinedAt: lead.CreatedAt.UnixMilli(),
-			CWD: lead.WorkspacePath, SessionID: leadID, IsActive: lead.Status == session.Active, BackendType: "in-process",
-		}},
-	}
-	rows, err := m.db.QueryContext(ctx, `SELECT r.child_session_id, r.description, r.subagent_type, r.model, r.status, r.started_at,
-		COALESCE(s.workspace_path,'') FROM subagent_runs r LEFT JOIN sessions s ON s.id = r.child_session_id
-		WHERE r.parent_session_id=? ORDER BY r.started_at, r.child_session_id`, leadID)
-	if err != nil {
-		return
-	}
-	for rows.Next() {
-		var child, desc, typ, model, status, cwd string
-		var started int64
-		if rows.Scan(&child, &desc, &typ, &model, &status, &started, &cwd) != nil {
-			continue
-		}
-		if typ == "" {
-			typ = "general-purpose"
-		}
-		cfg.Members = append(cfg.Members, teamMember{
-			AgentID: "agent-" + child + "@" + name, Name: "agent-" + shortOf(child), AgentType: typ, Model: model,
-			Prompt: clip(desc, 200), JoinedAt: ms(started), CWD: cwd, SessionID: child, IsActive: status == "running",
-			BackendType: "in-process",
-		})
-	}
-	_ = rows.Close()
-	if len(cfg.Members) == 1 {
-		return // no subagent: no team
-	}
-	b, _ := json.MarshalIndent(cfg, "", "  ")
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := writeIfChanged(m.layout.Join(teamsDir, name, "config.json"), append(b, '\n')); err != nil {
-		m.log.Warn("homestore: team", "session", leadID, "err", err)
-	}
 }
 
 // ---- image-cache/<session>/ ----
@@ -714,9 +647,6 @@ func (m *Module) mirrorSession(ctx context.Context, sessionID string) {
 	m.linkImages(ctx, sessionID)
 	m.writeMCPNeedsAuth(sess.WorkspacePath)
 	if sess.Kind == session.KindSubagent {
-		if sess.ParentSessionID != "" {
-			m.writeTeam(ctx, sess.ParentSessionID)
-		}
 		return
 	}
 	if sess.Metadata[session.MetaHubHolder] == "1" {
@@ -728,7 +658,7 @@ func (m *Module) mirrorSession(ctx context.Context, sessionID string) {
 // removeMirrors removes the files of this file kept for a session.
 func (m *Module) removeMirrors(sessionID string) {
 	_ = os.RemoveAll(m.layout.Join(sxhhome.ImageCacheDir, sessionID))
-	_ = os.RemoveAll(m.layout.Join(teamsDir, teamName(sessionID)))
+	_ = os.RemoveAll(m.layout.Join(teamsDir, legacyTeamDir(sessionID)))
 	_ = os.Remove(m.layout.Join(usageDataDir, sessionMetaDir, sessionID+".json"))
 	_ = os.Remove(m.layout.Join(usageDataDir, facetsDir, sessionID+".json"))
 }
