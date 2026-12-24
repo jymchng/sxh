@@ -552,7 +552,7 @@ func pathRuleCovering(rs RuleSet, q Query, tool, p string) *PolicyRule {
 		WorkspaceRoot: q.WorkspaceRoot, Home: q.Home, WorkingDirs: q.WorkingDirs,
 		Path: &tools.PathInfo{Given: p, Abs: p, Real: p, Outside: true, Write: tool != "Read"}}
 	named := func(r PolicyRule) bool {
-		return r.Effect == Allow && r.ResourcePattern != "" && r.ResourcePattern != "*"
+		return r.Effect == Allow && !r.NotInEffect && r.ResourcePattern != "" && r.ResourcePattern != "*"
 	}
 	if r := bestMatch(rs.All(), rq, named); r != nil {
 		return r

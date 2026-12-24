@@ -217,6 +217,9 @@ type Module struct {
 	// nestedSkills holds, per session, the nested folders whose skills a
 	// file of the session brought in (skills_session.go).
 	nestedSkills map[string][]string
+	// withheld lists, per session, the commands and skills whose
+	// allowed-tools were not applied (managed_grants.go).
+	withheld map[string][]string
 	// sandboxSeen marks the sessions in which the Bash sandbox was seen
 	// on; nestedWithheld those whose nested skills were not loaded for
 	// it (skills_session.go).
@@ -387,9 +390,15 @@ func (m *Module) Init(s *application.Services) error {
 		return text
 	})
 	s.SetTurnRules(m.turnRules)
+	s.SetCommandTrust(m.commandTrust) // managed_grants.go
 	s.SetUserInteraction(m.needsUser)
 	// A deleted session's MCP event subscriptions end without a notice.
-	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) { m.eventsDropSession(sess.ID) })
+	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
+		m.eventsDropSession(sess.ID)
+		m.mu.Lock()
+		delete(m.withheld, sess.ID)
+		m.mu.Unlock()
+	})
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {
@@ -767,6 +776,10 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	snap = m.withSessionSettings(vctx, sessionID, snap)
 	snap = m.withWorkflows(vctx, sessionID, snap)
 	snap = m.withBundled(vctx, sessionID, snap)
+	// Last: allowManagedPermissionRulesOnly takes the allowed-tools of
+	// every command and skill the steps above listed, but the trusted
+	// ones (managed_grants.go).
+	snap = m.withManagedGrants(vctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap

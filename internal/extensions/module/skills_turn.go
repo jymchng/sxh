@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -21,10 +22,14 @@ type turnSkill struct {
 	resolved    bool
 	model       string
 	allow, deny []string
+	// trusted: those of allow that hold under
+	// allowManagedPermissionRulesOnly (managed_grants.go).
+	trusted []string
 }
 
-// addTurnSkill applies a skill to a running turn.
-func (m *Module) addTurnSkill(turnID string, sk extensions.Skill) {
+// addTurnSkill applies a skill of a session's view to a running turn.
+func (m *Module) addTurnSkill(snap *snapshot, turnID string, sk extensions.Skill) {
+	trusted := m.trustedGrants(snap, sk)
 	if turnID == "" || (sk.Model == "" && len(sk.AllowedTools) == 0 && len(sk.DisallowedTools) == 0) {
 		return
 	}
@@ -35,6 +40,7 @@ func (m *Module) addTurnSkill(turnID string, sk extensions.Skill) {
 		ts.model = sk.Model
 	}
 	ts.allow = append(ts.allow, sk.AllowedTools...)
+	ts.trusted = append(ts.trusted, trusted...)
 	ts.deny = append(ts.deny, sk.DisallowedTools...)
 }
 
@@ -95,23 +101,25 @@ func (m *Module) turnSkillOf(ctx context.Context, sessionID, turnID string) turn
 		}
 		for _, c := range snap.commands {
 			if !found && c.Name == name {
-				sk, found = extensions.Skill{Name: c.Name, Model: c.Model, AllowedTools: c.AllowedTools}, true
+				sk, found = extensions.Skill{Name: c.Name, Model: c.Model, AllowedTools: c.AllowedTools, Withheld: c.Withheld,
+					Scope: c.Scope, Source: c.Source, Untrusted: c.Untrusted}, true
 			}
 		}
 	}
 	if !found || sk.Fork {
 		return cur
 	}
-	m.addTurnSkill(turnID, sk)
+	m.noteWithheld(sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld)
+	m.addTurnSkill(snap, turnID, sk)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return *m.turnSkillLocked(turnID)
 }
 
 // turnRules implements permissions.TurnRulesFunc.
-func (m *Module) turnRules(ctx context.Context, sessionID, turnID string) (allow, deny []string) {
+func (m *Module) turnRules(ctx context.Context, sessionID, turnID string) permissions.TurnRules {
 	ts := m.turnSkillOf(ctx, sessionID, turnID)
-	return ts.allow, ts.deny
+	return permissions.TurnRules{Allow: ts.allow, Deny: ts.deny, Trusted: ts.trusted}
 }
 
 // skillModelHook sends the turn's requests to the model its skill

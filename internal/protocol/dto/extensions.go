@@ -125,6 +125,23 @@ type CommandRender struct {
 	Stacked       []CommandRender `json:"stacked,omitempty"`
 	Arguments     string          `json:"arguments,omitempty"`
 	StackWarnings []string        `json:"stack_warnings,omitempty"`
+	// AllowedToolsIgnored is set when the command or skill declares
+	// allowed-tools that the session does not apply, because its managed
+	// settings set allowManagedPermissionRulesOnly and the command does
+	// not come from the managed folder, sxh itself or a managed or
+	// official plugin (feature allowed_tools_ignored). AllowedTools is
+	// then empty.
+	AllowedToolsIgnored *AllowedToolsIgnored `json:"allowed_tools_ignored,omitempty"`
+}
+
+// AllowedToolsIgnored names the allowed-tools a session does not apply:
+// Tools as the frontmatter wrote them, From the command as Claude Code
+// names it there ("/name (project)", "/name (<plugin>)"), Reason
+// "managed_rules_only".
+type AllowedToolsIgnored struct {
+	Tools  []string `json:"tools"`
+	From   string   `json:"from"`
+	Reason string   `json:"reason"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it

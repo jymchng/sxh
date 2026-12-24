@@ -525,6 +525,12 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 					tr.Metadata = map[string]string{}
 				}
 				tr.Metadata[turn.MetaCommandAllowedTools] = strings.Join(append(tr.CommandAllowedTools(), rules...), "\n")
+				// The rules that hold under
+				// allowManagedPermissionRulesOnly stay the trusted ones
+				// of each command.
+				if trusted := append(tr.CommandTrustedTools(), q.CommandTrustedTools()...); len(trusted) > 0 {
+					tr.Metadata[turn.MetaCommandTrustedTools] = strings.Join(trusted, "\n")
+				}
 				runningMeta = true
 			}
 		} else {

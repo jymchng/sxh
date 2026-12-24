@@ -109,7 +109,7 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 		}
 		out = append(out, extensions.Skill{
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
-			AllowedTools: c.AllowedTools, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			AllowedTools: c.AllowedTools, Withheld: c.Withheld, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
 		})
 	}
@@ -421,7 +421,14 @@ func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by 
 	n := 0
 	ctx = permissions.WithoutPrompt(ctx)
 	if len(allowed) > 0 {
-		ctx = permissions.WithCommandGrants(ctx, allowed)
+		// Under allowManagedPermissionRulesOnly the grants hold for a
+		// command or skill of a trusted source alone (managed_grants.go).
+		var trusted []string
+		if m.managedRulesOnly(ctx, sessionID) {
+			_, name, _ := strings.Cut(by, ":")
+			trusted = m.commandTrust(ctx, sessionID, []string{name})
+		}
+		ctx = permissions.WithTrustedCommandGrants(ctx, allowed, trusted)
 	}
 	return func(command string) (string, error) {
 		n++
@@ -636,7 +643,8 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if inCall {
 		// The skill's model and tool rules hold for the rest of the turn
 		// (Claude Code's contextModifier of the Skill tool).
-		l.m.addTurnSkill(cc.TurnID, sk)
+		l.m.noteWithheld(l.sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld)
+		l.m.addTurnSkill(l.snap, cc.TurnID, sk)
 	}
 	if inCall && l.sessionID != "" {
 		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, out.Dir, arguments, prompt)

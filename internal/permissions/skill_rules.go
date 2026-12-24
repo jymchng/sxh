@@ -3,6 +3,7 @@ package permissions
 import (
 	"context"
 	"encoding/json"
+	"slices"
 )
 
 // Skill permissions (Claude Code 2.1.339, captured):
@@ -27,20 +28,30 @@ func withoutPrompt(ctx context.Context) bool {
 	return v
 }
 
-// TurnRulesFunc returns the rules a turn's skills add while it runs, in
-// the settings syntax.
-type TurnRulesFunc func(ctx context.Context, sessionID, turnID string) (allow, deny []string)
+// TurnRules are the rules a turn's skills add while it runs, in the
+// settings syntax. Trusted lists those of Allow that come from a source
+// which keeps its allowed-tools under allowManagedPermissionRulesOnly
+// (command_rules.go); a rule that is not listed there grants nothing
+// under that setting.
+type TurnRules struct {
+	Allow, Deny []string
+	Trusted     []string
+}
+
+// TurnRulesFunc returns the rules a turn's skills add while it runs.
+type TurnRulesFunc func(ctx context.Context, sessionID, turnID string) TurnRules
 
 // SetTurnRules installs the source of the turns' skill rules.
 func (s *Service) SetTurnRules(f TurnRulesFunc) { s.turnRules = f }
 
 // skillRules parses a turn's skill rules as session rules of one
-// evaluation.
-func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc RuleContext) []PolicyRule {
+// evaluation. With managedOnly (allowManagedPermissionRulesOnly) the
+// allow rules that are not trusted are NotInEffect; the deny rules stay.
+func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc RuleContext, managedOnly bool) []PolicyRule {
 	if s.turnRules == nil {
 		return nil
 	}
-	allow, deny := s.turnRules(ctx, sessionID, turnID)
+	tr := s.turnRules(ctx, sessionID, turnID)
 	var out []PolicyRule
 	add := func(texts []string, effect Effect) {
 		for _, text := range texts {
@@ -50,12 +61,13 @@ func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc R
 			}
 			for _, r := range rules {
 				r.Source, r.ID = SourceSession, "skill:"+turnID
+				r.NotInEffect = managedOnly && effect == Allow && !slices.Contains(tr.Trusted, text)
 				out = append(out, r)
 			}
 		}
 	}
-	add(deny, Deny)
-	add(allow, Allow)
+	add(tr.Deny, Deny)
+	add(tr.Allow, Allow)
 	return out
 }
 

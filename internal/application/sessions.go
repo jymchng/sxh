@@ -44,6 +44,9 @@ type Services struct {
 	// request (SetCommandDescriber).
 	describerMu sync.Mutex
 	describer   CommandDescriber
+	// commandTrust: see SetCommandTrust (command_turn.go); guarded by
+	// describerMu.
+	commandTrust CommandTrustFunc
 	// slow are the sessions whose model is to hear of a slow command.
 	slow slowCommands
 	// messagesBefore delivers the messages of other agents sent to a

@@ -268,7 +268,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		return q, Verdict{}, rs, fmt.Errorf("permissions: load rules: %w", err)
 	}
 	if sessionID != "" {
-		rs.Session = append(rs.Session, s.commandRules(ctx, req.SessionID, req.TurnID, q.WorkspaceRoot)...)
+		// After the managed-rules-only filter of RuleSetFor: the rules of
+		// commands and skills carry their own mark (command_rules.go).
+		rs.Session = append(rs.Session, s.commandRules(ctx, req.SessionID, req.TurnID, q.WorkspaceRoot, q.ManagedRulesOnly)...)
 	}
 	return q, s.interactionFloor(ctx, sessionID, req.Tool, req.Input, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs))), rs, nil
 }

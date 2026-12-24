@@ -95,6 +95,19 @@ type RenderedCommand struct {
 	Stacked       []RenderedCommand `json:"stacked,omitempty"`
 	Arguments     string            `json:"arguments,omitempty"`
 	StackWarnings []string          `json:"stack_warnings,omitempty"`
+	// AllowedToolsIgnored is set when the command declares allowed-tools
+	// that the session does not apply (managed setting
+	// allowManagedPermissionRulesOnly; daemon feature
+	// allowed_tools_ignored). AllowedTools is then empty.
+	AllowedToolsIgnored *AllowedToolsIgnored `json:"allowed_tools_ignored,omitempty"`
+}
+
+// AllowedToolsIgnored names the allowed-tools a session does not apply:
+// From is the command ("/name (project)"), Reason "managed_rules_only".
+type AllowedToolsIgnored struct {
+	Tools  []string `json:"tools"`
+	From   string   `json:"from"`
+	Reason string   `json:"reason"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
