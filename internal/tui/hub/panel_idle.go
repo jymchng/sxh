@@ -32,11 +32,8 @@ func TeamIdle(a *state.Subagent) bool { return a != nil && teamIdle(a) }
 // awaitingPlan reports a teammate whose submitted plan waits for the
 // lead's answer: its row neither folds nor leaves, and its status
 // reads `awaiting approval`.
-//
-// The daemon does not tell the terminal yet: state.Subagent gains
-// AwaitingPlan with OWN-118's daemon part, and this function then
-// returns it.
-func awaitingPlan(a *state.Subagent) bool { return false }
+// The daemon says so with subagent.plan_approval.
+func awaitingPlan(a *state.Subagent) bool { return a.AwaitingPlan }
 
 // ownWork reports background work an idle teammate still runs.
 func ownWork(a *state.Subagent) bool {

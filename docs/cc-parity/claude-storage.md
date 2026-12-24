@@ -152,7 +152,7 @@ Claude Code's names:
   sessions/<short>.json  jobs/<short>/state.json  timeline.jsonl
   scheduled_tasks.json  stats-cache.json  mcp-needs-auth-cache.json
   usage-data/session-meta/<session>.json  usage-data/facets/
-  teams/session-<id8>/config.json  image-cache/<session>/<n>.<ext>
+  teams/session-<id8>/{config.json,inboxes/}  image-cache/<session>/<n>.<ext>
   ide/  cache/changelog.md  cache/model-catalog/
   backups/.sxh.json.backup.<ms>
   debug/  feedback-bundles/  tui/  .last-cleanup  daemon.log
@@ -209,7 +209,7 @@ whole layout, the global file included, is inside that directory.
 | `backups/.claude.json.backup.<ms>` | `backups/.sxh.json.backup.<ms>` | File, five kept. STORE-04 |
 | `settings.json`, `keybindings.json`, `themes/`, `agents/`, `commands/`, `skills/`, `output-styles/`, `rules/`, `plugins/` | Same names under `~/.sxh` | File. STORE-01 |
 | `CLAUDE.md` (user) | `AGENTS.md` | File |
-| `teams/` | `teams/session-<id8>/config.json`: the session and its subagents, from `subagent_runs` | Database + file. STORE-15 |
+| `teams/` | `teams/session-<id8>/` of an agent team: `config.json` and `inboxes/` (internal/teams). Nothing for plain subagents, as in Claude Code (since 2026-12-24) | File. STORE-15 |
 | `ide/` | `ide/`, empty: editor extensions write the lock files Claude Code reads there, and sxh has none | Directory. STORE-15 |
 | `cache/` | `cache/changelog.md` is sxh's built-in changelog; `cache/model-catalog/` is empty (sxh asks each provider for its models at need and keeps the answer in memory) | File. STORE-15 |
 | `stats-cache.json`, `usage-data/` | `stats-cache.json` (version 5, whole days) and `usage-data/session-meta/<session>.json`, from `conversation_items`, `usage_records`, `usage_line_changes`; `usage-data/facets/` is empty (it holds what `/insights` asks a model, and sxh has no `/insights`) | Database + file. STORE-15 |

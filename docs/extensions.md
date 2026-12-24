@@ -169,7 +169,7 @@ The name `anthropic-skills` is reserved.
 | `allowed-tools`, `model` | As for commands; returned by `commands.render`. |
 | `effort` | Reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`) while the skill is in use: the rest of the turn that loaded it, or the turn `/name` starts. |
 | `context: fork` | Run the skill in a subagent; only its result comes back to the conversation. `agent` picks the subagent type (default `general-purpose`). |
-| `paths` | Glob list (`src/**/*.ts`, `*.md`). The model is offered the skill only after it read or changed a matching file in this session; `/name` always works. |
+| `paths` | Glob list (`src/**/*.ts`, `*.md`). The skill is available, to the model and as `/name`, only after a matching file was read or changed in this session. |
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
 | `arguments` | Named arguments (`$name` in the body, in order of the typed words). |

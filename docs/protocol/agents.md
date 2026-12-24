@@ -620,7 +620,7 @@ lists say.
 | Method | Params | Result | Role |
 |---|---|---|---|
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
-| `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}`; a teammate, working or idle, also leaves its team (§7, feature `teammate_left`) | controller on the child **or** on an ancestor |
 | `agent.cancel_all` | `{session_id, passive?}` | `{session_id, stopped: [child ids], notice?, row?}` | controller |
 | `agent.background`, `agent.foreground` | `{session_id}` (the child) | `{session_id, moved: bool, background: bool, status}` (§3.2a) | controller on the child **or** on an ancestor |
 | `agent.worktree` | `{session_id}` (the child) | `{session_id, isolated, worktree_path?, worktree_branch?, exists, files, commits}` | any connection |
@@ -1360,7 +1360,8 @@ log.
 | `subagent.retry` (ephemeral) | `{child_session_id, call_id, subagent_type, attempt, max_retries, retry_delay_ms, error_status, error_category}`: the child's model request failed and is tried again (feature `subagent_retry`; Claude Code's `subagent_retry` progress). `attempt` counts the retries from 1, `error_status` is the HTTP status or `null`, `error_category` the provider error kind (`rate_limit`, `overloaded`, `server_error`, `timeout`, `network`, …) |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`, `sequence` (the block's sequence in the child's log) and, for a shell command, `after_turn_card` (`"always"` or `"session"`: what the ancestor's after-turn card offers once the subagent has finished, [permissions.md](permissions.md#the-after-turn-card-scope)). The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
-| `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, last_usage?, failure?, background, duration_ms, run}` (`failure` and `last_usage`: the last two sections of this file) |
+| `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, last_usage?, failure?, background, duration_ms, run, stopped_by?, left_team?}` (`failure` and `last_usage`: the last two sections of this file; `left_team`: a teammate that left its team, §7) |
+| `subagent.plan_approval` | `{child_session_id, awaiting, request_id?}`: a teammate starts or stops waiting for its lead's answer to a plan (§7, feature `team_plan_wait`) |
 | `agent.budget_halt` | on the root session: `{spent_usd, max_budget_usd, stopped, message}` (§6, feature `agent_max_budget`) |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
