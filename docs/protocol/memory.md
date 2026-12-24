@@ -24,7 +24,7 @@ writes:
 | `user` | `<data_dir>/memory/user/` | every project |
 
 A subagent whose agent definition has `memory: user|project|local`
-(`agents.md` §6) has a third scope, `agent`, shared by every run of that
+(`agents.md` §5) has a third scope, `agent`, shared by every run of that
 agent type, in Claude Code's places with sxh's folder names:
 `<data_dir>/agent-memory/<agent>/` (`memory: user`),
 `<project>/.sxh/agent-memory/<agent>/` (`project`) or
@@ -216,5 +216,5 @@ session:
 
 | Key | Effect |
 |---|---|
-| `autoMemoryEnabled` | `false` (any scope): the model gets no `memory` tool and no memory section in the prompt, so it neither reads nor writes the memory directories, the agent scope included. The `memory.*` methods keep working for clients. Default `true`. |
+| `autoMemoryEnabled` | `false` (any scope): the model gets no memory section in the prompt, and `Write` and `Edit` get no automatic access to the memory directories, the agent scope included. The `memory.*` methods keep working for clients. Default `true`. `CLAUDE_CODE_DISABLE_AUTO_MEMORY` (`SXH_DISABLE_AUTO_MEMORY`) and bare mode come first: `1` or bare mode turns auto memory off, `0` forces it on ([daemon-settings.md](../daemon-settings.md)). |
 | `autoMemoryDirectory` | the project scope's directory instead of `~/.sxh/projects/<slug>/memory`. `~/` names the home directory; the value must then be an absolute path of at least three characters (not a network path). The first of the managed, flag, profile, local and user settings that sets the key wins; a value in the project settings (`.claude/settings.json`, checked in) is ignored. An unusable value leaves the default directory. The user and agent scopes do not move. |
