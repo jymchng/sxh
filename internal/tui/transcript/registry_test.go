@@ -168,7 +168,7 @@ func TestHeaderSafeMode(t *testing.T) {
 	got := strip(renderHeader(h, c))
 	n := len(got)
 	if n < 3 || got[n-3] != "" ||
-		got[n-2] != "⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)" ||
+		got[n-2] != "⚠ Safe mode: all customizations are off (CLAUDE.md, skills, plugins, hooks, MCP, agents, and more)" ||
 		got[n-1] != "  Restart without --safe-mode to turn customizations back on" {
 		t.Fatalf("safe-mode notice:\n%s", strings.Join(got, "\n"))
 	}

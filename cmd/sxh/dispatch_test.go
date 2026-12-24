@@ -219,3 +219,18 @@ func TestFirstRunDetection(t *testing.T) {
 		t.Fatalf("a rejected prompt left a turn behind: %v", turns.Turns)
 	}
 }
+
+// The help names the instruction file sxh loads, CLAUDE.md as Claude
+// Code's page does (with AGENTS.md and .sxh/instructions.md,
+// internal/instructions). It named SXH.md, a file nothing reads.
+func TestHelpNamesALoadedInstructionFile(t *testing.T) {
+	help := strings.Join(strings.Fields(rootCommand().Help(80)), " ")
+	if strings.Contains(help, "SXH.md") {
+		t.Error("--help names SXH.md, which sxh does not load")
+	}
+	for _, want := range []string{"and CLAUDE.md auto-discovery", "--add-dir (CLAUDE.md dirs)", "Start with all customizations (CLAUDE.md, skills,"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("--help lacks %q", want)
+		}
+	}
+}
