@@ -16,11 +16,7 @@ func (m *Module) RunTaskHooks(ctx context.Context, sessionID, event string, t ta
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, event, "")) == 0 {
 		return nil
 	}
-	payload := hooks.Payload{SessionID: sessionID, TaskID: t.ID, TaskSubject: t.Subject, TaskDescription: t.Description}
-	if parent, agentType, ok := m.subagentOf(ctx, sessionID); ok {
-		payload.SessionID, payload.AgentID, payload.AgentType = parent, sessionID, agentType
-	}
-	res := m.run(ctx, snap, hookRun{log: sessionID}, event, "", snap.workspace, payload)
+	res := m.runTaskHooks(ctx, snap, hookRun{log: sessionID}, sessionID, event, t)
 	var out []string
 	for _, o := range res.Outcomes {
 		if o.Blocked {
@@ -32,4 +28,24 @@ func (m *Module) RunTaskHooks(ctx context.Context, sessionID, event string, t ta
 		}
 	}
 	return out
+}
+
+// runTaskHooks runs the hooks of a task event for a session. The input
+// carries teammate_name and team_name when the session is an agent-team
+// teammate, and neither otherwise: Claude Code passes its teammate
+// context's agent name and team name (2.1.337 bundle: kD() and vp() in
+// the TaskCreate and TaskUpdate calls), which the lead's own conversation
+// and a plain subagent do not have (both fields are optional in its hook
+// input schema).
+func (m *Module) runTaskHooks(ctx context.Context, snap *snapshot, hr hookRun, sessionID, event string, t tasks.Task) hooks.Result {
+	payload := hooks.Payload{SessionID: sessionID, TurnID: hr.turnID, TaskID: t.ID, TaskSubject: t.Subject, TaskDescription: t.Description}
+	if parent, agentType, ok := m.subagentOf(ctx, sessionID); ok {
+		payload.SessionID, payload.AgentID, payload.AgentType = parent, sessionID, agentType
+	}
+	if ag := m.app.Agents(); ag != nil {
+		if team, name, ok := ag.TeammateOf(ctx, sessionID); ok {
+			payload.TeammateName, payload.TeamName = name, team
+		}
+	}
+	return m.run(ctx, snap, hr, event, "", snap.workspace, payload)
 }

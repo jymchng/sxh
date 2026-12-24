@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hookfeedback"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tasks"
 )
 
 // Stop hooks that block (EXT-01): as in Claude Code, a Stop hook that
@@ -188,35 +189,62 @@ func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, 
 	}
 }
 
-// teammateIdle runs TeammateIdle hooks when an agent-team teammate's
-// turn completed (AGENT-16): exit code 2 keeps the teammate working,
-// the hook's message as its next input, and the lead hears nothing
-// until the teammate really stops (Claude Code 2.1.337: the hooks run
-// in the teammate's stop phase, before its idle notification);
-// continue: false lets it go idle whatever the other hooks said
-// ("TeammateIdle hook prevented continuation").
+// teammateIdle runs the hooks of an agent-team teammate whose turn
+// completed (AGENT-16; Claude Code 2.1.337, the teammate part of its
+// stop phase): first TaskCompleted for each task in progress that the
+// teammate owns, then TeammateIdle. Exit code 2 of any of them keeps the
+// teammate working, the hooks' messages as its next input, and the lead
+// hears nothing until the teammate really stops (the hooks run before
+// its idle notification); continue: false lets it go idle whatever the
+// other hooks said ("TeammateIdle hook prevented continuation").
 func (m *Module) teammateIdle(ctx context.Context, snap *snapshot, end agent.TurnEnd) {
 	if end.Err != nil || m.app.Agents() == nil {
 		return
 	}
 	team, name, ok := m.app.Agents().TeammateOf(ctx, end.SessionID)
-	if !ok || len(hooks.Select(snap.hooks, hooks.TeammateIdle, "")) == 0 {
+	if !ok {
 		return
 	}
-	_, prior := m.stopChain(ctx, end.TurnID)
-	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
-		hooks.TeammateIdle, "", snap.workspace, hooks.Payload{
+	hr := hookRun{log: end.SessionID, turnID: end.TurnID}
+	var blocks []string
+	prevented := false
+	if store := m.app.TaskStore(); store != nil && len(hooks.Select(snap.hooks, hooks.TaskCompleted, "")) > 0 {
+		for _, t := range store.List(team) {
+			if t.Status != tasks.InProgress || t.Owner != name {
+				continue
+			}
+			res := m.runTaskHooks(ctx, snap, hr, end.SessionID, hooks.TaskCompleted, t)
+			prevented = prevented || stopPrevented(res)
+			if res.Blocked {
+				b, _ := eventFeedback(hooks.TaskCompleted, res)
+				blocks = append(blocks, b...)
+			}
+		}
+	}
+	if len(hooks.Select(snap.hooks, hooks.TeammateIdle, "")) > 0 {
+		res := m.run(ctx, snap, hr, hooks.TeammateIdle, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, TeammateName: name, TeamName: team,
 		})
-	if !res.Blocked || stopPrevented(res) {
+		prevented = prevented || stopPrevented(res)
+		if res.Blocked {
+			b, _ := eventFeedback(hooks.TeammateIdle, res)
+			blocks = append(blocks, b...)
+		}
+	}
+	if len(blocks) == 0 || prevented {
 		return
 	}
+	for i := range blocks[:len(blocks)-1] {
+		if !strings.HasSuffix(blocks[i], "\n") {
+			blocks[i] += "\n"
+		}
+	}
+	_, prior := m.stopChain(ctx, end.TurnID)
 	n := prior + 1
 	ctx = context.WithoutCancel(ctx)
 	if m.stopCapReached(ctx, end.SessionID, end.TurnID, n) {
 		return
 	}
-	blocks, _ := eventFeedback(hooks.TeammateIdle, res)
 	err := m.app.Agents().ContinueRun(ctx, end.SessionID, end.TurnID, strings.Join(blocks, ""), stopMeta(n, end.TurnID, blocks, nil))
 	if err != nil {
 		m.app.Logger().Warn("hooks: continue after a blocking TeammateIdle hook", "session", end.SessionID, "err", err)

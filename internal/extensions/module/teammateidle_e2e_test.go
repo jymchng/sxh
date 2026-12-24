@@ -117,3 +117,80 @@ func TestTeammateIdleHook(t *testing.T) {
 		})
 	}
 }
+
+// TestTaskHooksNameTheTeammate (AGENT-16, EXT-01; Claude Code 2.1.337,
+// bundle: TaskCreate and TaskUpdate pass the teammate context's agent
+// name and team name to goi and qdo): the TaskCreated and TaskCompleted
+// hook inputs carry teammate_name and team_name when a teammate creates
+// or completes the task, and neither for the lead's own conversation.
+// A teammate that goes idle with a task of its own in progress runs the
+// TaskCompleted hooks for it, before TeammateIdle.
+func TestTaskHooksNameTheTeammate(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "tasks.jsonl")
+	logHook := hookList(config.HookSpec{Command: `in=$(cat); printf '%s\n' "$in" >> '` + logf + `'`})
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Agents.AgentTeams = true
+		c.Tools.OptIn = []string{"TaskCreate"}
+		c.Hooks.TaskCreated, c.Hooks.TaskCompleted, c.Hooks.TeammateIdle = logHook, logHook, logHook
+	})
+	sid := e.session(e.c, "admin")
+	call := func(id, name string, args map[string]any) fake.ScriptStep {
+		b, _ := json.Marshal(args)
+		return fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: id, Name: name, Args: b}}}
+	}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "lead", Match: "^launch$", Steps: []fake.ScriptStep{
+			call("l1", "TaskCreate", map[string]any{"subject": "Lead task", "description": "the lead's"}),
+			call("l2", "Agent", map[string]any{"description": "Work", "prompt": "WORK on it", "name": "mate"}),
+			{Text: []string{"spawned"}},
+		}},
+		{Name: "mate", Match: `^<teammate-message teammate_id="team-lead" summary="Work">`, Steps: []fake.ScriptStep{
+			call("m1", "TaskCreate", map[string]any{"subject": "Mate task", "description": "the teammate's"}),
+			call("m2", "TaskUpdate", map[string]any{"taskId": "2", "status": "in_progress"}),
+			call("m3", "TaskCreate", map[string]any{"subject": "Done task", "description": "finished"}),
+			call("m4", "TaskUpdate", map[string]any{"taskId": "3", "status": "completed"}),
+			{Text: []string{"still on #2"}},
+		}},
+		{Name: "peer", Match: "^Another Claude session sent a message:", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"ack"}}}},
+	}})
+	if tr := e.run(e.c, sid, "launch"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	waitFor(t, "the idle notification", func() bool { return len(e.d.Fake().RequestsFor("peer")) >= 1 })
+	b, _ := os.ReadFile(logf)
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var in map[string]any
+		if err := json.Unmarshal([]byte(l), &in); err != nil {
+			t.Fatalf("hook input %q: %v", l, err)
+		}
+		line := in["hook_event_name"].(string)
+		if id, ok := in["task_id"].(string); ok {
+			line += " #" + id
+		}
+		name, named := in["teammate_name"]
+		team, teamed := in["team_name"].(string)
+		switch {
+		case named != teamed:
+			t.Fatalf("teammate_name without team_name, or the reverse: %v", in)
+		case named:
+			if !strings.HasPrefix(team, "session-") {
+				t.Fatalf("team_name: %v", in)
+			}
+			line += " by " + name.(string)
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		"TaskCreated #1", // the lead's own conversation: no teammate fields
+		"TaskCreated #2 by mate",
+		"TaskCreated #3 by mate",
+		"TaskCompleted #3 by mate",
+		"TaskCompleted #2 by mate", // in progress when the teammate went idle
+		"TeammateIdle by mate",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("hook runs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
