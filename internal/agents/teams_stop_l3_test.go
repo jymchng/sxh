@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/teams"
 )
@@ -15,7 +16,7 @@ import (
 // no longer starts a turn, its tasks keep their owner and the lead's
 // mailbox gets nothing.
 func TestAgentTeamsStopTeammate(t *testing.T) {
-	h := start(t, teamsOn)
+	h := start(t, teamsOn, func(c *config.Config) { c.Tools.OptIn = []string{"TaskCreate"} })
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "lead", Match: "^launch$", Steps: []fake.ScriptStep{
 			calls(spawnCall("c1", "idler", "Wait", "HOLD wait for instructions")),
@@ -33,6 +34,7 @@ func TestAgentTeamsStopTeammate(t *testing.T) {
 		{Name: "worker", Match: `^<teammate-message teammate_id="team-lead" summary="Write">`, Steps: []fake.ScriptStep{
 			calls(toolCall("w1", "Write", map[string]any{"file_path": "never.txt", "content": "x\n"})), text("written"),
 		}},
+		{Name: "assigned", Match: `task_assignment`, Steps: []fake.ScriptStep{text("mine")}},
 		{Name: "more", Match: `MORE work`, Steps: []fake.ScriptStep{text("on it")}},
 		{Name: "peer", Match: "^Another Claude session sent a message:", Steps: []fake.ScriptStep{text("ack")}, Then: "repeat_last"},
 	}})
@@ -46,7 +48,9 @@ func TestAgentTeamsStopTeammate(t *testing.T) {
 	if strings.Contains(h.config(worker)["teammate"], "idler") {
 		idler, worker = worker, idler
 	}
-	h.eventually("the idler is idle", func() bool { return strings.Contains(h.peerText(), `"type":"idle_notification"`) })
+	// The idler reads its own task assignment in a second turn, then
+	// stays idle: two idle notifications.
+	h.eventually("the idler is idle", func() bool { return len(h.events(sid, "team.message")) == 2 })
 	h.eventually("the worker's prompt", func() bool { return len(h.events(worker, "permission.requested")) == 1 })
 	members := func() string {
 		evs := h.events(sid, "team.updated")
