@@ -62,7 +62,7 @@ See [transport security](protocol/transport.md) for authentication and
 ```go
 c, err := client.DialUnix(ctx, socketPath, client.Options{
 	ClientID:       "my-tool",        // stable identity: attachments survive reconnects
-	Token:          os.Getenv("SXH_TOKEN"), // auth-enabled daemons only
+	Token:          os.Getenv("SXH_AUTH_TOKEN"), // auth-enabled daemons only
 	RequestTimeout: 30 * time.Second, // deadline for calls whose ctx has none (0 = none)
 })
 if err != nil {
@@ -73,7 +73,7 @@ defer c.Close()
 
 `DialWS` (`ws://host/ws`) and `DialHTTP` (polling, no live push) take the
 same options. Both transports are off in the daemon by default
-(`http.enabled`) and need a bearer token: `Options.Token`, else
+(`daemon.http.enabled`) and need a bearer token: `Options.Token`, else
 `Options.TokenFile`, else, for a loopback URL, the daemon's generated
 token in `client.DefaultTokenFile()` (`$SXH_DATA_DIR/http.token`,
 `$SXH_CONFIG_DIR/http.token` or `~/.sxh/http.token`). A refused request is a

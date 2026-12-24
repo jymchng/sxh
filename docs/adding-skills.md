@@ -100,7 +100,7 @@ Add these keys to the YAML frontmatter as needed:
 | `argument-hint` | Shows an argument hint in the command menu. |
 | `disable-model-invocation: true` | Only a user can invoke the skill. |
 | `user-invocable: false` | Hides the skill from the slash-command list; the model can still use it. |
-| `paths` | Offers the skill to the model after a matching file is read or changed; direct invocation still works. |
+| `paths` | Offers the skill after a matching file is read or changed in the session; until then it is not listed and `/name` answers `Unknown command`, as in Claude Code. |
 | `context: fork` | Runs the skill in a subagent; `agent` selects its type, defaulting to `general-purpose`. |
 | `allowed-tools`, `model`, `effort` | Specify requested tools, model, or reasoning effort for the skill. |
 | `arguments` | Names the arguments, used as `$name` in the body. |

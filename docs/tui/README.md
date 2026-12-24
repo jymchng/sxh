@@ -66,19 +66,25 @@ for example an OpenAI-compatible endpoint:
    "providers": {"main": {
      "type": "openai",
      "baseUrl": "http://localhost:4000/v1",
+     "model": "your-model",
      "apiKeyEnv": "OPENAI_API_KEY"}}}
 
-"type" is "anthropic" or "openai"; the key is read from the variable
-named by "apiKeyEnv" and is never written to disk.
+"type" is "anthropic" or "openai"; a provider names its "model" (or
+lists "models", or sets "discoverModels": true). The key is read
+from the variable named by "apiKeyEnv" and is never written to disk.
 ```
 
-(A provider also needs `"discoverModels": true`, `"models"` or its own
-`"model"`; see [configuration](../configuration.md#providers).)
+(See [configuration](../configuration.md#providers) for the provider
+keys.)
 
 A prompt sent in that state is refused by the daemon and put back into
-the composer; `sxh -p` prints the notice and exits 1. The daemon reads
-its environment when it starts, which is why a running daemon has to be
-stopped (`sxh daemon stop`; sessions are kept) to pick up a new key.
+the composer; `sxh -p` prints the notice and exits 1. The daemon
+chooses its provider when it starts, which is why a daemon that runs
+without one has to be started again to find a new key (`sxh daemon
+stop`, or `sxh daemon restart` from the shell that has the key; sessions
+are kept). With a provider configured, no restart is needed for a key:
+a session uses the key variables of the shell that starts it
+([API keys and the daemon](../configuration.md#api-keys-and-the-daemon)).
 
 Exit codes: 0 ok, 1 error (including sxh-daemon unreachable and unknown
 options; the scripting commands `session`, `turn` and `events` exit 2 on
@@ -130,10 +136,19 @@ All of them are under `internal/tui/`.
 | `statusline` | footer segments, warning row, toasts | `state`, leaves |
 | `commands` | slash-command registry | `dialogs`, `state` |
 | `linear` | append-only labelled output | `state`, leaves |
+| `prefs` | where each client preference is kept (user settings, local settings, `~/.sxh.json`) | none of the above |
+| `hub` | the agent hub screen, the agent panel under the footer (subagents and the teammates of an agent team), the footer pills | `state`, `dialogs`, `transcript`, `composer`, `statusline`, leaves |
+| `mods` | what Claude Code mods draw: element trees, toasts, panes | `dialogs`, `transcript`, leaves |
 | `app` | the bubbletea model that wires everything together | everything |
 
-Only `app` and `cmd/sxh` import `daemonlink`. Feature packages never
-import each other.
+Only `app`, `cmd/sxh` and `internal/cli` import `daemonlink`. Feature
+packages do not import each other, except as the table says (`hub` and
+`mods` draw with `transcript` and `dialogs`).
+
+Agent teams on the terminal side (the teammate rows of the panel, the
+`N teammates started` notice, tmux and iTerm2 panes by `teammateMode`)
+are in `hub/panel.go` and `app/teammate_*.go`; the user guide is
+[Getting started, Agent teams](../getting-started.md#agent-teams).
 
 ## Extension seams
 
@@ -142,8 +157,9 @@ be added in parallel without editing a shared file.
 
 - **Slash command:** `commands.Register(&commands.Command{Name, Aliases, ArgHint, Description, Gate, Run})`
   in `internal/tui/app/cmd_<name>.go`. `Run(h commands.Host, args)` gets the
-  session, gates, toasts, `Push(dialog)` and `Submit`. Replace the matching
-  placeholder in `cmd_planned.go`.
+  session, gates, toasts, `Push(dialog)` and `Submit`. `cmd_planned.go`
+  lists commands registered ahead of their implementation; none is left
+  there today.
 - **Dialog:** implement `dialogs.Dialog`: `Placement` (Pane, Panel, Below or
   Screen), `Contexts()` for key resolution, `HandleAction`, `HandleKey`,
   `Sync` (return `dialogs.Close(id, toast)` when daemon state ends the

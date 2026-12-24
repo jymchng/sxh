@@ -98,6 +98,22 @@ the requested action and respond there. In headless mode, exit status 11 means
 an approval is pending; it does not mean the requested action succeeded. See
 [Permissions](permissions.md) for policy and approval details.
 
+## Agent teams: no teammate starts, or no pane opens
+
+- The lead starts plain subagents instead of teammates: agent teams
+  are off. Start `sxh --agent-teams`, or set
+  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+  ([Agent teams](getting-started.md#agent-teams)). `sxh -p` has no
+  teams.
+- A teammate shows in the lead's session and not in a pane of its own:
+  `teammateMode` is `in-process` (the default), or the pane could not be
+  opened. `tmux` needs sxh to run inside tmux; `iterm2` needs iTerm2,
+  its Python API turned on and the `it2` command. The notice in the
+  lead's session says which. The teammate runs either way.
+- A teammate pane was closed by hand: the teammate still runs in
+  sxh-daemon. Select its row in the agent panel (`↓`, then Enter), or run
+  `sxh attach <teammate session id>`.
+
 ## A session seems missing
 
 Run `sxh session list` to see sessions, or use `sxh -c` from the project

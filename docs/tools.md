@@ -54,7 +54,7 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 
 | Tool | Loaded | Notes |
 |---|---|---|
-| `Agent` | yes | subagents, always in the background (`agents.disable_background_tasks` runs them in the foreground); `subagent_type: "fork"` copies the caller's conversation into the child; the agent types are listed in a system message (`Available agent types for the Agent tool:`) |
+| `Agent` | yes | subagents, always in the background (`agents.disable_background_tasks` runs them in the foreground); `subagent_type: "fork"` copies the caller's conversation into the child; the agent types are listed in a system message (`Available agent types for the Agent tool:`). With [agent teams](getting-started.md#agent-teams) on, the tool also takes `name`, `team_name` and `mode`, and a call with `name` starts a teammate ([agents](protocol/agents.md#7-agent-teams)) |
 | `AskUserQuestion` | yes | the user's answers come back in Claude Code's text |
 | `Bash` | yes | the user's shell with its snapshot ([shell](protocol/shell.md)); `run_in_background` when a process runner is set, `dangerouslyDisableSandbox` unless the sandbox forbids leaving it |
 | `Edit` / `Read` / `Write` | yes | `file_path` ([read-glob-notebook](cc-parity/read-glob-notebook.md), [edit-grep](cc-parity/edit-grep.md)) |
@@ -74,11 +74,14 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 | `EnterWorktree` / `ExitWorktree` | deferred | move the session into a worktree under `<repo>/.sxh-worktrees/` and back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
 | `Monitor` | deferred | streams a background command's output lines |
 | `NotebookEdit` | deferred | one cell of a `.ipynb` |
-| `SendMessage` | deferred | to another session of the daemon |
+| `SendMessage` | deferred | to another session of the daemon, or to a member of the session's agent team (its mailbox); always loaded for a teammate |
+| `SubagentHandback` | subagents of an interactive session | a subagent's final report to its caller ([agents](protocol/agents.md#26-subagenthandback-feature-subagent_handback)) |
+| `StructuredOutput` | with `--json-schema` | the answer as an object of that schema |
+| `Advisor` | with `--advisor <model>` | asks that model about the transcript |
 | `TaskStop` | deferred | stops a background shell, monitor, subagent or MCP task |
 | `WebFetch` / `WebSearch` | deferred | ([web-tools](cc-parity/web-tools.md)); WebSearch is absent without a search backend |
 | `Glob` / `Grep` | opt-in | Claude Code's search tools, off by default as in Claude Code (search goes through `Bash`); `daemon.tools.optIn: ["Glob", "Grep"]` (either name turns on both) or `SXH_TOOLS_OPT_IN=Glob,Grep` |
-| `TaskCreate` / `TaskGet` / `TaskList` / `TaskUpdate` | gated, deferred | Claude Code's task list, kept in `~/.sxh/tasks/<list id>/`; offered to a session by Claude Code's gates: `daemon.tools.optIn` naming one of them (or `TodoWrite`), a background session, a Claude model before `claude-opus-4-8`, or `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` ([workspace](protocol/workspace.md#task-list)) |
+| `TaskCreate` / `TaskGet` / `TaskList` / `TaskUpdate` | gated, deferred | Claude Code's task list, kept in `~/.sxh/tasks/<list id>/`; offered to a session by Claude Code's gates: `daemon.tools.optIn` naming one of them (or `TodoWrite`), a background session, a Claude model before `claude-opus-4-8`, or `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` ([workspace](protocol/workspace.md#task-list)). The members of an agent team share one list, and a teammate keeps the four tools |
 | `TodoWrite` | gated, deferred | in place of the task tools when `CLAUDE_CODE_ENABLE_TASKS=false` |
 
 Memory has no tool: as in Claude Code, the model writes files in the

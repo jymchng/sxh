@@ -28,6 +28,7 @@ internal/
   extensions/      commands, skills, hooks, MCP and plugin loading (module/)
   hooks/ mcp/ plugins/   hook runner, MCP client, plugins and marketplaces
   procs/ scheduler/ goals/ workflow/   background processes, monitors, cron, goals, workflows
+  agents/ teams/ messaging/            subagents, agent teams (files and texts), messages between sessions
   memory/ instructions/ history/       memory, instruction files, compaction and rewind
   tui/             the terminal client
   …                trust, runtimedir, web, push, usage, autofixpr, automodesetup, heapdump, …
@@ -35,6 +36,7 @@ pkg/client         Go SDK
 tests/e2e          full-workflow end-to-end suites
 tests/resilience   crash/restart suites
 tests/tui          terminal-driven scenarios (pty + vt, and tmux)
+tests/parity       scenarios run against Claude Code and sxh, and compared
 tests/install      install.sh
 ```
 
@@ -76,6 +78,7 @@ release" means. Locally, run the packages you changed (`go test
 | format, vet, build, docs | `gofmt -l`, `go vet`, `make build`, the traceability matrix is up to date |
 | unit and integration tests | the whole suite in 4 shards (`scripts/ci-shard.sh`), and the TUI golden files |
 | race detector | `-race` over the concurrent packages (actor, events, server, workers, application, runtime, pkg, tests/e2e, tests/resilience, internal/tui) |
+| race detector (daemon packages) | `-race` over internal/extensions, internal/agents, internal/mods, internal/hooks and cmd |
 | coverage gate | the union coverage, threshold 80 in CI |
 | TUI end-to-end (pty + vt), (tmux), without tmux | the terminal scenarios on both backends, and the skip path when tmux is missing |
 | portability | build, vet and the TUI unit tests on macOS (Intel) |
