@@ -118,7 +118,14 @@ one argument or `sxh -p "config list"`.
 | `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: the session runs in a tmux session named `<repo folder>_<worktree branch>` (`/`, `.`, `#` become `_`), attached with `new-session -A`; inside tmux it is created detached and switched to. Without a worktree name one is made up (`swift-fox-1a2b`). `ExitWorktree` kills that tmux session on `remove` and leaves it on `keep`. `classic` does the same, sxh has no iTerm2 panes |
 | `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head |
-| `--teammate-mode <mode>`, `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks and without effect: sxh has no agent teams and no task budget, and sessions message through sxh-daemon |
+| `--teammate-mode <mode>` | `auto`, `tmux`, `iterm2` or `in-process` (another value is the choices error): how the terminal UI shows the teammates of an [agent team](getting-started.md#agent-teams), in panes of their own or in the lead's session. It wins over the `teammateMode` setting for this run, and `/config` then shows `Teammate mode [overridden: <mode>]` |
+| `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks (`--task-budget must be a positive integer`) and without effect: nothing in sxh reads a task budget from the command line, and sessions message through sxh-daemon |
+| `--allow-account-switch` | `-p` with `--resume` or `--continue`: lets the current API key continue a session that began with another one. Without it such a run stops with `Nothing was sent: this session can't continue on your current API key. …` (`CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` does the same as the option) |
+| `--thinking <enabled\|adaptive\|disabled>`, `--max-thinking-tokens <tokens>` | hidden, as in Claude Code: the session's settings `alwaysThinkingEnabled` (`disabled` is false, the two others true) and `env.MAX_THINKING_TOKENS` |
+| `--inherit-permission-mode <mode>` | hidden: the permission mode of a new session when neither `--permission-mode`, `--dangerously-skip-permissions` nor the settings name one (not with `--continue` or `--resume`) |
+| `--debug-to-stderr` | hidden: the debug log goes to standard error instead of a file |
+| `--include-unsupported-models` | hidden: accepted, without effect |
+| `--args-from-env` | only as the first argument: the JSON list of strings in `CLAUDE_CODE_ARGS_FROM_ENV` (`SXH_ARGS_FROM_ENV`) takes its place (Claude Code 2.1.346). Anywhere else it is refused (status 1) |
 | `--agents-view-if-allowed` | starts in the agent view unless it is turned off (`disableAgentView`, `SXH_DISABLE_AGENT_VIEW`) |
 | `--handle-uri <uri>` | opens a deep link (below, "Deep links"): what the operating system runs for an `sxh-cli://` link |
 | `--tree-ready-file <path>` | answered with an error: it needs `--project-config-root`, as in Claude Code |
@@ -154,7 +161,7 @@ one argument or `sxh -p "config list"`.
 `--workspace <directory>`, `--role <observer|controller|approver>`,
 `--profile <name>`, `--theme <name>`, `--motion <mode>`,
 `--reduced-motion`, `--linear`, `--no-shell-env`, `--include-sxh-events`;
-hidden: `--agent-teams` (turns agent teams on), `--trust-workspace`
+hidden: `--agent-teams` (turns [agent teams](getting-started.md#agent-teams) on), `--trust-workspace`
 (trusts the workspace for the run), `--screen-reader` (former name of
 `--linear`), `--config` (answers with the new settings place). Claude
 Code 2.1.339 refuses `--agent-teams`, `--trust-workspace` (it has it
@@ -176,9 +183,10 @@ Anthropic services or internal options of Anthropic's hosted runners.
 | `--watch-artifact`, `--watch-artifact-no-autoreact` | artifacts are hosted by claude.ai |
 | `--host-auth-is-org-sign-in`, `--enable-auth-status`, `--client-data-url`, `--allow-other-models` | Anthropic sign-in and signed client configuration; providers authenticate with `apiKeyEnv` or `apiKeyHelper` |
 | `--launch-model-request`, `--runner-declares` | options of Anthropic's hosted session launcher and runner (2.1.339) |
+| `--checkout-stand-in`, `--stand-in-rules-from-checkout`, `--host-keeps-route`, `--self-hosted-runner-wizard` | options of Claude Code's self-hosted runner, which serves claude.ai cloud sessions |
 | `--workload` | Anthropic's billing attribution header |
 | `--sdk-url`, `--await-claim`, `--await-initialize`, `--initialize-fields`, `--managed-settings-in-initialize`, `--hold-repository-while-parked`, `--session-mirror`, `--session-began-as-copy` | internal options of Claude Code's SDK host and Anthropic's hosted session runner; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md) |
-| `--agent-id`, `--agent-name`, `--agent-color`, `--agent-type`, `--team-name`, `--lead-verify-key`, `--parent-session-id` | internal options Claude Code passes to the teammate processes it spawns; sxh's subagents and peers run inside sxh-daemon (`sxh message`, `sxh peers`) |
+| `--agent-id`, `--agent-name`, `--agent-color`, `--agent-type`, `--team-name`, `--lead-verify-key`, `--parent-session-id` | internal options Claude Code passes to the teammate processes it spawns. sxh starts no teammate by flags: the teammates of an [agent team](getting-started.md#agent-teams), like subagents and peers, are sessions inside sxh-daemon (`sxh message`, `sxh peers`) |
 
 The old `--config <file>` answers with the new settings place (no
 migration: owner decision).
@@ -197,10 +205,10 @@ migration: owner decision).
 | `auto-mode config\|critique\|defaults\|reset` | auto mode's classifier rules: the rules in use as JSON, the model's feedback on your rules, the built-in rules, and removing `autoMode` from the user settings (`/auto-mode-setup` in the TUI writes them) |
 | `doctor` | versions, binaries, daemon settings and state, providers, each provider's API key (source, whether sxh-daemon has it, the fixing command), settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
 | `install [target] [--force]`, `update\|upgrade` | download the release for this machine from sxh's GitHub releases (`$SXH_DOWNLOAD_BASE`, or the managed `downloadsMirrorUrl`, an https URL, moves the site), check its SHA-256 and replace `sxh` and `sxh-daemon` side by side. Claude Code's updater settings, read through `sxh-daemon updater-settings`: `autoUpdatesChannel` (`install stable\|latest` saves it; sxh's two channels are its one release line, and `stable` skips a release older than the running build), `minimumVersion` and the managed `requiredMaximumVersion` skip an update target; the managed `requiredMinimumVersion` and `requiredMaximumVersion` refuse to start any command but `update`, `install` and `doctor`, with Claude Code's texts |
-| `plugin\|plugins` | Claude Code 2.1.339's tree, parsed as commander does: `install\|i`, `uninstall\|remove`, `enable`, `disable`, `update`, `list`, `details`, `configure`, `restore-set-aside`, `prune\|autoremove`, `validate` (`--strict`: warnings exit 1), `init\|new`, `tag`, `eval` (and `eval init`), `test` (not available: sxh has no mods), and `marketplace add\|list\|remove\|rm\|update`; `--json` prints Claude Code's result line ([extensions.md, Plugins](extensions.md#plugins)) |
+| `plugin\|plugins` | Claude Code 2.1.339's tree, parsed as commander does: `install\|i`, `uninstall\|remove`, `enable`, `disable`, `update`, `list`, `details`, `configure`, `restore-set-aside`, `prune\|autoremove`, `validate` (`--strict`: warnings exit 1), `init\|new`, `tag`, `eval` (and `eval init`), `test` (runs a mod's `*.test.ts` and `*.test.tsx` files), and `marketplace add\|list\|remove\|rm\|update`; `--json` prints Claude Code's result line ([extensions.md, Plugins](extensions.md#plugins)) |
 | `mcp` | `add`, `add-json`, `add-from-claude-desktop`, `get`, `list`, `remove`, `login`, `logout`, `reset-project-choices`, `serve` ([extensions.md](extensions.md)); `mcp add --web` is not available (no claude.ai connectors) |
 | `purge [path] [--all] [--dry-run] [-i] [-y]` | deletes a project's sessions in sxh-daemon and its files under `~/.sxh` (transcripts, tasks, todos, plans, file history, hook environment, debug logs, prompt history lines, `~/.sxh.json` entry), Claude Code's plan, prompts and messages |
-| `accept-program [path]` | nothing to accept: sxh does not pin program paths (with a path: status 1) |
+| `accept-program [path]` | nothing to accept: sxh does not pin program paths. It prints `Nothing to accept.`; with a path, `Nothing was saved: on this system sxh doesn't use a saved path for <program>.` and status 1 |
 | `gateway`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1; `gateway` without `--config` first fails with commander's `error: required option '--config <path>' not specified` |
 | `import [source]` | Claude Code 2.1.339's own answer: ``` `sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly. ``` (status 1) |
 
