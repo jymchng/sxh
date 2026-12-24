@@ -30,7 +30,7 @@ const starts = []
 export const register = on => {
   on('turn.start', ($, e, next) => { starts.push(e.agentId ? 'child' : 'main'); return next(e) })
   on('agent.spawn', ($, e, next) => next({ ...e, prompt: e.prompt + ' REWRITTEN' }))
-  on('agent.report', async ($, e, next) => { const r = await next(e); return { ...r, text: '[seen] ' + r.text } })
+  on('agent.report', async ($, e, next) => { const r = await next(e); return { ...r, text: '[seen review=' + r.review + '] ' + r.text } })
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     if (e.agentId) return r
@@ -61,7 +61,9 @@ export const register = on => {
 			}
 		}
 	}
-	if !strings.Contains(result, "[seen] child report") {
+	// The core's answer carries review: "off" where the session is not
+	// in auto mode (Claude Code 2.1.337; "none" in auto mode).
+	if !strings.Contains(result, "[seen review=off] child report") {
 		t.Fatalf("the parent's tool result = %q", result)
 	}
 	var notes []string

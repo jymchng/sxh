@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/jsrt"
 	modev "github.com/sxh-io/sxh/internal/mods/events"
 	"github.com/sxh-io/sxh/internal/mods/host"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -316,7 +317,7 @@ func (s *Services) modsAgentReport(ctx context.Context, parentID, childID, subag
 	res, err := r.h.Dispatch(ctx, host.Event{Name: "agent.report",
 		Input: modev.AgentReport(modev.Report{AgentID: childID, ParentAgentID: agentID, SubagentType: subagentType, Status: st, Text: text}),
 		Core: func(_ context.Context, e host.Value) (host.Value, error) {
-			return jsrt.NewObject("text", jsrt.StringField(e, "text")), nil
+			return jsrt.NewObject("text", jsrt.StringField(e, "text"), "review", s.reportReview(ctx, parentID)), nil
 		}})
 	if err != nil {
 		return text
@@ -329,6 +330,20 @@ func (s *Services) modsAgentReport(ctx context.Context, parentID, childID, subag
 		out = warning + "\n\n" + out
 	}
 	return out
+}
+
+// reportReview is the review agent.report's core answers: what auto
+// mode's classifier made of the report (Claude Code 2.1.337: "off"
+// where the session that gets the report is not in auto mode, "none"
+// where it is and nothing was held against the report; its other
+// verdicts, "cleared", "flagged", "refused" and "unavailable", come
+// from the classifier's check of a report, which sxh's classifier does
+// not make: it judges tool calls only).
+func (s *Services) reportReview(ctx context.Context, parentID string) string {
+	if mode, _, err := s.PermissionMode(ctx, parentID); err == nil && mode == permissions.ModeAuto {
+		return "none"
+	}
+	return "off"
 }
 
 func fieldOf(v host.Value, k string) host.Value {
