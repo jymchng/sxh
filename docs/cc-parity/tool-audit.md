@@ -20,7 +20,11 @@ text edits kept next to the tool. A replacement whose old text is missing
 panics, so a new capture forces a review of every edit.
 
 **The set** (`TestToolsListIsClaudeCodes` checks names, parameters,
-required fields and the first line of every description):
+required fields and the first line of every description). The table was
+written on 2026-12-07; the rows for ListAgents, SendMessage, the worktree
+tools, Workflow and the task tools were corrected on 2026-12-24 and say
+so. The current status of every tool fact is in
+[knowledge/03-tools.md](knowledge/03-tools.md):
 
 | Claude Code 2.1.337 | Loaded | sxh | Edits to Claude Code's text |
 |---|---|---|---|
@@ -28,24 +32,24 @@ required fields and the first line of every description):
 | AskUserQuestion | yes | `AskUserQuestion` | none (the preview variant and the extended questions keep sxh's additions behind their settings) |
 | Bash | yes | `Bash` | `run_in_background` only with a process runner; `dangerouslyDisableSandbox` dropped when the sandbox forbids leaving it |
 | Edit / Read / Write | yes | same | none |
-| ListAgents | yes | `ListAgents` | the session kinds (one daemon: no cloud, Remote Control or teammates); no paging |
+| ListAgents | yes | `ListAgents` | none: Claude Code's text word for word, and the result is paged by a cursor (checked 2026-12-24: `internal/tools/builtin/list_agents.go`; on 2026-12-07 the text was edited and there was no paging) |
 | ScheduleWakeup | yes | `ScheduleWakeup` | none (`/loop` and Monitor names are Claude Code's) |
 | Skill | yes | `Skill` | none |
 | ToolSearch | yes | `ToolSearch` | none |
 | CronCreate / CronDelete / CronList | deferred | same | the expiry follows `schedules` configuration |
 | EnterPlanMode / ExitPlanMode | deferred | same | none |
-| EnterWorktree / ExitWorktree | deferred | same | `.sxh-worktrees/`, `worktree.base_ref`; no WorktreeCreate hooks, nested repositories, pinned agents or tmux |
+| EnterWorktree / ExitWorktree | deferred | same | `.sxh-worktrees/` for `.claude/worktrees/`, and no sentence about the question at session exit (`enterWorktreeEdits`, `internal/tools/builtin/worktree_session.go`; checked 2026-12-24). WorktreeCreate and WorktreeRemove hooks run (`internal/application/worktree_hooks.go`); on 2026-12-07 they did not |
 | Monitor | deferred | `Monitor` | none |
 | NotebookEdit | deferred | `NotebookEdit` | none |
-| SendMessage | deferred | `SendMessage` | sessions of one daemon (no teammates, cloud, Remote Control or Claude Desktop); `<agent_message from_session>` wrapper; idle notices need a message |
+| SendMessage | deferred | `SendMessage` | sessions of one daemon (no cloud, Remote Control or Claude Desktop); `<agent_message from_session>` wrapper; idle notices need a message. The text still leaves out the "Teammate by name" row and "a teammate name" (`sendMessageEdits`, `sendMessageSchemaEdits` in `internal/tools/builtin/send_message.go`), although agent teams exist since v0.1.72 and the tool takes a teammate's name and the teams' protocol messages (checked 2026-12-24; [knowledge/06](knowledge/06-agents-and-background.md), "Agent teams") |
 | TaskStop | deferred | `TaskStop` | none |
 | WebFetch / WebSearch | deferred | same | WebFetch's cache time follows `web.fetch.cache_ttl` |
 | Glob / Grep | opt-in | same | none; `tools.opt_in` |
 | TodoWrite | with todoToolsOptIn and `CLAUDE_CODE_ENABLE_TASKS=false` | `TodoWrite` | none (Claude Code's gates, `internal/application/tasklist.go`) |
 | ReportFindings | yes | `ReportFindings` (main sessions and foreground subagents, forks included, since 2.1.354's measurement; not background ones) | none ([code-review.md](code-review.md); owner decision 2026-12-08) |
-| Workflow | yes | **not offered** | owner decision pending |
+| Workflow | yes | `Workflow`, offered to a session unless workflows are turned off (not in `tools.list`) | the saved-workflow folder `.sxh/workflows/` and the session's size guideline (`internal/application/workflows.go` provider, workflowsOff, workflowSchema; checked 2026-12-24; on 2026-12-07 it was not offered). Differences: [differences](../differences-from-cc.md), "Dynamic workflows" |
 | DesignSync, Artifact, PushNotification | product/flag-gated | same, deferred DesignSync and PushNotification | self-hosted backends: settings `designSync`, `artifacts` (or the daemon HTTP server), `pushNotifications` ([differences](../differences-from-cc.md)) |
-| TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | same, deferred | none (owner decision 2026-12-08); teammates do not apply (sxh has no agent teams) |
+| TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | same, deferred | none (owner decision 2026-12-08). In an agent team TaskCreate and TaskList carry Claude Code's teammate sentences (`TaskEnv.Teams`, taskDescription in `internal/tools/builtin/tasklist.go`; agent teams exist since v0.1.72; corrected 2026-12-24) |
 
 **Removed sxh tools** (no Claude Code counterpart): `list_directory`,
 `process_output`, `git_status`, `git_diff`, `git_commit`, `create_worktree`,
@@ -360,6 +364,15 @@ Status: **aligned** (TOOL-53). Still future: `isolation` in agent-definition
 frontmatter (reported as unsupported) and `cwd`.
 
 ## 3. Claude Code tools sxh lacks
+
+Note (2026-12-24): this table is the 2026-12-06 audit with later marks.
+Since then sxh also has `SubagentHandback` (`internal/tools/builtin/handback.go`),
+`SendUserMessage` (`internal/application/brief_advisor.go`), `PushNotification`
+(`internal/push/tool.go`), `StructuredOutput` (`internal/application/structured.go`),
+`REPL` (Code Mode, `internal/codemode`), `Workflow` (`internal/application/workflows.go`),
+`DesignSync` and `Artifact` (`internal/design`, `internal/pages`). Still absent:
+`LSP` (owner decision 2026-12-12, [differences](../differences-from-cc.md)),
+`PowerShell` and `RemoteTrigger`.
 
 | Tool | Recommendation |
 |---|---|

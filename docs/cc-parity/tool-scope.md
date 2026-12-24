@@ -231,6 +231,24 @@ requested permissions to write to …` and `Yes, and always allow access to
 
 ## 4. Remaining differences
 
+Note (2026-12-24): this study is of 2026-12-06 with marks up to wave 3A.
+The tools have had Claude Code's names since 2026-12-07 (`Read`, `Write`,
+`Edit`, `Glob`, `Grep`, `Bash`; [tool-audit.md](tool-audit.md)), so the
+snake_case names above are the old ones. Three points of the list below
+no longer hold, and the current status of each permission fact is in
+[knowledge/04-permissions-and-modes.md](knowledge/04-permissions-and-modes.md):
+
+- The reason no longer adds "It is outside the working directories (…)":
+  it is Claude Code's sentence, with the target of a link that leaves the
+  working directories when there is one (`internal/permissions/outside.go`
+  outsideReason).
+- The TUI shows `Shell cwd was reset to <dir>` as a row under the result
+  (`internal/tui/transcript/tool.go` shellNotes).
+- `permissions.blockReadsOutsideWorkingDirectories` exists: the file tools
+  then refuse reads outside the working directories in every mode
+  (`internal/permissions/outside_reads.go`; TestEvaluateOutsideReads,
+  TestCheckOutsideReadsChoice).
+
 - The prompt names sxh, not Claude. sxh adds the working directories to the
   reason ("It is outside the working directories (…)"), and Claude Code's
   dialog does not.

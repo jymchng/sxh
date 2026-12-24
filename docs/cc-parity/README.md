@@ -2,7 +2,9 @@
 
 Copied from the sxh repository (/root/rust_projects/sxh) on 2026-12-02. Source revision: main 8398e6a. The messaging and memory studies come from their unmerged branches.
 
-**Start with [KNOWLEDGE.md](KNOWLEDGE.md)**: everything learned about Claude Code 2.1.337, by area, with how to research it.
+**Start with [KNOWLEDGE.md](KNOWLEDGE.md)**: everything learned about Claude Code, by area, with sxh's status for each fact and how to research it. The facts were gathered on 2.1.337 and later versions up to 2.1.355; KNOWLEDGE.md says which.
+
+The documents listed under Contents are the copied ones, and they describe the earlier Rust project: their "sxh today" columns do not describe this Go repository (see the note at the top of claude-code-parity.md). The other files in this folder were written for this repository; [remaining.md](remaining.md) is a snapshot of 2026-12-09 (note of 2026-12-24).
 
 **Mods (2.1.339)**: the studies of Claude Code's Mod API (official docs, the code, live tmux) are in [../mods/](../mods/README.md); start with its README.
 

@@ -553,6 +553,9 @@ key?`, then the Security notes screen, `Press Enter to continue`). Then:
 Read from the 2.1.337 bundle (event list, `Ccn` matcher subjects, `g1n`
 matcher rules, each event's dispatch site). sxh status as of branch
 worktree-agent-parity2 (docs/protocol/extensions.md has sxh's table).
+The sxh column was written on 2026-12-08; rows corrected later carry
+their date, and the current status of every hook fact is in
+[knowledge/05-hooks.md](knowledge/05-hooks.md).
 
 **Matchers** (`g1n`): `""` or `*` match all; a matcher of `[A-Za-z0-9_|]`
 (for some events also `,`, space and `-`) is a list of exact names;
@@ -594,7 +597,7 @@ next request as in the bundle).
 | MessageDisplay | assistant text (headless: once per message); `message_id`, `index`, `final`, `delta` | displayContent replaces the text on screen only | once per message (`hook.message_display`) |
 | PreSkillShellCommand | before each `` !`cmd` ``; `tool_input.command`, `command_name`, `invoked_by` | exit 2/deny/ask/updatedInput: "[not run: blocked by hook: <reason>]" | same |
 | TaskCreated / TaskCompleted | TaskCreate / TaskUpdate→completed | exit 2: "TaskCreated hook feedback:\n<stderr>" | same (TaskCreate, TaskUpdate; TOOL-98) |
-| TeammateIdle | agent teams | | accepted, never runs (no teams) |
+| TeammateIdle | agent teams: a teammate's turn ends; `teammate_name`, `team_name` | exit 2 keeps the teammate working with the hook's message; continue:false ends it ("TeammateIdle hook prevented continuation") | same since v0.1.72, when agent teams were built (corrected 2026-12-24; before, this row said "accepted, never runs (no teams)"): internal/extensions/module/stophook.go teammateIdle, docs/protocol/agents.md §7; the run has no Go test yet (knowledge/06, "Agent teams") |
 
 ## Appendix: other captured facts
 
