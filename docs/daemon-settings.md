@@ -801,14 +801,14 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both |
 | `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | reads | ask servers for uncompressed responses |
 | `SXH_DISABLE_FEATURE_FLAGS` | `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` | reads | true: Claude Code's flag-gated features take their off state; in sxh it turns off the holdsTools early send (OWN-046) |
-| `SXH_CUSTOM_OAUTH_URL` | `CLAUDE_CODE_CUSTOM_OAUTH_URL` | reads | any value turns off the holdsTools early send, as in Claude Code (sxh has no OAuth sign-in) |
+| `SXH_CUSTOM_OAUTH_URL` | `CLAUDE_CODE_CUSTOM_OAUTH_URL` | reads | any value turns off the holdsTools early send, as in Claude Code (sxh has no Anthropic account sign-in) |
 | `SXH_USE_BEDROCK` | `CLAUDE_CODE_USE_BEDROCK` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code (sxh picks providers in its config) |
 | `SXH_USE_VERTEX` | `CLAUDE_CODE_USE_VERTEX` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_FOUNDRY` | `CLAUDE_CODE_USE_FOUNDRY` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_ANTHROPIC_AWS` | `CLAUDE_CODE_USE_ANTHROPIC_AWS` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_ANTHROPIC_GOOGLE_CLOUD` | `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_MANTLE` | `CLAUDE_CODE_USE_MANTLE` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
-| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; a true value turns `/feedback` and `/bug` off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | any value turns the auto-updater and the holdsTools early send off (sxh sends no telemetry); a true value turns `/feedback` and `/bug` off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does |
 | `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
 | `SXH_PLUGIN_MCPB_DIR` | `CLAUDE_CODE_PLUGIN_MCPB_DIR` | reads | the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of &lt;plugins folder&gt;/mcpb |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
@@ -882,7 +882,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WORKFLOW_SUBAGENT_MODEL` | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | reads | model of workflow agents that name none |
 | `SXH_WORKFLOW_SIZE_WARNING_AGENTS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS` | reads | agents a workflow may schedule before the TUI warns `Large workflow · /workflows to stop` (default: the size guideline's 5, 10 or 50, else 25) |
 | `SXH_WORKFLOW_SIZE_WARNING_TOKENS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS` | reads | tokens, spent or projected, before the TUI warns about a large workflow (default 1500000) |
-| `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH) |
+| `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH), and GitHub marketplaces (owner/repo) are cloned over HTTPS only |
 | `SXH_DISABLE_AGENT_PROGRESS_SUMMARIES` | `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | reads | no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s) |
 | `SXH_SCROLL_SPEED` | `CLAUDE_CODE_SCROLL_SPEED` | reads | lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings) |
 | `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
