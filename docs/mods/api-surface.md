@@ -83,8 +83,12 @@ Out of scope for sxh, with reasons:
   offers (`ui.offer` kinds), Remote Control specifics. They answer their
   documented refusal or no-op.
 - **Auto mode's classifier** (`tool.judge`, `agent.report`'s review
-  verdicts): sxh has no auto mode (plan.md D5); `tool.judge` never fires
-  and `agent.report`'s `review` reads `unavailable`.
+  verdicts): written when sxh had no auto mode (plan.md D5). sxh now has
+  one ([../protocol/permissions.md](../protocol/permissions.md)), and
+  `tool.judge` fires where its classifier runs (sxh-plan §6.1 decision
+  7; `internal/mods/engine/tool.go` `registerJudge`). `agent.report` is
+  raised without a `review` field (`internal/mods/events/agent.go`
+  `AgentReport`).
 
 ## Totals
 
@@ -320,7 +324,7 @@ call) is hookable too; its `e` is the call's argument and its result is
 |---|---|---|---|
 | `tool.call` | `ToolCallInput` | Fires when the engine is about to run a tool. | T |
 | `tool.check` | `ToolCheckInput` | Fires when the engine decides whether a tool call may run, after the `tool.call` and PreToolUse hooks and before the mode settles an ask. | T |
-| `tool.judge` | `ToolJudgeInput` | Fires when auto mode is about to ask its classifier about a call, after every rule, hook and check that only a person may answer. | N/A until sxh has auto mode |
+| `tool.judge` | `ToolJudgeInput` | Fires when auto mode is about to ask its classifier about a call, after every rule, hook and check that only a person may answer. | T: raised where sxh's auto mode classifier runs (`internal/mods/engine/tool.go` `registerJudge`) |
 | `tool.run` | `ToolCallInput` | Fires when a call has been allowed and is about to run: after `tool.call`, PreToolUse, `tool.check` and whoever settled an ask; never for a refusal. | T |
 | `tool.describe` | `ToolDescribeInput` | Fires when the engine first renders the tool's schema in a session; `next(e)` resolves to `{ description, isDeferred? }`. | T |
 | `tool.offer` | `ToolOfferInput` | Fires once per tool before a loop's first request, and again when its model calls the tool; `next(e)` resolves to `{ isOffered: true }`. | T |

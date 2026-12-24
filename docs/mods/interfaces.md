@@ -173,7 +173,7 @@ The host already defines `h` and `Fragment` (plain-data elements:
 ```go
 h := host.New(host.Config{Session: host.SessionInfo{...}, Sink: sink, Headless: isPrint,
     OnStateSet: invalidate, OnChange: publishModsChanged})
-fails := h.Load(ctx, specs)     // []host.ModSpec from plugins.ModuleSpecs(...)
+fails := h.Load(ctx, specs)     // []host.ModSpec from host.Collect(...), below
 h.Start(ctx)                    // session.start for every mod; later loads get theirs
 h.Reload(ctx, spec)             // a copy that fails leaves the previous one loaded
 h.Unload(ctx, name)             // session.end {reason:"unload"} to that mod, then gone
@@ -473,7 +473,11 @@ Privacy is left out.
   says `/diff comes from Diff, which isn't running in this session.`
 - For area 4: add `builtins` (this list) to `mods.list`; for area 5:
   draw the Built-in tab from it and switch with `plugin.enable` /
-  `plugin.disable`.
+  `plugin.disable`. (Not done as of v0.1.120: `mods.list` has no
+  `builtins` field and nothing calls `ModsBuiltins`; the TUI draws the
+  tab from its own copy of the catalog,
+  `internal/tui/dialogs/plugins/builtin.go`, and reads the switches from
+  the settings, see §8.4.)
 
 ### 9.2 Area 3's change to area 1's host
 
