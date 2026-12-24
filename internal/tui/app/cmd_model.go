@@ -71,6 +71,7 @@ type modelList struct {
 		// fast_mode).
 		FastModel   string `json:"fast_model"`
 		FastPreview bool   `json:"fast_preview"`
+		FastPrice   string `json:"fast_price"`
 		Effort      string `json:"effort"`
 		// EffortEnv: CLAUDE_CODE_EFFORT_LEVEL when it sets the effort.
 		EffortEnv      string `json:"effort_env"`
@@ -438,7 +439,7 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 		m.noteProviders(l)
 		if l.Session != nil {
 			fs := feature[fastState](m, "fast")
-			fs.model, fs.preview = l.Session.FastModel, l.Session.FastPreview
+			fs.model, fs.preview, fs.price = l.Session.FastModel, l.Session.FastPreview, l.Session.FastPrice
 		}
 		m.warnUnknownModel(l, p, mod)
 		if then != nil {

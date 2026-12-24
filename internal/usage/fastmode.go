@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -103,12 +105,18 @@ func (m *Module) displayName(ctx context.Context, provider, model string) string
 	return ccprompt.ModelName(model)
 }
 
-// fastPrice is Claude Code's A6s, mapped per provider type.
+// fastPrice is Claude Code's A6s, mapped per provider type. With
+// Anthropic's own API (its "firstParty", an anthropic provider here)
+// Claude Code names the fast price of the model, "$8/$40 per Mtok"
+// (2.1.354, live with an API key; 2.1.337 Nur of $Ri); "2x <model>
+// standard price" is its text for the other platforms of Anthropic's
+// models, which sxh does not have.
 func (m *Module) fastPrice(ctx context.Context, provider, model string) string {
 	spec, _ := m.catalog.Spec(provider)
 	switch spec.Type {
 	case "anthropic":
-		return "2x " + m.displayName(ctx, provider, model) + " standard price"
+		in, out := fastRates(m.app.CanonicalModel(ctx, provider, model))
+		return usd(in) + "/" + usd(out) + " per Mtok"
 	case "openai":
 		return "priority service tier"
 	}
@@ -146,7 +154,7 @@ func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*Fast
 		return refuse("Fast mode unavailable: Fast mode is not available in the Agent SDK")
 	}
 	if enable && !m.fastModelAllowed(ctx, sess, p0, m0) {
-		name, _ := m.fastTarget(ctx, p0, m0)
+		name, _, _ := m.fastTarget(ctx, p0, m0)
 		return refuse("Fast mode unavailable: " + name + " is not in your organization's allowed models")
 	}
 	value := "false"
@@ -201,7 +209,7 @@ func fastModeRoute(s *server.Server, mod func() (*Module, *jsonrpc.Error)) serve
 // fastTarget is the model fast mode uses for a session on provider and
 // model (Claude Code's r5t): its display name, else "Opus", and whether
 // Claude Code calls it a research preview (Opus 4.8, Opus 5).
-func (m *Module) fastTarget(ctx context.Context, provider, model string) (display string, preview bool) {
+func (m *Module) fastTarget(ctx context.Context, provider, model string) (display string, preview bool, price string) {
 	spec, _ := m.catalog.Spec(provider)
 	target := model
 	if !providers.FastModeSupported(spec.Type, m.app.CanonicalModel(ctx, provider, model)) {
@@ -216,7 +224,30 @@ func (m *Module) fastTarget(ctx context.Context, provider, model string) (displa
 		display = model
 	}
 	id := dateSuffix.ReplaceAllString(target, "")
-	return display, id == "claude-opus-4-8" || id == "claude-opus-5"
+	return display, id == "claude-opus-4-8" || id == "claude-opus-5", m.fastPrice(ctx, provider, target)
+}
+
+// fastRates are the fast-mode prices of a model in USD per million
+// input and output tokens (Claude Code 2.1.337, bS; a model it does not
+// list has the price of the first fast models, its pS).
+func fastRates(model string) (in, out float64) {
+	switch dateSuffix.ReplaceAllString(strings.TrimSuffix(model, "[1m]"), "") {
+	case "claude-fable-5-2", "claude-mythos-5-2":
+		return 16, 80
+	case "claude-opus-5-5":
+		return 8, 40
+	case "claude-opus-4-8", "claude-opus-5":
+		return 10, 50
+	}
+	return 30, 150
+}
+
+// usd is Claude Code's Ca: "$8", "$0.50".
+func usd(v float64) string {
+	if v == float64(int64(v)) {
+		return "$" + strconv.FormatInt(int64(v), 10)
+	}
+	return "$" + strconv.FormatFloat(v, 'f', 2, 64)
 }
 
 // dateSuffix is a dated model id's date ("-20260101").

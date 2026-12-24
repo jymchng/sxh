@@ -66,21 +66,24 @@ func TestFastModeSwitchesAnthropicModel(t *testing.T) {
 		Session struct {
 			FastModel   string `json:"fast_model"`
 			FastPreview bool   `json:"fast_preview"`
+			FastPrice   string `json:"fast_price"`
 		} `json:"session"`
 	}
 	if err := e.c.Do(ctx, "model.list", map[string]any{"session_id": e.sid}, &list); err != nil {
 		t.Fatal(err)
 	}
-	if list.Session.FastModel != "Opus 5.5" || list.Session.FastPreview {
+	// The price is Claude Code's text with an API key ("$8/$40 per
+	// Mtok", 2.1.354), not "2x <model> standard price".
+	if list.Session.FastModel != "Opus 5.5" || list.Session.FastPreview || list.Session.FastPrice != "$8/$40 per Mtok" {
 		t.Fatalf("model.list fast model %+v", list.Session)
 	}
 	res := e.fast(t, "on")
-	want := "↯ Fast mode ON · model set to Opus 5.5 · 2x Opus 5.5 standard price"
+	want := "↯ Fast mode ON · model set to Opus 5.5 · $8/$40 per Mtok"
 	if !res.ModelSwitched || res.Provider != "claude" || res.Model != "claude-opus-5-5" || res.Text != want {
 		t.Fatalf("on: %+v", res)
 	}
 	// Already on a fast model: no switch.
-	if res := e.fast(t, "on"); res.ModelSwitched || res.Text != "↯ Fast mode ON · 2x Opus 5.5 standard price" {
+	if res := e.fast(t, "on"); res.ModelSwitched || res.Text != "↯ Fast mode ON · $8/$40 per Mtok" {
 		t.Fatalf("again: %+v", res)
 	}
 }
