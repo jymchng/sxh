@@ -13,7 +13,7 @@ unless noted. Values are strings; `""` clears a key.
 | `thinking_display` | `thinking_display` | `--thinking-display` | `summarized` or `omitted`: how the provider returns thinking content |
 | `ignore_persisted_trust` | `ignore_persisted_trust` | `--ignore-persisted-trust` | `"true"`: remembered permission decisions are not used |
 | `slash_commands` | `disable_slash_commands` | `--disable-slash-commands` | `"off"`: no skills or custom commands |
-| `plan_mode_required` | `plan_mode_flags` | `--plan-mode-required` | `"true"`: leaving plan mode is refused (-32001 `denied`, "plan mode is required before implementation: …") until a plan is approved |
+| `plan_mode_required` | `plan_mode_flags` | `--plan-mode-required` | `"true"`: leaving plan mode is refused (-32004 `denied`, "plan mode is required before implementation: …") until a plan is approved |
 | `permission_bypass_started` | `plan_bypass_available` | `--allow-dangerously-skip-permissions` | `"true"` only, and only from a caller that may select `bypassPermissions`: the mode is available in the session, so plan mode does not ask (Claude Code: "Session was started with bypass permissions, so plan mode won't ask …"). The daemon sets it itself when the session enters the mode. It does not apply while `plan_entered_by` is `model` (the model entered plan mode with `EnterPlanMode`; cleared by the next mode change) |
 | `plan_mode_instructions` | `plan_mode_flags` | `--plan-mode-instructions` | the workflow lines of the plan-mode section (the preamble and the `ExitPlanMode` footer stay) |
 | `subagent_append_system_prompt` | `subagent_system_prompt` | `--append-subagent-system-prompt[-file]` | appended to the system prompt of every subagent below the session (not to the session itself) |
@@ -31,7 +31,7 @@ unless noted. Values are strings; `""` clears a key.
 | `advisor_model` | `advisor` | `--advisor` | a model reference: the `Advisor` tool (`{question?}`) sends the transcript to that model; its usage is `usage.recorded` with `purpose: "advisor"` |
 | `cli_permission_rules` | `cli_permission_rules` | `--allowedTools`, `--disallowedTools`, `--restricted` | `{"allow": [rules], "deny": [rules]}` in Claude Code's rule syntax: Claude Code's command-line rule source, listed with scope `cli` (`permission.rules.list`). Under `allowManagedPermissionRulesOnly` its deny rules stay in effect and its allow rules do not, while every rule of `--settings` (scope `flag`) is ignored like any settings file's. Approver role. A daemon without the feature gets the rules in the flag settings |
 | `managed_settings` | `settings` area | `--managed-settings` | a JSON object: a policy layer over the session's settings |
-| `mcp_non_interactive` | MCP area | `-p` | `"true"`: MCP servers that would ask are not started interactively |
+| `mcp_non_interactive` | MCP area (`mcp_dynamic_config`) | `-p` | `"true"` (approver role): a session nobody watches. The project's `.mcp.json` servers that still wait for approval are used without asking ([mcp](mcp.md#session-configuration-dynamic-scope)), and the session is offered AskUserQuestion, EnterPlanMode and ExitPlanMode only with a permission prompt tool (feature `non_interactive_interactions`, [interactions](interactions.md)) |
 
 ## SessionStart hooks at session open (`hooks.session_start`)
 

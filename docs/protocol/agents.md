@@ -141,9 +141,12 @@ always in the background (§2.5).
 Subagents run in the **background** (Claude Code parity, AGENT-02): the
 description says "Subagents run in the background; you'll be notified when
 one completes." Claude Code's Agent tool has no `run_in_background` or
-`name` parameter; sxh still accepts both from older callers
-(`run_in_background: false` waits for the report, `name` becomes the
-child's title). With `agents.disable_background_tasks` (env
+`name` parameter in an interactive session; sxh still accepts both from
+older callers (`run_in_background: false` waits for the report, `name`
+becomes the child's title). A `-p` session's tool, and an interactive
+one's with `agents.disable_fork`, has `run_in_background` in its schema;
+with agent teams the lead's tool has `name`, which spawns a teammate
+(§7). With `agents.disable_background_tasks` (env
 `SXH_DISABLE_BACKGROUND_TASKS`; Claude Code's
 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) every subagent runs in the
 foreground and the description says "Subagents run in the foreground here:
@@ -168,10 +171,12 @@ What happens:
    The child's shell commands see the level as `SXH_EFFORT` (shell.md
    "Environment"; Claude Code's `CLAUDE_EFFORT`). The definition's `permissionMode` may
    only keep or **narrow** the parent's mode, in the order `plan` <
-   `dontAsk` < `default` < `acceptEdits` < `bypassPermissions`; a widening or
+   `dontAsk` < `default` < `acceptEdits` < `auto` < `bypassPermissions`; a
+   widening or
    unsupported mode is ignored and the tool result data carries a `note`
    saying so. (Independently, the permissions service keeps every subagent
-   descendant of a plan-mode session in plan mode.) The definition body becomes
+   descendant of a plan-mode session in plan mode; a teammate of an agent
+   team has its own mode, §7.) The definition body becomes
    the child's `system_prompt`. The definition's `tools` allow-list is stored
    as the child's session config key `agent_tools` (daemon-managed, not
    settable through `session.configure`) and restricts the tools offered to
@@ -184,7 +189,8 @@ What happens:
    `trigger: task_prompt`, `parent_session_id`, `parent_call_id`).
 5. **Foreground** (`run_in_background: false`): the tool call waits for the child turn to end.
    While it waits the parent execution gives its worker slot back, so children
-   run even when `workers.max_concurrent` parents are all waiting. The result
+   run even when `workers.embedded` (the daemon's worker count,
+   `daemon.workers.embedded`) parents are all waiting. The result
    is the child's final text, bounded to 16 KiB with a pointer to the child
    session when cut, plus status and usage.
    The result text is Claude Code 2.1.354's (`internal/handback`): the
@@ -534,7 +540,8 @@ cannot be continued (REMOTE-13): a turn on its local child is blocked
 (`… cannot be continued here; launch a new agent instead`), and
 `SendMessage` to an ended one fails with the same words.
 
-Messages (REMOTE-19): `SendMessage` and `message.send` to a running remote
+Messages (REMOTE-19): `SendMessage` and `session.send_message`
+(`messaging.md` §3.1) to a running remote
 agent (by its name, its id or the remote session's id) steer its turn on
 the remote daemon (`turn.steer`); it reads the text, introduced by
 `Message from the session that launched you:`, at its next tool round. The
@@ -564,7 +571,10 @@ Claude Code 2.1.339: a subagent that the `Agent` tool starts from an
 interactive session delivers its final report through the
 `SubagentHandback` tool; plain text it writes at the end of its run is not
 delivered. Not offered under `-p` (a headless tree, as Claude Code's print
-mode), to teammates, workflow and remote agents, auto-dream forks, or when
+mode) unless the session is in auto mode (Claude Code 2.1.354; that
+interactive sessions have it in every mode is an owner decision,
+2026-12-18), to forks (§3), teammates, workflow and remote agents,
+auto-dream forks, or when
 `agents.disable_subagent_handback` (env `SXH_DISABLE_SUBAGENT_HANDBACK`) or
 `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK` (process or settings env) is set;
 the subagent's session config carries `subagent_handback: "1"`
@@ -612,13 +622,17 @@ lists say.
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.cancel_all` | `{session_id, passive?}` | `{session_id, stopped: [child ids], notice?, row?}` | controller |
-| `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.background`, `agent.foreground` | `{session_id}` (the child) | `{session_id, moved: bool, background: bool, status}` (§3.2a) | controller on the child **or** on an ancestor |
 | `agent.worktree` | `{session_id}` (the child) | `{session_id, isolated, worktree_path?, worktree_branch?, exists, files, commits}` | any connection |
 | `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}`, or `{session_id, task}` (/subtask) | `{child_session_id, child_turn_id, name}`; with `task`: `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller (`session_id`) |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped, description_tokens}` | observer |
+| `agent.autofix_pr` | `{session_id, prompt?}` | `{kind, message, code?, pr?, url?, child_session_id?, name?, already?}` (§3.2e) | controller |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
 | `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: true}` (not found when unknown) | the subscribing connection |
+
+The remote side's `agent.remote_start` and `agent.remote_finish` are in
+§2.5, `team.get` in §7.1.
 
 `agent.fork` (feature `agent_fork_directive`) is Claude Code 2.1.337's
 `spawnForkFromDirective` for a client (`/btw`'s `f`): it starts a forked
@@ -764,8 +778,8 @@ as `agent.cancel`) → `{session_id, moved, background, status}`.
 - `agent.background` (feature `agent_background`; Claude Code Ctrl+B on a
   running agent, BG-06/AGENT-02) moves a running **foreground** child to the
   background: the run's `background` flag is set, the parent's waiting
-  `Agent` call returns at once (`The user moved this subagent … to the
-  background`, data `moved_to_background: true`), the parent's turn goes
+  `Agent` call returns at once (Claude Code's `async_launched` text of
+  §2.2, data `moved_to_background: true`), the parent's turn goes
   on, and the parent is notified when the child finishes (§2.2), exactly as
   for a child started with `run_in_background`. Durable
   `subagent.backgrounded {child_session_id, call_id, turn_id, description,
@@ -915,15 +929,20 @@ source for a client's agents picker and `@agent` mentions.
   project_skipped, description_tokens}`.
   - `definitions`: the effective definitions, one per name, sorted by name.
     Entry: `{name, description, tools?, disallowed_tools?, model?,
-    permission_mode?, color?, source: project|user|builtin, path?,
-    warnings?}`. The system prompt is never returned. The built-in
+    permission_mode?, color?, memory?, source, path?, warnings?}`;
+    `source` is `managed`, `flag` (the session's `--agents` JSON),
+    `project`, `user`, `plugin`, `registered` (a type a plugin registered)
+    or `builtin` (§5). The system prompt is never returned. The built-in
     `general-purpose` is always present unless a file of the same name
     shadows it.
   - `shadowed`: definitions hidden by a higher-precedence one of the same
     name (same entry shape).
   - `diagnostics`: `{path, reason}` for each file that did not load (parse
-    error, missing `name` or `description`, too large, duplicate name in one
-    directory, a project file whose real path leaves the workspace). A
+    error, missing or invalid `name`, missing `description`, too large,
+    duplicate name in one
+    directory, a project file whose real path leaves the workspace), and
+    for a session's `--agents` JSON that does not parse or is ignored
+    (`path` `--agents`). A
     broken file never fails the call.
   - `workspace_trusted`: whether project files were read.
     `project_skipped: true` means the workspace is untrusted and project
@@ -933,9 +952,13 @@ source for a client's agents picker and `@agent` mentions.
     Agent tool's listing. Past 15,000 the TUI shows Claude Code's start-up
     warning `Agent descriptions are over the 15k-token limit (~N tokens) ·
     ask Claude to trim agent descriptions in .claude/agents/`.
-- The files are read on every call, so edits show up without a restart. The
-  agent types notice is rebuilt from the same discovery on every model call.
-  Plugin agents are the exception: the session tree keeps them as first read
+- Discovery runs on every call, and the agent types notice is rebuilt from
+  the same discovery on every model call. With the extensions module each
+  agents folder is held as first read (§5, last paragraph): an edit in a
+  watched folder shows when the watcher accepts the change, an edit
+  elsewhere after the next reload, never needing a restart. Without that
+  module the files are read on every call.
+  Plugin agents are held too: the session tree keeps them as first read
   until `extensions.reload` (feature `plugin_agents_held`,
   [extensions](extensions.md)), as Claude Code does.
 - Errors: `-32602` without `session_id`; `-32001` for an unknown session.
@@ -954,7 +977,7 @@ workspace; archived sessions are left out unless `include_archived`.
   "workspace_path": "/…",
   "kind": "primary", "parent_session_id": "", "root_session_id": "ses_…", "depth": 0,
   "session_status": "ACTIVE",
-  "status": "needs_input|running|queued|failed|interrupted|stopped|idle|archived",
+  "status": "needs_input|running|queued|working|failed|interrupted|stopped|idle|archived",
   "turn_id": "trn_…", "turn_status": "WAITING_FOR_APPROVAL",
   "activity": "waiting for approval: Bash",
   "error": "…", "error_code": "rate_limit", "retryable": true,
@@ -1332,12 +1355,12 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?, worktree_path?, worktree_branch?}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?, worktree_path?, worktree_branch?, from_session_id?}`; a remote agent's adds `isolation`, `remote`, `remote_session_id` (§2.5), a teammate's `teammate`, `name`, `team_name` (§7) |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, output_tokens?, command?, call_id?, background?, last_tool_info?, tool_use?}` |
 | `subagent.retry` (ephemeral) | `{child_session_id, call_id, subagent_type, attempt, max_retries, retry_delay_ms, error_status, error_category}`: the child's model request failed and is tried again (feature `subagent_retry`; Claude Code's `subagent_retry` progress). `attempt` counts the retries from 1, `error_status` is the HTTP status or `null`, `error_category` the provider error kind (`rate_limit`, `overloaded`, `server_error`, `timeout`, `network`, …) |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`, `sequence` (the block's sequence in the child's log) and, for a shell command, `after_turn_card` (`"always"` or `"session"`: what the ancestor's after-turn card offers once the subagent has finished, [permissions.md](permissions.md#the-after-turn-card-scope)). The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
-| `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, last_usage?, failure?, background, duration_ms, run}` (`failure` and `last_usage`: the last two sections of this file) |
 | `agent.budget_halt` | on the root session: `{spent_usd, max_budget_usd, stopped, message}` (§6, feature `agent_max_budget`) |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
@@ -1414,6 +1437,21 @@ log.
   `permission.requested`; `session.tree` and `session.overview` carry the
   authoritative pending counts.
 
+### 4.2 The agent loop's own events
+
+Not subagent events: the agent loop (`internal/runtime/agent/loop.go`)
+writes them, durable, to the log of the session whose turn it runs, a
+primary session or a child alike.
+
+| Event | Payload |
+|---|---|
+| `agent.started` | `{turn_id, provider, model, resumed?}`: the loop starts a turn (`resumed: true` when it goes on with a turn after a restart) |
+| `agent.completed` | `{turn_id, iterations, resumed?}`: the loop ended the turn normally; `iterations` counts the loop's rounds |
+| `agent.failed` | `{turn_id, error, iteration?}`: the loop ended on an error (not written for a cancelled turn) |
+
+The turn's own outcome is `turn.completed` / `turn.failed`
+(`turns.md`); `agent.progress` and `agent.thinking` are ephemeral.
+
 ## 5. Agent definitions
 
 Markdown files with frontmatter; the body is the system prompt.
@@ -1431,7 +1469,7 @@ You review code. …
 
 | Key | Required | Meaning |
 |---|---|---|
-| `name` | yes | type name: lowercase letters, digits, `-`, `_` (max 64) |
+| `name` | yes | type name, by Claude Code's rule: at most 256 characters, not starting with `-`, no `:` (kept for plugin agents, `<plugin>:<name>`), no control character |
 | `description` | yes | when to delegate to it (shown to the model) |
 | `tools` | no | allow-list of tool names (comma list, `[a, b]` or a block list); empty = all tools |
 | `disallowedTools` | no | tool names removed from the child's tools (after `tools`); stored as the daemon-managed child config key `agent_disallowed_tools` |
@@ -1440,24 +1478,44 @@ You review code. …
 | `color` | no | carried to clients |
 | `effort` | no | the child's effort level (AGENT-19; the task call's `effort` wins) |
 | `memory` | no | `user`, `project` or `local`: every run of this type gets the `agent` memory scope (`memory.md`); stored as the daemon-managed child config key `agent_memory` (`<name>:<mode>`); another value is a warning |
+| `maxTurns` | no | a positive integer: the model calls of each run (§2, "Turn limit") |
+| `background` | no | `true`: the agent always runs in the background, also where a call may run one in the foreground |
+| `isolation` | no | `worktree` or `remote`: each run is isolated as with the call's `isolation` (§2) |
+| `skills` | no | skills preloaded into the agent's context (the first 32) |
+| `hooks` | no | Claude Code's hooks object; they run in the agent's sessions, `Stop` as `SubagentStop` |
+| `mcpServers` | no | the agent's own MCP servers: names of configured servers or inline configurations |
+| `initialPrompt` | no | submitted as the first user turn when the agent is the main-thread agent |
+| `omitClaudeMd` | no | `true`: the agent runs as a subagent without the user, project and local instruction files |
+| `autoCompactWindow` | no | an integer of at least 100000: the window the agent compacts at |
+| `experimental` | no | `cacheTtl: 5m` or `1h`: the prompt cache lifetime of the agent's requests |
+
+In a plugin's agent file `permissionMode`, `hooks`, `mcpServers` and
+`initialPrompt` are ignored, with a warning, as in Claude Code.
 
 Other keys do not stop a file from loading (files written for other tools
-still load) but are reported in the definition's `warnings`: unknown keys, and
-keys of the format this daemon does not implement (`isolation`).
+still load) but are reported in the definition's `warnings`: unknown
+keys, and a known key with a value that is not accepted (the key is then
+ignored).
 Files larger than 256 KiB are rejected (a `diagnostics` entry).
 
 Sources, highest precedence first:
 
 1. the managed folder's `.claude/agents/*.md` (managed)
-2. `<dir>/.sxh/agents/*.md` then `<dir>/.claude/agents/*.md` (project) for
+2. the session's `--agents` JSON (session config `agents`, feature
+   `session_agents`; source `flag`): Claude Code's object of name to
+   `{description, prompt, tools?, …}`. A subagent sees the agents of its
+   nearest ancestor that has some
+3. `<dir>/.sxh/agents/*.md` then `<dir>/.claude/agents/*.md` (project) for
    the session's working directory and every folder above it up to the git
    root (outside a repository up to, not including, the home folder),
    nearest first, as Claude Code 2.1.346; in a linked git worktree without
    its own folder, the main checkout's. With a project configuration root
    (`project_config_root`, `--project-config-root`) the walk starts there
    and the main checkout is not read
-3. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
-4. the built-ins, Claude Code 2.1.337's (PROMPT-28): `general-purpose`,
+4. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
+5. the agents of the session's plugins, named `<plugin>:<name>` (plugin;
+   [extensions](extensions.md))
+6. the built-ins, Claude Code 2.1.337's (PROMPT-28): `general-purpose`,
    `Explore`, `Plan`, `claude` (its text appended to the main system prompt,
    all tools), `claude-code-guide` (Claude Code's guide prompt with the user's
    skills, custom agents, MCP servers and settings keys; Glob, Grep, Read,
@@ -1479,7 +1537,7 @@ tells the client that files exist there. A project file whose real path leaves
 the workspace (symlink) is refused.
 
 `agent.definitions.list` result entries: `{name, description, tools?,
-disallowed_tools?, model?, permission_mode?, color?, source, path?,
+disallowed_tools?, model?, permission_mode?, color?, memory?, source, path?,
 warnings?}`. `system_prompt` is not returned by
 the list. `shadowed` lists definitions hidden by a higher-precedence one;
 `diagnostics` lists files that failed to load with the reason.
@@ -1511,8 +1569,9 @@ engine as any `Agent` call.
   a task prompt, an inter-agent message, a notice, a monitor or a schedule
   never asks for an agent with user authority. Mentions in later steering
   input are not read.
-- Unknown names are ignored, as are scoped names (`@agent-plugin:name`; no
-  plugin agent source exists), mentions inside words or e-mail addresses
+- Unknown names are ignored, as are scoped names in the `@agent-` form
+  (`@agent-plugin:name`; a plugin's agent is asked for as
+  `@"plugin:name (agent)"`), mentions inside words or e-mail addresses
   (a mention starts the input or follows whitespace, a bracket or a quote),
   and sessions without the `Agent` tool (at the depth limit, or `Agent`
   removed by the session's agent definition).
@@ -1542,7 +1601,7 @@ is read before every model call.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn. Refusal: `Subagent nesting limit reached (depth D of N). …` |
+| `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn; a negative value turns subagents off; at most 8. Refusal: `Subagent nesting limit reached (depth D of N). …` |
 | `agents.max_parallel` | `64` (`32` with 4 GB of memory or less) | running children per session tree, as Claude Code 2.1.349 (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal (Claude Code 2.1.354's text): `Concurrent subagent limit reached: N are already running, so this one has not started. Launch it again once one you started has finished, without asking the user first. …` |
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_subagent_handback` | `false` | subagents of interactive sessions report with their final text instead of `SubagentHandback` (§2.6; env `SXH_DISABLE_SUBAGENT_HANDBACK`, Claude Code's `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`, also from a session's settings env) |
@@ -1560,6 +1619,9 @@ is read before every model call.
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |
 | `agents.agent_teams` | `false` | agent teams for interactive sessions (§7; env `SXH_EXPERIMENTAL_AGENT_TEAMS`, Claude Code's `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`) |
 | `agents.message_hop_limit` | `20` | agent-to-agent message chain length (loop guard, see `messaging.md`) |
+| `agents.message_max_bytes`, `agents.message_burst`, `agents.message_dedupe_seconds`, `agents.message_ttl_seconds`, `agents.idle_notice_ttl_seconds` | 64 KiB, `20`, `30`, 7 days, 12 hours | the other limits of messages between sessions (see `messaging.md`) |
+| `agents.stall_after_seconds` | `120` | a running turn without progress for this long is `stalled` in `session.overview` (§3.5); negative: off |
+| `agents.job_state_detail` | `true` | the small, fast model writes the detail of a background session's job state (§3.5, `overview_working`); `false`: no such request |
 
 Session config key `max_budget_usd` (feature `agent_max_budget`, settable
 through `session.configure` on a primary session; Claude Code's

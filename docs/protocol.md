@@ -169,9 +169,12 @@ session resolved from the params with at least the listed role.
 | `permission.rules.add/remove`, `permission.blocked.retry` | — | approver (`session_id`) |
 | `permission.rules.list`, `permission.blocked.list`, `permission.auto_mode.rules`, `permission.auto_mode.critique`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
 | `permission.auto_mode.reset` | admin | — |
-| `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
+| `permission.auto_mode.setup.status` ([permissions](protocol/permissions.md)) | — | — (read) |
+| `permission.auto_mode.setup.propose/write/cancel` | — | approver (`session_id`) |
+| `interaction.answer/cancel` | — | controller for a question or an elicitation, approver for a plan (session of `interaction_id`) |
 | `plan.update` | — | controller (`session_id`) |
-| `workspace.trust.set` | admin | — |
+| `workspace.trust.set`, `workspace.imports.set` | admin | — |
+| `workspace.imports.get` | — | — (read) |
 | `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
@@ -180,15 +183,18 @@ session resolved from the params with at least the listed role.
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
-| `sandbox.network.allow`, `sandbox.path.allow` ([sandbox](protocol/sandbox.md)) | — | approver (`session_id`) |
+| `sandbox.network.allow`, `sandbox.path.allow`, `sandbox.update` ([sandbox](protocol/sandbox.md)) | — | approver (`session_id`) |
 | `session.cwd.set` | — | controller (`session_id`) |
-| `session.env.set` | — | approver (`session_id`) |
+| `session.env.set`, `session.move` ([shell](protocol/shell.md)) | — | approver (`session_id`) |
 | `session.keys.set` ([keys](protocol/keys.md#sessionkeysset-session_id-keys)) | — | approver (`session_id`); keys only from a client outside every session, over the Unix socket |
 | `session.child_env` ([shell](protocol/shell.md#sessionchild_env)) | — | — (read) |
 | `session.create` with `env` (the launch environment) | approver | — |
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
 | `commands.render`, `skills.run`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
-| `mcp.approve/set_enabled/authenticate/complete_auth/clear_auth` | — | approver (`session_id`) |
+| `mcp.approve/set_enabled/authenticate/complete_auth/clear_auth/reset_project_choices` ([mcp](protocol/mcp.md)) | — | approver (`session_id`) |
+| `mcp.tasks`, `plugin.marketplace.list` | — | — (reads) |
+| `mcp.task_stop`, `commands.builtin_prompt`, `hooks.notify/session_start/run_setup` ([launch flags](protocol/launch-flags.md)), `config.check/rows` | — | controller (`session_id`) |
+| `plugin.install/uninstall/update`, `plugin.marketplace.add/remove/update` | admin | — |
 | `extensions.preview` | controller | — |
 | `plugin.enable/disable/validate`, `plugin.options.get/set` | admin | — |
 | `session.context/checkpoints/changes/export/snapshot`, `tool.output_tail`, `artifact.get` ([turns](protocol/turns.md), [history](protocol/history.md)) | — | — (reads) |
@@ -210,9 +216,10 @@ session resolved from the params with at least the listed role.
 | `workflow.stop/save/pause/resume`, `workflow.agent.skip/retry` | — | controller (session of `task_id`) |
 | `session.code_mode`, `session.code_mode.stop` ([Code Mode](protocol/code-mode.md)) | — | controller (`session_id`) |
 | `session.code_mode.scripts` | — | — (read) |
-| `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
+| `session.tree/overview/messages/peers/tasks`, `agent.definitions.list`, `agent.worktree`, `team.get` ([agents](protocol/agents.md), [messaging](protocol/messaging.md), [workspace](protocol/workspace.md#task-list)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
+| `agent.cancel_all`, `agent.fork`, `agent.autofix_pr` | — | controller (`session_id`) |
 | `agent.remote_start`, `agent.remote_finish` ([agents §2.5](protocol/agents.md#25-remote-agents-isolation-remote)) | controller | — |
 | `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values only for approvers, names for everyone) |
 | `settings.update` | — | approver (`session_id`) |
@@ -220,9 +227,16 @@ session resolved from the params with at least the listed role.
 | `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
 | `session.create` with `profile` or `settings` (the flag scope) | approver | — |
 | `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
-| `session.presence`, `page.list/get/comment.list/comment.add` ([cloud tools](protocol/cloudtools.md)) | controller | — |
+| `session.presence` ([cloud tools](protocol/cloudtools.md)) | — | — (no attachment needed) |
+| `page.list/get/comment.list/comment.add` ([cloud tools](protocol/cloudtools.md)) | controller | — |
 | `page.delete` | admin | — |
 | `design.project.list` | — | — (read) |
+| `session.cancel_message` | — | controller (the recipient, session of `message_id`) |
+| `client.prefs.get/set` ([client preferences](#client-preferences)) | — | — (the connection's own principal) |
+| `session.open` ([launch in one request](#launch-in-one-request-feature-session_open)) | — | — (each call in it is checked as its own) |
+| `mods.list` ([mods](protocol/mods.md)) | — | — (read) |
+| `mods.reload/render/reply/ui_event/prompt_event/hot_reload_answer` | — | controller (`session_id`) |
+| `mods.test` | controller | — |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session
@@ -692,7 +706,7 @@ key; `group_by` of the document counts only where that key is unset.
 - `worker.cancel {execution_id}` → `{cancelled}`
 
 ### tools
-- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id`, the tools of that session's own registry (its per-session tools too: `Workflow`, `ToolSearch`, `Skill`, the connected MCP servers' tools; deferred tools included), narrowed to those it is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code 2.1.351's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
+- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id` (feature `session_tools_list`), the tools of that session's own registry (its per-session tools too: `Workflow`, `ToolSearch`, `Skill`, the connected MCP servers' tools; deferred tools included), narrowed to those it is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code 2.1.351's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
 
 Feature `claude_code_tools`: the tools are Claude Code 2.1.337's, with its

@@ -21,9 +21,13 @@ with relation `other` (Claude Code's cross-session messaging, §3.2).
    question dialog, change the permission mode or run a slash command. Nothing
    in the daemon interprets message text; approvals are resolved only by
    attached clients with the approver role.
-2. **No inbound gating** (plan D13). Every session is equivalent: there is no
-   per-session accept/hold/refuse setting. The limits in §6 are resource guards
-   applied to everyone.
+2. **No inbound gating by default** (plan D13). Left unset, every session
+   takes every message: sxh does not compare the two sessions' permission
+   modes, as Claude Code does. The receiving session's `crossSessionInbound`
+   setting can change that for messages from unrelated sessions (relation
+   `other`): `refuse` refuses them (`target_not_accepting`), `hold` queues
+   them without waking the session (§8, `always_deliver`). The limits in
+   §3.3 and §8 are resource guards applied to everyone.
 3. **The daemon owns messages.** A message is stored before the sender is told
    it was accepted, survives restarts, and is delivered exactly once.
 4. **Delivery happens at a boundary**: the recipient's next tool round, or its
@@ -76,12 +80,14 @@ that does not know the item type renders it as a generic line.
 
 A **notice** to the user of a session (never sent to the model) is a
 conversation item of type `message_notice`:
-`{kind: "loop_guard" | "idle_notice_sent", text, message_id?, peer_session_id?, peer_label?}`.
+`{kind: "loop_guard" | "idle_notice_sent" | "idle_notice_expired", text, message_id?, peer_session_id?, peer_label?}`.
 `loop_guard`: an agent's message to this session was refused by the loop guard
 (§3.3), shown once per chain, with the text `Agent messages paused: @<sender>
 tried to send another message after N agent-to-agent messages without input
 from you. Send a message to this session to continue.`; `idle_notice_sent`:
-this session went idle and told the sender who asked (§5.2).
+this session went idle and told the sender who asked (§5.2);
+`idle_notice_expired`: a session this one asked about did not go idle in
+time (§5.2).
 
 ## 3. Sending
 
@@ -177,9 +183,11 @@ parent, children, siblings) and every other session, whatever its workspace
 or kind, with relation `other`. This is Claude Code 2.1.335's cross-session
 messaging (`SendMessage({to: name})` reaches the other local sessions; the
 message drains at the receiver's next tool round and the receiver answers by
-replying to the sender), adapted: **no gating** (plan D13, MSG-24 n.a.):
-Claude Code may hold a message for approval when the two sessions run in
-different permission modes; sxh never holds or gates one. The guards of §6
+replying to the sender), adapted: **no gating by default** (plan D13, MSG-24
+n.a.): Claude Code may hold a message for approval when the two sessions run
+in different permission modes; sxh holds or refuses one only when the
+receiving session's `crossSessionInbound` setting says `hold` or `refuse`
+(§1). The guards of §3.3 and §8
 (loop guard, burst, queue cap, size) apply to every sender, and a message is
 still never consent (§1). A subagent sends under its own session (it is an
 addressable session in sxh, so a reply reaches it), where Claude Code sends
@@ -239,6 +247,12 @@ is the same object as the method result:
 
 `<name>` is `@<handle>` (else the title, else the id).
 
+**Agent teams.** A `SendMessage` between the members of a team (the lead
+and its teammates) does not take this path: it is written to the
+recipient's team mailbox, and `message` may be a protocol object
+(`agents.md` §7). A plain-text message shaped like a team protocol frame
+is refused for every session.
+
 ### 3.2.1 Tool `ListAgents`
 
 Effects: `agent`, no parameters, allowed by default like `SendMessage`. It
@@ -282,7 +296,7 @@ with `message refused: <reason>`; for the method it is a conflict error with
 | `ambiguous_target` | several addressable sessions share the name |
 | `self` | the sender addressed itself |
 | `target_archived` | the recipient is archived |
-| `target_not_accepting` | the recipient is paused, completed or failed |
+| `target_not_accepting` | the recipient is paused, completed or failed; its `crossSessionInbound` setting is `refuse` and the sender is an unrelated session; or it is a remote agent whose run has ended (`agents.md` §2.5) |
 | `target_stopped` | (senders that are sessions) the recipient is a subagent whose last run a human stopped (`agent.cancel` / `turn.cancel`) and `wake` was not passed; cleared when a new run starts |
 | `result_pending` | (`SendMessage` tool, a waking send: `wake` not `false`) the sender is the parent of a finished **background** subagent whose completion notification it has not read yet: the notification is still a queued turn of the parent, or the calling turn started before the run finished. A status ping would resume the child and notify again (duplicate notice, extra parent turn); the text tells the model to end its turn and read the notification. A send from the notification turn of that child, or later, resumes the child as usual |
 | `queue_full` | the recipient already has `agents.message_queue_cap` undelivered messages |
