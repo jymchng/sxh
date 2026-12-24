@@ -171,6 +171,55 @@ func (r *modRoot) devChanged() {
 	}()
 }
 
+// confirmHotReload is the guard's question under forceHotReloadPrompt
+// (Claude Code 2.1.337): asked once a session with the engine's
+// question dialog, before the first mod Claude writes loads. A stored
+// or earlier "Turn them on" stands; an earlier "Not now" stands for the
+// running session; a question nobody answered is asked again at the
+// next load.
+func (r *modRoot) confirmHotReload(ctx context.Context) string {
+	r.mu.Lock()
+	yes, answer, ask := r.forceYes, r.forceAnswer, r.askForce
+	r.mu.Unlock()
+	if yes {
+		return host.GuardTurnOn
+	}
+	if answer != "" {
+		return answer
+	}
+	select {
+	case <-r.ready:
+	default:
+		// The session's mods are still opening: nothing can be asked
+		// yet, and the question would hold the session's start. The
+		// mod is asked about at its next load.
+		return ""
+	}
+	if ask == nil {
+		ask = func(ctx context.Context) (string, error) {
+			if r.headless {
+				return "", nil // nobody to ask
+			}
+			return r.m.s.askOne(ctx, r.sid(), "toolu_guard_hot_reload", host.GuardHotReloadQuestion, host.GuardHotReloadHeader,
+				[]string{host.GuardNotNow, host.GuardTurnOn})
+		}
+	}
+	got, err := ask(ctx)
+	if err != nil || got == "" {
+		return ""
+	}
+	r.mu.Lock()
+	r.forceAnswer = got
+	r.forceYes = got == host.GuardTurnOn
+	r.mu.Unlock()
+	if got == host.GuardTurnOn {
+		if _, err := r.m.s.modsMetadata(ctx, r.sid(), map[string]string{MetaModsHotReloadConfirmed: "yes"}); err != nil {
+			r.m.s.log.Warn("mods: forceHotReloadPrompt answer", "session", r.sid(), "err", err)
+		}
+	}
+	return got
+}
+
 // hostCtx ends when the session's mods close (an open question then
 // answers not_now).
 func (r *modRoot) hostCtx() context.Context {
