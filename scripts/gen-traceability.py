@@ -45,11 +45,19 @@ def load_reqs():
             c = cells(line)
             if len(c) < 7:
                 continue
+            # The five last cells are fixed (Evidence, Class,
+            # Applicability, Pri, Side; a STANCE row has "Claude Code
+            # behaviour it replaces" before them and its area rows where
+            # the others have Applicability). They are read from the
+            # right, as scripts/req-counts.py reads them: a requirement
+            # text with a | outside a code span (CONF-163) then stays one
+            # text and does not move every later column by one, which
+            # left the row out of the summary's totals.
+            rid, (cls, app, pri, side) = c[0], c[-4:]
             if area == "STANCE" and len(c) >= 8:
-                rid, text, _cc, ev, cls, app, pri, side = c[:8]
-                app = "applicable"
+                text, app = c[1], "applicable"
             else:
-                rid, text, ev, cls, app, pri, side = c[:7]
+                text = "|".join(c[1:-5])
             reqs.append(dict(id=rid, text=text, cls=cls, app=app, pri=pri.rstrip("*"), side=side, area=area))
     return reqs
 
@@ -88,6 +96,12 @@ def main():
             s.get("impl", "").replace("|", "\\|"), s.get("tests", "").replace("|", "\\|"), short(notes, 200).replace("|", "\\|")))
     statuses = ["done", "partial", "gap", "planned", "n.a."]
     out += ["## Summary", "", "| Priority | " + " | ".join(statuses) + " | total |", "|---" * (len(statuses) + 2) + "|"]
+    # Every row is in the summary: a row the table below would leave
+    # out (an unknown priority or status) stops the run.
+    stray = sorted(k for k in counts if k[0] not in ("P0", "P1", "P2", "P3") or k[1] not in statuses)
+    if stray:
+        print("rows outside the summary (priority, status):", stray, file=sys.stderr)
+        sys.exit(2)
     for p in ["P0", "P1", "P2", "P3"]:
         row = [counts[(p, s)] for s in statuses]
         out.append(f"| {p} | " + " | ".join(map(str, row)) + f" | {sum(row)} |")
