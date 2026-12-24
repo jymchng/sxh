@@ -25,8 +25,8 @@ else a key press in the last 60 seconds).
 
 Params: `session_id` (required), `focused` (bool, optional: the
 terminal's focus when the terminal reports it), `interacted` (bool: the
-user pressed a key or pasted now). Result: `{}`. Role: controller
-transport, no attachment role. The daemon keeps the presence per client
+user pressed a key or pasted now). Result: `{ok: true}`. Role: observer
+(no attachment needed). The daemon keeps the presence per client
 and merges the clients still attached to the session. The TUI reports
 on attach, on focus and blur, and on key presses (at most every 10 s).
 
