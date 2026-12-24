@@ -1,7 +1,8 @@
 # Architecture
 
 Normative rules from the PRD are marked **(N)**. This document describes
-what is implemented (v0.1.68) and where each guarantee lives.
+what is implemented and where each guarantee lives (written at v0.1.68;
+the names below were checked against v0.1.120).
 
 ## Deployment shape
 
@@ -121,8 +122,9 @@ set-based: every embedded version not yet recorded in
 different numbers merge in any order); duplicate versions are rejected
 at startup. Reserved numbers: 0002 approval context + lineage (Phase 0),
 0003 permissions, 0004 interactions, 0005 workspace trust, 0006
-history, 0007 inputs, 0008 usage, 0009 extensions, 0010 procs, 0011
-agents/messages, 0012 schedules, 0013–0019 spare. Transactions never span network
+history, 0007 inputs, 0008 usage, 0009 workspace, 0010 procs, 0011
+agents/messages, 0012 schedules, 0013 extensions; later migrations take
+the next free number (`ls internal/storage/sqlite/migrations`). Transactions never span network
 calls or tool execution. **(N)** `WithTx` retries `SQLITE_BUSY` /
 `SQLITE_LOCKED` with backoff on top of the busy timeout.
 

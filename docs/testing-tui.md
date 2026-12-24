@@ -185,8 +185,8 @@ SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
 | 3a | tool call, approval prompt, approve | `TestToolApprovalApprove` | all four |
 | 3b | deny (interrupts the turn), deny with a note (turn continues) | `TestToolApprovalDeny`, `TestToolApprovalDenyWithNote` | 120x40, 60x20, 40x12 |
 | 3c | an SDK approver decides while the prompt is open | `TestApprovalDecidedBySDKClient` | 120x40 |
-| 4 | Shift+Tab mode cycle | `TestShiftTabModeCycle` | all four (TODO skip, below) |
-| 5 | plan mode | `TestPlanModeFlow` | TODO skip |
+| 4 | Shift+Tab mode cycle | `TestShiftTabModeCycle` | all four |
+| 5 | plan mode | `TestPlanModeFlow` | 120x40, 60x20 |
 | 6 | Esc interrupt | `TestEscInterrupt` | 120x40, 60x20, 40x12 |
 | 6b | Esc before any output: the prompt returns to the composer, leaves the transcript and the next request; Esc after output keeps it | `TestEscBeforeOutputRestoresPrompt`, `TestEscAfterOutputKeepsPrompt` | 120x40, 60x20 |
 | 6c | agent team: a teammate's plan goes to its lead (request panel, `Plan submitted for team lead approval`, the answer) | `TestTeammatePlanApproval` | 120x40 |
@@ -198,7 +198,7 @@ SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
 | 12 | Unicode and emoji widths | `TestUnicodeAndEmojiWidth` | 120x40, 60x20 |
 | 13 | untrusted ANSI/OSC neutralised | `TestUntrustedANSINeutralised` | 120x40, 60x20 |
 | 14 | two TUIs on one session, approval decided in the other | `TestTwoClientsApprovalDecidedByOther` | 120x40 + 80x24 |
-| 14b | observer cannot submit or approve | `TestObserverCannotSubmit` | TODO skip, below |
+| 14b | observer cannot submit or approve | `TestObserverCannotSubmit` | 120x40 + 80x24 |
 | — | composer: Shift+Enter encodings, paste, paste collapse | `TestComposerMultilineAndPaste` | 80x24 |
 | — | live model (opt-in) | `TestLiveSmoke`, `TestLiveToolApproval` | 120x40 |
 
@@ -238,24 +238,25 @@ its defect is fixed.
 Scenarios for features that do not exist yet skip with `TODO(<package>)`
 instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 
-- `TestShiftTabModeCycle` and `TestPlanModeFlow` skip until the daemon
-  advertises the `permission_modes` feature with `acceptEdits` and `plan`
-  (and, for plan mode, an `ExitPlanMode` tool). Before skipping they check
-  that Shift+Tab says `needs daemon support` and shows no mode.
-- `TestObserverCannotSubmit` skips until `sxh` has a `--role` flag; it
-  always attaches as approver today. The scenario turns itself on when
-  `sxh -h` lists `-role`.
+- `TestShiftTabModeCycle` and `TestPlanModeFlow` skip when the daemon
+  does not advertise the `permission_modes` feature with `acceptEdits`
+  and `plan` (and, for plan mode, an `ExitPlanMode` tool), after checking
+  that Shift+Tab says `needs daemon support` and shows no mode. sxh-daemon
+  has the modes and the tool now, so both scenarios run.
+- `TestObserverCannotSubmit` skips when `sxh` has no `--role` flag. sxh
+  has it now (`--role observer`), so the scenario runs.
 - `pending_test.go` holds one `TestTODO…` per feature of TUI-2 to TUI-6
   (history search, queued prompts, scoped approvals, question pane, resume
   picker, model picker, subagents and background tasks, detail view, mouse
-  selection, themes and linear mode).
+  selection, themes and linear mode). These placeholders still skip, though
+  the features exist and other test files cover them.
 
 ### What the scenarios need from sxh
 
 `tests/tui/contract_test.go` is the whole contract:
 
-- **Flags:** `--socket <path>`, `--no-autostart`, `--resume <id>`, `-c`, and
-  later `--role observer`.
+- **Flags:** `--socket <path>`, `--no-autostart`, `--resume <id>`, `-c`,
+  `--role observer`.
 - **Settings:** `SXH_TUI_MOTION=off` (and `sxhTui.motion` `"off"`).
 - **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`, `manual mode on`,
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
@@ -263,17 +264,17 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   `reconnecting`, `Approved by <client>`, `needs daemon support`,
   the exit line `sxh --resume <id>`, and the slash
   menu's `/name   description` rows with `↓ N more`.
-- **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129
-  after SIGHUP.
+- **Exit codes:** 0 after Ctrl+C twice, 1 for `-c` without a session (as
+  Claude Code 2.1.339), 129 after SIGHUP.
 
 ### What the scenarios need from sxh-daemon
 
 - The fake provider's JSON scripts (`SXH_FAKE_SCRIPT`) and file gates
   (`SXH_FAKE_GATE_DIR`), which Phase 0 provides.
 - `runtime.capabilities` `features` and `permission_modes`, and
-  `runtime.status` `tools`: the mode and plan scenarios turn themselves on
-  when `permission_modes` lists `acceptEdits` and `plan` and an
-  `ExitPlanMode` tool exists.
+  `runtime.status` `tools`: the mode and plan scenarios run when
+  `permission_modes` lists `acceptEdits` and `plan` and an
+  `ExitPlanMode` tool exists (they do).
 - Still missing: the name in `session.updated` events, so that a
   rename by one client reaches the others.
 

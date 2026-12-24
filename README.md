@@ -59,11 +59,12 @@ It is built differently:
 | | |
 |---|---|
 | **Terminal UI** | Claude Code's screen: prompt, transcript, spinner, permission panes, `/` commands with completion, `@` file mentions, vim mode, themes, status line |
-| **Tools** | Bash (with background commands), Read, Edit, Write, Glob, Grep, WebFetch, WebSearch, NotebookEdit, todo lists, plan mode, worktrees, monitors and scheduled wake-ups |
+| **Tools** | Bash (with background commands), Read, Edit, Write, Glob, Grep, WebFetch, WebSearch, NotebookEdit, task lists, plan mode, worktrees, monitors and scheduled wake-ups |
 | **Permissions** | Allow, ask and deny rules; the modes `default`, `acceptEdits`, `plan`, `auto` (a classifier reviews risky actions), `dontAsk` and `bypassPermissions`; durable approvals |
 | **Sandbox** | Bash commands confined with bubblewrap on Linux: writes limited to the project, network limited to allowed hosts |
 | **Extensibility** | Hooks, skills, custom slash commands, subagents, output styles, MCP servers, plugins and marketplaces |
 | **Background work** | `sxh --bg`, `sxh agents`, `sxh attach`; background subagents; `/autofix-pr` watches a pull request and pushes fixes |
+| **Agent teams** | Claude Code's experimental teams, off by default: a lead session with named teammates that message each other and share a task list, shown in the agent panel or in tmux or iTerm2 panes ([guide](docs/getting-started.md#agent-teams)) |
 | **Sessions** | Resume, fork, rewind (`/rewind`), compaction, transcripts in Claude Code's format under `~/.sxh/projects` |
 | **Headless** | `sxh -p` with `text`, `json` and `stream-json` output, for scripts and CI |
 
@@ -133,7 +134,7 @@ rm -rf ~/.sxh ~/.sxh.json      # sessions, settings, logs: only to erase everyth
 
 ```sh
 sxh update
-sxh daemon restart        # the running daemon keeps the old version until then
+sxh daemon restart        # optional: the daemon moves to the new version by itself once no turn runs
 ```
 
 `sxh update` downloads the latest release and replaces both binaries
@@ -177,9 +178,12 @@ providers and switch with `/model` or `--model provider/model`
 ([Providers](docs/configuration.md#providers)).
 
 > [!IMPORTANT]
-> The daemon reads the providers and its environment when it starts. After
-> changing either, run `sxh daemon restart`. `sxh doctor` checks the settings
-> files.
+> The daemon reads the providers and its environment when it starts. After an
+> edit of `providers` in a settings file it restarts itself once no turn is
+> running (sessions are kept). A session uses the API key variables of the shell
+> that starts it; for a provider detected from `ANTHROPIC_API_KEY` or
+> `OPENAI_API_KEY` alone, run `sxh daemon restart` in the shell that has the
+> key. `sxh doctor` checks the settings files and the keys.
 
 Without any provider, `sxh` still starts and tells you what to set; it
 never falls back to a fake model.
@@ -390,7 +394,7 @@ it missed and then follows live. Details:
 
 | Guide | |
 |---|---|
-| [Getting started](docs/getting-started.md) | first session and provider setup |
+| [Getting started](docs/getting-started.md) | first session, provider setup, [agent teams](docs/getting-started.md#agent-teams) |
 | [Installation](docs/installation.md) | releases, source builds, upgrades |
 | [Configuration guide](docs/configuration.md) | how to write the settings files, providers, worked examples |
 | [Settings example](docs/settings.example.jsonc) | every key, commented |
