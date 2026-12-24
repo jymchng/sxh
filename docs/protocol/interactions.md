@@ -53,12 +53,12 @@ Other endings:
 | Cause | Interaction | Turn |
 |---|---|---|
 | `turn.cancel` | `CANCELLED`, reason `requesting execution cancelled` | `CANCELLED` |
-| Daemon restart | `CANCELLED`, reason `daemon restart` | `INTERRUPTED` |
+| Daemon restart or crash | `CANCELLED`, reason `daemon restart` | resumed by the next daemon (feature `turn_resume`, [turns.md §6](turns.md#6-turns-across-daemon-restarts)): `turn.status_changed {to: "RUNNING", reason: "daemon restart"}`, the tool call gets the interrupted error result and the model goes on (it may ask again). A daemon stop (`sxh daemon stop`) ends the turn `INTERRUPTED` |
 | `permissions.interaction_timeout` elapsed | `EXPIRED`, reason `timeout` | continues; the tool tells the model nobody answered |
 | A client's question dialog ran out of idle time | `ANSWERED`, the answer carries `afk_timeout_ms` | continues; the tool tells the model the user may be away |
 
-After a restart nothing waits any more: answering the cancelled interaction is
-a conflict, and the session accepts new turns. `session.delete` removes the
+After a restart no interaction waits any more: answering the cancelled
+interaction is a conflict. `session.delete` removes the
 session's interactions (its plan file stays under `<data_dir>/plans`).
 
 ## Tools
@@ -132,7 +132,7 @@ dialog's free-text field): `answer.images` is a list of `{type: "image",
 media_type, data}` or `{type: "image", image_id}` blocks, at most 100, checked
 and fitted as a prompt's images (`image_input`). The tool result is then the
 answer's text followed by the images as image blocks (Claude Code's
-`contentBlocks`); the `interaction.resolved` event and the result's `data`
+`contentBlocks`); the `interaction.answered` event and the result's `data`
 carry the answer without them (`data.images` is their count).
 
 **HTML previews** (`tools.ask_user_question.preview_format: "html"`): the
