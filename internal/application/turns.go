@@ -143,6 +143,21 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 		for k, v := range cm {
 			meta[k] = v
 		}
+		// Which of the command's rules hold under
+		// allowManagedPermissionRulesOnly is the daemon's own finding,
+		// never a caller's.
+		delete(meta, turn.MetaCommandTrustedTools)
+		if trusted := s.trustedCommandTools(ctx, opts.SessionID, opts.Command, cm[turn.MetaCommandAllowedTools]); len(trusted) > 0 {
+			meta[turn.MetaCommandTrustedTools] = strings.Join(trusted, "\n")
+		}
+		opts.Meta = meta
+	} else if _, set := opts.Meta[turn.MetaCommandTrustedTools]; set {
+		meta := make(map[string]string, len(opts.Meta))
+		for k, v := range opts.Meta {
+			if k != turn.MetaCommandTrustedTools {
+				meta[k] = v
+			}
+		}
 		opts.Meta = meta
 	}
 	sess, err := s.SessionGet(ctx, opts.SessionID)

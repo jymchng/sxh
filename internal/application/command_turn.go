@@ -1,7 +1,9 @@
 package application
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -71,6 +73,56 @@ type CommandInvocation struct {
 type StackedCommand struct {
 	Name   string `json:"name"`
 	Prompt string `json:"prompt"`
+}
+
+// CommandTrustFunc returns the allowed-tools rules that the commands
+// and skills named names (the turn's command and those stacked after
+// it) keep under the managed setting allowManagedPermissionRulesOnly in
+// a session: the rules of the ones the daemon knows by that name and
+// that come from the managed folder, sxh itself (bundled and built-in
+// commands) or a managed or official plugin (Claude Code 2.1.337
+// frontmatterToolGrantWithheldReason). It answers the same whether the
+// setting is on or not.
+type CommandTrustFunc func(ctx context.Context, sessionID string, names []string) []string
+
+// SetCommandTrust installs the source of those rules. Without one no
+// command's rules hold under the setting.
+func (s *Services) SetCommandTrust(f CommandTrustFunc) {
+	s.describerMu.Lock()
+	s.commandTrust = f
+	s.describerMu.Unlock()
+}
+
+// trustedCommandTools returns those of a command turn's allowed_tools
+// (the lines of rules) that the daemon found in the allowed-tools of a
+// trusted command of that name: turn.MetaCommandTrustedTools. The
+// client names the rules of a command turn, so a rule holds under the
+// setting only when the daemon finds it itself.
+func (s *Services) trustedCommandTools(ctx context.Context, sessionID string, c *CommandInvocation, rules string) []string {
+	if c == nil || rules == "" {
+		return nil
+	}
+	s.describerMu.Lock()
+	f := s.commandTrust
+	s.describerMu.Unlock()
+	if f == nil {
+		return nil
+	}
+	names := []string{strings.TrimPrefix(strings.TrimSpace(c.Name), "/")}
+	for _, sc := range c.Stacked {
+		names = append(names, strings.TrimPrefix(strings.TrimSpace(sc.Name), "/"))
+	}
+	known := f(ctx, sessionID, names)
+	if len(known) == 0 {
+		return nil
+	}
+	var out []string
+	for _, r := range strings.Split(rules, "\n") {
+		if slices.Contains(known, r) && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // maxCommandStack is Claude Code's limit of stacked commands.

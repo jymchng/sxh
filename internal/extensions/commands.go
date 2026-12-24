@@ -82,7 +82,9 @@ type Root struct {
 // Command is a custom slash command template.
 type Command struct {
 	// Untrusted is Root.Untrusted of the command's folder.
-	Untrusted    string `json:"-"`
+	Untrusted string `json:"-"`
+	// Withheld: as Skill.Withheld.
+	Withheld     []string `json:"-"`
 	Name         string
 	Description  string
 	ArgumentHint string

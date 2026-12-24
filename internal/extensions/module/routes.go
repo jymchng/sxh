@@ -26,6 +26,10 @@ var Features = []string{
 	// piped_arguments: commands.render {piped_arguments} and
 	// CommandRender.piped_not_run (Claude Code 2.1.348, D348-62).
 	"piped_arguments",
+	// allowed_tools_ignored: CommandRender.allowed_tools_ignored, the
+	// allowed-tools a command declares and the session does not apply
+	// under the managed setting allowManagedPermissionRulesOnly.
+	"allowed_tools_ignored",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_fork_raw", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by

@@ -481,7 +481,28 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		}
 		out.Prompt = promptText(res)
 	}
+	out.AllowedToolsIgnored = ignoredTools(e)
 	return out, nil
+}
+
+// ignoredTools is CommandRender.allowed_tools_ignored of a command or
+// skill (managed_grants.go).
+func ignoredTools(e *invocable) *dto.AllowedToolsIgnored {
+	var (
+		withheld []string
+		scope    extensions.Scope
+		source   string
+	)
+	switch {
+	case e.skill != nil:
+		withheld, scope, source = e.skill.Withheld, e.skill.Scope, e.skill.Source
+	case e.command != nil:
+		withheld, scope, source = e.command.Withheld, e.command.Scope, e.command.Source
+	}
+	if len(withheld) == 0 {
+		return nil
+	}
+	return &dto.AllowedToolsIgnored{Tools: withheld, From: "/" + e.info.Name + " (" + grantSourceLabel(scope, source) + ")", Reason: "managed_rules_only"}
 }
 
 // noteCommandUsed counts the run of a command a plugin delivers: one

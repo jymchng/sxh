@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +76,9 @@ type renderLink struct {
 	// expansions it left unrun for that (Claude Code 2.1.348).
 	piped       bool
 	pipedNotRun int
+	// ignored: the commands whose allowed-tools the session does not
+	// apply (commands.render allowed_tools_ignored), "/name (source)".
+	ignored []string
 	// raw: the output format is text or json, where a review's findings
 	// are not formatted.
 	raw bool
@@ -99,6 +103,7 @@ func (l *renderLink) Call(ctx context.Context, method string, params, out any) e
 				l.pipedNotRun += n.PipedNotRun
 				l.mu.Unlock()
 			}
+			l.noteIgnored(raw)
 			if out != nil && len(raw) > 0 {
 				err = json.Unmarshal(raw, out)
 			}
@@ -114,6 +119,21 @@ func (l *renderLink) Call(ctx context.Context, method string, params, out any) e
 		q["raw"] = true
 		params = q
 	}
+	if method == "commands.render" {
+		var raw json.RawMessage
+		err := l.Link.Call(ctx, method, params, &raw)
+		if err != nil {
+			l.mu.Lock()
+			l.reason = renderFailure(err)
+			l.mu.Unlock()
+			return err
+		}
+		l.noteIgnored(raw)
+		if out != nil && len(raw) > 0 {
+			return json.Unmarshal(raw, out)
+		}
+		return nil
+	}
 	err := l.Link.Call(ctx, method, params, out)
 	if err != nil && (method == "commands.render" || method == "skills.run") {
 		l.mu.Lock()
@@ -121,6 +141,38 @@ func (l *renderLink) Call(ctx context.Context, method string, params, out any) e
 		l.mu.Unlock()
 	}
 	return err
+}
+
+// noteIgnored keeps the commands of a commands.render result (and of
+// the ones stacked after it) whose allowed-tools are not applied.
+func (l *renderLink) noteIgnored(raw json.RawMessage) {
+	type ignored struct {
+		Ignored *struct {
+			From   string `json:"from"`
+			Reason string `json:"reason"`
+		} `json:"allowed_tools_ignored"`
+	}
+	var r struct {
+		ignored
+		Stacked []ignored `json:"stacked"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range append([]ignored{r.ignored}, r.Stacked...) {
+		if c.Ignored != nil && c.Ignored.Reason == "managed_rules_only" && c.Ignored.From != "" && !slices.Contains(l.ignored, c.Ignored.From) {
+			l.ignored = append(l.ignored, c.Ignored.From)
+		}
+	}
+}
+
+// allowedToolsIgnoredWarning is what Claude Code 2.1.337 prints on
+// stderr in print mode with text output (`Khs`), u being "/name
+// (source)".
+func allowedToolsIgnoredWarning(from string) string {
+	return "allowed-tools from " + from + " ignored: your organization restricts permission rules to managed settings (allowManagedPermissionRulesOnly). Ask an admin to add the rules it needs to managed settings."
 }
 
 func (l *renderLink) failure() string {
@@ -299,6 +351,11 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 	out := app.RunPrintCommand(ctx, o, name, args)
 	if rl.pipedNotRun > 0 {
 		fmt.Fprintln(r.errw, pipedShellWarning(name))
+	}
+	if r.format == formatText {
+		for _, from := range rl.ignored {
+			fmt.Fprintln(r.errw, allowedToolsIgnoredWarning(from))
+		}
 	}
 	switch {
 	case out.Turn != nil:

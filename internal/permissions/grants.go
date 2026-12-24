@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -234,34 +235,48 @@ func (s *Service) RuleSetFor(ctx context.Context, r sqlite.Runner, sessionID, wo
 			rs.Workspace = append(rs.Workspace, grantRule(g))
 		}
 	}
-	rs.Session = append(rs.Session, commandGrants(ctx, workspacePath)...)
 	if v.ManagedRulesOnly {
 		rs = managedRulesOnly(rs)
 	}
+	// After the filter: these rules carry their own mark.
+	rs.Session = append(rs.Session, commandGrants(ctx, workspacePath, v.ManagedRulesOnly)...)
 	return rs, grants, nil
 }
 
 type commandGrantsKey struct{}
 
-// WithCommandGrants marks ctx as running a built-in command's own shell
-// commands: the command's allowed-tools are allow rules of the session
-// for the calls made under ctx, as Claude Code adds them as an
+type commandGrantsValue struct{ allowed, trusted []string }
+
+// WithCommandGrants marks ctx as running a command's or skill's own
+// shell commands: its allowed-tools are allow rules of the session for
+// the calls made under ctx, as Claude Code adds them as an
 // allowed_tools permission layer while it renders the command
-// (/security-review's git commands). Managed-rules-only drops them.
+// (/security-review's git commands). Managed-rules-only drops them: see
+// WithTrustedCommandGrants for the ones that stay.
 func WithCommandGrants(ctx context.Context, allowed []string) context.Context {
-	return context.WithValue(ctx, commandGrantsKey{}, allowed)
+	return WithTrustedCommandGrants(ctx, allowed, nil)
 }
 
-func commandGrants(ctx context.Context, workspacePath string) []PolicyRule {
-	allowed, _ := ctx.Value(commandGrantsKey{}).([]string)
+// WithTrustedCommandGrants is WithCommandGrants where trusted names
+// those of allowed that stay in effect under
+// allowManagedPermissionRulesOnly: the allowed-tools of a command or
+// skill from the managed folder, sxh itself or a managed or official
+// plugin (command_rules.go).
+func WithTrustedCommandGrants(ctx context.Context, allowed, trusted []string) context.Context {
+	return context.WithValue(ctx, commandGrantsKey{}, commandGrantsValue{allowed: allowed, trusted: trusted})
+}
+
+func commandGrants(ctx context.Context, workspacePath string, managedOnly bool) []PolicyRule {
+	g, _ := ctx.Value(commandGrantsKey{}).(commandGrantsValue)
 	var out []PolicyRule
-	for _, text := range allowed {
+	for _, text := range g.allowed {
 		rules, err := ParseRule(text, Allow, RuleContext{WorkspaceRoot: workspacePath})
 		if err != nil {
 			continue
 		}
 		for i := range rules {
 			rules[i].Source, rules[i].ID = SourceSession, "allowed-tools:"+text
+			rules[i].NotInEffect = managedOnly && !slices.Contains(g.trusted, text)
 		}
 		out = append(out, rules...)
 	}

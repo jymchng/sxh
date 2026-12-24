@@ -159,6 +159,17 @@ const (
 	// turn runs they allow matching calls of the turn and of the
 	// subagents it starts.
 	MetaCommandAllowedTools = "command_allowed_tools"
+	// MetaCommandTrustedTools lists, one per line, those of
+	// MetaCommandAllowedTools that the daemon itself found in the
+	// allowed-tools of the command, where the command comes from a
+	// source that keeps its grants under the managed setting
+	// allowManagedPermissionRulesOnly (the managed folder, bundled and
+	// built-in commands, managed or official plugins). The daemon sets
+	// it when the turn is submitted and never takes it from a client.
+	// A turn without it (one recorded before the key existed, or whose
+	// rules came from the client alone) grants nothing under that
+	// setting.
+	MetaCommandTrustedTools = "command_trusted_tools"
 	// MetaCommandNotice is what the user is told about the run, shown
 	// under the command line and never sent to the model (/code-review
 	// reusing the level typed last).
@@ -171,6 +182,16 @@ func (t *Turn) CommandAllowedTools() []string {
 		return nil
 	}
 	return strings.Split(t.Metadata[MetaCommandAllowedTools], "\n")
+}
+
+// CommandTrustedTools returns those of the command's allowedTools rules
+// that hold under allowManagedPermissionRulesOnly
+// (MetaCommandTrustedTools).
+func (t *Turn) CommandTrustedTools() []string {
+	if t == nil || t.Metadata[MetaCommandTrustedTools] == "" {
+		return nil
+	}
+	return strings.Split(t.Metadata[MetaCommandTrustedTools], "\n")
 }
 
 // Command reports the command a turn runs (ok false for a plain prompt).
