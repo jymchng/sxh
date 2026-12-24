@@ -175,16 +175,24 @@ func Discover(loc Locations) Set {
 		seen[d.Name] = true
 		set.Definitions = append(set.Definitions, d)
 	}
-	// Claude Code lists the agent types by name, case ignored
-	// (Explore, general-purpose, Plan).
-	sort.SliceStable(set.Definitions, func(i, j int) bool {
-		a, b := strings.ToLower(set.Definitions[i].Name), strings.ToLower(set.Definitions[j].Name)
+	SortDefinitions(set.Definitions)
+	return set
+}
+
+// SortDefinitions puts agent definitions in the one order every list of
+// them has: by name, case ignored, as Claude Code lists the agent types
+// (Explore, general-purpose, Plan); names that differ only by case go
+// by their bytes. Discover, Overlay (--agents) and the plugins' agents
+// all end with it, so agent.definitions.list keeps its order whatever
+// the sources.
+func SortDefinitions(defs []Definition) {
+	sort.SliceStable(defs, func(i, j int) bool {
+		a, b := strings.ToLower(defs[i].Name), strings.ToLower(defs[j].Name)
 		if a != b {
 			return a < b
 		}
-		return set.Definitions[i].Name < set.Definitions[j].Name
+		return defs[i].Name < defs[j].Name
 	})
-	return set
 }
 
 // WithDirs adds the project agent files of extra folders (a session's
