@@ -30,7 +30,7 @@ Feature string (`runtime.capabilities.features`): `sandbox` — the
 | Platform | Backend | State |
 |---|---|---|
 | Linux | bubblewrap (`bwrap`) | tested (unit tests in `internal/sandbox`, daemon tests in `internal/server`) |
-| macOS | `sandbox-exec` with a generated Seatbelt profile | **untested**: it compiles (`GOOS=darwin`) but has never run; the project has no macOS machine |
+| macOS | `sandbox-exec` with a generated Seatbelt profile | **untested**: it compiles (`GOOS=darwin`; the macOS job of `ci` builds and vets it) but has never run: no test starts `sandbox-exec` |
 | other | none | `sandbox.status` reports it as unavailable |
 
 ### Linux
@@ -428,6 +428,7 @@ is archived) and `SXH_SANDBOX=1`.
 | `sandbox.status` | — | — (read) |
 | `sandbox.update` | — | approver |
 | `sandbox.network.allow` | — | approver |
+| `sandbox.path.allow` | — | approver |
 
 ### `sandbox.status`
 
@@ -500,8 +501,9 @@ workspace must be trusted. Under the strict sandbox
 an exclusion goes to the user settings instead, the only file whose
 exclusions then count; with user settings turned off by the setting
 sources it is refused with Claude Code's text. The session's next command
-uses the new values (the `Bash` tool description of a session already
-running keeps the sandbox paragraph it started with).
+uses the new values (the `## Bash command sandbox` section is sent once
+per conversation: a conversation that already had it keeps the one it
+got).
 
 Result: `{path, changed, status}` (`status` as `sandbox.status` for the
 session). Errors: `denied` with `Sandbox settings can't be changed here.
@@ -562,7 +564,7 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.allow_unsandboxed_commands` | `true` | `allowUnsandboxedCommands` | honour `dangerously_disable_sandbox` |
 | `sandbox.fail_if_unavailable` | `false` | `failIfUnavailable` | refuse commands when enabled but unavailable |
 | `sandbox.excluded_commands` | `[]` | `excludedCommands` | command patterns that run unsandboxed |
-| `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty = no network |
+| `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty: every host is asked about, or with `strict_allowlist` no network |
 | `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused; `network.deny` (Claude Code 2.1.354) adds its domains here |
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories and files (absolute or `~/`); `deny_write` beats it |
 | `sandbox.bwrap_path` | the system's `bwrap` | `bwrapPath` (managed settings only) | the bubblewrap binary. Without it the daemon starts the `bwrap` of a system directory (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`) whatever `PATH` says (Claude Code 2.1.346); a `bwrap` found only on `PATH` is used with a warning in `sandbox.status` |
@@ -671,5 +673,3 @@ settings.
 - A file that does not exist (`.mcp.json`, `.bashrc`) is not guarded: a
   sandboxed command can create it. `.mcp.json` servers still need workspace
   trust and approval.
-- `/sandbox` changes are daemon-wide (every session), not per project as in
-  Claude Code.

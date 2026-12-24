@@ -238,7 +238,8 @@ lists their rules with `source: "settings"` and that scope.
   sources (`Profile review (user)`), and a `Profile` row when the active
   profile's file is missing.
 
-## Not implemented
+## Hooks
 
-- `hooks` in a profile or in session settings are not run (ignored with a
-  warning): hooks are loaded per workspace, not per session.
+`hooks` in a profile or in session settings run for that session, after
+the hooks of the other settings files, as Claude Code runs the hooks of
+its `--settings` source. Their `scope` is `profile` or `flag`.
