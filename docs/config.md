@@ -656,7 +656,7 @@ everything below it.
 | Claude Code name | sxh tools |
 |---|---|
 | `Bash` | `Bash` |
-| `Read` | `Read`, and without a specifier also `Glob`, `Grep` |
+| `Read` | `Read`, `Glob`, `Grep` |
 | `Edit(path)` | every file edit tool (`Edit`, `Write`, `NotebookEdit`) |
 | `Edit`, `NotebookEdit` | in an allow rule that tool alone, in a deny or ask rule every file edit tool |
 | `Write` | `Write`; `Write(path)` in an allow rule allows nothing, write `Edit(path)` |
@@ -667,8 +667,9 @@ everything below it.
 | `TaskStop`, `KillShell`, `KillBash` | `TaskStop` |
 | `WebFetch`, `WebSearch` | `WebFetch`, `WebSearch` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
 
-`Read(path)` does not restrict `Grep` and `Glob`: their
-argument is a query, not a path.
+`Read(path)` also covers `Grep` and `Glob`, as in Claude Code: it is
+matched against the folder they search (their `path` parameter), not
+against the pattern or query.
 
 **Evaluation order** for a tool call:
 
