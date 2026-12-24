@@ -163,6 +163,11 @@ type SessionModel struct {
 	// panel title).
 	FastModel   string `json:"fast_model,omitempty"`
 	FastPreview bool   `json:"fast_preview,omitempty"`
+	// FastPrice is what fast mode costs on that model, as the /fast
+	// panel and its confirmation say it (feature fast_mode_price):
+	// "$8/$40 per Mtok" on an anthropic provider, "priority service
+	// tier" on an openai one, else "faster output".
+	FastPrice string `json:"fast_price,omitempty"`
 	// FastModeState is "on" when the session's calls ask for fast
 	// output, else "off"; FastModeDisabledReason why fast mode is not
 	// available to it: "disabled_by_env" or "sdk_opt_in_required"

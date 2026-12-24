@@ -145,7 +145,7 @@ func rootOptions() []*cmdline.Option {
 		{Flags: "--autocompact <auto|tokens>", Desc: "Auto-compact window size (auto, or at least 100k tokens)", Check: autocompactArg},
 		opt("--ax-screen-reader", "Render screen-reader friendly output (flat text, no decorative borders or animations)."),
 		opt("--bg, --background", "Start the session in the background and return immediately. Prints the id that `sxh attach`, `logs`, `stop` and `rm` take; `sxh agents` lists them. With --resume <session-id>, continues that session in the background under the same ID"),
-		opt("--bare", "Minimal mode: skip hooks (those defined in settings and by installed plugins), plugin sync, auto-memory, background commands, and SXH.md auto-discovery. Sets SXH_SIMPLE=1. Only the MCP servers of --mcp-config connect, and the tools are Bash, Edit and Read unless --tools names others. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir (SXH.md dirs), --mcp-config, --settings, --agents, --plugin-dir."),
+		opt("--bare", "Minimal mode: skip hooks (those defined in settings and by installed plugins), plugin sync, auto-memory, background commands, and CLAUDE.md auto-discovery. Sets SXH_SIMPLE=1. Only the MCP servers of --mcp-config connect, and the tools are Bash, Edit and Read unless --tools names others. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir (CLAUDE.md dirs), --mcp-config, --settings, --agents, --plugin-dir."),
 		opt("--betas <betas...>", "Beta headers to include in requests to Anthropic providers"),
 		opt("--brief", "Turn on the SendUserMessage tool, which sxh uses to message you"),
 		opt("--chrome", "Not available in sxh (there is no browser extension)"),
@@ -190,7 +190,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--replay-user-messages", "Re-emit user messages from stdin back on stdout for acknowledgment (only works with --input-format=stream-json and --output-format=stream-json)"),
 		opt("--restricted", "Restricted mode: removes the built-in tools that run commands or code (Bash and the other code-running tools) and WebFetch unless --tools names them, and ignores user, project and local settings files (managed settings and --settings still apply; add --strict-mcp-config to skip MCP servers too). Also confines the file tools to the working directories (--add-dir included) and refuses bypassPermissions."),
 		opt("-r, --resume [value]", "Resume a conversation by session ID or name, or pick from a list (optionally with a search term)"),
-		opt("--safe-mode", "Start with all customizations (SXH.md, skills, installed plugins, hooks, MCP servers, custom commands and agents, output styles, custom themes, keybindings, and more) disabled — useful for troubleshooting a broken configuration. Admin-managed (policy) settings still apply. Auth, model selection, built-in tools and skills, and permissions work normally. Sets SXH_SAFE_MODE=1."),
+		opt("--safe-mode", "Start with all customizations (CLAUDE.md, skills, installed plugins, hooks, MCP servers, custom commands and agents, output styles, custom themes, keybindings, and more) disabled — useful for troubleshooting a broken configuration. Admin-managed (policy) settings still apply. Auth, model selection, built-in tools and skills, and permissions work normally. Sets SXH_SAFE_MODE=1."),
 		opt("--session-id <uuid>", "Use a specific session ID for the conversation (must be a valid UUID)"),
 		opt("--setting-sources <sources>", "Comma-separated list of setting sources to load (user, project, local)."),
 		opt("--settings <file-or-json>", "Settings file or JSON string to load more settings from"),
@@ -369,14 +369,21 @@ var noService = map[string]string{
 	"self-hosted-runner-wizard":          "sxh has no self-hosted runner",
 	"session-mirror":                     "sxh has no SDK host process protocol; sxh-daemon keeps every session's event log (events.replay)",
 	"session-began-as-copy":              "sxh has no SDK host process protocol; fork a session with --fork-session",
-	"agent-id":                           "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-name":                         "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-color":                        "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-type":                         "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"team-name":                          "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"lead-verify-key":                    "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
+	"agent-id":                           teamFlagRefusal,
+	"agent-name":                         teamFlagRefusal,
+	"agent-color":                        teamFlagRefusal,
+	"agent-type":                         teamFlagRefusal,
+	"team-name":                          teamFlagRefusal,
+	"lead-verify-key":                    teamFlagRefusal,
 	"parent-session-id":                  "sxh records no analytics; a subagent's parent is set by sxh-daemon",
 }
+
+// teamFlagRefusal answers the hidden options Claude Code starts a
+// teammate's process with. sxh has agent teams, but sxh-daemon makes and
+// runs every teammate itself (a teammate's pane shows it with `sxh
+// attach`), so no process becomes a teammate by its options; refusing
+// them is an owner decision (docs/cc-parity/cli-flags.md).
+const teamFlagRefusal = "sxh-daemon starts the teammates of an agent team itself, so no session becomes a teammate by this option; a teammate's pane runs `sxh attach`"
 
 // refuseNoService prints the one line of the first option given that
 // needs a service sxh does not have; it reports whether one was given.

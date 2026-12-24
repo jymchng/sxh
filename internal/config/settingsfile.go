@@ -530,6 +530,9 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 		}
 	}
 	if !probe {
+		if len(order) > 0 {
+			cfg.Providers.Order = order
+		}
 		settleDefaultModel(cfg, strings.TrimSpace(model), order)
 	}
 	return nil

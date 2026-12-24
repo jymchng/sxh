@@ -258,7 +258,7 @@ func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 }
 
 func TestMentionedAgents(t *testing.T) {
-	defs := []Definition{{Name: "reviewer"}, {Name: "general-purpose"}, {Name: "db_admin"}, {Name: "Plan"}}
+	defs := []Definition{{Name: "reviewer"}, {Name: "general-purpose"}, {Name: "db_admin"}, {Name: "Plan"}, {Name: "kit:checker"}, {Name: "agent-helper"}}
 	cases := []struct {
 		in   string
 		want []string
@@ -269,6 +269,13 @@ func TestMentionedAgents(t *testing.T) {
 		{"@agent-nobody is unknown", nil},
 		{"mail me at x@agent-reviewer.example", nil},
 		{"@agent-plugin:reviewer is scoped", nil},
+		// A plugin's agent is mentioned by its listed name (Claude Code
+		// 2.1.337 reads [\w:.@-]+ after "@agent-").
+		{"@agent-kit:checker look", []string{"kit:checker"}},
+		{"ask @agent-kit:checker.", []string{"kit:checker"}},
+		{"@\"kit:checker (agent)\" look", []string{"kit:checker"}},
+		{"@agent-kit:nobody look", nil},
+		{"@agent-helper is the agent called agent-helper", []string{"agent-helper"}},
 		{"@agent-reviewers is another name", nil},
 		{"no mention here", nil},
 		{"@agent-reviewer.", []string{"reviewer"}},
@@ -339,5 +346,28 @@ func TestDiscoverProjectFoldersUp(t *testing.T) {
 	}
 	if _, ok := got["outside"]; ok {
 		t.Fatalf("an agent above the repository loaded: %v", got)
+	}
+}
+
+// One order for every list of agent definitions: by name, case ignored
+// (Claude Code: Explore, general-purpose, Plan). Overlay (--agents)
+// sorted by bytes, so adding a flag agent moved Explore and Plan before
+// every lower-case name.
+func TestOverlayKeepsTheListOrder(t *testing.T) {
+	names := func(s Set) string {
+		var out []string
+		for _, d := range s.Definitions {
+			out = append(out, d.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	set := Set{Definitions: []Definition{{Name: "Explore"}, {Name: "general-purpose"}, {Name: "Plan"}}}
+	SortDefinitions(set.Definitions)
+	if got := names(set); got != "Explore,general-purpose,Plan" {
+		t.Fatalf("sorted = %s", got)
+	}
+	over := Overlay(set, []Definition{{Name: "flagged", Source: SourceFlag}, {Name: "Zed", Source: SourceFlag}})
+	if got := names(over); got != "Explore,flagged,general-purpose,Plan,Zed" {
+		t.Fatalf("with --agents = %s", got)
 	}
 }

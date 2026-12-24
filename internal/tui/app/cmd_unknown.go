@@ -42,9 +42,9 @@ func unknownCommandText(name, suggestion string) string {
 // telemetry stay unwired), so it gives that answer for the names it does
 // not implement itself.
 var ccServiceCommands = map[string]bool{
-	"advisor": true, "artifact-capabilities": true, "artifact-diagramming": true, "artifacts": true,
+	"advisor": true, "artifact-capabilities": true,
 	"chrome": true, "claude-in-chrome": true, "design": true,
-	"design-sync": true, "desktop": true, "import": true, "install-github-app": true,
+	"desktop": true, "import": true, "install-github-app": true,
 	"install-slack-app": true, "logout": true, "privacy-settings": true, "rate-limit-options": true,
 	"remote-control": true, "remote-env": true, "schedule": true, "slides": true,
 	"teleport": true, "ultrareview": true, "upgrade": true, "usage-credits": true, "voice": true,
@@ -52,12 +52,16 @@ var ccServiceCommands = map[string]bool{
 	// The other commands Claude Code 2.1.339 runs in a session with
 	// another provider that need Anthropic's account, apps or models
 	// (live check, docs/cc-parity/commands-audit.md §10): sign-in, guest
-	// passes, the plan-trial options, the mobile app's QR code, the
-	// Bedrock and Vertex set-up of Anthropic's models, and the claude-api
-	// and plugin-authoring skills (Anthropic's API, Claude Code's mods).
+	// passes, the plan-trial options, the mobile app's QR code, and the
+	// Bedrock and Vertex set-up of Anthropic's models.
 	"login": true, "mobile": true, "ios": true, "android": true, "passes": true,
 	"pro-trial-expired": true, "setup-bedrock": true, "setup-vertex": true,
-	"claude-api": true, "plugin-authoring": true,
+	// Not here, because sxh implements them with any provider: /artifacts
+	// (cmd_artifacts.go) and the bundled skills artifact-diagramming,
+	// design-sync, claude-api and plugin-authoring (internal/
+	// bundledskills). Where a session does not offer one of them (a
+	// reduced mode, its built-in plugin switched off) the name is an
+	// unknown command, not a service the provider lacks.
 }
 
 // modelOnlyText is Claude Code 2.1.339's answer to /name for a skill only

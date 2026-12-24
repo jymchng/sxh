@@ -174,6 +174,6 @@ func Overlay(set Set, defs []Definition) Set {
 			set.Definitions = append(set.Definitions, d)
 		}
 	}
-	sort.SliceStable(set.Definitions, func(i, j int) bool { return set.Definitions[i].Name < set.Definitions[j].Name })
+	SortDefinitions(set.Definitions)
 	return set
 }

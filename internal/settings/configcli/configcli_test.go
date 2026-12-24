@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/settings/example"
 )
@@ -666,6 +667,20 @@ func TestInitProvider(t *testing.T) {
 	}
 	if file := settings.Parse(settings.ScopeUser, f.user, []byte(text)); len(file.Diagnostics) != 0 {
 		t.Fatalf("diagnostics: %v", file.Diagnostics)
+	}
+	// The provider entry names its type's model (one without a model
+	// does not load); the top-level model is not pinned, and the help
+	// says both.
+	if p["model"] != config.DefaultAnthropicModel {
+		t.Fatalf("provider model: %v", p["model"])
+	}
+	if _, pinned := f.doc(f.user)["model"]; pinned {
+		t.Fatal("init pins the top-level model")
+	}
+	help := strings.Join(strings.Fields(f.ok("init", "--help")), " ") // the page is wrapped
+	has(t, help, "No setting is pinned to its current default", "The provider entry alone names a model")
+	if strings.Contains(help, "No default is pinned") {
+		t.Fatal("the help still says no default is pinned")
 	}
 
 	f = newFixture(t)

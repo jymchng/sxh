@@ -108,13 +108,25 @@ func TestServiceCommandNotice(t *testing.T) {
 // Anthropic's account, cloud or apps answer the same way
 // (docs/cc-parity/commands-audit.md §10).
 func TestAnthropicOnlyCommandsNotice(t *testing.T) {
-	for _, name := range []string{"login", "mobile", "passes", "setup-vertex", "claude-api"} {
+	for _, name := range []string{"login", "mobile", "passes", "setup-vertex"} {
 		f := newTUI4Fixture(t, nil)
 		f.command("/" + name)
 		scr := strings.Join(strings.Fields(f.screen()), " ")
 		if !strings.Contains(scr, "∷ /"+name+" isn't available with gateway.") {
 			t.Fatalf("/%s:\n%s", name, f.screen())
 		}
+	}
+	// What sxh implements itself is never blamed on the provider: where
+	// a session does not offer it, the name is an unknown command.
+	for _, name := range []string{"artifacts", "claude-api", "plugin-authoring", "artifact-diagramming", "design-sync"} {
+		if ccServiceCommands[name] {
+			t.Errorf("/%s is implemented by sxh but listed as an Anthropic-only command", name)
+		}
+	}
+	f := newTUI4Fixture(t, nil)
+	f.command("/claude-api")
+	if scr := strings.Join(strings.Fields(f.screen()), " "); strings.Contains(scr, "isn't available with") || !strings.Contains(scr, "Unknown command: /claude-api") {
+		t.Fatalf("/claude-api without the skill:\n%s", f.screen())
 	}
 	// Claude Code calls these unknown in such a session; so does sxh.
 	for _, name := range []string{"limit-reset", "ultraplan", "version"} {

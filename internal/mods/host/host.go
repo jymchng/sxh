@@ -402,6 +402,10 @@ func (h *Host) Load(ctx context.Context, specs []ModSpec) []*LoadError {
 			fails = append(fails, h.guardLeaveOut(s))
 			continue
 		}
+		if why := h.guardHotReload(ctx, s); why != "" {
+			fails = append(fails, &LoadError{Name: s.Name, Reason: why})
+			continue
+		}
 		m, err := h.prepare(s)
 		if err != nil {
 			fails = append(fails, asLoadError(s.Name, err))
@@ -681,7 +685,13 @@ func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 		}
 		return false
 	}
-	m, err := h.prepare(spec)
+	var m *Mod
+	var err error
+	if why := h.guardHotReload(ctx, spec); why != "" {
+		err = &LoadError{Name: spec.Name, Reason: why}
+	} else {
+		m, err = h.prepare(spec)
+	}
 	if err == nil {
 		var refused []*LoadError
 		var ok []*Mod

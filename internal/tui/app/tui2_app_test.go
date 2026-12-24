@@ -595,3 +595,29 @@ func TestCtrlCClearsAndUpRecovers(t *testing.T) {
 		t.Fatalf("up after ctrl+c = %q", v)
 	}
 }
+
+// While turn.queue.remove is on its way the empty composer reads
+// "Taking your message back…" (Claude Code 2.1.339); the words leave
+// with the answer, when the prompts are in the composer.
+func TestTakingBackPlaceholder(t *testing.T) {
+	link := newScriptLink("turn_queue")
+	link.on("turn.queue.remove", ok(nil))
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.turnStarted("t1", "work")
+	f.turnQueued("q1", "fix a")
+	if scr := f.screen(); strings.Contains(scr, "Taking your message back") {
+		t.Fatalf("the words before any take-back:\n%s", scr)
+	}
+	// Up, with the daemon's answer held back.
+	_, cmd := f.m.Update(keyMsg("up"))
+	if scr := f.screen(); !strings.Contains(scr, "Taking your message back…") || f.m.comp.Value() != "" {
+		t.Fatalf("draft %q, screen:\n%s", f.m.comp.Value(), scr)
+	}
+	if got := f.m.queuePlaceholder(); got != "Taking your message back…" {
+		t.Fatalf("placeholder %q", got)
+	}
+	f.run(cmd, 0) // the answer
+	if scr := f.screen(); strings.Contains(scr, "Taking your message back") || f.m.comp.Value() != "fix a" {
+		t.Fatalf("after the answer: draft %q, screen:\n%s", f.m.comp.Value(), scr)
+	}
+}

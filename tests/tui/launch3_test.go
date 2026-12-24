@@ -78,7 +78,7 @@ func TestFirstRunThemeChooser(t *testing.T) {
 func TestSafeModeNotice(t *testing.T) {
 	f := newFixture(t)
 	term := f.start(normal, "--safe-mode")
-	scr := term.WaitFor(harness.All("⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)",
+	scr := term.WaitFor(harness.All("⚠ Safe mode: all customizations are off (CLAUDE.md, skills, plugins, hooks, MCP, agents, and more)",
 		"Restart without --safe-mode to turn customizations back on"))
 	term.Checkpoint("safe-mode")
 	_ = scr

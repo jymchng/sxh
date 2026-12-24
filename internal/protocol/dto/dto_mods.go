@@ -112,6 +112,28 @@ type ModsList struct {
 	// Theme is the theme $.theme.set stands ($.theme.clear: null); the
 	// terminal draws none.
 	Theme any `json:"theme"`
+	// Builtins are the built-in plugins with their switches, in the
+	// order of /plugin's Built-in tab (feature mods_builtins; mods.list
+	// only, also for a session with no mod host).
+	Builtins []ModBuiltin `json:"builtins,omitempty"`
+}
+
+// ModBuiltin is a built-in plugin (cc-plugin-<x>@builtin) as
+// mods.list names it (docs/mods/interfaces.md §9.1).
+type ModBuiltin struct {
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	Group       string           `json:"group"`
+	Parts       []ModBuiltinPart `json:"parts,omitempty"`
+	// Enabled: no enabledPlugins entry turns it off.
+	Enabled bool `json:"enabled"`
+}
+
+// ModBuiltinPart is a row under a built-in plugin.
+type ModBuiltinPart struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"` // MCP, skill, command
 }
 
 // ModsRenderResult is the result of mods.render.

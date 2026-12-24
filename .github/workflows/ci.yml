@@ -122,7 +122,7 @@ jobs:
     env:
       # The PRD gate is >90; v0.1.0 stands at ~85% union coverage.
       # Raise this to 90 as the follow-up error-branch tests land
-      # (see docs/development.md "Closing the coverage gap").
+      # (see docs/development.md "The coverage gate").
       COVERAGE_THRESHOLD: "80"
     steps:
       - uses: actions/checkout@v4

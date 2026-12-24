@@ -216,3 +216,12 @@ func TestFastPickerNote(t *testing.T) {
 		}
 	}
 }
+
+// The /fast panel shows the daemon's price text (model.list fast_price:
+// "$8/$40 per Mtok" with Anthropic's API, as Claude Code 2.1.354).
+func TestFastPanelPriceFromDaemon(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptFast), append([]string{"fast_mode"}, recFeatures...)...)
+	feature[fastState](f.m, "fast").price = "$8/$40 per Mtok"
+	f.command("/fast")
+	f.mustContain("Fast mode  OFF  $8/$40 per Mtok")
+}

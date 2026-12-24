@@ -76,6 +76,14 @@ func TestMCPScopesFromGlobalFile(t *testing.T) {
 		}
 	}
 
+	// Giving a session MCP servers needs the approver role: a controller
+	// is denied with the protocol's denied code (-32004; it was -32003,
+	// the timeout code).
+	ctlSid := e.session(e.c, "controller")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": ctlSid, "mcp_config": dyn}, nil); rpcCode(err) != -32004 {
+		t.Fatalf("mcp_config by a controller: %v", err)
+	}
+
 	// managed-mcp.json: exclusive control.
 	e.write("~/managed/managed-mcp.json", mustJSON(map[string]any{"mcpServers": map[string]any{"corp": srv}}))
 	// The file watcher picks it up without a restart.

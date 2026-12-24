@@ -41,6 +41,12 @@ const ModsModuleName = "mods"
 // (Not now: nothing new loads until the session next starts).
 const MetaModsHotReload = "mods_hot_reload"
 
+// MetaModsHotReloadConfirmed keeps a "Turn them on" given to the
+// organization's question (forceHotReloadPrompt), as Claude Code's guard
+// stores hot-reload-yes:<session>; "Not now" is kept for the running
+// session only.
+const MetaModsHotReloadConfirmed = "mods_hot_reload_confirmed"
+
 func init() {
 	RegisterModule(ModsModuleName, func() Module { return &modsModule{} })
 }
@@ -84,6 +90,12 @@ type modRoot struct {
 	// (hotReloadNotice).
 	offNote string
 	asking  bool
+	// forceYes and forceAnswer are the answer to the organization's
+	// question (forceHotReloadPrompt): stored yes, and this run's answer.
+	forceYes    bool
+	forceAnswer string
+	// askForce asks it (tests replace it).
+	askForce func(ctx context.Context) (string, error)
 	// ctx ends when the mods close (hostCtx).
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -405,6 +417,10 @@ func (r *modRoot) open(ctx context.Context) {
 	sink := &modsSink{s: s, root: r, headless: r.headless}
 	guard, guardLine := modsGuard(s.sessionSettings(ctx, r.sid(), sess.WorkspacePath), sess.Config[ConfigManagedSettings])
 	sink.Debug(guardLine)
+	if guard != nil && guard.ForceHotReloadPrompt {
+		r.forceYes = sess.Metadata[MetaModsHotReloadConfirmed] == "yes"
+		guard.ConfirmHotReload = r.confirmHotReload
+	}
 	ui := s.newModsUI(r.sid(), sink)
 	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.sid(), e) })
 	r.idMu.Lock()
@@ -496,7 +512,7 @@ func modsGuard(snap *settings.Snapshot, inline string) (*host.Guard, string) {
 	if snap != nil {
 		// The administrator's files, highest first; the inline layer of
 		// --managed-settings is not one of them.
-		var onlySet, overSet bool
+		var onlySet, overSet, forceSet bool
 		for _, f := range snap.Files {
 			if f.File == nil || f.Scope != settings.ScopeManaged || !f.Exists || !f.Loaded || f.Path == settings.ParentPath {
 				continue
@@ -510,6 +526,10 @@ func modsGuard(snap *settings.Snapshot, inline string) (*host.Guard, string) {
 			}
 			if v, ok := opts["allowModsToOverrideDenyRules"].(bool); ok && !overSet {
 				g.OverrideDeny, overSet = v, true
+			}
+			// Claude Code: on for any value but false.
+			if v, ok := opts["forceHotReloadPrompt"]; ok && v != nil && !forceSet {
+				g.ForceHotReloadPrompt, forceSet = v != false, true
 			}
 		}
 		prepend, prependSet = snap.StringsFrom("prependPlugins", func(sc settings.Scope) bool { return sc == settings.ScopeManaged })

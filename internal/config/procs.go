@@ -64,10 +64,15 @@ type Processes struct {
 	MoveSleepingForMessage bool `json:"move_sleeping_for_message"`
 }
 
+// DefaultMonitorMaxDeadline is the maximum of a monitor's deadline when
+// monitors.max_deadline is not set: 30 minutes, as Claude Code 2.1.354.
+// internal/procs applies the same value (Config.MonitorMaxDeadline).
+const DefaultMonitorMaxDeadline = 30 * time.Minute
+
 // Monitors configures monitors.
 type Monitors struct {
 	DefaultDeadline Duration `json:"default_deadline"` // default 5m
-	MaxDeadline     Duration `json:"max_deadline"`     // default 10m (Claude Code 2.1.351)
+	MaxDeadline     Duration `json:"max_deadline"`     // default 30m (DefaultMonitorMaxDeadline)
 	BatchWindow     Duration `json:"batch_window"`     // default 200ms
 	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
 	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
@@ -148,8 +153,8 @@ func validateProcsArea(c *Config) error {
 	if md, dd := c.Monitors.MaxDeadline.D(), c.Monitors.DefaultDeadline.D(); md > 0 && dd > md {
 		return fmt.Errorf("monitors.default_deadline (%s) exceeds monitors.max_deadline (%s)", dd, md)
 	}
-	if md := c.Monitors.MaxDeadline.D(); md == 0 && c.Monitors.DefaultDeadline.D() > 10*time.Minute {
-		return fmt.Errorf("monitors.default_deadline exceeds the default max_deadline (10m)")
+	if md := c.Monitors.MaxDeadline.D(); md == 0 && c.Monitors.DefaultDeadline.D() > DefaultMonitorMaxDeadline {
+		return fmt.Errorf("monitors.default_deadline exceeds the default max_deadline (%s)", DefaultMonitorMaxDeadline)
 	}
 	return nil
 }

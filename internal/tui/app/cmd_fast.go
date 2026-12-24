@@ -31,6 +31,7 @@ const gateFastMode = "fast_mode"
 type fastState struct {
 	model   string
 	preview bool
+	price   string // model.list's fast_price ("$8/$40 per Mtok")
 	seen    string // the provider/model model.list was last asked for
 	noticed bool   // fastStartNotice had its turn
 	started string // the model the session started on
@@ -275,9 +276,14 @@ func (m *Model) openFastPanel() tea.Cmd {
 	if feature[fastState](m, "fast").preview {
 		title += " (research preview)"
 	}
-	// Claude Code's row: Fast mode, ON/OFF, then dim "2x <model>
-	// standard price" (A6s).
-	price := "2x " + model + " standard price"
+	// Claude Code's row: Fast mode, ON/OFF, then dim what it costs
+	// (A6s): the daemon's words (model.list fast_price, "$8/$40 per
+	// Mtok" with Anthropic's API); a daemon without them gets Claude
+	// Code's text for its other platforms.
+	price := feature[fastState](m, "fast").price
+	if price == "" {
+		price = "2x " + model + " standard price"
+	}
 	row := func() dialogs.Option {
 		v := "OFF"
 		if on {

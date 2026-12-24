@@ -149,51 +149,6 @@ func permissionModeName(mode string) string {
 	return kit.Clean(mode)
 }
 
-// featureNames are the daemon features whose absence a person notices,
-// in words (the Features row names the closed ones; Ctrl+O, verbose,
-// lists every capability string).
-var featureNames = []struct {
-	gate daemonlink.Gate
-	name string
-}{
-	{daemonlink.GateModelSwitch, "model switching"},
-	{daemonlink.GatePermissionModes, "permission modes"},
-	{daemonlink.GateProcesses, "background shells"},
-	{daemonlink.GateShell, "shell commands"},
-	{daemonlink.GateRewind, "checkpoints"},
-	{daemonlink.GateCompaction, "compaction"},
-	{daemonlink.GateContext, "context usage"},
-	{daemonlink.GateUsage, "usage reports"},
-	{daemonlink.GateFork, "session forks"},
-	{daemonlink.GateExport, "export"},
-	{daemonlink.GateSubAgents, "subagents"},
-	{daemonlink.GateMCP, "MCP servers"},
-	{daemonlink.GateHooks, "hooks"},
-	{daemonlink.GateSkills, "skills"},
-	{daemonlink.GatePlugins, "plugins"},
-	{daemonlink.GateInstructions, "instruction files"},
-	{daemonlink.GateMemory, "memory"},
-	{daemonlink.GateSettings, "settings files"},
-}
-
-// unavailableFeatures is Claude Code's Features sentence: what this
-// daemon cannot do, named in words; "" when everything is there.
-func (m *Model) unavailableFeatures() string {
-	var off []string
-	for _, f := range featureNames {
-		if !m.o.Caps.Gate(f.gate) {
-			off = append(off, f.name)
-		}
-	}
-	switch len(off) {
-	case 0:
-		return ""
-	case 1:
-		return off[0] + " isn't available on this daemon"
-	}
-	return strings.Join(off[:len(off)-1], ", ") + " and " + off[len(off)-1] + " aren't available on this daemon"
-}
-
 func nonEmpty(s, d string) string {
 	if s == "" {
 		return d

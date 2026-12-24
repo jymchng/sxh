@@ -13,10 +13,15 @@ import (
 
 // MentionedAgents returns the names of the definitions the input
 // mentions, in order of first mention, each once. Names that no
-// definition in defs carries are ignored, as are scoped names
-// ("@agent-plugin:name": no plugin source exists). A mention must start
-// the input or follow whitespace, an opening bracket or a quote, so
-// e-mail addresses and paths do not count.
+// definition in defs carries are ignored. A name is what Claude Code
+// 2.1.337 reads after "@agent-" (its p3r: [\w:.@-]+), so a plugin's
+// agent is named as it is listed, "@agent-<plugin>:<name>"; the name is
+// looked up as written, then with "agent-" in front (G9o: an agent
+// called "agent-x"). Unlike Claude Code, a "." , ":" or "@" that ends
+// the mention is taken as the sentence's when the name with it is not
+// an agent's. A mention must start the input or follow whitespace, an
+// opening bracket or a quote, so e-mail addresses and paths do not
+// count.
 func MentionedAgents(input string, defs []Definition) []string {
 	if !HasMentionSyntax(input) {
 		return nil
@@ -42,13 +47,24 @@ func MentionedAgents(input string, defs []Definition) []string {
 		case strings.HasPrefix(rest, "agent-"):
 			name := rest[len("agent-"):]
 			j := 0
-			for j < len(name) && nameByte(name[j]) {
+			for j < len(name) && (nameByte(name[j]) || strings.IndexByte(":.@", name[j]) >= 0) {
 				j++
 			}
-			if j < len(name) && name[j] == ':' {
-				continue
+			name = name[:j]
+			for {
+				if known[name] || known["agent-"+name] {
+					break
+				}
+				cut := strings.TrimRight(name, ":.@")
+				if cut == name {
+					break
+				}
+				name = cut
 			}
-			add(name[:j])
+			if !known[name] {
+				name = "agent-" + name
+			}
+			add(name)
 		case strings.HasPrefix(rest, `"`):
 			end := strings.IndexByte(rest[1:], '"')
 			if end < 0 {

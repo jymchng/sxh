@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -795,5 +796,39 @@ func TestModelTypedIsMarked(t *testing.T) {
 	calls := f.link.CallsTo("session.configure")
 	if len(calls) == 0 || !strings.Contains(fmt.Sprint(calls[len(calls)-1]), "typed_model") {
 		t.Fatalf("session.configure calls %v", calls)
+	}
+}
+
+// The model.fallback row stands at the event's point of the turn: after
+// what the turn had said by then, before what it said afterwards, also
+// when it is read back on a resume with the whole conversation loaded.
+// (It took the event's log sequence as its conversation seq, a far
+// larger number, and sorted below everything that came later.)
+func TestModelFallbackRowKeepsItsPlace(t *testing.T) {
+	f := modelFixture(t)
+	t0 := f.clock.Now()
+	msg := func(id, typ string, seq int64, text string, at time.Time) state.Event {
+		e := f.ev("message.created", map[string]any{"item_id": id, "turn_id": "turn-1", "type": typ})
+		e.Item = item(id, "turn-1", typ, seq, map[string]any{"text": text})
+		e.Item.CreatedAt = at
+		return e
+	}
+	f.turnStarted("turn-1", "go")
+	f.emit(msg("u-1", state.ItemUser, 1, "go", t0), msg("a-1", state.ItemAssistant, 2, "BEFORE the switch", t0.Add(time.Second)))
+	// Read back late, as on a resume: the later text is already there.
+	f.emit(msg("a-2", state.ItemAssistant, 3, "AFTER the switch", t0.Add(3*time.Second)))
+	fb := f.ev("model.fallback", map[string]any{"turn_id": "turn-1", "iteration": 1,
+		"notice": "Switched to gpt-6-mini due to high demand for gpt-6-luna"})
+	fb.OccurredAt = t0.Add(2 * time.Second) // its log sequence is past every seq above
+	f.emit(fb)
+	scr := f.screen()
+	before, row, after := strings.Index(scr, "BEFORE the switch"), strings.Index(scr, "Switched to gpt-6-mini"), strings.Index(scr, "AFTER the switch")
+	if before < 0 || row < 0 || after < 0 || !(before < row && row < after) {
+		t.Fatalf("the row is not between the two texts (%d, %d, %d):\n%s", before, row, after, scr)
+	}
+	for _, it := range f.m.s.Items() {
+		if strings.HasPrefix(it.ID, "model-fallback-") && it.Seq != 2 {
+			t.Fatalf("the row's seq is %d, want 2 (the seq of the item before it)", it.Seq)
+		}
 	}
 }

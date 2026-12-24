@@ -44,6 +44,34 @@ type Catalog struct {
 	defaultProvider string
 	specs           map[string]*ProviderSpec
 	names           []string
+	// order is the order in which a bare model name is looked up on the
+	// providers: the settings file's order, then the rest by name
+	// (WithOrder). names stays sorted, for listings.
+	order []string
+}
+
+// WithOrder sets the order in which ResolveRef looks a bare model name
+// up on the providers: fileOrder (the providers as the settings file
+// names them), then every other provider in name order. It is the
+// order the top-level "model" setting is settled with at daemon start
+// (config: settleDefaultModel), so both name the same provider. Call it
+// before the catalog is shared. Without it the order is by name.
+func (c *Catalog) WithOrder(fileOrder []string) *Catalog {
+	order := make([]string, 0, len(c.names))
+	seen := map[string]bool{}
+	for _, n := range fileOrder {
+		if _, ok := c.specs[n]; ok && !seen[n] {
+			seen[n] = true
+			order = append(order, n)
+		}
+	}
+	for _, n := range c.names {
+		if !seen[n] {
+			order = append(order, n)
+		}
+	}
+	c.order = order
+	return c
 }
 
 // NewCatalog builds a catalog.
@@ -385,8 +413,9 @@ func (c *Catalog) SplitRef(ref string) (provider, model string) {
 // ResolveRef finds the provider and model a reference names. A reference
 // is "provider/model", "provider/" (that provider's default model), a
 // model id or an alias. A bare name is looked up on current first (""
-// = the default provider), then on the other providers in name order,
-// the default provider first; a name no provider lists stays with
+// = the default provider), then on the default provider, then on the
+// others in the settings file's order (WithOrder; by name without it);
+// a name no provider lists stays with
 // current, so a provider whose list is not authoritative still takes
 // any model name.
 func (c *Catalog) ResolveRef(ctx context.Context, current, ref string) (provider, model string) {
@@ -406,7 +435,11 @@ func (c *Catalog) ResolveRef(ctx context.Context, current, ref string) (provider
 	if c.defaultProvider != current {
 		order = append(order, c.defaultProvider)
 	}
-	for _, n := range c.names {
+	names := c.order
+	if names == nil {
+		names = c.names
+	}
+	for _, n := range names {
 		if n != current && n != c.defaultProvider {
 			order = append(order, n)
 		}

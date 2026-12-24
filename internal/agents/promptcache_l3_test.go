@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // A subagent's requests cache as the main conversation's (Claude Code
@@ -46,6 +47,39 @@ func TestSubagentPromptCache(t *testing.T) {
 	// A subagent shares its parent's prompt cache key (CACHE-14).
 	if c.Cache != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h, Key: sid}) {
 		t.Fatalf("child cache %+v", c.Cache)
+	}
+	if p := h.req("parent", 0).Cache; p != (providers.PromptCache{On: true, TTL: providers.CacheTTL5m, Key: sid}) {
+		t.Fatalf("parent cache %+v", p)
+	}
+}
+
+// subagentPromptCacheTtl: the setting gives the lifetime of subagents'
+// requests and wins over the definition's experimental.cacheTtl; the
+// main conversation keeps its own (Claude Code's setting of that name).
+func TestSubagentPromptCacheTtlSetting(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(file, []byte(`{"subagentPromptCacheTtl":"1h"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(settings.EnvUserFile, file)
+	h := start(t)
+	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "---\nname: brief\ndescription: Brief.\nexperimental:\n  cacheTtl: 5m\n---\nBRIEF AGENT PROMPT\n"
+	if err := os.WriteFile(filepath.Join(h.userDir, "brief.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session("p", "controller")
+	args, _ := json.Marshal(map[string]any{"description": "go", "prompt": "CHILD", "subagent_type": "brief", "run_in_background": false})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
+		{Name: "child", Match: "^CHILD$", Steps: []fake.ScriptStep{text("ok")}},
+	}})
+	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	h.eventually("child request", func() bool { return len(h.d.Fake().RequestsFor("child")) > 0 })
+	if c := h.d.Fake().RequestsFor("child")[0].Cache; c != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h, Key: sid}) {
+		t.Fatalf("child cache %+v, want the setting's 1h", c)
 	}
 	if p := h.req("parent", 0).Cache; p != (providers.PromptCache{On: true, TTL: providers.CacheTTL5m, Key: sid}) {
 		t.Fatalf("parent cache %+v", p)

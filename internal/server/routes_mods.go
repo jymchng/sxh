@@ -22,7 +22,7 @@ import (
 // Mods: the protocol of hooks modules (docs/protocol/mods.md).
 func init() {
 	RegisterRoutes("mods", modsRoutes)
-	RegisterFeatures("mods", "mods_render", "mods_client", "mods_guard")
+	RegisterFeatures("mods", "mods_render", "mods_client", "mods_guard", "mods_builtins")
 }
 
 // modsSession finds a session's UI record: its own mod host, or the
@@ -46,6 +46,24 @@ func modsSession(ctx context.Context, s *Server, id string) (*render.Session, *j
 		}
 	}
 	return nil, nil
+}
+
+// modsBuiltins is mods.list's builtins: the built-in plugins with the
+// switches of the session's settings.
+func modsBuiltins(ctx context.Context, s *Server, sessionID string) []dto.ModBuiltin {
+	app := s.App()
+	if app == nil {
+		return nil
+	}
+	var out []dto.ModBuiltin
+	for _, b := range app.ModsBuiltins(ctx, sessionID) {
+		mb := dto.ModBuiltin{ID: b.ID, Title: b.Title, Description: b.Description, Group: b.Group, Enabled: b.Enabled}
+		for _, part := range b.Parts {
+			mb.Parts = append(mb.Parts, dto.ModBuiltinPart{Name: part.Name, Kind: part.Kind})
+		}
+		out = append(out, mb)
+	}
+	return out
 }
 
 func decodeValue(raw json.RawMessage) host.Value {
@@ -78,11 +96,12 @@ func modsRoutes(s *Server) []RouteSpec {
 			if rerr != nil {
 				return nil, rerr
 			}
-			if ms == nil {
-				return emptyList(p.SessionID), nil
+			l := emptyList(p.SessionID)
+			if ms != nil {
+				l = ms.List()
+				l.SessionID = p.SessionID
 			}
-			l := ms.List()
-			l.SessionID = p.SessionID
+			l.Builtins = modsBuiltins(ctx, s, p.SessionID)
 			return l, nil
 		}},
 		{Method: methods.ModsReload, Role: ctl, Session: SessionParam, Concurrent: true, Timeout: 2 * time.Minute, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {

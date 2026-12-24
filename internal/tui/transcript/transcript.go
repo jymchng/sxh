@@ -56,7 +56,7 @@ type Header struct {
 	// --safe-mode to turn customizations back on"). The header then
 	// shows Claude Code's two lines:
 	//
-	//	⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)
+	//	⚠ Safe mode: all customizations are off (CLAUDE.md, skills, plugins, hooks, MCP, agents, and more)
 	//	  Restart without --safe-mode to turn customizations back on
 	SafeMode string
 	// CodeMode is Code Mode's start-up line (CODEMODE-03): "Code Mode
@@ -101,8 +101,9 @@ const (
 )
 
 // SafeModeNotice is the first line of the safe-mode notice (Claude Code
-// 2.1.339, with sxh's instruction file name).
-const SafeModeNotice = "Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)"
+// 2.1.339, word for word: CLAUDE.md is the instruction file sxh loads
+// too, with AGENTS.md and .sxh/instructions.md; no SXH.md exists).
+const SafeModeNotice = "Safe mode: all customizations are off (CLAUDE.md, skills, plugins, hooks, MCP, agents, and more)"
 
 // IsZero reports a header with no values.
 func (h Header) IsZero() bool { return h == Header{} }

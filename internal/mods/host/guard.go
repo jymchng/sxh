@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -33,9 +34,47 @@ type Guard struct {
 	// OverrideDeny is allowModsToOverrideDenyRules: a person's mod may
 	// approve a call that a deny or ask rule would stop.
 	OverrideDeny bool
+	// ForceHotReloadPrompt is forceHotReloadPrompt: a mod Claude writes
+	// (a dev-mods one) loads only after the person answered "Turn them
+	// on" to the organization's question, whatever the permission mode.
+	ForceHotReloadPrompt bool
+	// ConfirmHotReload asks that question once a session and answers
+	// GuardTurnOn, GuardNotNow, or "" when nobody answered (no person
+	// attached, the question dismissed). nil: nobody can be asked.
+	ConfirmHotReload func(ctx context.Context) string
 	// Why is the debug line's reason ("this machine has managed
 	// settings").
 	Why string
+}
+
+// The organization's question before the mods Claude writes turn on
+// (Claude Code 2.1.337, cc-plugin-sec-default's plugin.register hook:
+// $.ui.ask with header "Organization" and these two options).
+const (
+	GuardHotReloadQuestion = "Your organization asks you to confirm before mods Claude writes turn on. Turn them on in this session?"
+	GuardHotReloadHeader   = "Organization"
+	GuardTurnOn            = "Turn them on"
+	GuardNotNow            = "Not now"
+)
+
+// guardHotReload is forceHotReloadPrompt's part of the guard's
+// plugin.register hook: "" when the mod may load, else the refusal.
+func (h *Host) guardHotReload(ctx context.Context, spec ModSpec) string {
+	g := h.cfg.Guard
+	if g == nil || !g.ForceHotReloadPrompt || spec.Source != SourceDevMods {
+		return ""
+	}
+	answer := ""
+	if g.ConfirmHotReload != nil {
+		answer = g.ConfirmHotReload(ctx)
+	}
+	switch answer {
+	case GuardTurnOn:
+		return ""
+	case "":
+		return "nobody answered the question about it (forceHotReloadPrompt); " + spec.Name + " was not loaded"
+	}
+	return "you answered Not now (forceHotReloadPrompt); " + spec.Name + " was not loaded"
 }
 
 // Guard messages (Claude Code 2.1.346).

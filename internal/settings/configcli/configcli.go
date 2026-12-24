@@ -348,7 +348,8 @@ func (r *run) tree() *cmdline.Command {
 				Name: "init", StrictArgs: true, Summary: "Write a starter settings.json and the annotated settings.example.jsonc",
 				Desc: "Write a working starter settings file: $schema, the model provider your environment shows (ANTHROPIC_API_KEY, else OPENAI_API_KEY, with OPENAI_BASE_URL when it is set) or the one the options describe, " +
 					"deny rules that keep secrets from being read, and empty permissions, env and hooks blocks to fill in. The API key is never written: the file names its environment variable (apiKeyEnv). " +
-					"No default is pinned, so later defaults still apply.\n\n" +
+					"No setting is pinned to its current default (the top-level model, permissions.defaultMode, cleanupPeriodDays, …), so later defaults still apply. " +
+					"The provider entry alone names a model, because a provider without one does not load: the one --model gives, else the provider type's default; with a base URL it takes its models from the endpoint instead.\n\n" +
 					"With the user scope it also writes settings.example.jsonc beside it: every key with a comment. sxh never reads that file; init rewrites it at each run.\n\n" +
 					"An existing settings file is left alone unless --force is given, which keeps the old file as settings.json.bak (then .bak.1, .bak.2, …).",
 				Options: withScope("to write (default: user)",

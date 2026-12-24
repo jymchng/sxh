@@ -163,3 +163,54 @@ func TestGuardAllowStands(t *testing.T) {
 		}
 	}
 }
+
+// forceHotReloadPrompt (Claude Code 2.1.337, the guard's
+// plugin.register hook): a mod Claude writes loads only after "Turn
+// them on"; "Not now" and no answer refuse it with Claude Code's
+// reasons; other sources are not asked about.
+func TestGuardForceHotReloadPrompt(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ answer, reason string }{
+		{GuardTurnOn, ""},
+		{GuardNotNow, "you answered Not now (forceHotReloadPrompt); dev was not loaded"},
+		{"", "nobody answered the question about it (forceHotReloadPrompt); dev was not loaded"},
+	} {
+		asked := 0
+		s := &sink{}
+		h := guardHost(t, s, &Guard{ForceHotReloadPrompt: true, ConfirmHotReload: func(context.Context) string { asked++; return tc.answer }})
+		dir := t.TempDir()
+		dev := writeMod(t, dir, "dev", "register.ts", guardProbeMod)
+		dev.Source = SourceDevMods
+		other := writeMod(t, dir, "other", "register.ts", guardProbeMod)
+		fails := h.Load(ctx, []ModSpec{dev, other})
+		if asked != 1 || h.Mod("other") == nil {
+			t.Fatalf("%q: asked %d times, other loaded %v", tc.answer, asked, h.Mod("other") != nil)
+		}
+		if tc.reason == "" {
+			if len(fails) != 0 || h.Mod("dev") == nil {
+				t.Fatalf("Turn them on: fails %v", fails)
+			}
+			continue
+		}
+		if len(fails) != 1 || fails[0].Reason != tc.reason || fails[0].Guard || h.Mod("dev") != nil {
+			t.Fatalf("%q: fails %v", tc.answer, fails)
+		}
+		if got := s.all(); !strings.Contains(got, "dev: hooks module did not load: "+tc.reason) {
+			t.Errorf("%q: rows = %q", tc.answer, got)
+		}
+		if h.Reload(ctx, dev) {
+			t.Fatalf("%q: a reload loaded the refused mod", tc.answer)
+		}
+	}
+	// Without the option, and with nobody to ask.
+	h := guardHost(t, &sink{}, &Guard{})
+	dev := writeMod(t, t.TempDir(), "dev", "register.ts", guardProbeMod)
+	dev.Source = SourceDevMods
+	if fails := h.Load(ctx, []ModSpec{dev}); len(fails) != 0 {
+		t.Fatalf("no option: %v", fails)
+	}
+	h = guardHost(t, &sink{}, &Guard{ForceHotReloadPrompt: true})
+	if fails := h.Load(ctx, []ModSpec{dev}); len(fails) != 1 || !strings.HasPrefix(fails[0].Reason, "nobody answered") {
+		t.Fatalf("nobody to ask: %v", fails)
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -470,7 +469,7 @@ func (s *Services) withPluginAgents(ctx context.Context, sessionID, workspaceRoo
 		}
 	}
 	if added {
-		sort.SliceStable(set.Definitions, func(i, j int) bool { return set.Definitions[i].Name < set.Definitions[j].Name })
+		agents.SortDefinitions(set.Definitions)
 	}
 	return set
 }

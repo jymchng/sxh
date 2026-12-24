@@ -46,6 +46,17 @@ func TestModsRoutes(t *testing.T) {
 	if err != nil || l.Loaded {
 		t.Fatalf("a session with no host: %+v %v", l, err)
 	}
+	// The built-in plugins are listed with their switches, also with no
+	// host (docs/mods/interfaces.md §9.1, feature mods_builtins).
+	if !slices.Contains(caps.Features, client.FeatureModsBuiltins) {
+		t.Errorf("feature %s not advertised", client.FeatureModsBuiltins)
+	}
+	if len(l.Builtins) == 0 || l.Builtins[0].ID != "cc-plugin-example-prompts@builtin" || l.Builtins[0].Group != "Interface" || !l.Builtins[0].Enabled {
+		t.Fatalf("builtins: %+v", l.Builtins)
+	}
+	if last := l.Builtins[len(l.Builtins)-1]; last.ID != "cc-plugin-plugin-authoring@builtin" || len(last.Parts) == 0 {
+		t.Fatalf("the last built-in: %+v", last)
+	}
 
 	root := filepath.Join(t.TempDir(), "band")
 	_ = os.MkdirAll(filepath.Join(root, "hooks"), 0o755)

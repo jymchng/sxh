@@ -170,3 +170,33 @@ func TestSendWithKeyRetriesOnceAfter401(t *testing.T) {
 		t.Fatalf("failing helper: %v", err)
 	}
 }
+
+// A bare name several providers list: the default provider, then the
+// settings file's order (WithOrder), which is the order the top-level
+// "model" is settled with at daemon start. Without WithOrder: by name.
+func TestResolveRefFollowsFileOrder(t *testing.T) {
+	specs := []ProviderSpec{
+		{Name: "main", Type: "openai", DefaultModel: "m", Models: []ModelInfo{{ID: "m"}}},
+		{Name: "alpha", Type: "openai", DefaultModel: "a", Models: []ModelInfo{{ID: "a"}, {ID: "shared"}}},
+		{Name: "zeta", Type: "openai", DefaultModel: "z", Models: []ModelInfo{{ID: "z"}, {ID: "shared"}, {ID: "both"}}},
+		{Name: "extra", Type: "openai", DefaultModel: "e", Models: []ModelInfo{{ID: "e"}, {ID: "both"}, {ID: "late"}}},
+	}
+	ctx := context.Background()
+	if p, _ := NewCatalog("main", specs...).ResolveRef(ctx, "", "shared"); p != "alpha" {
+		t.Errorf("no order: %s, want alpha (name order)", p)
+	}
+	c := NewCatalog("main", specs...).WithOrder([]string{"main", "zeta", "alpha", "gone"})
+	for _, tc := range []struct{ current, ref, provider string }{
+		{"", "shared", "zeta"},       // file order, not name order
+		{"alpha", "shared", "alpha"}, // the current provider first
+		{"main", "both", "zeta"},     // a provider outside the file order comes last
+		{"main", "late", "extra"},
+	} {
+		if p, _ := c.ResolveRef(ctx, tc.current, tc.ref); p != tc.provider {
+			t.Errorf("ResolveRef(%q, %q) = %s, want %s", tc.current, tc.ref, p, tc.provider)
+		}
+	}
+	if got := strings.Join(c.Providers(), ","); got != "alpha,extra,main,zeta" {
+		t.Errorf("listing order changed: %s", got)
+	}
+}

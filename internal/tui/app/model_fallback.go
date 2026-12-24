@@ -45,7 +45,7 @@ func init() {
 		}
 		content, _ := json.Marshal(map[string]string{"text": text, "level": "warning", "subtype": "model_fallback"})
 		it := state.Item{ID: "model-fallback-" + e.ID, SessionID: s.Info().ID, TurnID: p.TurnID,
-			Type: state.ItemSystem, Content: content, Seq: e.Sequence, CreatedAt: e.OccurredAt}
+			Type: state.ItemSystem, Content: content, Seq: seqAt(s, p.TurnID, e.OccurredAt), CreatedAt: e.OccurredAt}
 		return s.PutLocalItem(&it)
 	})
 	// The line stays in the conversation as Claude Code keeps it in its
@@ -57,6 +57,27 @@ func init() {
 		}
 		return m.replayTypes(m.sid(), 0, []string{"model.fallback"})
 	})
+}
+
+// seqAt is the conversation seq a row built from an event of a turn
+// takes so that it stands at the event's point of the turn: the seq of
+// the turn's newest item made at or before the event (the sort is
+// stable, so the row lands after it), else of the turn's prompt. Items
+// sort by conversation seq; an event's sequence is another number
+// space (it counts every event of the daemon's log), and a row that
+// took it sorted below everything that came later in the conversation.
+func seqAt(s *state.Session, turnID string, at time.Time) int64 {
+	seq := promptSeq(s, turnID)
+	if turnID == "" || at.IsZero() {
+		return seq
+	}
+	for _, it := range s.Items() {
+		if it.TurnID == turnID && it.Seq > seq && !it.CreatedAt.IsZero() && !it.CreatedAt.After(at) &&
+			!strings.HasPrefix(it.ID, "model-fallback-") {
+			seq = it.Seq
+		}
+	}
+	return seq
 }
 
 // fallbackPage is the events.replay page size for replayTypes.

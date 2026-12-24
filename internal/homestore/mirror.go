@@ -59,17 +59,18 @@ func ms(unixNano int64) int64 { return unixNano / int64(time.Millisecond) }
 // ensureStatic creates what Claude Code has from its first start:
 //
 //   - ide/: the lock files of connected editors. Editor extensions write
-//     them and Claude Code reads them; sxh has no editor extension, so
-//     the directory stays empty.
+//     them and /ide reads them (internal/ide, which also reads Claude
+//     Code's folder); sxh writes none itself.
 //   - cache/changelog.md: Claude Code downloads its changelog there for
 //     the release notes. sxh's changelog is built into the binary, so
 //     the file is that text.
 //   - cache/model-catalog/: Claude Code's copy of the model catalog its
-//     service publishes. sxh asks each provider for its models when it
-//     needs them and keeps the answer in memory; the directory exists
-//     and stays empty.
-//   - usage-data/facets/: the analysis `/insights` asks a model for.
-//     sxh has no /insights; the directory exists and stays empty.
+//     service publishes. sxh asks each provider for its models and keeps
+//     the answers in its data directory (<data_dir>/cache/models,
+//     usage.ModelCachePath); the directory exists and stays empty.
+//   - usage-data/facets/: the analysis `/insights` asks a model for
+//     (internal/insights writes it); made here so it exists before the
+//     first run.
 func (m *Module) ensureStatic() {
 	for _, dir := range []string{
 		m.layout.Join(ideDir),
@@ -262,9 +263,10 @@ var imageExt = map[string]string{
 // linkImages gives every image stored for the session a file
 // image-cache/<session>/<n>.<ext> (n counts the session's images from
 // 1, as Claude Code numbers pasted images): a hard link to the
-// artifact's blob, or a copy where linking is not possible. sxh has no
-// image paste yet: no session has an image artifact until something
-// stores one, and the directory stays empty.
+// artifact's blob, or a copy where linking is not possible. The images
+// are those stored as artifacts of the session (an image pasted into
+// the prompt is one once its turn is submitted); a session without one
+// has no directory.
 func (m *Module) linkImages(ctx context.Context, sessionID string) {
 	if m.artifactsDir == "" {
 		return

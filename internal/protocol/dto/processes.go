@@ -13,22 +13,25 @@ import (
 // Process is the public representation of a managed background process
 // (docs/protocol/processes.md).
 type Process struct {
-	ID           string     `json:"id"`
-	SessionID    string     `json:"session_id"`
-	TurnID       string     `json:"turn_id,omitempty"`
-	CallID       string     `json:"call_id,omitempty"`
-	Name         string     `json:"name,omitempty"`
-	Command      string     `json:"command"`
-	Cwd          string     `json:"cwd"`
-	StartedBy    string     `json:"started_by"`
-	PID          int        `json:"pid"`
-	Status       string     `json:"status"`
-	ExitCode     *int       `json:"exit_code,omitempty"`
-	Signal       string     `json:"signal,omitempty"`
-	Detail       string     `json:"detail,omitempty"`
-	NotifyOnExit bool       `json:"notify_on_exit"`
-	Promoted     bool       `json:"promoted,omitempty"`
-	OutputBytes  int64      `json:"output_bytes"`
+	ID           string `json:"id"`
+	SessionID    string `json:"session_id"`
+	TurnID       string `json:"turn_id,omitempty"`
+	CallID       string `json:"call_id,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Command      string `json:"command"`
+	Cwd          string `json:"cwd"`
+	StartedBy    string `json:"started_by"`
+	PID          int    `json:"pid"`
+	Status       string `json:"status"`
+	ExitCode     *int   `json:"exit_code,omitempty"`
+	Signal       string `json:"signal,omitempty"`
+	Detail       string `json:"detail,omitempty"`
+	NotifyOnExit bool   `json:"notify_on_exit"`
+	Promoted     bool   `json:"promoted,omitempty"`
+	OutputBytes  int64  `json:"output_bytes"`
+	// LogTruncated: older output was dropped from the log
+	// (processes.log_cap_bytes); offsets still count from the start.
+	LogTruncated bool       `json:"log_truncated,omitempty"`
 	LogPath      string     `json:"log_path"`
 	RuntimeMS    int64      `json:"runtime_ms"`
 	StartedAt    time.Time  `json:"started_at"`
@@ -53,7 +56,8 @@ func FromProcess(p *procs.Process, now time.Time) *Process {
 		ID: p.ID, SessionID: p.SessionID, TurnID: p.TurnID, CallID: p.CallID, Name: p.Name,
 		Command: p.Command, Cwd: p.Cwd, StartedBy: p.StartedBy, PID: p.PID, Status: string(p.Status),
 		ExitCode: p.ExitCode, Signal: p.Signal, Detail: p.Detail, NotifyOnExit: p.NotifyOnExit,
-		Promoted: p.Promoted, OutputBytes: p.OutputBytes, LogPath: p.LogPath, RuntimeMS: rt,
+		Promoted: p.Promoted, OutputBytes: p.OutputBytes, LogTruncated: p.LogTruncated,
+		LogPath: p.LogPath, RuntimeMS: rt,
 		StartedAt: p.StartedAt, EndedAt: p.EndedAt,
 	}
 }

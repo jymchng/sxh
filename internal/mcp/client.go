@@ -392,9 +392,10 @@ func (c *Client) handle(raw []byte) {
 	}
 	switch {
 	case msg.Method != "" && len(msg.ID) > 0:
-		// Server-to-client request. ping is answered here; elicitation
-		// goes to the request handler (on its own goroutine: it waits
-		// for a person); everything else (sampling, roots) is refused.
+		// Server-to-client request. ping and roots/list are answered
+		// here; elicitation goes to the request handler (on its own
+		// goroutine: it waits for a person); everything else (sampling)
+		// is refused.
 		resp := rpcMessage{JSONRPC: "2.0", ID: msg.ID}
 		switch {
 		case msg.Method == "ping":
