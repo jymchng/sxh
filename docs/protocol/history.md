@@ -820,10 +820,10 @@ the `(session_id, seq)` index; the latest compaction through the
 
 Module fields come from areas whose module implements
 `application.SessionSnapshotter`
-(`SessionSnapshot(ctx, sessionID) (map[string]any, error)`); the
-documented keys are `pending_interactions`, `latest_todos`,
-`usage_totals` and `processes`, each present only when its module is
-linked and has data.
+(`SessionSnapshot(ctx, sessionID) (map[string]any, error)`). Today the
+agents module is the only one: it adds `queued_messages`, `children` and
+`subagent_run` ([agents.md §3.7](agents.md#37-sessionsnapshot-fields)). A
+module's field never replaces one of the fields above.
 
 ### Clients: the tail and older pages (PERF-HIST-04, -05, -06, -08)
 
