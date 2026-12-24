@@ -17,8 +17,10 @@
 // traversal ("..", absolute paths, backslashes, control characters) is
 // rejected, and so is any path that passes through or ends at a symbolic
 // link, so a memory operation can never read or write outside the two
-// roots. The model reaches the store through the `memory` tool (see
-// tool.go), clients through the memory.* protocol methods.
+// roots. There is no memory tool: as in Claude Code, the model reads
+// and writes the memory files with its file tools (Read, Write, Edit),
+// which the memory prompt tells it (index.go); clients reach the store
+// through the memory.* protocol methods.
 package memory
 
 import (

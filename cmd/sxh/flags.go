@@ -369,14 +369,21 @@ var noService = map[string]string{
 	"self-hosted-runner-wizard":          "sxh has no self-hosted runner",
 	"session-mirror":                     "sxh has no SDK host process protocol; sxh-daemon keeps every session's event log (events.replay)",
 	"session-began-as-copy":              "sxh has no SDK host process protocol; fork a session with --fork-session",
-	"agent-id":                           "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-name":                         "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-color":                        "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"agent-type":                         "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"team-name":                          "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
-	"lead-verify-key":                    "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",
+	"agent-id":                           teamFlagRefusal,
+	"agent-name":                         teamFlagRefusal,
+	"agent-color":                        teamFlagRefusal,
+	"agent-type":                         teamFlagRefusal,
+	"team-name":                          teamFlagRefusal,
+	"lead-verify-key":                    teamFlagRefusal,
 	"parent-session-id":                  "sxh records no analytics; a subagent's parent is set by sxh-daemon",
 }
+
+// teamFlagRefusal answers the hidden options Claude Code starts a
+// teammate's process with. sxh has agent teams, but sxh-daemon makes and
+// runs every teammate itself (a teammate's pane shows it with `sxh
+// attach`), so no process becomes a teammate by its options; refusing
+// them is an owner decision (docs/cc-parity/cli-flags.md).
+const teamFlagRefusal = "sxh-daemon starts the teammates of an agent team itself, so no session becomes a teammate by this option; a teammate's pane runs `sxh attach`"
 
 // refuseNoService prints the one line of the first option given that
 // needs a service sxh does not have; it reports whether one was given.

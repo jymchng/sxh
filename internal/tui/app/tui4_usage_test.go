@@ -383,21 +383,10 @@ func TestStatusDiagnosticsAndBaseURL(t *testing.T) {
 	}
 }
 
-// The Features row names what the daemon lacks, in words, and is left
-// out when nothing is missing; permission modes use Claude Code's names.
-func TestStatusFeaturesSentenceAndModeNames(t *testing.T) {
-	var all []string
-	for _, fn := range featureNames {
-		all = append(all, string(fn.gate))
-	}
-	f := newTUI4Fixture(t, nil, all...)
-	if s := f.m.unavailableFeatures(); s != "" {
-		t.Fatalf("every feature present, still %q", s)
-	}
-	g := newTUI4Fixture(t, nil, all[1:]...)
-	if s := g.m.unavailableFeatures(); s != featureNames[0].name+" isn't available on this daemon" {
-		t.Fatalf("one missing: %q", s)
-	}
+// Permission modes use Claude Code's names in /status. (The Status tab
+// has no Features row since it follows Claude Code's rows; the sentence
+// built for it had no caller and is gone.)
+func TestStatusModeNames(t *testing.T) {
 	for mode, want := range map[string]string{"default": "Default", "acceptEdits": "Accept edits", "plan": "Plan mode",
 		"bypassPermissions": "Bypass permissions", "dontAsk": "Don't ask"} {
 		if got := permissionModeName(mode); got != want {

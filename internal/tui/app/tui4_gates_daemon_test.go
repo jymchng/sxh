@@ -223,7 +223,7 @@ func TestDaemonUltrathinkNeedsAnEffortModel(t *testing.T) {
 }
 
 // /status against sxh-daemon: Claude Code's rows, the setting sources from
-// settings.get, and no Features row for what sxh-daemon serves.
+// settings.get.
 func TestDaemonStatus(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
@@ -234,8 +234,5 @@ func TestDaemonStatus(t *testing.T) {
 		if !strings.Contains(scr, want) {
 			t.Errorf("no %q:\n%s", want, scr)
 		}
-	}
-	if s := f.m.unavailableFeatures(); s != "" {
-		t.Errorf("sxh-daemon lacks features in the Status tab: %s", s)
 	}
 }

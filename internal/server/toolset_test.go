@@ -31,7 +31,7 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		"Glob":       "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
 		"Grep":       "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
 		"ToolSearch": "offered when tools are deferred (a session request), not in tools.list",
-		"Workflow":   "owner decision: not implemented",
+		"Workflow":   "offered per session (off with disableWorkflows or enableWorkflows false), not in tools.list",
 		// Claude Code's todo tools: its gates (cwe/SQ) offer them per
 		// session, by model; TestTodoToolsGatedByModel checks them.
 		"TaskCreate": "gated per session", "TaskGet": "gated per session",

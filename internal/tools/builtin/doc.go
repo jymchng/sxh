@@ -26,14 +26,14 @@
 // There are no git tools: as in Claude Code, the model runs git with
 // Bash, whose description carries Claude Code's git guidance.
 //
-// Two more tools are not part of [RegisterAll]; the daemon's workspace
-// module offers them to every session through tool providers because they
-// write daemon-owned state rather than the workspace: TodoWrite
+// One more tool is not part of [RegisterAll]; the daemon's workspace
+// module offers it to a session through a tool provider because it
+// writes daemon-owned state rather than the workspace: TodoWrite
 // ([NewTodoWrite]: replaces the session's todo list, at most one item
-// in_progress) and memory ([NewMemory]: the memory-tool commands view,
-// create, str_replace, insert, delete and rename, confined to the memory
-// directories of [github.com/sxh-io/sxh/internal/memory]). Both declare
-// the read effect, so they run without approval in every permission mode.
+// in_progress). It declares the read effect, so it runs without approval
+// in every permission mode. There is no memory tool: the model reads and
+// writes the memory files of [github.com/sxh-io/sxh/internal/memory]
+// with Read, Write and Edit, as in Claude Code.
 //
 // Tool descriptions and input schemas are the contract advertised to the
 // model and returned by the tools.list protocol method; every schema is an

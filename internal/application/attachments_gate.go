@@ -21,8 +21,12 @@ import (
 //     the queued messages, in this order: the agent types (Xei), the
 //     environment, the model, the output style and the language (qei).
 //     Claude Code's other entries of that list (connector download
-//     notes, sandbox instructions, auto mode rules, proactivity, first
-//     week) are not notices in sxh.
+//     notes, sandbox instructions, proactivity, first week) are not
+//     notices in sxh. Its auto mode entry is: the auto mode notice
+//     (NoticeAutoMode, automode.go) is not gated here, so it is sent
+//     under CLAUDE_CODE_DISABLE_ATTACHMENTS, and the auto mode module
+//     leaves it out in simple mode; the auto mode rules reminder
+//     (automode_rules.go) is part of the prompt's message.
 //   - Everything else the per-turn builder makes is skipped: the
 //     deferred tools, the MCP instructions and unavailable MCP tools,
 //     nested memory, the skill listing, plan mode, the task reminder,
