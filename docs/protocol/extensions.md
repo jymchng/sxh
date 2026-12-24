@@ -68,7 +68,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
-| `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `mcp_channels` | channel messages of the servers listed in `mcp.channels` (or, with feature `session_channels`, in the session key `mcp_channels`) |
 | `mcp_events` | Claude Code 2.1.346's MCP events: the `McpEvents` tool (deferred) lists the event types of the servers that declare the events extension (`io.modelcontextprotocol/events`, SEP-3415) and subscribes to one after a person approves it; events start turns and `ReadNotifications` reads them; subscriptions are MCP tasks (`MCPTask.kind` `event_subscription`, `event`, `delivery`, `deadline_at`); the managed setting `disableMcpEvents` (see [MCP events](#mcp-events)) |
 | `mcp_skill_versions` | a skill an MCP server serves is approved per version: approvals carry `about.mcp_skill`, the grant scope `user` saves `Skill(<name>@<version>)` to the user settings, and the channel relay carries `mcp_skill.version` (see [MCP skill versions](#mcp-skill-versions)) |
 | `mcp_event_headers` | an MCP event subscription sends the arguments its event type's `inputSchema` marks with `x-mcp-header` as `Mcp-Param-<Name>` HTTP headers (see [MCP events](#mcp-events)) |
@@ -248,7 +248,7 @@ model" for "Claude" (the slash-command substitution of
   `commands.render`/`skills.run` take either) and `menu_description`
   is the line the `/` menu shows in place of the description.
 
-### `commands.render {session_id, name, arguments, run_shell?, invocation?, stack?, piped_arguments?}`
+### `commands.render {session_id, name, arguments, run_shell?, invocation?, stack?, piped_arguments?, builtin?}`
 
 Controller. `name` may carry a leading `/`. `arguments` is the raw text
 after the name. The method runs concurrently with other requests of the
@@ -323,6 +323,9 @@ connection decides). Result:
   `/status checks your setup if the model can't be reached` for
   `/doctor`; the client passes it on with `turn.submit {command:
   {notice}}`, and it is never sent to the model.
+- `builtin: true` and the result fields `mod`, `output` and `builtin`
+  belong to the mods' `command.run` hook
+  ([mods.md](mods.md#typed-commands-mods_command_run)).
 
 ### Bundled skills
 
@@ -336,9 +339,9 @@ registration order after the user, project and plugin skills:
 | `dataviz` | | | yes |
 | `update-config` | | | yes (allowed tools `Read`) |
 | `keybindings-help` | | | yes, and only the model (not a slash command) |
+| `code-review` | `review` | `[low\|medium\|high\|xhigh\|max] [--fix] [--comment] [<pr#>\|<branch>\|<path>] [--include-nits] [--include-pre-existing] [--stack] [--max-findings <n>\|all]` | yes (run built per session, below) |
 | `verify` | | | no |
 | `debug` | | `[issue description]` | no (allowed tools `Read`, `Grep`, `Glob`) |
-| `code-review` | `review` | `[low\|medium\|high\|xhigh\|max] [<target>] [--comment] [--fix] [--max-findings <n>\|all\|default]` | yes (run built per session, below) |
 | `simplify` | | `[<target>]` | yes |
 | `batch` | | `<instruction>` | no |
 | `fewer-permission-prompts` | | | yes |
@@ -372,6 +375,16 @@ registration order after the user, project and plugin skills:
   `artifact-diagramming`, `design-sync`) and `workflow-authoring` are
   bundled skills too, offered per their gates and listed by name with the
   others, under the same rule.
+- Five more ship switched off, as in Claude Code (owner decision
+  OWN-033): `commit` and `pr` (on with `SXH_ENABLE_GIT_SKILLS=1`),
+  `explain-usage` and `setup-claude` (on with
+  `CLAUDE_CODE_ENTRYPOINT=remote_cowork`) and `eval-builder` (on with
+  `SXH_ENABLE_EVAL_BUILDER=1`, never with `CLAUDE_CODE_REMOTE`). The
+  switches are read from the session's settings `env`, then the daemon's
+  environment.
+- `DISABLE_DOCTOR_COMMAND` (same sources) removes `doctor`, and
+  `plugin-authoring` goes with its built-in plugin
+  (`cc-plugin-plugin-authoring@builtin` off in `enabledPlugins`).
 - `disableBundledSkills: true` (settings) or
   `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` / `SXH_DISABLE_BUNDLED_SKILLS`
   (the session's settings `env`, then the daemon's environment) removes
@@ -565,7 +578,7 @@ is listed here with both false, and is not in `commands.list`;
 the skills of the user and project directories; a plugin's skills follow
 the plugin, as in Claude Code.
 
-### `skills.run {session_id, name, arguments}`
+### `skills.run {session_id, name, arguments, foreground?, raw?}`
 
 Controller; concurrent like `commands.render`. Runs a `context: fork`
 skill the user invoked: its shell expansions run as for
@@ -581,12 +594,12 @@ session starts with the rendered skill as its prompt (the limits of the
 The subagent is named after the skill (the child session's `name`, so
 `@<skill>` addresses it) and described by the line the user typed
 (`/research coffee`), as in Claude Code ("Running in the background as
-@research"; feature `command_invocation`). A bundled skill's subagent
-takes the first free name of `<skill>`, `<skill>-2`, `<skill>-3`, … among
-the session's subagents (Claude Code's `@code-review-2`); `name` in the
-result is the one it got.
+@research"; feature `command_invocation`). It takes the first free name
+of `<skill>`, `<skill>-2`, `<skill>-3`, … among the session's subagents
+(Claude Code's `@code-review-2`); `name` in the result is the one it got.
 
 When background tasks are disabled (`agents.disable_background_tasks`)
+or the call has `foreground: true` (feature `skill_fork_foreground`),
 the subagent runs in the foreground and the result has `result`: its
 final text (for `code-review`, a JSON array of findings becomes Claude
 Code's numbered list, `formatForegroundForkResult`), which the client
@@ -748,16 +761,21 @@ command of an enabled plugin.
 |---|---|
 | Name | `Skill` |
 | Effects | `read` |
-| Input | `{"name": string (required), "arguments": string}` |
-| Output | `Skill: <name>\nBase directory for this skill: <dir>\n\n<body>` |
-| Result data | `{name, dir, path}` |
+| Input | Claude Code's `{"skill": string (required), "args": string}`; the older `name` and `arguments` are still read |
+| Output | `Launching skill: <name>`, followed in the same message by the skill's content, `Base directory for this skill: <dir>\n\n<body>` (a command of a plugin: the rendered template) |
+| Result data | `{name, dir, path, skill_tools?}` (`skill_tools`: how many `allowed-tools` the skill has) |
 
 `tools.list` (the daemon-wide catalogue) lists `Skill`; MCP tools depend on
 the workspace and only appear in the tools a session offers the model.
 
 An unknown skill (or one with `disable-model-invocation`, or with `paths`
-that no file of the session matched yet) returns an error result listing
-the available names. A successful load emits durable `skill.loaded`. A
+that no file of the session matched yet) returns the error `Unknown
+skill: <name>`, as Claude Code does. A successful load emits durable
+`skill.loaded`. When the same content is already in the conversation, the
+content is replaced by `Skill /<name> is already loaded above;
+instructions unchanged.`; when an earlier load differs, it follows
+`(Re-invocation of /<name> — the skill instructions were previously
+loaded; the arguments or dynamic output below are new.)`.
 The skill list is announced in a mid-conversation system message
 (`api_system` item of kind `skills`, as Claude Code sends its skill
 listing) whenever it changes, so a skill activated by a file appears from
@@ -771,21 +789,28 @@ The lines must fit in `skillListingBudgetFraction` (default 0.01) of the
 model's context window at 4 characters a token
 (`SLASH_COMMAND_TOOL_CHAR_BUDGET` in the session's `env` or the daemon's
 environment replaces the budget, in characters); over it no skill is
-dropped: descriptions are kept in list order while they fit and the other
-skills are listed by name only.
+dropped: bundled skills keep their descriptions, the others keep theirs
+by use (Claude Code's usage score: the most used first, list order among
+equals) while they fit, and the remaining skills are listed by name only.
 
 - **Shell expansions** of the skill run as `Bash` calls of the
   turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
   through the permission gate. When one is denied or fails the tool
-  returns the error `skill <name> was not loaded: …` and no instructions.
+  returns the error `Shell command permission check failed for pattern
+  "<expansion>": …` or `Shell command failed for pattern …` (another load
+  error reads `skill <name> was not loaded: …`) and no instructions.
   With the setting `disableSkillShellExecution` none runs: each expansion
   becomes `[shell command execution disabled by policy]`.
 - **`skillOverrides`** (settings): `user-invocable-only` and `off` skills
   are not in the list and the tool refuses them as unknown.
-- **`context: fork`**: the tool starts a foreground subagent (as the `Agent`
-  tool does) with the rendered skill as prompt and returns the subagent's
-  result; result data adds `context: "fork"` and the task data
-  (`child_session_id`, …).
+- **`context: fork`**: the tool starts a subagent (as the `Agent` tool
+  does) with the rendered skill as prompt. In a main session with a
+  person it runs in the background, named after the skill, and the tool
+  answers `Skill "<name>" launched (forked execution, running in the
+  background).` and `Running in the background as @<name>`; in a
+  subagent and in print mode it runs in the foreground and the tool
+  returns its result. Result data adds `context: "fork"` and the task
+  data (`child_session_id`, …).
 - **`effort`**: applies to the following model calls of the turn.
 - **Plugin commands run through the skill path**: the commands of enabled
   plugins are in the `# Skills` list and loadable by name
@@ -851,7 +876,7 @@ again (a resumed session).
 | `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `Monitor` call with a `command` also runs the hooks whose matcher matches `Bash` (and not `Monitor`) with `tool_name: "Bash"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall`; `tool_response` is the tool's own result object as Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read `{type, file}`, AskUserQuestion `{questions, answers, annotations?}`, the text for other tools), `duration_ms` | the reason (`PostToolUse:<Tool> hook blocking error from command: …`) and any additional context (`PostToolUse:<Tool> hook additional context: …`) are appended to the result the model sees; `updatedToolOutput` replaces the result; `continue: false` ends the turn after the call |
 | `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED`; nothing reaches the model. The error is `blocked: ` and Claude Code's text: `UserPromptSubmit operation blocked by hook:\n<reason>\n\nOriginal prompt: <prompt>`, the reason of an exit code 2 being `[<command>]: <stderr>` and of a JSON `decision: "block"` its `reason` (default `Blocked by hook`). `hookSpecificOutput.suppressOriginalPrompt: true` and a command turn leave out the `Original prompt` part. `continue: false` reads `Operation stopped by hook: <stopReason>` |
-| `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
+| `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning; a continued turn that made a tool call starts the count again (Claude Code 2.1.354). A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of every start of a subagent session, as in Claude Code: its first turn and each turn that resumes it (not a turn a blocking `SubagentStop` hook started); matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context goes to the subagent once, and again when a compaction dropped it from its history (a resumed subagent that still holds it is not told twice) |
 | `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `background_tasks` and `session_crons` (the parent's and the child's own, as for `Stop`); `stop_hook_active` as for `Stop`. It also runs, without an agent type, when a side query of a session ends (`session.side_query`: a side question, a prompt suggestion, a recap), `agent_id` being the query id. There the hooks' answer (a block, `continue: false`, a stop reason, additional context) changes nothing, as in Claude Code 2.1.337, whose side agents run with a one-turn limit: a block ends at that limit and is discarded, and the answer is already written when the hooks run | when the child's turn completed, the subagent continues: `Stop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run, and after each compaction (between `PreCompact` and `PostCompact`). `source`, also the matcher subject: `startup`; `resume` when the session already has turns (after a daemon restart); `fork` for a session made by `session.fork` (it carries the same resume fields); `clear` for the session that `/clear` started; `compact` after a compaction. `session_title` is sent when the session has a title, `model` for an interactive `startup` and for `compact` | none; additional context joins the turn (after a compaction: the next model call) |
@@ -880,11 +905,14 @@ again (a resumed session).
 | `FileChanged` | a watched file changed (matcher names split on `|`, relative to the working directory, plus `watchPaths`, a directory with its tree; system file notifications as Claude Code's chokidar watcher: changes present at start are not reported, an addition or a change once the file's size held for 500 ms (checked every 200 ms), a removal at once; the daemon polls every 500 ms only when notifications fail); `file_path`, `event` (`change`, `add`, `unlink`); matcher subject: the base name; `CLAUDE_ENV_FILE` | none |
 | `DirectoryAdded` | `workspace.roots_changed` with `added` (`session.add_dir`); `directory`, `source: "slash_command"` (matcher subject) | none; `systemMessage` reaches the model as `DirectoryAdded hook: <message>` |
 | `MessageDisplay` | each completed assistant message (`message_id`, `index: 0`, `final: true`, `delta`: the text) | none; `hookSpecificOutput.displayContent` replaces the message on screen only (`hook.message_display`) |
-| `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `Setup` | accepted; TaskCreated/TaskCompleted run from TaskCreate and TaskUpdate (TOOL-98); TeammateIdle never runs (no agent teams) | |
+| `TeammateIdle` | `OnTurnEnd` of an agent-team teammate ([agents.md](agents.md) §7) whose turn completed, after its `SubagentStop` hooks unless they continued it; `teammate_name`, `team_name` | exit 2 keeps the teammate working: `TeammateIdle hook feedback:\n[<command>]: <message>` is queued as its next input (same block cap and `hook.stop_overridden` as `Stop`). `continue: false` lets it go idle |
+| `Setup` | on request: `hooks.run_setup {session_id, trigger, session_start?}` (feature `setup_hooks`, [launch-flags.md](launch-flags.md); Claude Code's `--init`, `--init-only`, `--maintenance`); `trigger` (also the matcher subject) is `init` or `maintenance` | the result has `blocked: true` and the `reason`; additional context joins the session's next turn |
 
 Matchers follow Claude Code: `""` or `*` match everything; a matcher of
-letters, digits, `_` and `|` is a list of exact names; anything else is a
-regular expression (unanchored); an invalid one matches nothing. Events without a subject (PostToolBatch,
+letters, digits, `_` and `|` is a list of exact names (for most events
+that have a subject the names may also be separated by commas and
+spaces); anything else is a regular expression (unanchored); an invalid
+one matches nothing. Events without a subject (PostToolBatch,
 TaskCreated, TaskCompleted, TeammateIdle, WorktreeCreate, WorktreeRemove,
 CwdChanged, MessageDisplay) run every hook. The default timeout is 10
 minutes (Claude Code's).
@@ -1258,21 +1286,33 @@ definitions out of the model request:
   `preCompactDiscoveredTools`); the next request names them and asks the
   model to load a schema again before it calls one.
 
-`mcp.tool_search` (daemon configuration) selects when: `auto` (default:
-when the MCP definitions take at least 10% of the model's context window,
+`mcp.tool_search` (daemon configuration) selects when, with Claude Code
+2.1.337's values: `true` (the default: always), `auto` (when the
+deferrable definitions take at least 10% of the model's context window,
 counted at 2.5 characters per token; 128k tokens when the window is
-unknown), `auto:N` (N percent), `true` (always) or `false` (never).
-`ToolSearch` is offered only while something is deferred.
+unknown), `auto:N` (N percent) or `false` (never). `ENABLE_TOOL_SEARCH`
+(the daemon's environment or a settings file's `env`) wins over the key,
+and `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns tool search off unless
+the value is `force`. Nothing is deferred for a model that does not take
+tool search (Claude Code's list: the `claude-3-*`, `claude-3-5-*` and
+`claude-3-7-sonnet` ids), and the tools of a server with `alwaysLoad:
+true` are sent in full. `ToolSearch` is offered only while something is
+deferred.
 
 #### Deferred built-in tools
 
 Claude Code also defers its own rarely used tools (`shouldDefer: true`).
-sxh-daemon defers the matching built-ins the same way, whatever
-`mcp.tool_search` says (feature `builtin_tool_search`, TOOL-55..59):
+sxh-daemon defers the matching built-ins the same way, together with the
+MCP tools: when `mcp.tool_search` defers, both are deferred, and when it
+does not, neither is (feature `builtin_tool_search`, TOOL-55..59):
 `CronCreate`, `CronDelete`, `CronList`, `EnterWorktree`,
-`ExitWorktree`, `EnterPlanMode`, `ExitPlanMode`, `Monitor`,
-`TaskStop`, `NotebookEdit`, `SendMessage`, `TodoWrite`, `WebFetch` and
-`WebSearch` (a name not registered is skipped). They are left out of the
+`ExitWorktree`, `EnterPlanMode`, `ExitPlanMode`, `DesignSync`,
+`ListMcpResourcesTool`, `ReadMcpResourceTool`, `ReadMcpResourceDirTool`,
+`McpEvents`, `McpTaskCheck`, `Monitor`, `TaskStop`, `NotebookEdit`,
+`PushNotification`, `SendMessage` (not an agent-team teammate's: it is
+always loaded), `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`,
+`TodoWrite`, `WebFetch` and `WebSearch` (a name not registered is
+skipped). They are left out of the
 model request, announced in the deferred-tools section, found and loaded by
 `ToolSearch`, and refused with the text above until loaded. Deferral runs
 after every other tool filter (permissions, plan mode, subagent tool
@@ -1345,9 +1385,10 @@ one; then at most 100,000). A longer one is saved as
 `tool-results/mcp-task-result-<ms>-<6 hex>.txt` in the session's
 folder, and the input keeps its first characters, `… [truncated]` and
 `[The complete <N>-character output was saved to <path>; read or search
-it for the portion truncated above.]` (Claude Code 2.1.346). The model can stop a task with the `mcp_task_stop {task_id}` tool,
-offered only while the session has a running task. MCP tasks do not survive
-a daemon restart.
+it for the portion truncated above.]` (Claude Code 2.1.346). The model
+can stop a task with the `TaskStop {task_id}` tool and, in an interactive
+session, ask once how it is going with `McpTaskCheck {task_id}` (deferred
+behind `ToolSearch`). MCP tasks do not survive a daemon restart.
 
 ### MCP events
 
@@ -1472,9 +1513,13 @@ task was stopped. An unknown task is `-32602`.
 An MCP server that declares the `claude/channel` experimental capability
 can push messages into sessions with `notifications/claude/channel
 {content, meta?}` (Claude Code's channels: chat bridges, alerts). sxh-daemon
-delivers them only for the servers listed in `mcp.channels`: each message
-becomes an automatic input of every session of the server's workspace
-(source `system`, metadata `trigger: "mcp_channel"`, `mcp_server`):
+delivers them only for the servers listed in `mcp.channels`, where each
+message becomes an automatic input of every session of the server's
+workspace, and for the servers a session asked for (session key
+`mcp_channels`, `--channels`; feature `session_channels`,
+[launch-flags.md](launch-flags.md)), where it goes to that session and
+its subagents only (source `system`, metadata `trigger: "mcp_channel"`,
+`mcp_server`):
 
 ```
 <channel source="server" key="value">
@@ -1485,8 +1530,8 @@ content
 `meta` keys that are not identifiers (`^[a-zA-Z_][a-zA-Z0-9_]*$`) are
 dropped; values are XML-escaped; content is capped at 64 KiB. Claude Code's
 other gates (Anthropic provider only, organization policy, an approved
-plugin allow-list) do not apply to sxh, so listing the server is the
-opt-in.
+plugin allow-list) do not apply to sxh, so listing the server (in
+`mcp.channels` or for the session) is the opt-in.
 
 #### Channel permission relay
 
@@ -1497,7 +1542,7 @@ for example from a chat. Claude Code holds this behind a server flag
 (`tengu_harbor_permissions`) that is off by default and that no setting
 or environment variable turns on. sxh has a setting in its place (owner
 decision OWN-042): the relay runs only when `daemon.mcp.channelPermissionRelay`
-is `true` ([daemon-settings.md](../daemon-settings.md#mcp-servers)). It is
+is `true` ([daemon-settings.md](../daemon-settings.md#mcp)). It is
 off by default. While it is off no server is sent a permission request,
 and a `notifications/claude/channel/permission` answer is dropped. While
 it is on, a server that declares the capability and is one of the
@@ -1943,7 +1988,7 @@ Feature `hook_notifications`. `Notification` hooks get `message` and
 | `notification_type` | When | `message` |
 |---|---|---|
 | `permission_prompt` | a permission prompt, an `AskUserQuestion` dialog or an `ExitPlanMode` dialog still open after 6 s (print mode: at once, for a permission prompt) | `Claude needs your permission` (print mode: `Claude needs your permission to use <tool>`) |
-| `idle_prompt` | an interactive session's turn ended and nothing happened for 60 s (no new turn, no open prompt, no background agent at work) | `Claude is waiting for your input` |
+| `idle_prompt` | an interactive session's turn ended and nothing happened for 60 s, or for `messageIdleNotifThresholdMs` of the global state file (no new turn, no open prompt, no background agent at work) | `Claude is waiting for your input` |
 | `elicitation_dialog` | an MCP elicitation dialog still open after 6 s | `Claude Code needs your input` |
 | `elicitation_response` | after the `ElicitationResult` hooks | `Elicitation response for server "<name>": <action>` |
 | `agent_needs_input` | a background agent of the session waits for an approval or an answer | `<description> needs your input[: <what>]` |
@@ -1970,8 +2015,8 @@ An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 `updatedInput.answers` (`{"<question>": "<label>"}`) answers the
 questions, `allow` approves the plan, `deny` declines the questions or
 rejects the plan with the hook's message (`answered_by`
-`hook:PermissionRequest`). `auth_success`, `auth_storage_failure`,
-`elicitation_url_dialog` fires when a URL-mode elicitation is shown and
+`hook:PermissionRequest`). `elicitation_url_dialog` (in place of
+`elicitation_dialog`) fires when a URL-mode elicitation is shown and
 `elicitation_complete` when its server reports the end
 (`notifications/elicitation/complete`). `auth_success` and
 `auth_storage_failure` never fire: sxh has no account login.
@@ -1993,7 +2038,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
 | `hook.rewake_held` | durable | `{hook_event, command, limit, message}` — `asyncRewake` hooks woke the session more than `limit` times in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, default 8); this wake-up and the next ones start no turn, and their text waits for the model's next request. Recorded once per hold. `message` is Claude Code's notification text. See [asyncRewake wake-ups](#asyncrewake-wake-ups) |
 | `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
-| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, failed?, invalid_json?, no_verdict?, hook?, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `failed: true` when the hook could not run (not started, or an http hook's error status; a time-out is `timed_out`); `invalid_json: true` when its stdout looked like a JSON answer and was not (`sxh -p` warns on stderr when a `managed` hook ends either way, or timed out, and the run goes on: Claude Code 2.1.348). `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. | `stdout` and `stderr` carry the command's output, each cut at 8 KiB (print mode's `hook_response` message prints them).
+| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, failed?, invalid_json?, no_verdict?, hook?, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `failed: true` when the hook could not run (not started, or an http hook's error status; a time-out is `timed_out`); `invalid_json: true` when its stdout looked like a JSON answer and was not (`sxh -p` warns on stderr when a `managed` hook ends either way, or timed out, and the run goes on: Claude Code 2.1.348). `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. `stdout` and `stderr` carry the command's output, each cut at 8 KiB (print mode's `hook_response` message prints them). |
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
 | `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks`. With `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` set (milliseconds, at least 100), a `running` event with `heartbeat: true` and `elapsed_ms` (time since the hooks started) follows every interval until `done` (feature `hook_heartbeat`) |
 | `mcp.server_approval_required` | durable | `{server, workspace, transport, summary, source, fingerprint}` — once per session, server definition and daemon run while the server is pending |
@@ -2023,10 +2068,10 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 |---|---|
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
-| `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
+| `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 10 min, or the shorter default of the event or handler type, see [Handler types](#handler-types)) |
 | `mcp.startup_timeout` | connect + initialize + listing (default 30 s, Claude Code's `MCP_TIMEOUT`) |
 | `mcp.call_timeout` | one call (default 100,000,000 ms, Claude Code's `MCP_TOOL_TIMEOUT`); a call is also aborted when its server sends neither a response nor a progress notification for the idle limit (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, a server's `timeout`; checked every 30 s). A tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
-| `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
+| `mcp.tool_search` | `true` (default: always), `auto` (10%), `auto:N`, `false`: when MCP tool definitions and the deferred built-ins are left behind `ToolSearch`; `ENABLE_TOOL_SEARCH` wins |
 | `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
 | `mcp.background_timeout` | bound of a call that may move to the background (default 30 min, at least `call_timeout`) |
 | `mcp.channels` | server names whose channel messages are delivered |
@@ -2060,10 +2105,12 @@ The module is the application module `"extensions"`
 - MCP: no sampling; the stdio version probe runs on the connection
   itself, not on a disposable sibling process as in Claude Code;
   `ReadMcpResourceDirTool` answers "Directory listing is not enabled in
-  this build." as Claude Code 2.1.339 does; no confidential OAuth clients (a pre-registered client secret).
-- Plugins: no dependency resolution between plugins, no `plugin eval`,
-  and none of Claude Code's built-in plugins or its Anthropic directory
-  (nothing is fetched from Anthropic).
+  this build." as Claude Code 2.1.339 does.
+- Plugins: Anthropic's plugin directory is not offered (nothing is
+  fetched from Anthropic). Claude Code's built-in plugins are sxh's own
+  features, listed in `/plugin`'s Built-in tab and switched with
+  `enabledPlugins` (`internal/plugins/builtins.go`; its Privacy plugin is
+  left out).
 - Plugin LSP servers are not supported. (Plugin themes are
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
