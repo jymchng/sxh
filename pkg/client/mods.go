@@ -57,6 +57,9 @@ const (
 	// settings and listed first in mods.list; extensions.reload re-reads
 	// the session's installed mods.
 	FeatureModsGuard = "mods_guard"
+	// FeatureModsBuiltins: mods.list carries builtins, the built-in
+	// plugins with their switches.
+	FeatureModsBuiltins = "mods_builtins"
 )
 
 // ModInfo is one loaded mod.
@@ -150,6 +153,27 @@ type ModsList struct {
 	Placed       []ModPlaced     `json:"placed"`
 	Bar          []ModToast      `json:"bar"`
 	Theme        json.RawMessage `json:"theme,omitempty"`
+	// Builtins: the built-in plugins with their switches, in the order
+	// of /plugin's Built-in tab (FeatureModsBuiltins; mods.list only).
+	Builtins []ModBuiltin `json:"builtins,omitempty"`
+}
+
+// ModBuiltin is a built-in plugin (cc-plugin-<x>@builtin). Switch it
+// with plugin.enable / plugin.disable and its id.
+type ModBuiltin struct {
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	Group       string           `json:"group"`
+	Parts       []ModBuiltinPart `json:"parts,omitempty"`
+	Enabled     bool             `json:"enabled"`
+}
+
+// ModBuiltinPart is a row under a built-in plugin (kind MCP, skill or
+// command).
+type ModBuiltinPart struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // ModsInvalidate says a drawing is stale: every field given narrows it
