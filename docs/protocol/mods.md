@@ -70,7 +70,8 @@ A drawing is a `RenderElement` tree, plain JSON:
 
 ## Methods
 
-Roles: `mods.list` is read; the rest need the controller role on the
+Roles: `mods.list` is read; `mods.test` names no session and needs the
+controller transport role; the rest need the controller role on the
 session.
 
 ### `mods.list`
@@ -148,6 +149,12 @@ Params `{session_id}`. Result:
   goes on.
 - `prompt_events` lists which of `prompt.edit`, `prompt.change` and
   `prompt.autocomplete` are hooked.
+- A `panes` entry (also the `pane` of `mods.pane`) is `{plugin, id,
+  title?, focus?, close_on_escape?, hold_toasts?, background_color?,
+  rows?, columns?, placement?, asked?, is_placed, is_shown,
+  is_focused}`: what the mod asked for when it opened the pane, then
+  what the drawing client seated. A `mods` entry may also carry
+  `version`, and a `keys` entry `plugin`.
 
 ### `mods.reload`
 
@@ -452,7 +459,7 @@ through the methods and events above and the session's own ones.
   name), which write `enabledPlugins`. The list with groups,
   descriptions and switches is `Services.ModsBuiltins`
   ([../mods/interfaces.md §9.1](../mods/interfaces.md)), meant for
-  `mods.list` as `builtins`.
+  `mods.list` as `builtins`; `mods.list` does not carry that field yet.
 - `/clear`: `session.create {cleared_from: <old id>}` moves the old
   root's mods to the new session as Claude Code keeps them loaded: they
   hear `session.end` (`reason: "clear"`, the old `sessionId`), `$.state`

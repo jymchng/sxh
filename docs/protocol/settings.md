@@ -48,7 +48,7 @@ is `-32602`.
      ],
      "by_scope": {"local": ["Bash(make test *)"], "user": ["Read"]}},
     {"key": "permissions.defaultMode", "type": "enum",
-     "enum": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
+     "enum": ["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"],
      "status": "applied", "description": "…", "set": true, "value": "acceptEdits",
      "scope": "user", "file": "/home/u/.sxh/settings.json",
      "by_scope": {"user": "acceptEdits", "system": "default"}},
@@ -56,8 +56,8 @@ is `-32602`.
      "set": true, "value": {"EDITOR": "vim"},
      "items": [{"name": "EDITOR", "value": "vim", "scope": "user", "file": "…"}],
      "by_scope": {"user": {"EDITOR": "vim"}}},
-    {"key": "statusLine", "type": "object", "status": "stored",
-     "note": "Read by clients (the TUI status line, CFG-07); the daemon only stores and serves it.",
+    {"key": "statusLine", "type": "object", "status": "applied",
+     "note": "For clients: the TUI acts on it (the daemon serves it with settings.get).",
      "description": "…", "set": false, "value": null, "by_scope": {}}
   ],
   "diagnostics": [
@@ -97,8 +97,8 @@ is `-32602`.
   says whether `settings.update` accepts the scope for this workspace.
   A scope without a file here (no workspace given) is left out.
 - `settings` has one entry per known key, set or not, in a stable order.
-  `type` is `string`, `bool`, `int`, `enum`, `string_list`, `string_map`
-  or `object`. `status` is `applied` (the daemon uses the value) or
+  `type` is `string`, `bool`, `int`, `number`, `enum`, `string_list`,
+  `string_map`, `list`, `object`, `union` or `any`. `status` is `applied` (the daemon uses the value) or
   `stored` (validated, merged, served and written only; `note` says why).
 - A scalar or object entry carries the `scope` and `file` its value comes
   from; `scope` is `system` when it comes from the daemon configuration
@@ -159,6 +159,10 @@ is `-32602`.
 - When `deniedModels` or an `"exact"` list leaves no model that can be
   the default, a turn is refused with code `-32602` and a message that
   starts with `sxh can't start: `.
+- The `plugin` scope is the `settings.json` at the root of an enabled
+  plugin: the lowest layer of the files, below the user file. A plugin
+  may set only `agent` and `subagentStatusLine`; other keys are left out
+  with a `note` diagnostic. It is never writable.
 - The `global` scope is the `env` of `~/.sxh.json`, the lowest source of
   `env` (Claude Code reads `env` from `~/.claude.json`). It is listed in
   `scopes` only when the file exists and is never writable.
@@ -239,9 +243,12 @@ been asked about). A client that missed it reads `settings.get`.
 - `reason`: `file` (the file changed on disk), `update`
   (`settings.update`; `by` is the client), `trust` (the workspace's
   trust changed, so the project and local scopes started or stopped
-  loading) or `profile` (the session switched its profile or its session
+  loading), `profile` (the session switched its profile or its session
   settings; sent to that session only, `scopes` is `profile` and/or
-  `flag`).
+  `flag`) or `blocked` (a file changed on disk and a `ConfigChange` hook
+  of the session refused it: the payload also has
+  `blocked_by_hook: true` and `message`, the hook's reason, and the
+  session keeps the settings it had).
 - `profile`: the session's active profile after the change. A change of
   a profile file (`scopes: ["profile"]`) is sent only to the sessions
   whose active profile it is.
@@ -288,7 +295,8 @@ the old values until a change it accepts.
 - `session.configure {permission_mode: bypassPermissions}` is `-32004`
   when a settings scope disables that mode.
 - `hooks.list` reports hooks of the settings files with scope `user`,
-  `project`, `local` or `managed`.
+  `project`, `local` or `managed`, and those of the session's profile
+  and session settings with scope `profile` or `flag`.
 - Evaluation order with settings rules:
   [permissions.md](permissions.md#evaluation-order).
 
@@ -299,11 +307,16 @@ the old values until a change it accepts.
 | `settings.get` | — | — (read; `env` values need the approver role, names are shown to everyone) |
 | `settings.update` | — | approver (`session_id`) |
 
+## Clients
+
+- The TUI's `/config` and `/permissions` panels read and write through
+  these methods.
+- `sxh config` (an sxh addition, [../cli.md](../cli.md#sxh-config-sxh-only))
+  reads and writes the settings files directly, with the same
+  validation, and needs no running daemon; `sxh doctor` lists invalid
+  settings.
+
 ## Not implemented
 
-- The TUI `/config` and `/permissions` panels on top of these methods
-  (phase B of CFG-1). There is no `sxh config` command: Claude Code
-  2.1.337 removed `claude config` (docs/cli.md); `sxh doctor` lists
-  invalid settings.
-- Keys reported with `status: "stored"` have no effect in the daemon yet
-  (see [../config.md](../config.md#keys)).
+- Keys reported with `status: "stored"` have no effect in the daemon
+  (`note` says why; see [../config.md](../config.md#keys)).

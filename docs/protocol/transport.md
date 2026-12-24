@@ -9,7 +9,9 @@ in who can reach them and how a caller is authenticated.
 | HTTP `POST /rpc` and WebSocket `GET /ws` (`http.listen`) | **off** | every local process, every local user, and web pages in a local browser | **bearer token on every request**, plus Host and Origin checks |
 
 The Unix socket is the local transport: `sxh` (UI and subcommands) and
-`client.DialUnix` use it and need no configuration. Enable HTTP only for
+`client.DialUnix` use it and need no configuration (with `auth.tokens`
+set they present a token, see [Tokens](#how-a-client-finds-the-token)).
+Enable HTTP only for
 a client that cannot use a Unix socket (a remote machine, a browser):
 
 ```json
@@ -183,7 +185,8 @@ too). `runtime.health`, `runtime.capabilities`, `runtime.auth` and
 `events.unsubscribe` are always allowed. `session.create`, `session.list`,
 `session.delete`, `session.overview`, `session.tree`, `session.peers`,
 `session.send_message`, `events.subscribe_all`, `events.unsubscribe_all`,
-`runtime.shutdown` and `runtime.restart` are never served there. A refused request gets
+`runtime.shutdown`, `runtime.restart`, `runtime.keys` and
+`runtime.heapdump` are never served there. A refused request gets
 `-32000` with "this socket serves session <id> only: ... (use the control
 socket)".
 
@@ -192,8 +195,12 @@ socket)".
 status, waiting_for?, updated_at}`; `pid` is the daemon's, `status` is
 `busy` (a turn runs), `waiting` (`waiting_for: "approval"`, and Claude
 Code's `waitingFor: "permission prompt"`, or `"sandbox request"` when
-the sandbox asks about a host) or `idle`,
-refreshed every 2 seconds. The key file holds
+the sandbox asks about a host; `waiting_for: "input needed"` while an
+MCP server waits for input) or `idle`,
+refreshed every 2 seconds. The same facts are also written under Claude
+Code's keys: `sessionId`, `startedAt`, `updatedAt`, `statusUpdatedAt`,
+`messagingSocketPath`, `entrypoint: "daemon"` and `nameSource` (`user`
+or `derived`). The key file holds
 `{token, session_id, socket_path, pid}`.
 
 ### Session sockets across restarts
@@ -219,7 +226,7 @@ tableflip.
    the listening sockets as inherited descriptors and
    `SXH_HANDOVER_FD=3`: fd 3 carries the manifest
    `{v, from_pid, status_fd, sockets: [{fd, kind: control|session, path,
-   session_id?, token?, started_at?}], carried_env?}`, fd 4 is a status
+   session_id?, token?, started_at?}], carried_env?, session_keys?}`, fd 4 is a status
    pipe, fd 5.. are the sockets. The successor drops the variable and
    makes the descriptors close-on-exec: nothing reaches the commands it
    runs. The successor's environment is the daemon's, with the
@@ -416,6 +423,12 @@ The generated token is stored in `<data_dir>/http.token` (default
   So `client.DialWS(ctx, "ws://127.0.0.1:7600/ws", client.Options{})`
   works for the daemon's user without configuration. A refusal is a
   `*client.HTTPStatusError` with the status code and the reason.
+- Unix socket, when `auth.tokens` is set (an anonymous connection is
+  then an observer): `client.DialUnix` sends `runtime.auth` with
+  `Options.Token` before it returns, and `sxh` (the terminal client,
+  `-p` and the subcommands) passes the `SXH_AUTH_TOKEN` of its own
+  environment. A token the daemon does not know is not an error: the
+  connection keeps the role it has.
 - Prometheus: `authorization: { credentials_file: <data_dir>/http.token }`.
 
 ## Listen address

@@ -24,6 +24,8 @@ Feature strings (`runtime.capabilities.features`):
 | `shell_launch_env` | `session.create` accepts `env`; `session.env.set`, `shell.env_changed` |
 | `shell_output_file` | output above the limit is saved to a file the model is told about |
 | `session_move` | `session.move` (the whole session moves; `/cd`) |
+| `shell_one_stream` | stdout and stderr of a command share one pipe: one stream in the order written ("Result text", "`tool.output` metadata") |
+| `session_child_env` | `session.child_env` |
 | `cd_rules` | `session.move` obeys the `Cd` permission rules ([permissions](permissions.md#cd-rules)) |
 
 ## The `Bash` tool
@@ -113,7 +115,8 @@ its `exit_code`, `timed_out` and `timeout_ms`.
 
 ### Shell
 
-The shell is `tools.shell` when configured. Otherwise it is `$SHELL` of the
+The shell is `tools.shell` when configured (`SXH_SHELL`, or Claude Code's
+`CLAUDE_CODE_SHELL` when it names bash or zsh). Otherwise it is `$SHELL` of the
 daemon when that is bash or zsh, else bash, else `/bin/sh`. With bash or zsh,
 bash syntax such as `[[ ]]`, arrays, `source` and `set -o pipefail` works; it
 does not under `/bin/sh` where that is dash.
@@ -184,6 +187,9 @@ primary workspace root.
   move it.
 - The user `!` shell (`session.shell`) shares the directory: `!cd pkg` moves
   it for the model's commands too.
+- With `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR` true in the session's
+  environment the directory goes back to the primary root after every
+  command (`cwd_reset`), as in Claude Code.
 
 The directory is stored in the session configuration as `shell.cwd` (absent
 at the primary root), so it survives a daemon restart, and `session.get`
@@ -305,6 +311,10 @@ CLI subcommand sends none.
 The model can pass `timeout` in milliseconds, up to `tools.shell_max_timeout`
 (default 10 minutes). A larger value is reduced to the maximum without a
 word to the model, as in Claude Code (`timeout_clamped` tells clients).
+`BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS` in the session's
+environment (the `env` of its settings files, then the daemon's own)
+replace the two, as in Claude Code; the maximum is never below the
+default.
 
 At the timeout the command is stopped as Claude Code 2.1.337 stops it: its
 process group gets SIGTERM, then SIGKILL after 1.5 seconds for what is left
@@ -335,7 +345,9 @@ It appears:
 ### Long output
 
 `tools.shell_output_limit` (default 30000) is the number of bytes of output
-the model sees. Past it:
+the model sees. The session's `bashOutputMaxChars` setting (kept between
+4000 and 128000) replaces it, else `BASH_MAX_OUTPUT_LENGTH` in the
+session's environment (at most 150000). Past it:
 
 - all output (stdout and stderr, one stream) is written to
   `<data_dir>/projects/<slug>/<session_id>/tool-results/<call_id>.log`

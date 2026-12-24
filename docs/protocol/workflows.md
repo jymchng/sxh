@@ -13,6 +13,7 @@ Feature string (`runtime.capabilities.features`):
 |---|---|
 | `workflows` | the `Workflow` tool, `workflow.*` methods and events, `/workflows` |
 | `workflow_controls` | `workflow.pause`, `workflow.resume`, `workflow.agent.skip`, `workflow.agent.retry` (the `/workflows` dialog's p, x and r) |
+| `workflow_keyword_ignore` | `turn.submit {workflow_keyword_ignored: true}` (see [Ultracode](#ultracode)) |
 
 ## The tool
 
@@ -152,7 +153,10 @@ Feature string (`runtime.capabilities.features`):
 - **The keyword.** A user prompt with the word `ultracode` (not part of
   a path, flag or question) gets Claude Code's
   `workflow_keyword_request` reminder. The setting
-  `workflowKeywordTriggerEnabled: false` turns this off.
+  `workflowKeywordTriggerEnabled: false` turns this off. A client whose
+  user dismissed the keyword (alt+w in the TUI) submits the prompt with
+  `turn.submit {workflow_keyword_ignored: true}` (feature
+  `workflow_keyword_ignore`): no reminder is added for that turn.
 - **The setting.** With `ultracode: true` in the settings, user turns
   get the "Ultracode is on" notice, then "is still on". When the
   setting goes back to false, they get "is off".
@@ -195,7 +199,7 @@ overwrite.`
 - `workflow_agent`: `{index, label, phaseIndex, phaseTitle, agentId,
   agentType, isolation, model, state ("start" | "progress" | "done" |
   "error"), startedAt, queuedAt, attempt, lastAttemptReason, lastToolName, lastToolSummary,
-  promptPreview, lastProgressAt, tokens, toolCalls, durationMs,
+  promptPreview, promptFramed, lastProgressAt, tokens, toolCalls, durationMs,
   resultPreview, cached, skipped, blocked, error}`;
 - `workflow_phase`: `{index, title, kind}`;
 - `workflow_log`: `{message}`.

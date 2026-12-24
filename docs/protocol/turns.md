@@ -569,11 +569,15 @@ offset; -32001 unknown artifact.
 
 ## 4. Concurrency of requests
 
-A connection processes requests in order, except methods marked
-concurrent (`session.side_query`): they run on their own goroutine
-(at most 4 per connection; further ones wait for a slot) and answer when
-done, so a slow model call never stalls approvals or other requests on
-the same connection.
+A connection runs the mutating requests of one session in order
+(feature `concurrent_requests`; the rules are in
+[protocol.md](../protocol.md#framing)). Methods marked concurrent (long
+calls such as `session.side_query`) run on their own goroutine (at most
+4 per connection; further ones wait for a slot) and answer when done, so
+a slow model call never stalls approvals or other requests on the same
+connection. Read-only methods run beside the others too (at most 8 per
+connection). Their answers may arrive after those of requests sent
+later: match answers by `id`.
 
 ## 5. Failed turns: error code and retryable flag
 

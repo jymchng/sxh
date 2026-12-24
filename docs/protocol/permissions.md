@@ -28,6 +28,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_blocked_card` | `permission.blocked` and `subagent.blocked` carry `after_turn_card`, and `permission.blocked.retry` takes `scope` and `child_session_id`: the answers of the after-turn card about a call auto mode blocked ([The after-turn card](#the-after-turn-card-scope)). |
 | `permission_blocked_retry` | `permission.blocked.retry` exists: the user approves calls the auto mode classifier blocked, for a retry, without adding a rule ([`permission.blocked.retry`](#permissionblockedretry)). |
 | `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
+| `auto_mode_setup` | `permission.auto_mode.setup.status`, `.propose`, `.cancel` and `.write` exist ([Auto mode setup](#auto-mode-setup-permissionauto_modesetup)). |
 | `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
 | `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
 | `tool_read_before_write` | `Edit` and `Write` refuse an existing file the session has not read with `Read`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
@@ -172,7 +173,7 @@ the repository's top folder is neither trusted nor inside a working
 directory, as when only a folder inside the repository is trusted (Claude
 Code 2.1.349). A read-only command that names a path outside the working
 directories, a matching ask rule, a deny rule, `dontAsk`'s refusal of
-what would ask and a `permissions.default` of `deny` keep their effect;
+what would ask and a `permissions.default_effect` of `deny` keep their effect;
 an allow rule that also matches gives the verdict its own source. The
 managed `allowManagedPermissionRulesOnly` setting does not turn this off
 (Claude Code's classifier is not a rule).
@@ -368,18 +369,21 @@ are not offered to the model, and an MCP server's request for input
 
 **`allowManagedPermissionRulesOnly`** (managed settings only). Only the
 managed settings add allow rules. The rules of every other settings file
-(user, project, local, a profile, the daemon's `--settings`) are ignored,
-deny and ask rules included, except that the session's `--settings`
-(the flag scope, where `sxh --disallowedTools` writes) keeps its deny and
-ask rules, as Claude Code keeps `--disallowedTools`; its allow rules,
-`--allowedTools` among them, are ignored. Session and workspace grants
+(user, project, local, a profile, the session's and the daemon's
+`--settings`) are ignored, deny and ask rules included. The command
+line's rules (`sxh --allowedTools` and `--disallowedTools`: the session
+config key `cli_permission_rules`, scope `cli`,
+[launch-flags.md](launch-flags.md)) keep their deny rules, as Claude Code
+keeps `--disallowedTools`; their allow rules are ignored. Session and workspace grants
 and the daemon configuration's rules keep their deny and ask rules; their
 allow rules are ignored, as Claude Code ignores every permission update
 whose destination is not the managed settings. Prompts offer only `once`
 in `grant_options` and no `then_modes`. Ignored rules stay in
-`permission.rules.list` with `not_in_effect: true`. sxh does not
-pre-approve tools from a skill's or command's `allowed-tools`, so there is
-nothing more to withhold.
+`permission.rules.list` with `not_in_effect: true`. The `allowed-tools`
+a built-in command adds for its own shell commands are ignored too; the
+`allowed-tools` of a command or skill a turn runs
+([extensions.md](extensions.md), feature `command_allowed_tools`) are
+added for that turn after this filter and stay in effect.
 
 ### Paths outside the working directories
 
@@ -615,6 +619,7 @@ Params:
 | `note` | string | Optional comment passed to the model. |
 | `scope` | `once`\|`session`\|`local`\|`user`\|`workspace`\|`outside_reads` | Default `once`. `session` and `workspace` also create a grant; `local` writes the offered `settings_rules` to `.sxh/settings.local.json` and `user` to the user settings file (each refused when the request does not offer it). `outside_reads` only where the request offers it. `workspace` is no longer offered in `grant_options`; it stays for clients that send it. |
 | `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule (`session` and `workspace` only). Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
+| `updated_input` | object | Optional (feature `approval_updated_input`): the call runs with this input instead of the model's; it is checked again first (feature `permission_amend`). Any other JSON value is `-32602`. |
 | `then_mode` | `acceptEdits`\|`default`\|`auto` | Approve and switch the session's permission mode (`auto` only where auto mode is available and the request offers it). Any other value (including `bypassPermissions`) is `-32602`. |
 
 The decision, the grant (with `permission.grant_added`) and the mode change
@@ -1404,18 +1409,21 @@ t, ok := app.Module("trust").(interface {
 
 | Method | Transport | Attachment on the session |
 |---|---|---|
-| `permission.list`, `permission.get`, `permission.rules.list`, `permission.blocked.list`, `workspace.trust.get`, `workspace.imports.get` | — | — (reads) |
+| `permission.list`, `permission.get`, `permission.rules.list`, `permission.blocked.list`, `permission.auto_mode.critique`, `permission.auto_mode.rules`, `permission.auto_mode.setup.status`, `workspace.trust.get`, `workspace.imports.get` | — | — (reads) |
 | `permission.approve`, `permission.deny` | — | approver (session of `approval_id`) |
-| `permission.rules.add`, `permission.rules.remove` | — | approver (`session_id`) |
+| `permission.rules.add`, `permission.rules.remove`, `permission.blocked.retry`, `permission.auto_mode.setup.propose`, `permission.auto_mode.setup.cancel`, `permission.auto_mode.setup.write` | — | approver (`session_id`) |
+| `permission.auto_mode.reset` | admin | — |
 | `session.configure {permission_mode: bypassPermissions}` | — | controller, and admin unless `permissions.allow_bypass` |
 | `workspace.trust.set`, `workspace.imports.set` | admin | — |
 
 ## Not implemented
 
-- Editing a request before approving it (amend the command, PERM-05).
-- OS-level sandboxing of shell commands (PERM-17). Shell rules match text
-  and are not a security boundary. (Working-directory roots are the
-  workspace area's `session.add_dir`.)
+Editing a request before approving it (PERM-05) is
+`permission.approve {updated_input}` (features `approval_updated_input`
+and `permission_amend`, above). OS-level sandboxing of shell commands
+(PERM-17) is the command sandbox ([sandbox.md](sandbox.md)); shell rules
+match text and are not a security boundary.
+
 - Project permission files (`.sxh/permissions.json`) are listed by
   `workspace.trust.get` but not loaded. Project rules live in
   `.sxh/settings.json` (`permissions.allow/ask/deny`,

@@ -1,6 +1,11 @@
 # Mods in sxh: proposed architecture and implementation plan
 
-Status: proposal from the code-research track, 2026-12-10. Inputs:
+Status: proposal from the code-research track, 2026-12-10, kept as the
+record of the design and its decisions (§6.1). The work has landed; where
+the code went another way, the code, [interfaces.md](interfaces.md) and
+[../protocol/mods.md](../protocol/mods.md) are right (for example
+`mods.hot_reload_answer` takes a `question_id`, and `mods.list` also
+answers `statuses`, `panes`, `placed`, `bar` and `theme`). Inputs:
 [spec-from-code.md](spec-from-code.md), [api-surface.md](api-surface.md),
 `docs/architecture.md`, `docs/protocol.md`, `docs/extensions.md`,
 `docs/protocol/extensions.md`, `internal/workflow` (the existing goja

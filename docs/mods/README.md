@@ -1,7 +1,7 @@
 # Claude Code mods: the studies
 
 This folder records what Claude Code 2.1.339 does with **mods**, and how sxh
-will do the same. A mod is a plugin with a hooks module: code that changes
+does the same. A mod is a plugin with a hooks module: code that changes
 how Claude Code looks and behaves through its `$` API. The owner asked for
 this on 2026-12-10: "Study the new Claude Code Mod API from tmux explorer,
 official online docs and unbundled codes: implement the same in sxh."
@@ -132,7 +132,9 @@ full list in [../cc-parity/diff-2.1.339-2.1.341.md](../cc-parity/diff-2.1.339-2.
   `hidden_parts` (area 2).
 - **The shipped declarations** (`internal/bundledskills/skills/plugin-authoring/files/types/claude-code.d.ts`)
   should be regenerated from 2.1.341; the first line becomes
-  `// Written by Claude Code 2.1.341.` (area 1).
+  `// Written by Claude Code 2.1.341.` (area 1). (Done, and redone for
+  later versions: the shipped file now starts
+  `// Written by Claude Code 2.1.354.`)
 - **A new built-in mod, `buddy`** ("A pet beside the prompt, and /buddy to
   hatch and pick one"), is in the binary but gated and not in the
   changelog; following it is an owner question.
@@ -141,6 +143,6 @@ full list in [../cc-parity/diff-2.1.339-2.1.341.md](../cc-parity/diff-2.1.339-2.
 
 ## Status in sxh
 
-- **Implementation** follows [sxh-plan.md](sxh-plan.md): mods run in the daemon on goja, with esbuild compiling TypeScript and TSX, and the TUI draws what they render. The work is split into five areas.
-- **Area 1, the core runtime and loader,** is in progress (branch `worktree-agent-mods1`). Areas 2 to 5 start from its published interfaces.
-- **Per-fact status** lives in [../cc-parity/knowledge/22-mods.md](../cc-parity/knowledge/22-mods.md). Update it as each area lands.
+- **Implementation** follows [sxh-plan.md](sxh-plan.md): mods run in the daemon on goja, with esbuild compiling TypeScript and TSX, and the TUI draws what they render. The work was split into five areas.
+- **All five areas have landed.** The daemon advertises `mods`, `mods_render`, `mods_client`, `mods_guard`, `mods_command_run` and `mods_config`; the code is in `internal/mods`, `internal/modjs`, `internal/jsrt`, `internal/application/mods_*.go` and `internal/tui/mods`. The interfaces between the areas are in [interfaces.md](interfaces.md), the protocol in [../protocol/mods.md](../protocol/mods.md).
+- **Per-fact status** lives in [../cc-parity/knowledge/22-mods.md](../cc-parity/knowledge/22-mods.md). Update it with every change.
