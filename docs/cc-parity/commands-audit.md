@@ -64,7 +64,7 @@ Differences to fix:
 
 Fixed: 1ab28254 (worktree-agent-cmd-a). The listing is a user record in this format; "Claude" reads "sxh" ("Other sxh sessions (N):", "No subagents, teammates or other sxh sessions…"). Subagents are the session's children, every other session (parent, tree, rest of the daemon) is under "Other sxh sessions"; sxh has no teams, so no "Teammates" section. `session.peers` gained `created_at` and `subagent_type` (feature `peers_started`) for `started 5m ago` and the agent type.
 
-Corrected 2026-12-24: "sxh has no teams" was true when this was written. sxh has agent teams since v0.1.72 ([protocol/agents.md §7](../protocol/agents.md), internal/teams, internal/application/agents_teams.go). In the code as of this date the listing still has no `Teammates (N):` section: a teammate is a child session and is listed under `Subagents (N):` (internal/tui/dialogs/peers.go ListAgentsText; `TestListAgentsText`). The integration owner is adding the section on 2026-12-24 (OWN-117; knowledge/06-agents-and-background.md "Agent teams").
+Since 2026-12-24 (OWN-118) the `Teammates (N):` section exists; "sxh has no teams" above was true when it was written ([protocol/agents.md §7](../protocol/agents.md)). Claude Code 2.1.337 `Pe` prints the section between Subagents and the other sessions; a row is `  [<idle | task status | backend>]  ·  <name or (unnamed)>  ·  <agentType, if any>  ·  started|joined <age> ago`, at most 100 rows, then `  (… N more not shown)` (`q2s`); the caller is left out, and team members are not under Subagents. sxh: matching for teammates the daemon runs (`session.peers` `teammate`/`teammate_name`, feature `peers_teammate`; internal/tui/dialogs/peers.go ListAgentsText; `TestListAgentsTextTeammates`, `TestSessionPeersMarksTeammates`). The ListAgents tool (`ye`) prints `  <name>  ·  <type>  ·  <status>  ·  started <age> ago` (internal/application/listagents.go; `TestListAgentsTeammates`). Different: a teammate's own listing has the lead under the other sessions, not as a `[roster] … joined` row.
 
 #### /mcp
 CC (`xu`, module ~64210313):
@@ -2210,9 +2210,8 @@ and was checked live.
 - sxh before: `completed`/`failed` states, no fork mark. Now as Claude
   Code; sxh lists every daemon session (D13). Tests: internal/tui/dialogs `TestListAgentsText`, internal/tui/app
   `TestListAgentsIsARecord`, `TestTUI5GoldenPeers`.
-- 2026-12-24: teammates of an agent team (sxh has teams since v0.1.72)
-  are listed under `Subagents (N):`; Claude Code's `Teammates (N):`
-  section is being added on this date (OWN-117), see the note in §3.
+- 2026-12-24 (OWN-118): teammates of an agent team are listed under
+  `Teammates (N):`, as in Claude Code; see the note in §3.
 
 ### /login, /logout
 - `/login`: `Login` dialog with the three sign-in methods; Esc → `Login

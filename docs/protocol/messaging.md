@@ -10,7 +10,8 @@ pass (PART-X) adds `message_handles` (handles, prefixes, `children`,
 `session.peers` scope), `message_replies` (`@reply`, `in_reply_to`, `kind`,
 `summary`), `message_cancel` (`session.cancel_message`), `message_expiry` and
 `message_idle_notice` (`notify_when_idle`), `peers_started` (`session.peers`
-`created_at` and `subagent_type`, §7). `message_any_session` (2026-12-03):
+`created_at` and `subagent_type`, §7), `peers_teammate` (`session.peers`
+`teammate` and `teammate_name`, §7). `message_any_session` (2026-12-03):
 every live session of the daemon is addressable and listed, unrelated ones
 with relation `other` (Claude Code's cross-session messaging, §3.2).
 
@@ -495,7 +496,7 @@ subagent whose last run a human stopped: agents' sends are refused with
 `session.peers` returns the sessions the `SendMessage` tool of `session_id`
 can address, each as `{session_id, name, handle?, ref?, workspace, relation,
 kind, status, description?, queued_messages, last_activity_at, created_at,
-subagent_type?}` (feature `peers_started`: `created_at` is when the session
+subagent_type?, teammate?, teammate_name?}` (feature `peers_started`: `created_at` is when the session
 started, `subagent_type` a subagent's type; /list-agents prints them) (`relation` as
 seen by `session_id`; `self` has relation `self`; `status` is the agent status
 of `agents.md` §3.1; `ref` is set when another listed session shares the
@@ -505,6 +506,13 @@ session of the daemon (relation `other`), most recently active first. Scope
 `all` is kept for older clients: its `sessions` list is now always empty,
 since no live session is out of reach. Values are computed on every call. It
 backs `/peers` and `@` completion.
+
+Feature `peers_teammate`: the entry of an agent-team member
+([agents.md §7](agents.md#7-agent-teams)) carries `teammate: true` and
+`teammate_name`, its name on the team, the one `SendMessage` takes. Its
+`status` is `idle` between turns and `running` during one; `failed` and
+`cancelled` are kept. Other entries have neither field. Clients list
+these entries under "Teammates", not "Subagents".
 
 ## 8. Configuration
 
