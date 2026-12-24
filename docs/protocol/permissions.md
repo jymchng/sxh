@@ -380,10 +380,18 @@ allow rules are ignored, as Claude Code ignores every permission update
 whose destination is not the managed settings. Prompts offer only `once`
 in `grant_options` and no `then_modes`. Ignored rules stay in
 `permission.rules.list` with `not_in_effect: true`. The `allowed-tools`
-a built-in command adds for its own shell commands are ignored too; the
-`allowed-tools` of a command or skill a turn runs
-([extensions.md](extensions.md), feature `command_allowed_tools`) are
-added for that turn after this filter and stay in effect.
+of a command or skill (`turn.submit` `command.allowed_tools`, a skill's
+frontmatter while its turn runs, a command's own shell commands) allow a
+call only where the daemon itself recorded the rule as trusted: the
+command or skill comes from the managed folder, from sxh (bundled or
+built-in), or from a plugin of an official marketplace or one that the
+managed `enabledPlugins` enables. `Turn.metadata.command_trusted_tools`
+lists those rules; clients cannot set it. The others are not in effect,
+in the turn's subagents too; deny rules (a skill's `disallowed-tools`)
+stay. These per-turn rules are not in `permission.rules.list`;
+`commands.render` reports the ones it ignored as `allowed_tools_ignored
+{tools, from, reason: "managed_rules_only"}` (feature
+`allowed_tools_ignored`).
 
 ### Paths outside the working directories
 
