@@ -4,6 +4,8 @@ import (
 	"net"
 	"os"
 	"runtime"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 )
 
 // Who may carry keys into the daemon (runtime.restart env, security
@@ -106,6 +108,27 @@ func judgePeer(pid int) string {
 		return "env is refused: the client's process exited." + outside
 	}
 	return ""
+}
+
+// peerHasTTY reports that the client process has a controlling
+// terminal (false when it cannot be read).
+func peerHasTTY(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	p, err := procStat(pid)
+	return err == nil && p.tty
+}
+
+// atTerminal reports a connection of a program that a person runs at a
+// terminal of this machine (application.Caller.Terminal): an admin on
+// the Unix control socket, cleared by judgePeer at accept (not a process
+// that a session started, not detached, readable), whose process has a
+// controlling terminal. It fails closed like envRefusal: an HTTP or
+// WebSocket client, a session's socket, a lesser role and a client the
+// platform cannot read are not at a terminal.
+func atTerminal(ci *ConnInfo) bool {
+	return ci != nil && envRefusal(ci) == "" && ci.peerTTY && transportRole(ci).Level() >= attachment.Admin.Level()
 }
 
 func parentName(pid int) string {

@@ -28,6 +28,15 @@ type Caller struct {
 	// on it ("" when not attached).
 	SessionID string
 	Role      attachment.Role
+	// Terminal: the caller is a program a person runs at a terminal of
+	// this machine: an admin connection on the Unix control socket whose
+	// client process the daemon checked when it connected (not started
+	// by a session's command, not detached, with a controlling
+	// terminal). Only the server sets it; a remote client, a session's
+	// socket and a client the daemon could not read never have it.
+	// What a session may take as the person's own choice (the plugin
+	// directories of --plugin-dir) asks for it.
+	Terminal bool
 }
 
 type callerKey struct{}

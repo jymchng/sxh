@@ -1466,8 +1466,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return taskError("%s", ConcurrentLimitText(treeRunning))
 	}
 
-	if req.Isolation == "remote" { // REMOTE-01 (agents_remote.go)
+	restricted := m.s.restrictPersonal(ctx, parent) // personal_config.go
+	if req.Isolation == "remote" {                  // REMOTE-01 (agents_remote.go)
 		m.spawnMu.Unlock()
+		if restricted {
+			// Claude Code 2.1.337: a cloud session would not apply the
+			// limits of CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG.
+			return taskError("%s", CloudAgentPersonalConfigText)
+		}
 		return m.runRemoteTask(ctx, cc, parent, def, req, depth)
 	}
 	cfg := map[string]string{}
@@ -1536,6 +1542,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		cfg[ConfigEffort] = req.Effort
 	}
 	mode, modeNote := narrowMode(parent.Config[ConfigPermissionMode], def.PermissionMode, m.s.PermissionModes())
+	if modeNote != "" && mode != def.PermissionMode && restricted && personalAgent(def) && slices.Contains(m.s.PermissionModes(), def.PermissionMode) {
+		// One of the person's own agents asked for a wider mode under
+		// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG: Claude Code's words.
+		modeNote = personalModeNote(def, parent.Config[ConfigPermissionMode])
+		m.s.log.Warn(modeNote)
+	}
 	if mode != PermissionModeDefault || parent.Config[ConfigPermissionMode] != "" {
 		cfg[ConfigPermissionMode] = mode
 	}
@@ -1566,6 +1578,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
 	agentKeys(cfg, def)
+	if restricted && personalAgent(def) {
+		m.restrictAgent(cfg, def)
+	}
 	var team *teams.Config
 	var teamColor string
 	if teammate {

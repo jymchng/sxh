@@ -472,3 +472,89 @@ func TestMCPConfigSkipsInvalidEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestPluginDirsPerson (OWN-120): plugin_dirs_person names the plugin
+// directories of the command line only, never those of
+// CLAUDE_CODE_PLUGIN_DIRS, and is not sent to a daemon without the
+// feature nor when an SDK host drives the run.
+func TestPluginDirsPerson(t *testing.T) {
+	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", c)
+	parse := func(args ...string) *options {
+		t.Helper()
+		o, err := parseFlags(append([]string{"-p", "go", "--plugin-dir", a, "--plugin-dir-no-mcp", b}, args...), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o := parse()
+	if _, has := o.sessionConfig(0)["plugin_dirs_person"]; has {
+		t.Error("sent to a daemon without the feature")
+	}
+	o.personFeature = true
+	cfg := o.sessionConfig(0)
+	if got, want := fmt.Sprint(cfg["plugin_dirs_person"]), a+"\n"+b; got != want {
+		t.Errorf("plugin_dirs_person = %q, want %q", got, want)
+	}
+	if got, want := fmt.Sprint(cfg["plugin_dirs"]), a+"\n"+c; got != want {
+		t.Errorf("plugin_dirs = %q, want %q", got, want)
+	}
+	for _, sdk := range [][]string{
+		{"--input-format", "stream-json", "--output-format", "stream-json", "--verbose"},
+		{"--permission-prompt-tool", "stdio"},
+	} {
+		h := parse(sdk...)
+		h.personFeature = true
+		if v, has := h.sessionConfig(0)["plugin_dirs_person"]; has {
+			t.Errorf("%v: an SDK host's directories sent as a person's: %v", sdk, v)
+		}
+	}
+	// Only the environment: nothing is the person's.
+	e, err := parseFlags([]string{"-p", "go"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.personFeature = true
+	if v, has := e.sessionConfig(0)["plugin_dirs_person"]; has {
+		t.Errorf("directories of the environment sent as a person's: %v", v)
+	}
+}
+
+// TestRestrictPersonalConfigKey (OWN-120): a shell that sets
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (or SXH_RESTRICT_PERSONAL_CONFIG)
+// makes the session keep the restriction; nothing is sent without the
+// variable, for a value that is not true, or to an older daemon.
+func TestRestrictPersonalConfigKey(t *testing.T) {
+	sent := func(feature bool) bool {
+		t.Helper()
+		o, err := parseFlags([]string{"-p", "go"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.restrictFeature = feature
+		v, has := o.sessionConfig(0)["restrict_personal_config"]
+		return has && v == "true"
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	if sent(true) {
+		t.Error("sent without the variable")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "0")
+	if sent(true) {
+		t.Error("sent for 0")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	if !sent(true) {
+		t.Error("not sent for CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG=1")
+	}
+	if sent(false) {
+		t.Error("sent to a daemon without the feature")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "true")
+	if !sent(true) {
+		t.Error("not sent for SXH_RESTRICT_PERSONAL_CONFIG=true")
+	}
+}

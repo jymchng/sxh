@@ -499,17 +499,21 @@ func ignoredTools(e *invocable) *dto.AllowedToolsIgnored {
 		withheld []string
 		scope    extensions.Scope
 		source   string
+		reason   string
 	)
 	switch {
 	case e.skill != nil:
-		withheld, scope, source = e.skill.Withheld, e.skill.Scope, e.skill.Source
+		withheld, scope, source, reason = e.skill.Withheld, e.skill.Scope, e.skill.Source, e.skill.WithheldReason
 	case e.command != nil:
-		withheld, scope, source = e.command.Withheld, e.command.Scope, e.command.Source
+		withheld, scope, source, reason = e.command.Withheld, e.command.Scope, e.command.Source, e.command.WithheldReason
 	}
 	if len(withheld) == 0 {
 		return nil
 	}
-	return &dto.AllowedToolsIgnored{Tools: withheld, From: "/" + e.info.Name + " (" + grantSourceLabel(scope, source) + ")", Reason: "managed_rules_only"}
+	if reason == "" {
+		reason = reasonManagedRulesOnly
+	}
+	return &dto.AllowedToolsIgnored{Tools: withheld, From: "/" + e.info.Name + " (" + grantSourceLabel(scope, source) + ")", Reason: reason}
 }
 
 // noteCommandUsed counts the run of a command a plugin delivers: one

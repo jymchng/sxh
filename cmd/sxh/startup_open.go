@@ -203,6 +203,7 @@ func configSteps(ctx context.Context, link *daemonlink.Client, caps daemonlink.C
 	if f.autocompact != "" || f.inheritMode != "" {
 		return nil, false
 	}
+	f.personFeature, f.restrictFeature = caps.Features["plugin_dirs_person"], caps.Features["restrict_personal_config"]
 	if lc := f.sessionConfig(0); len(lc) > 0 { // applyLaunchConfig
 		attachOnly(launchConfigRole(o, lc))
 		configure(lc)

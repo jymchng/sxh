@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -137,4 +140,160 @@ func TestManagedRulesOnlyAllowedTools(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPluginDirTrustUnderManagedRulesOnly (OWN-120): under
+// allowManagedPermissionRulesOnly a --plugin-dir plugin keeps its
+// allowed-tools only for a directory that a person named at a terminal
+// (session config plugin_dirs_person), as Claude Code 2.1.337 trusts an
+// `inline` plugin outside a hosted entrypoint (`O(plugin)`). The daemon
+// takes that key from a caller it saw at a terminal and from nobody
+// else; each other way of bringing a plugin directory grants nothing.
+func TestPluginDirTrustUnderManagedRulesOnly(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "managed-settings.json")
+	writeFile(t, managed, `{"allowManagedPermissionRulesOnly": true}`)
+	t.Setenv(settings.EnvManagedFile, managed)
+	t.Setenv(settings.EnvUserFile, filepath.Join(dir, "user-settings.json"))
+	plugin := func(name string) string {
+		p := filepath.Join(dir, "plugins", name)
+		writeFile(t, filepath.Join(p, ".claude-plugin", "plugin.json"), `{"name":"`+name+`"}`)
+		writeFile(t, filepath.Join(p, "commands", "hello.md"), "---\ndescription: Hello\nallowed-tools: Bash(touch x-*)\n---\nHELLO\n")
+		return p
+	}
+	one, two, borrowed := plugin("one"), plugin("two"), plugin("anthropic-skills")
+	e := fullEnv(t, map[string]string{
+		"~/plugins/pp/plugin.json":       `{"name":"pp"}`,
+		"~/plugins/pp/commands/hello.md": "---\ndescription: Hello\nallowed-tools: Bash(touch x-*)\n---\nHELLO\n",
+	}, nil)
+	ctx := context.Background()
+	app := e.d.App
+	terminal := application.WithCaller(ctx, application.Caller{ClientID: "tty", TransportRole: attachment.Admin, Terminal: true})
+	remote := application.WithCaller(ctx, application.Caller{ClientID: "remote", TransportRole: attachment.Admin})
+	newSession := func() string {
+		sid := e.session(e.c, "admin")
+		if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return sid
+	}
+	// kept reports whether /name keeps its allowed-tools in the session.
+	kept := func(sid, name string) bool {
+		t.Helper()
+		r, err := e.c.CommandsRenderWith(ctx, sid, name, "", client.RenderOptions{Invocation: true})
+		if err != nil {
+			t.Fatalf("render /%s: %v", name, err)
+		}
+		if (len(r.AllowedTools) > 0) == (r.AllowedToolsIgnored != nil) {
+			t.Fatalf("/%s: allowed_tools %v and ignored %+v", name, r.AllowedTools, r.AllowedToolsIgnored)
+		}
+		return len(r.AllowedTools) > 0
+	}
+	person := func(sid string) string {
+		t.Helper()
+		s, err := app.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Config[extmodule.ConfigPluginDirsPerson]
+	}
+
+	t.Run("a person at a terminal", func(t *testing.T) {
+		sid := newSession()
+		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs": one + "\n" + two, "plugin_dirs_person": one}, "tty"); err != nil {
+			t.Fatal(err)
+		}
+		if !kept(sid, "one:hello") {
+			t.Error("the plugin of a directory the person named lost its allowed-tools")
+		}
+		// two came with the session (CLAUDE_CODE_PLUGIN_DIRS) and nobody
+		// named it.
+		if kept(sid, "two:hello") {
+			t.Error("a plugin directory nobody named keeps its allowed-tools")
+		}
+		// A later call of a client that is not at a terminal cannot
+		// widen the list, and learns nothing: the list stays.
+		if _, err := app.SessionConfigure(remote, sid, map[string]string{"plugin_dirs_person": one + "\n" + two}, "remote"); err != nil {
+			t.Fatal(err)
+		}
+		if got := person(sid); got != one {
+			t.Errorf("plugin_dirs_person after a remote call = %q", got)
+		}
+		if kept(sid, "two:hello") {
+			t.Error("a remote client made a plugin directory the person's")
+		}
+		// It may take the trust away.
+		if _, err := app.SessionConfigure(remote, sid, map[string]string{"plugin_dirs_person": ""}, "remote"); err != nil {
+			t.Fatal(err)
+		}
+		if kept(sid, "one:hello") {
+			t.Error("the cleared list still trusts")
+		}
+	})
+	for name, caller := range map[string]context.Context{
+		"a client not at a terminal": remote,
+		"the daemon itself":          ctx,
+		"a controller":               application.WithCaller(ctx, application.Caller{ClientID: "c", TransportRole: attachment.Controller}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			sid := newSession()
+			if _, err := app.SessionConfigure(caller, sid, map[string]string{"plugin_dirs": one, "plugin_dirs_person": one}, "x"); err != nil {
+				t.Fatal(err)
+			}
+			if got := person(sid); got != "" {
+				t.Errorf("plugin_dirs_person = %q", got)
+			}
+			if kept(sid, "one:hello") {
+				t.Error("the plugin keeps its allowed-tools")
+			}
+		})
+	}
+	t.Run("an installed plugin", func(t *testing.T) {
+		// The key names directories of --plugin-dir only: a plugin of
+		// the user's or the project's plugin folder does not become a
+		// person's directory.
+		sid := newSession()
+		pp := filepath.Join(e.user, "plugins", "pp")
+		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs_person": pp + "\n" + filepath.Dir(pp)}, "tty"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{Name: "pp", Scope: "user"}); err != nil {
+			t.Fatal(err)
+		}
+		if !hasCommand(t, e, sid, "pp:hello") {
+			t.Fatal("the plugin did not load")
+		}
+		if kept(sid, "pp:hello") {
+			t.Error("an installed plugin became trusted through plugin_dirs_person")
+		}
+	})
+	t.Run("the reserved name", func(t *testing.T) {
+		sid := newSession()
+		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs": borrowed, "plugin_dirs_person": borrowed}, "tty"); err != nil {
+			t.Fatal(err)
+		}
+		if kept(sid, "anthropic-skills:hello") {
+			t.Error("a plugin directory named anthropic-skills keeps its allowed-tools")
+		}
+	})
+	t.Run("a relative path", func(t *testing.T) {
+		sid := newSession()
+		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs_person": "plugins/one"}, "tty"); err == nil {
+			t.Error("a relative directory was accepted")
+		}
+	})
+}
+
+func hasCommand(t *testing.T, e *env, sid, name string) bool {
+	t.Helper()
+	l, err := e.c.CommandsList(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range l.Commands {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
 }

@@ -101,7 +101,7 @@ func (m *Module) turnSkillOf(ctx context.Context, sessionID, turnID string) turn
 		}
 		for _, c := range snap.commands {
 			if !found && c.Name == name {
-				sk, found = extensions.Skill{Name: c.Name, Model: c.Model, AllowedTools: c.AllowedTools, Withheld: c.Withheld,
+				sk, found = extensions.Skill{Name: c.Name, Model: c.Model, AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason,
 					Scope: c.Scope, Source: c.Source, Untrusted: c.Untrusted}, true
 			}
 		}
@@ -109,7 +109,7 @@ func (m *Module) turnSkillOf(ctx context.Context, sessionID, turnID string) turn
 	if !found || sk.Fork {
 		return cur
 	}
-	m.noteWithheld(sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld)
+	m.noteWithheld(sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld, sk.WithheldReason)
 	m.addTurnSkill(snap, turnID, sk)
 	m.mu.Lock()
 	defer m.mu.Unlock()

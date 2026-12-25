@@ -1405,3 +1405,39 @@ the alias like any other model name.
 
 For a goal the model paused, Claude Code names Claude as the one that
 gave the reason; sxh runs other models too and says `The model's reason`.
+
+## Managed policy and personal configuration (OWN-120, 2026-12-25)
+
+- **`--plugin-dir` plugins under `allowManagedPermissionRulesOnly`.**
+  Claude Code trusts every inline plugin except in its desktop hosts
+  (entrypoints `claude-desktop`, `claude-desktop-3p`, `local-agent`)
+  whose policy sets the setting, and except the one named
+  `anthropic-skills`. It can do so because the process that reads
+  `--plugin-dir` is the one that applies the rule. sxh's daemon applies
+  the rule for clients it does not start, so it trusts such a plugin
+  only when the directory came from the command line of an `sxh` that a
+  person runs at a terminal: an admin caller on the control socket with
+  a controlling terminal, not a process of a session. Directories of
+  `CLAUDE_CODE_PLUGIN_DIRS`, of a settings env, of a client without a
+  terminal (a pipe, a service, CI), of an SDK host (stream-json input,
+  `--permission-prompt-tool stdio`) and of a remote client are not
+  trusted, where Claude Code's CLI and SDK entrypoints would trust
+  them. This is a best guess on the strict side: when in doubt sxh
+  grants nothing.
+- **`CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG`** is read as Claude Code
+  reads it for the user's own commands, skills and agents, cloud
+  agents, the user settings' plugin directories and processWrapper, and
+  skills-directory plugins. Where the switch comes from is sxh's own:
+  the daemon's environment, the environment `sxh` starts in (kept by the
+  session, session key `restrict_personal_config`), the launch
+  environment or a settings env, and none of them turns it off for
+  another. Not built: its hook effects (the person's own hooks must
+  succeed, their answers are held, WorktreeCreate), the hold on mods of
+  plugins the person did not turn on, the typed-install marker of
+  plugins, and `CLAUDE_CODE_PERSONAL_CONFIG_FIX` /
+  `CLAUDE_CODE_PERSONAL_HOOKS_OFF`. No plugin counts as "the person's
+  own" in sxh, which has no claude.ai or synced plugins.
+- **`disabledBuiltinTools`, `builtinToolPolicy`** are Claude Desktop
+  settings, not Claude Code's: sxh has no such keys. Managed
+  `permissions.deny` and `permissions.ask` with the bare tool name do
+  what the Desktop host makes of them.

@@ -541,3 +541,19 @@ func TestDenialsWithoutVerdictAreProvisional(t *testing.T) {
 		t.Fatalf("after a pass: %+v", c)
 	}
 }
+
+// OWN-120: what a Claude Desktop host makes of its `builtinToolPolicy`
+// ("ask") is a managed `permissions.ask` rule with the bare tool name:
+// the tool then asks in every mode that would allow it, bypassPermissions
+// too. (Claude Code has no builtinToolPolicy setting of its own:
+// docs/cc-parity/knowledge/03-tools.md.)
+func TestManagedBareAskRuleAsksInEveryMode(t *testing.T) {
+	for _, tool := range []string{"WebSearch", "WebFetch"} {
+		rs := RuleSet{Settings: []PolicyRule{{ID: "m1", Source: SourceSettings, ToolPattern: tool, Effect: Ask, Text: tool, Scope: "managed"}}}
+		for _, mode := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass, ModeAuto} {
+			if v := Evaluate(q(mode, tool, netFx, "https://example.com"), rs); v.Effect != Ask {
+				t.Errorf("%s in %s: %s, want ask", tool, mode, v.Effect)
+			}
+		}
+	}
+}

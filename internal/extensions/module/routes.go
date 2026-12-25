@@ -35,6 +35,17 @@ var Features = []string{
 	// "/name (source)" of the commands and skills whose allowed-tools
 	// the session ignored (the Status tab's "Permission rules" row).
 	"managed_rules_status",
+	// plugin_dirs_person: the session key plugin_dirs_person, the
+	// plugin directories a person named at a terminal; their plugins
+	// keep their allowed-tools under allowManagedPermissionRulesOnly.
+	// The daemon takes the key only from an admin on the control socket
+	// whose process it saw at a terminal.
+	"plugin_dirs_person",
+	// restrict_personal_config: the session key restrict_personal_config
+	// ("true", set once) and CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG;
+	// commands.render answers allowed_tools_ignored with reason
+	// "personal_config" for the person's own commands and skills.
+	"restrict_personal_config",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_fork_raw", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by

@@ -109,7 +109,7 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 		}
 		out = append(out, extensions.Skill{
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
-			AllowedTools: c.AllowedTools, Withheld: c.Withheld, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
 		})
 	}
@@ -643,7 +643,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if inCall {
 		// The skill's model and tool rules hold for the rest of the turn
 		// (Claude Code's contextModifier of the Skill tool).
-		l.m.noteWithheld(l.sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld)
+		l.m.noteWithheld(l.sessionID, sk.Name, sk.Scope, sk.Source, sk.Withheld, sk.WithheldReason)
 		l.m.addTurnSkill(l.snap, cc.TurnID, sk)
 	}
 	if inCall && l.sessionID != "" {

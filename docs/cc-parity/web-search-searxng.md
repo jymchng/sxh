@@ -493,12 +493,18 @@ runs Anthropic's server tool or a search supplied by its host (§3). For
 an engine of your own it offers no setting. The engine becomes an
 ordinary MCP tool (`mcp__<server>__<tool>`, with its own name, prompt
 and output, outside WebSearch's budget and format), usually with
-`permissions.deny: ["WebSearch"]`. In 2.1.353 the bare `WebSearch` name
-can also be turned off by managed policy (`disabledBuiltinTools`,
-`builtinToolPolicy`: "To turn web search off entirely, or to require
-approval for each search, list the bare `WebSearch` name in
-`disabledBuiltinTools` or `builtinToolPolicy`; it takes no per-host
-scope.").
+`permissions.deny: ["WebSearch"]`. The 2.1.353 bundle also names
+`disabledBuiltinTools` and `builtinToolPolicy` ("To turn web search off
+entirely, or to require approval for each search, list the bare
+`WebSearch` name in `disabledBuiltinTools` or `builtinToolPolicy`; it
+takes no per-host scope."). These are keys of the Claude Desktop
+configuration (`workspace.disabledBuiltinTools`,
+`workspace.builtinToolPolicy`), not settings of Claude Code: the Desktop
+host turns them into the managed `permissions.deny` and
+`permissions.ask` rules of the Claude Code it starts (checked
+2026-12-25, OWN-120; knowledge/03-tools.md). In sxh the same result is
+a managed `permissions.deny: ["WebSearch"]` or
+`permissions.ask: ["WebSearch"]`.
 
 What 100% parity would mean for a SearXNG instance in sxh, with no
 sxh-only setting:

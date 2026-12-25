@@ -84,17 +84,19 @@ type Command struct {
 	// Untrusted is Root.Untrusted of the command's folder.
 	Untrusted string `json:"-"`
 	// Withheld: as Skill.Withheld.
-	Withheld     []string `json:"-"`
-	Name         string
-	Description  string
-	ArgumentHint string
-	AllowedTools []string
-	Model        string
-	Kind         Kind
-	Source       string
-	Scope        Scope
-	Path         string
-	Body         string
+	Withheld []string `json:"-"`
+	// WithheldReason: as Skill.WithheldReason.
+	WithheldReason string `json:"-"`
+	Name           string
+	Description    string
+	ArgumentHint   string
+	AllowedTools   []string
+	Model          string
+	Kind           Kind
+	Source         string
+	Scope          Scope
+	Path           string
+	Body           string
 	// Arguments are the frontmatter's argument names ("$<name>").
 	Arguments []string
 	// DisableModelInvocation keeps a plugin command out of the model's

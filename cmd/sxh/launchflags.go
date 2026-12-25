@@ -133,6 +133,16 @@ type launchFlags struct {
 	// and --plugin-dir-no-mcp, resolved to directories (session config
 	// plugin_dirs, plugin_dirs_no_mcp).
 	pluginDirs, pluginDirsNoMCP []string
+	// pluginDirsPerson are those of them that were named on the command
+	// line (--plugin-dir, --plugin-dir-no-mcp, --plugin-url), not the
+	// ones of CLAUDE_CODE_PLUGIN_DIRS: session config plugin_dirs_person,
+	// sent when the daemon has the feature (personFeature) and no SDK
+	// host drives the run. The daemon keeps it only from a client it
+	// sees at a terminal.
+	pluginDirsPerson []string
+	personFeature    bool
+	// restrictFeature: the daemon takes restrict_personal_config.
+	restrictFeature bool
 	// promptTool is --permission-prompt-tool (-p; session config
 	// permission_prompt_tool).
 	promptTool string
@@ -273,9 +283,15 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		}
 		envDirs = append(envDirs, d)
 	}
-	if f.pluginDirs, err = pluginDirs(append(p.Strings("plugin-dir"), envDirs...)); err != nil {
+	if f.pluginDirs, err = pluginDirs(p.Strings("plugin-dir")); err != nil {
 		return err
 	}
+	f.pluginDirsPerson = append([]string(nil), f.pluginDirs...)
+	fromEnv, err := pluginDirs(envDirs)
+	if err != nil {
+		return err
+	}
+	f.pluginDirs = append(f.pluginDirs, fromEnv...)
 	urls, err := pluginURLs(p.Strings("plugin-url"))
 	if err != nil {
 		return err
@@ -284,6 +300,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	if f.pluginDirsNoMCP, err = pluginDirs(p.Strings("plugin-dir-no-mcp")); err != nil {
 		return err
 	}
+	f.pluginDirsPerson = append(append(f.pluginDirsPerson, urls...), f.pluginDirsNoMCP...)
 	if print {
 		f.promptTool = strings.TrimSpace(p.String("permission-prompt-tool"))
 	}
@@ -833,6 +850,14 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if len(f.pluginDirsNoMCP) > 0 {
 		c["plugin_dirs_no_mcp"] = strings.Join(f.pluginDirsNoMCP, "\n")
 	}
+	if f.restrictFeature && envx.Get("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG") != "" && restrictTruthy(envx.Get("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG")) {
+		// The shell that started sxh restricts the person's own
+		// configuration: the session keeps that (it cannot be cleared).
+		c["restrict_personal_config"] = "true"
+	}
+	if len(f.pluginDirsPerson) > 0 && f.personFeature && !f.sdkHosted() {
+		c["plugin_dirs_person"] = strings.Join(f.pluginDirsPerson, "\n")
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -851,6 +876,22 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 }
 
 // needs lists the daemon features the session configuration relies on.
+// restrictTruthy is Claude Code's truthy test of a switch variable.
+func restrictTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// sdkHosted reports a run that another program drives over the SDK
+// protocol (stream-json input, or permission prompts answered over
+// stdio): its plugin directories are the host's choice, not a person's.
+func (f *launchFlags) sdkHosted() bool {
+	return f.inputFormat == formatStreamJSON || f.promptTool == "stdio"
+}
+
 func (f *launchFlags) needs() map[string]string {
 	n := map[string]string{}
 	if f.systemPromptSet {
@@ -953,6 +994,7 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 			window = l.Session.ContextWindow
 		}
 	}
+	f.personFeature, f.restrictFeature = caps.Features["plugin_dirs_person"], caps.Features["restrict_personal_config"]
 	changes := f.sessionConfig(window)
 	if o.permMode == "" && !o.skipPerms && f.inheritMode != "" && !o.cont && !o.resume.set {
 		// --inherit-permission-mode: only when nothing else configures one.
@@ -1028,6 +1070,8 @@ var configFlags = map[string]string{
 	"system_prompt_snapshot": "--system-prompt-snapshot",
 	"permission_prompt_tool": "--permission-prompt-tool",
 	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
+	"plugin_dirs_person":       "--plugin-dir",
+	"restrict_personal_config": "CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG",
 }
 
 // flagNames lists the options of a configuration change, for errors.

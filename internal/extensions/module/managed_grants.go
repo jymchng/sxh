@@ -30,10 +30,16 @@ import (
 //
 // Nothing else keeps its allowed-tools: the user's and the project's
 // folders, a session's own skill directories, a skills-dir plugin, an
-// MCP server's skills, and a --plugin-dir plugin. Claude Code trusts the
-// last one where a person started it at a terminal and not where another
-// program hosts it; the daemon cannot tell who chose a session's plugin
-// directories, so it takes the hosted answer.
+// MCP server's skills, and a --plugin-dir plugin that nobody at a
+// terminal chose. Claude Code trusts an `inline` plugin where a person
+// started it and not where a desktop host with its own policy runs it
+// (`O`: `Lt(id)!==bwr && !(vl() && (HD() || cOe()?.allowManagedPermissionRulesOnly===!0))`).
+// In sxh the daemon is another process than the one the person started,
+// so a session plugin is trusted only for a directory listed in
+// ConfigPluginDirsPerson, which the daemon takes from nobody but a
+// client it saw at a terminal (session_plugins.go personDirsRewriter):
+// the directories of CLAUDE_CODE_PLUGIN_DIRS, of an SDK host, of a
+// remote client and of a session's own commands stay untrusted.
 //
 // Three places apply it. The session's view (withManagedGrants) empties
 // AllowedTools of the others, so a rendered command, the skill list and
@@ -70,6 +76,19 @@ func trustedPlugin(mk *market.Market, p *plugins.Plugin) bool {
 	return hooks.OfficialMarketplace(p.Marketplace) || mk.ManagedEnabled(p.ID())
 }
 
+// inlineUntrustedName is the one plugin name Claude Code never trusts
+// as an inline plugin (`bwr`, "anthropic-skills@inline"): the name of
+// Anthropic's own skills, which a plugin directory must not borrow.
+const inlineUntrustedName = "anthropic-skills"
+
+// personPlugin reports a session plugin (--plugin-dir) whose directory
+// a person chose at a terminal: Claude Code's `inline` plugin outside a
+// hosted entrypoint. A plugin of the project's or the user's plugin
+// folders is never one, whatever its marketplace reads.
+func personPlugin(e pluginEntry) bool {
+	return e.person && e.p != nil && e.p.Scope == ScopeSession && e.p.Marketplace == "" && e.p.Name != inlineUntrustedName
+}
+
 func (t *grantTrust) plugin(name string) bool {
 	if t.plugins == nil {
 		t.plugins = map[string]bool{}
@@ -82,7 +101,7 @@ func (t *grantTrust) plugin(name string) bool {
 			// Two enabled plugins of one name (a session's own over an
 			// installed one): the name alone does not say which one a
 			// skill is from, so neither is trusted.
-			t.plugins[e.p.Name] = !seen[e.p.Name] && trustedPlugin(mk, e.p)
+			t.plugins[e.p.Name] = !seen[e.p.Name] && (trustedPlugin(mk, e.p) || personPlugin(e))
 			seen[e.p.Name] = true
 		}
 	}
@@ -120,10 +139,26 @@ func (m *Module) managedRulesOnly(ctx context.Context, sessionID string) bool {
 // lose them (Withheld names them). The workspace snapshot is shared, so
 // a changed view is a copy.
 func (m *Module) withManagedGrants(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
-	if snap == nil || snap.off || !m.managedRulesOnly(ctx, sessionID) {
+	if snap == nil || snap.off {
+		return snap
+	}
+	managedOnly, restrict := m.managedRulesOnly(ctx, sessionID), m.restrictPersonal(ctx, sessionID)
+	if !managedOnly && !restrict {
 		return snap
 	}
 	trust := snap.grantTrust()
+	// why is Claude Code's frontmatterToolGrantWithheldReason: the
+	// managed setting first, then the person's own files under
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (personal_config.go).
+	why := func(held bool, scope extensions.Scope, source string) string {
+		switch {
+		case managedOnly && !held:
+			return reasonManagedRulesOnly
+		case restrict && personalSource(scope, source):
+			return reasonPersonalConfig
+		}
+		return ""
+	}
 	var cp *snapshot
 	own := func() *snapshot {
 		if cp == nil {
@@ -135,15 +170,21 @@ func (m *Module) withManagedGrants(ctx context.Context, sessionID string, snap *
 		return cp
 	}
 	for i, sk := range snap.skills {
-		if len(sk.AllowedTools) > 0 && !trust.skill(sk) {
+		if len(sk.AllowedTools) == 0 {
+			continue
+		}
+		if r := why(trust.skill(sk), sk.Scope, sk.Source); r != "" {
 			c := own()
-			c.skills[i].Withheld, c.skills[i].AllowedTools = sk.AllowedTools, nil
+			c.skills[i].Withheld, c.skills[i].WithheldReason, c.skills[i].AllowedTools = sk.AllowedTools, r, nil
 		}
 	}
 	for i, cmd := range snap.commands {
-		if len(cmd.AllowedTools) > 0 && !(cmd.Untrusted == "" && trust.holds(cmd.Scope, cmd.Source)) {
+		if len(cmd.AllowedTools) == 0 {
+			continue
+		}
+		if r := why(cmd.Untrusted == "" && trust.holds(cmd.Scope, cmd.Source), cmd.Scope, cmd.Source); r != "" {
 			c := own()
-			c.commands[i].Withheld, c.commands[i].AllowedTools = cmd.AllowedTools, nil
+			c.commands[i].Withheld, c.commands[i].WithheldReason, c.commands[i].AllowedTools = cmd.AllowedTools, r, nil
 		}
 	}
 	if cp == nil {
@@ -171,11 +212,26 @@ func grantSourceLabel(scope extensions.Scope, source string) string {
 // restricted to managed settings (allowManagedPermissionRulesOnly)."
 // when the command's tools are first asked for). It returns the
 // "/name (source)" label, "" when nothing is withheld.
-func (m *Module) noteWithheld(sessionID, name string, scope extensions.Scope, source string, withheld []string) string {
+func (m *Module) noteWithheld(sessionID, name string, scope extensions.Scope, source string, withheld []string, reason string) string {
 	if len(withheld) == 0 {
 		return ""
 	}
 	label := "/" + name + " (" + grantSourceLabel(scope, source) + ")"
+	if reason == reasonPersonalConfig {
+		// Claude Code logs it and keeps it off the Status row, which
+		// lists what the managed setting ignored.
+		m.mu.Lock()
+		if m.withheldPersonal == nil {
+			m.withheldPersonal = map[string]bool{}
+		}
+		seen := m.withheldPersonal[sessionID+"\x00"+label]
+		m.withheldPersonal[sessionID+"\x00"+label] = true
+		m.mu.Unlock()
+		if !seen && m.app != nil {
+			m.app.Logger().Warn("Ignoring allowed-tools "+strings.Join(withheld, ", ")+" from "+label+": "+personalConfigNote+".", "session", sessionID)
+		}
+		return label
+	}
 	m.mu.Lock()
 	if m.withheld == nil {
 		m.withheld = map[string][]string{}

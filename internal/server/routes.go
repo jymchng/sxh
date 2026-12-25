@@ -225,7 +225,7 @@ func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request)
 // authorize enforces the route's transport and attachment requirements
 // and returns ctx carrying the application.Caller.
 func (s *Server) authorize(ctx context.Context, ci *ConnInfo, spec RouteSpec, params json.RawMessage) (context.Context, *jsonrpc.Error) {
-	caller := application.Caller{TransportRole: transportRole(ci)}
+	caller := application.Caller{TransportRole: transportRole(ci), Terminal: atTerminal(ci)}
 	if ci != nil {
 		caller.ClientID = ci.ClientID()
 	}

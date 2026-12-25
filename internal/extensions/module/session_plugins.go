@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/plugins"
 )
 
@@ -26,7 +28,77 @@ const (
 	ConfigPluginDirsNoMCP = "plugin_dirs_no_mcp"
 	// ScopeSession is the scope of a session plugin.
 	ScopeSession = "session"
+	// ConfigPluginDirsPerson lists, one per line, those of the session's
+	// plugin directories that a person named on the command line of a
+	// program run at a terminal (--plugin-dir, --plugin-dir-no-mcp,
+	// --plugin-url). Under allowManagedPermissionRulesOnly the commands
+	// and skills of their plugins keep their allowed-tools, as Claude
+	// Code's `inline` plugins do outside a hosted entrypoint
+	// (managed_grants.go). The daemon keeps a value only from a caller
+	// it saw at a terminal (application.Caller.Terminal), on a session
+	// that is not a subagent: see personDirsRewriter. Feature
+	// "plugin_dirs_person".
+	ConfigPluginDirsPerson = "plugin_dirs_person"
 )
+
+// personCaller reports that a session.configure call comes from a
+// person at a terminal and may say which plugin directories the person
+// chose. An internal call (no caller) may not: nothing in the daemon
+// chooses plugin directories for a person.
+func personCaller(ctx context.Context, sess *session.Session) bool {
+	c, ok := application.CallerFrom(ctx)
+	return ok && c.Terminal && sess != nil && sess.ParentSessionID == ""
+}
+
+// personDirsRewriter keeps ConfigPluginDirsPerson out of the hands of
+// everything but a person's terminal: from any other caller (a remote
+// client, a session's socket, a lesser role, a process a session
+// started, the daemon itself) a value is replaced by the one the
+// session has, so the call can neither add a directory to the list nor
+// learn that it was refused. Clearing the key is open to every caller
+// that may configure the session: it only takes trust away.
+func personDirsRewriter(ctx context.Context, sess *session.Session, changes map[string]string) {
+	v, ok := changes[ConfigPluginDirsPerson]
+	if !ok || strings.TrimSpace(v) == "" || personCaller(ctx, sess) {
+		return
+	}
+	cur := ""
+	if sess != nil {
+		cur = sess.Config[ConfigPluginDirsPerson]
+	}
+	changes[ConfigPluginDirsPerson] = cur
+}
+
+// validatePersonDirs is the second lock on ConfigPluginDirsPerson: a
+// value that is not the session's own is taken only from a person's
+// terminal, and only absolute paths.
+func validatePersonDirs(ctx context.Context, c application.ConfigCheck) error {
+	if strings.TrimSpace(c.Value) == "" || c.Value == c.Current[ConfigPluginDirsPerson] {
+		return nil
+	}
+	if !personCaller(ctx, c.Session) {
+		return fmt.Errorf("%s is set only by sxh run at a terminal", ConfigPluginDirsPerson)
+	}
+	for _, d := range splitDirs(c.Value) {
+		if !filepath.IsAbs(d) {
+			return fmt.Errorf("plugin directory %q is not an absolute path", d)
+		}
+	}
+	return nil
+}
+
+// personDirs is the set of a selection's plugin directories that a
+// person chose (those of ConfigPluginDirsPerson that the session loads).
+func personDirs(sel mcpSel) map[string]bool {
+	if sel.pluginsPerson == "" {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, d := range splitDirs(sel.pluginsPerson) {
+		out[d] = true
+	}
+	return out
+}
 
 // splitDirs reads a ConfigPluginDirs value.
 func splitDirs(v string) []string {
@@ -83,6 +155,7 @@ func hasManifest(dir string) bool {
 // and to enabled; a session plugin replaces an enabled plugin of the
 // same name.
 func (m *Module) sessionPlugins(snap *snapshot, sel mcpSel, enabled []*plugins.Plugin, problem func(path, msg string)) []*plugins.Plugin {
+	person := personDirs(sel)
 	add := func(dirs []string, noMCP bool) {
 		for _, d := range dirs {
 			list, probs := loadPluginDir(d)
@@ -108,7 +181,7 @@ func (m *Module) sessionPlugins(snap *snapshot, sel mcpSel, enabled []*plugins.P
 					}
 				}
 				enabled = append(enabled, p)
-				snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "enabled"})
+				snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "enabled", person: person[d]})
 			}
 		}
 	}

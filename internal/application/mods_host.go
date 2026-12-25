@@ -327,7 +327,11 @@ func (r *modRoot) sources(ctx context.Context, sess *session.Session) host.Sourc
 		src.Prepend, _ = snap.StringsFrom("prependPlugins", managed)
 		src.Append, _ = snap.StringsFrom("appendPlugins", managed)
 		src.Options = pluginOptions(snap)
-		src.PluginDirs = append(src.PluginDirs, settingsPluginDirs(snap)...)
+		if !s.restrictPersonal(ctx, sess) {
+			// Claude Code drops CLAUDE_CODE_PLUGIN_DIRS of the user
+			// settings' env under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG.
+			src.PluginDirs = append(src.PluginDirs, settingsPluginDirs(snap)...)
+		}
 	}
 	return src
 }

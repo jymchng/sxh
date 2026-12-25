@@ -224,6 +224,9 @@ type Module struct {
 	// on; nestedWithheld those whose nested skills were not loaded for
 	// it (skills_session.go).
 	sandboxSeen, nestedWithheld map[string]bool
+	// withheldPersonal: the session and command pairs whose ignored
+	// allowed-tools were logged (personal_config.go).
+	withheldPersonal map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -368,6 +371,8 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterConfigValidator(ConfigPermissionPromptTool, validatePromptTool)
 	s.SetGuideSetup(m.guideSetup)
 	s.RegisterConfigValidator(ConfigMCPChannels, validateChannels)
+	s.RegisterConfigRewriter(personDirsRewriter)
+	s.RegisterConfigValidator(ConfigPluginDirsPerson, validatePersonDirs)
 	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
 		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
 			if err := validatePluginDirs(c.Value); err != nil {
@@ -391,6 +396,7 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.SetTurnRules(m.turnRules)
 	s.SetCommandTrust(m.commandTrust) // managed_grants.go
+	s.SetCommandHeld(m.commandHeld)   // personal_config.go
 	s.SetUserInteraction(m.needsUser)
 	// A deleted session's MCP event subscriptions end without a notice.
 	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
@@ -606,6 +612,9 @@ type pluginEntry struct {
 	// different content digest) or "blocked" (enabled, refused by the
 	// managed plugin policy).
 	status string
+	// person: a session plugin of a directory that a person named on
+	// the command line at a terminal (ConfigPluginDirsPerson).
+	person bool
 }
 
 // snapshot is everything the extensions of one workspace provide.
@@ -992,7 +1001,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	}
 	// A folder of a skills directory with .claude-plugin/plugin.json is
 	// the plugin "<name>@skills-dir", loaded without an install.
-	for _, dir := range extensions.SkillsDirPlugins(skillRoots) {
+	for _, dir := range extensions.SkillsDirPlugins(m.skillsDirRoots(skillRoots, sel.restrictPersonal)) {
 		p, err := plugins.Load(dir, plugins.ScopeUser)
 		if err != nil {
 			problem(dir, err.Error())
