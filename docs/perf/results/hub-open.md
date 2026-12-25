@@ -281,3 +281,17 @@ Work done, not wall time (docs/perf/prd-06-perf-guards.md):
   rows once; a second frame computes no label), `TestSeedShowsRowsAndIsNotAnOverview`,
   and the benchmarks `BenchmarkHubView300`, `BenchmarkHubKey300`,
   `BenchmarkHubOverview300`.
+
+## On a quiet machine (2026-12-25, merged build, load 2 to 3)
+
+300 sessions, daemon running, the programs run in turn; median (min) in ms:
+
+| | before | v0.1.122 | Claude Code 2.1.355 |
+|---|---|---|---|
+| `sxh agents`, first frame (8 runs) | 580 (366) | 615 (374) | 815 (579) |
+| `sxh agents`, list on screen | 1,158 (837) | 615 (374) | 952 (579) |
+| a key typed at the first frame, until it shows | 144 (88) | 345 (198) | 72 (24) |
+| ← in a session, key to list (6 runs) | 331 (233) | 56 (35) | not repeated |
+
+Still open: the key typed at the first frame. The start-up answers that
+arrive then are handled one by one, each with a frame.
