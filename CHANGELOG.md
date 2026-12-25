@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.123 — 2026-12-25 — keys show at once at the start
+
+- A key typed as soon as sxh appears now shows at once: about 25 ms instead of 110 ms in `sxh` and 230 ms or more in `sxh agents` (300 sessions). What the daemon answers at the start is applied together, behind any waiting key, and drawn in one frame.
+- `sxh agents` shows its first screen sooner. An organization's version policy still refuses a version before anything is shown.
+- sxh uses about half the CPU at the start: the settings are read fewer times, and no helper process runs for the auto-updater when updates are off.
+- The pull request badge is looked up one second after the start, and only inside a git repository. The first check for updates also waits one second.
+
 ## v0.1.122 — 2026-12-25 — a faster agents view, edits in your editor, personal-configuration policy
 
 - With an editor connected through /ide, a proposed file edit opens as a diff in the editor: saving it there (also after changing it) approves it, rejecting it there refuses it. /config has a "Diff tool" row (auto or terminal).
