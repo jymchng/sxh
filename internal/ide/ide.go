@@ -38,6 +38,9 @@ type Editor struct {
 	Transport string // "ws" or "sse"
 	AuthToken string
 	Folders   []string
+	// RunningInWindows: the editor runs in Windows (its lock file's
+	// runningInWindows): in WSL it is given Windows paths.
+	RunningInWindows bool
 	// Valid: a workspace folder holds the current folder.
 	Valid bool
 }
@@ -48,6 +51,7 @@ type lock struct {
 	IDEName          string   `json:"ideName"`
 	Transport        string   `json:"transport"`
 	AuthToken        string   `json:"authToken"`
+	RunningInWindows bool     `json:"runningInWindows"`
 }
 
 // Dirs are the folders holding editor lock files.
@@ -98,7 +102,7 @@ func Detect(dirs []string, cwd string) []Editor {
 				continue
 			}
 			seen[port] = true
-			ed := Editor{Port: port, PID: l.PID, AuthToken: l.AuthToken, Folders: l.WorkspaceFolders, Transport: "ws"}
+			ed := Editor{Port: port, PID: l.PID, AuthToken: l.AuthToken, Folders: l.WorkspaceFolders, Transport: "ws", RunningInWindows: l.RunningInWindows}
 			ed.Name = "IDE"
 			if l.IDEName != "" {
 				ed.Name = windsurfRE.ReplaceAllString(l.IDEName, "Devin Desktop")

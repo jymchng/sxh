@@ -381,6 +381,18 @@ func routes(s *server.Server) []server.RouteSpec {
 		}) (any, error) {
 			return m.MCPRestart(ctx, p.SessionID, p.Name)
 		})},
+		// ide.diff.open: the pending Edit or Write of an approval as a
+		// diff in the session's editor (feature ide_diff).
+		{Method: MethodIDEDiffOpen, Role: apr, Session: server.SessionFromApproval, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			ApprovalID       string `json:"approval_id"`
+			IDEName          string `json:"ide_name"`
+			RunningInWindows bool   `json:"running_in_windows"`
+		}) (any, error) {
+			if p.ApprovalID == "" {
+				return nil, invalid("approval_id is required")
+			}
+			return m.IDEDiffOpen(ctx, p.ApprovalID, p.IDEName, p.RunningInWindows)
+		})},
 		{Method: methods.MCPAuthenticate, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`

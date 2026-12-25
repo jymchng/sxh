@@ -1405,3 +1405,28 @@ the alias like any other model name.
 
 For a goal the model paused, Claude Code names Claude as the one that
 gave the reason; sxh runs other models too and says `The model's reason`.
+
+## The editor's diff and diagnostics run in the daemon (2026-12-25, OWN-120)
+
+Claude Code holds the editor's connection in the terminal's process.
+In sxh the daemon holds it (the session's MCP server `ide`), so:
+
+- the terminal asks the daemon to show a pending edit in the editor
+  (`ide.diff.open`), because `diffTool` is the person's preference and
+  the terminal knows the editor's name; the editor's answer decides the
+  approval as decider `ide`;
+- text saved in the editor that differs from the proposal goes through
+  `updated_input`, and the permission rules check it before it is
+  written. Text saved exactly as proposed sends no updated input (the
+  model's own Edit runs; Claude Code sends a whole-file replacement that
+  writes the same);
+- when the editor fails, hangs up or answers something unknown, the
+  prompt shows its own diff again (`ide.diff_closed`, outcome `failed`).
+  Claude Code keeps the "Opened changes in" title with no diff;
+- `ide_connected` carries the daemon's pid, not the terminal's;
+- `closeAllDiffTabs` at the start of a prompt is left out while the
+  daemon shows a diff of any session: a closed tab accepts its edit, and
+  sessions share an editor, so one session's prompt would approve the
+  edit another one waits with (`TestIDEDiffOtherSessionPrompt`);
+- a session with no terminal attached still gets the editor's new
+  diagnostics after an edit.
