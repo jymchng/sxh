@@ -146,3 +146,49 @@ func TestStatusNamesTheProfile(t *testing.T) {
 	g.command("/status")
 	g.mustContain("System diagnostics", "Profile review (missing: it applies nothing)")
 }
+
+// TestStatusPermissionRulesRow (OWN-120): under the managed setting
+// allowManagedPermissionRulesOnly the Status tab has Claude Code
+// 2.1.337's row "Permission rules" after the setting sources, with the
+// commands and skills whose allowed-tools the session ignored
+// (commands.list permission_rules); without the setting, or on a daemon
+// that does not answer it, there is no row.
+func TestStatusPermissionRulesRow(t *testing.T) {
+	with := func(rules obj) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			l.Respond("settings.get", obj{"scopes": []obj{{"scope": "managed", "exists": true, "loaded": true}}})
+			r := obj{"commands": []obj{}}
+			if rules != nil {
+				r["permission_rules"] = rules
+			}
+			l.Respond("commands.list", r)
+		}
+	}
+	f := newTUI4Fixture(t, with(obj{"managed_only": true, "allowed_tools_ignored": []string{"/deploy (project)", "/fmt (user)"}}), "settings", "managed_rules_status")
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	f.command("/status")
+	f.mustContain("Setting sources:", "Permission rules:",
+		"Managed settings only (allowManagedPermissionRulesOnly), allowed-tools ignored this session: /deploy (project), /fmt (user)")
+	scr := f.screen()
+	if strings.Index(scr, "Permission rules:") < strings.Index(scr, "Setting sources:") || strings.Index(scr, "Permission rules:") > strings.Index(scr, "Auto mode server:") {
+		t.Fatalf("the row is not between the setting sources and the auto mode server:\n%s", scr)
+	}
+	g := newTUI4Fixture(t, with(obj{"managed_only": true, "allowed_tools_ignored": []string{}}), "settings", "managed_rules_status")
+	g.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	g.command("/status")
+	g.mustContain("Permission rules:", "Managed settings only (allowManagedPermissionRulesOnly)")
+	if strings.Contains(g.screen(), "allowed-tools ignored") {
+		t.Fatalf("nothing was ignored:\n%s", g.screen())
+	}
+	for name, h := range map[string]*fixture{
+		"setting off": newTUI4Fixture(t, with(nil), "settings", "managed_rules_status"),
+		"old daemon":  newTUI4Fixture(t, with(obj{"managed_only": true}), "settings"),
+	} {
+		h.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+		h.command("/status")
+		h.mustContain("Setting sources:")
+		if strings.Contains(h.screen(), "Permission rules") {
+			t.Fatalf("%s: a Permission rules row:\n%s", name, h.screen())
+		}
+	}
+}

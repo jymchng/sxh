@@ -223,6 +223,13 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		return dto.CommandsListResult{}, err
 	}
 	res := dto.CommandsListResult{ExtState: stateOf(snap), Commands: []dto.CommandInfo{}}
+	if m.managedRulesOnly(ctx, sessionID) {
+		ignored := m.WithheldGrants(sessionID)
+		if ignored == nil {
+			ignored = []string{}
+		}
+		res.PermissionRules = &dto.PermissionRulesStatus{ManagedOnly: true, AllowedToolsIgnored: ignored}
+	}
 	if snap.off {
 		res.Problems = []dto.ExtProblem{}
 		return res, nil

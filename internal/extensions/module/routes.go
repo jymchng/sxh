@@ -30,6 +30,11 @@ var Features = []string{
 	// allowed-tools a command declares and the session does not apply
 	// under the managed setting allowManagedPermissionRulesOnly.
 	"allowed_tools_ignored",
+	// managed_rules_status: commands.list answers permission_rules
+	// {managed_only, allowed_tools_ignored} under that setting: the
+	// "/name (source)" of the commands and skills whose allowed-tools
+	// the session ignored (the Status tab's "Permission rules" row).
+	"managed_rules_status",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_fork_raw", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by

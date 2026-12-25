@@ -119,6 +119,7 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	if len(x.sources) > 0 {
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
+	rows = append(rows, permissionRulesRow(x)...)
 	auto := "Disabled"
 	if m.gate(string(daemonlink.GateAutoMode)) {
 		auto = "Enabled"

@@ -116,6 +116,25 @@ func TestManagedRulesOnlyAllowedTools(t *testing.T) {
 			if !ran("org", "Bash(touch org-*)") {
 				t.Errorf("the managed skill's command did not run without a question")
 			}
+			// The Status row (commands.list permission_rules, feature
+			// managed_rules_status): what the session ignored, in the
+			// order of first use; nothing without the setting.
+			var list struct {
+				PermissionRules *struct {
+					ManagedOnly bool     `json:"managed_only"`
+					Ignored     []string `json:"allowed_tools_ignored"`
+				} `json:"permission_rules"`
+			}
+			if err := e.c.Do(ctx, "commands.list", map[string]any{"session_id": sid}, &list); err != nil {
+				t.Fatal(err)
+			}
+			if pr := list.PermissionRules; c.managedOnly {
+				if pr == nil || !pr.ManagedOnly || len(pr.Ignored) != 2 || pr.Ignored[0] != "/proj (project)" || pr.Ignored[1] != "/pcmd (project)" {
+					t.Errorf("permission_rules = %+v, want both project names", pr)
+				}
+			} else if pr != nil {
+				t.Errorf("permission_rules without the setting: %+v", pr)
+			}
 		})
 	}
 }

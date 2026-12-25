@@ -60,6 +60,35 @@ type statusExtra struct {
 	// (runtime.keys): Claude Code's "Auth token" and "API key".
 	provider string
 	keys     [][2]string
+	// rulesOnly: only managed settings add permission rules
+	// (allowManagedPermissionRulesOnly); ignored lists the "/name
+	// (source)" of the commands and skills whose allowed-tools the
+	// session did not apply (commands.list permission_rules).
+	rulesOnly bool
+	ignored   []string
+}
+
+// FeatureManagedRulesStatus: commands.list answers permission_rules.
+const featureManagedRulesStatus = "managed_rules_status"
+
+// permissionRulesRow is Claude Code 2.1.337's Status row "Permission
+// rules" (wLl, after the setting sources): "Managed settings only
+// (allowManagedPermissionRulesOnly)" and, once a command or skill lost
+// its allowed-tools, "allowed-tools ignored this session: /a (project),
+// /b (user)".
+func permissionRulesRow(x *statusExtra) [][2]string {
+	if !x.rulesOnly {
+		return nil
+	}
+	v := []string{"Managed settings only (allowManagedPermissionRulesOnly)"}
+	if len(x.ignored) > 0 {
+		names := make([]string, len(x.ignored))
+		for i, n := range x.ignored {
+			names[i] = kit.Clean(n)
+		}
+		v = append(v, "allowed-tools ignored this session: "+strings.Join(names, ", "))
+	}
+	return [][2]string{{"Permission rules", strings.Join(v, ", ")}}
 }
 
 type mcpCount struct {
@@ -106,6 +135,23 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 				x.mcp = c
 			}
 			return show(m)
+		})
+	}
+	afterRules := afterFiles
+	afterFiles = func(m *Model) tea.Cmd {
+		if !m.o.Caps.Features[featureManagedRulesStatus] {
+			return afterRules(m)
+		}
+		return call(m, "commands.list", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
+			PermissionRules *struct {
+				ManagedOnly bool     `json:"managed_only"`
+				Ignored     []string `json:"allowed_tools_ignored"`
+			} `json:"permission_rules"`
+		}, err error) tea.Cmd {
+			if err == nil && r.PermissionRules != nil {
+				x.rulesOnly, x.ignored = r.PermissionRules.ManagedOnly, r.PermissionRules.Ignored
+			}
+			return afterRules(m)
 		})
 	}
 	afterKeys := afterFiles
