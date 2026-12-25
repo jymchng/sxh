@@ -568,6 +568,34 @@ func TestMutualTLS(t *testing.T) {
 		t.Fatalf("mismatched rotation: %q %v", body, err)
 	}
 
+	// CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION (Claude Code
+	// 2.1.337 `YWo`: no re-read of the files with it set): the pair read
+	// first stays, whatever the files become.
+	for _, name := range []string{"CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION", "SXH_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION"} {
+		certA, keyA := p.issue(t, "client-kept", true)
+		cf, kf := writeFile(t, "kept.pem", certA), writeFile(t, "kept.key", keyPEM(t, keyA))
+		s, _ = FromEnv(env(map[string]string{"NODE_EXTRA_CA_CERTS": ca, "CLAUDE_CODE_CLIENT_CERT": cf, "CLAUDE_CODE_CLIENT_KEY": kf, name: "1"}), Config{})
+		if !s.ClientCertNoReload {
+			t.Fatalf("%s is not read", name)
+		}
+		kept := New(s)
+		if body, err := get(t, kept, srv.URL); err != nil || body != "ok client-kept" {
+			t.Fatalf("%s: %q %v", name, body, err)
+		}
+		certB, keyB := p.issue(t, "client-new", true)
+		_ = os.WriteFile(cf, certB, 0o600)
+		_ = os.WriteFile(kf, keyPEM(t, keyB), 0o600)
+		at := time.Now().Add(3 * time.Second)
+		_ = os.Chtimes(cf, at, at)
+		_ = os.Chtimes(kf, at, at)
+		if body, err := get(t, kept, srv.URL); err != nil || body != "ok client-kept" {
+			t.Fatalf("%s, after the files changed: %q %v", name, body, err)
+		}
+	}
+	if s, _ := FromEnv(env(map[string]string{"CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION": "0"}), Config{}); s.ClientCertNoReload {
+		t.Fatal("0 turned the re-read off")
+	}
+
 	// Encrypted PKCS#8 key with the passphrase variable.
 	cert4, key4 := p.issue(t, "client-enc", true)
 	der, _ := x509.MarshalPKCS8PrivateKey(key4)

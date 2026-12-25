@@ -282,6 +282,7 @@ var Aliases = []Alias{
 	{"SXH_ATTRIBUTION_HEADER", "CLAUDE_CODE_ATTRIBUTION_HEADER", Read, "0 leaves cc_entrypoint out of the metadata.user_id sent through an LLM gateway"},
 	{"SXH_ANTHROPIC_BETAS", "ANTHROPIC_BETAS", Read, "comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management"},
 	{"SXH_ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", Read, "a token sent as \"Authorization: Bearer <token>\" by an anthropic provider that uses the environment's key or none (beside x-api-key when ANTHROPIC_API_KEY is set too); alone it selects the anthropic provider when none is configured"},
+	{"SXH_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION", "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION", Read, "1: the client certificate and key (CLAUDE_CODE_CLIENT_CERT, CLAUDE_CODE_CLIENT_KEY) are read once and not again when the files change"},
 	{"SXH_DISABLE_PROXY_SCHEME_REPAIR", "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR", Read, "1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL"},
 	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's and Glob's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.
