@@ -36,7 +36,7 @@ func (h *Hub) intentLabelOf(e *Entry) string {
 	if !h.o.Intent {
 		return e.Title()
 	}
-	if l := intentLabel(intentOf(e)); l != "" {
+	if l := h.memo.intentLabel(intentOf(e)); l != "" {
 		return l
 	}
 	switch {
@@ -149,4 +149,58 @@ func (h *Hub) retypeNext(now time.Time) time.Time {
 		}
 	}
 	return next
+}
+
+// textMemo keeps the answers of three pure functions of a row's text,
+// which the name column asks for every listed row on every frame: the
+// label of an intent, a text with its control characters removed, and
+// a text's width in columns (OWN-121, BenchmarkHubView300). It is
+// emptied when it holds more texts than a long list has.
+type textMemo struct {
+	intents map[string]string
+	clean   map[string]string
+	widths  map[string]int
+	// misses counts the answers that had to be computed.
+	misses int
+}
+
+const textMemoMax = 8192
+
+func (m *textMemo) intentLabel(intent string) string {
+	if l, ok := m.intents[intent]; ok {
+		return l
+	}
+	if m.intents == nil || len(m.intents) >= textMemoMax {
+		m.intents = map[string]string{}
+	}
+	m.misses++
+	l := intentLabel(intent)
+	m.intents[intent] = l
+	return l
+}
+
+func (m *textMemo) sanitize(s string) string {
+	if c, ok := m.clean[s]; ok {
+		return c
+	}
+	if m.clean == nil || len(m.clean) >= textMemoMax {
+		m.clean = map[string]string{}
+	}
+	m.misses++
+	c := term.Sanitize(s, term.Inline)
+	m.clean[s] = c
+	return c
+}
+
+func (m *textMemo) width(s string) int {
+	if w, ok := m.widths[s]; ok {
+		return w
+	}
+	if m.widths == nil || len(m.widths) >= textMemoMax {
+		m.widths = map[string]int{}
+	}
+	m.misses++
+	w := term.Width(s)
+	m.widths[s] = w
+	return w
 }

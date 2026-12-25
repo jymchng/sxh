@@ -445,6 +445,10 @@ type Hub struct {
 	polls int
 	// seeded: the rows are Seed's.
 	seeded bool
+	// frame and memo: what a frame computes once (frameMemo) and the
+	// pure text answers kept between frames (textMemo).
+	frame frameMemo
+	memo  textMemo
 	// loading is true until the first overview arrives.
 	loading bool
 	err     string
@@ -3132,6 +3136,8 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.cur.x, h.cur.y, h.cur.ok = h.out.cursor()
 		return lines
 	}
+	h.frame = frameMemo{on: true}
+	defer func() { h.frame = frameMemo{} }()
 	h.syncSel() // before the footer: it reads the selection
 	// Claude Code's bottom: the dispatch input between two rules, which
 	// Ctrl+F turns into the name filter (`⌕ n:`); the peek panel takes
@@ -3830,7 +3836,7 @@ const (
 // badge of other attached clients).
 func (h *Hub) label(env dialogs.Env, r listRow) string {
 	e, g := r.e, env.Glyphs
-	title := term.Sanitize(h.sessionLabel(e), term.Inline)
+	title := h.memo.sanitize(h.sessionLabel(e))
 	if r.kind == rowChild {
 		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
 		if e.SubagentType != "" && e.Description != "" {
@@ -3858,7 +3864,7 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 		if n := h.others(r.e); n > 0 {
 			badge = term.Width(" " + env.Glyphs.Bullet + " " + itoa(n))
 		}
-		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
+		widest = max(widest, h.memo.width(h.label(env, r))+badge+indent)
 		if r.kind == rowSession {
 			// The retype animation shows the old label's tail: the
 			// column holds it until the animation is over.

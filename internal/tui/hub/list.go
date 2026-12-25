@@ -244,6 +244,33 @@ func (h *Hub) ordered(sec string, rows []*Entry) []*Entry {
 // listRows flattens the sections into the selectable lines: a header per
 // section, its rows unless collapsed, and the expanded children.
 func (h *Hub) listRows() []listRow {
+	if h.frame.on && h.frame.rows != nil {
+		return h.frame.rows
+	}
+	out := h.buildRows()
+	if h.frame.on {
+		h.frame.rows = out
+	}
+	return out
+}
+
+// frameMemo holds what one View call computes once: the rows of the
+// list are the same for every reader within a frame, and sorting them
+// again for each (the selection, the list, the footer, the natural
+// height) made a frame's cost grow four times as fast with the number
+// of sessions (OWN-121, BenchmarkHubView300).
+type frameMemo struct {
+	on   bool
+	rows []listRow
+}
+
+// rowBuilds counts buildRows calls (the frame guard's measure,
+// TestHubFrameWorkDoesNotRepeat).
+var rowBuilds int
+
+// buildRows lists the rows: sections, their sessions, expanded children.
+func (h *Hub) buildRows() []listRow {
+	rowBuilds++
 	var out []listRow
 	for _, s := range h.sections() {
 		out = append(out, listRow{kind: rowHeader, key: headerKey + s.key, sec: s.key, label: s.label, g: s.g, count: len(s.rows)})

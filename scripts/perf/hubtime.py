@@ -38,7 +38,7 @@ def cpu_ticks(pid):
         return 0
 
 def one(a, cmd, env, dump=None):
-    t0 = time.monotonic()
+    t0 = time.monotonic(); wall0 = time.time_ns()
     pid, fd = pty.fork()
     if pid == 0:
         if a.cwd: os.chdir(a.cwd)
@@ -117,6 +117,7 @@ def one(a, cmd, env, dump=None):
         os.kill(pid, signal.SIGKILL); _, _, ru = os.wait4(pid, 0); res["killed"] = True
     os.close(fd)
     res["cpu"] = (ru.ru_utime + ru.ru_stime) * 1000
+    res["wall0"] = wall0
     return res
 
 def main():
@@ -125,7 +126,7 @@ def main():
     ap.add_argument("--cwd", default=""); ap.add_argument("--dump", default=""); ap.add_argument("--timeout", type=float, default=30)
     ap.add_argument("--linger", type=float, default=0.3); ap.add_argument("--name", default=""); ap.add_argument("--pidfile", default="")
     ap.add_argument("--step", action="append", default=[], help="KEYS=>REGEX, in order"); ap.add_argument("--settle", type=float, default=1.0)
-    ap.add_argument("--exit-keys", default=""); ap.add_argument("--pre", default="", help="shell command run before each run")
+    ap.add_argument("--abs", action="store_true", help="print each run's start (unix ns)"); ap.add_argument("--exit-keys", default=""); ap.add_argument("--pre", default="", help="shell command run before each run")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args()
     cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
@@ -155,6 +156,8 @@ def main():
     for k in keys + ["cpu", "dcpu"]:
         if any(r.get(k) is not None for r in rows): print("   " + col(k))
     if any(r.get("first") is not None and r.get("list") is not None for r in rows):
+        if a.abs:
+            for r in rows: print("   abs fork_ns %d first_ms %.1f list_ms %s" % (r["wall0"], r["first"], r.get("list")))
         xs = [r["list"] - r["first"] for r in rows if r.get("first") is not None and r.get("list") is not None]
         print("   list-first min %7.1f med %7.1f max %7.1f" % (min(xs), statistics.median(xs), max(xs)))
 
