@@ -35,6 +35,9 @@ import (
 //   - Pace: after a drain the next one starts no sooner than drainGap
 //     later. A message that arrives on an idle loop is applied at once;
 //     the ones of a burst are applied together.
+//   - The terminal's answers to the start-up queries (its name, its
+//     colours, its modes: report) are no input of the user; they wait in
+//     the mailbox too, so the ten of them cost one frame.
 //   - Keys first: the wake-up for a drain is itself a message in Bubble
 //     Tea's queue, and the drain it asks for is sent to the back of that
 //     queue again (drainMsg). A key that waited when the wake-up was
@@ -123,9 +126,38 @@ func (u *uiLoop) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case drainMsg:
 		return u, u.drain()
 	}
+	if report(msg) {
+		// The terminal's answer to a query: applied with the mailbox,
+		// in its order, so a burst of them costs one frame.
+		return u, u.hold(msg)
+	}
 	u.count(0, 1)
 	_, cmd := u.m.Update(msg)
 	return u, u.wrap(cmd)
+}
+
+// hold puts a message the loop itself received in the mailbox; nobody
+// waits for it. The command it returns wakes the loop when no wake-up
+// is on its way.
+func (u *uiLoop) hold(msg tea.Msg) tea.Cmd {
+	u.mu.Lock()
+	u.q = append(u.q, mailItem{msg: msg})
+	wake := !u.woken
+	var wait time.Duration
+	if wake {
+		u.woken = true
+		wait = u.last.Add(drainGap).Sub(u.now())
+	}
+	u.mu.Unlock()
+	if !wake {
+		return nil
+	}
+	return func() tea.Msg {
+		if wait > 0 {
+			u.sleep(wait, u.done)
+		}
+		return wakeMsg{}
+	}
 }
 
 func yieldDrain() tea.Msg { return drainMsg{} }
@@ -152,7 +184,9 @@ func (u *uiLoop) drain() tea.Cmd {
 		u.q[0] = mailItem{}
 		u.q = u.q[1:]
 		u.mu.Unlock()
-		close(it.taken)
+		if it.taken != nil {
+			close(it.taken)
+		}
 		_, cmd := u.m.Update(it.msg)
 		if c := u.wrap(cmd); c != nil {
 			cmds = append(cmds, c)
@@ -275,6 +309,32 @@ func mailable(msg tea.Msg) bool {
 		t = t.Elem()
 	}
 	return t != nil && strings.HasPrefix(t.PkgPath(), modulePath)
+}
+
+// teaPath is Bubble Tea's package.
+var teaPath = reflect.TypeOf(tea.KeyPressMsg{}).PkgPath()
+
+// report reports a message of the terminal or of Bubble Tea that is no
+// input of the user and that Bubble Tea has already acted on: the
+// answers to the start-up queries (the terminal's name, its colours,
+// its modes, the keyboard protocol), the environment, and Bubble Tea's
+// internal requests, which it also hands to Update. Keys, the mouse,
+// pastes, focus, the window size and the colour profile are not: they
+// are handled at once.
+func report(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.EnvMsg, tea.ModeReportMsg, tea.TerminalVersionMsg, tea.BackgroundColorMsg, tea.ForegroundColorMsg,
+		tea.CursorColorMsg, tea.KeyboardEnhancementsMsg, tea.CapabilityMsg, tea.RawMsg:
+		return true
+	}
+	// Bubble Tea's unexported request messages (query the terminal's
+	// version, its background colour, …): the Model cannot name them.
+	t := reflect.TypeOf(msg)
+	if t == nil || t.PkgPath() != teaPath {
+		return false
+	}
+	name := t.Name()
+	return name != "" && name[0] >= 'a' && name[0] <= 'z'
 }
 
 // programDone closes when ctx ends.

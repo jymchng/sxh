@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -68,11 +69,18 @@ type footLinksState struct {
 	prBusy  bool
 	prKnown bool
 	pr      prStatusMsg // the badge's pull request (prKnown)
-	// prDue: the attach asked for the check; it starts on the next
-	// frame, after the first one is out (PERF-BOOT-13: gh is a process
-	// of its own, which must not compete with the first frame).
-	prDue bool
+	// prDue: the attach asked for the check; it starts on the first
+	// frame at or after prDueAt, prStartDelay after the attach
+	// (PERF-BOOT-13: gh is a process of its own, which must not compete
+	// with the first frame; OWN-121: nor with the first keys, which it
+	// did when it started one frame later, with 0.4 s of CPU).
+	prDue   bool
+	prDueAt time.Time
 }
+
+// prStartDelay is how long after an attach the pull request check
+// starts.
+const prStartDelay = time.Second
 
 type prStatusMsg struct {
 	number         int
@@ -90,18 +98,18 @@ func init() {
 	RegisterAttachHook(func(m *Model) tea.Cmd {
 		st := footLinks(m)
 		st.links = keyedOnly(st.links) // /clear removes the matched badges
-		st.prDue = true
+		st.prDue, st.prDueAt = true, m.now.Add(prStartDelay)
 		return nil
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
-		if footLinks(m).prDue {
-			return m.now
+		if st := footLinks(m); st.prDue {
+			return st.prDueAt
 		}
 		return time.Time{}
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd {
 		st := footLinks(m)
-		if !st.prDue {
+		if !st.prDue || m.now.Before(st.prDueAt) {
 			return nil
 		}
 		st.prDue = false
@@ -411,6 +419,9 @@ func (m *Model) checkPR(force bool) tea.Cmd {
 	if fi, err := os.Stat(ws); err != nil || !fi.IsDir() {
 		return nil
 	}
+	if !inGitWorkTree(ws, os.Getenv) {
+		return nil // no repository: gh has no pull request to find
+	}
 	gh, err := exec.LookPath("gh")
 	if err != nil {
 		return nil
@@ -438,6 +449,27 @@ func (m *Model) checkPR(force bool) tea.Cmd {
 			return prStatusMsg{}
 		}
 		return prStatusMsg{number: pr.Number, url: pr.URL, state: pr.State, rv: pr.ReviewDecision, draft: pr.IsDraft, ok: true}
+	}
+}
+
+// inGitWorkTree reports whether dir is inside a git work tree: a `.git`
+// entry (a directory, or the file of a linked work tree or submodule) in
+// it or above it, or a repository named by the environment. Outside one
+// `gh pr view` can only fail, after starting gh and git (OWN-121).
+func inGitWorkTree(dir string, getenv func(string) string) bool {
+	if getenv("GIT_DIR") != "" || getenv("GH_REPO") != "" {
+		return true
+	}
+	dir = filepath.Clean(dir)
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
 	}
 }
 

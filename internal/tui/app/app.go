@@ -234,9 +234,6 @@ type Model struct {
 	// (keys.go historyHint).
 	histSteps int
 	initCmds  []tea.Cmd
-	// loop is the program's UI loop (nil outside Run: tests that drive
-	// the Model call Update themselves).
-	loop *uiLoop
 
 	exit    ExitInfo
 	quiting bool
@@ -421,7 +418,6 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	loop := newUILoop(m, programDone(ctx))
 	p := tea.NewProgram(loop, append(base, popts...)...)
 	loop.send = p.Send
-	m.loop = loop
 	// Diff hunks are highlighted off the render path; a finished batch
 	// redraws the frame (REND-04).
 	transcript.SetHighlightNotify(func() { p.Send(transcript.HighlightReadyMsg{}) })

@@ -327,3 +327,36 @@ func TestLoopLeavesBubbleTeaMessagesAlone(t *testing.T) {
 		t.Fatalf("stats %+v, want 5 mailed", st)
 	}
 }
+
+// The terminal's answers to the start-up queries are no input: they are
+// applied together, with one frame, and in their order; what the user
+// does is never held.
+func TestLoopTerminalReportsShareAFrame(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	s := newTeaSim(t, f.m)
+	at := time.Unix(1_800_000_000, 0)
+	s.u.now = func() time.Time { return at }
+	for _, msg := range []tea.Msg{tea.KeyPressMsg{}, tea.KeyReleaseMsg{}, tea.PasteMsg{}, tea.MouseClickMsg{}, tea.MouseWheelMsg{},
+		tea.FocusMsg{}, tea.BlurMsg{}, tea.WindowSizeMsg{}, tea.ColorProfileMsg{}, tea.QuitMsg{}, tea.ResumeMsg{}, asyncMsg{}, nil} {
+		if report(msg) {
+			t.Fatalf("%T would be held in the mailbox", msg)
+		}
+	}
+	f.m.View()
+	renders := f.m.frame.renders
+	reports := []tea.Msg{tea.EnvMsg{}, tea.TerminalVersionMsg{Name: "term 1"}, tea.BackgroundColorMsg{},
+		tea.ModeReportMsg{}, tea.KeyboardEnhancementsMsg{}, tea.RequestBackgroundColor()}
+	for _, msg := range reports {
+		if !report(msg) {
+			t.Fatalf("%T is not held", msg)
+		}
+		s.send(msg)
+	}
+	s.settle()
+	if st := s.u.Stats(); st.Mailed != len(reports) || st.Drains != 1 || st.Direct != 0 {
+		t.Fatalf("stats %+v, want %d reports in 1 drain", st, len(reports))
+	}
+	if got := f.m.frame.renders - renders; got != 1 {
+		t.Fatalf("%d frames for %d reports, want 1", got, len(reports))
+	}
+}

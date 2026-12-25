@@ -87,3 +87,40 @@ func TestRuntimeRestartingNotice(t *testing.T) {
 		t.Fatalf("toast %q", got)
 	}
 }
+
+// OWN-121: the first check does not start with the program. It reads
+// the settings through a child process, which ran beside the first
+// frame and the first keys; it starts autoUpdateStartDelay later, once.
+func TestAutoUpdaterFirstCheckWaitsForTheStart(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	m := f.m
+	calls := 0
+	m.o.AutoUpdate = func(context.Context) UpdateResult { calls++; return UpdateResult{Status: "up_to_date"} }
+	m.runSetupHooks()
+	st := autoUpd(m)
+	if !st.due || st.checking {
+		t.Fatalf("after the start: due %v checking %v, want due and not started", st.due, st.checking)
+	}
+	asked := false
+	for _, fn := range deadlineHooks {
+		if d := fn(m); d.Equal(m.now.Add(autoUpdateStartDelay)) {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Fatal("no frame is asked for at the time of the first check")
+	}
+	if cmd := m.runFrameHooks(); st.checking || !st.due {
+		t.Fatalf("a frame of the start began the check (cmd %v)", cmd != nil)
+	}
+	m.now = m.now.Add(autoUpdateStartDelay)
+	if _ = m.runFrameHooks(); !st.checking || st.due {
+		t.Fatalf("the frame after the delay: checking %v due %v, want the check started", st.checking, st.due)
+	}
+	if _ = m.runFrameHooks(); st.due {
+		t.Fatal("the first check came back")
+	}
+	if calls != 0 {
+		t.Fatalf("the check ran on the update loop (%d calls)", calls)
+	}
+}
