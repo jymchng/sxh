@@ -437,6 +437,9 @@ func launch(o *options) int {
 	}
 	// Started: the "Starting sxh-daemon…" rows go, so the first screen
 	// is Claude Code's (which has no daemon to wait for).
+	// daemonStarted: this launch started (or restarted) the daemon, so
+	// its first session.overview reads every session once.
+	daemonStarted := progressRows > 0
 	eraseProgressRows(os.Stderr, progressRows)
 	lo := daemonlink.Options{Socket: socket, ClientID: clientID, ModelRequesting: o.print}
 	if !start.Disabled {
@@ -942,12 +945,13 @@ func launch(o *options) int {
 	// The prompt a deep link supplied is marked as such in the prompt
 	// hint (app.LaunchPromptHint).
 	app.LaunchPromptFromLink = o.launchFlags.deepLink != ""
-	if hubRows != nil {
+	if hubRows != nil && !daemonStarted {
 		// Nearly always there already: the steps above took longer
-		// than the overview. A daemon that is slow to answer (its first
-		// overview after a start reads every session once) holds the
+		// than the overview. A daemon that is slow to answer holds the
 		// first frame no longer than this; the hub then opens on
-		// `Loading sessions…` and takes the answer when it comes.
+		// `Loading sessions…` and takes the answer when it comes. A
+		// daemon this launch started is not waited for at all: its
+		// first overview reads every session once.
 		hubRows.WaitFor(hubOverviewWait)
 	}
 	info, err := app.Run(runCtx, app.Options{

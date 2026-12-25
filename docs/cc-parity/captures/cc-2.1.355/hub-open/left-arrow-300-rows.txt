@@ -1,0 +1,66 @@
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Detected a custom API key in your environment
+  ANTHROPIC_API_KEY : (the dummy key of this capture)
+ Do you want to use this API key?
+ Yes
+  ❯ No ( recommended )
+  enter to confirm · esc to cancel
+_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\
+▐ ▛███▛█
+Claude Code
+v2.1.355
+ ▝▜ █████ █▀  Opus 5.6 · API Usage Billing
+  ▝▝ ▝▝  /home/uuuuuuuuu/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/ws
+ ▎
+Auto mode is now Claude Code's default permission mode.
+ ▎  Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+ ▎  prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+ ▎
+https://code.claude.com/docs/en/permission-modes
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on  ◐ medium · /effort
+(shift+tab to cycle) · ← for agents
+▐ ▛███▛█
+Claude Code
+v2.1.355  ▝▜ █████ █▀  New sessions: Opus 5.6 · medium effort · /home/uuuuuuuuu/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/ws
+▝▝
+▝▝
+1 awaiting input · 300 completed  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+Needs input
+❯  ✻
+current session
+ws 0s
+Completed
+∙  add logic docs Done: storage review add logic parser docs and some more text about what was done in… 3m
+∙  test parser add Done: fix parser review storage startup test and some more text about what was done … 3m
+∙  fix test storage Done: migrate docs refactor logic fix flaky and some more text about what was done i… 3m
+∙  logic retry add Done: profile logic migrate startup parser retry and some more text about what was d… 3m
+∙  parser logic review Done: logic profile add review storage parser and some more text about what was done… 3m
+∙  build add test Done: logic startup parser build schema test and some more text about what was done … 3m
+∙  fix refactor docs Done: retry logic flaky test docs build and some more text about what was done in th… 3m
+∙  storage fix refactor Done: retry storage refactor migrate test flaky and some more text about what was do… 3m
+∙  storage profile review Done: parser build startup add retry profile and some more text about what was done … 3m
+∙  startup test parser Done: logic fix docs parser retry storage and some more text about what was done in … 3m
+∙  build test logic Done: profile flaky logic fix test parser and some more text about what was done in … 3m
+∙  flaky storage profile Done: retry parser profile build logic schema and some more text about what was done… 3m
+∙  flaky logic parser Done: migrate startup retry add schema fix and some more text about what was done in… 3m
+∙  flaky migrate parser Done: flaky docs schema parser add profile and some more text about what was done in… 3m
+∙  migrate docs startup Done: refactor test review schema parser logic and some more text about what was don… 3m
+∙  fix flaky review Done: flaky logic docs startup migrate fix and some more text about what was done in… 3m
+∙  review startup parser Done: migrate flaky profile test add review and some more text about what was done i… 3m
+∙  test flaky logic Done: profile retry test docs flaky review and some more text about what was done in… 3m
+∙  review docs fix Done: build flaky profile startup migrate storage and some more text about what was … 3m
+∙  schema parser build Done: schema refactor review docs profile startup and some more text about what was … 3m
+∙  logic build schema Done: add docs fix build review test and some more text about what was done in this … 3m
+∙  retry test profile Done: build review schema startup migrate refactor and some more text about what was… 3m
+∙  flaky add docs Done: review migrate startup profile retry docs and some more text about what was do… 3m
+∙  build startup schema Done: fix review migrate test storage flaky and some more text about what was done i… 3m
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+d  escribe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+⏵⏵ auto mode  · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+1
+2

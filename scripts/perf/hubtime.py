@@ -38,7 +38,7 @@ def cpu_ticks(pid):
         return 0
 
 def one(a, cmd, env, dump=None):
-    t0 = time.monotonic(); wall0 = time.time_ns()
+    t0 = time.monotonic(); wall0 = time.time_ns(); chunks = []
     pid, fd = pty.fork()
     if pid == 0:
         if a.cwd: os.chdir(a.cwd)
@@ -65,6 +65,7 @@ def one(a, cmd, env, dump=None):
             except OSError: break
             if not b: break
             now = time.monotonic(); raw += b; last_out = now
+            if a.chunks: chunks.append("%8.1f out %6d %s" % ((now - t0) * 1000, len(b), ESC.sub(b" ", b)[-60:].decode("utf8", "replace").replace("\n", " ")))
             tail = raw[max(0, scanned - 32):]
             for q, ans in QUERIES:
                 for m in q.finditer(tail):
@@ -73,6 +74,7 @@ def one(a, cmd, env, dump=None):
             scanned = len(raw)
             if alt < 0:
                 alt = raw.find(b"\x1b[?1049h")
+                if alt < 0 and a.main_screen: alt = 0
             if alt >= 0:
                 text = ESC.sub(b"", raw[alt:])
                 if res["first"] is None and re.search(rb"[A-Za-z]{3}", text): res["first"] = (now - t0) * 1000
@@ -87,6 +89,7 @@ def one(a, cmd, env, dump=None):
                         res["step%d" % (si + 1)] = (now - step_t) * 1000
         if res["first"] is not None and key_sent is None and not steps:
             key_sent = time.monotonic(); key_at = len(raw); os.write(fd, "\u00a7".encode())
+            if a.chunks: chunks.append("%8.1f KEY" % ((key_sent - t0) * 1000))
         ready = res["first"] is not None and (not marker or res["list"] is not None)
         prev_done = si < 0 or res.get("step%d" % (si + 1)) is not None
         if steps and ready and prev_done and si + 1 < len(steps) and time.monotonic() - last_out > a.settle:
@@ -118,6 +121,7 @@ def one(a, cmd, env, dump=None):
     os.close(fd)
     res["cpu"] = (ru.ru_utime + ru.ru_stime) * 1000
     res["wall0"] = wall0
+    if a.chunks: open(a.chunks, "w").write("\n".join(chunks) + "\n")
     return res
 
 def main():
@@ -126,7 +130,7 @@ def main():
     ap.add_argument("--cwd", default=""); ap.add_argument("--dump", default=""); ap.add_argument("--timeout", type=float, default=30)
     ap.add_argument("--linger", type=float, default=0.3); ap.add_argument("--name", default=""); ap.add_argument("--pidfile", default="")
     ap.add_argument("--step", action="append", default=[], help="KEYS=>REGEX, in order"); ap.add_argument("--settle", type=float, default=1.0)
-    ap.add_argument("--abs", action="store_true", help="print each run's start (unix ns)"); ap.add_argument("--exit-keys", default=""); ap.add_argument("--pre", default="", help="shell command run before each run")
+    ap.add_argument("--main-screen", action="store_true", help="the program draws on the main screen (no alternate screen): time from its first text"); ap.add_argument("--chunks", default="", help="write each output chunk's time and tail to FILE"); ap.add_argument("--abs", action="store_true", help="print each run's start (unix ns)"); ap.add_argument("--exit-keys", default=""); ap.add_argument("--pre", default="", help="shell command run before each run")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args()
     cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
