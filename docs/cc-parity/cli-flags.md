@@ -296,7 +296,7 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `--pool <value>` (hidden) | `--pool <pool_id>` (hidden) | owner decision | sxh has no cloud sessions or self-hosted environments |
 | `--prefill <value>` (hidden) | `--prefill <text>` (hidden) | same |  |
 | `--prefill-b64 <value>` (hidden) | `--prefill-b64 <b64>` (hidden) | same |  |
-| `--proactivity <value>` (hidden) | `--proactivity <level>` (hidden) | fixed | new in 2.1.339; built 2026-12-25 (OWN-120): the level is the session config `proactivity_level`; the model is told it in Claude Code's reminder (`## Proactivity: low`, `medium`, `high`); with no permission mode on the command line, `ask` and `proactive` start a new session in auto mode, or in manual and accept edits where auto mode is off; at `ask` a file edit asks in auto mode too; `CLAUDE_CODE_DISABLE_PROACTIVITY`, `--bare` and `CLAUDE_CODE_DISABLE_ATTACHMENTS` keep levels off (`--proactivity ask isn't available here · Started in manual mode`). Not built: changing the level in the terminal (Claude Code's footer pill, level menu and `chat:cycleProactivity`) and the SDK request `set_proactivity_level` |
+| `--proactivity <value>` (hidden) | `--proactivity <level>` (hidden) | fixed | new in 2.1.339; built 2026-12-25 (OWN-120): the level is the session config `proactivity_level`; the model is told it in Claude Code's reminder (`## Proactivity: low`, `medium`, `high`); with no permission mode on the command line, `ask` and `proactive` start a new session in auto mode, or in manual and accept edits where auto mode is off; at `ask` a file edit asks in auto mode too; `CLAUDE_CODE_DISABLE_PROACTIVITY`, `--bare` and `CLAUDE_CODE_DISABLE_ATTACHMENTS` keep levels off (`--proactivity ask isn't available here · Started in manual mode`). The SDK request `set_proactivity_level` changes the level in a running session, as in Claude Code; the terminal cannot change it, as in 2.1.337 (its level menu is rendered by nothing) |
 | `--project-config-root <value>` (hidden) | `--project-config-root <dir>` (hidden) | same |  |
 | `--rc <value>` (hidden) | `--rc [name]` (hidden) | owner decision | sxh has no Remote Control service; open the session from another terminal with `sxh attach <id>`, or from another machine through sxh-daemon's HTTP transport |
 | `--ref <value>` (hidden) | `--ref <ref>` (hidden) | owner decision | sxh has no cloud sessions; use --worktree for a session on its own branch |
@@ -773,10 +773,9 @@ versions and are not in the 2.1.339 tables above.
 
 ## Remaining differences and open questions
 
-- `--proactivity`: built 2026-12-25 (OWN-120), see the table. The level
-  cannot be changed from the terminal yet (Claude Code's footer pill,
-  level menu, `chat:cycleProactivity` and the SDK request
-  `set_proactivity_level`); `session.configure` changes it.
+- `--proactivity`: built 2026-12-25 (OWN-120), see the table. The SDK
+  request `set_proactivity_level` changes the level; the terminal has no
+  way to, as in Claude Code 2.1.337 (knowledge/02).
 - `restore-set-aside` has nothing to act on (sxh sets nothing aside);
   `plugin eval --verbose`, `--no-publish`, `--publish-report` keep
   sxh's behaviour (reports are never published). Corrected 2026-12-24:

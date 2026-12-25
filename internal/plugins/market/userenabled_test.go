@@ -175,3 +175,64 @@ func TestInstallUserEnabledAtStart(t *testing.T) {
 		skipped(t, m, f, "ext@here", SkipLocalMarket)
 	})
 }
+
+// OWN-120: two guards of the start-up fetch, as Claude Code's: nothing
+// is fetched while another process (or pass) fetches into the same
+// plugin cache, and nothing for a folder whose own settings set an
+// environment variable a folder may not set freely (or an AWS_ one).
+func TestInstallUserEnabledGuards(t *testing.T) {
+	const mktURL, pluginURL = "https://git.example/mkt.git", "https://git.example/ext.git"
+	const user = `{"extraKnownMarketplaces":{"remote-mkt":{"source":{"source":"git","url":"` + mktURL + `"}}},"enabledPlugins":{"ext@remote-mkt":true}}`
+	ctx := context.Background()
+	setup := func(t *testing.T) (*Market, *startFake, string) {
+		m, _, _ := fixture(t)
+		f := &startFake{market: mktURL, plugin: pluginURL}
+		m.Fetch = f
+		write(t, filepath.Join(filepath.Dir(m.Dir), "settings.json"), user)
+		return m, f, m.Settings.(*FileSettings).path(ScopeProject)
+	}
+	t.Run("another process fetches", func(t *testing.T) {
+		m, f, _ := setup(t)
+		held, err := m.fetchLock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := m.InstallUserEnabled(ctx); res.Held != FetchHeld || len(res.Plugins) != 0 || len(f.urls) != 0 {
+			t.Fatalf("while held: %+v, fetched %v", res, f.urls)
+		}
+		_ = held.Release()
+		if res := m.InstallUserEnabled(ctx); res.Held != "" || len(res.Plugins) != 1 {
+			t.Fatalf("after the release: %+v", res)
+		}
+		// The lock is free again for the next pass.
+		l, err := m.fetchLock()
+		if err != nil {
+			t.Fatalf("lock after a pass: %v", err)
+		}
+		_ = l.Release()
+	})
+	for name, c := range map[string]struct {
+		env  string
+		held bool
+	}{
+		"a proxy":         {`{"HTTPS_PROXY":"http://127.0.0.1:1"}`, true},
+		"an AWS variable": {`{"AWS_PROFILE":"x"}`, true},
+		"a free variable": {`{"BASH_DEFAULT_TIMEOUT_MS":"1000"}`, false},
+		"no env":          {`{}`, false},
+	} {
+		t.Run("folder env: "+name, func(t *testing.T) {
+			m, f, project := setup(t)
+			write(t, project, `{"env":`+c.env+`}`)
+			res := m.InstallUserEnabled(ctx)
+			if c.held {
+				if len(res.Plugins) != 0 || len(f.urls) != 0 || res.Skipped["ext@remote-mkt"] != SkipFolderEnv {
+					t.Fatalf("result = %+v, fetched %v", res, f.urls)
+				}
+				return
+			}
+			if len(res.Plugins) != 1 {
+				t.Fatalf("result = %+v", res)
+			}
+		})
+	}
+}

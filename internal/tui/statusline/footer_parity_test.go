@@ -64,6 +64,7 @@ type footerCase struct {
 	input string
 	focus string
 	w     int
+	level string // session proactivity_level ("" = levels off)
 	want  string
 }
 
@@ -71,6 +72,12 @@ func (fc footerCase) ctx() Ctx {
 	var cfg map[string]string
 	if fc.mode != "" {
 		cfg = map[string]string{"permission_mode": fc.mode}
+	}
+	if fc.level != "" {
+		if cfg == nil {
+			cfg = map[string]string{}
+		}
+		cfg["proactivity_level"] = fc.level
 	}
 	s := sessionWith(cfg)
 	if fc.pill != "" {
@@ -131,6 +138,11 @@ func TestFooterMatchesClaudeCodeStates(t *testing.T) {
 		{name: "todos turn", mode: "acceptEdits", todos: true, busy: true, want: "  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ctrl+t to hide tasks"},
 		{name: "todos idle default", mode: "default", todos: true, want: "  ⏸ manual mode on · ctrl+t to hide tasks"},
 		{name: "todos pill turn", mode: "default", todos: true, pill: "2 shells", busy: true, want: "  ⏸ manual mode on · 2 shells · esc to interrupt · ctrl+t to hide tasks · ↓ to manage"},
+		// With a proactivity level the mode stands with no cycle hint
+		// and no `? for shortcuts` (Claude Code 2.1.337's footer; OWN-120).
+		{name: "level auto", mode: "auto", level: "proactive", want: "  ⏵⏵ auto mode on"},
+		{name: "level default mode", mode: "default", level: "ask", want: "  ⏸ manual mode on"},
+		{name: "level turn", mode: "auto", level: "ask", busy: true, want: "  ⏵⏵ auto mode on · esc to interrupt"},
 		// Shell mode stands alone.
 		{name: "shell mode", mode: "acceptEdits", input: "shell", want: "  ! for shell mode"},
 		{name: "shell mode in a turn with a pill", mode: "acceptEdits", input: "shell", busy: true, pill: "1 shell", draft: true, want: "  ! for shell mode"},

@@ -140,6 +140,9 @@ func (m *Module) installUserEnabled(ctx context.Context, mk *market.Market, work
 		return nil
 	}
 	res := mk.InstallUserEnabled(ctx)
+	if res.Held != "" {
+		slog.Debug(res.Held)
+	}
 	for id, why := range res.Skipped {
 		slog.Debug("Not fetching external plugin " + id + why)
 	}

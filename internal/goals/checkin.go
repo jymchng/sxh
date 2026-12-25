@@ -113,6 +113,13 @@ type DeferralState struct {
 	// IdleCheckins counts the idle check-ins since the user's last
 	// message (the cap of three).
 	IdleCheckins int `json:"idle_checkins,omitempty"`
+	// Retries counts the re-prompts of the current streak of
+	// unevaluated turns (interruption.go). RetryAt is when the pending
+	// re-prompt is due (zero: none is pending) and RetryCause its cause
+	// sentence.
+	Retries    int       `json:"retries,omitempty"`
+	RetryAt    time.Time `json:"retry_at,omitempty"`
+	RetryCause string    `json:"retry_cause,omitempty"`
 }
 
 // stateStore is the service's store: every Put carries the goal's
@@ -132,18 +139,28 @@ func (st stateStore) Put(ctx context.Context, g *Goal, evs ...Event) error {
 func (s *Service) stateOf(g *Goal) *DeferralState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.deferrals[g.SessionID]
-	if d == nil || !d.setAt.Equal(g.SetAt) || d.condition != g.Condition || (d.since.IsZero() && d.idle == 0) {
+	var out DeferralState
+	if d := s.deferrals[g.SessionID]; d != nil && d.setAt.Equal(g.SetAt) && d.condition == g.Condition && (!d.since.IsZero() || d.idle != 0) {
+		out = DeferralState{Since: d.since, Checkins: d.checkins, LastPass: d.lastPass, IdleCheckins: d.idle}
+	}
+	if st := s.streaks[g.SessionID]; st != nil && st.setAt.Equal(g.SetAt) {
+		out.Retries = st.retries
+		if st.stop != nil {
+			out.RetryAt, out.RetryCause = st.at, st.cause
+		}
+	}
+	if out.Since.IsZero() && out.IdleCheckins == 0 && out.Retries == 0 && out.RetryAt.IsZero() {
 		return nil
 	}
-	return &DeferralState{Since: d.since, Checkins: d.checkins, LastPass: d.lastPass, IdleCheckins: d.idle}
+	return &out
 }
 
 func sameState(a, b *DeferralState) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Since.Equal(b.Since) && a.Checkins == b.Checkins && a.LastPass.Equal(b.LastPass) && a.IdleCheckins == b.IdleCheckins
+	return a.Since.Equal(b.Since) && a.Checkins == b.Checkins && a.LastPass.Equal(b.LastPass) && a.IdleCheckins == b.IdleCheckins &&
+		a.Retries == b.Retries && a.RetryAt.Equal(b.RetryAt) && a.RetryCause == b.RetryCause
 }
 
 // saveState stores the goal's deferral state when it differs from what
@@ -164,7 +181,8 @@ func (s *Service) saveState(ctx context.Context, g *Goal) {
 	g.State = cur.State
 }
 
-// Restore takes up a stored goal's deferral state after a daemon start:
+// Restore takes up a stored goal's deferral state after a daemon start,
+// and its streak of re-prompts (the count, and the pending re-prompt):
 // the run, its check-ins and the idle cap are as they were, and the
 // idle check-in is armed for what is left of its threshold (at least a
 // minute ahead; one that came due while the daemon was down fires
@@ -174,19 +192,36 @@ func (s *Service) Restore(g *Goal) {
 	if g == nil || g.State == nil {
 		return
 	}
+	st := g.State
 	s.mu.Lock()
-	if s.deferrals[g.SessionID] != nil {
-		s.mu.Unlock()
+	armIdle := false
+	if s.deferrals[g.SessionID] == nil && (!st.Since.IsZero() || st.IdleCheckins != 0) {
+		s.deferrals[g.SessionID] = &deferral{setAt: g.SetAt, condition: g.Condition,
+			since: st.Since, checkins: st.Checkins, lastPass: st.LastPass, idle: st.IdleCheckins}
+		armIdle = true
+	}
+	armRetry := false
+	if s.streaks[g.SessionID] == nil && (st.Retries != 0 || !st.RetryAt.IsZero()) {
+		s.streaks[g.SessionID] = &streak{setAt: g.SetAt, retries: st.Retries}
+		armRetry = !st.RetryAt.IsZero()
+	}
+	s.mu.Unlock()
+	if g.Paused() {
 		return
 	}
-	st := g.State
-	s.deferrals[g.SessionID] = &deferral{setAt: g.SetAt, condition: g.Condition,
-		since: st.Since, checkins: st.Checkins, lastPass: st.LastPass, idle: st.IdleCheckins}
-	s.mu.Unlock()
-	if !g.Paused() {
+	if armIdle {
 		s.armTimer(g)
 	}
+	if armRetry {
+		// The re-prompt fires when it was due; one that came due while
+		// the daemon was down fires a minute after the start.
+		s.armRepromptAt(g, st.RetryCause, st.RetryAt, max(st.RetryAt.Sub(s.now()), restoreRepromptFloor))
+	}
 }
+
+// restoreRepromptFloor is the least wait of a re-prompt restored after
+// a daemon start.
+const restoreRepromptFloor = time.Minute
 
 // Deferred is a goal's deferral state as clients see it (Goal.Deferred,
 // filled by Service.Get; not stored).

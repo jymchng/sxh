@@ -372,6 +372,15 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	if lf := &o.launchFlags; mode == "" && !o.cont && !o.resume.set && lf.inheritMode == "" && (lf.proactivity == "ask" || lf.proactivity == "proactive") {
 		byLevel, mode = lf.proactivity, "auto"
 	}
+	// A resumed session at the ask level, stored in auto mode, with
+	// levels off in this start: auto mode alone would not ask before
+	// file edits, so the session goes on in manual mode and says so
+	// (Claude Code 2.1.337's session restore).
+	if lf := &o.launchFlags; mode == "" && (o.cont || o.resume.set) && lf.levelsOff() {
+		if info, err := findSession(ctx, link, sid); err == nil && info.Config["proactivity_level"] == "ask" && info.Config["permission_mode"] == "auto" {
+			mode, lf.proactivityNote = "default", resumedInsteadOfAuto("default")
+		}
+	}
 	if mode != "" {
 		changes["permission_mode"] = mode
 	}

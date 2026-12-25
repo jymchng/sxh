@@ -433,3 +433,59 @@ func TestGoalDeferralRestorePaused(t *testing.T) {
 		t.Fatalf("paused goal after the restart: %+v, %v, timer %s", g, err, r.armed())
 	}
 }
+
+// OWN-120: the streak of re-prompts after unevaluated turns is stored
+// with the goal: after a restart the pending re-prompt fires when it
+// was due, and the count goes on (the third failure after two retries
+// is the last one, the fourth pauses the goal).
+func TestGoalRepromptStreakSurvivesRestart(t *testing.T) {
+	ctx := context.Background()
+	d := newDeferHarness(t, Config{})
+	d.svc.deps.Rand = func() float64 { return 0 }
+	d.set("ship it", 0)
+	if out := d.fail("trn_1", CodeOverloaded); out != OutcomeRetry {
+		t.Fatalf("first failure: %s", out)
+	}
+	stored, _ := d.store.Get(ctx, "ses_1")
+	if st := stored.State; st == nil || st.Retries != 1 || !st.RetryAt.Equal(d.now.Add(time.Minute)) || st.RetryCause == "" {
+		t.Fatalf("stored streak: %+v", st)
+	}
+	d.advance(20 * time.Second)
+	r := d.restarted(t, true)
+	r.svc.deps.Rand = func() float64 { return 0 }
+	if got := r.armed(); got != time.Minute {
+		t.Fatalf("re-prompt armed after the restart: %s", got)
+	}
+	if out := r.svc.FireReprompt(ctx, "ses_1", stored.State.RetryCause); out != OutcomeCheckin {
+		t.Fatalf("restored re-prompt: %s", out)
+	}
+	stored, _ = r.store.Get(ctx, "ses_1")
+	if st := stored.State; st == nil || st.Retries != 1 || !st.RetryAt.IsZero() {
+		t.Fatalf("stored streak after the re-prompt: %+v", st)
+	}
+	// The count goes on: 5 min, then 15 min, then the pause.
+	if out := r.fail("trn_2", CodeOverloaded); out != OutcomeRetry || r.armed() != 5*time.Minute {
+		t.Fatalf("second failure: %s, armed %s", out, r.armed())
+	}
+	r2 := r.restarted(t, true)
+	r2.svc.deps.Rand = func() float64 { return 0 }
+	r2.svc.FireReprompt(ctx, "ses_1", "x")
+	if out := r2.fail("trn_3", CodeOverloaded); out != OutcomeRetry || r2.armed() != 15*time.Minute {
+		t.Fatalf("third failure: %s, armed %s", out, r2.armed())
+	}
+	r3 := r2.restarted(t, true)
+	r3.svc.FireReprompt(ctx, "ses_1", "x")
+	if out := r3.fail("trn_4", CodeOverloaded); out != OutcomePaused {
+		t.Fatalf("fourth failure: %s, want the pause", out)
+	}
+	// An evaluated turn ends the streak, and nothing of it stays stored.
+	n := newDeferHarness(t, Config{})
+	n.answers = []string{`{"ok": false, "reason": "not yet"}`}
+	n.set("ship it", 0)
+	n.fail("trn_1", CodeOverloaded)
+	n.svc.FireReprompt(ctx, "ses_1", "x")
+	n.end("trn_2")
+	if stored, _ := n.store.Get(ctx, "ses_1"); stored.State != nil {
+		t.Fatalf("state after an evaluated turn: %+v", stored.State)
+	}
+}

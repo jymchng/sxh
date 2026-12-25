@@ -75,6 +75,12 @@ func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string
 			return err.Error()
 		}
 	}
+	if on, ok := req["proactivity"].(bool); ok && on {
+		// The host turns proactivity levels on (Claude Code's `lBl`).
+		c.mu.Lock()
+		c.levels = true
+		c.mu.Unlock()
+	}
 	if hooks, ok := req["hooks"].(map[string]any); ok && len(hooks) > 0 {
 		if err := c.registerHooks(ctx, hooks); err != nil {
 			return err.Error()

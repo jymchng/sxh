@@ -1873,6 +1873,10 @@ recorded as user installs, and the workspace's sessions get
 `extensions.reloaded` with `reason: "plugin_user_enabled_install"` and
 `installed`, the list of plugin ids. The pass runs in the background and
 delays no session.
+Nothing is fetched while another process fetches into the same plugins
+directory (a lock file there), nor for a workspace whose project or local
+settings set an environment variable a folder may not set freely or an
+`AWS_` one, as in Claude Code.
 
 ### Plugin dependencies
 

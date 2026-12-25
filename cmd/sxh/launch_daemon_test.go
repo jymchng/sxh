@@ -163,3 +163,78 @@ func TestLaunchEnvAgainstDaemon(t *testing.T) {
 		t.Fatalf("after resume: %q %s", got, warn.String())
 	}
 }
+
+// OWN-120: --proactivity against a real daemon. A new session gets the
+// level and the mode it chooses; a resumed session at the ask level
+// that was stored in auto mode goes on in manual mode, with Claude
+// Code's note, when levels are off in this start.
+func TestProactivityStartAndResume(t *testing.T) {
+	ws := t.TempDir()
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "level-test", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := func(sid string) map[string]string {
+		t.Helper()
+		var s struct {
+			Config map[string]string `json:"config"`
+		}
+		if err := link.Call(ctx, "session.get", map[string]any{"session_id": sid}, &s); err != nil {
+			t.Fatal(err)
+		}
+		return s.Config
+	}
+	start := func(args ...string) (*options, string) {
+		t.Helper()
+		o, err := parseFlags(append(args, "--workspace", ws), &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, done := o.launchFlags.before(o); done {
+			t.Fatalf("before: %d", code)
+		}
+		sid, code, err := selectSession(ctx, link, selection{name: o.name, workspace: ws, gate: caps.Gate, untrustedOK: true}, nil, &bytes.Buffer{})
+		if err != nil || code != exitOK {
+			t.Fatalf("session: %d %v", code, err)
+		}
+		if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+			t.Fatalf("applySessionFlags exit %d", code)
+		}
+		if code := applyLaunchConfig(ctx, link, caps, sid, o, &bytes.Buffer{}); code != 0 {
+			t.Fatalf("applyLaunchConfig exit %d", code)
+		}
+		return o, sid
+	}
+	_, sid := start("--proactivity", "proactive")
+	if c := config(sid); c["proactivity_level"] != "proactive" || (c["permission_mode"] != "auto" && c["permission_mode"] != "acceptEdits") {
+		t.Fatalf("proactive: %v", c)
+	}
+	_, sid = start("--proactivity", "ask")
+	c := config(sid)
+	if c["proactivity_level"] != "ask" || (c["permission_mode"] != "auto" && c["permission_mode"] != "default") {
+		t.Fatalf("ask: %v", c)
+	}
+	if c["permission_mode"] != "auto" {
+		t.Skip("auto mode is off in this daemon: nothing to resume from")
+	}
+	// The same session resumed with levels off.
+	t.Setenv("CLAUDE_CODE_DISABLE_PROACTIVITY", "1")
+	o, err := parseFlags([]string{"--resume", sid, "--workspace", ws}, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+		t.Fatalf("resume: exit %d", code)
+	}
+	want := "Resumed in manual mode instead of auto: this session is set to ask before each file edit, and auto mode alone would not. Press shift+tab to switch modes."
+	if n := launchNotices(o); config(sid)["permission_mode"] != "default" || len(n) != 1 || n[0] != want {
+		t.Fatalf("resumed: mode %q, notices %q", config(sid)["permission_mode"], n)
+	}
+}

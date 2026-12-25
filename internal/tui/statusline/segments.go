@@ -54,7 +54,7 @@ func init() {
 			return "", ""
 		}
 		if c.S != nil {
-			if !defaultMode(c.S.PermissionMode()) {
+			if !defaultMode(c.S.PermissionMode()) || levelsOn(c) {
 				return "", ""
 			}
 			if st, ok := c.S.Ext(ExtCommand).(*CommandState); ok && st != nil {
@@ -88,6 +88,12 @@ const BypassIndicator = "bypass permissions on"
 
 // defaultMode reports the default (manual) permission mode; "" is a
 // session whose mode was never set.
+// levelsOn reports a session with a proactivity level (session config
+// proactivity_level; feature proactivity_level).
+func levelsOn(c Ctx) bool {
+	return c.S != nil && c.S.Config("proactivity_level") != ""
+}
+
 func defaultMode(mode string) bool {
 	return mode == "" || mode == "default" || mode == "manual"
 }
@@ -140,7 +146,9 @@ func modeSegment(c Ctx) (string, string) {
 	}
 	detail := ""
 	// A mod's band or pane holding the keys drops the hint (capture 18).
-	if k := c.key("app:cycleMode", "shift+tab"); k != "" && !defaultMode(mode) && c.gate("session_configure") && c.Val("mods.focus") == "" {
+	// With proactivity levels on (--proactivity), Claude Code 2.1.337
+	// draws no cycle hint after the mode (footer `rc === "cycle" && !ed`).
+	if k := c.key("app:cycleMode", "shift+tab"); k != "" && !defaultMode(mode) && c.gate("session_configure") && c.Val("mods.focus") == "" && !levelsOn(c) {
 		detail = c.Theme.Render(theme.Subtle, "("+k+" to cycle)")
 	}
 	return c.Theme.Render(tok, glyph+" "+text), detail
