@@ -195,6 +195,9 @@ type AgentsModule struct {
 	results map[string]string
 	// prompts caches the input of turns, by turn id (turnPrompt).
 	prompts map[string]string
+	// rest keeps the history facts of the sessions at rest for the hub
+	// reads (agents_hubcache.go).
+	rest hubRestCache
 	// titles is the state of the session titles (session_title.go).
 	titles titleState
 	// namer is the state of the background sessions' names

@@ -177,6 +177,9 @@ func (m *AgentsModule) loadHubState(ctx context.Context, list []*session.Session
 	if d.queuedIn, err = m.hubQueuedPrompts(ctx); err != nil {
 		return err
 	}
+	if d.shellSessions, err = m.hubShellSessions(ctx); err != nil {
+		return err
+	}
 	d.busy = hubBusy(list, d)
 	d.jobStates = m.s.jobStateSource()
 	return nil
@@ -228,7 +231,9 @@ func (m *AgentsModule) hubStateOf(ctx context.Context, s *session.Session, d *hu
 	if f.ActiveTurn || f.Shell != nil || f.StartError != "" || f.HubHolder || f.TurnID == "" {
 		return
 	}
-	f.BackgroundShells = m.backgroundShells(ctx, s.ID)
+	if d.shellSessions == nil || d.shellSessions[s.ID] {
+		f.BackgroundShells = m.backgroundShells(ctx, s.ID)
+	}
 	if f.QueuedTurns > 0 || s.Kind == session.KindSubagent || d.jobStates == nil {
 		return
 	}

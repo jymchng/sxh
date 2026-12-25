@@ -81,6 +81,9 @@ type jobTrack struct {
 type jobTracker struct {
 	mu sync.Mutex
 	m  map[string]*jobTrack
+	// files: the state.json of the sessions without a track, as last
+	// read (hubJobState).
+	files map[string]jobFile
 }
 
 // with runs f on the session's track under the lock.
@@ -463,7 +466,44 @@ func (m *Module) hubJobState(ctx context.Context, sessionID, turnID string) (age
 	if ok || known || !m.layout.Valid() {
 		return out, ok
 	}
-	b, err := os.ReadFile(filepath.Join(m.layout.Job(runtimedir.SessionShort(sessionID)), "state.json"))
+	// The file of a session this daemon wrote nothing for yet. An
+	// overview asks for every such session, every time: the answer is
+	// kept until the file changes (its size or its time), so a read
+	// costs one stat (OWN-121).
+	path := filepath.Join(m.layout.Job(runtimedir.SessionShort(sessionID)), "state.json")
+	fi, err := os.Stat(path)
+	if err != nil {
+		return out, false
+	}
+	m.jobs.mu.Lock()
+	if f, hit := m.jobs.files[sessionID]; hit && f.size == fi.Size() && f.mod.Equal(fi.ModTime()) {
+		m.jobs.mu.Unlock()
+		return f.facts, f.ok
+	}
+	m.jobs.mu.Unlock()
+	out, ok = readJobFile(path)
+	m.jobs.mu.Lock()
+	if m.jobs.files == nil {
+		m.jobs.files = map[string]jobFile{}
+	}
+	m.jobs.files[sessionID] = jobFile{size: fi.Size(), mod: fi.ModTime(), facts: out, ok: ok}
+	m.jobs.mu.Unlock()
+	return out, ok
+}
+
+// jobFile is what a state.json said when it had this size and time.
+type jobFile struct {
+	size  int64
+	mod   time.Time
+	facts agents.JobFacts
+	ok    bool
+}
+
+// readJobFile reads the job state a state.json holds (ok false: none,
+// or the working state of a turn that no longer runs).
+func readJobFile(path string) (agents.JobFacts, bool) {
+	var out agents.JobFacts
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return out, false
 	}
