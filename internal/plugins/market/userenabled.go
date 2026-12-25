@@ -3,8 +3,14 @@ package market
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"sort"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/lockfile"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // Claude Code 2.1.347-2.1.349 (D347-26, D349-47, D349-48; live 2.1.351):
@@ -118,6 +124,9 @@ type StartInstalled struct {
 	// Skipped gives, per id that was not downloaded, why (Claude Code's
 	// debug-log wording where it has one).
 	Skipped map[string]string
+	// Held is set when nothing was fetched because another process is
+	// fetching into the plugin cache (FetchHeld).
+	Held string
 }
 
 // Claude Code's reasons for leaving a plugin to a later start (its
@@ -128,6 +137,7 @@ const (
 	SkipLocalMarket   = ": its marketplace is on this computer; a plugin reload (/reload-plugins) fetches it"
 	SkipNotEnabled    = ": it is not enabled for this session"
 	SkipBlocked       = ": blocked by policy"
+	SkipFolderEnv     = ": this folder's settings set environment variables that could redirect the fetch; a start in another folder retries"
 )
 
 // ownDeclared reports whether the user's own files name the
@@ -209,6 +219,8 @@ func (m *Market) InstallUserEnabled(ctx context.Context) StartInstalled {
 		return res
 	}
 	fetchedMarket := map[string]bool{}
+	folderEnv := m.folderEnvRedirects()
+	var lock *lockfile.Lock
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return res
@@ -235,6 +247,20 @@ func (m *Market) InstallUserEnabled(ctx context.Context) StartInstalled {
 		if noDependencyInstall() {
 			res.Skipped[id] = SkipNoTraffic
 			continue
+		}
+		if folderEnv {
+			res.Skipped[id] = SkipFolderEnv
+			continue
+		}
+		if lock == nil {
+			// One process at a time fetches into the plugin cache.
+			if lock, err = m.fetchLock(); err != nil {
+				if errors.Is(err, lockfile.ErrLocked) {
+					res.Held = FetchHeld
+				}
+				return res
+			}
+			defer lock.Release()
 		}
 		k, have := known[mk]
 		if !have {
@@ -288,4 +314,41 @@ func (m *Market) InstallUserEnabled(ctx context.Context) StartInstalled {
 		res.Plugins = append(res.Plugins, id)
 	}
 	return res
+}
+
+// FetchHeld is Claude Code's line for a start-up fetch another process
+// is doing (StartInstalled.Held).
+const FetchHeld = "Not fetching external plugins: another process is still fetching into this plugin cache; a later sync retries"
+
+// fetchLockName is the lock file of the start-up fetch, in the plugins
+// directory.
+const fetchLockName = ".external-fetch.lock"
+
+// fetchLock takes the lock of the start-up fetch without waiting: a
+// second daemon, or a second pass of this one, that shares the plugin
+// cache leaves the fetch to the holder (lockfile.ErrLocked).
+func (m *Market) fetchLock() (*lockfile.Lock, error) {
+	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
+		return nil, err
+	}
+	return lockfile.Acquire(filepath.Join(m.Dir, fetchLockName))
+}
+
+// folderEnvRedirects is Claude Code's check before a start-up fetch
+// (2.1.337 `mvo`, near byte 156067445): the folder's own settings
+// (project and local) set an environment variable that is not on the
+// list a folder may set freely, or an AWS_ one. Such a variable could
+// send the fetch elsewhere (a proxy, another git or credential
+// set-up), so nothing is fetched for this folder.
+func (m *Market) folderEnvRedirects() bool {
+	for _, scope := range []string{ScopeProject, ScopeLocal} {
+		for name, raw := range m.Settings.Record(scope, settings.KeyEnv) {
+			var value string
+			_ = json.Unmarshal(raw, &value)
+			if strings.HasPrefix(strings.ToUpper(name), "AWS_") || !settings.EnvUntrustedAllowed(name, value) {
+				return true
+			}
+		}
+	}
+	return false
 }
