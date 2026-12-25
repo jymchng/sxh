@@ -639,6 +639,13 @@ session grants > workspace grants > settings allow rules > configuration
 rules > default effect; within a grant or configuration layer the most
 specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evaluation-order)).
 
+- `ide.diff.open {approval_id, ide_name?, running_in_windows?}` → `{opened, ide_name?, tab_name?, reason?}`
+  (feature `ide_diff`, role approver): shows the pending `Edit` or `Write` of an approval as a diff in
+  the session's connected editor; what the person does there answers the approval (decider `ide`,
+  changed text through `updated_input`); events `ide.diff_opened`, `ide.diff_closed`. Feature
+  `ide_diagnostics`: the editor's new problems after an edit reach the model as the notice
+  `ide_diagnostics` ([ide](protocol/ide.md)).
+
 ### settings
 Area page: [protocol/settings.md](protocol/settings.md); file format and
 keys: [config.md](config.md). Capabilities: `settings`, `settings.validation` (`validation_errors`).
