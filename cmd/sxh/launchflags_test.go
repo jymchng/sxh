@@ -365,6 +365,52 @@ func TestVersionPolicyRefusal(t *testing.T) {
 	}
 }
 
+// OWN-121: `sxh agents` is a launch: its version policy is the launch
+// gate's (no check before anything else, which cost a child process at
+// every start), and the refusal still comes first, alone, before the
+// command's own errors and before any UI. Its --json listing and its
+// help are plain commands.
+func TestAgentsVersionPolicyGoesThroughTheGate(t *testing.T) {
+	root := rootCommand()
+	for line, want := range map[string]bool{"agents": true, "agents --cwd /x": true, "agents --json": false,
+		"agents --help": false, "mcp list": false, "doctor": false} {
+		p, err := root.Parse(strings.Fields(line))
+		if err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+		if got := launchesUI(p); got != want {
+			t.Errorf("launchesUI(%q) = %v, want %v", line, got, want)
+		}
+	}
+
+	old := versionPolicy
+	checks := 0
+	versionPolicy = func() string {
+		checks++
+		return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)."
+	}
+	t.Cleanup(func() { versionPolicy = old })
+	f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldErr := os.Stderr
+	os.Stderr = f
+	code := dispatch([]string{"agents", "--permission-mode", "nope"})
+	os.Stderr = oldErr
+	_ = f.Close()
+	out, _ := os.ReadFile(f.Name())
+	if code != exitError || checks != 1 {
+		t.Fatalf("exit %d after %d checks, want %d after 1", code, checks, exitError)
+	}
+	if got := string(out); strings.Count(got, "older than the minimum version") != 1 || strings.Contains(got, "is invalid") {
+		t.Fatalf("stderr %q, want the refusal alone", got)
+	}
+	if launchGate != nil {
+		t.Fatal("the gate outlived its launch")
+	}
+}
+
 // CONF-159: the deep-link launch options: --deep-link-cwd-b64 is the
 // workspace, --deep-link-origin shows Claude Code's notice.
 func TestDeepLinkOptions(t *testing.T) {

@@ -141,6 +141,29 @@ func TestAutoUpdate(t *testing.T) {
 	}
 }
 
+// OWN-121: when the environment, the global configuration or the build
+// turns the updater off, the settings are not read: reading them runs a
+// child process (`sxh-daemon updater-settings`) at every start.
+func TestAutoUpdateOffReadsNoSettings(t *testing.T) {
+	autoUpdateEnv(t, &UpdaterSettings{})
+	reads := 0
+	ReadUpdaterSettings = func(context.Context, string) (*UpdaterSettings, error) {
+		reads++
+		return &UpdaterSettings{}, nil
+	}
+	t.Setenv("DISABLE_AUTOUPDATER", "1")
+	if r := AutoUpdate(context.Background()); r.Status != AutoUpdateDisabled || r.Disabled != "DISABLE_AUTOUPDATER" || reads != 0 {
+		t.Fatalf("off by the environment: %+v after %d reads of the settings", r, reads)
+	}
+	// A development build (no release commit).
+	t.Setenv("DISABLE_AUTOUPDATER", "")
+	lastAutoUpdate = time.Time{}
+	version.Commit = ""
+	if r := AutoUpdate(context.Background()); r.Status != AutoUpdateDisabled || reads != 0 {
+		t.Fatalf("a development build: %+v after %d reads of the settings", r, reads)
+	}
+}
+
 func TestAutoUpdateOff(t *testing.T) {
 	autoUpdateEnv(t, &UpdaterSettings{})
 	env := map[string]string{}
