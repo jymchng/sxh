@@ -179,12 +179,16 @@ func classifyInterruption(code string) (kind, cause string) {
 }
 
 // streak is a goal's run of re-prompts (Claude Code's
-// goalInterruptionStreak and pendingGoalReprompt). It lives in memory.
+// goalInterruptionStreak and pendingGoalReprompt). Its count and the
+// pending re-prompt are stored with the goal (DeferralState) and read
+// back when the daemon starts (Restore).
 type streak struct {
 	setAt     time.Time
 	retries   int
 	announced string
-	stop      func() // pending re-prompt
+	stop      func()    // pending re-prompt
+	at        time.Time // when it is due
+	cause     string    // its cause sentence
 }
 
 // resetStreak is y$o: the pending re-prompt is cancelled and the streak
@@ -320,6 +324,12 @@ func (s *Service) pauseInterrupted(ctx context.Context, g *Goal, end TurnEnd, ca
 
 // armReprompt is M1l/L: the re-prompt fires after delay.
 func (s *Service) armReprompt(g *Goal, causeText string, delay time.Duration) {
+	s.armRepromptAt(g, causeText, s.now().Add(delay), delay)
+}
+
+// armRepromptAt arms the re-prompt due at the given time, delay from
+// now.
+func (s *Service) armRepromptAt(g *Goal, causeText string, at time.Time, delay time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.streaks[g.SessionID]
@@ -330,6 +340,7 @@ func (s *Service) armReprompt(g *Goal, causeText string, delay time.Duration) {
 		st.stop()
 	}
 	sessionID, setAt, cond := g.SessionID, g.SetAt, g.Condition
+	st.at, st.cause = at, causeText
 	st.stop = s.deps.AfterFunc(delay, func() {
 		s.deps.Go(func(ctx context.Context) { s.fireReprompt(ctx, sessionID, setAt, cond, causeText) })
 	})
@@ -354,7 +365,11 @@ func (s *Service) fireReprompt(ctx context.Context, sessionID string, setAt time
 	}
 	s.mu.Unlock()
 	g, err := s.deps.Store.Get(ctx, sessionID)
-	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() || s.checkinInterval(sessionID) == 0 {
+	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond {
+		return OutcomeNoGoal
+	}
+	defer s.saveState(ctx, g) // the pending re-prompt is spent or armed again
+	if g.Paused() || s.checkinInterval(sessionID) == 0 {
 		return OutcomeNoGoal
 	}
 	if s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sessionID) {
