@@ -32,7 +32,8 @@ func TestHubOpensWithTheRowsTheClientKnows(t *testing.T) {
 		t.Fatalf("opening the hub asked %d overviews before its first frame, want 0", got-n)
 	}
 	f.has("refactor parser", "docs sweep", "1 awaiting input")
-	f.lacks("Loading sessions", "refreshing…")
+	f.lacks("Loading sessions")
+	f.lacks("refreshing…")
 	if !f.hub().Seeded() {
 		t.Fatal("the rows are not marked as the client's own")
 	}
@@ -51,12 +52,13 @@ func TestHubOpensWithTheRowsTheClientKnows(t *testing.T) {
 	}
 }
 
-// ← asks for the overview with the key (TestTUI5HubOpenLeftAndLeave
-// waits for a frame): one request, the rows without a frame in between.
-func TestHubLeftArrowAsksAtOnce(t *testing.T) {
+// Opening the hub asks for the overview with its own command, not one
+// frame later (a frame is at least anim.MinInterval away): one request,
+// and the rows without a frame in between.
+func TestHubOpenAsksWithoutAFrame(t *testing.T) {
 	f := hubFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.key("left")
+	f.run(f.m.openHub(false), 0)
 	if got := len(f.link.CallsTo("session.overview")); got != 1 {
 		t.Fatalf("overviews with the key = %d, want 1", got)
 	}
@@ -77,7 +79,8 @@ func TestHubRootOpensWithTheLaunchRows(t *testing.T) {
 	f.m.o.HubOverview = pre
 	f.m.openHub(true)
 	f.has("refactor parser", "docs sweep", "1 awaiting input")
-	f.lacks("Loading sessions", "refreshing…")
+	f.lacks("Loading sessions")
+	f.lacks("refreshing…")
 	if got := len(f.link.CallsTo("session.overview")); got != 1 {
 		t.Fatalf("overviews before the first frame = %d, want the launch's 1", got)
 	}

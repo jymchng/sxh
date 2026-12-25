@@ -371,9 +371,7 @@ func TestTUI5HubMovesTheOriginSessionToTheBackground(t *testing.T) {
 		if withTalk {
 			announcedUser(f, "turn-1", "hello")
 		}
-		if cmd := f.m.openHub(false); cmd != nil {
-			cmd()
-		}
+		f.run(f.m.openHub(false), 0)
 		cfg := f.link.CallsTo("session.configure")
 		if !withTalk {
 			if len(cfg) != 0 {
