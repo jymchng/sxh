@@ -456,3 +456,52 @@ func TestIDEDiff(t *testing.T) {
 	}
 	_ = d
 }
+
+// TestIDEDiffOtherSessionPrompt: a prompt of another session does not
+// close the diff an edit waits with. Closing the tab accepts the edit,
+// so closeAllDiffTabs would approve it with nobody there.
+func TestIDEDiffOtherSessionPrompt(t *testing.T) {
+	t.Parallel()
+	e, editor, sid := ideEnv(t, "sse", nil)
+	ctx := context.Background()
+	n := filepath.Join(e.ws, "n.txt")
+	// Another session with the same editor.
+	other := e.session(e.c, "admin")
+	doc, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"ide": editor.Server("sse")}})
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": other, "mcp_config": string(doc)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hello"}})
+	first := e.submit(other, "warm up")
+	e.waitTurn(other, first.ID)
+	waitFor(t, "the other session closes left-over tabs", func() bool { return len(editor.CallsOf("closeAllDiffTabs")) == 1 })
+
+	args, _ := json.Marshal(map[string]any{"file_path": n, "content": "one\n"})
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: args},
+		fake.TextStep{Chunks: []string{"hello"}},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	tr := e.submit(sid, "go")
+	var ap client.Approval
+	waitFor(t, "the prompt", func() bool { ap = pendingApproval(t, e, sid); return ap.Tool == "Write" })
+	if err := e.c.Do(ctx, "ide.diff.open", map[string]any{"approval_id": ap.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d := <-editor.Diffs
+	before := len(editor.CallsOf("closeAllDiffTabs"))
+	second := e.submit(other, "meanwhile")
+	e.waitTurn(other, second.ID)
+	time.Sleep(200 * time.Millisecond)
+	if got := len(editor.CallsOf("closeAllDiffTabs")); got != before {
+		t.Errorf("another session's prompt closed every diff tab (%d calls, before %d)", got, before)
+	}
+	if got := pendingApproval(t, e, sid); got.ID != ap.ID {
+		t.Errorf("the edit no longer waits: %+v", got)
+	}
+	if _, err := os.Stat(n); err == nil {
+		t.Error("the edit was written")
+	}
+	d.Reject()
+	e.waitTurn(sid, tr.ID)
+}

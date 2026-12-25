@@ -76,6 +76,29 @@ type ideEditor struct {
 	mu       sync.Mutex
 	trackers map[string]*ide.Tracker // session id
 	diffs    map[string]*ideDiff     // approval id
+	// tabs is held while every diff tab is closed, and taken by a new
+	// diff before its tab opens: see closeTabs.
+	tabs sync.Mutex
+}
+
+// closeTabs closes the editor's left-over diff tabs, unless the daemon
+// shows a diff of any session: sessions (and subagents) share an editor,
+// closeAllDiffTabs closes the tabs of all of them, and a closed tab
+// accepts its edit. The prompt of one session must not approve the edit
+// another one waits with. A diff is in e.diffs before it takes tabs, so
+// it is seen here, or its tab opens after the close.
+func (e *ideEditor) closeTabs(call ide.Caller) {
+	e.tabs.Lock()
+	defer e.tabs.Unlock()
+	e.mu.Lock()
+	n := len(e.diffs)
+	e.mu.Unlock()
+	if n > 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _ = call(ctx, ide.ToolCloseAllDiffTabs, map[string]any{})
 }
 
 type ideDiff struct {
@@ -260,12 +283,7 @@ func (m *Module) ideTurnStart(ctx context.Context, t application.TurnStart) (app
 		tr.Reset()
 	}
 	if key, _, ok := m.ideServer(ctx, t.SessionID); ok {
-		call := m.ideCaller(key)
-		go func() {
-			cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_, _ = call(cctx, ide.ToolCloseAllDiffTabs, map[string]any{})
-		}()
+		go e.closeTabs(m.ideCaller(key))
 	}
 	return application.TurnStartDecision{}, nil
 }
@@ -455,6 +473,9 @@ func (m *Module) IDEDiffOpen(ctx context.Context, approvalID, ideName string, ed
 // ideRunDiff waits for the editor's answer and applies it.
 func (m *Module) ideRunDiff(ctx context.Context, d *ideDiff, call ide.Caller, tool, editorPath, given, old, proposed string) {
 	e := m.ideEd()
+	// A close of every tab that is under way ends first (closeTabs).
+	e.tabs.Lock()
+	e.tabs.Unlock() //nolint:staticcheck // waits, guards nothing
 	content, err := call(ctx, ide.ToolOpenDiff, map[string]any{
 		"old_file_path": editorPath, "new_file_path": editorPath, "new_file_contents": proposed, "tab_name": d.tab,
 	})

@@ -1424,5 +1424,9 @@ In sxh the daemon holds it (the session's MCP server `ide`), so:
   prompt shows its own diff again (`ide.diff_closed`, outcome `failed`).
   Claude Code keeps the "Opened changes in" title with no diff;
 - `ide_connected` carries the daemon's pid, not the terminal's;
+- `closeAllDiffTabs` at the start of a prompt is left out while the
+  daemon shows a diff of any session: a closed tab accepts its edit, and
+  sessions share an editor, so one session's prompt would approve the
+  edit another one waits with (`TestIDEDiffOtherSessionPrompt`);
 - a session with no terminal attached still gets the editor's new
   diagnostics after an edit.
