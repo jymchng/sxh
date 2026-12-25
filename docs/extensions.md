@@ -661,8 +661,10 @@ resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`
 (`ReadMcpResourceDirTool` is offered too and, as in Claude Code 2.1.339,
 answers that directory listing is not enabled).
 
-Not supported: sampling (the request is answered with "method not
-supported"). A channel server answers permission prompts only when
+Sampling is not offered, as in Claude Code: the client declares the
+`roots` and `elicitation` capabilities only, and a server's
+`sampling/createMessage` is answered with the error -32601 "Method not
+found". A channel server answers permission prompts only when
 `daemon.mcp.channelPermissionRelay` is `true` (default off). The `ws`
 transport and OAuth client secrets (`sxh mcp add --client-secret`) are
 supported.

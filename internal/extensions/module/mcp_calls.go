@@ -683,7 +683,7 @@ func (m *Module) interactionsModule() *interactions.Module {
 // onMCPRequest answers a server's elicitation/create.
 func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method string, params json.RawMessage) (any, error) {
 	if method != mcp.MethodElicit {
-		return nil, &mcp.RPCError{Code: -32601, Message: "method not supported by sxh: " + method}
+		return nil, &mcp.RPCError{Code: -32601, Message: "Method not found"}
 	}
 	var p struct {
 		Mode            string          `json:"mode"`
