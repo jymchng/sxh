@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -854,6 +855,14 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		// The shell that started sxh restricts the person's own
 		// configuration: the session keeps that (it cannot be cleared).
 		c["restrict_personal_config"] = "true"
+		// What the program that started sxh says about the person's
+		// own files (words only; the daemon checks them again).
+		if fix := personalConfigFix(envx.Get("CLAUDE_CODE_PERSONAL_CONFIG_FIX")); fix != "" {
+			c["personal_config_fix"] = fix
+		}
+		if off := personalHooksOff(envx.Get("CLAUDE_CODE_PERSONAL_HOOKS_OFF")); off != "" {
+			c["personal_hooks_off"] = off
+		}
 	}
 	if len(f.pluginDirsPerson) > 0 && f.personFeature && !f.sdkHosted() {
 		c["plugin_dirs_person"] = strings.Join(f.pluginDirsPerson, "\n")
@@ -873,6 +882,35 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		}
 	}
 	return c
+}
+
+// personalConfigFix is Claude Code's reading of
+// CLAUDE_CODE_PERSONAL_CONFIG_FIX: trimmed, at most 300 characters, no
+// control characters ("" otherwise).
+func personalConfigFix(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) > 300 {
+		return ""
+	}
+	for _, r := range v {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			return ""
+		}
+	}
+	return v
+}
+
+// personalHooksOff is Claude Code's reading of
+// CLAUDE_CODE_PERSONAL_HOOKS_OFF: "" for unset and the "no" values,
+// "retry", "fix" or "launch" as written, "host" for anything else.
+func personalHooksOff(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "", "none", "0", "false", "no", "off":
+		return ""
+	case "retry", "fix", "launch":
+		return v
+	}
+	return "host"
 }
 
 // sdkHosted reports a run that another program drives over the SDK
@@ -1063,6 +1101,8 @@ var configFlags = map[string]string{
 	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
 	"plugin_dirs_person":       "--plugin-dir",
 	"restrict_personal_config": "CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG",
+	"personal_config_fix":      "CLAUDE_CODE_PERSONAL_CONFIG_FIX",
+	"personal_hooks_off":       "CLAUDE_CODE_PERSONAL_HOOKS_OFF",
 }
 
 // flagNames lists the options of a configuration change, for errors.

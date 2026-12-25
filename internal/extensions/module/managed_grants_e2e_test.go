@@ -289,7 +289,9 @@ func TestPluginDirTrustUnderManagedRulesOnly(t *testing.T) {
 		// enabled for the project: naming its folder (or the folder of
 		// plugins) in the key, even from a person's terminal, does not
 		// make it a --plugin-dir plugin. Last: it trusts the workspace.
-		e.trust.trust(e.ws)
+		if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+			t.Fatal(err)
+		}
 		sid := newSession()
 		proj := filepath.Join(e.ws, ".sxh", "plugins", "proj")
 		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs_person": proj + "\n" + filepath.Dir(proj)}, "tty"); err != nil {

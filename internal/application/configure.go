@@ -313,6 +313,8 @@ func (s *Services) registerCoreValidators() {
 		return fmt.Errorf(`exclude_dynamic_sections must be "true" or "false"`)
 	})
 	s.RegisterConfigValidator(ConfigRestrictPersonal, validateRestrictPersonal)
+	s.RegisterConfigValidator(ConfigPersonalConfigFix, validatePersonalFix)
+	s.RegisterConfigValidator(ConfigPersonalHooksOff, validatePersonalHooksOff)
 	s.RegisterConfigValidator(ConfigEntrypoint, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
 		case "", EntrypointInteractive, EntrypointHeadless:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"unicode"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -42,7 +43,37 @@ const (
 	// ConfigRestrictPersonal is the session key: "true", set once.
 	// Feature "restrict_personal_config".
 	ConfigRestrictPersonal = "restrict_personal_config"
+	// ConfigPersonalConfigFix and ConfigPersonalHooksOff carry
+	// CLAUDE_CODE_PERSONAL_CONFIG_FIX (what the program that started
+	// the session tells the person to do about their own files: at most
+	// 300 characters, no control characters) and
+	// CLAUDE_CODE_PERSONAL_HOOKS_OFF ("retry", "fix", "launch" or
+	// "host": why that program kept the person's hooks out) from the
+	// environment the client was started in. They only change words
+	// the session shows (internal/extensions/module/personal_loadcheck.go).
+	ConfigPersonalConfigFix = "personal_config_fix"
+	ConfigPersonalHooksOff  = "personal_hooks_off"
 )
+
+func validatePersonalFix(_ context.Context, c ConfigCheck) error {
+	if len(c.Value) > 300 {
+		return fmt.Errorf("%w: %s is longer than 300 characters", ErrInvalidConfig, ConfigPersonalConfigFix)
+	}
+	for _, r := range c.Value {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			return fmt.Errorf("%w: %s holds a control character", ErrInvalidConfig, ConfigPersonalConfigFix)
+		}
+	}
+	return nil
+}
+
+func validatePersonalHooksOff(_ context.Context, c ConfigCheck) error {
+	switch c.Value {
+	case "", "retry", "fix", "launch", "host":
+		return nil
+	}
+	return fmt.Errorf(`%w: %s must be "retry", "fix", "launch" or "host"`, ErrInvalidConfig, ConfigPersonalHooksOff)
+}
 
 // CloudAgentPersonalConfigText is Claude Code's refusal of a cloud agent
 // under the restriction.

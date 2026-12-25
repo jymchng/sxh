@@ -558,3 +558,40 @@ func TestRestrictPersonalConfigKey(t *testing.T) {
 		t.Error("not sent for SXH_RESTRICT_PERSONAL_CONFIG=true")
 	}
 }
+
+// TestPersonalConfigWords (OWN-120): CLAUDE_CODE_PERSONAL_CONFIG_FIX and
+// CLAUDE_CODE_PERSONAL_HOOKS_OFF are read as Claude Code 2.1.337 reads
+// them (`d6t`, `Z6d`) and go to the session only with the restriction.
+func TestPersonalConfigWords(t *testing.T) {
+	for in, want := range map[string]string{"": "", " none ": "", "0": "", "off": "", "Retry": "retry", "fix": "fix", "launch": "launch", "1": "host", "anything": "host"} {
+		if got := personalHooksOff(in); got != want {
+			t.Errorf("personalHooksOff(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := personalConfigFix("  Ask the help desk.  "); got != "Ask the help desk." {
+		t.Errorf("fix = %q", got)
+	}
+	if personalConfigFix(strings.Repeat("x", 301)) != "" || personalConfigFix("two\nlines") != "" {
+		t.Error("an unusable fix text was kept")
+	}
+	keys := func() map[string]any {
+		t.Helper()
+		o, err := parseFlags([]string{"-p", "go"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.restrictFeature = true
+		return o.sessionConfig(0)
+	}
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_PERSONAL_CONFIG_FIX", "Ask the help desk.")
+	t.Setenv("CLAUDE_CODE_PERSONAL_HOOKS_OFF", "retry")
+	if c := keys(); c["personal_config_fix"] != nil || c["personal_hooks_off"] != nil {
+		t.Errorf("sent without the restriction: %v", c)
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	if c := keys(); c["personal_config_fix"] != "Ask the help desk." || c["personal_hooks_off"] != "retry" {
+		t.Errorf("with the restriction: %v %v", c["personal_config_fix"], c["personal_hooks_off"])
+	}
+}

@@ -1425,18 +1425,31 @@ gave the reason; sxh runs other models too and says `The model's reason`.
   them. This is a best guess on the strict side: when in doubt sxh
   grants nothing.
 - **`CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG`** is read as Claude Code
-  reads it for the user's own commands, skills and agents, cloud
-  agents, the user settings' plugin directories and processWrapper, and
-  skills-directory plugins. Where the switch comes from is sxh's own:
-  the daemon's environment, the environment `sxh` starts in (kept by the
-  session, session key `restrict_personal_config`), the launch
-  environment or a settings env, and none of them turns it off for
-  another. Not built: its hook effects (the person's own hooks must
-  succeed, their answers are held, WorktreeCreate), the hold on mods of
-  plugins the person did not turn on, the typed-install marker of
-  plugins, and `CLAUDE_CODE_PERSONAL_CONFIG_FIX` /
-  `CLAUDE_CODE_PERSONAL_HOOKS_OFF`. No plugin counts as "the person's
-  own" in sxh, which has no claude.ai or synced plugins.
+  reads it for the user's own commands, skills, agents and hooks, cloud
+  agents, the user settings' plugin directories and processWrapper,
+  skills-directory plugins and the load check of the user settings.
+  Where the switch comes from is sxh's own: the daemon's environment,
+  the environment `sxh` starts in (kept by the session, session key
+  `restrict_personal_config`; `personal_config_fix` and
+  `personal_hooks_off` carry the two variables that go with it) or a
+  settings env, and none of them turns it off for another. Differences:
+  - A failed personal hook's message does not say where the hook is in
+    the settings file, and its stderr is printed as written (Claude
+    Code redacts it with a function that was not read).
+  - The load check works from sxh's settings loader, which keeps the
+    rest of a file when one key has an error: "your user settings file
+    has errors" is said for a file that cannot be read or parsed; an
+    error under `hooks`, `permissions.deny` or `permissions.ask` is the
+    second stop. Not built: the check of a project `disableAllHooks`
+    while managed settings cannot be read, and the cowork settings
+    file.
+  - A hookSpecificOutput without `hookEventName` is read by sxh; from a
+    personal hook it is held like the event's own.
+  - Not built yet: the hold on mods of plugins the person did not turn
+    on and the typed-install marker of plugins (internal/mods,
+    internal/plugins/market). No plugin counts as "the person's own" in
+    sxh until then; sxh has no claude.ai or synced plugins.
+  - The texts keep Claude Code's name, as written there.
 - **`disabledBuiltinTools`, `builtinToolPolicy`** are Claude Desktop
   settings, not Claude Code's: sxh has no such keys. Managed
   `permissions.deny` and `permissions.ask` with the bare tool name do

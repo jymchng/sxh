@@ -1,7 +1,6 @@
 package server
 
 import (
-	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"os"
 	"os/exec"
 	"runtime"
@@ -10,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 )
 
 // AUTH-09 (security review 2026-12-11 and re-review): runtime.restart

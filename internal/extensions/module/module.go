@@ -227,6 +227,9 @@ type Module struct {
 	// withheldPersonal: the session and command pairs whose ignored
 	// allowed-tools were logged (personal_config.go).
 	withheldPersonal map[string]bool
+	// loadNoticed: the sessions that were shown the notice of the load
+	// check (personal_loadcheck.go).
+	loadNoticed map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
