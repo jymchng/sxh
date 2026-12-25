@@ -443,6 +443,8 @@ type Hub struct {
 	// never flashes).
 	flash map[string]flashMark
 	polls int
+	// seeded: the rows are Seed's.
+	seeded bool
 	// loading is true until the first overview arrives.
 	loading bool
 	err     string
@@ -700,7 +702,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		h.loading = false
 		return
 	}
-	h.err, h.loading, h.fallbk = "", false, fallback
+	h.err, h.loading, h.fallbk, h.seeded = "", false, fallback, false
 	prev := map[string]Group{}
 	for id, e := range h.entries {
 		prev[id] = h.groupOf(e)
@@ -845,6 +847,21 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 	h.warnShared()
 	h.syncSel()
 }
+
+// Seed shows the rows of an overview the client read before the hub
+// opened (OWN-121): the list is on the first frame, as Claude Code's
+// agents view draws its rows with its first frame, and the overview
+// that follows is the first one for everything that compares two
+// overviews (the flashes, the notifications).
+func (h *Hub) Seed(entries []Entry, at time.Time, fallback bool) {
+	h.SetOverview(entries, "", at, fallback)
+	h.polls = 0
+	h.bandNotes = bandNoteState{}
+	h.seeded = true
+}
+
+// Seeded reports rows that came from Seed and no overview since.
+func (h *Hub) Seeded() bool { return h.seeded }
 
 // warnShared shows, once per workspace, that several live sessions edit
 // it (HUB-10; the rows carry a `shared` chip).

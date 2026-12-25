@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -367,6 +368,10 @@ type OverviewOptions struct {
 	// counts only those (attachments outlive a dropped connection so a
 	// client can resume). nil counts every active attachment.
 	Connected func(clientID string) bool
+	// SessionIDs, when set, keeps only these sessions in the answer
+	// (feature overview_session_ids). Their entries are the ones of the
+	// full overview: the children counts cover every session.
+	SessionIDs []string
 }
 
 // Overview returns every session with hub data, newest activity first.
@@ -404,7 +409,17 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 		}
 		facts = append(facts, m.factsOf(ctx, s, d))
 	}
-	return agents.BuildOverview(facts), nil
+	out := agents.BuildOverview(facts)
+	if len(o.SessionIDs) > 0 {
+		kept := out[:0]
+		for _, e := range out {
+			if slices.Contains(o.SessionIDs, e.SessionID) {
+				kept = append(kept, e)
+			}
+		}
+		out = kept
+	}
+	return out, nil
 }
 
 // Peer is one session the SendMessage tool of a session can address.

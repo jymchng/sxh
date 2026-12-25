@@ -591,6 +591,13 @@ func launch(o *options) int {
 	// a real one and is listed.
 	hubHolder := hubStart && !o.cont && !o.resume.set && !o.worktree.set && !o.forkSession && o.name == "" && len(o.args) == 0 &&
 		caps.Gate(daemonlink.GateOverview)
+	// The agents view's list is asked for now, beside the steps that
+	// make the session behind it: the first frame has the rows, as
+	// Claude Code's agents view has (OWN-121, hubOverviewWait).
+	var hubRows *app.HubOverview
+	if hubStart && caps.Gate(daemonlink.GateOverview) && !tcaps.Linear {
+		hubRows = app.ReadHubOverview(ctx, link)
+	}
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
 		created: &app.WorktreeInfo{}}
@@ -786,7 +793,12 @@ func launch(o *options) int {
 			go func() {
 				sctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 				defer cancel()
-				app.SweepHubHolders(sctx, link, sid, time.Now())
+				if hubRows == nil {
+					app.SweepHubHolders(sctx, link, sid, time.Now())
+				} else if rows, err := hubRows.Wait(); err == nil {
+					// The overview read for the first frame serves.
+					app.SweepHubHoldersOf(sctx, link, rows, sid, time.Now())
+				}
 			}()
 		}
 	}
@@ -930,13 +942,21 @@ func launch(o *options) int {
 	// The prompt a deep link supplied is marked as such in the prompt
 	// hint (app.LaunchPromptHint).
 	app.LaunchPromptFromLink = o.launchFlags.deepLink != ""
+	if hubRows != nil {
+		// Nearly always there already: the steps above took longer
+		// than the overview. A daemon that is slow to answer (its first
+		// overview after a start reads every session once) holds the
+		// first frame no longer than this; the hub then opens on
+		// `Loading sessions…` and takes the answer when it comes.
+		hubRows.WaitFor(hubOverviewWait)
+	}
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
-		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubOverview: hubRows,
 		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
@@ -986,6 +1006,10 @@ func launch(o *options) int {
 	}
 	return exitOK
 }
+
+// hubOverviewWait is how long `sxh agents` holds its first frame for the
+// list of sessions (OWN-121).
+const hubOverviewWait = 100 * time.Millisecond
 
 func firstNonEmpty(vs ...string) string {
 	for _, v := range vs {
