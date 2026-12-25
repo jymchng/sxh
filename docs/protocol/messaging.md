@@ -11,7 +11,8 @@ pass (PART-X) adds `message_handles` (handles, prefixes, `children`,
 `summary`), `message_cancel` (`session.cancel_message`), `message_expiry` and
 `message_idle_notice` (`notify_when_idle`), `peers_started` (`session.peers`
 `created_at` and `subagent_type`, §7), `peers_teammate` (`session.peers`
-`teammate` and `teammate_name`, §7). `message_any_session` (2026-12-03):
+`teammate` and `teammate_name`, §7), `peers_team_lead` (`session.peers`
+`team_lead` and `joined_at` on a teammate's lead, §7). `message_any_session` (2026-12-03):
 every live session of the daemon is addressable and listed, unrelated ones
 with relation `other` (Claude Code's cross-session messaging, §3.2).
 
@@ -513,6 +514,13 @@ Feature `peers_teammate`: the entry of an agent-team member
 `status` is `idle` between turns and `running` during one; `failed` and
 `cancelled` are kept. Other entries have neither field. Clients list
 these entries under "Teammates", not "Subagents".
+
+Feature `peers_team_lead`: in a teammate's own listing the entry of its
+lead (its `parent`) carries `team_lead: true`, `teammate_name`
+(`team-lead`) and `joined_at`, when the lead joined the team (the team
+file's `joinedAt`). Clients list it last under "Teammates", as Claude
+Code's team file row (`[roster]  ·  team-lead  ·  team-lead  ·  joined
+5m ago`), not among the other sessions. No other entry has these fields.
 
 ## 8. Configuration
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/teams"
 )
 
 // listAgentsText is the ListAgents listing in Claude Code 2.1.354's form
@@ -28,6 +29,11 @@ import (
 //
 //	Teammates (1):
 //	  mate  ·  general-purpose  ·  idle  ·  started 21s ago
+//
+// A teammate's own listing ends that section with its lead, the team
+// file's row (`Q`: backend "roster", `joined … ago` from joinedAt):
+//
+//	team-lead  ·  team-lead  ·  roster  ·  joined 5m ago
 //
 // The peer sessions are every other session of the daemon the caller can
 // message: its parent and the rest of its tree first (their relation in
@@ -71,7 +77,7 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 	if len(rows) > 0 {
 		sections = append(sections, fmt.Sprintf("Subagents (%d):\n%s", len(rows), strings.Join(rows, "\n")))
 	}
-	var all, others []Peer
+	var all, others, lead []Peer
 	if p.Parent != nil {
 		all = append(all, *p.Parent)
 	}
@@ -85,17 +91,30 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 		case seen[e.SessionID]:
 		case e.Teammate && e.Relation == messaging.RelationTree:
 			mates = append(mates, e) // the caller's fellow teammates
+		case e.TeamLead:
+			lead = append(lead, e) // the caller's lead, after them
 		case !listed[e.SessionID]:
 			others = append(others, e)
 		}
 		seen[e.SessionID] = true
 	}
+	mates = append(mates, lead...)
 	if len(mates) > 0 {
 		rows = nil
 		for i, e := range mates {
 			if i == listAgentsTeammatesMax {
 				rows = append(rows, fmt.Sprintf("  (… %d more not shown)", len(mates)-i))
 				break
+			}
+			if e.TeamLead {
+				// The team file's row (`ye`: name, agent type, the
+				// backend "roster" in place of a status, `joined … ago`).
+				parts := []string{orStr(e.TeammateName, teams.LeadName), teams.AgentTypeLead, "roster"}
+				if e.JoinedAt != nil && !e.JoinedAt.After(now) && now.Sub(*e.JoinedAt) <= rosterAgeMax {
+					parts = append(parts, "joined "+startedAgo(now.Sub(*e.JoinedAt))+" ago")
+				}
+				rows = append(rows, "  "+strings.Join(parts, "  ·  "))
+				continue
 			}
 			parts := []string{orStr(e.TeammateName, "(unnamed)")}
 			if e.SubagentType != "" {
@@ -139,6 +158,10 @@ func listAgentsText(p *Peers, listed map[string]bool, paged bool, next func(show
 	}
 	return strings.Join(sections, "\n\n")
 }
+
+// rosterAgeMax is the oldest joinedAt Claude Code prints (`ge`:
+// 315360000000 ms, ten years).
+const rosterAgeMax = 315360000000 * time.Millisecond
 
 // listAgentsTeammatesMax is how many teammates ListAgents prints
 // (Claude Code: 100).

@@ -24,6 +24,7 @@ import (
 	"github.com/sxh-io/sxh/internal/jobstate"
 	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/teams"
 )
 
 // hubData is the cross-session state one hub read is built from.
@@ -434,6 +435,13 @@ type Peer struct {
 	// Code does). Its Status is "idle" between turns.
 	Teammate     bool   `json:"teammate,omitempty"`
 	TeammateName string `json:"teammate_name,omitempty"`
+	// TeamLead marks the lead in a teammate's own listing (feature
+	// peers_team_lead): TeammateName is then "team-lead" and JoinedAt
+	// the lead's joinedAt of the team file. Claude Code lists it as the
+	// team file's roster row (`[roster] · team-lead · team-lead ·
+	// joined 5m ago`), not as another session.
+	TeamLead bool       `json:"team_lead,omitempty"`
+	JoinedAt *time.Time `json:"joined_at,omitempty"`
 }
 
 // Peers is the result of session.peers.
@@ -508,6 +516,17 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 		return p
 	}
 	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Siblings: []Peer{}, Peers: []Peer{}}
+	// A teammate's lead, as its team file has it.
+	var lead *teams.Member
+	if v := self.Config[ConfigTeammate]; v != "" && self.Kind == session.KindSubagent {
+		team, _, _ := strings.Cut(v, "/")
+		if cfg, err := m.teamStore().Load(team); err == nil {
+			if mem, ok := cfg.Member(teams.LeadName); ok && cfg.LeadSessionID != "" {
+				mem.SessionID = cfg.LeadSessionID
+				lead = &mem
+			}
+		}
+	}
 	seen := map[string]bool{self.ID: true}
 	for _, c := range cands {
 		s, err := m.s.SessionGet(ctx, c.SessionID)
@@ -516,6 +535,13 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 		}
 		seen[s.ID] = true
 		p := peerOf(s, c.Relation)
+		if lead != nil && s.ID == lead.SessionID {
+			p.TeamLead, p.TeammateName = true, lead.Name
+			if lead.JoinedAt > 0 {
+				at := time.UnixMilli(lead.JoinedAt).UTC()
+				p.JoinedAt = &at
+			}
+		}
 		if c.Relation == messaging.RelationTree && self.ParentSessionID != "" && s.ParentSessionID == self.ParentSessionID {
 			out.Siblings = append(out.Siblings, p)
 		}

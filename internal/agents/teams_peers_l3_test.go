@@ -3,6 +3,7 @@ package agents_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -66,6 +67,34 @@ func TestSessionPeersMarksTeammates(t *testing.T) {
 	}
 	if !own.Self.Teammate || own.Self.TeammateName != "mate" {
 		t.Fatalf("teammate self %+v", own.Self)
+	}
+	// Its lead is marked as the team file's member (feature
+	// peers_team_lead), with the joinedAt of the team file; the lead's
+	// own listing marks nobody so.
+	var mine struct {
+		Parent *struct {
+			SessionID    string    `json:"session_id"`
+			TeamLead     bool      `json:"team_lead"`
+			TeammateName string    `json:"teammate_name"`
+			JoinedAt     time.Time `json:"joined_at"`
+		} `json:"parent"`
+	}
+	if err := h.c.Do(h.ctx, "session.peers", map[string]any{"session_id": peers.Children[0].SessionID}, &mine); err != nil {
+		t.Fatal(err)
+	}
+	if p := mine.Parent; p == nil || p.SessionID != sid || !p.TeamLead || p.TeammateName != "team-lead" || p.JoinedAt.IsZero() || time.Since(p.JoinedAt) > time.Hour {
+		t.Fatalf("the teammate's lead: %+v", p)
+	}
+	var raw struct {
+		Children []map[string]any `json:"children"`
+	}
+	if err := h.c.Do(h.ctx, "session.peers", map[string]any{"session_id": sid}, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range raw.Children {
+		if _, ok := c["team_lead"]; ok {
+			t.Fatalf("the lead's listing marks a lead: %v", c)
+		}
 	}
 
 	// The model's listing has the teammate under Teammates, by the name
