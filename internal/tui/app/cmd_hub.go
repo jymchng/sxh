@@ -73,7 +73,19 @@ type hubState struct {
 	// job reads the keys in the order they were typed).
 	// ended is the session that leaving the hub ended (a session that
 	// never got a prompt, HUB-33): the exit line does not name it.
-	ended            string
+	ended string
+	// last is the newest overview this client read (lastAt: when;
+	// lastFallback: session.list data), hub open or not: a hub that
+	// opens shows its rows on its first frame (OWN-121). agentsAsked:
+	// the hub's agent.definitions.list is on its way.
+	last         []hub.Entry
+	lastAt       time.Time
+	lastFallback bool
+	lastOK       bool
+	agentsAsked  bool
+	// pre: the launch's overview request the next poll waits for in
+	// place of its own (`sxh agents`).
+	pre              *HubOverview
 	jobIn            string
 	jobCols, jobRows int
 	jobSending       bool
@@ -166,6 +178,18 @@ func init() {
 		return nil
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(hubPollMsg); !ok {
+			return nil
+		}
+		return func(m *Model, _ tea.Msg) tea.Cmd {
+			st := hubUI(m)
+			if m.hub() == nil || st.inflight || (!st.pollAt.IsZero() && m.now.Before(st.pollAt)) {
+				return nil
+			}
+			return m.pollHub()
+		}
+	})
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
 			hub.DecideIntent, hub.StopIntent, hub.DeleteIntent, hub.ArchiveIntent, hub.TerminateIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
@@ -231,13 +255,49 @@ func (m *Model) openHub(root bool) tea.Cmd {
 	}
 	o.Attached, o.Holder = m.s.ID(), m.o.HubHolder
 	h := hub.New(o)
-	m.dlg.Push(h)
-	hubUI(m).pollAt = time.Time{}
-	if o.Moved {
-		return m.moveToBackground()
+	st := hubUI(m)
+	// The rows this client knows are on the hub's first frame, as
+	// Claude Code's agents view draws its list with its first frame:
+	// the overview the launch read for `sxh agents`, else the newest
+	// one the session's footer read. The overview asked for below
+	// replaces them.
+	pre := m.o.HubOverview
+	m.o.HubOverview = nil
+	seeded := false
+	switch {
+	case root && pre != nil && pre.Ready():
+		if entries, err := pre.Wait(); err == nil {
+			h.Seed(entries, m.now, false)
+			st.last, st.lastAt, st.lastFallback, st.lastOK = entries, m.now, false, true
+			seeded = true
+		}
+		pre = nil
+	case st.lastOK:
+		h.Seed(st.last, m.now, st.lastFallback)
 	}
-	return nil
+	m.dlg.Push(h)
+	// The overview is due now (pollAt zero), and taken from the
+	// launch's request when that is still on its way. It is asked for
+	// with the key (hubPollMsg), not one frame later: a frame is at
+	// least anim.MinInterval away.
+	st.pollAt, st.agentsAsked, st.pre = time.Time{}, false, pre
+	var cmds []tea.Cmd
+	if o.Moved {
+		cmds = append(cmds, m.moveToBackground())
+	}
+	if seeded && m.feedWanted() {
+		// Read a moment ago: the feed's opening asks again, once it
+		// can tell what changes after it (feedMsg).
+		st.pollAt = m.now.Add(feedDebounce)
+	} else {
+		cmds = append(cmds, func() tea.Msg { return hubPollMsg{} })
+	}
+	return tea.Batch(cmds...)
 }
+
+// hubPollMsg asks for the overview that is due, without waiting for the
+// next frame.
+type hubPollMsg struct{}
 
 // moveToBackground marks the session the agents view was opened from a
 // background session, as Claude Code 2.1.351 makes the REPL it leaves a
@@ -258,36 +318,115 @@ func (m *Model) moveToBackground() tea.Cmd {
 	}
 }
 
+// HubOverview is a session.overview the launch asked for before the
+// screen started (`sxh agents`, OWN-121): the hub shows it on its first
+// frame when it is there, and waits for it in place of a second request
+// when it is not.
+type HubOverview struct {
+	done    chan struct{}
+	entries []hub.Entry
+	err     error
+}
+
+// ReadHubOverview asks for the overview on its own goroutine.
+func ReadHubOverview(ctx context.Context, link daemonlink.Link) *HubOverview {
+	p := &HubOverview{done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		var r struct {
+			Sessions []hub.Entry `json:"sessions"`
+		}
+		p.err = link.Call(ctx, "session.overview", map[string]any{}, &r)
+		p.entries = r.Sessions
+	}()
+	return p
+}
+
+// Ready reports an answer that arrived.
+func (p *HubOverview) Ready() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// WaitFor waits up to d for the answer and reports whether it is there.
+func (p *HubOverview) WaitFor(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-p.done:
+		return true
+	case <-t.C:
+		return false
+	}
+}
+
+// Wait returns the answer.
+func (p *HubOverview) Wait() ([]hub.Entry, error) {
+	<-p.done
+	return p.entries, p.err
+}
+
 // pollHub reads the overview (or the session list fallback).
 func (m *Model) pollHub() tea.Cmd {
+	st := hubUI(m)
+	pre := st.pre
+	st.pre = nil
+	return m.pollHubWith(pre)
+}
+
+// hubAgents reads the "@" agents of the open hub, once per hub
+// (agent.definitions.list), beside the overview: the list of sessions
+// does not wait for the discovery of the agent files (OWN-121).
+func (m *Model) hubAgents() tea.Cmd {
+	st := hubUI(m)
+	h := m.hub()
+	if h == nil || !h.WantsAgents() || st.agentsAsked || !m.gate(string(daemonlink.GateAgentDefinitions)) {
+		return nil
+	}
+	st.agentsAsked = true
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return async(func() func(*Model) tea.Cmd {
+		var res struct {
+			Definitions []struct {
+				Name        string `json:"name"`
+				Description string `json:"description"`
+			} `json:"definitions"`
+		}
+		var agents []composer.Mention
+		if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &res) == nil {
+			agents = []composer.Mention{}
+			for _, d := range res.Definitions {
+				agents = append(agents, composer.Mention{Kind: composer.MentionAgent, Value: "agent-" + d.Name, Label: d.Name, Description: firstLine(d.Description)})
+			}
+		}
+		return func(m *Model) tea.Cmd {
+			// A failed read is asked for again with the next overview.
+			hubUI(m).agentsAsked = false
+			if h := m.hub(); h != nil && agents != nil {
+				h.SetAgents(agents)
+			}
+			return nil
+		}
+	})
+}
+
+// pollHubWith is pollHub taking the answer of pre, an overview already
+// asked for, when there is one.
+func (m *Model) pollHubWith(pre *HubOverview) tea.Cmd {
 	st := hubUI(m)
 	st.inflight = true
 	link, ctx := m.o.Link, m.ctx
 	overview := m.gate(string(daemonlink.GateOverview))
-	// The "@" agents, once per hub (agent.definitions.list).
-	agentsFor := ""
-	if h := m.hub(); h != nil && h.WantsAgents() && m.gate(string(daemonlink.GateAgentDefinitions)) {
-		agentsFor = m.s.ID()
-	}
-	return async(func() func(*Model) tea.Cmd {
+	return tea.Batch(m.hubAgents(), async(func() func(*Model) tea.Cmd {
 		var entries []hub.Entry
 		var err error
-		var agents []composer.Mention
-		if agentsFor != "" {
-			var res struct {
-				Definitions []struct {
-					Name        string `json:"name"`
-					Description string `json:"description"`
-				} `json:"definitions"`
-			}
-			if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": agentsFor}, &res) == nil {
-				agents = []composer.Mention{}
-				for _, d := range res.Definitions {
-					agents = append(agents, composer.Mention{Kind: composer.MentionAgent, Value: "agent-" + d.Name, Label: d.Name, Description: firstLine(d.Description)})
-				}
-			}
-		}
-		if overview {
+		if pre != nil {
+			entries, err = pre.Wait()
+		} else if overview {
 			var r struct {
 				Sessions []hub.Entry `json:"sessions"`
 			}
@@ -328,6 +467,7 @@ func (m *Model) pollHub() tea.Cmd {
 				st.pollAt, st.bgPollAt = m.now.Add(feedDebounce), m.now.Add(feedDebounce)
 			}
 			if err == nil {
+				st.last, st.lastAt, st.lastFallback, st.lastOK = entries, m.now, !overview, true
 				need, others, done := 0, 0, 0
 				fs := foot(m)
 				status := make(map[string]string, len(entries))
@@ -358,9 +498,6 @@ func (m *Model) pollHub() tea.Cmd {
 			}
 			if h := m.hub(); h != nil {
 				h.SetOverview(entries, errText, m.now, !overview)
-				if agents != nil {
-					h.SetAgents(agents)
-				}
 				if h.TakePrefsDirty() {
 					m.saveHubPrefs(h.Prefs())
 				}
@@ -376,7 +513,7 @@ func (m *Model) pollHub() tea.Cmd {
 			}
 			return nil
 		}
-	})
+	}))
 }
 
 // shellJobRuns reports an overview with a running shell job.
@@ -1062,7 +1199,9 @@ func RemoveHubHolder(ctx context.Context, link daemonlink.Link, id string) bool 
 	var r struct {
 		Sessions []hub.Entry `json:"sessions"`
 	}
-	if err := link.Call(ctx, "session.overview", map[string]any{}, &r); err != nil {
+	// session_ids (feature overview_session_ids): the answer holds the
+	// holder only; a daemon without it answers with every session.
+	if err := link.Call(ctx, "session.overview", map[string]any{"session_ids": []string{id}}, &r); err != nil {
 		return false
 	}
 	for i := range r.Sessions {
@@ -1096,9 +1235,15 @@ func SweepHubHolders(ctx context.Context, link daemonlink.Link, keep string, now
 	if err := link.Call(ctx, "session.overview", map[string]any{}, &r); err != nil {
 		return 0
 	}
+	return SweepHubHoldersOf(ctx, link, r.Sessions, keep, now)
+}
+
+// SweepHubHoldersOf is SweepHubHolders on an overview already read (the
+// one `sxh agents` reads for its first frame).
+func SweepHubHoldersOf(ctx context.Context, link daemonlink.Link, sessions []hub.Entry, keep string, now time.Time) int {
 	n := 0
-	for i := range r.Sessions {
-		e := &r.Sessions[i]
+	for i := range sessions {
+		e := &sessions[i]
 		if !e.HubHolder || e.SessionID == keep || e.AttachedClients > 0 || now.Sub(e.CreatedAt) < holderStale {
 			continue
 		}

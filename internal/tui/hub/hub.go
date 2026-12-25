@@ -443,6 +443,12 @@ type Hub struct {
 	// never flashes).
 	flash map[string]flashMark
 	polls int
+	// seeded: the rows are Seed's.
+	seeded bool
+	// frame and memo: what a frame computes once (frameMemo) and the
+	// pure text answers kept between frames (textMemo).
+	frame frameMemo
+	memo  textMemo
 	// loading is true until the first overview arrives.
 	loading bool
 	err     string
@@ -700,7 +706,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		h.loading = false
 		return
 	}
-	h.err, h.loading, h.fallbk = "", false, fallback
+	h.err, h.loading, h.fallbk, h.seeded = "", false, fallback, false
 	prev := map[string]Group{}
 	for id, e := range h.entries {
 		prev[id] = h.groupOf(e)
@@ -845,6 +851,21 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 	h.warnShared()
 	h.syncSel()
 }
+
+// Seed shows the rows of an overview the client read before the hub
+// opened (OWN-121): the list is on the first frame, as Claude Code's
+// agents view draws its rows with its first frame, and the overview
+// that follows is the first one for everything that compares two
+// overviews (the flashes, the notifications).
+func (h *Hub) Seed(entries []Entry, at time.Time, fallback bool) {
+	h.SetOverview(entries, "", at, fallback)
+	h.polls = 0
+	h.bandNotes = bandNoteState{}
+	h.seeded = true
+}
+
+// Seeded reports rows that came from Seed and no overview since.
+func (h *Hub) Seeded() bool { return h.seeded }
 
 // warnShared shows, once per workspace, that several live sessions edit
 // it (HUB-10; the rows carry a `shared` chip).
@@ -3115,6 +3136,8 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.cur.x, h.cur.y, h.cur.ok = h.out.cursor()
 		return lines
 	}
+	h.frame = frameMemo{on: true}
+	defer func() { h.frame = frameMemo{} }()
 	h.syncSel() // before the footer: it reads the selection
 	// Claude Code's bottom: the dispatch input between two rules, which
 	// Ctrl+F turns into the name filter (`⌕ n:`); the peek panel takes
@@ -3813,7 +3836,7 @@ const (
 // badge of other attached clients).
 func (h *Hub) label(env dialogs.Env, r listRow) string {
 	e, g := r.e, env.Glyphs
-	title := term.Sanitize(h.sessionLabel(e), term.Inline)
+	title := h.memo.sanitize(h.sessionLabel(e))
 	if r.kind == rowChild {
 		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
 		if e.SubagentType != "" && e.Description != "" {
@@ -3841,7 +3864,7 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 		if n := h.others(r.e); n > 0 {
 			badge = term.Width(" " + env.Glyphs.Bullet + " " + itoa(n))
 		}
-		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
+		widest = max(widest, h.memo.width(h.label(env, r))+badge+indent)
 		if r.kind == rowSession {
 			// The retype animation shows the old label's tail: the
 			// column holds it until the animation is over.

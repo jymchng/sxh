@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,6 +60,14 @@ type hubData struct {
 	busy      map[string]int
 	queuedIn  map[string]string
 	jobStates JobStateSource
+	// What hubHistory read (agents_hubcache.go): the first prompt of
+	// each session (session.overview's intents) and the final text of
+	// the latest turns that completed, by turn id.
+	firstPrompts map[string]string
+	turnResults  map[string]string
+	// shellSessions: the sessions with a running process or an active
+	// monitor on record (session.overview only; nil: not read).
+	shellSessions map[string]bool
 }
 
 // connectedClients counts the session's attached clients that are
@@ -73,12 +82,23 @@ func (d *hubData) connectedClients(sessionID string) int {
 	return n
 }
 
-func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
+// loadHubData reads the cross-session state of a hub read. all is every
+// session of the daemon when the caller has listed them already (nil:
+// listed here).
+func (m *AgentsModule) loadHubData(ctx context.Context, all ...[]*session.Session) (*hubData, error) {
 	r := m.s.db.SQL()
 	d := &hubData{runs: map[string]*sqlite.SubagentRun{}, approvals: map[string]int{}, approvalTool: map[string]string{},
 		approvalSince: map[string]time.Time{}, approvalNeeds: map[string]string{}}
 	var err error
-	if d.latest, err = m.runs.LatestTurnsTx(ctx, r); err != nil {
+	var list []*session.Session
+	if len(all) > 0 {
+		list = all[0]
+	} else if list, err = m.s.repos.Sessions.ListFilteredTx(ctx, r, sqlite.SessionFilter{}); err != nil {
+		return nil, err
+	}
+	// The latest turn, the last event, the usage and the first prompt
+	// of every session (agents_hubcache.go).
+	if err = m.hubHistory(ctx, list, d); err != nil {
 		return nil, err
 	}
 	if d.queuedTurns, err = m.runs.QueuedTurnCountsTx(ctx, r); err != nil {
@@ -88,12 +108,6 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 		return nil, err
 	}
 	if d.interactions, err = m.runs.PendingInteractionCountsTx(ctx, r); err != nil {
-		return nil, err
-	}
-	if d.usage, err = m.runs.UsageBySessionTx(ctx, r, nil); err != nil {
-		return nil, err
-	}
-	if d.lastEvent, err = m.runs.LastEventTimesTx(ctx, r); err != nil {
 		return nil, err
 	}
 	if d.attached, err = m.runs.AttachedClientsTx(ctx, r); err != nil {
@@ -152,7 +166,11 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		f.Respawning = f.ActiveTurn && m.s.Respawning(s.ID)
 	}
 	if b, ok := d.latest[s.ID]; ok && d.results && b.Status == string(turn.Completed) && !f.ActiveTurn {
-		f.Result = m.turnResult(ctx, b.TurnID)
+		if text, ok := d.turnResults[b.TurnID]; ok {
+			f.Result = text
+		} else {
+			f.Result = m.turnResult(ctx, b.TurnID)
+		}
 	}
 	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
 	f.ShellJob = s.Metadata[session.MetaShellJob] != ""
@@ -244,32 +262,6 @@ func oneLine(text string, max int) string {
 	return text
 }
 
-// loadIntents reads the first prompt of every session: the input of its
-// first turn that a user or a client submitted (the turn answering a `!`
-// command has none of its own).
-func (m *AgentsModule) loadIntents(ctx context.Context) (map[string]string, error) {
-	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT t.session_id, substr(t.input, 1, 2000) FROM turns t
-		JOIN (SELECT session_id, MIN(created_at) AS mc FROM turns
-		      WHERE input <> '' AND COALESCE(json_extract(metadata,'$.source'),'') IN ('', 'user') GROUP BY session_id) m
-		  ON m.session_id = t.session_id AND m.mc = t.created_at
-		WHERE t.input <> ''`)
-	if err != nil {
-		return nil, fmt.Errorf("first prompts: %w", err)
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var sid, input string
-		if err := rows.Scan(&sid, &input); err != nil {
-			return nil, err
-		}
-		if _, ok := out[sid]; !ok {
-			out[sid] = oneLine(input, intentMax)
-		}
-	}
-	return out, rows.Err()
-}
-
 // turnPrompt is the prompt of a turn on one line ("" when it has none).
 // A turn's input does not change, so it is read once per turn.
 func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
@@ -315,19 +307,7 @@ func (m *AgentsModule) turnResult(ctx context.Context, turnID string) string {
 		`SELECT content FROM conversation_items WHERE turn_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`,
 		turnID, string(conversation.AssistantMessage)).Scan(&raw)
 	if err == nil {
-		var c struct {
-			Text string `json:"text"`
-		}
-		if json.Unmarshal([]byte(raw), &c) == nil {
-			text = strings.Join(strings.Fields(c.Text), " ")
-			if len(text) > resultMax {
-				cut := resultMax
-				for cut > 0 && !utf8.RuneStart(text[cut]) {
-					cut--
-				}
-				text = text[:cut] + "…"
-			}
-		}
+		text = resultLine(raw)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return "" // not cached: the next overview reads it again
 	}
@@ -337,6 +317,26 @@ func (m *AgentsModule) turnResult(ctx context.Context, turnID string) string {
 	}
 	m.results[turnID] = text
 	m.mu.Unlock()
+	return text
+}
+
+// resultLine is the text of an assistant message item on one line, cut
+// to resultMax.
+func resultLine(raw string) string {
+	var c struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal([]byte(raw), &c) != nil {
+		return ""
+	}
+	text := strings.Join(strings.Fields(c.Text), " ")
+	if len(text) > resultMax {
+		cut := resultMax
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + "…"
+	}
 	return text
 }
 
@@ -369,6 +369,10 @@ type OverviewOptions struct {
 	// counts only those (attachments outlive a dropped connection so a
 	// client can resume). nil counts every active attachment.
 	Connected func(clientID string) bool
+	// SessionIDs, when set, keeps only these sessions in the answer
+	// (feature overview_session_ids). Their entries are the ones of the
+	// full overview: the children counts cover every session.
+	SessionIDs []string
 }
 
 // Overview returns every session with hub data, newest activity first.
@@ -385,14 +389,17 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	if err != nil {
 		return nil, err
 	}
-	d, err := m.loadHubData(ctx)
+	var d *hubData
+	if f.WorkspacePath == "" {
+		d, err = m.loadHubData(ctx, list)
+	} else {
+		d, err = m.loadHubData(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
 	d.connected, d.results = o.Connected, true
-	if d.intents, err = m.loadIntents(ctx); err != nil {
-		return nil, err
-	}
+	d.intents = d.firstPrompts
 	if err = m.loadHubState(ctx, list, d); err != nil {
 		return nil, err
 	}
@@ -403,7 +410,17 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 		}
 		facts = append(facts, m.factsOf(ctx, s, d))
 	}
-	return agents.BuildOverview(facts), nil
+	out := agents.BuildOverview(facts)
+	if len(o.SessionIDs) > 0 {
+		kept := out[:0]
+		for _, e := range out {
+			if slices.Contains(o.SessionIDs, e.SessionID) {
+				kept = append(kept, e)
+			}
+		}
+		out = kept
+	}
+	return out, nil
 }
 
 // Peer is one session the SendMessage tool of a session can address.

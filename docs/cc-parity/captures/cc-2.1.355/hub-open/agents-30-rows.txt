@@ -1,0 +1,44 @@
+▐ ▛███▛█
+Claude Code
+v2.1.355  ▝▜ █████ █▀  New sessions: Opus 5.6 · medium effort · /home/uuuuuuuuu/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/ws
+▝▝
+▝▝
+30 completed
+Completed
+❯  ∙  retry schema parser  Done: parser build migrate refactor retry fix and some more text about what was done … 3m
+∙  retry profile add Done: fix profile review build add docs and some more text about what was done in thi… 3m
+∙  retry startup build Done: startup profile storage flaky schema docs and some more text about what was don… 3m
+∙  refactor storage parser Done: add refactor review retry flaky test and some more text about what was done in … 3m
+∙  logic flaky retry Done: add docs refactor build fix parser and some more text about what was done in th… 3m
+∙  fix schema parser Done: logic fix docs migrate parser storage and some more text about what was done in… 3m
+∙  fix flaky build Done: build retry review add logic test and some more text about what was done in thi… 3m
+∙  refactor schema flaky Done: retry profile docs review flaky migrate and some more text about what was done … 3m
+∙  flaky add build Done: test add storage build parser profile and some more text about what was done in… 3m
+∙  flaky startup fix Done: startup review add parser build test and some more text about what was done in … 3m
+∙  storage parser build Done: fix test parser logic add startup and some more text about what was done in thi… 3m
+∙  docs add migrate Done: fix add migrate profile review build and some more text about what was done in … 3m
+∙  storage flaky add Done: storage logic test schema docs profile and some more text about what was done i… 3m
+∙  migrate retry build Done: retry add schema startup flaky docs and some more text about what was done in t… 3m
+∙  fix build flaky Done: storage build add fix retry test and some more text about what was done in this… 3m
+∙  fix profile refactor Done: add migrate storage profile schema logic and some more text about what was done… 3m
+∙  fix schema migrate Done: docs startup retry parser test fix and some more text about what was done in th… 3m
+∙  docs fix review Done: test build parser profile flaky docs and some more text about what was done in … 3m
+∙  test startup profile Done: refactor build test startup add parser and some more text about what was done i… 3m
+∙  refactor retry add Done: retry fix startup migrate build refactor and some more text about what was done… 3m
+∙  docs profile parser Done: logic parser review test migrate add and some more text about what was done in … 3m
+∙  retry fix parser Done: logic startup fix profile review test and some more text about what was done in… 3m
+∙  retry review startup Done: retry migrate parser logic build review and some more text about what was done … 3m
+∙  logic test startup Done: refactor migrate schema profile docs startup and some more text about what was … 3m
+∙  migrate fix test Done: migrate schema review refactor retry build and some more text about what was do… 3m
+∙  logic fix startup Done: fix build profile refactor review flaky and some more text about what was done … 3m
+∙  logic migrate profile Done: logic retry parser review migrate schema and some more text about what was done… 3m
+∙  startup logic schema Done: build docs add review fix flaky and some more text about what was done in this … 3m
+∙  review retry refactor Done: refactor add review startup retry profile and some more text about what was don… 3m
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+d  escribe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+Completed
+retry schema parser ❯ §
+cr ate · esc wic  to clea  · c rl+f to find

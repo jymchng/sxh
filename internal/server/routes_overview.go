@@ -15,7 +15,7 @@ import (
 
 func init() {
 	RegisterRoutes("overview", overviewRoutes)
-	RegisterFeatures("session_overview", "session_stall")
+	RegisterFeatures("session_overview", "session_stall", "overview_session_ids")
 }
 
 func overviewRoutes(s *Server) []RouteSpec {
@@ -24,6 +24,9 @@ func overviewRoutes(s *Server) []RouteSpec {
 			var p struct {
 				WorkspacePath   string `json:"workspace_path"`
 				IncludeArchived bool   `json:"include_archived"`
+				// SessionIDs keeps only these sessions in the answer
+				// (feature overview_session_ids).
+				SessionIDs []string `json:"session_ids"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
@@ -36,7 +39,7 @@ func overviewRoutes(s *Server) []RouteSpec {
 			for _, id := range s.hub.Clients() {
 				live[id] = true
 			}
-			list, err := m.Overview(ctx, application.OverviewOptions{WorkspacePath: p.WorkspacePath, IncludeArchived: p.IncludeArchived,
+			list, err := m.Overview(ctx, application.OverviewOptions{WorkspacePath: p.WorkspacePath, IncludeArchived: p.IncludeArchived, SessionIDs: p.SessionIDs,
 				Connected: func(id string) bool { return live[id] }})
 			if err != nil {
 				return nil, agentsErr(err)

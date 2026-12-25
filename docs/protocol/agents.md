@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn`, `overview_session_ids` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -627,7 +627,7 @@ lists say.
 | `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}`, or `{session_id, task}` (/subtask) | `{child_session_id, child_turn_id, name}`; with `task`: `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller (`session_id`) |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped, description_tokens}` | observer |
 | `agent.autofix_pr` | `{session_id, prompt?}` | `{kind, message, code?, pr?, url?, child_session_id?, name?, already?}` (§3.2e) | controller |
-| `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
+| `session.overview` | `{workspace_path?, include_archived?, session_ids?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
 | `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: true}` (not found when unknown) | the subscribing connection |
 
@@ -970,6 +970,25 @@ source for a client's agents picker and `@agent` mentions.
 
 One entry per session, most recent activity first. `workspace_path` filters by
 workspace; archived sessions are left out unless `include_archived`.
+`session_ids` (feature `overview_session_ids`) keeps only the named sessions
+in the answer; their entries are those of the full overview (the children
+counts cover every session). An empty list is no filter, and an unknown
+id names nothing. A daemon without the feature ignores it and
+answers with every session, so a client looks its session up in the answer
+either way (`sxh agents` reads its holder session this way when it leaves).
+
+Cost (OWN-121): the answer is built from a fixed number of statements over
+the pending and live rows (queued turns, pending approvals and interactions,
+attachments, subagent runs, schedules, shell jobs, running processes), plus
+the history facts of each session: its latest turn, the time of its last
+event, its usage sums, its first prompt and its last result. Those are read
+per session through the `(session_id, …)` indexes and kept while the session
+is at rest (no turn in flight) and its change stamp is the same: the session
+row's `version` and the last sequence numbers of its events and items
+(`sequences`). An overview of sessions that did not change reads no
+history, whatever their number; the first overview after a daemon start
+reads every session once. `session.tree` and `session.peers` read the same
+facts the same way.
 
 ```json
 {

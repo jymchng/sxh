@@ -119,6 +119,9 @@ type Options struct {
 	// agents`, HUB-27): hubs never list it, as Claude Code's agents view
 	// has no session of its own; RemoveHubHolder deletes it at exit.
 	HubHolder string
+	// HubOverview is the session.overview the launch asked for before
+	// the screen started (`sxh agents`): the root hub's first rows.
+	HubOverview *HubOverview
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
 
