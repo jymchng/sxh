@@ -272,12 +272,25 @@ func TestOpenFormPausesIdleLimit(t *testing.T) {
 	srv := mcptest.NewServer()
 	srv.Extended = true
 	c := pipeServer(t, srv, Handlers{Request: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
-		time.Sleep(400 * time.Millisecond) // the person reads and answers
+		time.Sleep(1500 * time.Millisecond) // the person reads and answers
 		return map[string]any{"action": "accept", "content": map[string]any{"name": "Ada"}}, nil
 	}})
-	res, err := c.CallToolWith(ctxT(t), "ask", json.RawMessage(`{"message":"Who?"}`), CallOptions{Idle: 100 * time.Millisecond, Tick: 20 * time.Millisecond, Server: "probe"})
+	res, err := c.CallToolWith(ctxT(t), "ask", json.RawMessage(`{"message":"Who?"}`), CallOptions{Idle: time.Second, Tick: 50 * time.Millisecond, Server: "probe"})
 	if err != nil || !strings.HasPrefix(ContentText(res.Content), "action=accept") {
 		t.Fatalf("call = %v, %v", res, err)
+	}
+}
+
+// The answer of a form restarts the silence of the running calls, also
+// when no idle check fell into the time the form was open.
+func TestAnsweredFormRestartsIdleLimit(t *testing.T) {
+	c := &Client{}
+	last := &atomic.Int64{}
+	last.Store(time.Now().Add(-time.Hour).UnixNano())
+	c.progress.Store("1", last)
+	c.touchCalls()
+	if silent := time.Since(time.Unix(0, last.Load())); silent > time.Minute {
+		t.Fatalf("silent for %v after the form", silent)
 	}
 }
 

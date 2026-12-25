@@ -498,6 +498,7 @@ func (c *Client) answerRequest(msg rpcMessage) {
 	c.forms.Add(1)
 	resp := rpcMessage{JSONRPC: "2.0", ID: msg.ID}
 	res, err := c.onRequest(ctx, msg.Method, msg.Params)
+	c.touchCalls() // before the count: the idle check reads it first
 	c.forms.Add(-1)
 	if err == nil {
 		var b []byte
@@ -1040,6 +1041,19 @@ func (c *Client) CallToolWith(ctx context.Context, name string, arguments json.R
 		return res, e
 	}
 	return res, err
+}
+
+// touchCalls restarts the silence of every running call: a form of the
+// server was just answered, and its time does not count (D348-40). The
+// idle check alone would see an open form only at its ticks.
+func (c *Client) touchCalls() {
+	now := time.Now().UnixNano()
+	c.progress.Range(func(_, v any) bool {
+		if last, ok := v.(*atomic.Int64); ok {
+			last.Store(now)
+		}
+		return true
+	})
 }
 
 // GetPrompt renders a prompt with string arguments.
