@@ -85,6 +85,54 @@ type StackedCommand struct {
 // setting is on or not.
 type CommandTrustFunc func(ctx context.Context, sessionID string, names []string) []string
 
+// CommandHeldFunc returns the allowed-tools rules that the commands and
+// skills named names may not bring into a session's command turn
+// whatever the setting above: under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG
+// those that only the person's own commands and skills of these names
+// declare. The turn does not get them, also when a client sends them.
+type CommandHeldFunc func(ctx context.Context, sessionID string, names []string) []string
+
+// SetCommandHeld installs the source of those rules.
+func (s *Services) SetCommandHeld(f CommandHeldFunc) {
+	s.describerMu.Lock()
+	s.commandHeld = f
+	s.describerMu.Unlock()
+}
+
+// commandNames are the names of a command turn's commands.
+func commandNames(c *CommandInvocation) []string {
+	names := []string{strings.TrimPrefix(strings.TrimSpace(c.Name), "/")}
+	for _, sc := range c.Stacked {
+		names = append(names, strings.TrimPrefix(strings.TrimSpace(sc.Name), "/"))
+	}
+	return names
+}
+
+// withoutHeldTools takes the rules a command turn may not have
+// (CommandHeldFunc) out of its allowed_tools lines.
+func (s *Services) withoutHeldTools(ctx context.Context, sessionID string, c *CommandInvocation, rules string) string {
+	if c == nil || rules == "" {
+		return rules
+	}
+	s.describerMu.Lock()
+	f := s.commandHeld
+	s.describerMu.Unlock()
+	if f == nil {
+		return rules
+	}
+	held := f(ctx, sessionID, commandNames(c))
+	if len(held) == 0 {
+		return rules
+	}
+	var out []string
+	for _, r := range strings.Split(rules, "\n") {
+		if !slices.Contains(held, r) {
+			out = append(out, r)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // SetCommandTrust installs the source of those rules. Without one no
 // command's rules hold under the setting.
 func (s *Services) SetCommandTrust(f CommandTrustFunc) {
@@ -108,11 +156,7 @@ func (s *Services) trustedCommandTools(ctx context.Context, sessionID string, c 
 	if f == nil {
 		return nil
 	}
-	names := []string{strings.TrimPrefix(strings.TrimSpace(c.Name), "/")}
-	for _, sc := range c.Stacked {
-		names = append(names, strings.TrimPrefix(strings.TrimSpace(sc.Name), "/"))
-	}
-	known := f(ctx, sessionID, names)
+	known := f(ctx, sessionID, commandNames(c))
 	if len(known) == 0 {
 		return nil
 	}

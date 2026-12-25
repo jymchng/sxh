@@ -35,6 +35,7 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	modevents "github.com/sxh-io/sxh/internal/mods/events"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -224,6 +225,12 @@ type Module struct {
 	// on; nestedWithheld those whose nested skills were not loaded for
 	// it (skills_session.go).
 	sandboxSeen, nestedWithheld map[string]bool
+	// withheldPersonal: the session and command pairs whose ignored
+	// allowed-tools were logged (personal_config.go).
+	withheldPersonal map[string]bool
+	// loadNoticed: the sessions that were shown the notice of the load
+	// check (personal_loadcheck.go).
+	loadNoticed map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -284,6 +291,10 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
+	m.runner.Warn = func(msg string) { m.app.Logger().Warn(msg) }
+	// A failed personal hook's message is redacted with the daemon's
+	// scanner (internal/hooks/personal.go).
+	hooks.RedactSecrets = modevents.Redact
 	// The home store (when loaded) names a session's transcript and the
 	// file a SessionStart hook exports variables to.
 	m.runner.TranscriptPath = func(ctx context.Context, sessionID string) string {
@@ -368,6 +379,8 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterConfigValidator(ConfigPermissionPromptTool, validatePromptTool)
 	s.SetGuideSetup(m.guideSetup)
 	s.RegisterConfigValidator(ConfigMCPChannels, validateChannels)
+	s.RegisterConfigRewriter(personDirsRewriter)
+	s.RegisterConfigValidator(ConfigPluginDirsPerson, validatePersonDirs)
 	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
 		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
 			if err := validatePluginDirs(c.Value); err != nil {
@@ -392,6 +405,7 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.SetTurnRules(m.turnRules)
 	s.SetCommandTrust(m.commandTrust) // managed_grants.go
+	s.SetCommandHeld(m.commandHeld)   // personal_config.go
 	s.SetUserInteraction(m.needsUser)
 	// A deleted session's MCP event subscriptions end without a notice.
 	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
@@ -607,6 +621,9 @@ type pluginEntry struct {
 	// different content digest) or "blocked" (enabled, refused by the
 	// managed plugin policy).
 	status string
+	// person: a session plugin of a directory that a person named on
+	// the command line at a terminal (ConfigPluginDirsPerson).
+	person bool
 }
 
 // snapshot is everything the extensions of one workspace provide.
@@ -993,7 +1010,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	}
 	// A folder of a skills directory with .claude-plugin/plugin.json is
 	// the plugin "<name>@skills-dir", loaded without an install.
-	for _, dir := range extensions.SkillsDirPlugins(skillRoots) {
+	for _, dir := range extensions.SkillsDirPlugins(m.skillsDirRoots(skillRoots, sel.restrictPersonal)) {
 		p, err := plugins.Load(dir, plugins.ScopeUser)
 		if err != nil {
 			problem(dir, err.Error())
@@ -1043,7 +1060,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 
 	// --- hooks: user config, trusted project settings, enabled plugins ---
 	if fromUser && !bare {
-		snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
+		snap.hooks = personalHooks(hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks"), sel.restrictPersonal)
 	}
 	// Settings files (docs/config.md), lowest scope first: user, then the
 	// project and local files of a trusted workspace, then managed. A
@@ -1075,6 +1092,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		}
 		for _, w := range warnings {
 			problem(f.path, w)
+		}
+		if f.scope == "user" {
+			list = personalHooks(list, sel.restrictPersonal)
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}

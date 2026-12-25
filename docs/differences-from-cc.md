@@ -1406,6 +1406,67 @@ the alias like any other model name.
 For a goal the model paused, Claude Code names Claude as the one that
 gave the reason; sxh runs other models too and says `The model's reason`.
 
+## Managed policy and personal configuration (OWN-120, 2026-12-25)
+
+- **`--plugin-dir` plugins under `allowManagedPermissionRulesOnly`.**
+  Claude Code trusts every inline plugin except in its desktop hosts
+  (entrypoints `claude-desktop`, `claude-desktop-3p`, `local-agent`)
+  whose policy sets the setting, and except the one named
+  `anthropic-skills`. It can do so because the process that reads
+  `--plugin-dir` is the one that applies the rule. sxh's daemon applies
+  the rule for clients it does not start, so it trusts such a plugin
+  only when the directory came from the command line of an `sxh` that a
+  person runs at a terminal: an admin caller on the control socket with
+  a controlling terminal, not a process of a session. Directories of
+  `CLAUDE_CODE_PLUGIN_DIRS`, of a settings env, of a client without a
+  terminal (a pipe, a service, CI), of an SDK host (stream-json input,
+  `--permission-prompt-tool stdio`) and of a remote client are not
+  trusted, where Claude Code's CLI and SDK entrypoints would trust
+  them. This is a best guess on the strict side: when in doubt sxh
+  grants nothing.
+- **`CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG`** is read as Claude Code
+  reads it for the user's own commands, skills, agents and hooks, cloud
+  agents, the user settings' plugin directories and processWrapper,
+  skills-directory plugins and the load check of the user settings.
+  Where the switch comes from is sxh's own: the daemon's environment,
+  the environment `sxh` starts in (kept by the session, session key
+  `restrict_personal_config`; `personal_config_fix` and
+  `personal_hooks_off` carry the two variables that go with it) or a
+  settings env, and none of them turns it off for another. Differences:
+  - A failed personal hook's message does not say where the hook is in
+    the settings file. Its command, URL and stderr are redacted on the
+    strict side of Claude Code's rules: a URL loses credentials, query
+    and fragment, and whatever sxh cannot read as a URL with a host, or
+    a word with ":" before an "@", becomes "[redacted URL]"; tokens and
+    keys are masked by sxh's own scanner, not Claude Code's rule table.
+  - The load check works from sxh's settings loader, which keeps the
+    rest of a file when one key has an error: "your user settings file
+    has errors" is said for a file that cannot be read or parsed; an
+    error under `hooks`, `permissions.deny` or `permissions.ask` is the
+    second stop. Not built: the check of a project `disableAllHooks`
+    while managed settings cannot be read, and the cowork settings
+    file.
+  - A hookSpecificOutput without `hookEventName` is read by sxh; from a
+    personal hook it is held like the event's own.
+  - A plugin whose install the person typed in a restricted session
+    (`/plugin install <id>`) is the person's own, as in Claude Code.
+    Only the administrator's settings lift that, by enabling the plugin
+    and declaring its marketplace; Claude Code also takes the
+    `--settings` layer and marketplaces of sources it trusts. The agents
+    of such a plugin are not restricted yet.
+  - Hooks modules (mods): a restricted session holds the module of such
+    a plugin, of a `--plugin-dir` plugin named `anthropic-skills`, and
+    the session's dev-mods folder (Claude Code holds a module that has
+    no plugin record; sxh reads the dev-mods folder as that, a guess on
+    the strict side). Claude Code lets a held plugin through when the
+    account's organization installed it; sxh has no such record, so
+    nothing lifts the hold.
+  - The texts keep Claude Code's name, as written there.
+- **`disabledBuiltinTools`, `builtinToolPolicy`** are Claude Desktop
+  settings, not Claude Code's: sxh has no such keys. Managed
+  `permissions.deny` and `permissions.ask` with the bare tool name do
+  what the Desktop host makes of them.
+
 ## The editor's diff and diagnostics run in the daemon (2026-12-25, OWN-120)
 
 Claude Code holds the editor's connection in the terminal's process.

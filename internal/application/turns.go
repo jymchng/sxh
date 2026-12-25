@@ -147,6 +147,16 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 		// allowManagedPermissionRulesOnly is the daemon's own finding,
 		// never a caller's.
 		delete(meta, turn.MetaCommandTrustedTools)
+		// The person's own commands bring no rules under
+		// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (SetCommandHeld).
+		if left := s.withoutHeldTools(ctx, opts.SessionID, opts.Command, cm[turn.MetaCommandAllowedTools]); left != cm[turn.MetaCommandAllowedTools] {
+			if left == "" {
+				delete(meta, turn.MetaCommandAllowedTools)
+				delete(cm, turn.MetaCommandAllowedTools)
+			} else {
+				meta[turn.MetaCommandAllowedTools], cm[turn.MetaCommandAllowedTools] = left, left
+			}
+		}
 		if trusted := s.trustedCommandTools(ctx, opts.SessionID, opts.Command, cm[turn.MetaCommandAllowedTools]); len(trusted) > 0 {
 			meta[turn.MetaCommandTrustedTools] = strings.Join(trusted, "\n")
 		}

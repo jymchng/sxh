@@ -260,9 +260,11 @@ type ConnInfo struct {
 	peerPID int
 	// peerVerdict is judgePeer's answer at accept ("" = env allowed).
 	peerVerdict string
-	loopback    bool
-	out         *outbound
-	srv         *Server
+	// peerTTY: the client process had a controlling terminal at accept.
+	peerTTY  bool
+	loopback bool
+	out      *outbound
+	srv      *Server
 
 	ctx    context.Context
 	cancel context.CancelFunc

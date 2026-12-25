@@ -78,3 +78,30 @@ func TestProcessWrapperSettingFromFiles(t *testing.T) {
 		t.Fatalf("daemon configuration: %q", cfg.ProcessWrapper)
 	}
 }
+
+// OWN-120: under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG the user
+// settings' processWrapper is passed over (Claude Code 2.1.337
+// processWrapperKeyFrom: `e==="userSettings"&&gg()`); the managed and
+// --settings values stay.
+func TestProcessWrapperRestrictPersonal(t *testing.T) {
+	doc := func(v string) json.RawMessage {
+		b, _ := json.Marshal(map[string]any{"processWrapper": v})
+		return b
+	}
+	user := []Source{{Label: SourceUser, Doc: doc("/u")}}
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	if got := processWrapperOf(user); got != "" {
+		t.Errorf("the user's processWrapper under the restriction: %q", got)
+	}
+	if got := processWrapperOf(append(user, Source{Label: SourceFlag, Doc: doc("/f")})); got != "/f" {
+		t.Errorf("--settings under the restriction: %q", got)
+	}
+	if got := processWrapperOf(append(user, Source{Label: SourceManaged, Doc: doc("/m")})); got != "/m" {
+		t.Errorf("managed under the restriction: %q", got)
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "0")
+	if got := processWrapperOf(user); got != "/u" {
+		t.Errorf("without the restriction: %q", got)
+	}
+}

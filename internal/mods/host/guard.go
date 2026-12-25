@@ -124,6 +124,19 @@ func (h *Host) guardRefuses(spec ModSpec) bool {
 	return g != nil && g.ManagedOnly && spec.Tier == TierUser && spec.Source != SourceBuiltin
 }
 
+// HoldPersonal is Claude Code's reason (`fbt`) for a hooks module held
+// under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG.
+const HoldPersonal = "not verified as turned on by you or installed by your organization (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG)"
+
+// held asks the configured hold about a module; the built-in mods are
+// never held.
+func (h *Host) held(spec ModSpec) string {
+	if h.cfg.Hold == nil || spec.Source == SourceBuiltin {
+		return ""
+	}
+	return h.cfg.Hold(spec)
+}
+
 // guardLeaveOut tells of a module the guard left out, as Claude Code
 // 2.1.346 does: two debug lines, and in an interactive session the
 // transcript row "<name>: hooks module left out by

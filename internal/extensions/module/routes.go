@@ -30,6 +30,22 @@ var Features = []string{
 	// allowed-tools a command declares and the session does not apply
 	// under the managed setting allowManagedPermissionRulesOnly.
 	"allowed_tools_ignored",
+	// managed_rules_status: commands.list answers permission_rules
+	// {managed_only, allowed_tools_ignored} under that setting: the
+	// "/name (source)" of the commands and skills whose allowed-tools
+	// the session ignored (the Status tab's "Permission rules" row).
+	"managed_rules_status",
+	// plugin_dirs_person: the session key plugin_dirs_person, the
+	// plugin directories a person named at a terminal; their plugins
+	// keep their allowed-tools under allowManagedPermissionRulesOnly.
+	// The daemon takes the key only from an admin on the control socket
+	// whose process it saw at a terminal.
+	"plugin_dirs_person",
+	// restrict_personal_config: the session key restrict_personal_config
+	// ("true", set once) and CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG;
+	// commands.render answers allowed_tools_ignored with reason
+	// "personal_config" for the person's own commands and skills.
+	"restrict_personal_config",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_fork_raw", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
@@ -90,6 +106,11 @@ var Features = []string{
 	// and plugin.list has dependencies, dependency_errors and the status
 	// "unsatisfied".
 	"plugin_dependencies",
+	// plugin_typed_install: plugin.install takes typed (the person
+	// typed `/plugin install <id>`): in a session under
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG the plugin is marked as the
+	// person's own (pluginConfigs option "claude-code:typed-install").
+	"plugin_typed_install",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
 	// commands.list carries model_only: the skills only the model may
@@ -519,8 +540,9 @@ func routes(s *server.Server) []server.RouteSpec {
 			SessionID string `json:"session_id"`
 			Plugin    string `json:"plugin"`
 			Scope     string `json:"scope"`
+			Typed     bool   `json:"typed"`
 		}) (any, error) {
-			return m.PluginInstall(ctx, p.SessionID, p.Plugin, p.Scope)
+			return m.PluginInstall(ctx, p.SessionID, p.Plugin, p.Scope, p.Typed)
 		})},
 		{Method: methods.PluginUpdate, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

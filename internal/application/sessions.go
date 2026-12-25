@@ -47,6 +47,8 @@ type Services struct {
 	// commandTrust: see SetCommandTrust (command_turn.go); guarded by
 	// describerMu.
 	commandTrust CommandTrustFunc
+	// commandHeld: see SetCommandHeld (command_turn.go).
+	commandHeld CommandHeldFunc
 	// slow are the sessions whose model is to hear of a slow command.
 	slow slowCommands
 	// messagesBefore delivers the messages of other agents sent to a

@@ -384,6 +384,13 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 // not run, and the durable hook.executed event (blocked=true) shows the
 // denial to every client.
 func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*tools.Result, error) {
+	if text := m.personalStop(ctx, call.SessionID); text != "" {
+		// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG: the person's own
+		// settings did not load what guards the session
+		// (personal_loadcheck.go; Claude Code's `PHe`).
+		return &tools.Result{Output: text, IsError: true, NotRun: true,
+			Data: map[string]any{"blocked_by": "personal_config", "reason": personalStopReason}}, nil
+	}
 	snap := m.sessionView(ctx, call.SessionID)
 	if snap == nil || snap.off {
 		return nil, nil
@@ -587,6 +594,24 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 // A blocking UserPromptSubmit hook stops the turn before anything
 // reaches the model.
 func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG: the load check of the
+	// person's own settings comes before everything a prompt starts.
+	held, stop := m.loadCheckTurn(ctx, t)
+	if stop {
+		return held, nil
+	}
+	dec, err := m.turnStartHooks(ctx, t)
+	if err == nil && !dec.Block && held.AdditionalContext != "" {
+		if dec.AdditionalContext != "" {
+			held.AdditionalContext += "\n\n" + dec.AdditionalContext
+		}
+		dec.AdditionalContext = held.AdditionalContext
+	}
+	return dec, err
+}
+
+// turnStartHooks is onTurnStart after the load check.
+func (m *Module) turnStartHooks(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
 	var dec application.TurnStartDecision
 	m.rewakeTurnStart(ctx, t)
 	snap := m.sessionView(ctx, t.SessionID)
@@ -743,6 +768,9 @@ func hookTexts(event, subject string, res hooks.Result) []string {
 // running turn is about to take (mid-turn delivery, COMP-31): the hooks
 // a queued turn would have run when it started.
 func (m *Module) onMidTurnPrompt(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
+	if held, stop := m.loadCheckTurn(ctx, t); stop {
+		return held, nil
+	}
 	snap := m.sessionView(ctx, t.SessionID)
 	if snap == nil || snap.off {
 		return application.TurnStartDecision{}, nil

@@ -84,6 +84,12 @@ type mcpSel struct {
 	// plugins and pluginsNoMCP are the session's own plugin
 	// directories (ConfigPluginDirs, ConfigPluginDirsNoMCP).
 	plugins, pluginsNoMCP string
+	// pluginsPerson is ConfigPluginDirsPerson of the session the
+	// plugin directories come from.
+	pluginsPerson string
+	// restrictPersonal: CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG holds for
+	// the session (personal_config.go); set by selection, not selOf.
+	restrictPersonal bool
 	// configRoot: the project configuration comes from a project
 	// configuration root (--project-config-root); then a linked git
 	// worktree does not fall back to the main checkout's skills,
@@ -95,12 +101,31 @@ type mcpSel struct {
 	managedHooks bool
 }
 
+// personText and restrictText add the person's plugin directories and
+// the personal-config restriction to a variant only when set, so the
+// variants of every other session stay what they were. Both change
+// what a snapshot grants: two sessions that differ in one never share a
+// snapshot.
+func personText(dirs string) string {
+	if dirs == "" {
+		return ""
+	}
+	return "\x00person\x00" + dirs
+}
+
+func restrictText(on bool) string {
+	if !on {
+		return ""
+	}
+	return "\x00restrict-personal"
+}
+
 // variant names the selection ("" = the workspace's own server set).
 func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced + "\x00" + boolText(s.configRoot) + managedHooksText(s.managedHooks)))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced + "\x00" + boolText(s.configRoot) + managedHooksText(s.managedHooks) + personText(s.pluginsPerson) + restrictText(s.restrictPersonal)))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -159,6 +184,7 @@ func selOf(cfg map[string]string) (mcpSel, bool) {
 		reduced:           cfg[application.ConfigReducedMode],
 		plugins:           cfg[ConfigPluginDirs],
 		pluginsNoMCP:      cfg[ConfigPluginDirsNoMCP],
+		pluginsPerson:     cfg[ConfigPluginDirsPerson],
 	}
 	_, a := cfg[ConfigMCPConfig]
 	_, b := cfg[ConfigStrictMCP]
@@ -192,6 +218,7 @@ func (m *Module) selection(ctx context.Context, sessionID string, cfg map[string
 	// A subagent's own servers (its definition's mcpServers).
 	sel.dynamic = withAgentServers(sel.dynamic, cfg[application.ConfigAgentMCPServers])
 	sel.managedHooks = m.redirectHookPolicy(ctx, sessionID, sel) // plugin_redirects.go
+	sel.restrictPersonal = m.restrictPersonal(ctx, sessionID)    // personal_config.go
 	return sel
 }
 
@@ -230,6 +257,9 @@ func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg m
 			if has {
 				out.dynamic, out.strict = psel.dynamic, psel.strict
 				out.plugins, out.pluginsNoMCP = psel.plugins, psel.pluginsNoMCP
+				// The person's choice goes with the directories it
+				// names, never from another session of the tree.
+				out.pluginsPerson = psel.pluginsPerson
 				break
 			}
 			id = parent.ParentSessionID

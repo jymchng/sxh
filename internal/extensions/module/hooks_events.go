@@ -625,9 +625,17 @@ func (w *worktreeHooks) CreateWorktree(ctx context.Context, cwd, name string) (s
 		return "", true, errors.New("WorktreeCreate hook failed: hook is configured but did not run (workspace not trusted or matcher mismatch)")
 	}
 	var failures []string
+	held := false
 	for _, o := range res.Outcomes {
 		if o.ExitCode != 0 {
 			failures = append(failures, o.Hook.Command+": "+nonEmpty(o.Message, strings.TrimSpace(o.Stderr)))
+			continue
+		}
+		if o.AnswerHeld {
+			// One of the person's own hooks under
+			// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG: its folder is not
+			// taken (Claude Code's `O8` passes it over).
+			held = true
 			continue
 		}
 		path := o.WorktreePath
@@ -649,6 +657,9 @@ func (w *worktreeHooks) CreateWorktree(ctx context.Context, cwd, name string) (s
 		w.m.hookWorktrees[path] = true
 		w.m.mu.Unlock()
 		return path, true, nil
+	}
+	if len(failures) == 0 && held {
+		return "", true, errors.New(worktreeHeldText)
 	}
 	return "", true, errors.New("WorktreeCreate hook failed: " + strings.Join(failures, "; "))
 }

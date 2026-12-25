@@ -82,6 +82,11 @@ type Outcome struct {
 	// Async: the hook was started in the background (its own outcome is
 	// delivered later through Runner.AsyncDone).
 	Async bool
+	// AnswerHeld: the hook is one of the person's own in a session
+	// under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG, so its answer was
+	// held to what cannot grant; HeldDropped names what was ignored.
+	AnswerHeld  bool
+	HeldDropped []string
 }
 
 // NonBlockingError reports a hook that failed without blocking: an exit
@@ -206,6 +211,8 @@ type Runner struct {
 	AsyncDone func(event string, p Payload, o Outcome)
 	// Once is told when a once hook ran (it is then removed).
 	Once func(h Hook)
+	// Warn takes the runner's warnings for the daemon log (nil: none).
+	Warn func(msg string)
 	// Attended reports whether a person drives the session (interactive
 	// client) for CLAUDE_CODE_SESSION_ATTENDED.
 	Attended func(sessionID string) bool
@@ -373,6 +380,9 @@ func failureIgnored(h Hook) bool {
 // on a command (not async), http or mcp_tool hook (prompt and agent
 // hooks have no onFailure).
 func failBlocks(h Hook) bool {
+	if personalFailBlocks(h) {
+		return true
+	}
 	if failureIgnored(h) || h.OnFailure != "block" {
 		return false
 	}
@@ -389,12 +399,20 @@ func failBlocks(h Hook) bool {
 // that its server gave no usable answer, and names the failure's class
 // in place of the server's words (class: raw.mcpFailure).
 func failureBlockText(h Hook, label string, timedOut bool, detail, class string) string {
-	if label == "" {
-		label = h.Label()
-	}
 	what := "failed"
 	if timedOut {
 		what = "timed out"
+	}
+	if label == "" && !personalFailBlocks(h) {
+		label = h.Label()
+	}
+	if personalFailBlocks(h) {
+		// Claude Code: the person's own hook comes before onFailure.
+		msg := "[" + personalLabel(h, label) + "]: " + what + "; " + personalFailText
+		if d := personalDetail(h, detail); d != "" {
+			msg += "\n" + d
+		}
+		return msg
 	}
 	if h.TypeOf() == config.HookMCPTool {
 		msg := "[" + h.Label() + "]: " + what + "; " + mcpFailBlocking
@@ -415,7 +433,19 @@ func failureBlockText(h Hook, label string, timedOut bool, detail, class string)
 
 // outcome reads what a handler produced.
 func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
-	out := Outcome{Hook: h, ExitCode: rw.exitCode, Stdout: rw.stdout, Stderr: rw.stderr, TimedOut: rw.timedOut}
+	out := Outcome{Hook: h, ExitCode: rw.exitCode, Stdout: rw.stdout, Stderr: rw.stderr, TimedOut: rw.timedOut, AnswerHeld: h.Personal}
+	if personalFailBlocks(h) && r != nil && r.Warn != nil {
+		// Claude Code's log line of a personal hook's failure.
+		defer func() {
+			if out.Blocked && out.Failed {
+				what := "failed"
+				if out.TimedOut {
+					what = "timed out"
+				}
+				r.Warn("Hooks: " + h.Event + " " + h.TypeOf() + " hook " + what + "; blocking (personal hook, CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG)")
+			}
+		}()
+	}
 	if rw.failure != "" {
 		out.ExitCode = -1
 		out.Failed = true
@@ -502,6 +532,15 @@ func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 		out.JSON, out.Invalid = false, true
 		out.Message = "Hook returned incorrect event name: expected '" + h.Event + "' but got '" + sp.HookEventName + "'. Full stdout: " + clip(out.Stdout)
 		return
+	}
+	if h.Personal {
+		// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG: the answer of one of
+		// the person's own hooks is held to what cannot grant.
+		out.AnswerHeld = true
+		if out.HeldDropped = holdPersonal(&doc, h, p); len(out.HeldDropped) > 0 && r != nil && r.Warn != nil {
+			r.Warn(h.Event + " hook from your own files (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG): ignored " + strings.Join(out.HeldDropped, ", "))
+		}
+		sp = doc.Specific
 	}
 	out.Decision = strings.ToLower(doc.Decision)
 	reason := doc.Reason

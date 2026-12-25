@@ -73,6 +73,21 @@ type CommandsListResult struct {
 	// so a built-in command the client runs asks first (commands.render
 	// {builtin}; feature mods_command_run).
 	CommandRunHooked bool `json:"command_run_hooked,omitempty"`
+	// PermissionRules is set when the managed setting
+	// allowManagedPermissionRulesOnly holds for the session (feature
+	// managed_rules_status): the Status tab's "Permission rules" row.
+	PermissionRules *PermissionRulesStatus `json:"permission_rules,omitempty"`
+}
+
+// PermissionRulesStatus says that only managed settings add permission
+// rules in a session, and which commands and skills lost their
+// allowed-tools to it so far.
+type PermissionRulesStatus struct {
+	ManagedOnly bool `json:"managed_only"`
+	// AllowedToolsIgnored lists "/name (source)" of the commands and
+	// skills whose allowed-tools the session did not apply, in the
+	// order they were first used.
+	AllowedToolsIgnored []string `json:"allowed_tools_ignored"`
 }
 
 // CommandRender is the result of commands.render.

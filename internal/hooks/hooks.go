@@ -244,6 +244,10 @@ type Hook struct {
 	Agent     string
 	// ID identifies a session hook (frontmatter) for its removal.
 	ID string
+	// Personal: one of the person's own hooks in a session under
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (personal.go): it must
+	// succeed where it guards something, and its answer cannot grant.
+	Personal bool
 }
 
 // TypeOf is the handler type of a hook ("command" when unset).

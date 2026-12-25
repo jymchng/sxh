@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 )
 
 // AUTH-09 (security review 2026-12-11 and re-review): runtime.restart
@@ -193,5 +195,47 @@ func TestJudgePeerChains(t *testing.T) {
 		return chain{sxh: {ppid: sh, uid: uid, start: 99, comm: "sxh", tty: true, envKnown: true}, sh: base[sh]}
 	}); !strings.Contains(why, "exited") {
 		t.Errorf("reused pid: %q", why)
+	}
+}
+
+// TestAtTerminal (OWN-120): application.Caller.Terminal, which lets a
+// session take plugin directories as a person's own choice, holds only
+// for an admin on the Unix control socket whose process was cleared at
+// accept and has a controlling terminal. Everything else fails closed.
+func TestAtTerminal(t *testing.T) {
+	ok := func() *ConnInfo {
+		return &ConnInfo{transport: "unix", role: attachment.Admin, peerTTY: true}
+	}
+	if !atTerminal(ok()) {
+		t.Fatal("an admin at a terminal on the control socket is not at a terminal")
+	}
+	for name, change := range map[string]func(*ConnInfo){
+		"http":               func(c *ConnInfo) { c.transport, c.loopback = "http", true },
+		"websocket":          func(c *ConnInfo) { c.transport, c.loopback = "ws", true },
+		"a session's socket": func(c *ConnInfo) { c.scope = "ses-1" },
+		"no terminal":        func(c *ConnInfo) { c.peerTTY = false },
+		"a session's child":  func(c *ConnInfo) { c.peerVerdict = "env is refused from a process an sxh session started" },
+		"unknown process":    func(c *ConnInfo) { c.peerVerdict = judgePeer(0) },
+		"approver":           func(c *ConnInfo) { c.role = attachment.Approver },
+		"controller":         func(c *ConnInfo) { c.role = attachment.Controller },
+		"observer":           func(c *ConnInfo) { c.role = attachment.Observer },
+	} {
+		c := ok()
+		change(c)
+		if atTerminal(c) {
+			t.Errorf("%s: at a terminal", name)
+		}
+	}
+	if atTerminal(nil) {
+		t.Error("no connection: at a terminal")
+	}
+	if peerHasTTY(0) || peerHasTTY(-1) {
+		t.Error("an unknown process has a terminal")
+	}
+	saved := procStat
+	defer func() { procStat = saved }()
+	procStat = func(pid int) (procInfo, error) { return procInfo{tty: pid == 7}, nil }
+	if !peerHasTTY(7) || peerHasTTY(8) {
+		t.Error("peerHasTTY does not follow the process")
 	}
 }

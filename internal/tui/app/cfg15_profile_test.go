@@ -146,3 +146,96 @@ func TestStatusNamesTheProfile(t *testing.T) {
 	g.command("/status")
 	g.mustContain("System diagnostics", "Profile review (missing: it applies nothing)")
 }
+
+// TestStatusPermissionRulesRow (OWN-120): under the managed setting
+// allowManagedPermissionRulesOnly the Status tab has Claude Code
+// 2.1.337's row "Permission rules" after the setting sources, with the
+// commands and skills whose allowed-tools the session ignored
+// (commands.list permission_rules); without the setting, or on a daemon
+// that does not answer it, there is no row.
+func TestStatusPermissionRulesRow(t *testing.T) {
+	with := func(rules obj) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			l.Respond("settings.get", obj{"scopes": []obj{{"scope": "managed", "exists": true, "loaded": true}}})
+			r := obj{"commands": []obj{}}
+			if rules != nil {
+				r["permission_rules"] = rules
+			}
+			l.Respond("commands.list", r)
+		}
+	}
+	f := newTUI4Fixture(t, with(obj{"managed_only": true, "allowed_tools_ignored": []string{"/deploy (project)", "/fmt (user)"}}), "settings", "managed_rules_status")
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	f.command("/status")
+	f.mustContain("Setting sources:", "Permission rules:",
+		"Managed settings only (allowManagedPermissionRulesOnly), allowed-tools ignored this session: /deploy (project), /fmt (user)")
+	scr := f.screen()
+	if strings.Index(scr, "Permission rules:") < strings.Index(scr, "Setting sources:") || strings.Index(scr, "Permission rules:") > strings.Index(scr, "Auto mode server:") {
+		t.Fatalf("the row is not between the setting sources and the auto mode server:\n%s", scr)
+	}
+	g := newTUI4Fixture(t, with(obj{"managed_only": true, "allowed_tools_ignored": []string{}}), "settings", "managed_rules_status")
+	g.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	g.command("/status")
+	g.mustContain("Permission rules:", "Managed settings only (allowManagedPermissionRulesOnly)")
+	if strings.Contains(g.screen(), "allowed-tools ignored") {
+		t.Fatalf("nothing was ignored:\n%s", g.screen())
+	}
+	for name, h := range map[string]*fixture{
+		"setting off": newTUI4Fixture(t, with(nil), "settings", "managed_rules_status"),
+		"old daemon":  newTUI4Fixture(t, with(obj{"managed_only": true}), "settings"),
+	} {
+		h.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+		h.command("/status")
+		h.mustContain("Setting sources:")
+		if strings.Contains(h.screen(), "Permission rules") {
+			t.Fatalf("%s: a Permission rules row:\n%s", name, h.screen())
+		}
+	}
+}
+
+// TestStatusMCPCountLeavesOutIDE (OWN-120): the Status tab's "MCP
+// servers" row counts the servers without the connected editor's "ide"
+// (Claude Code 2.1.337 `yLl`), and there is no row when it is the only
+// server.
+func TestStatusMCPCountLeavesOutIDE(t *testing.T) {
+	editor := obj{"name": "ide", "scope": "dynamic", "transport": "ws", "status": "connected", "enabled": true}
+	with := func(servers ...obj) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			l.Respond("mcp.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false, "servers": servers})
+		}
+	}
+	f := newTUI4Fixture(t, with(editor,
+		obj{"name": "github", "status": "connected", "enabled": true},
+		obj{"name": "notes", "status": "failed", "enabled": true}), "mcp")
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	f.command("/status")
+	f.mustContain("MCP servers:", "1 connected, 1 failed")
+	f.mustNotContain("2 connected")
+	g := newTUI4Fixture(t, with(editor), "mcp")
+	g.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	g.command("/status")
+	g.mustContain("Version:")
+	g.mustNotContain("MCP servers:")
+}
+
+// TestPluginInstallTypedFlag (OWN-120): `/plugin install <id>` tells the
+// daemon that the person typed the plugin's name (Claude Code 2.1.337
+// `typed: gg()`; the daemon marks it in a restricted session); a daemon
+// without the feature does not get the field.
+func TestPluginInstallTypedFlag(t *testing.T) {
+	respond := func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "user", "message": "Successfully installed plugin: alpha@git-mkt (scope: user)"})
+	}
+	f := newTUI4Fixture(t, respond, "plugins", "plugin_marketplaces", "plugin_typed_install")
+	f.command("/plugin install alpha@git-mkt")
+	f.mustContain("Successfully installed plugin: alpha@git-mkt")
+	if p := f.lastCall("plugin.install"); p["typed"] != true || p["plugin"] != "alpha@git-mkt" {
+		t.Fatalf("params = %v", p)
+	}
+	g := newTUI4Fixture(t, respond, "plugins", "plugin_marketplaces")
+	g.command("/plugin install alpha@git-mkt")
+	g.mustContain("Successfully installed plugin: alpha@git-mkt")
+	if p := g.lastCall("plugin.install"); p["typed"] != nil {
+		t.Fatalf("an older daemon got typed: %v", p)
+	}
+}

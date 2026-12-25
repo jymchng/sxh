@@ -67,6 +67,10 @@ type Config struct {
 	Sink    Sink
 	// Headless: a -p run; load failures go once to stderr.
 	Headless bool
+	// Hold, when set, is asked before a hooks module loads or reloads:
+	// a reason keeps the module out (Claude Code's `gbt`: the hold of a
+	// module under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG, HoldPersonal).
+	Hold func(ModSpec) string
 	// Watchdog unloads a mod whose job runs this long without yielding
 	// ("it crashed the hooks worker"); 0 picks 45 s, or three heartbeats
 	// of CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS.
@@ -402,6 +406,10 @@ func (h *Host) Load(ctx context.Context, specs []ModSpec) []*LoadError {
 			fails = append(fails, h.guardLeaveOut(s))
 			continue
 		}
+		if why := h.held(s); why != "" {
+			fails = append(fails, &LoadError{Name: s.Name, Reason: why})
+			continue
+		}
 		if why := h.guardHotReload(ctx, s); why != "" {
 			fails = append(fails, &LoadError{Name: s.Name, Reason: why})
 			continue
@@ -682,6 +690,14 @@ func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 		le := h.guardLeaveOut(spec)
 		if old == nil {
 			h.idle.Store(spec.Name, Idle{Name: spec.Name, Provenance: spec.Provenance, Reason: le.Reason})
+		}
+		return false
+	}
+	if why := h.held(spec); why != "" {
+		// A held module does not come back; a copy loaded before the
+		// hold stays as it is.
+		if old == nil {
+			h.idle.Store(spec.Name, Idle{Name: spec.Name, Provenance: spec.Provenance, Reason: why})
 		}
 		return false
 	}

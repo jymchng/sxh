@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -133,6 +134,16 @@ type launchFlags struct {
 	// and --plugin-dir-no-mcp, resolved to directories (session config
 	// plugin_dirs, plugin_dirs_no_mcp).
 	pluginDirs, pluginDirsNoMCP []string
+	// pluginDirsPerson are those of them that were named on the command
+	// line (--plugin-dir, --plugin-dir-no-mcp, --plugin-url), not the
+	// ones of CLAUDE_CODE_PLUGIN_DIRS: session config plugin_dirs_person,
+	// sent when the daemon has the feature (personFeature) and no SDK
+	// host drives the run. The daemon keeps it only from a client it
+	// sees at a terminal.
+	pluginDirsPerson []string
+	personFeature    bool
+	// restrictFeature: the daemon takes restrict_personal_config.
+	restrictFeature bool
 	// promptTool is --permission-prompt-tool (-p; session config
 	// permission_prompt_tool).
 	promptTool string
@@ -323,9 +334,15 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		}
 		envDirs = append(envDirs, d)
 	}
-	if f.pluginDirs, err = pluginDirs(append(p.Strings("plugin-dir"), envDirs...)); err != nil {
+	if f.pluginDirs, err = pluginDirs(p.Strings("plugin-dir")); err != nil {
 		return err
 	}
+	f.pluginDirsPerson = append([]string(nil), f.pluginDirs...)
+	fromEnv, err := pluginDirs(envDirs)
+	if err != nil {
+		return err
+	}
+	f.pluginDirs = append(f.pluginDirs, fromEnv...)
 	urls, err := pluginURLs(p.Strings("plugin-url"))
 	if err != nil {
 		return err
@@ -334,6 +351,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	if f.pluginDirsNoMCP, err = pluginDirs(p.Strings("plugin-dir-no-mcp")); err != nil {
 		return err
 	}
+	f.pluginDirsPerson = append(append(f.pluginDirsPerson, urls...), f.pluginDirsNoMCP...)
 	if print {
 		f.promptTool = strings.TrimSpace(p.String("permission-prompt-tool"))
 	}
@@ -888,6 +906,22 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if len(f.pluginDirsNoMCP) > 0 {
 		c["plugin_dirs_no_mcp"] = strings.Join(f.pluginDirsNoMCP, "\n")
 	}
+	if f.restrictFeature && envx.Truthy("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG") {
+		// The shell that started sxh restricts the person's own
+		// configuration: the session keeps that (it cannot be cleared).
+		c["restrict_personal_config"] = "true"
+		// What the program that started sxh says about the person's
+		// own files (words only; the daemon checks them again).
+		if fix := personalConfigFix(envx.Get("CLAUDE_CODE_PERSONAL_CONFIG_FIX")); fix != "" {
+			c["personal_config_fix"] = fix
+		}
+		if off := personalHooksOff(envx.Get("CLAUDE_CODE_PERSONAL_HOOKS_OFF")); off != "" {
+			c["personal_hooks_off"] = off
+		}
+	}
+	if len(f.pluginDirsPerson) > 0 && f.personFeature && !f.sdkHosted() {
+		c["plugin_dirs_person"] = strings.Join(f.pluginDirsPerson, "\n")
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -903,6 +937,42 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		}
 	}
 	return c
+}
+
+// personalConfigFix is Claude Code's reading of
+// CLAUDE_CODE_PERSONAL_CONFIG_FIX: trimmed, at most 300 characters, no
+// control characters ("" otherwise).
+func personalConfigFix(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) > 300 {
+		return ""
+	}
+	for _, r := range v {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			return ""
+		}
+	}
+	return v
+}
+
+// personalHooksOff is Claude Code's reading of
+// CLAUDE_CODE_PERSONAL_HOOKS_OFF: "" for unset and the "no" values,
+// "retry", "fix" or "launch" as written, "host" for anything else.
+func personalHooksOff(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "", "none", "0", "false", "no", "off":
+		return ""
+	case "retry", "fix", "launch":
+		return v
+	}
+	return "host"
+}
+
+// sdkHosted reports a run that another program drives over the SDK
+// protocol (stream-json input, or permission prompts answered over
+// stdio): its plugin directories are the host's choice, not a person's.
+func (f *launchFlags) sdkHosted() bool {
+	return f.inputFormat == formatStreamJSON || f.promptTool == "stdio"
 }
 
 // needs lists the daemon features the session configuration relies on.
@@ -1011,6 +1081,7 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 			window = l.Session.ContextWindow
 		}
 	}
+	f.personFeature, f.restrictFeature = caps.Features["plugin_dirs_person"], caps.Features["restrict_personal_config"]
 	changes := f.sessionConfig(window)
 	if o.permMode == "" && !o.skipPerms && f.inheritMode != "" && !o.cont && !o.resume.set {
 		// --inherit-permission-mode: only when nothing else configures one.
@@ -1087,6 +1158,10 @@ var configFlags = map[string]string{
 	"system_prompt_snapshot": "--system-prompt-snapshot",
 	"permission_prompt_tool": "--permission-prompt-tool",
 	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
+	"plugin_dirs_person":       "--plugin-dir",
+	"restrict_personal_config": "CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG",
+	"personal_config_fix":      "CLAUDE_CODE_PERSONAL_CONFIG_FIX",
+	"personal_hooks_off":       "CLAUDE_CODE_PERSONAL_HOOKS_OFF",
 }
 
 // flagNames lists the options of a configuration change, for errors.

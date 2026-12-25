@@ -84,11 +84,14 @@ type Skill struct {
 	// allowManagedPermissionRulesOnly and the skill is not from a source
 	// that keeps its grants there (AllowedTools is then empty).
 	Withheld []string `json:"-"`
-	Source   string
-	Scope    Scope
-	Path     string // the SKILL.md file
-	Dir      string // the skill directory (scripts and references live here)
-	Body     string
+	// WithheldReason says why: "managed_rules_only" or
+	// "personal_config" (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG).
+	WithheldReason string `json:"-"`
+	Source         string
+	Scope          Scope
+	Path           string // the SKILL.md file
+	Dir            string // the skill directory (scripts and references live here)
+	Body           string
 	// MenuDescription is the "/" menu's text of a bundled skill when it
 	// differs from Description (what the model reads); Aliases are its
 	// other names. A skill of internal/bundledskills has neither file nor

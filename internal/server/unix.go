@@ -231,6 +231,7 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	// Judged now, while the client is the process that connected.
 	ci.peerPID = peerPID(conn)
 	ci.peerVerdict = judgePeer(ci.peerPID)
+	ci.peerTTY = peerHasTTY(ci.peerPID)
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)

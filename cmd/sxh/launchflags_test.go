@@ -473,6 +473,129 @@ func TestMCPConfigSkipsInvalidEntries(t *testing.T) {
 	}
 }
 
+// TestPluginDirsPerson (OWN-120): plugin_dirs_person names the plugin
+// directories of the command line only, never those of
+// CLAUDE_CODE_PLUGIN_DIRS, and is not sent to a daemon without the
+// feature nor when an SDK host drives the run.
+func TestPluginDirsPerson(t *testing.T) {
+	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", c)
+	parse := func(args ...string) *options {
+		t.Helper()
+		o, err := parseFlags(append([]string{"-p", "go", "--plugin-dir", a, "--plugin-dir-no-mcp", b}, args...), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o := parse()
+	if _, has := o.sessionConfig(0)["plugin_dirs_person"]; has {
+		t.Error("sent to a daemon without the feature")
+	}
+	o.personFeature = true
+	cfg := o.sessionConfig(0)
+	if got, want := fmt.Sprint(cfg["plugin_dirs_person"]), a+"\n"+b; got != want {
+		t.Errorf("plugin_dirs_person = %q, want %q", got, want)
+	}
+	if got, want := fmt.Sprint(cfg["plugin_dirs"]), a+"\n"+c; got != want {
+		t.Errorf("plugin_dirs = %q, want %q", got, want)
+	}
+	for _, sdk := range [][]string{
+		{"--input-format", "stream-json", "--output-format", "stream-json", "--verbose"},
+		{"--permission-prompt-tool", "stdio"},
+	} {
+		h := parse(sdk...)
+		h.personFeature = true
+		if v, has := h.sessionConfig(0)["plugin_dirs_person"]; has {
+			t.Errorf("%v: an SDK host's directories sent as a person's: %v", sdk, v)
+		}
+	}
+	// Only the environment: nothing is the person's.
+	e, err := parseFlags([]string{"-p", "go"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.personFeature = true
+	if v, has := e.sessionConfig(0)["plugin_dirs_person"]; has {
+		t.Errorf("directories of the environment sent as a person's: %v", v)
+	}
+}
+
+// TestRestrictPersonalConfigKey (OWN-120): a shell that sets
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (or SXH_RESTRICT_PERSONAL_CONFIG)
+// makes the session keep the restriction; nothing is sent without the
+// variable, for a value that is not true, or to an older daemon.
+func TestRestrictPersonalConfigKey(t *testing.T) {
+	sent := func(feature bool) bool {
+		t.Helper()
+		o, err := parseFlags([]string{"-p", "go"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.restrictFeature = feature
+		v, has := o.sessionConfig(0)["restrict_personal_config"]
+		return has && v == "true"
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	if sent(true) {
+		t.Error("sent without the variable")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "0")
+	if sent(true) {
+		t.Error("sent for 0")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	if !sent(true) {
+		t.Error("not sent for CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG=1")
+	}
+	if sent(false) {
+		t.Error("sent to a daemon without the feature")
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "true")
+	if !sent(true) {
+		t.Error("not sent for SXH_RESTRICT_PERSONAL_CONFIG=true")
+	}
+}
+
+// TestPersonalConfigWords (OWN-120): CLAUDE_CODE_PERSONAL_CONFIG_FIX and
+// CLAUDE_CODE_PERSONAL_HOOKS_OFF are read as Claude Code 2.1.337 reads
+// them (`d6t`, `Z6d`) and go to the session only with the restriction.
+func TestPersonalConfigWords(t *testing.T) {
+	for in, want := range map[string]string{"": "", " none ": "", "0": "", "off": "", "Retry": "retry", "fix": "fix", "launch": "launch", "1": "host", "anything": "host"} {
+		if got := personalHooksOff(in); got != want {
+			t.Errorf("personalHooksOff(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := personalConfigFix("  Ask the help desk.  "); got != "Ask the help desk." {
+		t.Errorf("fix = %q", got)
+	}
+	if personalConfigFix(strings.Repeat("x", 301)) != "" || personalConfigFix("two\nlines") != "" {
+		t.Error("an unusable fix text was kept")
+	}
+	keys := func() map[string]any {
+		t.Helper()
+		o, err := parseFlags([]string{"-p", "go"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.restrictFeature = true
+		return o.sessionConfig(0)
+	}
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_PERSONAL_CONFIG_FIX", "Ask the help desk.")
+	t.Setenv("CLAUDE_CODE_PERSONAL_HOOKS_OFF", "retry")
+	if c := keys(); c["personal_config_fix"] != nil || c["personal_hooks_off"] != nil {
+		t.Errorf("sent without the restriction: %v", c)
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	if c := keys(); c["personal_config_fix"] != "Ask the help desk." || c["personal_hooks_off"] != "retry" {
+		t.Errorf("with the restriction: %v %v", c["personal_config_fix"], c["personal_hooks_off"])
+	}
+}
+
 // OWN-120: --proactivity <level> is the session config
 // proactivity_level; where levels are off (CLAUDE_CODE_DISABLE_PROACTIVITY,
 // bare mode) no level is sent, and ask with no permission mode on the

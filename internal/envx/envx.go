@@ -19,7 +19,10 @@
 // daemon's launch environment.
 package envx
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 // Kind says how sxh uses a variable.
 type Kind string
@@ -230,6 +233,9 @@ var Aliases = []Alias{
 	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "path of the --debug log file, despite the name; a folder that exists gets the log inside it (default <config dir>/debug/<time>-<pid>.txt)"},
 	{"SXH_PLUGIN_PREFER_HTTPS", "CLAUDE_CODE_PLUGIN_PREFER_HTTPS", Read, "clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first"},
 	{"SXH_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_DIRS", Read, "more plugin folders for the session, as --plugin-dir (PATH-style list)"},
+	{"SXH_RESTRICT_PERSONAL_CONFIG", "CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", Read, "1, true, yes or on: the person's own files may not widen a session's permissions: the allowed-tools of the user's own commands and skills are ignored, the user's own agents cannot widen their permission mode or define MCP servers, cloud agents are refused, plugin folders of the user's skills directory load as skills only, and CLAUDE_CODE_PLUGIN_DIRS and processWrapper of the user settings are not read; from the daemon's or the launching shell's environment or a settings env, and never turned off by another of them"},
+	{"SXH_PERSONAL_CONFIG_FIX", "CLAUDE_CODE_PERSONAL_CONFIG_FIX", Read, "with RESTRICT_PERSONAL_CONFIG: what the program that started the session tells the person to do about their own settings and hooks (at most 300 characters); ends the messages of the load check of the user settings"},
+	{"SXH_PERSONAL_HOOKS_OFF", "CLAUDE_CODE_PERSONAL_HOOKS_OFF", Read, "with RESTRICT_PERSONAL_CONFIG: retry, fix, launch or another word: the program that started the session kept the person's own hooks out, and why; the session says so once"},
 	{"SXH_PROCESS_WRAPPER", "CLAUDE_CODE_PROCESS_WRAPPER", Read, "corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting"},
 	{"SXH_PLUGIN_DIR_WATCH", "CLAUDE_CODE_PLUGIN_DIR_WATCH", Read, "1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules"},
 	{"SXH_HOOKS_SAME_THREAD", "CLAUDE_CODE_HOOKS_SAME_THREAD", Read, "accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker)"},
@@ -371,6 +377,20 @@ func Get(name string) string {
 	v, _ := Lookup(name)
 	return v
 }
+
+// TruthyValue is Claude Code's truthy test of a switch variable's
+// value: 1, true, yes or on, in any case.
+func TruthyValue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// Truthy reports a switch variable of the process environment that is
+// on (TruthyValue), under either of its names.
+func Truthy(name string) bool { return TruthyValue(Get(name)) }
 
 // Map is a Source over a map.
 func Map(m map[string]string) Source {

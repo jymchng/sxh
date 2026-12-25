@@ -79,6 +79,9 @@ type renderLink struct {
 	// ignored: the commands whose allowed-tools the session does not
 	// apply (commands.render allowed_tools_ignored), "/name (source)".
 	ignored []string
+	// ignoredPersonal: the same for the person's own commands under
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (reason personal_config).
+	ignoredPersonal []string
 	// raw: the output format is text or json, where a review's findings
 	// are not formatted.
 	raw bool
@@ -162,10 +165,27 @@ func (l *renderLink) noteIgnored(raw json.RawMessage) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, c := range append([]ignored{r.ignored}, r.Stacked...) {
-		if c.Ignored != nil && c.Ignored.Reason == "managed_rules_only" && c.Ignored.From != "" && !slices.Contains(l.ignored, c.Ignored.From) {
-			l.ignored = append(l.ignored, c.Ignored.From)
+		if c.Ignored == nil || c.Ignored.From == "" {
+			continue
+		}
+		switch c.Ignored.Reason {
+		case "managed_rules_only":
+			if !slices.Contains(l.ignored, c.Ignored.From) {
+				l.ignored = append(l.ignored, c.Ignored.From)
+			}
+		case "personal_config":
+			if !slices.Contains(l.ignoredPersonal, c.Ignored.From) {
+				l.ignoredPersonal = append(l.ignoredPersonal, c.Ignored.From)
+			}
 		}
 	}
+}
+
+// personalToolsIgnoredWarning is Claude Code 2.1.337's stderr line for
+// a command of the person's own files under
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (`Khs`, reason personal_config).
+func personalToolsIgnoredWarning(from string) string {
+	return "allowed-tools from " + from + " ignored: this session doesn't let your own skills and commands pre-approve tools (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG), so their tool calls are checked like any other call, and their inline shell commands run only if this session's permission rules already allow them."
 }
 
 // allowedToolsIgnoredWarning is what Claude Code 2.1.337 prints on
@@ -353,6 +373,9 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 		fmt.Fprintln(r.errw, pipedShellWarning(name))
 	}
 	if r.format == formatText {
+		for _, from := range rl.ignoredPersonal {
+			fmt.Fprintln(r.errw, personalToolsIgnoredWarning(from))
+		}
 		for _, from := range rl.ignored {
 			fmt.Fprintln(r.errw, allowedToolsIgnoredWarning(from))
 		}

@@ -185,3 +185,28 @@ func TestBashDenyRemovesMonitor(t *testing.T) {
 		t.Errorf("deny Monitor: offered %v", got)
 	}
 }
+
+// OWN-120: what a Claude Desktop host makes of its `disabledBuiltinTools`
+// is a managed `permissions.deny` with bare tool names: those tools are
+// not offered. (Claude Code has no disabledBuiltinTools setting of its
+// own: docs/cc-parity/knowledge/03-tools.md.)
+func TestManagedBareDenyRemovesTools(t *testing.T) {
+	managed := filepath.Join(t.TempDir(), "managed-settings.json")
+	if err := os.WriteFile(managed, []byte(`{"permissions": {"deny": ["WebSearch", "WebFetch"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(settings.EnvManagedFile, managed)
+	s := newPermissionSettingsServices(t)
+	ctx := context.Background()
+	work := t.TempDir()
+	sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "d", WorkspacePath: work, AllowUntrusted: true,
+		Config: map[string]string{ConfigPermissionMode: "bypassPermissions"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs := []tools.Definition{{Name: "WebSearch"}, {Name: "WebFetch"}, {Name: "Read"}}
+	got := s.settingsMod().filterDenied(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: work}, defs)
+	if len(got) != 1 || got[0].Name != "Read" {
+		t.Errorf("offered %v, want Read only", got)
+	}
+}
