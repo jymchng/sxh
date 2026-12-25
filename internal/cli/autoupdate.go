@@ -146,11 +146,18 @@ func AutoUpdate(ctx context.Context) AutoUpdateResult {
 	autoUpdateMu.Unlock()
 
 	cur := version.String()
+	g := autoUpdateGlobal()
+	if why := AutoUpdateOff(os.Getenv, nil, g); why != "" {
+		// Off whatever the settings say (the environment, the global
+		// configuration, a development build): the settings are not
+		// read, which costs a child process at every start (OWN-121).
+		return AutoUpdateResult{Status: AutoUpdateDisabled, Disabled: why}
+	}
 	u, err := loadUpdater(ctx, "")
 	if err != nil {
 		return AutoUpdateResult{Status: AutoUpdateFailed, Err: err.Error()}
 	}
-	if why := AutoUpdateOff(os.Getenv, u, autoUpdateGlobal()); why != "" {
+	if why := AutoUpdateOff(os.Getenv, u, g); why != "" {
 		return AutoUpdateResult{Status: AutoUpdateDisabled, Disabled: why}
 	}
 	tag, err := latestTag(ctx)

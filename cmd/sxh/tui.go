@@ -376,6 +376,9 @@ func launch(o *options) int {
 		fmt.Fprintln(launchStderr(), "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
 		return exitError
 	}
+	// The system's Reduce Motion setting is read beside the launch's
+	// requests (two commands on Linux); configFrom joins the answer.
+	prefs.WarmSystemReducedMotion()
 	cfgDir := sxhConfigDir()
 	// Preferences come from the settings files, through the daemon
 	// (config.go); a tui.json left from sxh up to 0.1.28 is not read.
