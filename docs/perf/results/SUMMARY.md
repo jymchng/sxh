@@ -80,3 +80,5 @@ every database write stays immediate (no batched writes).
 | Idle daemon | 4–9 % CPU, 22 queries a second | about 0.2 % CPU, no queries |
 
 Owner decisions: the vendored chroma copy was left out; the context figures refresh after each model call.
+
+Agents view (OWN-121): [hub-open.md](hub-open.md).

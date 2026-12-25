@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.1.122 — 2026-12-25 — a faster agents view, edits in your editor, personal-configuration policy
+
+- With an editor connected through /ide, a proposed file edit opens as a diff in the editor: saving it there (also after changing it) approves it, rejecting it there refuses it. /config has a "Diff tool" row (auto or terminal).
+- After an edit, new problems the editor reports are told to the model and shown as "Found N new diagnostic issues".
+- The model is offered only the editor's getDiagnostics and executeCode tools; /mcp no longer lists the editor's server.
+- When you change a proposed edit before approving it, the model is told.
+- `--proactivity ask|default|proactive` works: the model is told how much initiative to take, and the level chooses the start mode. At `ask`, file edits ask for approval even in auto mode. `CLAUDE_CODE_DISABLE_PROACTIVITY=1` keeps levels off.
+- Plugins you enabled in your own settings but have not installed are downloaded in the background at start (never for a project's settings; not with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`).
+- A goal's waiting state (deferred evaluation, check-ins, who paused it) survives a daemon restart.
+- A teammate's `/list-agents` and ListAgents show its team lead.
+- `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION=1` keeps the client certificate first read.
+- An MCP server asking for sampling gets "Method not found", as in Claude Code.
+- SDK: the control request `set_proactivity_level` changes a running session's proactivity level, and the permission mode with it. `proactivity: true` on `initialize` turns levels on.
+- A session set to ask before file edits that was stored in auto mode resumes in manual mode, with a note, when proactivity levels are off in this start.
+- After a daemon restart, a goal keeps its count of re-prompts after failed checks and the time of the next one.
+- The start-up download of enabled plugins runs in one process at a time, and is held when the folder's settings set environment variables that could redirect it.
+- Fixed: an MCP tool call that went on after you answered the server's form could be ended early by the idle limit.
+- `/status` shows a "Permission rules" row when your organization restricts permission rules to managed settings, naming the commands and skills whose allowed-tools were ignored. It no longer counts the connected editor among the MCP servers.
+- Under `allowManagedPermissionRulesOnly`, a `--plugin-dir` plugin keeps its allowed-tools when a person started sxh with it at a terminal. Plugin directories from environment variables, settings, scripts, SDK hosts or remote clients do not.
+- `CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG` (also `SXH_RESTRICT_PERSONAL_CONFIG`) is supported. In such a session:
+  - your own commands and skills cannot pre-approve tools, your own agents cannot define MCP servers or widen the permission mode, and cloud agents are refused;
+  - plugin directories and `processWrapper` from your user settings are ignored, and plugin folders in your skills directory load as skills only;
+  - hooks in your user settings can block or ask, but cannot allow a tool call, change its input or answer a permission request; one that fails or times out before a tool call, a prompt or a permission request blocks it;
+  - errors in the hooks or the deny/ask rules of your user settings stop every prompt and tool call, with a message naming the problem and the fix;
+  - a plugin you install by typing `/plugin install <name>` counts as your own: its commands and skills cannot pre-approve tools and its mod does not load, unless your organization turns it on. The mods of your dev-mods folder do not load.
+- `CLAUDE_CODE_PERSONAL_CONFIG_FIX` and `CLAUDE_CODE_PERSONAL_HOOKS_OFF` are read: the program that starts sxh can say how to fix your files and that it kept your hooks out.
+- The agents view opens with its sessions already listed: `sxh agents` no longer shows `Loading sessions…` first when the daemon is running, and ← inside a session shows the list at once.
+- The agents view stays fast with many sessions: the daemon no longer reads every session's history each time the list is refreshed.
+- Protocol: `session.overview` accepts `session_ids` (feature `overview_session_ids`).
+
 ## v0.1.121 — 2026-12-25 — agent teams, and a managed-permissions fix
 
 - **Agent teams: a teammate follows the lead's permission mode** when you switch the lead to accept edits, auto or bypass permissions later. A teammate in plan mode, or one you gave a stricter mode yourself, keeps its own. Shift+Tab in a teammate's view skips modes that would not hold.

@@ -7161,19 +7161,19 @@
     "impl": "internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go",
     "notes": "",
     "status": "done",
-    "tests": "TestHookCost, TestFrameDecodesNothing, TestSessionFactsIncremental"
+    "tests": "TestHookCost, TestFrameDecodesNothing, TestSessionFactsIncremental; internal/tui/hub: TestHubFrameWorkDoesNotRepeat"
   },
   "PERF-GUARD-02": {
     "impl": "internal/application/sqlguard",
     "notes": "",
     "status": "done",
-    "tests": "internal/application/sqlguard: TestSQLCountGuard; internal/application/sqlguard: TestMonitorHooksBelongToTheirDaemon"
+    "tests": "internal/application/sqlguard: TestSQLCountGuard; internal/application/sqlguard: TestMonitorHooksBelongToTheirDaemon; internal/application/sqlguard: TestHubOverviewSQLGuard"
   },
   "PERF-GUARD-03": {
     "impl": "internal/testutil/rpccount",
     "notes": "",
     "status": "done",
-    "tests": "internal/tui/app: TestTUIRPCCountGuard"
+    "tests": "internal/tui/app: TestTUIRPCCountGuard; internal/tui/app: TestHubOpensWithTheRowsTheClientKnows, TestHubRootOpensWithTheLaunchRows, TestHubRootWaitsForTheLaunchRequest, TestHubOverviewDoesNotWaitForTheAgents"
   },
   "PERF-GUARD-04": {
     "impl": "internal/tui/daemonlink/perf_guard_test.go",

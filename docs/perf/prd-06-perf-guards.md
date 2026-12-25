@@ -78,6 +78,12 @@ lands with the first change of its PRD and starts at today's measured
 value, then tightens as the PRD's steps land, so CI never goes red on
 unrelated work.
 
+Agents view (OWN-121): `TestHubOverviewSQLGuard` bounds the statements of
+one `session.overview` and requires no history read for sessions at rest;
+`internal/tui/app/hub_open_test.go` bounds the overviews asked before the
+first frame; `TestHubFrameWorkDoesNotRepeat` requires one row listing per
+frame. Results: [results/hub-open.md](results/hub-open.md).
+
 ## 5. Must not change
 
 - CI's runtime and its rule of no retries, no skips, no `-short`
