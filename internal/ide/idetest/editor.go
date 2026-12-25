@@ -250,6 +250,12 @@ func (e *Editor) handle(req request, reply func(any)) {
 		e.calls = append(e.calls, Call{Name: p.Name, Args: p.Arguments})
 		hang := e.Hang[p.Name]
 		e.mu.Unlock()
+		// The answer is what the editor knows when the call arrives.
+		diagnostics := ""
+		if p.Name == "getDiagnostics" {
+			uri, _ := p.Arguments["uri"].(string)
+			diagnostics = e.diagnosticsText(uri)
+		}
 		if e.OnCall != nil {
 			e.OnCall(Call{Name: p.Name, Args: p.Arguments})
 		}
@@ -264,7 +270,7 @@ func (e *Editor) handle(req request, reply func(any)) {
 				if e.Delay > 0 {
 					time.Sleep(e.Delay)
 				}
-				content(text(e.diagnosticsText(str("uri"))))
+				content(text(diagnostics))
 			}()
 		case "openDiff":
 			d := &Diff{OldPath: str("old_file_path"), NewPath: str("new_file_path"), Contents: str("new_file_contents"), Tab: str("tab_name"),
