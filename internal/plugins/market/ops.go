@@ -100,6 +100,13 @@ func (m *Market) materialize(ctx context.Context, s Source) (man *Manifest, loca
 // the settings of a scope (user when ""). Adding a known marketplace
 // again from the same source refreshes it.
 func (m *Market) AddMarketplace(ctx context.Context, s Source, scope string) (Added, error) {
+	return m.addMarketplace(ctx, s, scope, true)
+}
+
+// addMarketplace is AddMarketplace; declare false leaves the settings
+// as they are (a marketplace the settings already declare, fetched at
+// start-up: userenabled.go).
+func (m *Market) addMarketplace(ctx context.Context, s Source, scope string, declare bool) (Added, error) {
 	if scope == "" {
 		scope = ScopeUser
 	}
@@ -151,7 +158,7 @@ func (m *Market) AddMarketplace(ctx context.Context, s Source, scope string) (Ad
 	if err := m.saveKnown(known); err != nil {
 		return Added{}, err
 	}
-	if m.Settings != nil {
+	if m.Settings != nil && declare {
 		if err := m.Settings.SetEntry(scope, KeyExtraKnown, man.Name, map[string]any{"source": s}); err != nil {
 			return Added{}, err
 		}

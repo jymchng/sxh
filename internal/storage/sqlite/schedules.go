@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -201,18 +202,27 @@ type GoalRepo struct{}
 
 // PutTx inserts or replaces the session's goal.
 func (GoalRepo) PutTx(ctx context.Context, r Runner, g *goals.Goal) error {
+	deferral := ""
+	if g.State != nil {
+		b, err := json.Marshal(g.State)
+		if err != nil {
+			return fmt.Errorf("sqlite: put goal %s: %w", g.SessionID, err)
+		}
+		deferral = string(b)
+	}
 	_, err := r.ExecContext(ctx, `INSERT INTO goals
 		(session_id, condition, max_iterations, iterations, evaluations, set_by, last_reason, last_turn_id, set_at, updated_at,
-		 paused_at, paused_reason)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+		 paused_at, paused_reason, paused_by, deferral)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET
 			condition=excluded.condition, max_iterations=excluded.max_iterations, iterations=excluded.iterations,
 			evaluations=excluded.evaluations, set_by=excluded.set_by, last_reason=excluded.last_reason,
 			last_turn_id=excluded.last_turn_id, set_at=excluded.set_at, updated_at=excluded.updated_at,
-			paused_at=excluded.paused_at, paused_reason=excluded.paused_reason,
+			paused_at=excluded.paused_at, paused_reason=excluded.paused_reason, paused_by=excluded.paused_by,
+			deferral=excluded.deferral,
 			version=goals.version+1`,
 		g.SessionID, g.Condition, g.MaxIterations, g.Iterations, g.Evaluations, g.SetBy, g.LastReason, g.PendingTurnID,
-		nano(g.SetAt), nano(g.UpdatedAt), pausedNano(g.PausedAt), g.PausedReason)
+		nano(g.SetAt), nano(g.UpdatedAt), pausedNano(g.PausedAt), g.PausedReason, g.PausedBy, deferral)
 	if err != nil {
 		return fmt.Errorf("sqlite: put goal %s: %w", g.SessionID, err)
 	}
@@ -221,15 +231,21 @@ func (GoalRepo) PutTx(ctx context.Context, r Runner, g *goals.Goal) error {
 
 // GetTx loads the session's goal.
 func (GoalRepo) GetTx(ctx context.Context, r Runner, sessionID string) (*goals.Goal, error) {
+	return scanGoal(r.QueryRowContext(ctx, `SELECT `+goalColumns+` FROM goals WHERE session_id=?`, sessionID))
+}
+
+const goalColumns = `session_id, condition, max_iterations, iterations, evaluations, set_by,
+		last_reason, last_turn_id, set_at, updated_at, paused_at, paused_reason, paused_by, deferral`
+
+func scanGoal(row interface{ Scan(...any) error }) (*goals.Goal, error) {
 	var (
 		g            goals.Goal
 		set, updated int64
 		paused       int64
+		deferral     string
 	)
-	err := r.QueryRowContext(ctx, `SELECT session_id, condition, max_iterations, iterations, evaluations, set_by,
-		last_reason, last_turn_id, set_at, updated_at, paused_at, paused_reason FROM goals WHERE session_id=?`, sessionID).
-		Scan(&g.SessionID, &g.Condition, &g.MaxIterations, &g.Iterations, &g.Evaluations, &g.SetBy,
-			&g.LastReason, &g.PendingTurnID, &set, &updated, &paused, &g.PausedReason)
+	err := row.Scan(&g.SessionID, &g.Condition, &g.MaxIterations, &g.Iterations, &g.Evaluations, &g.SetBy,
+		&g.LastReason, &g.PendingTurnID, &set, &updated, &paused, &g.PausedReason, &g.PausedBy, &deferral)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -241,7 +257,32 @@ func (GoalRepo) GetTx(ctx context.Context, r Runner, sessionID string) (*goals.G
 		t := fromNano(paused)
 		g.PausedAt = &t
 	}
+	if deferral != "" {
+		var st goals.DeferralState
+		if json.Unmarshal([]byte(deferral), &st) == nil {
+			g.State = &st
+		}
+	}
 	return &g, nil
+}
+
+// ListDeferredTx lists the goals that keep deferral state (the goals a
+// started daemon arms check-ins for).
+func (GoalRepo) ListDeferredTx(ctx context.Context, r Runner) ([]*goals.Goal, error) {
+	rows, err := r.QueryContext(ctx, `SELECT `+goalColumns+` FROM goals WHERE deferral <> '' ORDER BY session_id`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list deferred goals: %w", err)
+	}
+	defer rows.Close()
+	var out []*goals.Goal
+	for rows.Next() {
+		g, err := scanGoal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
 }
 
 // pausedNano stores a paused goal's time (0 = not paused).

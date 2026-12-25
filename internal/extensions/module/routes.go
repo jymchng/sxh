@@ -71,6 +71,11 @@ var Features = []string{
 	// extensions.reloaded of reason "plugin_autoupdate" carries the
 	// notice.
 	"plugin_auto_update",
+	// plugin_user_enabled_install: the plugins the user's own
+	// enabledPlugins turn on and the machine lacks are downloaded when a
+	// workspace's first session starts; extensions.reloaded of reason
+	// "plugin_user_enabled_install" carries their ids in `installed`.
+	"plugin_user_enabled_install",
 	// plugin_trust_message: plugin.list answers trust_message (the
 	// managed setting pluginTrustMessage).
 	"plugin_trust_message",

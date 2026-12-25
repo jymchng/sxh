@@ -2,6 +2,7 @@ package extmodule
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -48,7 +49,9 @@ type autoUpdateSent struct {
 // autoUpdateOnce starts the workspace's auto-update pass the first time
 // a session of it is seen.
 func (m *Module) autoUpdateOnce(ctx context.Context, sessionID, workspace string) {
-	if m.userDir == "" || workspace == "" || market.AutoUpdateOff() {
+	// The pass also downloads the plugins the user's enabledPlugins name
+	// and this machine lacks, whether or not auto-update is on.
+	if m.userDir == "" || workspace == "" {
 		return
 	}
 	m.mu.Lock()
@@ -87,6 +90,7 @@ func (m *Module) runAutoUpdate(ctx context.Context, workspace string, trusted bo
 	if mk == nil {
 		return nil
 	}
+	m.installUserEnabled(ctx, mk, workspace, trusted)
 	up := mk.AutoUpdate(ctx)
 	if len(up.Plugins) == 0 {
 		return nil
@@ -122,6 +126,41 @@ func (m *Module) runAutoUpdate(ctx context.Context, workspace string, trusted bo
 		m.emitAutoUpdated(ctx, sid, workspace, countsOf(snap), res)
 	}
 	return res
+}
+
+// installUserEnabled downloads the plugins that the user's own
+// enabledPlugins turn on and that are not installed on this machine
+// (Claude Code 2.1.347: its background fetch after start-up, skipped
+// while the folder is not trusted: "Trust not accepted for current
+// directory - skipping plugin installations"). The sessions of the
+// workspace then load them: extensions.reloaded, reason
+// "plugin_user_enabled_install".
+func (m *Module) installUserEnabled(ctx context.Context, mk *market.Market, workspace string, trusted bool) []string {
+	if !trusted {
+		return nil
+	}
+	res := mk.InstallUserEnabled(ctx)
+	for id, why := range res.Skipped {
+		slog.Debug("Not fetching external plugin " + id + why)
+	}
+	if len(res.Plugins) == 0 && len(res.Marketplaces) == 0 {
+		return nil
+	}
+	for _, id := range res.Plugins {
+		slog.Debug("Fetching external plugin " + id + " into the cache")
+	}
+	// Every workspace may load them (user installs).
+	m.invalidate("")
+	snap := m.snapshotFor(ctx, workspace, mcpSel{}, true)
+	for _, sid := range m.sessionsOf(workspace) {
+		if snap.held == nil {
+			m.reloadPluginAgents(ctx, sid)
+		}
+		m.app.Events().Ephemeral(ctx, sid, EventExtensionsReloaded, map[string]any{
+			"reason": "plugin_user_enabled_install", "workspace": workspace, "counts": countsOf(snap), "installed": res.Plugins,
+		})
+	}
+	return res.Plugins
 }
 
 func (m *Module) emitAutoUpdated(ctx context.Context, sessionID, workspace string, counts dto.ExtCounts, res *dto.PluginAutoUpdated) {

@@ -94,9 +94,20 @@ func (m *GoalsModule) Init(s *Services) error {
 	return nil
 }
 
-// Recover implements Module. Goals are durable rows; nothing is resumed
-// (a restart never sends a continuation).
-func (m *GoalsModule) Recover(context.Context) error { return nil }
+// Recover implements Module. Goals are durable rows and a restart never
+// sends a continuation; a goal whose evaluation was deferred takes up
+// its deferral state (the run, its check-ins, the idle cap) and its
+// idle check-in is armed again.
+func (m *GoalsModule) Recover(ctx context.Context) error {
+	list, err := sqlite.GoalRepo{}.ListDeferredTx(ctx, m.s.db.SQL())
+	if err != nil {
+		return err
+	}
+	for _, g := range list {
+		m.svc.Restore(g)
+	}
+	return nil
+}
 
 // Close implements Module: evaluations in flight are cancelled.
 func (m *GoalsModule) Close(ctx context.Context) error { return m.bg.close(ctx) }

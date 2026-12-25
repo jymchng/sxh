@@ -289,6 +289,7 @@ func (s *Server) tools() []map[string]any {
 		{"name": "ask", "description": "Ask the user for details (elicitation) and report the answer.", "inputSchema": obj(`{"message":{"type":"string"}}`)},
 		{"name": "ask_url", "description": "Ask the user to open a URL (url-mode elicitation), report the answer, then confirm completion.", "inputSchema": obj(`{"url":{"type":"string"}}`)},
 		{"name": "roots", "description": "Report the client's roots (roots/list).", "inputSchema": obj(`{}`)},
+		{"name": "sample", "description": "Ask the client to sample (sampling/createMessage) and report the answer.", "inputSchema": obj(`{}`)},
 		{"name": "meta", "description": "Report the call's _meta.", "inputSchema": obj(`{}`), "annotations": map[string]any{"readOnlyHint": true}},
 		{"name": "progress", "description": "Run ms milliseconds, reporting progress every 50.", "inputSchema": obj(`{"ms":{"type":"number"}}`)},
 		{"name": "slow_ro", "description": "Sleep ms milliseconds, read-only.", "inputSchema": obj(`{"ms":{"type":"number"}}`), "annotations": map[string]any{"readOnlyHint": true}},
@@ -719,6 +720,8 @@ func (s *Server) handleLegacy(req request) *response {
 			resp.Result = s.askURL(p.Arguments.URL)
 		case "roots":
 			resp.Result = s.rootsTool()
+		case "sample":
+			resp.Result = s.sampleTool()
 		case "interactive":
 			resp.Result = text("interactive ran")
 		case "ask":
@@ -852,6 +855,22 @@ func (s *Server) rootsTool() map[string]any {
 	}
 	if in.Error != nil {
 		return text("roots/list failed: " + in.Error.Message)
+	}
+	return text(string(in.Result))
+}
+
+// sampleTool is the sample tool: what the client answers to
+// sampling/createMessage, as "error <code>: <message>" or the result.
+func (s *Server) sampleTool() map[string]any {
+	in, ok := s.request("sampling/createMessage", map[string]any{
+		"messages":  []map[string]any{{"role": "user", "content": map[string]any{"type": "text", "text": "hello"}}},
+		"maxTokens": 16,
+	})
+	if !ok {
+		return text("sampling/createMessage timed out")
+	}
+	if in.Error != nil {
+		return text(fmt.Sprintf("error %d: %s", in.Error.Code, in.Error.Message))
 	}
 	return text(string(in.Result))
 }

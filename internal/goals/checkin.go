@@ -88,8 +88,9 @@ const (
 )
 
 // deferral is a session's deferral state (Claude Code keeps it on its
-// activeGoal). It lives in memory: a daemon restart forgets it, and the
-// next deferred turn end starts a new run.
+// activeGoal). Its counters are stored with the goal (DeferralState) and
+// read back when the daemon starts (Restore): a restart keeps the run,
+// its check-in count and the idle cap, and arms the idle timer again.
 type deferral struct {
 	setAt     time.Time // identity of the goal it belongs to
 	condition string
@@ -98,6 +99,93 @@ type deferral struct {
 	lastPass  time.Time // last deferred turn end or check-in
 	idle      int       // idle check-ins since the user's last message
 	stop      func()    // pending idle timer
+}
+
+// DeferralState is the part of a goal's deferral state that is stored
+// with the goal (Goal.State).
+type DeferralState struct {
+	// Since is the start of the current deferral period; zero when no
+	// run is open (the idle count alone is then kept).
+	Since    time.Time `json:"since,omitempty"`
+	Checkins int       `json:"checkins,omitempty"`
+	// LastPass is the last deferred turn end or check-in.
+	LastPass time.Time `json:"last_pass,omitempty"`
+	// IdleCheckins counts the idle check-ins since the user's last
+	// message (the cap of three).
+	IdleCheckins int `json:"idle_checkins,omitempty"`
+}
+
+// stateStore is the service's store: every Put carries the goal's
+// deferral state as the service holds it.
+type stateStore struct {
+	Store
+	s *Service
+}
+
+func (st stateStore) Put(ctx context.Context, g *Goal, evs ...Event) error {
+	g.State = st.s.stateOf(g)
+	return st.Store.Put(ctx, g, evs...)
+}
+
+// stateOf is the goal's deferral state to store; nil when there is
+// nothing to keep.
+func (s *Service) stateOf(g *Goal) *DeferralState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.deferrals[g.SessionID]
+	if d == nil || !d.setAt.Equal(g.SetAt) || d.condition != g.Condition || (d.since.IsZero() && d.idle == 0) {
+		return nil
+	}
+	return &DeferralState{Since: d.since, Checkins: d.checkins, LastPass: d.lastPass, IdleCheckins: d.idle}
+}
+
+func sameState(a, b *DeferralState) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Since.Equal(b.Since) && a.Checkins == b.Checkins && a.LastPass.Equal(b.LastPass) && a.IdleCheckins == b.IdleCheckins
+}
+
+// saveState stores the goal's deferral state when it differs from what
+// g was last read or written with (a pass that changed it and recorded
+// nothing else). A goal that is gone is left alone.
+func (s *Service) saveState(ctx context.Context, g *Goal) {
+	if sameState(g.State, s.stateOf(g)) {
+		return
+	}
+	cur, err := s.deps.Store.Get(ctx, g.SessionID)
+	if err != nil || !cur.SetAt.Equal(g.SetAt) || cur.Condition != g.Condition {
+		return
+	}
+	if err := s.deps.Store.Put(ctx, cur); err != nil {
+		s.log.Warn("goals: record deferral state", "session", g.SessionID, "err", err)
+		return
+	}
+	g.State = cur.State
+}
+
+// Restore takes up a stored goal's deferral state after a daemon start:
+// the run, its check-ins and the idle cap are as they were, and the
+// idle check-in is armed for what is left of its threshold (at least a
+// minute ahead; one that came due while the daemon was down fires
+// then). A goal with no stored state, or one the service already
+// tracks, is left alone.
+func (s *Service) Restore(g *Goal) {
+	if g == nil || g.State == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.deferrals[g.SessionID] != nil {
+		s.mu.Unlock()
+		return
+	}
+	st := g.State
+	s.deferrals[g.SessionID] = &deferral{setAt: g.SetAt, condition: g.Condition,
+		since: st.Since, checkins: st.Checkins, lastPass: st.LastPass, idle: st.IdleCheckins}
+	s.mu.Unlock()
+	if !g.Paused() {
+		s.armTimer(g)
+	}
 }
 
 // Deferred is a goal's deferral state as clients see it (Goal.Deferred,
@@ -341,6 +429,7 @@ func (s *Service) fireCheckin(ctx context.Context, sessionID string, setAt time.
 	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() {
 		return OutcomeNoGoal
 	}
+	defer s.saveState(ctx, g)
 	interval := s.checkinInterval(g.SessionID)
 	s.mu.Lock()
 	d := s.deferrals[sessionID]

@@ -40,7 +40,6 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 | `trust_disclosures` | `workspace.trust.get` reports `repo_root` and `disclosures` (the directory trust prompt of `/cd` and `/add-dir`). |
 | `repository_trust` | Trust is recorded per git repository as well as per folder (Claude Code 2.1.341). `workspace.trust.get` reports `repo_root` as the repository (its main worktree's folder, or a bare repository's folder), `repo_trusted`, `repo_holds_home` and `repo_higher_up`; `workspace.trust.set` on a repository's root covers its folders and its linked worktrees, and is accepted for a repository that holds the home folder. EnterWorktree asks with the `WorktreeTrust` approval before it uses a worktree of an untrusted repository nested in the launch directory. |
-| `trust_adds` | `workspace.trust.get` `disclosures.adds` lists what else the folder brings once trusted (Claude Code 2.1.351's "⚠ This folder adds skills or plugins, …" line). |
 | `inherited_trust_rules` | A folder trusted only through the decision of a folder above it (`workspace.trust.get` `inherited: true`) loads its project and local settings without `permissions.allow` and `permissions.additionalDirectories` until the folder itself is trusted (`workspace.trust.set` on it), as in Claude Code 2.1.341; each ignored list is a settings diagnostic. Clients ask about those rules when `disclosures` lists any (at start: "No, continue without these permissions"; after `/cd`: "Now in a new directory:"). |
 | `external_imports` | `workspace.imports.get` and `workspace.imports.set` exist: whether the instruction files of a project may import files outside it ([workspace.md](workspace.md)). |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
@@ -1285,7 +1284,7 @@ offered. An approval records the repository as trusted (`decided_by`
 client stops the turn as for any refusal. `disclosures` is what the project settings pre-approve, as
 Claude Code's directory trust prompt lists it: `{allow_rules: {count, items,
 sources}, additional_directories: {count, items, sources}, hook_sources,
-command_helper_sources, env_sources, settings_files, unreadable?, adds}`. `allow_rules` are the
+command_helper_sources, env_sources, settings_files, unreadable?}`. `allow_rules` are the
 `permissions.allow` entries of `.sxh/` and `.claude/` `settings.json` and
 `settings.local.json` plus the allow rules of `permissions.json`;
 `additional_directories` the `permissions.additionalDirectories` entries;
@@ -1297,16 +1296,7 @@ settings files that set `apiKeyHelper`, `awsAuthRefresh`,
 settings file with a `statusLine` command, and the home folder lists no
 settings of its own (both as Claude Code 2.1.341's trust prompt). `count` counts before
 duplicates are removed; sources are relative to the path. `unreadable: true`
-says a settings file exists but cannot be read. `adds` (feature `trust_adds`) lists, in this order,
-`skills` (a `skills` or `commands` folder of `.sxh/` or `.claude/`, even
-empty, in the path or a folder above it up to its git root, the home
-folder's own excluded), `agents` (an `agents` folder there), `plugins`
-(project settings with a non-empty `enabledPlugins` or
-`extraKnownMarketplaces`), `mcp_servers` (`enableAllProjectMcpServers`
-true or a non-empty `enabledMcpjsonServers`) and `memory`
-(`autoMemoryDirectory` set), as Claude Code 2.1.351's trust prompt
-("⚠ This folder adds skills or plugins, adds agents, configures plugins,
-pre-approves MCP servers, and changes where memory is saved").
+says a settings file exists but cannot be read. Earlier daemons also sent `adds` (feature `trust_adds`: what else the folder brings, for Claude Code 2.1.351's "⚠ This folder adds skills or plugins, …" line); Claude Code 2.1.353 dropped that line from its dialog, and so did sxh.
 
 `inherited: true` says the decision covering the path was made for a folder
 above it. With feature `inherited_trust_rules` the path's own

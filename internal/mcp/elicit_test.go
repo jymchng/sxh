@@ -173,6 +173,37 @@ func TestRootsAndURLElicitationCapabilities(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.337 declares {roots:{listChanged:true}, elicitation}
+// and no sampling capability (function w, the client capabilities), and
+// registers no sampling handler: a server's sampling/createMessage is
+// answered -32601 "Method not found", the MCP SDK's answer to a request
+// with no handler.
+func TestSamplingNotOfferedAndRefused(t *testing.T) {
+	srv := mcptest.NewServer()
+	srv.Extended = true
+	c := pipeServer(t, srv, Handlers{
+		Request: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			t.Errorf("the request handler was given %s", method)
+			return nil, nil
+		},
+		Roots: func() []string { return []string{"/work"} },
+	})
+	var caps map[string]json.RawMessage
+	if err := json.Unmarshal(srv.ClientCaps, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := caps["sampling"]; ok || len(caps) != 2 {
+		t.Fatalf("client capabilities = %s, want roots and elicitation only", srv.ClientCaps)
+	}
+	res, err := c.CallTool(ctxT(t), "sample", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ContentText(res.Content); out != "error -32601: Method not found" {
+		t.Fatalf("sampling/createMessage answered %q", out)
+	}
+}
+
 // A tools/call carries Claude Code's _meta (captured from 2.1.339:
 // {"claudecode/toolUseId": id, "progressToken": n}); a server that sends
 // neither a response nor progress past the idle limit is given up with

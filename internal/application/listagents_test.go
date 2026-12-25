@@ -95,6 +95,24 @@ func TestListAgentsTeammates(t *testing.T) {
 	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  writer  ·  running\n\nPeer sessions (1):\n  lead"+ref("ses_self")+"  ·  parent  ·  running") {
 		t.Fatalf("a teammate's listing:\n%s", got)
 	}
+	// Its lead is the team file's row (Claude Code 2.1.337 `Q`, `ye`:
+	// backend "roster", `joined … ago`), not a peer session.
+	joined := now.Add(-5 * time.Minute)
+	got = listAgentsText(&Peers{Self: Peer{SessionID: "ses_m1", Teammate: true, TeammateName: "mate"},
+		Parent: &Peer{SessionID: "ses_self", Handle: "lead", Relation: messaging.RelationParent, Status: "running", TeamLead: true, TeammateName: "team-lead", JoinedAt: &joined, CreatedAt: now.Add(-time.Hour)},
+		Tree:   []Peer{{SessionID: "ses_m2", Relation: messaging.RelationTree, Status: "running", Teammate: true, TeammateName: "writer"}},
+	}, nil, false, nil, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (2):\n  writer  ·  running\n  team-lead  ·  team-lead  ·  roster  ·  joined 5m ago") {
+		t.Fatalf("a teammate's listing with its lead:\n%s", got)
+	}
+	// A joinedAt in the future or over ten years old is not printed.
+	future := now.Add(time.Minute)
+	got = listAgentsText(&Peers{Self: Peer{SessionID: "ses_m1", Teammate: true, TeammateName: "mate"},
+		Parent: &Peer{SessionID: "ses_self", Relation: messaging.RelationParent, TeamLead: true, TeammateName: "team-lead", JoinedAt: &future},
+	}, nil, false, nil, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  team-lead  ·  team-lead  ·  roster") {
+		t.Fatalf("a lead that joined in the future:\n%s", got)
+	}
 	// More than 100 teammates.
 	var many []Peer
 	for i := 0; i < 103; i++ {

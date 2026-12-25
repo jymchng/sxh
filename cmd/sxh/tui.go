@@ -940,7 +940,7 @@ func launch(o *options) int {
 		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
-		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,
+		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), launchNotices(o)...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:  strings.Join(o.args, " "),

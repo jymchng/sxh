@@ -637,3 +637,57 @@ func TestSystemPromptReplaceDropsGitStatus(t *testing.T) {
 		t.Fatalf("a replaced system prompt still carries the git status:\n%.2000s", got)
 	}
 }
+
+// OWN-120: --proactivity (session config proactivity_level) tells the
+// model the level in Claude Code's reminder, once and again when it
+// changes; an unknown level is refused; and at the ask level a file
+// edit raises its prompt in auto mode too.
+func TestProactivityLevel(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "proactivity_level": "eager"}, nil); err == nil {
+		t.Fatal("an unknown level was accepted")
+	}
+	turn := func(prompt string) string {
+		t.Helper()
+		tr, err := c.TurnSubmitWith(ctx, sid, prompt, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+		reqs := d.Fake().Requests()
+		return requestText(reqs[len(reqs)-1])
+	}
+	d.Fake().SetScript(&fakeScript{Fallback: &fake.Rule{Steps: []fakeStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+	if got := turn("one"); strings.Contains(got, "## Proactivity: ") {
+		t.Fatalf("a session with no level announces one:\n%s", got)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "proactivity_level": "proactive"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := turn("two")
+	for _, want := range []string{"## Proactivity: high\n\nThe user has set how much initiative they want you to take in this session.",
+		"- Do not stop to ask questions (including via AskUserQuestion) about anything that can be undone.",
+		"- Keep the user informed with brief statements of what you did and what you are doing next, rather than requests for permission."} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("request lacks %q:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(turn("three"), "## Proactivity: "); n != 1 {
+		t.Fatalf("the level is announced %d times, want once", n)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "proactivity_level": "ask"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := turn("four"); !strings.Contains(got, "## Proactivity: low") || !strings.Contains(got, "File edits prompt the user for approval in this mode") {
+		t.Fatalf("the new level is not announced:\n%s", got)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "proactivity_level": ""}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := turn("five"); !strings.Contains(got, ccprompt.ProactivityWithdrawn) {
+		t.Fatalf("the end of the level is not announced:\n%s", got)
+	}
+}

@@ -501,6 +501,16 @@ commit stamp counts as a development build and never updates itself
 
 ### Headless, configuration and launch (wave 3C, 2026-12-09)
 
+- **Proactivity levels are set at launch only** (2026-12-25, OWN-120).
+  `--proactivity ask|default|proactive` works as in Claude Code: the
+  model is told the level, the level chooses the start mode, and file
+  edits ask at `ask` in auto mode. Claude Code can also change the level
+  in a running session (a footer pill, a level menu, the action
+  `chat:cycleProactivity`, the SDK request `set_proactivity_level`),
+  which moves the permission mode with it. sxh has none of these yet:
+  `session.configure` with `proactivity_level` changes the level and
+  leaves the mode alone. On resume the session keeps its stored mode.
+
 - **Print mode output** carries the sxh version in `claude_code_version`
   (and `sxh_version`), leaves `total_cost_usd` out for a model without a
   price list, and has two flags of its own: `--include-sxh-events`
