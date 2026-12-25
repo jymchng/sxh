@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.121 — 2026-12-25 — agent teams, and a managed-permissions fix
 
 - **Agent teams: a teammate follows the lead's permission mode** when you switch the lead to accept edits, auto or bypass permissions later. A teammate in plan mode, or one you gave a stricter mode yourself, keeps its own. Shift+Tab in a teammate's view skips modes that would not hold.
 - **Agent teams: idle teammates take less room.** More than three fold into one `N idle agents` row (Enter opens it, Esc closes it), and idle rows leave the panel after 30 seconds. A teammate that waits for plan approval says `awaiting approval` and stays.
