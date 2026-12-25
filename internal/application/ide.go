@@ -38,6 +38,20 @@ const FeatureIDESelection = "ide_selection"
 // (internal/ide.ServerName).
 const IDEServerName = "ide"
 
+// NoticeIDEDiagnostics carries Claude Code's `diagnostics` attachment:
+// the problems the connected editor reports that an Edit or Write of
+// the turn added (internal/extensions/module/ide_editor.go). Its state
+// is JSON {files: [{uri, diagnostics: [{message, severity, range, code,
+// source}]}]}, what a client draws the row from. Claude Code skips it
+// with the other per-turn attachments under
+// CLAUDE_CODE_DISABLE_ATTACHMENTS and in simple mode.
+const NoticeIDEDiagnostics = "ide_diagnostics"
+
+func init() {
+	attachmentClass[NoticeIDEDiagnostics] = attachPerTurn
+	attachmentTypes[NoticeIDEDiagnostics] = "diagnostics"
+}
+
 // MetaIDESelection is the turn metadata holding the editor selection a
 // prompt was sent with (JSON IDESelection; turn.submit ide_selection).
 const MetaIDESelection = "ide_selection"

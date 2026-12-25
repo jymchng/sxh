@@ -53,6 +53,14 @@ func (h *inputHolder) get() json.RawMessage {
 	return h.input
 }
 
+// InputComparer is implemented by a tool that can tell whether two
+// inputs do the same (Claude Code's inputsEquivalent). When a person
+// approves a call with another input, the executor asks it: an input
+// that does something else makes the call's CallContext.UserModified.
+type InputComparer interface {
+	InputsEquivalent(ctx context.Context, a, b json.RawMessage) bool
+}
+
 // IsJSONObject reports whether raw is a JSON object.
 func IsJSONObject(raw json.RawMessage) bool {
 	var m map[string]json.RawMessage

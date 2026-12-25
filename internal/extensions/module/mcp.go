@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/ide"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -121,6 +122,9 @@ func (m *Module) onMCPChange(st mcp.State) {
 	for _, sid := range m.sessionsOfKey(st.Workspace) {
 		m.app.Events().Ephemeral(context.Background(), sid, EventMCPStatusChanged, payload)
 	}
+	if !was {
+		m.ideConnected(st) // ide_editor.go
+	}
 }
 
 // announceApprovals emits mcp.server_approval_required once per
@@ -221,6 +225,12 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 				// A tool its server keeps for an app
 				// (_meta.ui.visibility: ["app"]) is not the model's: a
 				// mod reaches it with $.mcp.call's asApp (mcp_modcall.go).
+				continue
+			}
+			if st.Name == ide.ServerName && !ide.ModelTool(t.Name) {
+				// The editor's other tools (openDiff, close_tab, …) are
+				// the daemon's own: Claude Code offers the model only
+				// mcp__ide__executeCode and mcp__ide__getDiagnostics.
 				continue
 			}
 			name := MCPName(st.Name, t.Name)
