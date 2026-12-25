@@ -134,6 +134,10 @@ type Options struct {
 	// start.
 	Prefs      *prefs.Store
 	PrefValues *prefs.Values
+	// PrefsFresh says PrefValues was read with this session attached,
+	// right before the program starts: the attach does not read the
+	// preferences again.
+	PrefsFresh bool
 	// EditorMode "vim" starts the composer in vim mode; VimRemaps maps
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string

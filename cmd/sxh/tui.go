@@ -812,9 +812,11 @@ func launch(o *options) int {
 	// With the session known, its own layers (flag settings, profile)
 	// take part in the preferences, and writes are authorized by it.
 	store.SetSession(sid)
+	prefsFresh := false
 	if v, err := store.Load(ctx); err == nil {
 		pv = v
 		tc = configFrom(pv, os.Getenv)
+		prefsFresh = v.Loaded
 	}
 
 	themeName := o.theme
@@ -966,7 +968,7 @@ func launch(o *options) int {
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubOverview: hubRows,
 		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv,
-		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
+		FocusView: ts.focusView, Prefs: store, PrefValues: pv, PrefsFresh: prefsFresh,
 		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), launchNotices(o)...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,

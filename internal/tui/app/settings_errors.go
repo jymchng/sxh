@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -276,6 +278,22 @@ func (d *settingsErrorsDialog) View(env dialogs.Env, w, h int) []string {
 // settingsErrorsState records that the check ran for this model.
 type settingsErrorsState struct{ checked bool }
 
+// settingsProblemsOf is the start-up check on a preferences snapshot
+// read with the session (the first one of this model): the dialog when
+// the snapshot lists problems.
+func (m *Model) settingsProblemsOf(v *prefs.Values) tea.Cmd {
+	st := feature[settingsErrorsState](m, "settings.errors")
+	if st.checked || v == nil || !v.Loaded || m.sid() == "" || !m.gate(string(daemonlink.GateSettings)) {
+		return nil
+	}
+	st.checked = true
+	var errs []settingsProblem
+	if len(v.ValidationErrors) == 0 || json.Unmarshal(v.ValidationErrors, &errs) != nil || len(errs) == 0 {
+		return nil
+	}
+	return m.Push(newSettingsErrorsDialog(errs))
+}
+
 func init() {
 	// At the first connection of an interactive start: ask the daemon
 	// for the session's settings problems and show the dialog.
@@ -284,6 +302,12 @@ func init() {
 		case daemonlink.ConnMsg:
 			st := feature[settingsErrorsState](m, "settings.errors")
 			if st.checked || msg.State != state.ConnConnected || m.sid() == "" || !m.gate(string(daemonlink.GateSettings)) {
+				return nil
+			}
+			if m.o.Prefs != nil {
+				// The preferences are read with the session at every
+				// start, and their answer holds the problems
+				// (settingsProblemsOf): one settings.get, not two.
 				return nil
 			}
 			st.checked = true

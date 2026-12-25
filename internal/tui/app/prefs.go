@@ -141,21 +141,27 @@ func (m *Model) reloadPrefs() tea.Cmd {
 		store.SetSession(sid)
 		v, err := store.Load(ctx)
 		return later(func(m *Model) tea.Cmd {
+			// The settings problems come with the same answer
+			// (settings_errors.go): no request of their own.
+			var problems tea.Cmd
+			if err == nil {
+				problems = m.settingsProblemsOf(v)
+			}
 			st := prefSt(m)
 			if st.reads != read {
-				return nil // a newer read is on its way
+				return problems // a newer read is on its way
 			}
 			if st.writes != writes {
-				return m.reloadPrefs() // older than a write applied since
+				return tea.Batch(problems, m.reloadPrefs()) // older than a write applied since
 			}
 			if err != nil && !v.Loaded {
-				return nil
+				return problems
 			}
 			m.prefs = v.Carry(m.prefs, prefSt(m).pending)
 			m.runPrefHooks()
 			// The status line follows its setting (a flag or profile
 			// value read with the session, a settings file edit).
-			return m.statuslineReload()
+			return tea.Batch(problems, m.statuslineReload())
 		})
 	}
 }
@@ -166,9 +172,17 @@ func init() {
 	// and whenever a settings file changes.
 	RegisterAttachHook(func(m *Model) tea.Cmd {
 		st := prefSt(m)
-		if !st.loaded {
+		first := !st.loaded
+		if first {
 			st.loaded = true
 			m.runPrefHooks()
+		}
+		if first && m.o.PrefsFresh && m.o.Prefs != nil && m.prefs != nil && m.prefs.Loaded {
+			// The launch read the snapshot with this session, right
+			// before the program started (Options.PrefsFresh): it is
+			// not asked for again (OWN-121). A later attach, and every
+			// settings.changed, reads as before.
+			return tea.Batch(m.settingsProblemsOf(m.prefs), m.statuslineReload())
 		}
 		return m.reloadPrefs()
 	})
