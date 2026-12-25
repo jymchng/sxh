@@ -398,6 +398,11 @@ func configRows() []configRow {
 		boolRow("prStatus", "Show PR status footer", prefs.PRStatusFooter, true),
 		{id: "model", label: "Model", kind: cfgdlg.Open, pref: prefs.Model,
 			value: func(m *Model) string { return m.modelRowValue() }},
+		// Claude Code's "Diff tool" row, shown while an editor is
+		// connected: auto shows a proposed edit in the editor,
+		// terminal keeps it in the prompt (ide_diff.go).
+		withHidden(configRow{id: "diffTool", label: "Diff tool", kind: cfgdlg.Enum, pref: prefs.DiffTool, def: "auto", opts: sameOpts("terminal", "auto")},
+			func(m *Model) bool { return !m.ideHasServer() }),
 		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
 		withHidden(boolRow("autoInstallIdeExtension", "Auto-install IDE extension", AutoInstallIDE, true),
 			func(*Model) bool { in, _ := ideInTerminal(); return !in }),

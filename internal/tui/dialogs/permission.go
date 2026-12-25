@@ -686,6 +686,13 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if sp.path != "" && sp.intent == sp.path && env.Session != nil {
 		sp.intent = fileIntent(sp.path, env.Session.Cwd())
 	}
+	// The change is shown in the connected editor (permission_ide.go).
+	inIDE := ""
+	if sp.kind == "diff" && !p.editing {
+		if inIDE = ideDiffOf(env, a); inIDE != "" {
+			sp.title, sp.ownTitle, sp.noBox = ideDiffTitle(inIDE), true, true
+		}
+	}
 
 	var head, subj, body []string
 	title := sp.title
@@ -725,6 +732,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 	}
 	hidden := term.HiddenChars(sp.subject)
 	switch {
+	case sp.noBox && inIDE != "":
+		subj = ideDiffBody(th)
 	case sp.noBox:
 		subj = append(subj, "")
 	case sp.hostLine:

@@ -446,7 +446,7 @@ func (m *Model) argFetch() tea.Cmd {
 			st := argStateOf(m)
 			st.mcpLoading, st.mcpLoaded, st.mcpRev = false, true, rev
 			if err == nil {
-				st.mcp = l.Servers
+				st.mcp = mcpVisible(l).Servers // not the editor's server "ide"
 			}
 			return nil
 		})

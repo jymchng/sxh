@@ -310,8 +310,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 
 	autoAllowed := false // the auto mode classifier allowed the call
 	readOnlyAllowed, sandboxAllowed, ruleAllowed := false, false, false
-	byPerson := false  // a person answered the call's prompt
-	approvalNote := "" // the note they gave with their "Yes"
+	byPerson := false     // a person answered the call's prompt
+	userModified := false // the person changed what the call does
+	approvalNote := ""    // the note they gave with their "Yes"
 	effects := def.Effects
 	if ce, ok := tool.(CallEffecter); ok {
 		effects = ce.CallEffects(c.Input)
@@ -367,9 +368,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			approvalNote = strings.TrimSpace(note)
 		}
 		if upd := held.get(); upd != nil {
+			var proposed json.RawMessage
 			// The approver replaced the input (updatedInput), written in
 			// the spelling of the tool the model called.
 			if n, in := e.reg.Resolve(asked, upd); n == name {
+				proposed = c.Input
 				c.Input = in
 			}
 			// The amended input is not what the gate decided on: its
@@ -412,6 +415,13 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 					return Result{Output: out, IsError: true, NotRun: true}, nil
 				}
 			}
+			if cmp, ok := tool.(InputComparer); ok && proposed != nil && byPerson && !strings.HasPrefix(reason, "decided by tool:") && !strings.HasPrefix(reason, "decided by hook:") {
+				// A person changed what the call does (Claude Code's
+				// userModified; a hook's or a prompt tool's input is not
+				// the user's).
+				cctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
+				userModified = !cmp.InputsEquivalent(cctx, proposed, c.Input)
+			}
 			if v, ok := tool.(Validator); ok {
 				vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 				if refusal := v.Validate(vctx, c.Input); refusal != "" {
@@ -436,7 +446,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
 		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
-		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson,
+		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson, UserModified: userModified,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {
 				return

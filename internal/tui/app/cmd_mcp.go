@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/sxh-io/sxh/internal/ide"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -113,6 +114,7 @@ func (m *Model) mcpOpen(args string) tea.Cmd {
 	// its way refreshes the dialog (a read lane may answer before it).
 	rev := m.s.Ext(kit.ExtRevKey)
 	return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+		l = mcpVisible(l)
 		if err != nil {
 			return m.failed("mcp.list", err)
 		}
@@ -136,6 +138,7 @@ func (m *Model) mcpCommand(args string) tea.Cmd {
 	switch {
 	case verb == "reconnect" && target != "":
 		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			l = mcpVisible(l)
 			if err != nil {
 				return user("Error: " + errText(err))
 			}
@@ -159,6 +162,7 @@ func (m *Model) mcpCommand(args string) tea.Cmd {
 	case (verb == "enable" || verb == "disable") && target != "":
 		on := verb == "enable"
 		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			l = mcpVisible(l)
 			if err != nil {
 				return user("Error: " + errText(err))
 			}
@@ -166,6 +170,20 @@ func (m *Model) mcpCommand(args string) tea.Cmd {
 		})
 	}
 	return m.mcpOpen(args)
+}
+
+// mcpVisible is the list without the connected editor: Claude Code
+// leaves its server "ide" out of /mcp, its panel, verbs and counts
+// (bundle 2.1.337: `n.name!=="ide"` in each of them); /ide manages it.
+func mcpVisible(l mcpdlg.List) mcpdlg.List {
+	out := l.Servers[:0:0]
+	for _, s := range l.Servers {
+		if s.Name != ide.ServerName {
+			out = append(out, s)
+		}
+	}
+	l.Servers = out
+	return l
 }
 
 func mcpFind(l mcpdlg.List, name string) (mcpdlg.Server, bool) {
@@ -311,6 +329,7 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 		// A sign-in the daemon finished closes the sign-in pane.
 		name := feature[mcpAuthState](m, "mcp_auth").name
 		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			l = mcpVisible(l)
 			d := m.mcpDialog()
 			if err != nil || d == nil {
 				return nil

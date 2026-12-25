@@ -62,6 +62,11 @@ type CallContext struct {
 	// AutoAllowed: the auto mode classifier allowed the call; ByPerson:
 	// a person answered its prompt (Code Mode's script review).
 	AutoAllowed, ByPerson bool
+	// UserModified: the person who approved the call changed its input
+	// (permission.approve updated_input, or the text saved in the
+	// editor's diff) so that it does something else (InputComparer):
+	// Claude Code's userModified, which Edit and Write tell the model.
+	UserModified bool
 }
 
 type callCtxKey struct{}
