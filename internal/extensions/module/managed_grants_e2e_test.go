@@ -163,8 +163,10 @@ func TestPluginDirTrustUnderManagedRulesOnly(t *testing.T) {
 	}
 	one, two, borrowed := plugin("one"), plugin("two"), plugin("anthropic-skills")
 	e := fullEnv(t, map[string]string{
-		"~/plugins/pp/plugin.json":       `{"name":"pp"}`,
-		"~/plugins/pp/commands/hello.md": "---\ndescription: Hello\nallowed-tools: Bash(touch x-*)\n---\nHELLO\n",
+		".sxh/plugins/proj/plugin.json":       `{"name":"proj"}`,
+		".sxh/plugins/proj/commands/hello.md": "---\ndescription: Hello\nallowed-tools: Bash(touch x-*)\n---\nHELLO\n",
+		"~/plugins/pp/plugin.json":            `{"name":"pp"}`,
+		"~/plugins/pp/commands/hello.md":      "---\ndescription: Hello\nallowed-tools: Bash(touch x-*)\n---\nHELLO\n",
 	}, nil)
 	ctx := context.Background()
 	app := e.d.App
@@ -280,6 +282,27 @@ func TestPluginDirTrustUnderManagedRulesOnly(t *testing.T) {
 		sid := newSession()
 		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs_person": "plugins/one"}, "tty"); err == nil {
 			t.Error("a relative directory was accepted")
+		}
+	})
+	t.Run("a project plugin", func(t *testing.T) {
+		// A project's own .sxh/plugins plugin, in a trusted workspace,
+		// enabled for the project: naming its folder (or the folder of
+		// plugins) in the key, even from a person's terminal, does not
+		// make it a --plugin-dir plugin. Last: it trusts the workspace.
+		e.trust.trust(e.ws)
+		sid := newSession()
+		proj := filepath.Join(e.ws, ".sxh", "plugins", "proj")
+		if _, err := app.SessionConfigure(terminal, sid, map[string]string{"plugin_dirs_person": proj + "\n" + filepath.Dir(proj)}, "tty"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "proj", Scope: "project"}); err != nil {
+			t.Fatal(err)
+		}
+		if !hasCommand(t, e, sid, "proj:hello") {
+			t.Fatal("the project plugin did not load")
+		}
+		if kept(sid, "proj:hello") {
+			t.Error("a project plugin became trusted through plugin_dirs_person")
 		}
 	})
 }

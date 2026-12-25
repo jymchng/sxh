@@ -287,6 +287,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
+	m.runner.Warn = func(msg string) { m.app.Logger().Warn(msg) }
 	// The home store (when loaded) names a session's transcript and the
 	// file a SessionStart hook exports variables to.
 	m.runner.TranscriptPath = func(ctx context.Context, sessionID string) string {
@@ -1051,7 +1052,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 
 	// --- hooks: user config, trusted project settings, enabled plugins ---
 	if fromUser && !bare {
-		snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
+		snap.hooks = personalHooks(hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks"), sel.restrictPersonal)
 	}
 	// Settings files (docs/config.md), lowest scope first: user, then the
 	// project and local files of a trusted workspace, then managed. A
@@ -1083,6 +1084,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		}
 		for _, w := range warnings {
 			problem(f.path, w)
+		}
+		if f.scope == "user" {
+			list = personalHooks(list, sel.restrictPersonal)
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}

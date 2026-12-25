@@ -850,7 +850,7 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if len(f.pluginDirsNoMCP) > 0 {
 		c["plugin_dirs_no_mcp"] = strings.Join(f.pluginDirsNoMCP, "\n")
 	}
-	if f.restrictFeature && envx.Get("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG") != "" && restrictTruthy(envx.Get("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG")) {
+	if f.restrictFeature && envx.Truthy("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG") {
 		// The shell that started sxh restricts the person's own
 		// configuration: the session keeps that (it cannot be cleared).
 		c["restrict_personal_config"] = "true"
@@ -875,16 +875,6 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	return c
 }
 
-// needs lists the daemon features the session configuration relies on.
-// restrictTruthy is Claude Code's truthy test of a switch variable.
-func restrictTruthy(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true
-	}
-	return false
-}
-
 // sdkHosted reports a run that another program drives over the SDK
 // protocol (stream-json input, or permission prompts answered over
 // stdio): its plugin directories are the host's choice, not a person's.
@@ -892,6 +882,7 @@ func (f *launchFlags) sdkHosted() bool {
 	return f.inputFormat == formatStreamJSON || f.promptTool == "stdio"
 }
 
+// needs lists the daemon features the session configuration relies on.
 func (f *launchFlags) needs() map[string]string {
 	n := map[string]string{}
 	if f.systemPromptSet {

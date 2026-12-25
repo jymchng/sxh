@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/netx"
 )
 
@@ -64,7 +64,7 @@ func validateRestrictPersonal(_ context.Context, c ConfigCheck) error {
 // RestrictPersonalEnv reports the switch in the daemon's own
 // environment.
 func RestrictPersonalEnv() bool {
-	return EnvTruthy(netx.Aliased(os.LookupEnv), EnvRestrictPersonal)
+	return envx.Truthy(EnvRestrictPersonal)
 }
 
 // RestrictPersonalConfig reports the switch for a session: the daemon's

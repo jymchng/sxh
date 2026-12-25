@@ -19,7 +19,10 @@
 // daemon's launch environment.
 package envx
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 // Kind says how sxh uses a variable.
 type Kind string
@@ -370,6 +373,20 @@ func Get(name string) string {
 	v, _ := Lookup(name)
 	return v
 }
+
+// TruthyValue is Claude Code's truthy test of a switch variable's
+// value: 1, true, yes or on, in any case.
+func TruthyValue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// Truthy reports a switch variable of the process environment that is
+// on (TruthyValue), under either of its names.
+func Truthy(name string) bool { return TruthyValue(Get(name)) }
 
 // Map is a Source over a map.
 func Map(m map[string]string) Source {

@@ -9,13 +9,7 @@ import (
 
 // restrictPersonalEnv reports CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG
 // (SXH_RESTRICT_PERSONAL_CONFIG) in this process's environment.
-func restrictPersonalEnv() bool {
-	switch strings.ToLower(strings.TrimSpace(envx.Get("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG"))) {
-	case "1", "true", "yes", "on":
-		return true
-	}
-	return false
-}
+func restrictPersonalEnv() bool { return envx.Truthy("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG") }
 
 // KeyProcessWrapper is Claude Code's processWrapper setting: the
 // corporate launcher's argv prefix (internal/procwrap). It is equivalent

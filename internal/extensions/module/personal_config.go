@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/hooks"
 )
 
 // CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG and the allowed-tools of the
@@ -114,3 +115,23 @@ func (m *Module) skillsDirRoots(roots []extensions.Root, restrict bool) []extens
 	}
 	return out
 }
+
+// personalHooks marks the hooks of the user's own files as the person's
+// own in a session under the restriction (Claude Code's `pJe`: a hook
+// of the user settings, not a plugin's, a skill's or a project's):
+// hooks.Hook.Personal, internal/hooks/personal.go.
+func personalHooks(list []hooks.Hook, restrict bool) []hooks.Hook {
+	if !restrict {
+		return list
+	}
+	for i := range list {
+		if list[i].Plugin == "" && list[i].Skill == "" && list[i].Agent == "" {
+			list[i].Personal = true
+		}
+	}
+	return list
+}
+
+// worktreeHeldText is Claude Code's error when the only WorktreeCreate
+// hooks that answered are the person's own (their answers are held).
+const worktreeHeldText = "A WorktreeCreate hook from your own Claude Code files ran, but this session doesn't let your own hooks choose the worktree folder (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG), so Claude Code didn't use any folder the hook made (remove that folder if you don't need it). Remove that hook, or turn off the skill, agent or plugin that adds it, to create worktrees in this session."
