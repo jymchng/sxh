@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // floodChunks is the size of the flood of PERF-GUARD-04.
@@ -248,11 +249,16 @@ func TestStreamSendsBatchesWithoutHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := make(chan string, 1)
+	connected := make(chan struct{})
+	var up sync.Once
 	var once sync.Once
 	var text strings.Builder
 	var mu sync.Mutex
 	go func() {
 		_ = link.Stream(ctx, info.ID, snap.Cursor, SenderFunc(func(m tea.Msg) {
+			if c, ok := m.(ConnMsg); ok && c.State == state.ConnConnected {
+				up.Do(func() { close(connected) })
+			}
 			em, ok := m.(EventsMsg)
 			if !ok {
 				return
@@ -271,6 +277,12 @@ func TestStreamSendsBatchesWithoutHold(t *testing.T) {
 			}
 		}))
 	}()
+	// Deltas are live only: a stream that is not up yet misses them.
+	select {
+	case <-connected:
+	case <-time.After(time.Minute):
+		t.Fatal("the stream did not connect")
+	}
 	d.Fake().SetSteps(fake.ScriptStep{Text: []string{"one ", "two ", "three"}})
 	if _, err := link.Submit(ctx, info.ID, "go", SubmitOptions{}); err != nil {
 		t.Fatal(err)
