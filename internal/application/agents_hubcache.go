@@ -26,7 +26,6 @@ package application
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -295,31 +294,42 @@ func (m *AgentsModule) loadRest(ctx context.Context, r sqlite.Runner, need []*se
 			e.usage, e.hasUsage = u, true
 		}
 	}
+	// The result of each latest turn that completed: its final
+	// assistant text (turnResult), all in one statement.
+	byTurn := map[string]*hubRest{}
+	var turnArgs []any
 	for _, e := range out {
 		if e.hasLatest && e.latest.Status == string(turn.Completed) {
-			if text, ok := m.readTurnResult(ctx, e.latest.TurnID); ok {
-				e.result, e.hasResult = text, true
+			byTurn[e.latest.TurnID] = e
+			turnArgs = append(turnArgs, e.latest.TurnID)
+		}
+	}
+	if len(turnArgs) > 0 {
+		args := append([]any{string(conversation.AssistantMessage)}, turnArgs...)
+		rows, err := r.QueryContext(ctx, `SELECT t.id, (SELECT c.content FROM conversation_items c INDEXED BY idx_items_turn
+				WHERE c.turn_id = t.id AND c.type = ? ORDER BY c.seq DESC LIMIT 1)
+			FROM turns t WHERE t.id IN (?`+strings.Repeat(",?", len(turnArgs)-1)+`)`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("hub turn results: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			var raw sql.NullString
+			if err := rows.Scan(&id, &raw); err != nil {
+				rows.Close()
+				return nil, err
 			}
+			e := byTurn[id]
+			e.hasResult = true
+			if raw.Valid {
+				e.result = resultLine(raw.String)
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
-}
-
-// readTurnResult reads the final assistant text of a completed turn on
-// one line, cut to resultMax ("" when the turn wrote none; ok false
-// when the read failed).
-func (m *AgentsModule) readTurnResult(ctx context.Context, turnID string) (string, bool) {
-	var raw string
-	err := m.s.db.SQL().QueryRowContext(ctx,
-		`SELECT content FROM conversation_items WHERE turn_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`,
-		turnID, string(conversation.AssistantMessage)).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", true
-	}
-	if err != nil {
-		return "", false
-	}
-	return resultLine(raw), true
 }
 
 // hubShellSessions lists the sessions with a process recorded as
