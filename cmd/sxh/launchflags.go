@@ -197,13 +197,29 @@ func (f *launchFlags) settleProactivity(o *options) {
 	if f.proactivity == "" {
 		return
 	}
-	if !modeEnvOn("CLAUDE_CODE_DISABLE_PROACTIVITY") && !f.bare && envx.Get("CLAUDE_CODE_DISABLE_ATTACHMENTS") == "" {
+	if !f.levelsOff() {
 		return
 	}
 	if f.proactivity == "ask" && o.permMode == "" && !o.skipPerms && f.inheritMode == "" {
 		o.permMode, f.proactivityNote = "default", proactivityUnavailable
 	}
 	f.proactivity = ""
+}
+
+// levelsOff reports a start where proactivity levels cannot be on.
+func (f *launchFlags) levelsOff() bool {
+	return modeEnvOn("CLAUDE_CODE_DISABLE_PROACTIVITY") || f.bare || envx.Get("CLAUDE_CODE_DISABLE_ATTACHMENTS") != ""
+}
+
+// resumedInsteadOfAuto is Claude Code 2.1.337's note for a resumed
+// session at the ask level whose stored auto mode is read as another
+// mode because levels are off in this start (session restore, near
+// byte 149257900).
+func resumedInsteadOfAuto(mode string) string {
+	if mode == "default" {
+		mode = "manual"
+	}
+	return "Resumed in " + strings.ToLower(mode) + " mode instead of auto: this session is set to ask before each file edit, and auto mode alone would not. Press shift+tab to switch modes."
 }
 
 // launchNotices are the start-up notices of the launch flags.

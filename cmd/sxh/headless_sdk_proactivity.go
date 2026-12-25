@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/sxh-io/sxh/internal/cli/daemonlink"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
 // proactivityLevels are Claude Code's levels, in its order.
