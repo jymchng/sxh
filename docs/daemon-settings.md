@@ -1020,6 +1020,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ATTRIBUTION_HEADER` | `CLAUDE_CODE_ATTRIBUTION_HEADER` | reads | 0 leaves cc_entrypoint out of the metadata.user_id sent through an LLM gateway |
 | `SXH_ANTHROPIC_BETAS` | `ANTHROPIC_BETAS` | reads | comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management |
 | `SXH_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | reads | a token sent as "Authorization: Bearer <token>" by an anthropic provider that uses the environment's key or none (beside x-api-key when ANTHROPIC_API_KEY is set too); alone it selects the anthropic provider when none is configured |
+| `SXH_DISABLE_PROACTIVITY` | `CLAUDE_CODE_DISABLE_PROACTIVITY` | reads | 1: proactivity levels stay off: `--proactivity` sends no level to the model and chooses no permission mode (`--proactivity ask` then starts the session in manual mode) |
 | `SXH_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` | `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` | reads | 1: the client certificate and key (`CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`) are read once and not again when the files change |
 | `SXH_DISABLE_PROXY_SCHEME_REPAIR` | `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR` | reads | 1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL |
 

@@ -170,6 +170,11 @@ type launchFlags struct {
 	// channels"), and the start-up notice names the flag.
 	devChannels []string
 
+	// proactivity is --proactivity <level> (session config
+	// proactivity_level), "" where levels are off; proactivityNote is
+	// the start-up notice of that case (settleProactivity).
+	proactivity, proactivityNote string
+
 	debug *debugLog
 }
 
@@ -177,8 +182,37 @@ type launchFlags struct {
 // name is accepted and answers with one line (exit status 1). They are
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
-var notYet = map[string]string{
-	"proactivity": "sxh has no proactivity levels yet (Claude Code 2.1.339's ask, default and proactive); sessions follow their base instructions about asking questions, committing, pushing and pull requests",
+var notYet = map[string]string{}
+
+// proactivityUnavailable is Claude Code's start-up notice for
+// --proactivity ask where levels are off.
+const proactivityUnavailable = "--proactivity ask isn't available here \u00b7 Started in manual mode"
+
+// settleProactivity applies what Claude Code 2.1.337 does with
+// --proactivity where levels are off (CLAUDE_CODE_DISABLE_PROACTIVITY,
+// bare mode, CLAUDE_CODE_DISABLE_ATTACHMENTS): no level is sent, and
+// ask, with no permission mode chosen on the command line, starts the
+// session in manual mode and says so (bundle `kl`).
+func (f *launchFlags) settleProactivity(o *options) {
+	if f.proactivity == "" {
+		return
+	}
+	if !modeEnvOn("CLAUDE_CODE_DISABLE_PROACTIVITY") && !f.bare && envx.Get("CLAUDE_CODE_DISABLE_ATTACHMENTS") == "" {
+		return
+	}
+	if f.proactivity == "ask" && o.permMode == "" && !o.skipPerms && f.inheritMode == "" {
+		o.permMode, f.proactivityNote = "default", proactivityUnavailable
+	}
+	f.proactivity = ""
+}
+
+// launchNotices are the start-up notices of the launch flags.
+func launchNotices(o *options) []string {
+	out := deepLinkWarning(o)
+	if o.launchFlags.proactivityNote != "" {
+		out = append(out, o.launchFlags.proactivityNote)
+	}
+	return out
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -291,6 +325,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
 	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
+	f.proactivity = p.String("proactivity")
 	f.devChannels = splitToolList(p.Strings("dangerously-load-development-channels"))
 	f.channels = append(splitToolList(p.Strings("channels")), f.devChannels...)
 	f.fromPR = optValue{set: p.Has("from-pr"), val: p.String("from-pr")}
@@ -532,6 +567,7 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 			return exitError, true
 		}
 	}
+	f.settleProactivity(o)
 	if o.print {
 		// Claude Code checks the print-mode input before it does
 		// anything else: no daemon is started for a run that cannot go.
@@ -817,6 +853,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.brief {
 		c["brief"] = "true"
 	}
+	if f.proactivity != "" {
+		c["proactivity_level"] = f.proactivity
+	}
 	if len(f.channels) > 0 {
 		c["mcp_channels"] = strings.Join(f.channels, "\n")
 	}
@@ -915,6 +954,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.brief {
 		n["--brief"] = "brief_mode"
+	}
+	if f.proactivity != "" {
+		n["--proactivity"] = "proactivity_level"
 	}
 	if len(f.channels) > 0 {
 		n["--channels"] = "session_channels"
@@ -1024,6 +1066,7 @@ var configFlags = map[string]string{
 	"agents":                        "--agents",
 	"mcp_channels":                  "--channels",
 	"brief":                         "--brief", "advisor_model": "--advisor",
+	"proactivity_level":   "--proactivity",
 	"project_config_root": "--project-config-root", "instruction_dirs": "--instruction-dirs",
 	"system_prompt_snapshot": "--system-prompt-snapshot",
 	"permission_prompt_tool": "--permission-prompt-tool",

@@ -472,3 +472,41 @@ func TestMCPConfigSkipsInvalidEntries(t *testing.T) {
 		}
 	}
 }
+
+// OWN-120: --proactivity <level> is the session config
+// proactivity_level; where levels are off (CLAUDE_CODE_DISABLE_PROACTIVITY,
+// bare mode) no level is sent, and ask with no permission mode on the
+// command line starts in manual mode with Claude Code's notice.
+func TestProactivityFlag(t *testing.T) {
+	parse := func(args ...string) *options {
+		t.Helper()
+		o, err := parseFlags(append(args, "hi"), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, done := o.launchFlags.before(o); done {
+			t.Fatalf("before: %d", code)
+		}
+		return o
+	}
+	o := parse("--proactivity", "proactive")
+	if got := o.sessionConfig(0)["proactivity_level"]; got != "proactive" || o.needs()["--proactivity"] != "proactivity_level" || o.permMode != "" || len(launchNotices(o)) != 0 {
+		t.Fatalf("config %v, needs %v, mode %q", got, o.needs(), o.permMode)
+	}
+	if _, err := parseFlags([]string{"--proactivity", "eager", "hi"}, io.Discard); err == nil {
+		t.Fatal("an unknown level was accepted")
+	}
+	t.Setenv("CLAUDE_CODE_DISABLE_PROACTIVITY", "1")
+	o = parse("--proactivity", "ask")
+	if n := launchNotices(o); o.sessionConfig(0)["proactivity_level"] != nil || o.permMode != "default" || len(n) != 1 || n[0] != "--proactivity ask isn't available here · Started in manual mode" {
+		t.Fatalf("levels off: config %v, mode %q, notices %q", o.sessionConfig(0)["proactivity_level"], o.permMode, n)
+	}
+	o = parse("--proactivity", "ask", "--permission-mode", "acceptEdits")
+	if o.permMode != "acceptEdits" || len(launchNotices(o)) != 0 {
+		t.Fatalf("a mode on the command line: mode %q, notices %q", o.permMode, launchNotices(o))
+	}
+	o = parse("--proactivity", "proactive")
+	if o.sessionConfig(0)["proactivity_level"] != nil || o.permMode != "" || len(launchNotices(o)) != 0 {
+		t.Fatalf("proactive with levels off: mode %q", o.permMode)
+	}
+}

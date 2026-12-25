@@ -363,6 +363,15 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	if mode == "" && o.skipPerms {
 		mode = "bypassPermissions"
 	}
+	// --proactivity ask or proactive chooses the start mode of a new
+	// session when the command line names none, ahead of the settings'
+	// default mode (Claude Code 2.1.337 `Pot`): auto mode where it is
+	// available, otherwise manual for ask and accept edits for
+	// proactive.
+	byLevel := ""
+	if lf := &o.launchFlags; mode == "" && !o.cont && !o.resume.set && lf.inheritMode == "" && (lf.proactivity == "ask" || lf.proactivity == "proactive") {
+		byLevel, mode = lf.proactivity, "auto"
+	}
 	if mode != "" {
 		changes["permission_mode"] = mode
 	}
@@ -396,6 +405,15 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			// default mode without a message, with the other changes.
 			delete(changes, "permission_mode")
 			mode, err = "", nil
+			switch byLevel {
+			case "ask":
+				mode = "default"
+			case "proactive":
+				mode = "acceptEdits"
+			}
+			if mode != "" {
+				changes["permission_mode"] = mode
+			}
 			if len(changes) > 0 {
 				info, err = link.Configure(ctx, sid, changes)
 			}
