@@ -46,7 +46,16 @@ On top of workspace trust:
   bound to a digest of its files, so a plugin that changed on disk is
   switched off until it is enabled again. A plugin installed from a
   marketplace is switched by the `enabledPlugins` setting (managed, local,
-  project and user files; `sxh plugin enable|disable`). A plugin in a
+  project and user files; `sxh plugin enable|disable`). A plugin that
+  your own user settings turn on and that is not installed on this
+  computer (settings copied from another machine) is downloaded in the
+  background when the first session of a trusted folder starts, from the
+  marketplace your user settings or the managed settings name, and loads
+  without a restart. A project's `enabledPlugins` entry downloads
+  nothing, nor does a marketplace that only a project declares; the
+  managed `blockedMarketplaces` and `strictKnownMarketplaces` rules
+  apply, and nothing is fetched while
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set. A plugin in a
   skills folder (`<skills dir>/<name>/.claude-plugin/plugin.json`, loaded
   as `<name>@skills-dir`) is on unless disabled.
 
