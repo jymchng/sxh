@@ -285,6 +285,11 @@ func resolveUserDir(cfg *config.Config) string {
 	return sxhhome.Dir()
 }
 
+// A failed personal hook's message is redacted with the daemon's scanner
+// (internal/hooks/personal.go). Set once, before any daemon runs: a
+// process may run several (tests).
+func init() { hooks.RedactSecrets = modevents.Redact }
+
 // Init implements application.Module.
 func (m *Module) Init(s *application.Services) error {
 	m.app = s
@@ -292,9 +297,6 @@ func (m *Module) Init(s *application.Services) error {
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
 	m.runner.Warn = func(msg string) { m.app.Logger().Warn(msg) }
-	// A failed personal hook's message is redacted with the daemon's
-	// scanner (internal/hooks/personal.go).
-	hooks.RedactSecrets = modevents.Redact
 	// The home store (when loaded) names a session's transcript and the
 	// file a SessionStart hook exports variables to.
 	m.runner.TranscriptPath = func(ctx context.Context, sessionID string) string {
