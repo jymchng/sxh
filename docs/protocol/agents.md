@@ -972,7 +972,8 @@ One entry per session, most recent activity first. `workspace_path` filters by
 workspace; archived sessions are left out unless `include_archived`.
 `session_ids` (feature `overview_session_ids`) keeps only the named sessions
 in the answer; their entries are those of the full overview (the children
-counts cover every session). A daemon without the feature ignores it and
+counts cover every session). An empty list is no filter, and an unknown
+id names nothing. A daemon without the feature ignores it and
 answers with every session, so a client looks its session up in the answer
 either way (`sxh agents` reads its holder session this way when it leaves).
 
