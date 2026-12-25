@@ -154,7 +154,12 @@ at 300 (load 28).
 | 30 rows, Claude Code | 1,112 / 2,296 | 1,112 / 2,296 | — |
 | 300 sessions, before | 1,712 / 2,385 | 3,112 / 4,290 | 2,180 / 2,510 |
 | 300 sessions, after | 908 / 2,092 | 908 / 2,445 | 510 / 615 |
-| 300 rows, Claude Code | 887 / 3,040 | 2,088 / 3,040 | — |
+| 300 rows, Claude Code | 2,088 / 3,040 | 2,088 / 3,040 | — |
+
+Claude Code's first frame is its list: before it the terminal gets only
+mode settings and queries (13 to 101 bytes; one of them counted as a
+first frame at 887 ms in one run with 300 rows, which the table leaves
+out).
 
 Not run in turn with the old sxh (7 and 4 runs; load 6 to 36):
 
@@ -216,8 +221,8 @@ of client CPU over one run of `sxh agents`.
 - **First frame no slower than Claude Code's on this machine: met.** Run
   in turn at the same load, the first frame of `sxh agents` came at
   1,102 / 2,400 ms (min / median) against 1,112 / 2,296 with 30 rows, and
-  at 908 / 2,092 against 887 / 3,040 with 300. The two are equal within
-  the spread at 30 rows; with 0 rows and with 2,000 sxh is faster.
+  at 908 / 2,092 against 2,088 / 3,040 with 300. The two are equal within
+  the spread at 30 rows; with 0, 300 and 2,000 rows sxh is faster.
 - **List within 100 ms of the first frame with 300 sessions: met when
   the daemon runs and answers in time, which it did in 9 of 12 runs under
   load 28.** The list is then in the first frame. In the other 3 runs the
