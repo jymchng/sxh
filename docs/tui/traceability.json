@@ -7512,10 +7512,10 @@
     "tests": "TestOpenAnswersTheLaunchCalls, TestStartupReadsAreReads"
   },
   "PERF-BOOT-13": {
-    "impl": "internal/tui/app/footerlinks.go; startup_reads.go",
-    "notes": "",
+    "impl": "internal/tui/app/footerlinks.go; startup_reads.go; uiloop.go; autoupdate.go; settings_errors.go; cmd/sxh/root.go; internal/cli/autoupdate.go",
+    "notes": "OWN-121: start-up results share an update pass and a frame, keys first (docs/perf/results/hub-open.md)",
     "status": "done",
-    "tests": "TestPRCheckWaitsForTheFirstFrame, TestTUIRPCCountGuard"
+    "tests": "TestPRCheckWaitsForTheFirstFrame, TestTUIRPCCountGuard; internal/tui/app: TestLoopKeyGoesAheadOfQueuedResultsAndTheyShareAFrame, TestLoopPacesDrains, TestLoopDrainBudget, TestLoopLeavesBubbleTeaMessagesAlone, TestLoopTerminalReportsShareAFrame, TestSettingsProblemsComeWithThePreferences, TestPRCheckNeedsARepository, TestAutoUpdaterFirstCheckWaitsForTheStart; cmd/sxh: TestAgentsVersionPolicyGoesThroughTheGate; internal/cli: TestAutoUpdateOffReadsNoSettings"
   },
   "PERF-WIRE-15": {
     "impl": "internal/history/context_push.go; internal/events/subscription/accept.go; internal/server/derived.go; internal/application/derived.go; pkg/client/derived.go; internal/tui/app/cmd_contextwarn.go",

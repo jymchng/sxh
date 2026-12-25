@@ -1,14 +1,17 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// PERF-BOOT-13: the pull request check (gh pr view, a process of its
-// own) is not started by the attach: it waits for the first frame, and
-// the next frame starts it once.
+// PERF-BOOT-13, OWN-121: the pull request check (gh pr view, a process
+// of its own) is not started by the attach: it waits for the first
+// frame and the first keys (prStartDelay), and the first frame after
+// that starts it once.
 func TestPRCheckWaitsForTheFirstFrame(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	_ = f.m.runAttachHooks() // Init
@@ -18,13 +21,19 @@ func TestPRCheckWaitsForTheFirstFrame(t *testing.T) {
 	}
 	asked := false
 	for _, fn := range deadlineHooks {
-		if d := fn(f.m); !d.IsZero() && !d.After(f.m.now) {
+		if d := fn(f.m); d.Equal(f.m.now.Add(prStartDelay)) {
 			asked = true
 		}
 	}
 	if !asked {
-		t.Fatal("no frame asked for the check")
+		t.Fatal("no frame is asked for at the time of the check")
 	}
+	// The frames of the start leave it alone.
+	_ = f.m.runFrameHooks()
+	if !st.prDue {
+		t.Fatal("a frame of the start took the check")
+	}
+	f.m.now = f.m.now.Add(prStartDelay)
 	_ = f.m.runFrameHooks()
 	if st.prDue {
 		t.Fatal("the frame did not take the check")
@@ -32,6 +41,30 @@ func TestPRCheckWaitsForTheFirstFrame(t *testing.T) {
 	_ = f.m.runFrameHooks()
 	if st.prDue {
 		t.Fatal("the check came back")
+	}
+}
+
+// Outside a git work tree gh is not started: it has no pull request to
+// find there.
+func TestPRCheckNeedsARepository(t *testing.T) {
+	none := func(string) string { return "" }
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if inGitWorkTree(sub, none) {
+		t.Skip("the temporary directory is inside a git work tree")
+	}
+	if !inGitWorkTree(sub, func(k string) string { return map[string]string{"GIT_DIR": "/x/.git"}[k] }) {
+		t.Fatal("GIT_DIR names a repository")
+	}
+	// A linked work tree's .git is a file.
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !inGitWorkTree(sub, none) || !inGitWorkTree(dir, none) {
+		t.Fatal("a directory under a .git entry is in a work tree")
 	}
 }
 

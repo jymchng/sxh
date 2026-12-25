@@ -41,7 +41,16 @@ type autoUpdateState struct {
 	seen   bool
 	status string
 	stop   bool // installed, or turned off: no more checks
+	// due, dueAt: the first check, autoUpdateStartDelay after the
+	// program started (OWN-121: the check reads the settings through a
+	// child process, 0.4 s of CPU, which ran beside the first frame and
+	// the first keys).
+	due   bool
+	dueAt time.Time
 }
+
+// autoUpdateStartDelay is how long after the start the first check runs.
+const autoUpdateStartDelay = time.Second
 
 func autoUpd(m *Model) *autoUpdateState { return feature[autoUpdateState](m, "autoupdate") }
 
@@ -86,7 +95,27 @@ func (m *Model) autoUpdateDone(r UpdateResult) tea.Cmd {
 }
 
 func init() {
-	RegisterSetupHook(func(m *Model) tea.Cmd { return m.autoUpdateCheck() })
+	RegisterSetupHook(func(m *Model) tea.Cmd {
+		if m.o.AutoUpdate != nil {
+			st := autoUpd(m)
+			st.due, st.dueAt = true, m.now.Add(autoUpdateStartDelay)
+		}
+		return nil
+	})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if st := autoUpd(m); st.due {
+			return st.dueAt
+		}
+		return time.Time{}
+	})
+	RegisterFrameHook(func(m *Model) tea.Cmd {
+		st := autoUpd(m)
+		if !st.due || m.now.Before(st.dueAt) {
+			return nil
+		}
+		st.due = false
+		return m.autoUpdateCheck()
+	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case autoUpdateDone:

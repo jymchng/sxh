@@ -93,7 +93,14 @@ func dispatch(args []string) int {
 	for k, v := range daemonEnv(p) {
 		_ = os.Setenv(k, v)
 	}
-	if refuseVersion(topCommand(p)) {
+	if launchesUI(p) {
+		// `sxh agents` is a launch like plain `sxh`: its version policy
+		// is checked while the launch goes on and joined before its
+		// first message (versiongate.go), not by a child process run
+		// before anything else (OWN-121).
+		launchGate = newVersionGate(versionPolicy, os.Stderr)
+		defer func() { launchGate = nil }()
+	} else if refuseVersion(topCommand(p)) {
 		return exitError
 	}
 	if p.Command.Run == nil {
@@ -129,6 +136,13 @@ func refuseVersion(command string) bool {
 		return true
 	}
 	return false
+}
+
+// launchesUI reports a command that goes through launch, whose version
+// gate answers the policy: `sxh agents`, the agents view. Its --json
+// listing is a plain command and checks first.
+func launchesUI(p *cmdline.Parsed) bool {
+	return topCommand(p) == "agents" && p.Command.Name == "agents" && !p.Has("json") && !p.Help
 }
 
 // topCommand is the name of a parsed command's top-level command.
@@ -237,10 +251,16 @@ func agentsCommand() *cmdline.Command {
 				return cli.AgentsJSON(os.Stdout, p.Has("all"), p.String("cwd"))
 			}
 			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) && p.String("permission-mode") != "default" {
+				if launchGate.refused() {
+					return exitError // the version policy's refusal comes first
+				}
 				fmt.Fprintf(os.Stderr, "error: option '--permission-mode <mode>' argument '%s' is invalid. Allowed choices are %s.\n", p.String("permission-mode"), strings.Join(permissionModes, ", "))
 				return exitError
 			}
 			o, err := optionsOf(p.WithParent(), os.Stdout)
+			if err != nil && launchGate.refused() {
+				return exitError
+			}
 			if code, done := parseOutcome(err); done {
 				return code
 			}

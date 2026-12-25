@@ -35,14 +35,13 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 		}
 	}
 	bySession := map[string]any{"session_id": sid}
-	// The settings problems (settings_errors.go) and, with a preferences
-	// store (Options.Prefs), the preferences with the session (prefs.go's
-	// attach hook): values only (PERF-BOOT-06).
-	if gate(daemonlink.GateSettings) {
+	// The settings problems (settings_errors.go), values only
+	// (PERF-BOOT-06). With a preferences store the launch reads the
+	// preferences with the session as one of its steps and hands them
+	// over (Options.PrefsFresh): the problems come with them and the
+	// hooks ask for nothing (OWN-121; two reads before).
+	if gate(daemonlink.GateSettings) && !withPrefs {
 		out = append(out, daemonlink.OpenCall{Method: "settings.get", Params: bySession, View: "values"})
-		if withPrefs {
-			out = append(out, daemonlink.OpenCall{Method: "settings.get", Params: bySession, View: "values"})
-		}
 	}
 	add(gate(daemonlink.GateModelSwitch), "model.list", bySession)                                                                   // cmd_model.go
 	add(gate(daemonlink.GateContext), "session.context", bySession)                                                                  // cmd_contextwarn.go

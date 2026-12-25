@@ -270,6 +270,9 @@ type view struct {
 		ByScope map[string]json.RawMessage `json:"by_scope"`
 	} `json:"settings"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
+	// ValidationErrors are the problems of the settings files, as the
+	// daemon lists them (the TUI's settings dialog decodes them).
+	ValidationErrors json.RawMessage `json:"validation_errors"`
 }
 
 type entry struct {
@@ -289,6 +292,8 @@ type Values struct {
 	// Scopes and Diagnostics are those of settings.get.
 	Scopes      []ScopeFile
 	Diagnostics []Diagnostic
+	// ValidationErrors is settings.get's validation_errors, undecoded.
+	ValidationErrors json.RawMessage
 	// Loaded says the settings came from the daemon (false: the daemon
 	// has no settings module, or it was not asked yet).
 	Loaded bool
@@ -303,7 +308,7 @@ var defaultPrecedence = []string{"managed", "flag", "profile", "local", "project
 
 func fromView(v *view, global map[string]json.RawMessage) *Values {
 	out := &Values{entries: map[string]entry{}, precedence: v.Precedence, global: global,
-		Scopes: v.Scopes, Diagnostics: v.Diagnostics, Loaded: true}
+		Scopes: v.Scopes, Diagnostics: v.Diagnostics, ValidationErrors: v.ValidationErrors, Loaded: true}
 	if len(out.precedence) == 0 {
 		out.precedence = defaultPrecedence
 	}

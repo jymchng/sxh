@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // The Settings Error dialog of an interactive start (CONF-80): Claude
@@ -104,5 +107,67 @@ func TestSettingsErrorDialogNotShown(t *testing.T) {
 		if f.topID() == settingsErrorsID {
 			t.Fatal("dialog shown")
 		}
+	}
+}
+
+// countingCaller counts the settings.get requests of a preference store.
+type countingCaller struct {
+	prefs.Caller
+	gets int
+}
+
+func (c *countingCaller) Call(ctx context.Context, method string, params, result any) error {
+	if method == "settings.get" {
+		c.gets++
+	}
+	return c.Caller.Call(ctx, method, params, result)
+}
+
+// OWN-121: with a preference store the start reads the settings once for
+// both the preferences and the problems of the settings files (two
+// requests of 200 KB before), and not at all when the launch hands over
+// the snapshot it read with the session (Options.PrefsFresh).
+func TestSettingsProblemsComeWithThePreferences(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"cleanupPeriodDays": "x"}`}, nil, "settings")
+	calls := &countingCaller{Caller: f.m.o.Prefs.Link}
+	f.m.o.Prefs.Link = calls
+	restart := func(fresh bool) {
+		f.m.dlg.Remove(settingsErrorsID)
+		*feature[settingsErrorsState](f.m, "settings.errors") = settingsErrorsState{}
+		prefSt(f.m).loaded = false
+		f.m.o.PrefsFresh = fresh
+		calls.gets = 0
+	}
+
+	// The attach reads the preferences; the connection asks nothing.
+	restart(false)
+	direct := len(f.link.CallsTo("settings.get"))
+	f.send(daemonlink.ConnMsg{SessionID: f.m.sid(), State: state.ConnConnected})
+	if got := len(f.link.CallsTo("settings.get")) - direct; got != 0 {
+		t.Fatalf("the connection asked settings.get %d times beside the preferences", got)
+	}
+	f.run(f.m.runAttachHooks(), 0)
+	if calls.gets != 1 {
+		t.Fatalf("settings.get asked %d times at the attach, want 1", calls.gets)
+	}
+	if f.topID() != settingsErrorsID {
+		t.Fatalf("no Settings Error dialog from the preferences' answer: top %q", f.topID())
+	}
+	f.mustContain("Settings Error", "cleanupPeriodDays")
+
+	// The launch's snapshot: no request, the same dialog.
+	restart(true)
+	f.run(f.m.runAttachHooks(), 0)
+	if calls.gets != 0 {
+		t.Fatalf("settings.get asked %d times with the launch's snapshot, want 0", calls.gets)
+	}
+	if f.topID() != settingsErrorsID {
+		t.Fatalf("no Settings Error dialog from the launch's snapshot: top %q", f.topID())
+	}
+	// Once per start: a settings change reads again and asks no second time.
+	f.m.dlg.Remove(settingsErrorsID)
+	f.run(f.m.reloadPrefs(), 0)
+	if calls.gets != 1 || f.topID() == settingsErrorsID {
+		t.Fatalf("after a reload: %d requests, top %q", calls.gets, f.topID())
 	}
 }

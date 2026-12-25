@@ -85,6 +85,12 @@ func SystemReducedMotion() bool {
 	return systemMotionOn
 }
 
+// WarmSystemReducedMotion starts the read in the background, so that a
+// launch does not wait for the two commands before its first frame
+// (OWN-121: /usr/bin/gsettings took 100 ms of every start on Linux).
+// The first SystemReducedMotion call joins it.
+func WarmSystemReducedMotion() { go SystemReducedMotion() }
+
 // PinSystemReducedMotion fixes what SystemReducedMotion reports, without
 // asking the system: tests whose screens must not depend on the
 // machine's Reduce Motion setting (a macOS ci runner has it on) call it

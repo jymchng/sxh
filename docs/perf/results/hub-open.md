@@ -239,22 +239,11 @@ of client CPU over one run of `sxh agents`.
 
 ## Not settled
 
-- **A key typed right at the first frame of `sxh agents` shows later than
-  in Claude Code under load.** Median time from the first frame to the
-  echo: 592 ms against 93 ms with 30 rows, 599 against 616 with 300. sxh
-  draws its first frame before the answers of its start-up requests
-  (about 40) are in, and handles each with a frame, so a key waits behind
-  them when the machine gives the client a quarter of a core. Claude Code
-  draws its first frame when its start-up is done. Before this change the
-  figure was 110 ms, because the key was typed on the loading screen,
-  before the rows. In absolute time a typed key shows at 1,596 / 3,075 ms
-  (min / median) against Claude Code's 1,199 / 2,386 with 30 rows, and at
-  1,502 / 2,850 against 2,604 / 3,098 with 300.
-- **Start-up work that is not the view's.** Every launch runs
-  `/usr/bin/gsettings` twice before its first frame (the desktop's reduced
-  motion setting, as Claude Code does), `sxh-daemon updater-settings` and
-  later `gh pr view`; it asks `settings.get` (206 KB) three times. These
-  are in the launch of every `sxh`, not only `sxh agents`.
+- **A key typed right at the first frame of `sxh agents`** showed later
+  than in Claude Code. Settled: see "A key typed at the first frame" below.
+- **Start-up work that is not the view's** (`gsettings` twice,
+  `sxh-daemon updater-settings`, `gh pr view`, `settings.get` three
+  times). Settled or moved after the first keys: same section.
 - **`sxh agents` still asks for three overviews** (at the launch, when the
   event feed opens, and after the events of its own start). Each is cheap
   now (4 to 8 ms with 30 sessions).
@@ -293,5 +282,150 @@ Work done, not wall time (docs/perf/prd-06-perf-guards.md):
 | a key typed at the first frame, until it shows | 144 (88) | 345 (198) | 72 (24) |
 | ← in a session, key to list (6 runs) | 331 (233) | 56 (35) | not repeated |
 
-Still open: the key typed at the first frame. The start-up answers that
-arrive then are handled one by one, each with a frame.
+The key typed at the first frame is settled in the next section.
+
+## A key typed at the first frame (2026-12-25, branch `worktree-agent-own121-startkeys`)
+
+### Result
+
+300 sessions, daemon running, quiet machine at the start of the run (load
+2; another job raised it near the end), the five programs run in turn, 12
+rounds; median (min) in ms. "before" is `origin/dev` at `93e7a8cdf`
+(v0.1.122 and the commits after it).
+
+| | before | now | Claude Code 2.1.355 |
+|---|---|---|---|
+| `sxh agents`, first frame | 421 (356) | 281 (256) | 698 (528) |
+| `sxh agents`, key typed at the first frame until it shows | 227 (184) | **27 (10)** | 49 (25) |
+| `sxh agents`, client CPU for the launch, children included | 1,883 (1,422) | 861 (621) | 1,224 (1,049) |
+| plain `sxh`, first frame | 341 (260) | 297 (195) | not measured |
+| plain `sxh`, key typed at the first frame until it shows | 111 (89) | **23 (8)** | not measured |
+| plain `sxh`, client CPU for the launch, children included | 1,257 (956) | 569 (451) | not measured |
+
+**Target (a key shows within about 70 ms, median, quiet machine, for
+`sxh agents` and plain `sxh`, first frame no later than before): met**, in
+this run and in the two shorter ones before it (8 and 10 rounds: 63 and 54
+ms for `sxh agents` before the last two changes, 29 and 28 ms for plain
+`sxh`). The worst single runs were 203 ms (`sxh agents`) and 195 ms (plain)
+against 197 ms for Claude Code, all in rounds where the other job ran.
+
+The CPU figure is the launch as the script runs it: start, one key, leave
+about a second later. Part of the fall is work that no longer happens (one
+`sxh-daemon updater-settings` child, a second read and decode of the
+settings, about 30 frames); part is work that now starts after that second
+or not at all in this folder (`gh pr view`, which the test folder, not a
+repository, no longer starts).
+
+### Cause
+
+Confirmed with a trace of every message, update and frame of the client
+(a temporary `SXH_UITRACE`, not in the tree), a CPU profile
+(`SXH_CPUPROFILE`), an execution trace and `strace -f`:
+
+- **One update and one frame per start-up answer.** Bubble Tea v2 calls
+  `Update` and then `View` once for every message. The first frame went out
+  before the answers of the start-up requests were in; about 40 of them
+  then arrived within 100 ms, each with a frame of 2 to 3 ms, with the
+  terminal's ten answers to Bubble Tea's own start-up queries between them:
+  about 60 frames per launch. A key typed at the first frame was read
+  after whatever was queued before it.
+- **Child processes beside the first frame.** `sxh agents` ran
+  `sxh-daemon updater-settings` (0.4 s of CPU) before anything else, for
+  the version policy that plain `sxh` already reads from the running
+  daemon; every launch ran it once more for the auto-updater, also when the
+  updater was off; `/usr/bin/gsettings` ran twice, one after the other,
+  before the first frame (about 100 ms of wall time); `gh pr view` (0.45 s
+  of CPU) started one frame after the first.
+- **The settings twice more.** After the launch's own `settings.get` (206
+  KB), the first attach asked again for the preferences and once more for
+  the settings problems.
+- **This machine turns CPU into waiting.** It is a KVM guest whose virtual
+  CPUs are throttled by the host in 100 ms periods: a thread that has run
+  about 50 ms is stopped until the period ends. A Python loop that only
+  reads the clock shows the same 31 to 55 ms stops, each ending 85 ms into
+  the period; the cgroup is not limited (`cpu.max` is `max`,
+  `nr_throttled` 0) and the Go collector is not running then. So the 50 to
+  75 ms stalls seen inside single `View` and `Update` calls were not the
+  application's, and every 50 ms of CPU spent around the first frame, in
+  the client or its children, cost a key up to 50 ms more. This is why the
+  figure here was 345 ms and not the 100 ms the frames alone explain; on a
+  machine that is not throttled the gain is smaller.
+
+### What changed
+
+- **A mailbox for the application's messages** (`internal/tui/app/uiloop.go`).
+  Results of commands, the event stream and the inbox go to a queue of the
+  program's own; the event loop gets one wake-up, which first steps behind
+  whatever Bubble Tea already holds (so a key that is waiting is handled
+  first) and then applies everything queued, in the order it arrived, with
+  one `View` at the end. A sender waits until its message is taken, so
+  nothing is lost or reordered and the stream keeps its back-pressure. One
+  pass takes at most 8 ms or 256 messages; passes are at least half a paint
+  interval (16 ms) apart, and immediate when the loop was idle. Keys, the
+  mouse, pastes, focus and the window size go straight to `Update` as
+  before. The terminal's answers to the start-up queries go through the
+  mailbox too.
+- **`sxh agents` uses the launch's version gate** (`cmd/sxh/root.go`): the
+  policy is answered by the daemon's settings, the child runs only when no
+  daemon answers, and a refusal still comes before any other message and
+  before any UI. `sxh agents --json` and the other commands check first, as
+  before.
+- **The auto-updater reads no settings when it is off** by the
+  environment, the global configuration or the build
+  (`internal/cli/autoupdate.go`), and its first check starts one second
+  after the program instead of with it (`internal/tui/app/autoupdate.go`).
+- **`gsettings` runs beside the launch's requests**
+  (`prefs.WarmSystemReducedMotion`), not before the first frame.
+- **`gh pr view` starts one second after the attach, and only inside a
+  git work tree** (`internal/tui/app/footerlinks.go`).
+- **One `settings.get` less at every start, two less after a launch that
+  read the session's settings**: the settings problems come with the
+  preferences' answer (`validation_errors`), and the first attach uses the
+  snapshot the launch read with the session (`Options.PrefsFresh`).
+
+The first frame is not held for any of this. The start-up dialogs, their
+order and their texts are unchanged (the first-run, launch and agents view
+scenarios of `tests/tui` pass unchanged).
+
+### Guards
+
+Work, not time:
+
+- `internal/tui/app/uiloop_test.go`: with 40 answers queued and a key typed
+  after them, the key is handled first, the answers keep their order, share
+  one pass and one frame (`TestLoopKeyGoesAheadOfQueuedResultsAndTheyShareAFrame`);
+  passes are paced (`TestLoopPacesDrains`) and bounded
+  (`TestLoopDrainBudget`); input is never held
+  (`TestLoopLeavesBubbleTeaMessagesAlone`); six terminal reports cost one
+  frame (`TestLoopTerminalReportsShareAFrame`).
+- `TestSettingsProblemsComeWithThePreferences`: one `settings.get` at an
+  attach, none after a fresh launch, the dialog shown once.
+- `TestPRCheckWaitsForTheFirstFrame`, `TestPRCheckNeedsARepository`,
+  `TestAutoUpdaterFirstCheckWaitsForTheStart`.
+- `cmd/sxh`: `TestAgentsVersionPolicyGoesThroughTheGate` (one check, the
+  refusal alone and first). `internal/cli`:
+  `TestAutoUpdateOffReadsNoSettings`.
+
+### Not settled
+
+- **`sxh agents` does not use `session.open`.** It still sends about 24
+  separate requests when its UI starts (plain `sxh` sends them as one).
+  They no longer delay a key, and their answers share a frame.
+- **Requests that still repeat after the first frame**: a second
+  `session.overview` when the event feed opens (585 KB with 300 sessions),
+  one `settings.get` about 0.5 s after the start (its sender was not
+  traced; probably a `settings.changed` of the start), `agent.definitions.list`,
+  `session.presence`, `commands.list` and `config.rows` twice each.
+- **The auto-updater of a release build with updates on** still runs
+  `sxh-daemon updater-settings` (0.4 s of CPU), now one second after the
+  start. Claude Code checks when its prompt mounts; the one second is a
+  difference in time only.
+- **Go start-up**: registering chroma's lexers takes 20 ms on a free CPU
+  and 108 ms here in every `sxh` start (PERF-BOOT-09, left out by an owner
+  decision).
+- **Claude Code's plain `claude`** was not timed (its start asks about the
+  API key in the test environment), so plain `sxh` is compared with its own
+  earlier figure only.
+- The mailbox applies at most one pass per 16 ms. A stream of events is
+  drawn at the same 30 frames a second as before, with fewer `View` calls;
+  `TestPerfStreamAndType`, `TestPerfKeyEcho` and `TestPerfIdleCPU` pass.

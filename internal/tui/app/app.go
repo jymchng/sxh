@@ -134,6 +134,10 @@ type Options struct {
 	// start.
 	Prefs      *prefs.Store
 	PrefValues *prefs.Values
+	// PrefsFresh says PrefValues was read with this session attached,
+	// right before the program starts: the attach does not read the
+	// preferences again.
+	PrefsFresh bool
 	// EditorMode "vim" starts the composer in vim mode; VimRemaps maps
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
@@ -409,7 +413,11 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	if hc != nil {
 		base = append(base, tea.WithOutput(hc))
 	}
-	p := tea.NewProgram(m, append(base, popts...)...)
+	// The application's messages go through the loop's mailbox; the
+	// terminal's go straight to Update (uiloop.go).
+	loop := newUILoop(m, programDone(ctx))
+	p := tea.NewProgram(loop, append(base, popts...)...)
+	loop.send = p.Send
 	// Diff hunks are highlighted off the render path; a finished batch
 	// redraws the frame (REND-04).
 	transcript.SetHighlightNotify(func() { p.Send(transcript.HighlightReadyMsg{}) })
@@ -423,7 +431,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 		sctx, c := context.WithCancel(ctx)
 		stop = c
 		term.Go(func(pm term.PanicMsg) { p.Send(pm) }, func() {
-			_ = o.Link.Stream(sctx, sid, cursor, p)
+			_ = o.Link.Stream(sctx, sid, cursor, loop)
 		})
 	}
 	m.restream(m.s.ID(), m.s.Cursor())
@@ -437,7 +445,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 				if !ok {
 					return
 				}
-				p.Send(msg)
+				loop.Send(msg)
 			}
 		}
 	}()
