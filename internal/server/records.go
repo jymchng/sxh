@@ -35,11 +35,14 @@ func init() {
 }
 
 // recordReads counts the records read back by id because the commit did
-// not hand them over (RecordReads).
+// not hand them over (RecordReads). An event delivered from the outbox
+// (events.Envelope.FromOutbox) is not one of them: its read came before
+// the hand-off of its commit, or after a restart.
 var recordReads struct{ items, turns, approvals atomic.Int64 }
 
 // RecordReads returns how many item, turn and approval records the
-// daemon read back by id to attach them to events since it started
+// daemon read back by id to attach them to handed-over events since it
+// started
 // (the guard of PERF-WIRE-11: the commit sites hand them over).
 func RecordReads() (items, turns, approvals int64) {
 	return recordReads.items.Load(), recordReads.turns.Load(), recordReads.approvals.Load()
@@ -100,7 +103,9 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if rec, ok := env.Record.(conversation.Item); ok && rec.ID == ids.ItemID && !rec.CreatedAt.IsZero() {
 			it = &rec
 		} else {
-			recordReads.items.Add(1)
+			if !env.FromOutbox {
+				recordReads.items.Add(1)
+			}
 			got, err := s.app.ConversationGet(ctx, ids.ItemID)
 			if err != nil {
 				return env
@@ -118,7 +123,9 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if rec, ok := env.Record.(turn.Turn); ok && rec.ID == ids.TurnID && !rec.CreatedAt.IsZero() {
 			tr = storedTurn(rec)
 		} else {
-			recordReads.turns.Add(1)
+			if !env.FromOutbox {
+				recordReads.turns.Add(1)
+			}
 			got, err := s.app.TurnGet(ctx, env.SessionID, ids.TurnID)
 			if err != nil {
 				return env
@@ -136,7 +143,9 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if rec, ok := env.Record.(permissions.ApprovalRecord); ok && rec.Request.ID == ids.ApprovalID {
 			view = approvalView(&rec.Request, &rec.Detail)
 		} else {
-			recordReads.approvals.Add(1)
+			if !env.FromOutbox {
+				recordReads.approvals.Add(1)
+			}
 			a, err := s.app.ApprovalGet(ctx, ids.ApprovalID)
 			if err != nil {
 				return env
