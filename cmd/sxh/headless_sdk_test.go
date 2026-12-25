@@ -585,3 +585,66 @@ func TestMergeSettings(t *testing.T) {
 		t.Errorf("effective = %s, want %s", b, want)
 	}
 }
+
+// OWN-120: the control request set_proactivity_level of Claude Code
+// 2.1.337: refused until the host's initialize says proactivity: true,
+// then the level changes and the permission mode with it.
+func TestSDKSetProactivityLevel(t *testing.T) {
+	h, done, _, closeIn := startSDK(t, false, nil)
+	set := func(id string, req map[string]any) map[string]any {
+		t.Helper()
+		req["subtype"] = "set_proactivity_level"
+		h.control(id, req)
+		return h.response(id)
+	}
+	if r := set("p0", map[string]any{"level": "ask"}); r["error"] != "Cannot set proactivity: levels are not enabled for this session (the host must send proactivity: true on initialize, with no kill switch set)" {
+		t.Fatalf("before the opt-in: %v", r)
+	}
+	h.control("i1", map[string]any{"subtype": "initialize", "proactivity": true})
+	if r := h.response("i1"); r["subtype"] != "success" {
+		t.Fatalf("initialize: %v", r)
+	}
+	if r := set("p1", map[string]any{"level": "eager"}); r["error"] != "Cannot set proactivity: unrecognized level eager (expected one of ask, default, proactive)" {
+		t.Fatalf("unknown level: %v", r)
+	}
+	if r := set("p2", map[string]any{"level": "ask", "offer_bypass": "yes"}); r["error"] != `Cannot set proactivity: offer_bypass must be a boolean when present (got "yes")` {
+		t.Fatalf("offer_bypass: %v", r)
+	}
+	r := set("p3", map[string]any{"level": "proactive"})
+	resp, _ := r["response"].(map[string]any)
+	if r["subtype"] != "success" || resp["level"] != "proactive" || (resp["permissionMode"] != "auto" && resp["permissionMode"] != "acceptEdits") {
+		t.Fatalf("proactive: %v", r)
+	}
+	if st := h.wait(isType("system", "status")); st["permissionMode"] != resp["permissionMode"] {
+		t.Fatalf("status: %v", st)
+	}
+	r = set("p4", map[string]any{"level": "ask", "offer_bypass": false})
+	resp, _ = r["response"].(map[string]any)
+	if r["subtype"] != "success" || resp["level"] != "ask" || (resp["permissionMode"] != "auto" && resp["permissionMode"] != "default") {
+		t.Fatalf("ask: %v", r)
+	}
+	t.Setenv("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1")
+	if r := set("p5", map[string]any{"level": "ask"}); !strings.Contains(fmt.Sprint(r["error"]), "the session is excluded (bare, or attachments disabled)") {
+		t.Fatalf("excluded: %v", r)
+	}
+	closeIn()
+	<-done
+}
+
+func TestLevelMode(t *testing.T) {
+	for _, c := range []struct {
+		level        string
+		auto, bypass bool
+		baseline     string
+		want         string
+	}{
+		{"ask", true, true, "", "auto"}, {"ask", false, true, "", "default"},
+		{"proactive", true, true, "", "bypassPermissions"}, {"proactive", true, false, "", "auto"}, {"proactive", false, false, "", "acceptEdits"},
+		{"default", true, false, "plan", "auto"}, {"default", false, false, "acceptEdits", "acceptEdits"},
+		{"default", false, false, "auto", "default"}, {"default", false, false, "bypassPermissions", "default"}, {"default", false, true, "bypassPermissions", "bypassPermissions"},
+	} {
+		if got := levelMode(c.level, c.auto, c.bypass, c.baseline); got != c.want {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}

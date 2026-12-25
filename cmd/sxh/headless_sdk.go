@@ -130,6 +130,10 @@ type sdkCtl struct {
 	// bypassLaunched: --dangerously-skip-permissions (or its allow
 	// flag) was given, so bypassPermissions may be set.
 	bypassLaunched bool
+	// levels: proactivity levels are on (--proactivity, or the host's
+	// initialize with proactivity: true); bare: a bare session, where
+	// they never are (headless_sdk_proactivity.go).
+	levels, bare bool
 	// sdkMCP are the servers of type "sdk" of --mcp-config: the host
 	// serves them (mcp_message).
 	sdkMCP []string
@@ -711,6 +715,8 @@ func (c *sdkCtl) handle(ctx context.Context, id string, req map[string]any) {
 		c.interrupt(ctx, id, req)
 	case "set_permission_mode":
 		c.setPermissionMode(ctx, id, req)
+	case "set_proactivity_level":
+		c.setProactivityLevel(ctx, id, req)
 	case "set_model":
 		c.setModel(ctx, id, req)
 	case "set_max_thinking_tokens":

@@ -366,6 +366,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		// responses are written while a turn writes its messages.
 		r.out = &lockedWriter{w: os.Stdout}
 		r.sdk = newSDKCtl(r, o.promptTool == promptToolStdio, wantsBypass(o), sdkMCPNames(o.launchFlags.mcpSkipped))
+		r.sdk.levels, r.sdk.bare = o.launchFlags.proactivity != "", o.launchFlags.bare
 		r.promptTool = r.promptTool && o.promptTool != promptToolStdio
 		if o.settings != "" {
 			if obj, err := resolveSettings(o.settings); err == nil {
