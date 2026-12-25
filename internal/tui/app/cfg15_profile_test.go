@@ -217,3 +217,25 @@ func TestStatusMCPCountLeavesOutIDE(t *testing.T) {
 	g.mustContain("Version:")
 	g.mustNotContain("MCP servers:")
 }
+
+// TestPluginInstallTypedFlag (OWN-120): `/plugin install <id>` tells the
+// daemon that the person typed the plugin's name (Claude Code 2.1.337
+// `typed: gg()`; the daemon marks it in a restricted session); a daemon
+// without the feature does not get the field.
+func TestPluginInstallTypedFlag(t *testing.T) {
+	respond := func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "user", "message": "Successfully installed plugin: alpha@git-mkt (scope: user)"})
+	}
+	f := newTUI4Fixture(t, respond, "plugins", "plugin_marketplaces", "plugin_typed_install")
+	f.command("/plugin install alpha@git-mkt")
+	f.mustContain("Successfully installed plugin: alpha@git-mkt")
+	if p := f.lastCall("plugin.install"); p["typed"] != true || p["plugin"] != "alpha@git-mkt" {
+		t.Fatalf("params = %v", p)
+	}
+	g := newTUI4Fixture(t, respond, "plugins", "plugin_marketplaces")
+	g.command("/plugin install alpha@git-mkt")
+	g.mustContain("Successfully installed plugin: alpha@git-mkt")
+	if p := g.lastCall("plugin.install"); p["typed"] != nil {
+		t.Fatalf("an older daemon got typed: %v", p)
+	}
+}
