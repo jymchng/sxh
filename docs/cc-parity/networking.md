@@ -58,7 +58,7 @@ Evidence keys:
 | T1 | Extra trusted CAs from `NODE_EXTRA_CA_CERTS` (PEM file), added to the defaults | docs; strings | system store only | system store + `NODE_EXTRA_CA_CERTS` (or `SXH_EXTRA_CA_CERTS`, `network.extra_ca_certs`); an unreadable file is a warning | aligned (NET-05) |
 | T2 | `CLAUDE_CODE_CERT_STORE` = `bundled`, `system` or both | strings | n/a | accepted and validated; both mean the system store | by design: a Go binary has no Mozilla bundle of its own; the system store is the trust source (`SSL_CERT_FILE`, `SSL_CERT_DIR` honoured by Go) |
 | T3 | mTLS client certificate: `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` (encrypted keys) | docs; strings | not supported | same variables (and `SXH_CLIENT_*`, `network.client_cert/client_key/client_key_passphrase_env`); PKCS#1/PKCS#8/EC, encrypted PKCS#8 and legacy PEM encryption | aligned (NET-06) |
-| T4 | Client certificate re-read when the files change (`CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` opts out) | strings | n/a | re-read on change, used from the next connection | aligned (the opt-out variable is not read) |
+| T4 | Client certificate re-read when the files change (`CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` opts out) | strings | n/a | re-read on change, used from the next connection; with `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` (or `SXH_…`) the pair read first is kept | aligned since 2026-12-25 (OWN-120). Claude Code 2.1.337 `YWo` (near byte 146972104): `if(!CLAUDE_CODE_CLIENT_CERT \|\| CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION) return {attempted:false}`; else it reads the files again (`C_e`), rebuilds the client when they changed (`Stale connection — reloaded rotated mTLS client material`) and the request is sent once more; called on a stale connection and on a server's 400 page for a missing or refused client certificate (error kind `client_certificate`). sxh re-reads when a file's time changed, at each new connection, so it needs no stale-connection trigger; the variable freezes the pair (internal/netx/tls.go clientCerts.noReload, settings.go EnvDisableMTLSReload; TestMutualTLS) |
 | T5 | `NODE_TLS_REJECT_UNAUTHORIZED=0` turns verification off | Node runtime; strings | not supported | same (and `SXH_TLS_REJECT_UNAUTHORIZED=0`), logged as a warning | aligned |
 | T6 | Certificate errors are not retried | strings: "(SSL error)" path skips retry | retried like other connection errors | not retried | aligned (NET-09) |
 
@@ -168,8 +168,6 @@ the word PONG.") per case, fresh `HOME` per case. Script:
   the per-server MCP `timeout` field.
 - T2: `CLAUDE_CODE_CERT_STORE=bundled` uses the system store.
 - A11: User-Agent names sxh.
-- P6, T4: the opt-out variables `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR`
-  and `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` are not read.
 - P12: no proxy-auth helper (`CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER`).
 - S1: Claude Code's organization and host rules that ignore provider,
   proxy and certificate variables set by a repository's settings are not

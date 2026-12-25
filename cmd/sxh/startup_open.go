@@ -200,8 +200,8 @@ func configSteps(ctx context.Context, link *daemonlink.Client, caps daemonlink.C
 			return nil, false
 		}
 	}
-	if f.autocompact != "" || f.inheritMode != "" {
-		return nil, false
+	if f.autocompact != "" || f.inheritMode != "" || f.proactivity == "ask" || f.proactivity == "proactive" {
+		return nil, false // the level chooses the mode (applySessionFlags)
 	}
 	f.personFeature, f.restrictFeature = caps.Features["plugin_dirs_person"], caps.Features["restrict_personal_config"]
 	if lc := f.sessionConfig(0); len(lc) > 0 { // applyLaunchConfig

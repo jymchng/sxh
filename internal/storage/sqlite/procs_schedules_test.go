@@ -222,6 +222,30 @@ func TestGoalRepo(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, g) {
 		t.Fatalf("round trip:\n got %+v\nwant %+v (%v)", got, g, err)
 	}
+	// OWN-120: who paused the goal and its deferral state are stored
+	// (a daemon restart keeps them), and the goals with deferral state
+	// can be listed.
+	if list, err := repo.ListDeferredTx(ctx, db.SQL()); err != nil || len(list) != 0 {
+		t.Fatalf("deferred before any: %+v, %v", list, err)
+	}
+	g.PausedAt, g.PausedReason, g.PausedBy = &now, "waiting on a review", goals.PausedModel
+	g.State = &goals.DeferralState{Since: now.Add(-time.Hour), Checkins: 2, LastPass: now.Add(-time.Minute), IdleCheckins: 1}
+	if err := repo.PutTx(ctx, db.SQL(), g); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = repo.GetTx(ctx, db.SQL(), sid); err != nil || !reflect.DeepEqual(got, g) {
+		t.Fatalf("round trip with state:\n got %+v %+v\nwant %+v %+v (%v)", got, got.State, g, g.State, err)
+	}
+	if list, err := repo.ListDeferredTx(ctx, db.SQL()); err != nil || len(list) != 1 || !reflect.DeepEqual(list[0], g) {
+		t.Fatalf("deferred: %+v, %v", list, err)
+	}
+	g.State = nil
+	if err := repo.PutTx(ctx, db.SQL(), g); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := repo.ListDeferredTx(ctx, db.SQL()); err != nil || len(list) != 0 {
+		t.Fatalf("deferred after the run: %+v, %v", list, err)
+	}
 	if err := repo.DeleteTx(ctx, db.SQL(), sid); err != nil {
 		t.Fatal(err)
 	}

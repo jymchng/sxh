@@ -28,6 +28,10 @@ type Peer struct {
 	// on the team (feature peers_teammate).
 	Teammate     bool   `json:"teammate"`
 	TeammateName string `json:"teammate_name"`
+	// TeamLead marks the lead in a teammate's own listing and JoinedAt
+	// is when it joined the team (feature peers_team_lead).
+	TeamLead bool      `json:"team_lead"`
+	JoinedAt time.Time `json:"joined_at"`
 }
 
 // Handle is how /msg addresses the peer: its daemon handle, else its
@@ -86,13 +90,30 @@ func startedAgo(now, t time.Time) string {
 // 100, then `(… N more not shown)`).
 const teammatesMax = 100
 
+// teamLead is the lead's name and agent type in a team file, and
+// rosterAgeMax the oldest joinedAt Claude Code prints (`ge`, ten years).
+const (
+	teamLead     = "team-lead"
+	rosterAgeMax = 315360000000 * time.Millisecond
+)
+
+// ptrPeers is p as a list (empty when nil).
+func ptrPeers(p *Peer) []Peer {
+	if p == nil {
+		return nil
+	}
+	return []Peer{*p}
+}
+
 // ListAgentsText is Claude Code 2.1.337's /list-agents output for a
 // session.peers result (r nil: the list could not be read; listErr then
 // explains). Subagents are the session's children that are not on its
 // team; the team's members are under "Teammates" (`_na`, `Pe`: `
 // [idle]  ·  mate  ·  general-purpose  ·  started 5m ago`, by the name
-// SendMessage takes); every other session (parent, tree, the rest of
-// the daemon) is under "Other sxh sessions".
+// SendMessage takes), a teammate's lead last, as the team file's row
+// (`  [roster]  ·  team-lead  ·  team-lead  ·  joined 5m ago`); every
+// other session (parent, tree, the rest of the daemon) is under "Other
+// sxh sessions".
 func ListAgentsText(r *PeersResult, now time.Time) string {
 	const sep = "  \u00b7  "
 	var sections []string
@@ -135,12 +156,32 @@ func ListAgentsText(r *PeersResult, now time.Time) string {
 				mates = append(mates, p)
 			}
 		}
+		// A teammate's lead: the team file's row, after the teammates
+		// (Claude Code `Q`: backend "roster", `joined … ago`).
+		for _, p := range append(append([]Peer(nil), ptrPeers(r.Parent)...), r.Tree...) {
+			if p.TeamLead && !seen[p.SessionID] {
+				seen[p.SessionID] = true
+				mates = append(mates, p)
+			}
+		}
 		if len(mates) > 0 {
 			var rows []string
 			for i, c := range mates {
 				if i == teammatesMax {
 					rows = append(rows, fmt.Sprintf("  (\u2026 %d more not shown)", len(mates)-i))
 					break
+				}
+				if c.TeamLead {
+					name := c.TeammateName
+					if name == "" {
+						name = teamLead
+					}
+					row := "  [roster]" + sep + name + sep + teamLead
+					if !c.JoinedAt.IsZero() && !c.JoinedAt.After(now) && now.Sub(c.JoinedAt) <= rosterAgeMax {
+						row += sep + "joined " + mostSignificant(now.Sub(c.JoinedAt)) + " ago"
+					}
+					rows = append(rows, row)
+					continue
 				}
 				status := c.Status
 				if status == "" {

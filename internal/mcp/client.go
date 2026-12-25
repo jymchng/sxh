@@ -411,7 +411,10 @@ func (c *Client) handle(raw []byte) {
 			}
 			resp.Result, _ = json.Marshal(map[string]any{"roots": list})
 		default:
-			resp.Error = &RPCError{Code: codeMethodNotFound, Message: "method not supported by sxh: " + msg.Method}
+			// Claude Code declares no sampling capability and registers
+			// no handler for it: the MCP SDK's answer to a request with
+			// no handler is -32601 "Method not found" (2.1.337 _onrequest).
+			resp.Error = &RPCError{Code: codeMethodNotFound, Message: "Method not found"}
 		}
 		c.reply(resp)
 	case msg.Method == "notifications/progress":

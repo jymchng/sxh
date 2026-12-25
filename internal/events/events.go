@@ -46,6 +46,11 @@ type Envelope struct {
 	// daemon encodes into the Inline fields instead of reading it back.
 	// Never encoded.
 	Record any `json:"-"`
+	// FromOutbox marks an envelope the dispatcher read from the outbox
+	// (recovery, or a read that came between a commit and its hand-off):
+	// it has no Record although its commit may hand one over. Never
+	// encoded.
+	FromOutbox bool `json:"-"`
 	// Wire caches the event's encoding for every connection that
 	// delivers it (set by the bus; PERF-WIRE-14). Never encoded; an
 	// envelope changed after publication drops it.

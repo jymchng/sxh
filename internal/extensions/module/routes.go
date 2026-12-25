@@ -87,6 +87,11 @@ var Features = []string{
 	// extensions.reloaded of reason "plugin_autoupdate" carries the
 	// notice.
 	"plugin_auto_update",
+	// plugin_user_enabled_install: the plugins the user's own
+	// enabledPlugins turn on and the machine lacks are downloaded when a
+	// workspace's first session starts; extensions.reloaded of reason
+	// "plugin_user_enabled_install" carries their ids in `installed`.
+	"plugin_user_enabled_install",
 	// plugin_trust_message: plugin.list answers trust_message (the
 	// managed setting pluginTrustMessage).
 	"plugin_trust_message",
@@ -101,6 +106,11 @@ var Features = []string{
 	// and plugin.list has dependencies, dependency_errors and the status
 	// "unsatisfied".
 	"plugin_dependencies",
+	// plugin_typed_install: plugin.install takes typed (the person
+	// typed `/plugin install <id>`): in a session under
+	// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG the plugin is marked as the
+	// person's own (pluginConfigs option "claude-code:typed-install").
+	"plugin_typed_install",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
 	// commands.list carries model_only: the skills only the model may
@@ -392,6 +402,18 @@ func routes(s *server.Server) []server.RouteSpec {
 		}) (any, error) {
 			return m.MCPRestart(ctx, p.SessionID, p.Name)
 		})},
+		// ide.diff.open: the pending Edit or Write of an approval as a
+		// diff in the session's editor (feature ide_diff).
+		{Method: MethodIDEDiffOpen, Role: apr, Session: server.SessionFromApproval, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			ApprovalID       string `json:"approval_id"`
+			IDEName          string `json:"ide_name"`
+			RunningInWindows bool   `json:"running_in_windows"`
+		}) (any, error) {
+			if p.ApprovalID == "" {
+				return nil, invalid("approval_id is required")
+			}
+			return m.IDEDiffOpen(ctx, p.ApprovalID, p.IDEName, p.RunningInWindows)
+		})},
 		{Method: methods.MCPAuthenticate, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`
@@ -518,8 +540,9 @@ func routes(s *server.Server) []server.RouteSpec {
 			SessionID string `json:"session_id"`
 			Plugin    string `json:"plugin"`
 			Scope     string `json:"scope"`
+			Typed     bool   `json:"typed"`
 		}) (any, error) {
-			return m.PluginInstall(ctx, p.SessionID, p.Plugin, p.Scope)
+			return m.PluginInstall(ctx, p.SessionID, p.Plugin, p.Scope, p.Typed)
 		})},
 		{Method: methods.PluginUpdate, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

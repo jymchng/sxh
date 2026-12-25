@@ -60,6 +60,44 @@ const managedRulesOnlyNote = "permission rules are restricted to managed setting
 type grantTrust struct {
 	snap    *snapshot
 	plugins map[string]bool
+	// typed: the enabled plugins a person installed by typing their
+	// name in a restricted session (typedPersonal), by name.
+	typed map[string]bool
+}
+
+// typedPersonal reports a plugin that counts as the person's own under
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG because its install was typed
+// there (Claude Code's `S` "plugin" → `Tmn`): a marketplace plugin,
+// not of one of Claude Code's own marketplaces, with the typed-install
+// marker that the managed settings do not lift.
+func typedPersonal(mk *market.Market, p *plugins.Plugin) bool {
+	switch p.Marketplace {
+	case "", plugins.SkillsDirMarketplace, plugins.InlineMarketplace, plugins.BuiltinMarketplace:
+		return false
+	}
+	return !hooks.OfficialMarketplace(p.Marketplace) && mk.TypedInstall(p.ID())
+}
+
+// personal reports a plugin name whose commands and skills are the
+// person's own under the restriction. Two enabled plugins of one name:
+// the name does not say which, so it is personal when either is.
+func (t *grantTrust) personal(name string) bool {
+	if t == nil || t.snap == nil || name == "" {
+		return false
+	}
+	if t.typed == nil {
+		t.typed = map[string]bool{}
+		mk := &market.Market{Settings: market.NewFileSettings("")}
+		for _, e := range t.snap.plugins {
+			if e.p == nil || e.status != "enabled" {
+				continue
+			}
+			if typedPersonal(mk, e.p) {
+				t.typed[e.p.Name] = true
+			}
+		}
+	}
+	return t.typed[name]
 }
 
 func (s *snapshot) grantTrust() *grantTrust { return &grantTrust{snap: s} }
@@ -154,7 +192,7 @@ func (m *Module) withManagedGrants(ctx context.Context, sessionID string, snap *
 		switch {
 		case managedOnly && !held:
 			return reasonManagedRulesOnly
-		case restrict && personalSource(scope, source):
+		case restrict && (personalSource(scope, source) || trust.personal(pluginOf(source))):
 			return reasonPersonalConfig
 		}
 		return ""

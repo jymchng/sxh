@@ -26,9 +26,11 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
@@ -437,6 +439,7 @@ func (r *modRoot) open(ctx context.Context) {
 		Sink:     rootSink{r},
 		Headless: r.headless,
 		Guard:    guard,
+		Hold:     s.modsHold(r.sid()),
 		OnChange: func() { r.curUI().OnChange(); r.m.changed(r.sid()); r.m.s.BumpPromptState() },
 		OnStateSet: func(ref host.StateRef) {
 			r.curUI().OnStateSet(ref)
@@ -852,4 +855,48 @@ func (k *modsSink) problem(ui ModsUI, p plugins.Problem, pluginDirs []string, de
 		return
 	}
 	ui.Notice(name, text)
+}
+
+// modsHold is the hold of hooks modules in a session under
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG (Claude Code 2.1.337 `gbt`,
+// `mbt`, `Nke`): a person's module that is "not verified as turned on
+// by you or installed by your organization" does not load. Held:
+//
+//   - an installed plugin that counts as the person's own (`S`: one
+//     whose install was typed in a restricted session, `Tmn`);
+//   - the --plugin-dir plugin named anthropic-skills (`S`, `bwr`);
+//   - a module with no plugin record, which Claude Code holds whenever
+//     the restriction is on: in sxh the session's dev-mods folder.
+//
+// Claude Code lets a held plugin through when its organization
+// installed it (a record of the account's organization, which sxh does
+// not have): here nothing lifts the hold. The organization's tier and
+// the built-in mods are never held.
+func (s *Services) modsHold(sessionID string) func(host.ModSpec) string {
+	return func(sp host.ModSpec) string {
+		if sp.Tier != host.TierUser || sp.Source == host.SourceBuiltin {
+			return ""
+		}
+		if !s.RestrictPersonalConfig(context.Background(), sessionID) {
+			return ""
+		}
+		switch sp.Source {
+		case host.SourceDevMods:
+			return host.HoldPersonal
+		case host.SourcePluginDir:
+			if sp.Name == "anthropic-skills" {
+				return host.HoldPersonal
+			}
+		case host.SourceInstalled:
+			id := sp.Provenance
+			i := strings.LastIndex(id, "@")
+			if i <= 0 || hooks.OfficialMarketplace(id[i+1:]) {
+				return ""
+			}
+			if (&market.Market{Settings: market.NewFileSettings("")}).TypedInstall(id) {
+				return host.HoldPersonal
+			}
+		}
+		return ""
+	}
 }

@@ -55,6 +55,23 @@ func TestListAgentsTextTeammates(t *testing.T) {
 	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  [running]  ·  writer\n\nOther sxh sessions (1):\n  [running]  ·  main  ·  /src/calc") {
 		t.Fatalf("a teammate's listing:\n%s", got)
 	}
+	// The lead is the team file's row (Claude Code 2.1.337 `Q`, `Pe`:
+	// `[roster]`, `joined … ago`), after the teammates.
+	got = ListAgentsText(&PeersResult{
+		Self:   &Peer{SessionID: "ses-m1", Teammate: true, TeammateName: "mate"},
+		Parent: &Peer{SessionID: "ses-1", Addr: "main", Workspace: "/src/calc", Status: "running", TeamLead: true, TeammateName: "team-lead", JoinedAt: now.Add(-5 * time.Minute), CreatedAt: now.Add(-time.Hour)},
+		Tree:   []Peer{{SessionID: "ses-m2", Status: "running", Teammate: true, TeammateName: "writer"}},
+	}, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (2):\n  [running]  ·  writer\n  [roster]  ·  team-lead  ·  team-lead  ·  joined 5m ago") {
+		t.Fatalf("a teammate's listing with its lead:\n%s", got)
+	}
+	got = ListAgentsText(&PeersResult{
+		Self:   &Peer{SessionID: "ses-m1", Teammate: true, TeammateName: "mate"},
+		Parent: &Peer{SessionID: "ses-1", TeamLead: true, JoinedAt: now.Add(time.Minute)},
+	}, now)
+	if !strings.HasSuffix(got, "\n\nTeammates (1):\n  [roster]  ·  team-lead  ·  team-lead") {
+		t.Fatalf("a lead that joined in the future:\n%s", got)
+	}
 
 	// Claude Code prints 100 teammates and counts the rest.
 	var many []Peer

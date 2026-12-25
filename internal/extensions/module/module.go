@@ -35,6 +35,7 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	modevents "github.com/sxh-io/sxh/internal/mods/events"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -291,6 +292,9 @@ func (m *Module) Init(s *application.Services) error {
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
 	m.runner.Warn = func(msg string) { m.app.Logger().Warn(msg) }
+	// A failed personal hook's message is redacted with the daemon's
+	// scanner (internal/hooks/personal.go).
+	hooks.RedactSecrets = modevents.Redact
 	// The home store (when loaded) names a session's transcript and the
 	// file a SessionStart hook exports variables to.
 	m.runner.TranscriptPath = func(ctx context.Context, sessionID string) string {
@@ -388,6 +392,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.registerSideloadGate(s)
 	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
+	m.registerIDE(s) // ide_editor.go
 	// A subagent's preloaded skills (its definition's skills key).
 	s.SetAgentSkillBlocks(m.agentSkillBlocks)
 	s.RegisterDeferredTools(m.search.deferredDefs)

@@ -125,9 +125,14 @@ func readSmall(path string) ([]byte, error) {
 // clientCerts loads the mutual-TLS pair and reloads it when either file
 // changes, so a rotation reaches the next connection without a restart.
 // A pair that does not load (half-written rotation, mismatched files)
-// keeps the previous one.
+// keeps the previous one. With
+// CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION the first pair
+// that loaded stays for the life of the process.
 type clientCerts struct {
 	certPath, keyPath, passphrase string
+	// noReload keeps the first pair that loaded
+	// (CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION).
+	noReload bool
 
 	mu      sync.Mutex
 	cert    *tls.Certificate
@@ -140,7 +145,7 @@ func newClientCerts(s Settings) (*clientCerts, error) {
 	if s.ClientCert == "" || s.ClientKey == "" {
 		return nil, nil
 	}
-	c := &clientCerts{certPath: s.ClientCert, keyPath: s.ClientKey, passphrase: s.ClientKeyPassphrase}
+	c := &clientCerts{certPath: s.ClientCert, keyPath: s.ClientKey, passphrase: s.ClientKeyPassphrase, noReload: s.ClientCertNoReload}
 	if _, err := c.get(); err != nil {
 		return c, err
 	}
@@ -159,6 +164,9 @@ func modTime(path string) time.Time {
 func (c *clientCerts) get() (*tls.Certificate, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.noReload && c.cert != nil {
+		return c.cert, nil
+	}
 	cm, km := modTime(c.certPath), modTime(c.keyPath)
 	if c.cert != nil && cm.Equal(c.certMod) && km.Equal(c.keyMod) {
 		return c.cert, nil

@@ -41,6 +41,10 @@ type Settings struct {
 	ClientCert          string
 	ClientKey           string
 	ClientKeyPassphrase string
+	// ClientCertNoReload keeps the pair read at start for the life of
+	// the process: the files are not read again when they change
+	// (CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION).
+	ClientCertNoReload bool
 
 	// InsecureSkipVerify turns server certificate checks off
 	// (NODE_TLS_REJECT_UNAUTHORIZED=0).
@@ -160,6 +164,7 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 	if s.ClientKey == "" {
 		s.ClientKey = cfg.ClientKey
 	}
+	s.ClientCertNoReload = envTruthy(lookup, EnvDisableMTLSReload)
 	// The passphrase is not trimmed: spaces may be part of it.
 	for _, n := range []string{"CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", cfg.ClientKeyPassphraseEnv} {
 		if n == "" {
@@ -207,6 +212,17 @@ func mergeNoProxy(lookup Lookup, cfg string) string {
 // CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR: a proxy variable written as
 // host:port is not read as http://host:port.
 const EnvDisableProxySchemeRepair = "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR"
+
+// EnvDisableMTLSReload is Claude Code's
+// CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION. Claude Code
+// 2.1.337 (`YWo`) reads the client certificate and key files again
+// when a connection went stale or the server answered its page for a
+// missing or refused client certificate, and sends the request once
+// more ("Stale connection — reloaded rotated mTLS client material");
+// with the variable set, or without CLAUDE_CODE_CLIENT_CERT, it does
+// not. sxh reads the files again whenever they changed, at the next
+// connection; with the variable set it keeps the pair it read first.
+const EnvDisableMTLSReload = "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION"
 
 // ErrProxyNotHTTP refuses a request that would go through a proxy that
 // is not an http or https URL, with Claude Code's text.

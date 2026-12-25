@@ -501,6 +501,16 @@ commit stamp counts as a development build and never updates itself
 
 ### Headless, configuration and launch (wave 3C, 2026-12-09)
 
+- **Proactivity levels are set at launch only** (2026-12-25, OWN-120).
+  `--proactivity ask|default|proactive` works as in Claude Code: the
+  model is told the level, the level chooses the start mode, and file
+  edits ask at `ask` in auto mode. Claude Code can also change the level
+  in a running session (a footer pill, a level menu, the action
+  `chat:cycleProactivity`, the SDK request `set_proactivity_level`),
+  which moves the permission mode with it. sxh has none of these yet:
+  `session.configure` with `proactivity_level` changes the level and
+  leaves the mode alone. On resume the session keeps its stored mode.
+
 - **Print mode output** carries the sxh version in `claude_code_version`
   (and `sxh_version`), leaves `total_cost_usd` out for a model without a
   price list, and has two flags of its own: `--include-sxh-events`
@@ -1434,8 +1444,11 @@ gave the reason; sxh runs other models too and says `The model's reason`.
   `personal_hooks_off` carry the two variables that go with it) or a
   settings env, and none of them turns it off for another. Differences:
   - A failed personal hook's message does not say where the hook is in
-    the settings file, and its stderr is printed as written (Claude
-    Code redacts it with a function that was not read).
+    the settings file. Its command, URL and stderr are redacted on the
+    strict side of Claude Code's rules: a URL loses credentials, query
+    and fragment, and whatever sxh cannot read as a URL with a host, or
+    a word with ":" before an "@", becomes "[redacted URL]"; tokens and
+    keys are masked by sxh's own scanner, not Claude Code's rule table.
   - The load check works from sxh's settings loader, which keeps the
     rest of a file when one key has an error: "your user settings file
     has errors" is said for a file that cannot be read or parsed; an
@@ -1445,12 +1458,46 @@ gave the reason; sxh runs other models too and says `The model's reason`.
     file.
   - A hookSpecificOutput without `hookEventName` is read by sxh; from a
     personal hook it is held like the event's own.
-  - Not built yet: the hold on mods of plugins the person did not turn
-    on and the typed-install marker of plugins (internal/mods,
-    internal/plugins/market). No plugin counts as "the person's own" in
-    sxh until then; sxh has no claude.ai or synced plugins.
+  - A plugin whose install the person typed in a restricted session
+    (`/plugin install <id>`) is the person's own, as in Claude Code.
+    Only the administrator's settings lift that, by enabling the plugin
+    and declaring its marketplace; Claude Code also takes the
+    `--settings` layer and marketplaces of sources it trusts. The agents
+    of such a plugin are not restricted yet.
+  - Hooks modules (mods): a restricted session holds the module of such
+    a plugin, of a `--plugin-dir` plugin named `anthropic-skills`, and
+    the session's dev-mods folder (Claude Code holds a module that has
+    no plugin record; sxh reads the dev-mods folder as that, a guess on
+    the strict side). Claude Code lets a held plugin through when the
+    account's organization installed it; sxh has no such record, so
+    nothing lifts the hold.
   - The texts keep Claude Code's name, as written there.
 - **`disabledBuiltinTools`, `builtinToolPolicy`** are Claude Desktop
   settings, not Claude Code's: sxh has no such keys. Managed
   `permissions.deny` and `permissions.ask` with the bare tool name do
   what the Desktop host makes of them.
+
+## The editor's diff and diagnostics run in the daemon (2026-12-25, OWN-120)
+
+Claude Code holds the editor's connection in the terminal's process.
+In sxh the daemon holds it (the session's MCP server `ide`), so:
+
+- the terminal asks the daemon to show a pending edit in the editor
+  (`ide.diff.open`), because `diffTool` is the person's preference and
+  the terminal knows the editor's name; the editor's answer decides the
+  approval as decider `ide`;
+- text saved in the editor that differs from the proposal goes through
+  `updated_input`, and the permission rules check it before it is
+  written. Text saved exactly as proposed sends no updated input (the
+  model's own Edit runs; Claude Code sends a whole-file replacement that
+  writes the same);
+- when the editor fails, hangs up or answers something unknown, the
+  prompt shows its own diff again (`ide.diff_closed`, outcome `failed`).
+  Claude Code keeps the "Opened changes in" title with no diff;
+- `ide_connected` carries the daemon's pid, not the terminal's;
+- `closeAllDiffTabs` at the start of a prompt is left out while the
+  daemon shows a diff of any session: a closed tab accepts its edit, and
+  sessions share an editor, so one session's prompt would approve the
+  edit another one waits with (`TestIDEDiffOtherSessionPrompt`);
+- a session with no terminal attached still gets the editor's new
+  diagnostics after an edit.

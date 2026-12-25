@@ -199,3 +199,70 @@ func TestPersonalHooksAnswersHeld(t *testing.T) {
 		t.Errorf("not personal: %+v", np)
 	}
 }
+
+// TestPersonalHookFailureRedacted (OWN-120): what a failed personal
+// hook's message shows of the hook is redacted as in Claude Code
+// 2.1.337 (`Hbn`: `_i(mp(...))`): URLs lose credentials, query and
+// fragment, tokens are masked, and an http hook whose URL is not a
+// plain one hides the details whole. A hook that is not personal keeps
+// its text.
+func TestPersonalHookFailureRedacted(t *testing.T) {
+	old := RedactSecrets
+	t.Cleanup(func() { RedactSecrets = old })
+	RedactSecrets = func(s string) string { return strings.ReplaceAll(s, "sk-secret-token", "[REDACTED]") }
+	r := &Runner{}
+	ctx := context.Background()
+	cmd := `echo "push to https://bob:hunter2@example.com/repo.git?token=abc#frag failed, key sk-secret-token, ssh:bob:pw@host, mail a@b.c" >&2; exit 3`
+	h := Hook{Event: PreToolUse, Command: cmd, Personal: true}
+	o := r.Run(ctx, h, t.TempDir(), Payload{})
+	if !o.Blocked {
+		t.Fatalf("not blocked: %+v", o)
+	}
+	for _, leak := range []string{"hunter2", "token=abc", "#frag", "sk-secret-token", "bob:pw"} {
+		if strings.Contains(o.Message, leak) {
+			t.Errorf("the message leaks %q:\n%s", leak, o.Message)
+		}
+	}
+	for _, want := range []string{"https://example.com/repo.git failed", "key [REDACTED]", "[redacted URL] mail a@b.c"} {
+		if !strings.Contains(o.Message, want) {
+			t.Errorf("the message lacks %q:\n%s", want, o.Message)
+		}
+	}
+	// Not personal, onFailure block: the text as printed.
+	h.Personal, h.OnFailure = false, "block"
+	if o := r.Run(ctx, h, t.TempDir(), Payload{}); !strings.Contains(o.Message, "hunter2") {
+		t.Errorf("a hook that is not personal was redacted:\n%s", o.Message)
+	}
+	// Without the daemon's scanner nothing of the text is shown.
+	RedactSecrets = nil
+	h.Personal, h.OnFailure = true, ""
+	if o := r.Run(ctx, h, t.TempDir(), Payload{}); strings.Contains(o.Message, "example.com") || !strings.Contains(o.Message, "[hidden for privacy]") {
+		t.Errorf("without a scanner:\n%s", o.Message)
+	}
+	// The pieces.
+	for in, want := range map[string]string{
+		"https://u:p@h.example/a/b/?q=1#f": "https://h.example/a/b",
+		"https://h.example":                "https://h.example",
+		"postgres://u:p@db:5432/x?sslmode": "postgres://db:5432/x",
+		"weird://":                         "[redacted URL]",
+	} {
+		if got := scrubURL(in); got != want {
+			t.Errorf("scrubURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	http := Hook{Event: PreToolUse, Type: "http", URL: "ftp://u:p@h.example/x", Personal: true}
+	if got := personalDetail(http, "boom https://u:p@h.example"); got != hiddenDetail {
+		t.Errorf("detail of an http hook with another scheme = %q", got)
+	}
+	RedactSecrets = func(s string) string { return s }
+	http.URL = "https://u:p@h.example/hook?key=1"
+	if got := personalLabel(http, ""); got != "https://h.example/hook" {
+		t.Errorf("label = %q", got)
+	}
+	if got := personalDetail(http, " boom "); got != "boom" {
+		t.Errorf("detail = %q", got)
+	}
+}
+
+// The tests of this package read a personal hook's failure as printed.
+func init() { RedactSecrets = func(s string) string { return s } }

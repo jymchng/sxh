@@ -192,3 +192,28 @@ func TestStatusPermissionRulesRow(t *testing.T) {
 		}
 	}
 }
+
+// TestStatusMCPCountLeavesOutIDE (OWN-120): the Status tab's "MCP
+// servers" row counts the servers without the connected editor's "ide"
+// (Claude Code 2.1.337 `yLl`), and there is no row when it is the only
+// server.
+func TestStatusMCPCountLeavesOutIDE(t *testing.T) {
+	editor := obj{"name": "ide", "scope": "dynamic", "transport": "ws", "status": "connected", "enabled": true}
+	with := func(servers ...obj) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			l.Respond("mcp.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false, "servers": servers})
+		}
+	}
+	f := newTUI4Fixture(t, with(editor,
+		obj{"name": "github", "status": "connected", "enabled": true},
+		obj{"name": "notes", "status": "failed", "enabled": true}), "mcp")
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	f.command("/status")
+	f.mustContain("MCP servers:", "1 connected, 1 failed")
+	f.mustNotContain("2 connected")
+	g := newTUI4Fixture(t, with(editor), "mcp")
+	g.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	g.command("/status")
+	g.mustContain("Version:")
+	g.mustNotContain("MCP servers:")
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -107,6 +108,44 @@ const (
 // TeammateConfigKey is the session config key of an agent-team teammate
 // ("<team>/<name>", application.ConfigTeammate).
 const TeammateConfigKey = "teammate"
+
+// ProactivityConfigKey is the session config key of the proactivity
+// level (Claude Code's --proactivity: ask, default, proactive;
+// application.ConfigProactivity). A subagent follows its parent's.
+const ProactivityConfigKey = "proactivity_level"
+
+// EnvDisableProactivity keeps proactivity levels off (Claude Code's
+// CLAUDE_CODE_DISABLE_PROACTIVITY).
+const EnvDisableProactivity = "SXH_DISABLE_PROACTIVITY"
+
+// askLevelEdit reports a file edit tool: the tools whose prompt the ask
+// level keeps in auto mode (Claude Code 2.1.337 `X1e`).
+func askLevelEdit(tool string) bool {
+	return tool == "Edit" || tool == "Write" || tool == "NotebookEdit"
+}
+
+// proactivityOf is the level of a session or of the nearest ancestor
+// that has one, "" for none or with levels off.
+func (s *Service) proactivityOf(ctx context.Context, sess *session.Session) string {
+	switch envx.Get(EnvDisableProactivity) {
+	case "1", "true", "yes", "on":
+		return ""
+	}
+	for depth := 0; sess != nil && depth < maxLineageDepth; depth++ {
+		if v := sess.Config[ProactivityConfigKey]; v != "" {
+			return v
+		}
+		if sess.ParentSessionID == "" {
+			return ""
+		}
+		parent, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sess.ParentSessionID)
+		if err != nil {
+			return ""
+		}
+		sess = parent
+	}
+	return ""
+}
 
 // maxLineageDepth bounds the walk up a session's parents.
 const maxLineageDepth = 16
@@ -215,6 +254,11 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			if req.ForRemote {
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)
+			}
+			if q.Mode == ModeAuto && askLevelEdit(req.Tool) && s.proactivityOf(ctx, sess) == "ask" {
+				// Claude Code's `Gsn`: at the ask level a file edit
+				// raises its prompt in auto mode too.
+				q.Mode = ModeDefault
 			}
 			as := s.AutoSettingsFor(ctx, sess)
 			// The plan file and the memory files are the model's own in

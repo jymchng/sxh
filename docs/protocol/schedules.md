@@ -525,6 +525,12 @@ Its token usage is reported in
 `goal.evaluated.usage` (it is not a turn, so there is no
 `usage.recorded` for it).
 
+The deferral state (the run's start, its check-ins and the idle
+check-ins since the user's last message) is stored with the goal. A
+daemon that starts again takes it up: `goal.get` reports `deferred` as
+before the restart, and the idle check-in is armed for what is left of
+its threshold, at least a minute ahead.
+
 ### Events (all durable)
 
 | Event | Payload |

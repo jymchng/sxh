@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ide"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
@@ -112,13 +113,21 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 		}
 		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
 			Servers []struct {
+				Name    string `json:"name"`
 				Status  string `json:"status"`
 				Enabled bool   `json:"enabled"`
 			} `json:"servers"`
 		}, err error) tea.Cmd {
 			if err == nil {
-				c := &mcpCount{total: len(r.Servers)}
+				c := &mcpCount{}
 				for _, s := range r.Servers {
+					// Claude Code's counts leave out the connected
+					// editor's server (2.1.337 `yLl`:
+					// `n.name!=="ide"`); the IDE row tells of it.
+					if s.Name == ide.ServerName {
+						continue
+					}
+					c.total++
 					switch s.Status {
 					case "connected":
 						c.connected++

@@ -181,6 +181,11 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 			break // the dialog (Discover)
 		}
 		p := map[string]any{"session_id": m.sid(), "plugin": arg}
+		if m.gate("plugin_typed_install") {
+			// The person typed the plugin's name (OWN-120: what a
+			// session under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG marks).
+			p["typed"] = true
+		}
 		for i, f := range fields {
 			if (f == "--scope" || f == "-s") && i+1 < len(fields) {
 				p["scope"] = fields[i+1]

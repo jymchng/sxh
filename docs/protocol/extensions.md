@@ -25,6 +25,7 @@ Methods, events, tools and capability strings of the extensions area
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `plugin_dependencies` | plugin.json `dependencies`: `plugin.install` `dependencies` / `unresolved`, `plugin.list` `dependencies`, `dependency_errors` and status `unsatisfied` (see [Plugin dependencies](#plugin-dependencies)) |
+| `plugin_typed_install` | `plugin.install` takes `typed`: a typed `/plugin install <id>` in a session under `restrict_personal_config` marks the plugin as the person's own |
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `hook_heartbeat` | `hook.progress` is sent again with `heartbeat: true` and `elapsed_ms` every `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` while an event's hooks run |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
@@ -1827,7 +1828,7 @@ All but `plugin.marketplace.list` need the admin connection.
 | `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
 | `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
 | `plugin.marketplace.update` | `{session_id?, name?, auto_update?}` (every marketplace without `name`). With `auto_update` (feature `plugin_auto_update`; `name` required) the call only records the marketplace's auto-update switch in `known_marketplaces.json` and answers `{name}` | `{message, updated}` |
-| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message, dependencies?, unresolved?}` |
+| `plugin.install` | `{session_id?, plugin, scope?, typed?}` — `plugin` is `name` or `name@marketplace`; `typed` (feature `plugin_typed_install`): the person typed `/plugin install <id>`; in a session under `restrict_personal_config` the plugin is installed for the user and marked as the person's own (user settings `pluginConfigs[<id>].options["claude-code:typed-install"]`), so its commands and skills pre-approve no tools and its hooks module is held | `{id, scope, version, already?, dir, message, dependencies?, unresolved?}` |
 | `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
 
 `Marketplace`: `{name, source, source_label, install_location,
@@ -1858,6 +1859,24 @@ effect (`applied`) or ` · Run /reload-plugins to apply` when the
 prompt-cache gate of `extensions.reload` holds it. For a minute after
 the pass, `plugin.marketplace.list {session_id}` answers the same object
 as `auto_updated`, for a client that attached after the event.
+
+Feature `plugin_user_enabled_install`: the same pass first downloads the
+plugins that the user's own `enabledPlugins` turn on and that are not
+installed on the machine (Claude Code 2.1.347), whatever the auto-update
+switches say. Only the user settings count: a project's entry downloads
+nothing, and the plugin's marketplace must be named by the user's or the
+managed `extraKnownMarketplaces`, or be in `known_marketplaces.json`
+without being declared by the project or local settings. A marketplace
+declared at a git or URL source that is not on the machine is fetched
+first. The managed `blockedMarketplaces` and `strictKnownMarketplaces`
+rules apply; nothing is fetched for a folder that is not trusted or
+while `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set; only git-hosted
+plugins (`github`, `url`, `git-subdir` sources) are fetched, a plugin
+that is a folder of its marketplace loads in place. The plugins are
+recorded as user installs, and the workspace's sessions get
+`extensions.reloaded` with `reason: "plugin_user_enabled_install"` and
+`installed`, the list of plugin ids. The pass runs in the background and
+delays no session.
 
 ### Plugin dependencies
 
@@ -2077,7 +2096,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds); an MCP event subscription adds `kind: "event_subscription"`, `event`, `delivery` and `deadline_at?` (Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop; an MCP event subscription adds `kind`, `event`, `delivery`, and `by` may also be `sxh` (a gate closed), `session` (the session was deleted or cleared) or `shutdown` |
 | `mcp.tool_schema_reduced` | durable | `{server, tool, tokens, context_window, message}` — an MCP tool definition was cut down for the rest of the session; `message` is Claude Code's text for the person (feature `mcp_tool_schema_reduced`) |
-| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled`, `plugin_autoupdate`, `files_changed` (skill, command or agent files changed in a watched folder, feature `skill_watch`), `skills_activated` (a `paths` skill or a nested folder's skills joined the session) |
+| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled`, `plugin_autoupdate`, `plugin_user_enabled_install` (with `installed`, the ids downloaded at start-up), `files_changed` (skill, command or agent files changed in a watched folder, feature `skill_watch`), `skills_activated` (a `paths` skill or a nested folder's skills joined the session) |
 
 ## Session configuration
 

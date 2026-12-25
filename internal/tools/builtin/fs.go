@@ -48,6 +48,45 @@ func decodeWrite(input json.RawMessage) (writeArgs, error) {
 	return a, err
 }
 
+// InputsEquivalent implements tools.InputComparer (Claude Code's Write:
+// the same file and the same content).
+func (t *writeFile) InputsEquivalent(_ context.Context, a, b json.RawMessage) bool {
+	x, errA := decodeWrite(a)
+	y, errB := decodeWrite(b)
+	return errA == nil && errB == nil && x.Path == y.Path && x.Content == y.Content
+}
+
+// InputsEquivalent implements tools.InputComparer (Claude Code's Edit:
+// the same file, and the two edits leave it with the same text).
+func (t *editFile) InputsEquivalent(_ context.Context, a, b json.RawMessage) bool {
+	x, errA := decodeEdit(a)
+	y, errB := decodeEdit(b)
+	if errA != nil || errB != nil || x.Path != y.Path {
+		return false
+	}
+	if x.OldString == y.OldString && x.NewString == y.NewString && x.ReplaceAll == y.ReplaceAll {
+		return true
+	}
+	cur, err := os.ReadFile(t.ws.Locate(x.Path).Real)
+	if err != nil {
+		cur = nil
+	}
+	apply := func(e editArgs) (string, bool) {
+		switch {
+		case e.OldString == "":
+			return e.NewString, true
+		case !strings.Contains(string(cur), e.OldString):
+			return "", false
+		case e.ReplaceAll:
+			return strings.ReplaceAll(string(cur), e.OldString, e.NewString), true
+		}
+		return strings.Replace(string(cur), e.OldString, e.NewString, 1), true
+	}
+	ra, okA := apply(x)
+	rb, okB := apply(y)
+	return okA && okB && ra == rb
+}
+
 // Validate implements tools.Validator: Claude Code's Write refuses, before
 // asking for permission, to overwrite a file the session has not read or
 // that changed since.
@@ -158,9 +197,17 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	// new modification time).
 	cc, _ := tools.CallFrom(ctx)
 	recordRead(cc.SessionID, loc.Real, []byte(a.Content), 0, 0, false)
-	out := fmt.Sprintf(writeCreated, a.Path) + noteStateCurrent
+	out := fmt.Sprintf(writeCreated, a.Path)
 	if existed {
-		out = fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent
+		out = fmt.Sprintf(fileUpdated, a.Path)
+	}
+	if cc.UserModified {
+		// The person changed the text before accepting it (in the
+		// editor's diff or the prompt): Claude Code's note, without the
+		// "file state is current" one.
+		out += writeUserModified
+	} else {
+		out += noteStateCurrent
 	}
 	return tools.Result{
 		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
@@ -172,9 +219,15 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 // The results of Write and Edit, as Claude Code 2.1.339 words them
 // (parity harness, 2026-12-09).
 const (
-	writeCreated   = "File created successfully at: %s"
-	fileUpdated    = "The file %s has been updated successfully."
-	fileUpdatedAll = "The file %s has been updated. All occurrences were successfully replaced."
+	writeCreated = "File created successfully at: %s"
+	// writeUserModified and editUserModified are Claude Code 2.1.337's
+	// notes of a call whose input the approver changed (userModified);
+	// the Edit one goes before the sentence's full stop, spaces as
+	// there.
+	writeUserModified = " The user modified your proposed content before accepting it."
+	editUserModified  = ".  The user modified your proposed changes before accepting them. "
+	fileUpdated       = "The file %s has been updated successfully."
+	fileUpdatedAll    = "The file %s has been updated. All occurrences were successfully replaced."
 	// noteStateCurrent ends a successful write: the written text is in
 	// the model's context.
 	noteStateCurrent = " (file state is current in your context \u2014 no need to Read it back)"
@@ -374,6 +427,9 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// Claude Code 2.1.341 (live): an Edit that creates a file says
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
+		if cc.UserModified {
+			return tools.Result{Output: strings.TrimSuffix(fmt.Sprintf(fileUpdated, a.Path), ".") + editUserModified + "." + ruleNotes, Data: out, Real: loc.Real}, nil
+		}
 		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent + ruleNotes, Data: out, Real: loc.Real}, nil
 	}
 	if p.current || p.stale {
@@ -392,9 +448,18 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if a.ReplaceAll {
 		msg = fmt.Sprintf(fileUpdatedAll, a.Path)
 	}
+	if cc.UserModified {
+		// Claude Code: "…has been updated successfully.  The user
+		// modified your proposed changes before accepting them. ."
+		msg = strings.TrimSuffix(fmt.Sprintf(fileUpdated, a.Path), ".") + editUserModified + "."
+		if a.ReplaceAll {
+			msg = "The file " + a.Path + " has been updated" + editUserModified + ". All occurrences were successfully replaced."
+		}
+	}
 	switch {
 	case p.stale:
 		msg += noteStaleRecovered
+	case p.current && cc.UserModified:
 	case p.current:
 		msg += noteStateCurrent
 	case p.unseen && a.OldString != "":

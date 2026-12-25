@@ -37,6 +37,7 @@ func TestGateNotice(t *testing.T) {
 		{NoticePlanMode, agent.NoticeOrderPlanMode},
 		{NoticeTaskReminder, agent.NoticeOrderPlanMode + 5},
 		{NoticeStyleReminder, agent.NoticeOrderStyleReminder},
+		{NoticeIDEDiagnostics, agent.NoticeOrderStyleReminder + 2}, // the editor's new problems: skipped as Claude Code's diagnostics
 		{NoticePastedContent, agent.NoticeOrderHookPrompt - 1},
 		{"hook_user_prompt_submit", agent.NoticeOrderHookPrompt},
 		{noticeKindAsyncHookResponse, agent.NoticeOrderHookPrompt},

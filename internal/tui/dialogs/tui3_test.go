@@ -433,7 +433,6 @@ func TestTrustDialog(t *testing.T) {
 		AdditionalDirectories: TrustGrants{Count: 1, Items: []string{"../other"}, Sources: []string{".sxh/settings.json"}},
 		HookSources:           []string{".sxh/settings.json"},
 		SettingsFiles:         []string{".sxh/settings.json"},
-		Adds:                  []string{"skills"},
 	}}
 	d := NewTrust(info, "/home/dev")
 	e := env(nil)

@@ -409,7 +409,7 @@ func failureBlockText(h Hook, label string, timedOut bool, detail, class string)
 	if personalFailBlocks(h) {
 		// Claude Code: the person's own hook comes before onFailure.
 		msg := "[" + personalLabel(h, label) + "]: " + what + "; " + personalFailText
-		if d := strings.TrimSpace(detail); d != "" {
+		if d := personalDetail(h, detail); d != "" {
 			msg += "\n" + d
 		}
 		return msg

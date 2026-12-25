@@ -106,9 +106,6 @@ type TrustDisclosures struct {
 	EnvSources            []string    `json:"env_sources"`
 	SettingsFiles         []string    `json:"settings_files"`
 	Unreadable            bool        `json:"unreadable"`
-	// Adds: what else the folder brings once trusted ("skills",
-	// "agents", "plugins", "mcp_servers", "memory"; feature trust_adds).
-	Adds []string `json:"adds"`
 }
 
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means

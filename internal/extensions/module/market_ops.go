@@ -239,8 +239,12 @@ func (m *Module) marketChanged(ctx context.Context, workspace, scope, reason str
 	m.notifyWorkspace(ctx, workspace, reason)
 }
 
-// PluginInstall implements plugin.install.
-func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope string) (dto.PluginInstallResult, error) {
+// PluginInstall implements plugin.install. typed: the person typed
+// `/plugin install <name>@<marketplace>` in the session; under
+// CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG such a plugin is installed for
+// the user and marked as the person's own (market.InstallTyped; Claude
+// Code 2.1.337 `typed: gg()`). No other caller of the store sets it.
+func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope string, typed bool) (dto.PluginInstallResult, error) {
 	if strings.TrimSpace(plugin) == "" {
 		return dto.PluginInstallResult{}, invalid("plugin is required")
 	}
@@ -254,7 +258,12 @@ func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope str
 		}
 		return dto.PluginInstallResult{}, invalid("session_id is required for the %s scope", scope)
 	}
-	res, err := mk.Install(ctx, plugin, scope)
+	var res market.InstallResult
+	if typed && sessionID != "" && m.restrictPersonal(ctx, sessionID) {
+		res, err = mk.InstallTyped(ctx, plugin)
+	} else {
+		res, err = mk.Install(ctx, plugin, scope)
+	}
 	if err != nil {
 		return dto.PluginInstallResult{}, marketErr(err)
 	}

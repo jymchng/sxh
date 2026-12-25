@@ -342,7 +342,13 @@ func (l *lane) insertLocked(dl outbox.Delivery) {
 	if i < n && l.mem[i].Envelope.Sequence == seq {
 		// Keep the entry that knows more (a retry's attempts).
 		if dl.Attempts > l.mem[i].Attempts || dl.NotBefore.After(l.mem[i].NotBefore) {
+			if dl.Envelope.Record == nil {
+				dl.Envelope.Record = l.mem[i].Envelope.Record
+			}
 			l.mem[i] = dl
+		} else if l.mem[i].Envelope.Record == nil {
+			// The outbox read came first: the hand-off brings the record.
+			l.mem[i].Envelope.Record = dl.Envelope.Record
 		}
 		return
 	}
@@ -464,6 +470,7 @@ func (d *Dispatcher) step(ctx context.Context, l *lane) {
 		l.needScan = full
 		for _, r := range rows {
 			if r.Envelope.Sequence > l.cursor {
+				r.Envelope.FromOutbox = true
 				l.insertLocked(r)
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
@@ -55,22 +56,102 @@ func personalFailBlocks(h Hook) bool {
 // Claude Code does when the place is not certain.
 const personalFailText = "blocking because it is one of the user's own hooks, which must succeed in this session (CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG is set). The user needs to fix or remove the hook; Claude should not change it."
 
-// personalLabel names a personal hook in its failure message: an http
-// hook by its URL without credentials, query and fragment (Claude
-// Code's `xC`).
-func personalLabel(h Hook, label string) string {
-	if label != "" {
-		return label
+// What a failed personal hook's message shows of the hook is redacted,
+// since its command, its URL and what it printed can hold secrets
+// (Claude Code 2.1.337 `Hbn`): the label is `_i(xC(url))` for an http
+// hook and `_i(mp(command))` otherwise; the detail is `_i(mp(stderr))`,
+// or hiddenDetail for an http hook whose URL is not a plain http(s)
+// one (`Quc`: starts with http:// or https://, no whitespace, quotes,
+// backticks or angle brackets).
+//
+//   - `mp` rewrites every URL in the text (`Bn`) to itself without
+//     credentials, query and fragment, or to "[redacted URL]" when it
+//     cannot tell them apart, and cuts the credentials out of words
+//     that hold an "@" after a scheme written without "//";
+//   - `_i` is Claude Code's secret scanner (`E.redact`, rules for
+//     tokens and keys), "[hidden for privacy]" when it fails.
+//
+// sxh does not carry that scanner's rules or the URL scrubber's cases:
+// redactURLs is the strict side of `mp` (anything it cannot read as a
+// URL with a host becomes "[redacted URL]", and a word with ":" before
+// an "@" is cut whole), and RedactSecrets is the daemon's own scanner.
+const (
+	redactedURL   = "[redacted URL]"
+	hiddenPrivacy = "[hidden for privacy]"
+	hiddenDetail  = "Error details are hidden because they may contain this hook's URL, and any secrets in it can't be reliably removed. They will be shown if the URL starts with http:// or https:// and has no whitespace, quotes, backticks or angle brackets."
+)
+
+// RedactSecrets masks the tokens and keys in a text. The daemon sets it
+// (the extensions module: the scanner behind $.session.redact); while
+// it is unset a personal hook's failure shows hiddenPrivacy in place of
+// the text.
+var RedactSecrets func(string) string
+
+var (
+	urlRun   = regexp.MustCompile("(?i)[a-z][a-z0-9+.-]{0,31}://[^\\s'\"`<>]+")
+	atWord   = regexp.MustCompile("[^\\s'\"`<>]*(?:@|%40)[^\\s'\"`<>]*")
+	plainURL = regexp.MustCompile("(?i)^https?://[^\\s'\"`<>]*$")
+)
+
+// scrubURL is one URL without what can hold a secret.
+func scrubURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Opaque != "" || strings.ContainsAny(u.Host, "@%") {
+		return redactedURL
 	}
-	if h.TypeOf() != config.HookHTTP {
-		return h.Label()
+	if strings.Contains(u.Path+u.RawQuery+u.Fragment, "@") && u.User != nil {
+		return redactedURL
 	}
-	u, err := url.Parse(h.URL)
-	if err != nil || u.Host == "" {
-		return "http hook"
-	}
-	u.User, u.RawQuery, u.Fragment, u.RawFragment = nil, "", "", ""
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
 	return strings.TrimSuffix(u.String(), "/")
+}
+
+// redactURLs is the strict side of Claude Code's `mp`.
+func redactURLs(text string) string {
+	text = urlRun.ReplaceAllStringFunc(text, scrubURL)
+	return atWord.ReplaceAllStringFunc(text, func(w string) string {
+		low := strings.ToLower(w)
+		at := max(strings.LastIndex(low, "@"), strings.LastIndex(low, "%40"))
+		if before := low[:at]; strings.Contains(before, ":") || strings.Contains(before, "%3a") {
+			return redactedURL
+		}
+		return w
+	})
+}
+
+// redactPersonal is `_i(mp(text))`.
+func redactPersonal(text string) string {
+	if text == "" {
+		return ""
+	}
+	if RedactSecrets == nil {
+		return hiddenPrivacy
+	}
+	return RedactSecrets(redactURLs(text))
+}
+
+// personalLabel names a personal hook in its failure message.
+func personalLabel(h Hook, label string) string {
+	if h.TypeOf() == config.HookHTTP {
+		return redactPersonal(scrubURL(h.URL))
+	}
+	if label == "" {
+		label = h.Label()
+	}
+	return redactPersonal(label)
+}
+
+// personalDetail is what a failed personal hook printed, as its
+// message shows it.
+func personalDetail(h Hook, detail string) string {
+	detail = strings.TrimSpace(detail)
+	if detail == "" {
+		return ""
+	}
+	if h.TypeOf() == config.HookHTTP && !plainURL.MatchString(h.URL) {
+		return hiddenDetail
+	}
+	return redactPersonal(detail)
 }
 
 // Texts of a held answer (Claude Code 2.1.337, near byte 134297258).

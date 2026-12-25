@@ -2,10 +2,14 @@ package application
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/mods/host"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // TestRestrictPersonalAgents (OWN-120): under
@@ -82,5 +86,52 @@ func TestRestrictPersonalSwitch(t *testing.T) {
 	}
 	if err := check("false", "true"); err == nil {
 		t.Error(`"false" was accepted`)
+	}
+}
+
+// TestModsHoldUnderRestriction (OWN-120): which hooks modules a session
+// under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG holds (Claude Code 2.1.337
+// `gbt`, `mbt`, `Nke`): an installed plugin whose install the person
+// typed there, the --plugin-dir plugin named anthropic-skills and the
+// dev-mods folder; never the organization's tier, a built-in mod, a
+// plugin of one of Claude Code's own marketplaces, or anything in a
+// session that is not restricted.
+func TestModsHoldUnderRestriction(t *testing.T) {
+	root := t.TempDir()
+	user := filepath.Join(root, "settings.json")
+	t.Setenv(settings.EnvUserFile, user)
+	t.Setenv(settings.EnvManagedFile, filepath.Join(root, "managed.json"))
+	typed := `{"options":{"claude-code:typed-install":true}}`
+	if err := os.WriteFile(user, []byte(`{"pluginConfigs":{"typed@mk":`+typed+`,"typed@claude-plugins-official":`+typed+`}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SXH_RESTRICT_PERSONAL_CONFIG", "")
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "1")
+	hold := (&Services{}).modsHold("")
+	for _, c := range []struct {
+		name string
+		sp   host.ModSpec
+		held bool
+	}{
+		{"a typed install", host.ModSpec{Name: "typed", Provenance: "typed@mk", Source: host.SourceInstalled, Tier: host.TierUser}, true},
+		{"an install that was not typed", host.ModSpec{Name: "plain", Provenance: "plain@mk", Source: host.SourceInstalled, Tier: host.TierUser}, false},
+		{"a typed install of an official marketplace", host.ModSpec{Name: "typed", Provenance: "typed@claude-plugins-official", Source: host.SourceInstalled, Tier: host.TierUser}, false},
+		{"the organization's tier", host.ModSpec{Name: "typed", Provenance: "typed@mk", Source: host.SourceInstalled, Tier: host.TierAppend}, false},
+		{"the dev-mods folder", host.ModSpec{Name: "dev", Source: host.SourceDevMods, Tier: host.TierUser}, true},
+		{"--plugin-dir", host.ModSpec{Name: "tool", Source: host.SourcePluginDir, Tier: host.TierUser}, false},
+		{"--plugin-dir anthropic-skills", host.ModSpec{Name: "anthropic-skills", Source: host.SourcePluginDir, Tier: host.TierUser}, true},
+		{"a built-in mod", host.ModSpec{Name: "b", Source: host.SourceBuiltin, Tier: host.TierUser}, false},
+	} {
+		want := ""
+		if c.held {
+			want = host.HoldPersonal
+		}
+		if got := hold(c.sp); got != want {
+			t.Errorf("%s: hold = %q, want %q", c.name, got, want)
+		}
+	}
+	t.Setenv("CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG", "")
+	if got := hold(host.ModSpec{Name: "typed", Provenance: "typed@mk", Source: host.SourceInstalled, Tier: host.TierUser}); got != "" {
+		t.Errorf("not restricted: hold = %q", got)
 	}
 }
