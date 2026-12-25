@@ -600,6 +600,55 @@ func TestE1GoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
 	}
 }
 
+// OWN-120: a goal's deferral state is stored with the goal. After a
+// daemon restart goal.get still reports the deferred evaluation, with
+// the run's start as it was, and the idle check-in is armed again
+// (before, the restarted daemon knew of no deferral and armed nothing).
+func TestE1GoalDeferralSurvivesRestart(t *testing.T) {
+	e := startE1(t, func(c *config.Config) { c.Processes.Shutdown = "leave" })
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(false, "the job has not printed yet"), {
+		Name: "goal", Match: "A session-scoped Stop hook is now active with condition:",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("call_g1", "Bash", map[string]any{
+				"command": "sleep 60; echo bg-done", "description": "slow job", "run_in_background": true,
+			})}},
+			{Text: []string{"started the job; waiting for it"}},
+		},
+	}}, Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"still waiting"}}}, Then: "repeat_last"}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the job printed bg-done", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	var before *client.GoalDeferred
+	waitUntil(t, 5*time.Second, "the evaluation to be deferred", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		if err == nil && cur != nil && cur.Deferred != nil && cur.Deferred.NextCheckinAt != nil {
+			before = cur.Deferred
+		}
+		return before != nil
+	})
+	e.d.Stop()
+	e.d.Restart(t)
+	e.reconnect()
+	cur, err := e.c.GoalGet(ctx, e.sid)
+	if err != nil || cur == nil || cur.Deferred == nil {
+		t.Fatalf("goal after the restart: %+v, %v", cur, err)
+	}
+	if d := cur.Deferred; !d.Since.Equal(before.Since) || d.Checkins != 0 || d.IdleCheckins != 0 || d.NextCheckinAt == nil {
+		t.Fatalf("deferral after the restart: %+v, before %+v", d, before)
+	}
+	// The check-in is due 30 minutes after the run began, as before the
+	// restart (the timer is armed again for what is left of it).
+	if at, want := *cur.Deferred.NextCheckinAt, before.Since.Add(30*time.Minute); at.Sub(want).Abs() > 5*time.Second {
+		t.Fatalf("next check-in at %s, want about %s", at, want)
+	}
+	if _, err := e.c.GoalClear(ctx, e.sid); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The owner's report: a goal turn that launched a background agent and
 // went idle must not be evaluated (and woken with "not met") while the
 // agent runs; the agent's completion notice turn is evaluated.

@@ -63,6 +63,11 @@ type Goal struct {
 	// background work runs (checkin.go). Filled by Service.Get; it is
 	// not stored.
 	Deferred *Deferred `json:"deferred,omitempty"`
+	// State is the stored deferral and check-in state (checkin.go): the
+	// service fills it at every Put and reads it back when the daemon
+	// starts (Restore), so a restart keeps the check-ins. Not sent to
+	// clients (Deferred is).
+	State *DeferralState `json:"-"`
 }
 
 // Paused reports a paused goal.
@@ -331,8 +336,11 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	if deps.Go == nil {
 		deps.Go = func(fn func(ctx context.Context)) { go fn(context.Background()) }
 	}
-	return &Service{cfg: cfg.withDefaults(), deps: deps, log: deps.Logger, locks: map[string]*sync.Mutex{},
-		deferrals: map[string]*deferral{}, nextAt: map[string]time.Time{}, streaks: map[string]*streak{}, blocks: map[string]int{}}, nil
+	s := &Service{cfg: cfg.withDefaults(), deps: deps, log: deps.Logger, locks: map[string]*sync.Mutex{},
+		deferrals: map[string]*deferral{}, nextAt: map[string]time.Time{}, streaks: map[string]*streak{}, blocks: map[string]int{}}
+	// Every stored goal carries its deferral state (checkin.go).
+	s.deps.Store = stateStore{Store: deps.Store, s: s}
+	return s, nil
 }
 
 func (s *Service) lock(sessionID string) func() {
@@ -536,6 +544,9 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		s.userMessage(end.SessionID)
 		s.resetStreak(end.SessionID) // S$o: the user's message ends the streak
 	}
+	// Whatever this pass changes of the deferral state is stored, also
+	// on the paths that record nothing else.
+	defer s.saveState(ctx, g)
 	// A cancelled or failed turn is not evaluated (Claude Code: the goal
 	// is a session Stop hook). An interrupted turn leaves the goal as it
 	// is; a turn that could not finish is re-prompted, pauses the goal or

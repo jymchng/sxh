@@ -290,3 +290,146 @@ func TestGoalCheckinMinutesFromTheEnvironment(t *testing.T) {
 		t.Fatalf("without the variable the configured interval applies, got %s", got)
 	}
 }
+
+// restarted is a second service over d's stored goals, at d's clock and
+// background work: the daemon after a restart.
+func (d *deferHarness) restarted(t *testing.T, restore bool) *deferHarness {
+	t.Helper()
+	n := newDeferHarness(t, Config{})
+	n.answers, n.now, n.work = d.answers, d.now, d.work
+	d.store.mu.Lock()
+	for id, g := range d.store.goals {
+		n.store.goals[id] = g
+	}
+	d.store.mu.Unlock()
+	if restore {
+		for id := range n.store.goals {
+			g, err := n.store.Get(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.svc.Restore(g)
+		}
+	}
+	return n
+}
+
+// OWN-120: a goal's deferral and check-in state is stored with the goal
+// and taken up again when the daemon starts: the run, the check-ins
+// made (the doubling threshold) and the idle check-ins since the user's
+// last message (the cap of three) are as they were, and the idle timer
+// is armed for what is left. Before, a restart forgot them and no idle
+// check-in came until the next turn ended.
+func TestGoalDeferralSurvivesRestart(t *testing.T) {
+	ctx := context.Background()
+	d := newDeferHarness(t, Config{})
+	d.answers = []string{`{"ok": false, "reason": "not yet"}`}
+	d.set("the build passes", 0)
+	d.work = []Work{{ID: "sh_1", Kind: WorkShell, Text: "make", StartedAt: d.now}}
+	if out := d.end("trn_1"); out != OutcomeDeferred {
+		t.Fatalf("deferred: %s", out)
+	}
+	since := d.now
+	stored, _ := d.store.Get(ctx, "ses_1")
+	if st := stored.State; st == nil || !st.Since.Equal(since) || st.Checkins != 0 || !st.LastPass.Equal(since) || st.IdleCheckins != 0 {
+		t.Fatalf("stored state after the deferred turn end: %+v", st)
+	}
+	d.advance(30 * time.Minute)
+	if out := d.fire(); out != OutcomeCheckin {
+		t.Fatalf("first idle check-in: %s", out)
+	}
+	stored, _ = d.store.Get(ctx, "ses_1")
+	if st := stored.State; st == nil || !st.Since.Equal(d.now) || st.Checkins != 1 || st.IdleCheckins != 1 {
+		t.Fatalf("stored state after the check-in: %+v", st)
+	}
+	d.advance(10 * time.Minute)
+
+	// A daemon that forgets: no run, no timer, no check-in.
+	lost := d.restarted(t, false)
+	if g, _ := lost.svc.Get(ctx, "ses_1"); g.Deferred != nil || lost.armed() != 0 {
+		t.Fatalf("without the stored state: deferred %+v, timer %s", g.Deferred, lost.armed())
+	}
+	if out := lost.fire(); out != OutcomeSkipped {
+		t.Fatalf("check-in without the stored state: %s", out)
+	}
+
+	// The restarted daemon: the second check-in is due 60 min after the
+	// first, 50 min from now.
+	r := d.restarted(t, true)
+	if got := r.armed(); got != 50*time.Minute {
+		t.Fatalf("armed after the restart: %s, want 50m", got)
+	}
+	g, err := r.svc.Get(ctx, "ses_1")
+	if err != nil || g.Deferred == nil || g.Deferred.Checkins != 1 || g.Deferred.IdleCheckins != 1 || g.Deferred.NextCheckinAt == nil ||
+		!g.Deferred.NextCheckinAt.Equal(r.now.Add(50*time.Minute)) {
+		t.Fatalf("goal after the restart: %+v, %v", g.Deferred, err)
+	}
+	r.advance(50 * time.Minute)
+	if out := r.fire(); out != OutcomeCheckin {
+		t.Fatalf("second idle check-in: %s", out)
+	}
+	if got := r.inputs[len(r.inputs)-1]; !strings.Contains(got, "evaluation has been deferred for 60 min because background work is still running") {
+		t.Fatalf("second check-in text:\n%s", got)
+	}
+	if got := r.armed(); got != 120*time.Minute {
+		t.Fatalf("third check-in armed after %s, want 120m", got)
+	}
+
+	// A check-in that came due while the daemon was down fires a minute
+	// after it starts; the idle cap is kept across restarts.
+	r.advance(5 * time.Hour)
+	r2 := r.restarted(t, true)
+	if got := r2.armed(); got != time.Minute {
+		t.Fatalf("overdue check-in armed after %s, want 1m", got)
+	}
+	if out := r2.fire(); out != OutcomeCheckin {
+		t.Fatalf("third idle check-in: %s", out)
+	}
+	if got := r2.inputs[len(r2.inputs)-1]; !strings.Contains(got, "idle check-ins paused until your next message") {
+		t.Fatalf("third check-in does not name the cap:\n%s", got)
+	}
+	r2.advance(3 * time.Hour)
+	r3 := r2.restarted(t, true)
+	if out := r3.fire(); out != OutcomeSkipped || len(r3.inputs) != 0 {
+		t.Fatalf("a capped goal checked in after a restart: %s", out)
+	}
+
+	// The user's message resets the cap, and that is stored; the run's
+	// end is stored too (nothing is left to restore).
+	if out := r3.svc.OnTurnEnd(ctx, TurnEnd{SessionID: "ses_1", TurnID: "trn_u", FinalText: "done", ByUser: true}); out != OutcomeDeferred && out != OutcomeCheckin {
+		t.Fatalf("the user's turn end: %s", out)
+	}
+	stored, _ = r3.store.Get(ctx, "ses_1")
+	if st := stored.State; st == nil || st.IdleCheckins != 0 || st.Since.IsZero() {
+		t.Fatalf("stored state after the user's message: %+v", st)
+	}
+	r3.work = nil
+	if out := r3.end("trn_9"); out != OutcomeContinued {
+		t.Fatalf("the turn end with no work left: %s", out)
+	}
+	stored, _ = r3.store.Get(ctx, "ses_1")
+	if stored.State != nil {
+		t.Fatalf("stored state after the run: %+v", stored.State)
+	}
+	if r4 := r3.restarted(t, true); r4.armed() != 0 {
+		t.Fatalf("a timer was armed for a goal with no deferral: %s", r4.armed())
+	}
+}
+
+// A paused goal keeps its state across a restart but arms no check-in.
+func TestGoalDeferralRestorePaused(t *testing.T) {
+	d := newDeferHarness(t, Config{})
+	d.set("the build passes", 0)
+	d.work = []Work{{ID: "sh_1", Kind: WorkShell, Text: "make", StartedAt: d.now}}
+	if out := d.end("trn_1"); out != OutcomeDeferred {
+		t.Fatalf("deferred: %s", out)
+	}
+	if _, err := d.svc.Pause(context.Background(), "ses_1", "waiting on a review"); err != nil {
+		t.Fatal(err)
+	}
+	r := d.restarted(t, true)
+	g, err := r.svc.Get(context.Background(), "ses_1")
+	if err != nil || g.Deferred == nil || g.PausedBy != PausedModel || r.armed() != 0 {
+		t.Fatalf("paused goal after the restart: %+v, %v, timer %s", g, err, r.armed())
+	}
+}
