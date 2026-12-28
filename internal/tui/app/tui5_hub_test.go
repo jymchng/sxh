@@ -651,7 +651,7 @@ func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
 		t.Fatal("esc did not leave the hub")
 	}
 	f.key("ctrl+c")
-	f.has("Press Ctrl-C again to exit")
+	f.has("ctrl+c again to exit")
 	f.advance(100 * time.Millisecond)
 	f.key("ctrl+c")
 	if f.m.quiting {
@@ -663,7 +663,7 @@ func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
 		t.Fatalf("the session's row is not selected: %q", h.Selected())
 	}
 	f.has("session still running · ctrl+x to stop · enter to return · ? for shortcuts")
-	f.lacks("Press Ctrl-C again to exit")
+	f.lacks("again to exit")
 	f.has("Your session moved to the background") // as there
 	// Another row has its own keys.
 	f.key("down")
