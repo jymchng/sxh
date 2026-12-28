@@ -214,16 +214,16 @@ func TestListAndGet(t *testing.T) {
 	te.run("add-json", "jt", `{"command":"sxh-no-such-program","timeout":500}`)
 	out, _, code := te.run("list")
 	want := "Checking MCP server health…\n\n" +
-		"okuser: " + cmd + "  - - Not checked (folder not trusted; run `sxh` here)\n" +
-		"p1: echo proj - ⏸ Pending approval (run `sxh` to approve)\n" +
-		"okloc: " + cmd + "  - ✔ Connected\n" +
-		"jt: sxh-no-such-program  - ✘ Failed to connect — ENOENT: Executable not found in $PATH: \"sxh-no-such-program\"\n"
+		"okuser: " + cmd + " - - Not checked (folder not trusted; run `sxh` here)\n" +
+		"p1: echo proj - ⏸ Pending approval (run `sxh` here and approve when asked)\n" +
+		"okloc: " + cmd + " - ✔ Connected\n" +
+		"jt: sxh-no-such-program - ✘ Failed to connect — ENOENT: Executable not found in $PATH: \"sxh-no-such-program\"\n"
 	if code != 0 || out != want {
 		t.Fatalf("list:\n%s\nwant:\n%s", out, want)
 	}
 	te.trust(t)
 	out, _, _ = te.run("get", "okuser")
-	if !strings.HasPrefix(out, "okuser:\n  Scope: User config (available in all your projects)\n  Status: ✔ Connected\n  Type: stdio\n  Command: "+cmd+"\n  Args:\n  Environment:\n") ||
+	if !strings.HasPrefix(out, "okuser:\n  Scope: User config (available in all your projects)\n  Status: ✔ Connected\n  Type: stdio\n  Command: "+cmd+"\n  Environment:\n") ||
 		!strings.HasSuffix(out, "\nTo remove this server, run: sxh mcp remove okuser -s user\n") {
 		t.Fatalf("get:\n%s", out)
 	}
@@ -232,7 +232,7 @@ func TestListAndGet(t *testing.T) {
 		t.Fatalf("get jt:\n%s", out)
 	}
 	out, _, _ = te.run("get", "p1")
-	if out != "p1:\n  Scope: Project config (shared via .mcp.json)\n  Status: ⏸ Pending approval (run `sxh` to approve)\n  Type: stdio\n  Command: echo\n  Args: proj\n  Environment:\n\nTo remove this server, run: sxh mcp remove p1 -s project\n" {
+	if out != "p1:\n  Scope: Project config (shared via .mcp.json)\n  Status: ⏸ Pending approval (run `sxh` here and approve when asked)\n  Type: stdio\n  Command: echo\n  Args: proj\n\nTo remove this server, run: sxh mcp remove p1 -s project\n" {
 		t.Fatalf("get p1:\n%q", out)
 	}
 	_, errOut, code := te.run("get", "nope")
@@ -528,7 +528,7 @@ func TestListJSON(t *testing.T) {
 		t.Fatalf("list --json:\n%s\nwant:\n%s", out, want)
 	}
 	out, _, _ = te.run("list")
-	if !strings.Contains(out, "tf: "+cmd+"  - ! Connected · tools fetch failed — nope\n") {
+	if !strings.Contains(out, "tf: "+cmd+" - ! Connected · tools fetch failed — nope\n") {
 		t.Fatalf("list:\n%s", out)
 	}
 	if out, _, _ := newTestEnv(t).run("list", "--json"); out != "" {

@@ -613,7 +613,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				shape := resultShapes[toolNames[tb.CallID]]
 				rb.ErrorSet = shape.errorSet
 				switch {
-				case tb.SendParts():
+				case tb.SendParts(),
+					// An MCP tool's result that worked is its text blocks
+					// (Claude Code 2.1.358, live, capture
+					// cc-2.1.358/extensions-runtime, case mc1).
+					len(tb.Parts) > 0 && !tb.IsError && strings.HasPrefix(toolNames[tb.CallID], "mcp__") && tb.PartsText() == rb.Content:
 					rb.Blocks = resultBlocks(tb.Parts)
 				case toolNames[tb.CallID] == "Read" && !tb.IsError && strings.HasPrefix(rb.Content, "<cell id="),
 					// A notebook (2.1.354, live, yfiles/read).

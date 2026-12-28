@@ -94,7 +94,9 @@ func TestMarketplaceAndInstallFiles(t *testing.T) {
 	_, err = m.Install(ctx, "nope", "")
 	wantErr(t, err, `Plugin "nope" not found in any configured marketplace`)
 	_, err = m.Install(ctx, "beta@nowhere", "")
-	wantErr(t, err, "Plugin \"beta\" not found in marketplace \"nowhere\". Your local copy may be out of date — try `sxh plugin marketplace update nowhere`.")
+	wantErr(t, err, "Plugin \"beta\" not found in marketplace \"nowhere\". No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `sxh plugin marketplace add <source>`, then run the install again.")
+	_, err = m.Install(ctx, "nope@local-mkt", "")
+	wantErr(t, err, "Plugin \"nope\" not found in marketplace \"local-mkt\". Your local copy may be out of date — try `sxh plugin marketplace update local-mkt`.")
 	res, err := m.Install(ctx, "alpha", "")
 	if err != nil || res.ID != "alpha@local-mkt" || res.Scope != "user" || res.Version != "1.2.0" || res.Already {
 		t.Fatalf("install = %+v, %v", res, err)
@@ -186,8 +188,10 @@ func TestMarketplaceAndInstallFiles(t *testing.T) {
 	// uninstall
 	_, err = m.Uninstall("nope", "", false)
 	wantErr(t, err, `Plugin "nope" not found in installed plugins`)
+	// Claude Code 2.1.358 (live): installed for the project, so the
+	// shared settings are named.
 	_, err = m.Uninstall("beta", "", false)
-	wantErr(t, err, `Plugin "beta" is not installed in user scope. Use --scope to specify the correct scope.`)
+	wantErr(t, err, "Plugin \"beta\" is enabled at project scope (.sxh/settings.json, shared with your team). To disable just for you: sxh plugin disable beta@local-mkt --scope local")
 	// A data folder that cannot be deleted is reported, and the
 	// uninstall still succeeds (Claude Code 2.1.346, D346-02).
 	// Options and secrets that may be left are reported too.

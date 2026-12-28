@@ -1,0 +1,96 @@
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"}  
+    "Launching skill: dp"
+Skill {"skill": "deploy-prod"}  
+    "Launching skill: deploy-prod"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"}  
+    "Launching skill: dp"
+Skill {"skill": "deploy-prod"}  
+    "Launching skill: deploy-prod"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Permission to use Skill with skill:deploy-prod has been denied."
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "dp"} |err 
+    "Permission to use Skill with skill:dp has been denied."
+Skill {"skill": "deploy-prod"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "tl"} |err 
+    "Execute skill: tl. The user can add the allow rule Skill(tl) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "tooled"} |err 
+    "Execute skill: tooled. The user can add the allow rule Skill(tl) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "a"} |err 
+    "Execute skill: a. The user can add the allow rule Skill(a) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "b"} |err 
+    "Execute skill: b. The user can add the allow rule Skill(b) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "uo"} |err 
+    "<tool_use_error>Skill uo cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /uo themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>"
+Skill {"skill": "user-only"} |err 
+    "<tool_use_error>Skill user-only cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /user-only themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>"
+Skill {"skill": "tl"} |err 
+    "Execute skill: tl. The user can add the allow rule Skill(tl) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "tooled"}  
+    "Launching skill: tooled"
+Skill {"skill": "tl"}  
+    "Launching skill: tl"
+Skill {"skill": "tooled"}  
+    "Launching skill: tooled"
+Skill {"skill": "a"} |err 
+    "Execute skill: a. The user can add the allow rule Skill(a) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "b"}  
+    "Launching skill: b"
+Skill {"skill": "a"}  
+    "Launching skill: a"
+Skill {"skill": "b"} |err 
+    "Execute skill: b. The user can add the allow rule Skill(b) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "a"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "b"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "a"} |err 
+    "Skill execution blocked by permission rules"
+Skill {"skill": "b"} |err 
+    "Execute skill: b. The user can add the allow rule Skill(b) to .claude/settings.local.json to let it run without asking."
+Skill {"skill": "dp"}  
+    "Launching skill: dp"
+Skill {"skill": "deploy-prod"}  
+    "Launching skill: deploy-prod"
+Skill {"skill": "dp"}  
+    "Launching skill: dp"
+Skill {"skill": "deploy-prod"}  
+    "Launching skill: deploy-prod"
+Skill {"skill": "dp"} |err 
+    "<tool_use_error>Skill dp is disabled for model invocation in skillOverrides settings</tool_use_error>"
+Skill {"skill": "deploy-prod"} |err 
+    "<tool_use_error>Skill deploy-prod is disabled for model invocation in skillOverrides settings</tool_use_error>"
+Skill {"skill": "dp"} |err 
+    "<tool_use_error>Skill dp is disabled for model invocation in skillOverrides settings</tool_use_error>"
+Skill {"skill": "deploy-prod"} |err 
+    "<tool_use_error>Skill deploy-prod is disabled for model invocation in skillOverrides settings</tool_use_error>"

@@ -268,7 +268,7 @@ func TestListBlockedByPolicy(t *testing.T) {
 	te.run("add", "locked", "--", "definitely-not-a-command-xyz")
 	te.values.Policy.Denied = []mcp.PolicyEntry{{ServerName: "locked"}}
 	out, _, _ := te.run("list")
-	if !strings.Contains(out, "locked: definitely-not-a-command-xyz  - ✘ Blocked by enterprise managed policy") &&
+	if !strings.Contains(out, "locked: definitely-not-a-command-xyz - ✘ Blocked by enterprise managed policy") &&
 		!strings.Contains(out, "locked: definitely-not-a-command-xyz - ✘ Blocked by enterprise managed policy") {
 		t.Fatalf("list = %q", out)
 	}

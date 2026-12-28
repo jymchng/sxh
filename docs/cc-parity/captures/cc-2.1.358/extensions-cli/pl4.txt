@@ -1,0 +1,345 @@
+$ claude plugin marketplace add ./mk --json
+{"command":"marketplace-add","outcome":"ok","marketplace":"localmk","message":"Successfully added marketplace: localmk (declared in user settings)"}
+[exit 0]
+$ claude plugin install gamma@localmk
+Installing plugin "gamma@localmk"...✔ Successfully installed plugin: gamma@localmk (scope: user) (+ 1 dependency: alpha)
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "alpha@localmk",
+    "version": "1.2.3",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.2.3",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha",
+    "folderVersion": "1.2.3",
+    "installedAt": "2026-12-28T16:38:18.436Z",
+    "lastUpdated": "2026-12-28T16:38:18.436Z",
+    "mcpServers": {
+      "asrv": {
+        "command": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    },
+    "mcpServerNamespace": "alpha",
+    "projectEnabled": false
+  },
+  {
+    "id": "gamma@localmk",
+    "version": "0.1.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/gamma/0.1.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/gamma",
+    "folderVersion": "0.1.0",
+    "installedAt": "2026-12-28T16:38:18.144Z",
+    "lastUpdated": "2026-12-28T16:38:18.144Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin uninstall nope --json
+{"command":"uninstall","outcome":"failed","plugin":"nope","scope":"user","message":"Plugin \"nope\" not found in installed plugins","failureCode":"not_installed"}
+✘ Failed to uninstall plugin "nope": Plugin "nope" not found in installed plugins
+[exit 1]
+$ claude plugin update nope --json
+{"command":"update","outcome":"failed","plugin":"nope","message":"Plugin \"nope\" is not installed","failureCode":"not_installed"}
+✘ Failed to update plugin "nope": Plugin "nope" is not installed
+[exit 1]
+$ claude plugin update alpha -s project --json
+{"command":"update","outcome":"failed","plugin":"alpha","pluginId":"alpha@localmk","scope":"project","message":"Plugin \"alpha\" is not installed at scope project (/home/user/tmp/parity-ext-area1/w)","failureCode":"not_installed_at_scope"}
+✘ Failed to update plugin "alpha": Plugin "alpha" is not installed at scope project (/home/user/tmp/parity-ext-area1/w)
+[exit 1]
+$ claude plugin install alpha -s bogus --json
+Unknown scope "bogus". Use one of: user, project, local.
+[exit 1]
+$ claude plugin install missing@localmk --json
+{"command":"install","outcome":"failed","plugin":"missing@localmk","scope":"user","message":"Source path does not exist: /home/user/tmp/parity-ext-area1/w/mk/plugins/missing","failureCode":"source_missing"}
+✘ Failed to install plugin "missing@localmk": Source path does not exist: /home/user/tmp/parity-ext-area1/w/mk/plugins/missing
+[exit 1]
+$ claude plugin install alpha@nomk --json
+{"command":"install","outcome":"failed","plugin":"alpha@nomk","scope":"user","message":"Plugin \"alpha\" not found in marketplace \"nomk\". No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `claude plugin marketplace add <source>`, then run the install again.","failureCode":"not_found"}
+✘ Failed to install plugin "alpha@nomk": Plugin "alpha" not found in marketplace "nomk". No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `claude plugin marketplace add <source>`, then run the install again.
+[exit 1]
+$ claude plugin install zzz --json
+{"command":"install","outcome":"failed","plugin":"zzz","scope":"user","message":"Plugin \"zzz\" not found in any configured marketplace. (The Anthropic Directory could not be checked: it could not be reached; check your network connection)","failureCode":"directory_unavailable"}
+✘ Failed to install plugin "zzz": Plugin "zzz" not found in any configured marketplace. (The Anthropic Directory could not be checked: it could not be reached; check your network connection)
+[exit 1]
+$ claude plugin install zzz
+Installing plugin "zzz"...✘ Failed to install plugin "zzz": Plugin "zzz" not found in any configured marketplace. (The Anthropic Directory could not be checked: it could not be reached; check your network connection)
+
+[exit 1]
+$ claude plugin enable nope --json
+{"command":"enable","outcome":"failed","plugin":"nope","message":"Plugin \"nope\" not found in any editable settings scope. Use plugin@marketplace format.","failureCode":"ambiguous_marketplace"}
+✘ Failed to enable plugin "nope": Plugin "nope" not found in any editable settings scope. Use plugin@marketplace format.
+[exit 1]
+$ claude plugin enable alpha -s user
+✘ Failed to enable plugin "alpha": Plugin "alpha" is already enabled at user scope
+[exit 1]
+$ claude plugin enable alpha -s project
+✘ Failed to enable plugin "alpha": Plugin "alpha" is already enabled at project scope
+[exit 1]
+$ claude plugin disable gamma -s project
+✔ Successfully disabled plugin: gamma (scope: project)
+[exit 0]
+$ claude plugin disable gamma -s project
+✘ Failed to disable plugin "gamma": Plugin "gamma" is already disabled at project scope
+[exit 1]
+$ claude plugin disable gamma -s project --json
+{"command":"disable","outcome":"failed","plugin":"gamma","scope":"project","message":"Plugin \"gamma\" is already disabled at project scope","failureCode":"already_in_goal_state","alreadyInGoalState":true}
+✘ Failed to disable plugin "gamma": Plugin "gamma" is already disabled at project scope
+[exit 1]
+$ claude plugin enable gamma -s project --json
+{"command":"enable","outcome":"ok","plugin":"gamma","pluginId":"gamma@localmk","scope":"project","message":"Successfully enabled plugin: gamma (scope: project) (also enabled 1 dependency: alpha)"}
+[exit 0]
+$ claude plugin install beta@localmk -s project --json
+{"command":"install","outcome":"ok","plugin":"beta@localmk","pluginId":"beta@localmk","scope":"project","message":"Successfully installed plugin: beta@localmk (scope: project)"}
+[exit 0]
+$ claude plugin uninstall beta@localmk --json
+{"command":"uninstall","outcome":"failed","plugin":"beta@localmk","scope":"user","message":"Plugin \"beta@localmk\" is enabled at project scope (.claude/settings.json, shared with your team). To disable just for you: claude plugin disable beta@localmk --scope local","failureCode":"enabled_at_project_scope","installedScope":"project"}
+✘ Failed to uninstall plugin "beta@localmk": Plugin "beta@localmk" is enabled at project scope (.claude/settings.json, shared with your team). To disable just for you: claude plugin disable beta@localmk --scope local
+[exit 1]
+$ claude plugin uninstall beta@localmk -s local --json
+{"command":"uninstall","outcome":"failed","plugin":"beta@localmk","scope":"local","message":"Plugin \"beta@localmk\" is enabled at project scope (.claude/settings.json, shared with your team). To disable just for you: claude plugin disable beta@localmk --scope local","failureCode":"enabled_at_project_scope","installedScope":"project"}
+✘ Failed to uninstall plugin "beta@localmk": Plugin "beta@localmk" is enabled at project scope (.claude/settings.json, shared with your team). To disable just for you: claude plugin disable beta@localmk --scope local
+[exit 1]
+$ claude plugin uninstall beta -s project --keep-data --json
+{"command":"uninstall","outcome":"ok","plugin":"beta","pluginId":"beta@localmk","scope":"project","keptData":true,"message":"Successfully uninstalled plugin: beta (scope: project)"}
+[exit 0]
+$ claude plugin disable -a --json
+{"command":"disable","outcome":"ok","all":true,"message":"Disabled 2 plugins (6 default built-in plugins stay on)","builtinsLeftOn":["cc-plugin-agents-md@builtin","cc-plugin-privacy@builtin","cc-plugin-plugin-authoring@builtin","cc-plugin-flag-gate@builtin","cc-plugin-flag@builtin","cc-plugin-verbs@builtin"]}
+[exit 0]
+$ claude plugin disable -a --json
+{"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable (6 default built-in plugins stay on)","builtinsLeftOn":["cc-plugin-agents-md@builtin","cc-plugin-privacy@builtin","cc-plugin-plugin-authoring@builtin","cc-plugin-flag-gate@builtin","cc-plugin-flag@builtin","cc-plugin-verbs@builtin"]}
+[exit 0]
+$ claude plugin marketplace update nomk --json
+{"command":"marketplace-update","marketplace":"nomk","outcome":"failed","message":"Marketplace 'nomk' not found. Available marketplaces: localmk, anthropic-plugin-directory","failureCode":"not_configured"}
+✘ Failed to update marketplace(s): Marketplace 'nomk' not found. Available marketplaces: localmk, anthropic-plugin-directory
+[exit 1]
+$ claude plugin marketplace remove
+error: missing required argument 'name'
+[exit 1]
+$ claude plugin marketplace list --json
+[
+  {
+    "name": "localmk",
+    "source": "directory",
+    "path": "/home/user/tmp/parity-ext-area1/w/mk",
+    "installLocation": "/home/user/tmp/parity-ext-area1/w/mk"
+  }
+]
+[exit 0]
+$ claude plugin uninstall alpha
+✔ Successfully uninstalled plugin: alpha (scope: user)
+[exit 0]
+$ claude plugin install gamma@localmk -s project
+Installing plugin "gamma@localmk"...✔ Successfully installed plugin: gamma@localmk (scope: project) (+ 1 dependency: alpha)
+[exit 0]
+$ claude plugin install gamma@localmk --json
+{"command":"install","outcome":"ok","plugin":"gamma@localmk","pluginId":"gamma@localmk","scope":"user","message":"Plugin \"gamma@localmk\" is already installed (scope: user) — it loads in place from /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma, so edits there take effect at the next session start or /reload-plugins","installedVersion":"0.1.0","availableVersion":"0.1.0"}
+[exit 0]
+$ claude plugin uninstall gamma
+✔ Successfully uninstalled plugin: gamma (scope: user)
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: project
+    Status: ✔ enabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: project
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin prune --dry-run
+Nothing to prune (no auto-installed plugins at user scope).
+[exit 0]
+$ claude plugin prune
+Nothing to prune (no auto-installed plugins at user scope).
+[exit 0]
+$ claude plugin prune -y
+Nothing to prune (no auto-installed plugins at user scope).
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: project
+    Status: ✔ enabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: project
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+--- /home/user/tmp/parity-ext-area1/h/.claude/settings.json
+{
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {
+    "localmk": {
+      "source": {
+        "source": "directory",
+        "path": "/home/user/tmp/parity-ext-area1/w/mk"
+      }
+    }
+  }
+}
+
+--- /home/user/tmp/parity-ext-area1/w/.claude/settings.json
+{
+  "enabledPlugins": {
+    "gamma@localmk": true,
+    "alpha@localmk": true
+  }
+}
+
+--- /home/user/tmp/parity-ext-area1/h/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "gamma@localmk": [
+      {
+        "scope": "project",
+        "projectPath": "/home/user/tmp/parity-ext-area1/w",
+        "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/gamma/0.1.0",
+        "version": "0.1.0",
+        "installedAt": "T",
+        "lastUpdated": "T",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugins/gamma"
+        }
+      }
+    ],
+    "alpha@localmk": [
+      {
+        "scope": "project",
+        "projectPath": "/home/user/tmp/parity-ext-area1/w",
+        "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.2.3",
+        "version": "1.2.3",
+        "installedAt": "T",
+        "lastUpdated": "T",
+        "auto": true,
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugins/alpha"
+        }
+      }
+    ]
+  }
+}

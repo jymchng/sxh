@@ -10,13 +10,22 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
 // Skill is a SKILL.md package: a name and description the model always
 // sees, and a body loaded on demand.
 type Skill struct {
+	// Name is the skill's folder name ("<plugin>:<folder>" for a
+	// plugin's): what "/name" and the Skill tool run it by. DisplayName
+	// is the frontmatter's "name" when it differs and can be shown
+	// (displayName); the frontmatter's name, whatever it holds, is among
+	// the Aliases, so "/<that name>" and the Skill tool find the skill by
+	// it too (Claude Code 2.1.358, live: capture
+	// cc-2.1.358/extensions-runtime, cases sk1 to sk3).
 	Name        string
+	DisplayName string
 	Description string
 	WhenToUse   string
 	// Compatibility is the frontmatter's "compatibility": what the skill
@@ -213,8 +222,10 @@ func UserSkillRoots(userDir string) []Root {
 }
 
 // DiscoverSkills scans the roots in order for "<dir>/SKILL.md". The
-// skill name is the frontmatter "name" (default: the directory name);
-// the first root providing a name wins. The result is sorted by name.
+// skill name is the directory name (the frontmatter "name" is its
+// display name and an alias); the first root providing a name wins. A
+// folder whose name holds a space is offered to the model only: it
+// cannot be typed as "/name". The result is sorted by name.
 func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 	var out []Skill
 	var problems []Problem
@@ -264,11 +275,11 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 			if herr != nil {
 				problems = append(problems, Problem{Path: p, Message: herr.Error() + "; the skill's hooks are ignored"})
 			}
-			name := fm.Get("name")
-			if name == "" {
-				name = e.name
-			}
-			if !validName(name) {
+			name, shown := e.name, strings.TrimSpace(fm.Get("name"))
+			modelOnly := false
+			if strings.Contains(name, " ") && validName(strings.ReplaceAll(name, " ", "")) {
+				modelOnly = true
+			} else if !validName(name) {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("invalid skill name %q (no spaces, ':' or '/')", name)})
 				continue
 			}
@@ -280,8 +291,20 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill name %q is reserved (anthropic-skills)", name)})
 				continue
 			}
+			// The frontmatter's name is held to the same two rules.
+			if shown != "" && !displayableName(shown) {
+				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill name %q refused: it holds a hidden, control or private-use character or an angle bracket; rename it", shown)})
+				continue
+			}
+			if reservedSkillName(shown) {
+				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill name %q is reserved (anthropic-skills)", shown)})
+				continue
+			}
 			if root.Namespace != "" {
 				name = root.Namespace + ":" + name
+				if shown != "" {
+					shown = root.Namespace + ":" + shown
+				}
 			}
 			if prev, dup := seen[name]; dup {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill %q is shadowed by %s", name, prev)})
@@ -289,7 +312,7 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 			}
 			s := Skill{
 				Name:                   name,
-				Description:            fm.Get("description"),
+				Description:            scalar(fm, "description"),
 				WhenToUse:              fm.Get("when_to_use"),
 				Compatibility:          compatibilityOf(fm.Get("compatibility")),
 				ArgumentHint:           fm.Get("argument-hint"),
@@ -310,6 +333,15 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Body:                   body,
 				Hooks:                  hooksBlock,
 				Untrusted:              root.Untrusted,
+			}
+			if shown != "" && shown != name {
+				s.Aliases = []string{shown}
+				if displayName(shown) {
+					s.DisplayName = shown
+				}
+			}
+			if modelOnly {
+				s.UserInvocable = false
 			}
 			if s.Untrusted != "" {
 				s.AllowedTools, s.Hooks = nil, nil
@@ -335,6 +367,32 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, problems
+}
+
+// scalar is a frontmatter value that is one string: a list is not a
+// description (Claude Code 2.1.358, live: the body's first line is
+// listed instead).
+func scalar(fm Frontmatter, key string) string {
+	if len(fm[key]) > 1 {
+		return ""
+	}
+	return fm.Get(key)
+}
+
+// displayName reports whether a frontmatter name is shown beside the
+// skill's own: letters, digits, '.', '-', '_' and ':' (Claude Code
+// 2.1.358, live: "Has_Upper", "a.b", "-lead", "ünï", "a:b:c" and "123"
+// are shown; names with a space, a tab, '/' or '"' are not).
+func displayName(s string) bool {
+	if s == "" || !displayableName(s) {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_:", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // SkillPrompt is the text given to the model when a skill is loaded,
@@ -528,11 +586,21 @@ func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) 
 	}
 	var entries []entry
 	total := 0
+	// A display name is shown as "<name> (<display name>)" unless it is
+	// the name of another entry or a display name already shown.
+	taken := map[string]bool{}
+	for _, s := range skills {
+		taken[s.Name] = true
+	}
 	for _, s := range skills {
 		if s.DisableModelInvocation {
 			continue
 		}
 		head := "- " + s.Name
+		if s.DisplayName != "" && !taken[s.DisplayName] {
+			taken[s.DisplayName] = true
+			head += " (" + s.DisplayName + ")"
+		}
 		e := entry{nameOnly: head, full: head, fixed: s.ListNameOnly}
 		if !s.ListNameOnly {
 			e.full = head + ": " + listingDescription(s, maxDesc)

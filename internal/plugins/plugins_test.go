@@ -176,9 +176,17 @@ func TestValidateErrors(t *testing.T) {
 	if r := Validate(filepath.Join(t.TempDir(), "missing")); r.Valid || len(r.Errors) != 1 {
 		t.Fatalf("missing dir: %+v", r)
 	}
+	// Claude Code 2.1.358 (live): a folder with neither a manifest nor a
+	// component folder is refused.
+	if r := Validate(t.TempDir()); r.Valid || len(r.Errors) != 1 || r.Errors[0] != "directory: No manifest found in directory. Expected .claude-plugin/marketplace.json or .claude-plugin/plugin.json" {
+		t.Fatalf("empty folder: %+v", r.Errors)
+	}
 	// Claude Code 2.1.353: a folder with no plugin.json has its
 	// components checked and passes, with the directory's refusal.
 	empty := t.TempDir()
+	if err := os.Mkdir(filepath.Join(empty, "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if r := Validate(empty); !r.Valid || !r.NoManifest || r.Directory == nil || r.Directory.Findings[0].Code != "MANIFEST_NOT_FOUND" {
 		t.Fatalf("no manifest: %+v", r)
 	}

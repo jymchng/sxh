@@ -165,10 +165,15 @@ func TestDiscoverSkillsAndIndex(t *testing.T) {
 	write(t, filepath.Join(user, "skills/notes/SKILL.md"), "---\ndescription: Take notes\nuser-invocable: false\n---\nnotes body\n")
 
 	skills, problems := DiscoverSkills(append(ProjectSkillRoots(ws), UserSkillRoots(user)...))
-	if len(skills) != 3 || skills[0].Name != "notes" || skills[1].Name != "pdf-tools" || skills[2].Name != "review" {
+	// The folder names the skill; the frontmatter's name is shown
+	// beside it and finds it too (Claude Code 2.1.358, live).
+	if len(skills) != 3 || skills[0].Name != "notes" || skills[1].Name != "pdf" || skills[2].Name != "review" {
 		t.Fatalf("skills = %+v", skills)
 	}
 	pdf := skills[1]
+	if pdf.DisplayName != "pdf-tools" || !reflect.DeepEqual(pdf.Aliases, []string{"pdf-tools"}) {
+		t.Fatalf("pdf = %+v", pdf)
+	}
 	if pdf.Description != "Work with PDF files" || pdf.Scope != ScopeProject || pdf.Source != SourceSxh ||
 		pdf.Dir != filepath.Join(ws, ".sxh/skills/pdf") || pdf.EstimatedTokens() == 0 || !pdf.UserInvocable {
 		t.Fatalf("pdf = %+v", pdf)
@@ -181,7 +186,7 @@ func TestDiscoverSkillsAndIndex(t *testing.T) {
 	}
 
 	idx := SkillIndex(skills, ListingOptions{})
-	if !strings.Contains(idx, "- pdf-tools: Work with PDF files") || !strings.Contains(idx, "- notes: Take notes") {
+	if !strings.Contains(idx, "- pdf (pdf-tools): Work with PDF files") || !strings.Contains(idx, "- notes: Take notes") {
 		t.Fatalf("index = %q", idx)
 	}
 	if strings.Contains(idx, "review") {
@@ -194,7 +199,7 @@ func TestDiscoverSkillsAndIndex(t *testing.T) {
 		t.Fatal("empty index must be empty")
 	}
 	// Over budget no skill is dropped: they are listed by name.
-	if small := SkillIndex(skills, ListingOptions{Budget: 30}); !strings.Contains(small, "- pdf-tools\n") || !strings.Contains(small, "- notes") {
+	if small := SkillIndex(skills, ListingOptions{Budget: 30}); !strings.Contains(small, "- pdf (pdf-tools)\n") || !strings.Contains(small, "- notes") {
 		t.Fatalf("bounded index = %q", small)
 	}
 
@@ -519,5 +524,43 @@ func TestWorktreeFallbackDirs(t *testing.T) {
 	// Commands and agents fall back the same way.
 	if got := dirs(sub, "commands", true); len(got) != 6 || got[5] != filepath.Join(main, ".claude/commands") {
 		t.Fatalf("command folders = %v", got)
+	}
+}
+
+// TestSkillNames358: Claude Code 2.1.358 (live, capture
+// cc-2.1.358/extensions-runtime, cases sk1 to sk3) names a skill by its
+// folder; the frontmatter's name is listed beside it when it can be
+// shown and is not taken, and a description that is a list is not one.
+func TestSkillNames358(t *testing.T) {
+	ws := t.TempDir()
+	for folder, fm := range map[string]string{
+		"d01": "name: Has_Upper\ndescription: one", "d02": "name: x/y\ndescription: two", "d03": "name: a:b.c-d\ndescription: three",
+		"d04": "name: with space\ndescription: four", "d05": "name: dup\ndescription: five", "d06": "name: dup\ndescription: six",
+		"d07": "name: same\ndescription: seven", "same": "name: same\ndescription: eight", "d09": "name: ünï\ndescription: nine",
+		"d10": "name: 'q\"q'\ndescription: ten", "With Space": "description: eleven", "lst": "description:\n  - a\n  - b",
+	} {
+		write(t, filepath.Join(ws, ".claude/skills", folder, "SKILL.md"), "---\n"+fm+"\n---\nBody of "+folder+"\n")
+	}
+	skills, problems := DiscoverSkills(ProjectSkillRoots(ws))
+	if len(skills) != 12 || len(problems) != 1 || !strings.Contains(problems[0].Message, "no description") {
+		t.Fatalf("%d skills, problems %+v", len(skills), problems)
+	}
+	by := map[string]Skill{}
+	for _, s := range skills {
+		by[s.Name] = s
+	}
+	if s := by["With Space"]; s.UserInvocable || s.Description != "eleven" {
+		t.Errorf("a folder with a space is the model's only: %+v", s)
+	}
+	if s := by["d04"]; s.DisplayName != "" || !reflect.DeepEqual(s.Aliases, []string{"with space"}) {
+		t.Errorf("d04 = %+v", s)
+	}
+	if s := by["lst"]; s.Description != "Body of lst" {
+		t.Errorf("lst description = %q", s.Description)
+	}
+	// (The module puts them in Claude Code's order: listingOrder.)
+	want := "- With Space: eleven\n- d01 (Has_Upper): one\n- d02: two\n- d03 (a:b.c-d): three\n- d04: four\n- d05 (dup): five\n- d06: six\n- d07: seven\n- d09 (ünï): nine\n- d10: ten\n- lst: Body of lst\n- same: eight"
+	if got, _ := SkillListing(skills, ListingOptions{}); got != want {
+		t.Errorf("listing:\n%s\nwant\n%s", got, want)
 	}
 }

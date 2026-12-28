@@ -81,12 +81,46 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 			plugin = append(plugin, c)
 		}
 	}
-	at := slices.IndexFunc(out, shipped)
-	if at < 0 {
-		at = len(out)
+	return listingOrder(out, own, plugin)
+}
+
+// listingOrder puts the skills the model is offered in Claude Code
+// 2.1.358's order (live: capture cc-2.1.358/extensions-runtime, cases
+// sk1 to sk3): the user's skills, the project's, the user's and the
+// project's commands in one run, the plugins' commands, the plugins'
+// skills, then the rest (the skills that ship with the program) as they
+// were. Each run is in alphabetical order without regard to case. The
+// managed skills go first: their place was not seen.
+func listingOrder(skills, commands, pluginCommands []extensions.Skill) []extensions.Skill {
+	var managed, user, project, pluginSkills, rest []extensions.Skill
+	for _, s := range skills {
+		switch {
+		case shipped(s) || s.Scope == extensions.ScopeMCP:
+			rest = append(rest, s)
+		case pluginOf(s.Source) != "":
+			pluginSkills = append(pluginSkills, s)
+		case s.Scope == extensions.ScopeManaged:
+			managed = append(managed, s)
+		case s.Scope == extensions.ScopeUser:
+			user = append(user, s)
+		default:
+			project = append(project, s)
+		}
 	}
-	out = slices.Insert(out, at, own...)
-	return append(out, plugin...)
+	commands = slices.Clone(commands)
+	for _, run := range [][]extensions.Skill{managed, user, project, commands} {
+		slices.SortStableFunc(run, func(a, b extensions.Skill) int {
+			if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
+				return c
+			}
+			return strings.Compare(a.Name, b.Name)
+		})
+	}
+	out := make([]extensions.Skill, 0, len(skills)+len(commands)+len(pluginCommands))
+	for _, run := range [][]extensions.Skill{managed, user, project, commands, pluginCommands, pluginSkills, rest} {
+		out = append(out, run...)
+	}
+	return out
 }
 
 // commandSkills lists the commands the model may load with the skill
@@ -397,7 +431,16 @@ func (m *Module) pluginDataDir(p *plugins.Plugin) string {
 	if m.userDir == "" {
 		return ""
 	}
-	return filepath.Join(plugins.UserPluginsDir(m.userDir), "data", plugins.DataDirName(p.ID()))
+	data := filepath.Join(plugins.UserPluginsDir(m.userDir), "data")
+	if p.Marketplace == "" {
+		// A plugin of no marketplace (--plugin-dir) is "<name>@inline" to
+		// Claude Code 2.1.358 (live: plugins/data/<name>-inline). A folder
+		// an earlier sxh made under the bare name stays in use.
+		if _, err := os.Stat(filepath.Join(data, plugins.DataDirName(p.Name))); err != nil {
+			return filepath.Join(data, plugins.DataDirName(p.Name+"@inline"))
+		}
+	}
+	return filepath.Join(data, plugins.DataDirName(p.ID()))
 }
 
 // withVars returns the skill with its rendering variables set.
@@ -505,12 +548,11 @@ func userOnly(snap *snapshot, name string) bool {
 	return false
 }
 
-// Load implements builtin.SkillLoader: the skill tool of a session.
-func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
-	if l.snap == nil {
-		return builtin.LoadedSkill{}, false
-	}
-	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+// find is the skill, or plugin command, the model may load under name:
+// the loader's snapshot first, then the session's of now. The call's
+// permission check (MCPSkillAbout) and its load find the same one.
+func (l *skillLoader) find(ctx context.Context, name string) (sk extensions.Skill, isCommand, ok bool) {
+	sk, isCommand, ok = l.m.loadable(l.sessionID, l.snap, name)
 	if !ok && l.sessionID != "" {
 		// A skill that joined the session since this loader was made (a
 		// nested folder's, after a file under it was touched).
@@ -531,9 +573,23 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			}
 		}
 	}
+	return sk, isCommand, ok
+}
+
+// Load implements builtin.SkillLoader: the skill tool of a session.
+func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
+	if l.snap == nil {
+		return builtin.LoadedSkill{}, false
+	}
+	sk, isCommand, ok := l.find(ctx, name)
 	if !ok {
 		if userOnly(l.snap, name) {
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(userOnlySkill, name, name)}, true
+		}
+		if full := l.fullName(name); full != "" {
+			// Claude Code 2.1.358 (live): a plugin's skill or command
+			// called without the plugin's name.
+			return builtin.LoadedSkill{Name: name, Error: tools.ToolUseError("Unknown skill: " + name + ". Did you mean " + full + "? Invoke it by that full name.")}, true
 		}
 		return builtin.LoadedSkill{}, false
 	}
@@ -647,7 +703,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		l.m.addTurnSkill(l.snap, cc.TurnID, sk)
 	}
 	if inCall && l.sessionID != "" {
-		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, out.Dir, arguments, prompt)
+		out.Followup = l.m.skillFollowup(ctx, l.sessionID, strings.TrimPrefix(strings.TrimSpace(name), "/"), sk.Name, out.Dir, arguments, prompt)
 	}
 	return out, true
 }
@@ -657,21 +713,27 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 // content is already in the conversation, a line that says so; when an
 // earlier copy of the skill differs, the content after a re-invocation
 // note.
-func (m *Module) skillFollowup(ctx context.Context, sessionID, name, dir, arguments, prompt string) string {
+func (m *Module) skillFollowup(ctx context.Context, sessionID, name, canonical, dir, arguments, prompt string) string {
 	p, err := m.app.PreviewRequest(ctx, sessionID)
 	if err != nil || p == nil {
 		return prompt
 	}
 	header := "Base directory for this skill: " + dir + "\n\n"
+	// A command has no folder line: an earlier run of it shows as its
+	// tags or as the Skill tool's "Launching skill:" result (Claude Code
+	// 2.1.358, live: a command called again with other arguments gets
+	// the re-invocation note too).
+	tags := "<command-name>/" + canonical + "</command-name>"
 	same, earlier := false, false
 	for _, msg := range p.Messages {
 		for _, b := range msg.Blocks {
-			tb, ok := b.(providers.TextBlock)
-			if !ok {
-				continue
+			switch tb := b.(type) {
+			case providers.TextBlock:
+				same = same || strings.Contains(tb.Text, prompt)
+				earlier = earlier || strings.Contains(tb.Text, header) || strings.Contains(tb.Text, tags)
+			case providers.ToolResultBlock:
+				earlier = earlier || tb.Content == "Launching skill: "+canonical || tb.Content == "Launching skill: "+name
 			}
-			same = same || strings.Contains(tb.Text, prompt)
-			earlier = earlier || strings.Contains(tb.Text, header)
 		}
 	}
 	args := ""
@@ -685,6 +747,25 @@ func (m *Module) skillFollowup(ctx context.Context, sessionID, name, dir, argume
 		return "(Re-invocation of /" + name + " \u2014 the skill instructions were previously loaded; the arguments or dynamic output below are new.)\n\n" + prompt
 	}
 	return prompt
+}
+
+// fullName is the one plugin skill or command the model may load whose
+// name after the plugin's is name ("" when there is none, or several).
+func (l *skillLoader) fullName(name string) string {
+	if name == "" || strings.Contains(name, ":") {
+		return ""
+	}
+	full := ""
+	for _, s := range l.m.offeredSkills(context.Background(), l.sessionID, l.snap) {
+		if s.DisableModelInvocation || !strings.HasSuffix(s.Name, ":"+name) {
+			continue
+		}
+		if full != "" {
+			return ""
+		}
+		full = s.Name
+	}
+	return full
 }
 
 func (l *skillLoader) Names() []string {

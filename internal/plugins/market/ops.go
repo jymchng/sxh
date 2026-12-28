@@ -183,7 +183,7 @@ func (m *Market) RemoveMarketplace(name string) (Removed, error) {
 	}
 	k, ok := known[name]
 	if !ok {
-		return Removed{}, fmt.Errorf("Marketplace '%s' not found", name)
+		return Removed{}, failf(CodeNotConfigured, "Marketplace '%s' not found", name)
 	}
 	res := Removed{Name: name}
 	installed, err := m.Installed()
@@ -247,7 +247,7 @@ func (m *Market) UpdateMarketplace(ctx context.Context, name string) error {
 	}
 	k, ok := known[name]
 	if !ok {
-		return fmt.Errorf("Marketplace '%s' not found. Available marketplaces: %s", name, strings.Join(KnownNames(known), ", "))
+		return failf(CodeNotConfigured, "Marketplace '%s' not found. Available marketplaces: %s", name, strings.Join(KnownNames(known), ", "))
 	}
 	if err := m.CheckPolicy(k.Source); err != nil {
 		return err
@@ -329,7 +329,11 @@ func (m *Market) find(spec string) (Entry, *Manifest, string, Known, error) {
 				}
 			}
 		}
-		return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in marketplace %q. Your local copy may be out of date — try `sxh plugin marketplace update %s`.", name, mk, mk)
+		if !ok {
+			// Claude Code 2.1.358 (live): a marketplace that was never added.
+			return Entry{}, nil, "", Known{}, failf(CodeNotFound, "Plugin %q not found in marketplace %q. No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `sxh plugin marketplace add <source>`, then run the install again.", name, mk)
+		}
+		return Entry{}, nil, "", Known{}, failf(CodeNotFound, "Plugin %q not found in marketplace %q. Your local copy may be out of date — try `sxh plugin marketplace update %s`.", name, mk, mk)
 	}
 	for _, n := range KnownNames(known) {
 		man, err := m.catalog(known[n])
@@ -340,7 +344,7 @@ func (m *Market) find(spec string) (Entry, *Manifest, string, Known, error) {
 			return e, man, n, known[n], nil
 		}
 	}
-	return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in any configured marketplace", name)
+	return Entry{}, nil, "", Known{}, failf(CodeNotFound, "Plugin %q not found in any configured marketplace", name)
 }
 
 // fetched is a plugin's files ready to be cached.
@@ -379,7 +383,7 @@ func (m *Market) fetchPluginAt(ctx context.Context, e Entry, man *Manifest, k Kn
 		f.dir = filepath.Join(k.InstallLocation, src.Path)
 		f.inPlace = k.Source.Source == SourceDirectory || k.Source.Source == SourceFile
 		if st, err := os.Stat(f.dir); err != nil || !st.IsDir() {
-			return f, fmt.Errorf("Plugin source not found: %s", f.dir)
+			return f, failf(CodeSourceMissing, "Source path does not exist: %s", f.dir)
 		}
 		if !f.inPlace {
 			if c, err := git(ctx, k.InstallLocation, "rev-parse", "HEAD"); err == nil {
@@ -537,7 +541,9 @@ type InstallResult struct {
 	// folder it loads from.
 	Already  bool
 	ReadFrom string
-	Version  string
+	// InPlace: ReadFrom is the marketplace's own folder, not the cache.
+	InPlace bool
+	Version string
 	// Dependencies are the dependencies installed or turned on with the
 	// plugin; Unresolved those left out (non-essential traffic off).
 	Dependencies []string
@@ -578,6 +584,7 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	if in, ok := m.installedAt(installed, id, scope); ok {
 		res.Already, res.Version = true, in.Version
 		res.ReadFrom = m.readFrom(id, in)
+		res.InPlace = res.ReadFrom != in.InstallPath
 		// Installing again brings the dependencies that are missing, and
 		// a plugin that came as a dependency is the user's from now on.
 		plan, unresolved, err := m.resolveDeps(ctx, id, res.ReadFrom, scope, installed)
@@ -607,6 +614,9 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	if err != nil {
 		return res, err
 	}
+	if err := m.checkManifest(f.dir); err != nil {
+		return res, err
+	}
 	path, version, err := m.cache(f, e, mk)
 	if err != nil {
 		return res, err
@@ -618,6 +628,12 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	}
 	// The dependencies come at the same scope; when one cannot, nothing
 	// is installed.
+	before := map[string]Install{}
+	for did := range installed {
+		if in, ok := m.installedAt(installed, did, scope); ok {
+			before[did] = in
+		}
+	}
 	plan, unresolved, err := m.resolveDeps(ctx, id, m.readFrom(id, rec), scope, installed)
 	if err != nil {
 		m.orphanUnused(installed, path)
@@ -646,7 +662,38 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	}
 	res.Version, res.ReadFrom = version, m.readFrom(id, rec)
 	res.LFSPointers = f.lfsPointers
+	// Claude Code 2.1.358 (live): a dependency that was installed
+	// already at a version outside the range is the command's failure;
+	// the plugin stays installed and does not load (`plugin list`).
+	if err := m.installedOutOfRange(id, res.ReadFrom, scope, before); err != nil {
+		return res, err
+	}
 	return res, nil
+}
+
+// checkManifest refuses a plugin whose plugin.json cannot be read or
+// breaks the manifest's schema, as Claude Code 2.1.358 does at install
+// (live). It names the manifest by the scratch copy it validates,
+// cache/temp_local_<ms>_<six characters>; sxh validates the fetched
+// folder and names the same kind of path.
+func (m *Market) checkManifest(dir string) error {
+	file := pluginManifest(dir)
+	if file == "" {
+		return nil
+	}
+	syntax, issues := plugins.ManifestLoadProblems(file)
+	if syntax == "" && len(issues) == 0 {
+		return nil
+	}
+	now := m.now()
+	tail := strconv.FormatInt(now.UnixNano()%2176782336, 36)
+	temp := fmt.Sprintf("temp_local_%d_%s", now.UnixMilli(), strings.Repeat("0", 6-len(tail))+tail)
+	rel, _ := filepath.Rel(dir, file)
+	shown := filepath.Join(m.cacheDir(), temp, rel)
+	if syntax != "" {
+		return failf(CodeValidation, "Plugin %s has a corrupt manifest file at %s.\n\nJSON parse error: %s", temp, shown, syntax)
+	}
+	return failf(CodeValidation, "Plugin %s has an invalid manifest file at %s.\n\nValidation errors: %s", temp, shown, strings.Join(issues, ", "))
 }
 
 // readFrom is the folder an installed plugin loads from: the
@@ -742,9 +789,8 @@ func (m *Market) UninstallLeft(spec, scope string, keepData bool) (id, dataLeft 
 	}
 	id, ok := resolveInstalled(installed, spec)
 	if !ok {
-		return "", "", false, fmt.Errorf("Plugin %q not found in installed plugins", spec)
+		return "", "", false, failf(CodeNotInstalled, "Plugin %q not found in installed plugins", spec)
 	}
-	name, _ := SplitID(id)
 	var kept []Install
 	var gone *Install
 	for i, in := range installed[id] {
@@ -755,7 +801,16 @@ func (m *Market) UninstallLeft(spec, scope string, keepData bool) (id, dataLeft 
 		kept = append(kept, in)
 	}
 	if gone == nil {
-		return id, "", false, fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
+		// Claude Code 2.1.358 (live): a plugin the project's shared
+		// settings turn on is not removed from another scope.
+		for _, in := range kept {
+			if in.Scope == ScopeProject && m.applies(in) {
+				f := failf(CodeEnabledAtProject, "Plugin %q is enabled at project scope (.sxh/settings.json, shared with your team). To disable just for you: sxh plugin disable %s --scope local", spec, id)
+				f.More = []Field{{"installedScope", ScopeProject}}
+				return id, "", false, f
+			}
+		}
+		return id, "", false, failf(CodeNotInstalledAtScope, "Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", spec, scope)
 	}
 	stillUsed := false
 	for _, in := range kept {
@@ -916,9 +971,10 @@ func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used st
 		id, ok = bid, true
 	}
 	if !ok {
-		return "", "", fmt.Errorf("Plugin %q not found in any editable settings scope. Use plugin@marketplace format.", spec)
+		return "", "", failf(CodeAmbiguous, "Plugin %q not found in any editable settings scope. Use plugin@marketplace format.", spec)
 	}
 	name, _ := SplitID(id)
+	explicit := scope != ""
 	if scope == "" {
 		for _, sc := range []string{ScopeLocal, ScopeProject, ScopeUser} {
 			if _, set := m.enabledIn(sc, id); set {
@@ -943,7 +999,15 @@ func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used st
 		if on {
 			state = "enabled"
 		}
-		return id, scope, fmt.Errorf("Plugin %q is already %s", name, state)
+		// Claude Code 2.1.358 (live): the plugin as it was typed, and the
+		// scope when one was asked for.
+		f := failf(CodeAlready, "Plugin %q is already %s", spec, state)
+		if explicit {
+			f.Text += " at " + scope + " scope"
+			f.Scope = scope
+		}
+		f.More = []Field{{"alreadyInGoalState", true}}
+		return id, scope, f
 	}
 	if v, set := m.enabledIn(ScopeManaged, id); set && v != on {
 		return id, scope, fmt.Errorf("Plugin %q is set by your organization's managed settings and cannot be changed", name)
@@ -955,12 +1019,21 @@ func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used st
 	}
 	if checkDeps && !on {
 		if deps := m.dependents(id); len(deps) > 0 {
-			var chain []string
+			var chain, names []string
 			for _, d := range deps {
 				chain = append(chain, "sxh plugin disable "+d)
+				n, _ := SplitID(d)
+				names = append(names, n)
 			}
 			chain = append(chain, "sxh plugin disable "+id)
-			return id, scope, fmt.Errorf("Plugin %q is still required by %s. To disable them together, run: %s", id, strings.Join(deps, ", "), strings.Join(chain, " && "))
+			// Claude Code 2.1.358 (live, one dependent and two).
+			first := "Disable that plugin first"
+			if len(deps) > 1 {
+				first = "Disable those plugins first"
+			}
+			f := failf(CodeRequired, "%s is still required by %s. %s, or disable everything together: %s", name, strings.Join(names, ", "), first, strings.Join(chain, " && "))
+			f.More = []Field{{"reverseDependents", names}, {"disableFirst", deps}}
+			return id, scope, f
 		}
 	}
 	return id, scope, m.Settings.SetEntry(scope, KeyEnabledPlugins, id, on)
@@ -1055,6 +1128,18 @@ type Updated struct {
 	// LFSPointers: the new version's files came with Git LFS pointers
 	// in place of some of them (Claude Code 2.1.353 notes it).
 	LFSPointers bool
+	// ReadFrom is the marketplace folder a plugin of a local marketplace
+	// loads from ("" for a cached plugin).
+	ReadFrom string
+}
+
+// InPlaceNote is the line Claude Code 2.1.358 prints before "already at
+// the latest version" for a plugin read from its folder (live).
+func (u Updated) InPlaceNote() string {
+	if !u.Current || u.ReadFrom == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s is read from its folder, %s: nothing to update. Edits there take effect at the next session start or /reload-plugins.", u.Name, u.ReadFrom)
 }
 
 // Update brings an installed plugin to the version its marketplace
@@ -1069,7 +1154,12 @@ func (m *Market) Update(ctx context.Context, spec, scope string) (Updated, error
 	}
 	id, ok := resolveInstalled(installed, spec)
 	if !ok {
-		return Updated{}, fmt.Errorf("Plugin %q is not installed", spec)
+		// Claude Code 2.1.358 (live): with a marketplace the plugin is
+		// "not found" under its bare name (the --json code was not seen).
+		if n, mk := SplitID(spec); mk != "" {
+			return Updated{}, &Failure{Text: fmt.Sprintf("Plugin %q not found", n)}
+		}
+		return Updated{}, failf(CodeNotInstalled, "Plugin %q is not installed", spec)
 	}
 	name, mk := SplitID(id)
 	res := Updated{ID: id, Name: name, Scope: scope}
@@ -1081,10 +1171,18 @@ func (m *Market) Update(ctx context.Context, spec, scope string) (Updated, error
 		}
 	}
 	if idx < 0 {
-		return res, fmt.Errorf("Plugin %q is not installed at scope %s", name, scope)
+		f := failf(CodeNotInstalledAtScope, "Plugin %q is not installed at scope %s", spec, scope)
+		if scope != ScopeUser && m.Project != "" {
+			f.Text += " (" + m.Project + ")"
+		}
+		f.PluginID, f.Scope = id, scope
+		return res, f
 	}
 	cur := installed[id][idx]
 	res.Old = cur.Version
+	if from := m.readFrom(id, cur); from != cur.InstallPath {
+		res.ReadFrom = from
+	}
 	e, man, _, k, err := m.find(id)
 	if err != nil {
 		return res, err

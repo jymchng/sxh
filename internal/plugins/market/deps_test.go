@@ -57,7 +57,7 @@ func TestInstallDependencies(t *testing.T) {
 	if strings.Join(res.Dependencies, ",") != "audit-logger@mk,secrets-vault@mk" {
 		t.Fatalf("deps = %v", res.Dependencies)
 	}
-	if want := "Successfully installed plugin: deploy-kit@mk (scope: user)\nAlso installed and enabled its dependencies: audit-logger@mk, secrets-vault@mk"; res.Message() != want {
+	if want := "Successfully installed plugin: deploy-kit@mk (scope: user) (+ 2 dependencies: audit-logger, secrets-vault)"; res.Message() != want {
 		t.Fatalf("message = %q", res.Message())
 	}
 	installed, _ := m.Installed()
@@ -75,7 +75,7 @@ func TestInstallDependencies(t *testing.T) {
 
 	// Disabling a needed plugin is refused, with the commands that do it.
 	_, err = m.Toggle("audit-logger", "", false)
-	wantErr(t, err, `Plugin "audit-logger@mk" is still required by deploy-kit@mk, secrets-vault@mk. To disable them together, run: sxh plugin disable deploy-kit@mk && sxh plugin disable secrets-vault@mk && sxh plugin disable audit-logger@mk`)
+	wantErr(t, err, `audit-logger is still required by deploy-kit, secrets-vault. Disable those plugins first, or disable everything together: sxh plugin disable deploy-kit@mk && sxh plugin disable secrets-vault@mk && sxh plugin disable audit-logger@mk`)
 	// Disable the dependent, then its dependency; enabling the dependent
 	// turns the dependency back on.
 	if _, err := m.Toggle("deploy-kit", "", false); err != nil {
@@ -90,7 +90,7 @@ func TestInstallDependencies(t *testing.T) {
 	}
 	// Installing a dependency by name makes it the user's.
 	again, err := m.Install(ctx, "audit-logger", "")
-	if err != nil || !again.MarkedManual || !strings.Contains(again.Message(), "It is now marked as manually installed.") {
+	if err != nil || !again.MarkedManual || !strings.Contains(again.Message(), " — marked as manually installed — it loads in place from ") {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
 	// Uninstalling the dependent leaves its dependencies until prune.
@@ -119,7 +119,7 @@ func mustListed(t *testing.T, m *Market, id string) Listed {
 }
 
 func TestInstallDependencyErrors(t *testing.T) {
-	m, _ := depFixture(t, "2.2.0")
+	m, mkt := depFixture(t, "2.2.0")
 	ctx := context.Background()
 	// A relative plugin out of range is installed from the marketplace's
 	// copy; the dependent then does not load.
@@ -146,9 +146,22 @@ func TestInstallDependencyErrors(t *testing.T) {
 	_, err = m.Toggle("deploy-kit", "", true)
 	wantErr(t, err, `Dependency "audit-logger@mk" is not installed. Install it first: sxh plugin install audit-logger@mk`)
 
-	// Non-essential traffic off: nothing is installed for the plugin.
+	// Non-essential traffic off: a dependency of a local marketplace is
+	// installed all the same (Claude Code 2.1.358, live: nothing is
+	// fetched for it).
 	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
 	res, err := m.Install(ctx, "deploy-kit", "")
+	if err != nil || !strings.HasSuffix(res.Message(), " (+ 1 dependency: audit-logger)") || len(res.Unresolved) != 0 {
+		t.Fatalf("res = %q, %v", res.Message(), err)
+	}
+	// One that is not there is left unresolved, as before.
+	if _, err := m.Uninstall("audit-logger", "user", false); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(mkt, ".claude-plugin", "marketplace.json"), `{"name":"mk","owner":{"name":"me"},"plugins":[
+	 {"name":"deploy-kit","source":"./plugins/deploy-kit"},
+	 {"name":"secrets-vault","source":"./plugins/secrets-vault"}]}`)
+	res, err = m.Install(ctx, "deploy-kit", "")
 	if err != nil || !strings.Contains(res.Message(), "Dependencies still unresolved: audit-logger@mk\nDependencies are not installed while non-essential traffic is turned off.") {
 		t.Fatalf("res = %q, %v", res.Message(), err)
 	}

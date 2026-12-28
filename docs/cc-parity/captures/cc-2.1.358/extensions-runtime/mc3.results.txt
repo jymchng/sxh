@@ -1,0 +1,28 @@
+mcp__srv__echo {"wrong": 1}  
+    [{"type": "text", "text": "echo: None"}]
+mcp__srv__boom {} |err 
+    "boom happened"
+mcp__srv__add {"a": 1, "b": 2}  
+    [{"type": "text", "text": "3"}]
+mcp__srv__add {"a": "x", "b": 2} |err 
+    "can only concatenate str (not \"int\") to str"
+mcp__srv__crash {} |err 
+    "Connection closed"
+mcp__srv__fail {} |err 
+    "it failed on purpose\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{}}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__srv__fail\" to load the tool, then call it again."
+mcp__srv__fail {} |err 
+    "it failed on purpose"
+mcp__srv__grow {}  
+    [{"type": "text", "text": "grown"}]
+mcp__srv__late {}  
+    [{"type": "text", "text": "late answer"}]
+mcp__srv__echo {"text": "after grow"}  
+    [{"type": "text", "text": "echo: after grow"}]
+mcp__srv__echo {"text": "needs approval"} |err 
+    "Claude requested permissions to use mcp__srv__echo, but you haven't granted it yet."
+mcp__srv__add {"a": 1, "b": 2}  
+    [{"type": "text", "text": "3"}]
+mcp__srv__boom {} |err 
+    "boom happened"
+mcp__srv__slow {"seconds": 4} |err 
+    "MCP server \"srv\" tool \"slow\" timed out after 1s"

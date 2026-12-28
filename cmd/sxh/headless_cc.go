@@ -640,11 +640,17 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			Name   string `json:"name"`
 			Status string `json:"status"`
 			Scope  string `json:"scope"`
+			Plugin string `json:"plugin"`
 		} `json:"servers"`
 	}
 	if r.link.Call(ctx, "mcp.list", sid, &mcp) == nil {
 		servers := make([]any, 0, len(mcp.Servers))
 		for _, sv := range mcp.Servers {
+			// A plugin's server is "plugin:<plugin>:<server>" (Claude
+			// Code 2.1.358, live; its tools are mcp__plugin_<plugin>_<server>__*).
+			if own, ok := strings.CutPrefix(sv.Name, "plugin_"+sv.Plugin+"_"); ok && sv.Plugin != "" {
+				sv.Name = "plugin:" + sv.Plugin + ":" + own
+			}
 			e := map[string]any{"name": sv.Name, "status": sv.Status}
 			if sv.Scope != "" {
 				e["source"] = sv.Scope
@@ -681,23 +687,35 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	var plugins struct {
 		Plugins []struct {
-			Name   string `json:"name"`
-			Path   string `json:"path"`
-			Source string `json:"source"`
-			Status string `json:"status"`
-			Error  string `json:"error"`
+			Name        string `json:"name"`
+			Dir         string `json:"dir"`
+			Marketplace string `json:"marketplace"`
+			Version     string `json:"version"`
+			Status      string `json:"status"`
+			Error       string `json:"error"`
 		} `json:"plugins"`
 		Problems []json.RawMessage `json:"problems"`
 	}
 	if r.link.Call(ctx, "plugin.list", sid, &plugins) == nil {
-		list := r.initBuiltinPlugins(ctx, sid)
+		// Claude Code 2.1.358 (live): the session's plugins with their
+		// folder, "<name>@<marketplace>" ("@inline" for --plugin-dir) and
+		// version, before the built-in ones.
+		list := []any{}
 		for _, p := range plugins.Plugins {
 			if p.Status != "" && p.Status != "enabled" {
 				continue
 			}
-			list = append(list, map[string]any{"name": p.Name, "path": p.Path, "source": p.Source})
+			mk := p.Marketplace
+			if mk == "" {
+				mk = "inline"
+			}
+			e := map[string]any{"name": p.Name, "path": p.Dir, "source": p.Name + "@" + mk}
+			if p.Version != "" {
+				e["version"] = p.Version
+			}
+			list = append(list, e)
 		}
-		msg["plugins"] = list
+		msg["plugins"] = append(list, r.initBuiltinPlugins(ctx, sid)...)
 		if len(plugins.Problems) > 0 {
 			msg["plugin_errors"] = plugins.Problems
 		}

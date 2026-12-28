@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/settings"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -529,5 +530,34 @@ func TestTodoToolsGatedByModel(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestOutputStyleOfSettingsIsCurrent: the style a settings file names is
+// the session's current one, and a project's style is found by its name
+// as written only (Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case os1).
+func TestOutputStyleOfSettingsIsCurrent(t *testing.T) {
+	for setting, want := range map[string]string{"pirate": "pirate", "PIRATE": "pirate", "Terse": "Terse", "terse": ""} {
+		user := filepath.Join(t.TempDir(), "settings.json")
+		writeJSONFile(t, user, `{"outputStyle":"`+setting+`"}`)
+		t.Setenv(settings.EnvUserFile, user)
+		d, userDir := startWS(t)
+		c := d.Client(t)
+		ws := filepath.Join(d.Dir, "ws")
+		writeFile(t, ws, ".sxh/output-styles/terse.md", "---\nname: Terse\n---\nAnswer in TERSE-MARKER style.\n")
+		writeFile(t, userDir, "output-styles/pirate.md", "Talk like a PIRATE-MARKER.\n")
+		sid := newSession(t, c, ws, "controller")
+		l, err := c.OutputStyleList(context.Background(), sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" {
+			if !l.CurrentMissing || l.Current != setting {
+				t.Errorf("%s: current %q, missing %v", setting, l.Current, l.CurrentMissing)
+			}
+		} else if l.CurrentMissing || l.Current != want {
+			t.Errorf("%s: current %q, missing %v", setting, l.Current, l.CurrentMissing)
+		}
 	}
 }

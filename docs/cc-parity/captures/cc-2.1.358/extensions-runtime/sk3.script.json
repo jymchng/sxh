@@ -1,0 +1,201 @@
+{
+ "rules": [
+  {
+   "name": "T_SPACE-0",
+   "match": {
+    "prompt": "T_SPACE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "With Space"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SPACE-1",
+   "match": {
+    "prompt": "T_SPACE",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "with space"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SPACE-2",
+   "match": {
+    "prompt": "T_SPACE",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "Has_Upper"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SPACE-3",
+   "match": {
+    "prompt": "T_SPACE",
+    "step": 3,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "d01"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SPACE-4",
+   "match": {
+    "prompt": "T_SPACE",
+    "step": 4,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "dup"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SPACE-end",
+   "match": {
+    "prompt": "T_SPACE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SPACE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_REINV-0",
+   "match": {
+    "prompt": "T_REINV",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "zzz",
+       "args": "one"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_REINV-1",
+   "match": {
+    "prompt": "T_REINV",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "zzz",
+       "args": "two"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_REINV-2",
+   "match": {
+    "prompt": "T_REINV",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "zzz",
+       "args": "two"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_REINV-end",
+   "match": {
+    "prompt": "T_REINV",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_REINV"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

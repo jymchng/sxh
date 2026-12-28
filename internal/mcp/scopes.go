@@ -383,6 +383,14 @@ func ParseConfigDocument(data []byte, scope, file string) ([]Definition, []Diagn
 	fatal := func(msg string) ([]Definition, []Diagnostic) {
 		return nil, []Diagnostic{{Scope: scope, File: file, Message: msg, Fatal: true}}
 	}
+	// Claude Code 2.1.358 (live): a document that is JSON but not an
+	// object is the schema's error; null reads as no JSON.
+	if k := jsonKind(data); json.Valid(data) && k != "object" && k != "null" && k != "undefined" {
+		return fatal("Invalid input: expected object, received " + k)
+	}
+	if jsonKind(data) == "null" {
+		return fatal("MCP config is not a valid JSON")
+	}
 	doc, err := ParseObject(data)
 	if err != nil {
 		defs, diags := fatal("MCP config is not a valid JSON")
@@ -395,7 +403,7 @@ func ParseConfigDocument(data []byte, scope, file string) ([]Definition, []Diagn
 	raw, ok := doc.Get("mcpServers")
 	if !ok {
 		if doc.Has("servers") {
-			return fatal(`Missing "mcpServers" — found "servers" instead. sxh reads MCP servers from the "mcpServers" key.`)
+			return nil, []Diagnostic{{Scope: scope, File: file, Path: "mcpServers", Message: `Missing "mcpServers" — found "servers" instead. sxh reads MCP servers from the "mcpServers" key.`, Fatal: true}}
 		}
 		return nil, []Diagnostic{{Scope: scope, File: file, Path: "mcpServers", Message: "Invalid input: expected record, received undefined", Fatal: true}}
 	}

@@ -1,6 +1,7 @@
 package plugincli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,64 @@ type cli struct {
 	last string
 	// extra are more members of the --json line, after "message".
 	extra []jsonField
+	// pending: a progress text was written without its line end (Claude
+	// Code 2.1.358 writes "Installing plugin …" and the like so; the
+	// result follows on the same line, and a failure ends the line after
+	// its message went to stderr).
+	pending bool
+	// said are the lines of a successful run, for the --json message.
+	said []string
+	// failure is the coded error of the failed run, if it has one.
+	failure *market.Failure
+	// plain: the run ended on a usage error that --json does not report.
+	plain bool
+	// res are the members of the --json line the command resolved.
+	res struct {
+		pluginID, scope, marketplace string
+		keptData                     *bool
+	}
+}
+
+// progress writes a text the result continues.
+func (c *cli) progress(text string) {
+	fmt.Fprint(c.out, text)
+	c.pending = true
+}
+
+// line writes one line of a successful run.
+func (c *cli) line(text string) {
+	fmt.Fprintln(c.out, text)
+	c.pending = false
+	c.said = append(c.said, text)
+}
+
+// failErr reports a failed operation: "✘ <what>: <error>" on stderr,
+// the error alone as the --json message.
+func (c *cli) failErr(what string, err error) int {
+	c.last = err.Error()
+	c.failure, _ = market.AsFailure(err)
+	if what != "" {
+		what += ": "
+	}
+	fmt.Fprintf(c.err, "%s %s%s\n", failMark, what, c.last)
+	c.endProgress()
+	return 1
+}
+
+func (c *cli) endProgress() {
+	if c.pending {
+		fmt.Fprintln(c.out)
+		c.pending = false
+	}
+}
+
+// badScope is Claude Code's answer to a scope it does not know: one
+// line on stderr, before anything else, and no --json line. tail is what
+// follows the list (the commands differ: live 2.1.358).
+func (c *cli) badScope(scope, tail string) int {
+	fmt.Fprintf(c.err, "Unknown scope %q. Use one of: user, project, local%s\n", scope, tail)
+	c.plain = true
+	return 1
 }
 
 // opts are the parsed arguments of a command: flags with a value,
@@ -127,12 +186,15 @@ func with(base map[string]string, more ...string) map[string]string {
 func (c *cli) ok(format string, a ...any) int {
 	c.last = fmt.Sprintf(format, a...)
 	fmt.Fprintf(c.out, okMark+" "+format+"\n", a...)
+	c.pending = false
+	c.said = append(c.said, c.last)
 	return 0
 }
 
 func (c *cli) fail(format string, a ...any) int {
 	c.last = fmt.Sprintf(format, a...)
 	fmt.Fprintf(c.err, failMark+" "+format+"\n", a...)
+	c.endProgress()
 	return 1
 }
 
@@ -150,19 +212,22 @@ func (c *cli) marketplace(args []string) int {
 			fmt.Fprintln(c.err, err)
 			return 1
 		}
-		fmt.Fprintln(c.out, "Adding marketplace…")
 		if o.bools["claudeai"] {
 			return c.fail("Failed to add marketplace: sxh has no claude.ai marketplaces")
 		}
+		// A source that cannot be read is refused before the progress
+		// text (Claude Code 2.1.358, live).
 		src, err := market.ParseSource(o.pos[0], c.cwd)
 		if err != nil {
-			return c.fail("%v", err)
+			return c.failErr("", err)
 		}
+		c.progress("Adding marketplace…")
 		src.SparsePaths = o.multi["sparse"]
 		added, err := c.mk.AddMarketplace(ctx, src, o.vals["scope"])
 		if err != nil {
-			return c.fail("Failed to add marketplace: %v", err)
+			return c.failErr("Failed to add marketplace", err)
 		}
+		c.res.marketplace = added.Name
 		return c.ok("%s", added.Message())
 	case "list":
 		o, err := parse(args[1:], map[string]string{"--json": "json"})
@@ -176,16 +241,18 @@ func (c *cli) marketplace(args []string) int {
 		}
 		names := market.KnownNames(known)
 		if o.bools["json"] {
-			rows := []map[string]any{}
+			// The members in Claude Code's order (2.1.358, live: name,
+			// source, path, installLocation).
+			rows := []obj{}
 			for _, n := range names {
 				k := known[n]
-				row := map[string]any{"name": n, "source": k.Source.Source, "installLocation": k.InstallLocation}
-				for key, v := range map[string]string{"repo": k.Source.Repo, "url": k.Source.URL, "path": k.Source.Path, "ref": k.Source.Ref} {
-					if v != "" {
-						row[key] = v
+				row := obj{{"name", n}, {"source", k.Source.Source}}
+				for _, f := range []jsonField{{"repo", k.Source.Repo}, {"url", k.Source.URL}, {"path", k.Source.Path}, {"ref", k.Source.Ref}} {
+					if f.value != "" {
+						row = append(row, f)
 					}
 				}
-				rows = append(rows, row)
+				rows = append(rows, append(row, jsonField{"installLocation", k.InstallLocation}))
 			}
 			b, _ := json.MarshalIndent(rows, "", "  ")
 			fmt.Fprintln(c.out, string(b))
@@ -206,26 +273,33 @@ func (c *cli) marketplace(args []string) int {
 			fmt.Fprintln(c.err, err)
 			return 1
 		}
+		c.res.marketplace = o.pos[0]
 		rm, err := c.mk.RemoveMarketplace(o.pos[0])
 		if err != nil {
-			return c.fail("Failed to remove marketplace: %v", err)
+			return c.failErr("Failed to remove marketplace", err)
 		}
 		c.ok("%s", rm.Message())
 		if len(rm.Uninstalled) > 0 {
-			fmt.Fprintf(c.out, "Also uninstalled %d plugin%s from this marketplace:\n", len(rm.Uninstalled), plural(len(rm.Uninstalled)))
+			c.line(fmt.Sprintf("Also uninstalled %d plugin%s from this marketplace:", len(rm.Uninstalled), plural(len(rm.Uninstalled))))
 			for _, id := range rm.Uninstalled {
-				fmt.Fprintf(c.out, "  %s\n", id)
+				c.line("  " + id)
 			}
 			// Claude Code 2.1.347+ (D347-09; capture
 			// cc-2.1.351/r2-gaps-b/marketplace-remove-data-kept.txt).
-			fmt.Fprintln(c.out, "The removal also deletes their saved options, secrets and data where it can.")
-			fmt.Fprintln(c.out, "To use a plugin again, add the marketplace back and reinstall the plugin.")
+			c.line("The removal also deletes their saved options, secrets and data where it can.")
+			c.line("To use a plugin again, add the marketplace back and reinstall the plugin.")
 		}
 		return 0
 	case "update":
-		o, err := parse(args[1:], nil)
+		o, err := parse(args[1:], map[string]string{"--json": "json"})
 		if err != nil {
 			fmt.Fprintln(c.err, err)
+			return 1
+		}
+		if o.bools["json"] && len(o.pos) == 0 {
+			// Claude Code 2.1.358 (live).
+			c.plain = true
+			fmt.Fprintf(c.err, "%s --json needs a marketplace name, for example: sxh plugin marketplace update <name> --json\n", failMark)
 			return 1
 		}
 		known, err := c.mk.KnownMarketplaces()
@@ -234,12 +308,13 @@ func (c *cli) marketplace(args []string) int {
 		}
 		if len(o.pos) == 1 {
 			name := o.pos[0]
-			fmt.Fprintf(c.out, "Updating marketplace: %s...\n", name)
+			c.res.marketplace = name
+			c.progress(fmt.Sprintf("Updating marketplace: %s...", name))
 			if k, ok := known[name]; ok && (k.Source.Source == market.SourceDirectory || k.Source.Source == market.SourceFile) {
-				fmt.Fprintln(c.out, "Validating local marketplace")
+				c.line("Validating local marketplace")
 			}
 			if err := c.mk.UpdateMarketplace(ctx, name); err != nil {
-				return c.fail("Failed to update marketplace(s): %v", err)
+				return c.failErr("Failed to update marketplace(s)", err)
 			}
 			return c.ok("Successfully updated marketplace: %s", name)
 		}
@@ -248,10 +323,11 @@ func (c *cli) marketplace(args []string) int {
 			fmt.Fprintln(c.out, "No marketplaces configured")
 			return 0
 		}
-		fmt.Fprintln(c.out, "Updating marketplaces...")
+		c.progress("Updating marketplaces...")
 		n := 0
 		for _, name := range names {
 			if err := c.mk.UpdateMarketplace(ctx, name); err != nil {
+				c.endProgress()
 				fmt.Fprintf(c.err, "%s %s was not updated: %v\n", failMark, name, err)
 				continue
 			}
@@ -278,7 +354,12 @@ func (c *cli) install(args []string) int {
 		return 1
 	}
 	spec := o.pos[0]
+	typed := spec
 	name, _ := market.SplitID(spec)
+	if sc := o.vals["scope"]; sc != "" && !market.ValidScope(sc) {
+		return c.badScope(sc, ".")
+	}
+	c.res.scope = orDefault(o.vals["scope"], market.ScopeUser)
 	if src := o.vals["marketplace"]; src != "" {
 		// Claude Code: the marketplace at this source, added first (in
 		// user settings) when it is not known yet.
@@ -292,10 +373,15 @@ func (c *cli) install(args []string) int {
 		}
 		spec = name + "@" + added.Name
 	}
-	fmt.Fprintf(c.out, "Installing plugin %q...\n", name)
+	// Claude Code 2.1.358 (live) names the plugin as it was typed.
+	c.progress(fmt.Sprintf("Installing plugin %q...", typed))
 	res, err := c.mk.Install(context.Background(), spec, o.vals["scope"])
 	if err != nil {
-		return c.fail("Failed to install plugin %q: %v", name, err)
+		return c.failErr(fmt.Sprintf("Failed to install plugin %q", typed), err)
+	}
+	c.res.pluginID = res.ID
+	if res.Already {
+		c.extra = []jsonField{{"installedVersion", res.Version}, {"availableVersion", res.Version}}
 	}
 	status := c.ok("%s", res.Message())
 	c.applyInstallConfig(res.ID, o.multi["config"]) // options.go
@@ -316,12 +402,25 @@ func (c *cli) uninstall(args []string) int {
 	if scope == "" {
 		scope = market.ScopeUser
 	}
-	name, _ := market.SplitID(o.pos[0])
-	_, dataLeft, optionsLeft, err := c.mk.UninstallLeft(o.pos[0], scope, o.bools["keep"])
-	if err != nil {
-		return c.fail("Failed to uninstall plugin %q: %v", name, err)
+	if !market.ValidScope(scope) {
+		return c.badScope(scope, ".")
 	}
-	c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
+	c.res.scope = scope
+	name, _ := market.SplitID(o.pos[0])
+	needed := c.mk.NeededBy(o.pos[0])
+	id, dataLeft, optionsLeft, err := c.mk.UninstallLeft(o.pos[0], scope, o.bools["keep"])
+	if err != nil {
+		return c.failErr(fmt.Sprintf("Failed to uninstall plugin %q", o.pos[0]), err)
+	}
+	kept := o.bools["keep"]
+	c.res.pluginID, c.res.keptData = id, &kept
+	// Claude Code 2.1.358 (live): the enabled plugins that needed it are
+	// named on the line (not in the --json message).
+	warn := ""
+	if len(needed) > 0 && !o.bools["json"] {
+		warn = " — warning: required by " + strings.Join(needed, ", ")
+	}
+	c.ok("Successfully uninstalled plugin: %s (scope: %s)%s", name, scope, warn)
 	if dataLeft != "" && !o.bools["json"] {
 		fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
 	}
@@ -372,14 +471,15 @@ func (c *cli) setEnabled(args []string, on bool) int {
 		return c.ok("Disabled %d plugin%s%s", n, plural(n), suffix)
 	}
 	name, _ := market.SplitID(o.pos[0])
+	if sc := o.vals["scope"]; sc != "" && !market.ValidScope(sc) {
+		return c.badScope(sc, "")
+	}
 	t, err := c.mk.Toggle(o.pos[0], o.vals["scope"], on)
 	if err != nil {
-		return c.fail("Failed to %s plugin %q: %v", verb, name, err)
+		return c.failErr(fmt.Sprintf("Failed to %s plugin %q", verb, o.pos[0]), err)
 	}
-	if len(t.Also) > 0 {
-		return c.ok("Successfully %s plugin: %s (scope: %s)\nAlso enabled its dependencies: %s", done, name, t.Scope, strings.Join(t.Also, ", "))
-	}
-	return c.ok("Successfully %s plugin: %s (scope: %s)", done, name, t.Scope)
+	c.res.pluginID, c.res.scope = t.ID, t.Scope
+	return c.ok("Successfully %s plugin: %s (scope: %s)%s", done, name, t.Scope, t.AlsoEnabled())
 }
 
 func (c *cli) update(args []string) int {
@@ -388,11 +488,33 @@ func (c *cli) update(args []string) int {
 		fmt.Fprintln(c.err, err)
 		return 1
 	}
-	name, _ := market.SplitID(o.pos[0])
-	fmt.Fprintf(c.out, "Checking for updates for plugin %q at %s scope…\n", name, orDefault(o.vals["scope"], market.ScopeUser))
-	res, err := c.mk.Update(context.Background(), o.pos[0], o.vals["scope"])
+	typed := o.pos[0]
+	// Claude Code 2.1.358 (live): the plugin as typed; the scope is named
+	// only when one was given; "managed" is a scope here.
+	scope := o.vals["scope"]
+	if scope != "" && !market.ValidScope(scope) && scope != market.ScopeManaged {
+		return c.badScope(scope, ", managed")
+	}
+	at := ""
+	if scope != "" {
+		at = " at " + scope + " scope"
+	}
+	fmt.Fprintf(c.out, "Checking for updates for plugin %q%s…\n", typed, at)
+	res, err := c.mk.Update(context.Background(), typed, scope)
 	if err != nil {
-		return c.fail("Failed to update plugin %q: %v", name, err)
+		if f, ok := market.AsFailure(err); ok {
+			c.res.pluginID, c.res.scope = f.PluginID, f.Scope
+		}
+		return c.failErr(fmt.Sprintf("Failed to update plugin %q", typed), err)
+	}
+	c.res.pluginID, c.res.scope = res.ID, res.Scope
+	outcome := "updated"
+	if res.Current {
+		outcome = "up_to_date"
+	}
+	c.extra = []jsonField{{"updateOutcome", outcome}, {"oldVersion", res.Old}, {"newVersion", res.New}}
+	if note := res.InPlaceNote(); note != "" {
+		fmt.Fprintln(c.out, note)
 	}
 	return c.ok("%s", res.Message())
 }
@@ -470,59 +592,65 @@ func (c *cli) list(args []string) int {
 	sd := c.skillsDirPlugins()
 	states := c.mk.DependencyStates()
 	if o.bools["json"] {
-		rows := []map[string]any{}
+		// The members in Claude Code's order (2.1.358, live).
+		rows := []obj{}
 		for _, p := range list {
-			row := map[string]any{
-				"id": p.ID, "version": p.Version, "scope": p.Scope, "enabled": p.Enabled, "installPath": p.InstallPath,
-				"installedAt": p.InstalledAt, "lastUpdated": p.LastUpdated,
-			}
+			row := obj{{"id", p.ID}, {"version", p.Version}, {"scope", p.Scope}, {"enabled", p.Enabled}, {"installPath", p.InstallPath}}
 			if p.ReadFrom != p.InstallPath {
-				row["readFromFolder"] = p.ReadFrom
+				row = append(row, jsonField{"readFromFolder", p.ReadFrom})
 				// The version the folder's plugin.json gives now
 				// (Claude Code 2.1.353, measured: it follows the folder,
 				// "version" stays the installed one).
 				if v := folderVersion(p.ReadFrom); v != "" {
-					row["folderVersion"] = v
+					row = append(row, jsonField{"folderVersion", v})
 				}
 			}
-			row["projectEnabled"] = c.mk.ProjectEnabled(p.ID)
+			row = append(row, jsonField{"installedAt", p.InstalledAt}, jsonField{"lastUpdated", p.LastUpdated})
 			if p.ProjectPath != "" {
-				row["projectPath"] = p.ProjectPath
+				row = append(row, jsonField{"projectPath", p.ProjectPath})
 			}
 			if errs := c.mk.DependencyErrors(p, states); len(errs) > 0 {
 				var msgs []string
-				var details []map[string]any
+				var details []obj
 				for _, e := range errs {
 					msgs = append(msgs, e.Message)
-					details = append(details, map[string]any{"type": e.Type, "message": e.Message, "dependency": e.Dependency})
+					// Claude Code 2.1.358 (live): the plugin by name, then
+					// the cause or the range.
+					d := obj{{"type", e.Type}, {"plugin", p.Name}, {"dependency", e.Dependency}}
+					if e.Cause != "" {
+						d = append(d, jsonField{"cause", e.Cause})
+					}
+					if e.Required != "" {
+						d = append(d, jsonField{"required", e.Required})
+					}
+					details = append(details, d)
 				}
-				row["errors"], row["errorDetails"] = msgs, details
+				row = append(row, jsonField{"errors", msgs}, jsonField{"errorDetails", details})
 			}
-			listServers(row, p.ReadFrom)
+			row = append(row, listServers(p.ReadFrom)...)
 			if measure && (measureID == "" || measureID == p.ID) {
 				switch n, err := dirSize(c.mk.DataDir(p.ID)); {
 				case err != nil:
-					row["dataDirUnreadable"] = true
+					row = append(row, jsonField{"dataDirUnreadable", true})
 				case n > 0:
-					row["dataDirSize"] = map[string]any{"bytes": n, "human": humanSize(n)}
+					row = append(row, jsonField{"dataDirSize", obj{{"bytes", n}, {"human", humanSize(n)}}})
 				}
 			}
-			rows = append(rows, row)
+			rows = append(rows, append(row, jsonField{"projectEnabled", c.mk.ProjectEnabled(p.ID)}))
 		}
 		for _, p := range sd {
-			rows = append(rows, map[string]any{"id": p.ID(), "version": orDefault(p.Version, "unknown"), "scope": "user", "enabled": c.mk.Enabled(p.ID()), "installPath": p.Dir})
+			rows = append(rows, obj{{"id", p.ID()}, {"version", orDefault(p.Version, "unknown")}, {"scope", "user"}, {"enabled", c.mk.Enabled(p.ID())}, {"installPath", p.Dir}})
 		}
 		for _, b := range cliBuiltins() {
-			row := map[string]any{"id": b.ID, "version": "unknown", "scope": "user", "enabled": c.mk.Enabled(b.ID),
-				"displayName": b.Title, "summary": b.Description, "category": b.Category, "defaultEnabled": true}
+			row := obj{{"id", b.ID}, {"version", "unknown"}, {"scope", "user"}, {"enabled", c.mk.Enabled(b.ID)}}
 			if b.HasUserConfig {
-				row["hasUserConfig"] = true
+				row = append(row, jsonField{"hasUserConfig", true})
 			}
-			rows = append(rows, row)
+			rows = append(rows, append(row, jsonField{"displayName", b.Title}, jsonField{"summary", b.Description}, jsonField{"category", b.Category}, jsonField{"defaultEnabled", true}))
 		}
 		var v any = rows
 		if o.bools["available"] {
-			avail := []map[string]any{}
+			avail := []obj{}
 			known, _ := c.mk.KnownMarketplaces()
 			installed := map[string]bool{}
 			for _, p := range list {
@@ -535,18 +663,24 @@ func (c *cli) list(args []string) int {
 				}
 				for _, e := range man.Plugins {
 					if id := e.Name + "@" + n; !installed[id] {
-						row := map[string]any{"pluginId": id, "name": e.Name, "marketplaceName": n}
+						row := obj{{"pluginId", id}, {"name", e.Name}}
 						if e.Description != "" {
-							row["description"] = e.Description
+							row = append(row, jsonField{"description", e.Description})
 						}
+						row = append(row, jsonField{"marketplaceName", n})
 						if e.Version != "" {
-							row["version"] = e.Version
+							row = append(row, jsonField{"version", e.Version})
+						}
+						// The entry's source as the catalog writes it
+						// (Claude Code 2.1.358, live).
+						if len(e.Source) > 0 {
+							row = append(row, jsonField{"source", e.Source})
 						}
 						avail = append(avail, row)
 					}
 				}
 			}
-			v = map[string]any{"installed": rows, "available": avail}
+			v = obj{{"installed", rows}, {"available", avail}}
 		}
 		b, _ := json.MarshalIndent(v, "", "  ")
 		fmt.Fprintln(c.out, string(b))
@@ -569,8 +703,15 @@ func (c *cli) list(args []string) int {
 			if p.ReadFrom != p.InstallPath {
 				fmt.Fprintf(c.out, "    Read from: %s\n", p.ReadFrom)
 			}
-			fmt.Fprintf(c.out, "    Scope: %s\n    Status: %s\n", p.Scope, status(p.Enabled))
-			for _, e := range c.mk.DependencyErrors(p, states) {
+			// Claude Code 2.1.358 (live): a plugin whose dependency is not
+			// met "failed to load".
+			errs := c.mk.DependencyErrors(p, states)
+			st := status(p.Enabled)
+			if len(errs) > 0 {
+				st = failMark + " failed to load"
+			}
+			fmt.Fprintf(c.out, "    Scope: %s\n    Status: %s\n", p.Scope, st)
+			for _, e := range errs {
 				fmt.Fprintf(c.out, "    Error: %s\n", e.Message)
 			}
 			fmt.Fprintln(c.out)
@@ -593,51 +734,63 @@ func (c *cli) list(args []string) int {
 	return 0
 }
 
-// listServers adds a plugin's MCP servers to its `plugin list --json`
-// row as the plugin declares them: ${user_config.KEY} stays a
-// placeholder, for an MCPB (.mcpb, .dxt) server too (Claude Code
-// 2.1.352, D352-59: up to 2.1.351 the saved values, secrets included,
-// were printed for those), with "mcpServerNamespace" and
-// "hasUserConfig".
-func listServers(row map[string]any, dir string) {
+// listServers are the members of a plugin's `plugin list --json` row
+// for its MCP servers, as the plugin declares them: the plugin root and
+// ${user_config.KEY} stay placeholders, for an MCPB (.mcpb, .dxt) server
+// too (Claude Code 2.1.352, D352-59: up to 2.1.351 the saved values,
+// secrets included, were printed for those), with "mcpServerNamespace"
+// and "hasUserConfig".
+func listServers(dir string) []jsonField {
 	p, err := plugins.Load(dir, plugins.ScopeUser)
 	if err != nil {
-		return
+		return nil
 	}
 	hasConfig := !plugins.PluginOptionSchema(p).Empty()
-	servers := map[string]any{}
+	servers := obj{}
 	prefix := plugins.MCPServerName(p.Name, "")
 	for _, s := range p.MCPServers {
 		if b := s.Bundle; b != nil {
 			hasConfig = hasConfig || len(b.Fields) > 0
 			here := func(v string) string { return strings.ReplaceAll(v, "${__dirname}", b.Dir) }
-			def := map[string]any{"command": here(b.Command)}
+			def := obj{{"command", here(b.Command)}}
 			if b.Args != nil {
 				args := make([]string, len(b.Args))
 				for i, a := range b.Args {
 					args[i] = here(a)
 				}
-				def["args"] = args
+				def = append(def, jsonField{"args", args})
 			}
 			if len(b.Env) > 0 {
 				env := map[string]string{}
 				for k, v := range b.Env {
 					env[k] = here(v)
 				}
-				def["env"] = env
+				def = append(def, jsonField{"env", env})
 			}
-			def["pluginEndpointTemplated"] = true
-			servers[b.Server] = def
+			servers = append(servers, jsonField{b.Server, append(def, jsonField{"pluginEndpointTemplated", true})})
 			continue
 		}
-		servers[strings.TrimPrefix(s.Name, prefix)] = s.Unexpanded
+		servers = append(servers, jsonField{strings.TrimPrefix(s.Name, prefix), rootPlaceholder(s.Unexpanded, p.Dir)})
 	}
+	var out []jsonField
 	if len(servers) > 0 {
-		row["mcpServers"], row["mcpServerNamespace"] = servers, p.Name
+		out = append(out, jsonField{"mcpServers", servers}, jsonField{"mcpServerNamespace", p.Name})
 	}
 	if hasConfig {
-		row["hasUserConfig"] = true
+		out = append(out, jsonField{"hasUserConfig", true})
 	}
+	return out
+}
+
+// rootPlaceholder writes a server definition with the plugin's folder
+// as ${CLAUDE_PLUGIN_ROOT} again (Claude Code 2.1.358 lists the
+// definition as the plugin wrote it; the loader has replaced the
+// placeholder by then, so a folder path the plugin spelt out is shown as
+// the placeholder too).
+func rootPlaceholder(def any, dir string) any {
+	b := plainJSON(def)
+	esc := plainJSON(dir)
+	return json.RawMessage(bytes.ReplaceAll(b, esc[1:len(esc)-1], []byte("${CLAUDE_PLUGIN_ROOT}")))
 }
 
 // builtinsLeftOn are the built-ins `plugin disable --all` leaves alone:
@@ -705,10 +858,18 @@ func (c *cli) details(args []string) int {
 		}
 	}
 	if p == nil {
-		return c.fail("Plugin %q not found. Run `sxh plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.", spec)
+		// Claude Code 2.1.358 (live): on stdout, without a mark.
+		fmt.Fprintf(c.out, "Plugin %q not found. Run `sxh plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.\n", spec)
+		return 1
 	}
 	w := c.out
-	fmt.Fprintf(w, "%s %s\n", p.Name, p.Version)
+	// Claude Code 2.1.358 (live): the name alone when the manifest gives
+	// no version.
+	if p.Version == "" || p.Version == "unknown" {
+		fmt.Fprintln(w, p.Name)
+	} else {
+		fmt.Fprintf(w, "%s %s\n", p.Name, p.Version)
+	}
 	if p.Description != "" {
 		fmt.Fprintf(w, "  Description: %s\n", p.Description)
 	}
@@ -735,6 +896,11 @@ func (c *cli) details(args []string) int {
 	}
 	// The table lists skills, then agents, then commands.
 	for _, s := range p.Commands {
+		// Claude Code 2.1.358 (live) lists the commands of the commands
+		// folder itself, not those of its sub-folders.
+		if strings.Count(s.Name, ":") > 1 {
+			continue
+		}
 		short := s.Name[strings.LastIndex(s.Name, ":")+1:]
 		skillNames = append(skillNames, short)
 		comps = append(comps, comp{short, tokens(s.Name + ": " + s.Description), tokens(s.Body)})
@@ -779,7 +945,11 @@ func (c *cli) details(args []string) int {
 			fmt.Fprintf(w, "  %-*s  %9s  %9s\n", width, cp.name, cost(cp.always), cost(cp.onUse))
 		}
 	}
-	fmt.Fprint(w, "\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n")
+	// Without components the report ends at the always-on line
+	// (Claude Code 2.1.358, live).
+	if len(comps) > 0 {
+		fmt.Fprint(w, "\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n")
+	}
 	return 0
 }
 
@@ -929,69 +1099,97 @@ func (c *cli) restoreSetAside(args []string) int {
 	return 0
 }
 
-// jsonResult runs a command given --json the way Claude Code reports
-// it: one line {"command", "outcome", …, "message"} on stdout. instead
-// marks the commands whose line replaces the human message (install,
-// uninstall, enable, disable, update); the marketplace commands print
-// it after their output.
-func (c *cli) jsonResult(command string, args []string, instead bool, run func([]string) int) int {
-	var o opts
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if a == "--json" {
-			o.bools = map[string]bool{"json": true}
-		}
-	}
+// jsonResult runs a command given --json the way Claude Code 2.1.358
+// reports it (live, docs/cc-parity/captures/cc-2.1.358/extensions-cli):
+// one line on stdout in place of the human output, then, for a failure,
+// the human message on stderr as without --json. The members are
+// "command", "outcome", what the command resolved (the plugin as typed,
+// "pluginId", "scope", the marketplace's name), "message" (the lines of a
+// success joined, or the error without its "Failed to …" lead),
+// "failureCode" and what goes with it. A usage error (an unknown scope)
+// prints no line.
+func (c *cli) jsonResult(command string, args []string, _ bool, run func([]string) int) int {
+	asJSON := false
 	pos := []string{}
 	for i, a := range args {
 		if a == "--" {
 			pos = args[i+1:]
 			break
 		}
+		if a == "--json" {
+			asJSON = true
+		}
 	}
-	if o.bools == nil || (command == "marketplace-update" && len(pos) == 0) {
+	if !asJSON {
 		return run(args)
 	}
-	out := c.out
-	if instead {
-		c.out = io.Discard
-	}
+	out, errOut := c.out, c.err
+	var held bytes.Buffer
+	c.out, c.err = io.Discard, &held
 	code := run(args)
-	c.out = out
-	fields := []jsonField{{"command", command}}
+	c.out, c.err = out, errOut
+	defer func() { _, _ = errOut.Write(held.Bytes()) }()
+	if c.plain {
+		return code
+	}
 	target := ""
 	if len(pos) > 0 {
 		target = pos[0]
 	}
-	marketplace := strings.HasPrefix(command, "marketplace-")
-	if marketplace && target != "" {
-		fields = append(fields, jsonField{"marketplace", target})
-	}
+	fields := []jsonField{{"command", command}}
+	add := func(k string, v any) { fields = append(fields, jsonField{k, v}) }
+	failed := code != 0
 	outcome := "ok"
-	if code != 0 {
+	if failed {
 		outcome = "failed"
 	}
-	fields = append(fields, jsonField{"outcome", outcome})
-	if !marketplace {
-		if target != "" {
-			name, _ := market.SplitID(target)
-			fields = append(fields, jsonField{"plugin", name})
-		} else if command == "disable" {
-			fields = append(fields, jsonField{"all", true})
+	if strings.HasPrefix(command, "marketplace-") {
+		// A failure names the marketplace it was given (never for add,
+		// whose argument is a source) before the outcome.
+		switch {
+		case failed && command != "marketplace-add" && target != "":
+			add("marketplace", target)
+			add("outcome", outcome)
+		case failed:
+			add("outcome", outcome)
+		default:
+			add("outcome", outcome)
+			add("marketplace", c.res.marketplace)
 		}
-		if command == "install" || command == "uninstall" {
-			scope := market.ScopeUser
-			for _, a := range args {
-				if v, ok := strings.CutPrefix(a, "--scope="); ok {
-					scope = v
-				}
-			}
-			fields = append(fields, jsonField{"scope", scope})
+	} else {
+		add("outcome", outcome)
+		if target != "" {
+			add("plugin", target)
+		} else if command == "disable" {
+			add("all", true)
+		}
+		if c.res.pluginID != "" {
+			add("pluginId", c.res.pluginID)
+		}
+		scope := c.res.scope
+		if failed && c.failure != nil && c.failure.Scope != "" {
+			scope = c.failure.Scope
+		}
+		if scope != "" {
+			add("scope", scope)
+		}
+		if c.res.keptData != nil && !failed {
+			add("keptData", *c.res.keptData)
 		}
 	}
-	fields = append(fields, jsonField{"message", c.last})
+	msg := c.last
+	if !failed && len(c.said) > 0 {
+		msg = strings.Join(c.said, "\n")
+	}
+	add("message", msg)
+	if failed && c.failure != nil {
+		if c.failure.Code != "" {
+			add("failureCode", c.failure.Code)
+		}
+		for _, f := range c.failure.More {
+			add(f.Key, f.Value)
+		}
+	}
 	fields = append(fields, c.extra...)
 	fmt.Fprintln(c.out, encodeFields(fields))
 	return code
@@ -1002,7 +1200,13 @@ type jsonField struct {
 	value any
 }
 
-// encodeFields writes an object with its members in order.
+// obj is a JSON object with its members in order.
+type obj []jsonField
+
+func (o obj) MarshalJSON() ([]byte, error) { return []byte(encodeFields(o)), nil }
+
+// encodeFields writes an object with its members in order, as
+// JSON.stringify does (no HTML escapes).
 func encodeFields(fields []jsonField) string {
 	var b strings.Builder
 	b.WriteString("{")
@@ -1010,12 +1214,18 @@ func encodeFields(fields []jsonField) string {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		k, _ := json.Marshal(f.key)
-		v, _ := json.Marshal(f.value)
-		b.Write(k)
+		b.Write(plainJSON(f.key))
 		b.WriteString(":")
-		b.Write(v)
+		b.Write(plainJSON(f.value))
 	}
 	b.WriteString("}")
 	return b.String()
+}
+
+func plainJSON(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return bytes.TrimRight(buf.Bytes(), "\n")
 }

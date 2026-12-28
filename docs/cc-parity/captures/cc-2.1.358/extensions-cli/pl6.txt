@@ -1,0 +1,204 @@
+$ claude plugin marketplace add ./mk
+Adding marketplace…✔ Successfully added marketplace: localmk (declared in user settings)
+[exit 0]
+$ claude plugin install delta@localmk
+Installing plugin "delta@localmk"...✔ Successfully installed plugin: delta@localmk (scope: user) (+ 2 dependencies: alpha, zeta)
+[exit 0]
+$ claude plugin install epsilon
+Installing plugin "epsilon"...✔ Successfully installed plugin: epsilon@localmk (scope: user)
+[exit 0]
+$ claude plugin disable alpha
+✘ Failed to disable plugin "alpha": alpha is still required by delta, epsilon. Disable those plugins first, or disable everything together: claude plugin disable delta@localmk && claude plugin disable epsilon@localmk && claude plugin disable alpha@localmk
+[exit 1]
+$ claude plugin disable alpha --json
+{"command":"disable","outcome":"failed","plugin":"alpha","message":"alpha is still required by delta, epsilon. Disable those plugins first, or disable everything together: claude plugin disable delta@localmk && claude plugin disable epsilon@localmk && claude plugin disable alpha@localmk","failureCode":"required_by_dependents","reverseDependents":["delta","epsilon"],"disableFirst":["delta@localmk","epsilon@localmk"]}
+✘ Failed to disable plugin "alpha": alpha is still required by delta, epsilon. Disable those plugins first, or disable everything together: claude plugin disable delta@localmk && claude plugin disable epsilon@localmk && claude plugin disable alpha@localmk
+[exit 1]
+$ claude plugin disable delta
+✔ Successfully disabled plugin: delta (scope: user)
+[exit 0]
+$ claude plugin disable epsilon
+✔ Successfully disabled plugin: epsilon (scope: user)
+[exit 0]
+$ claude plugin disable alpha
+✔ Successfully disabled plugin: alpha (scope: user)
+[exit 0]
+$ claude plugin disable zeta
+✔ Successfully disabled plugin: zeta (scope: user)
+[exit 0]
+$ claude plugin enable delta
+✔ Successfully enabled plugin: delta (scope: user) (also enabled 2 dependencies: alpha, zeta)
+[exit 0]
+$ claude plugin enable delta --json
+{"command":"enable","outcome":"failed","plugin":"delta","message":"Plugin \"delta\" is already enabled","failureCode":"already_in_goal_state","alreadyInGoalState":true}
+✘ Failed to enable plugin "delta": Plugin "delta" is already enabled
+[exit 1]
+$ claude plugin disable delta
+✔ Successfully disabled plugin: delta (scope: user)
+[exit 0]
+$ claude plugin disable alpha
+✔ Successfully disabled plugin: alpha (scope: user)
+[exit 0]
+$ claude plugin enable epsilon
+✔ Successfully enabled plugin: epsilon (scope: user) (also enabled 1 dependency: alpha)
+[exit 0]
+$ claude plugin update alpha@localmk --json
+{"command":"update","outcome":"ok","plugin":"alpha@localmk","pluginId":"alpha@localmk","scope":"user","message":"Plugin \"alpha\" updated from 1.2.3 to 1.4.0 for scope user. Restart to apply changes.","updateOutcome":"updated","oldVersion":"1.2.3","newVersion":"1.4.0"}
+[exit 0]
+$ claude plugin update alpha@nomk
+Checking for updates for plugin "alpha@nomk"…
+✘ Failed to update plugin "alpha@nomk": Plugin "alpha" not found
+[exit 1]
+$ claude plugin update nope@localmk
+Checking for updates for plugin "nope@localmk"…
+✘ Failed to update plugin "nope@localmk": Plugin "nope" not found
+[exit 1]
+$ claude plugin update nope@nomk
+Checking for updates for plugin "nope@nomk"…
+✘ Failed to update plugin "nope@nomk": Plugin "nope" not found
+[exit 1]
+$ claude plugin uninstall alpha
+✔ Successfully uninstalled plugin: alpha (scope: user) — warning: required by epsilon
+[exit 0]
+$ claude plugin uninstall alpha@nomk
+✘ Failed to uninstall plugin "alpha@nomk": Plugin "alpha@nomk" not found in installed plugins
+[exit 1]
+$ claude plugin uninstall zeta --json
+{"command":"uninstall","outcome":"ok","plugin":"zeta","pluginId":"zeta@localmk","scope":"user","keptData":false,"message":"Successfully uninstalled plugin: zeta (scope: user)"}
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "delta@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": false,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/delta/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/delta",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T16:59:28.411Z",
+    "lastUpdated": "2026-12-28T16:59:28.411Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "epsilon@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/epsilon/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/epsilon",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T16:59:29.436Z",
+    "lastUpdated": "2026-12-28T16:59:29.436Z",
+    "errors": [
+      "Dependency \"alpha@localmk\" is not installed — run `claude plugin install alpha@localmk`, or check that its marketplace is added"
+    ],
+    "errorDetails": [
+      {
+        "type": "dependency-unsatisfied",
+        "plugin": "epsilon",
+        "dependency": "alpha@localmk",
+        "cause": "not-found"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin prune --dry-run
+Nothing to prune (no auto-installed plugins at user scope).
+[exit 0]
+--- /home/user/tmp/parity-ext-area1/h/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "delta@localmk": [
+      {
+        "scope": "user",
+        "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/delta/1.0.0",
+        "version": "1.0.0",
+        "installedAt": "T",
+        "lastUpdated": "T",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugins/delta"
+        }
+      }
+    ],
+    "epsilon@localmk": [
+      {
+        "scope": "user",
+        "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/epsilon/1.0.0",
+        "version": "1.0.0",
+        "installedAt": "T",
+        "lastUpdated": "T",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugins/epsilon"
+        }
+      }
+    ]
+  }
+}

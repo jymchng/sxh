@@ -127,6 +127,10 @@ func schemaIssues(keys map[string]json.RawMessage) []Finding {
 		case "pathOrObject":
 			if typ != "string" && typ != "array" && typ != "object" {
 				add(k, "Invalid input")
+			} else if k == "mcpServers" && typ == "object" && !inlineServersValid(raw) {
+				// Claude Code 2.1.358 (live): a server that breaks the
+				// schema fails the member as a whole.
+				add(k, "Invalid input")
 			}
 		case "pathOrArray":
 			if typ != "string" && typ != "array" {
@@ -135,6 +139,12 @@ func schemaIssues(keys map[string]json.RawMessage) []Finding {
 		case "paths", "mdPaths":
 			switch typ {
 			case "string":
+				// Claude Code 2.1.358 (live): one agents path names a file.
+				var s string
+				_ = json.Unmarshal(raw, &s)
+				if schemaKind[k] == "mdPaths" && !strings.HasSuffix(s, ".md") {
+					add(k, `Invalid string: must end with ".md"`)
+				}
 			case "array":
 				if schemaKind[k] != "mdPaths" {
 					continue
@@ -152,6 +162,68 @@ func schemaIssues(keys map[string]json.RawMessage) []Finding {
 		}
 	}
 	return out
+}
+
+// inlineServersValid reports whether the servers of an inline
+// "mcpServers" object have members of the schema's types (the command, the
+// address, the arguments and the string maps).
+func inlineServersValid(raw json.RawMessage) bool {
+	var servers map[string]json.RawMessage
+	if json.Unmarshal(raw, &servers) != nil {
+		return false
+	}
+	for _, s := range servers {
+		var m map[string]json.RawMessage
+		if zodType(s) != "object" || json.Unmarshal(s, &m) != nil {
+			return false
+		}
+		for _, k := range []string{"command", "url", "type"} {
+			if v, ok := m[k]; ok && zodType(v) != "string" {
+				return false
+			}
+		}
+		if v, ok := m["args"]; ok {
+			var list []string
+			if json.Unmarshal(v, &list) != nil {
+				return false
+			}
+		}
+		for _, k := range []string{"env", "headers"} {
+			if v, ok := m[k]; ok {
+				var rec map[string]string
+				if json.Unmarshal(v, &rec) != nil {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// ManifestLoadProblems reads a plugin.json as Claude Code 2.1.358 does
+// when it installs the plugin (live): syntax is the JSON error of a file
+// that is not JSON, issues the schema's errors ("<member>: <message>").
+// A malformed "author" is not one: the plugin loads without it.
+func ManifestLoadProblems(file string) (syntax string, issues []string) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", nil
+	}
+	keys := map[string]json.RawMessage{}
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		var top any
+		if json.Unmarshal(raw, &top) != nil {
+			return jsonSyntaxMessage(raw, err), nil
+		}
+		return "", []string{"manifest must be an object"}
+	}
+	for _, f := range schemaIssues(keys) {
+		if f.Path == "author" || strings.HasPrefix(f.Path, "author.") {
+			continue
+		}
+		issues = append(issues, f.Path+": "+f.Message)
+	}
+	return "", issues
 }
 
 // didYouMean are the fields Claude Code suggests for a misspelt one.
@@ -287,7 +359,7 @@ type pathField struct {
 
 // pathFields are checked in Claude Code's order.
 var pathFields = []pathField{
-	{field: "commands", ext: ".md"}, {field: "hooks", indexed: true}, {field: "agents"}, {field: "skills"},
+	{field: "commands", ext: ".md"}, {field: "hooks", indexed: true}, {field: "agents", indexed: true}, {field: "skills"},
 	{field: "outputStyles", ext: ".md"}, {field: "themes"}, {field: "monitors"}, {field: "lspServers"},
 	{field: "workflows", ext: ".js"}, {field: "types"}, {field: "mcpServers"},
 }
@@ -394,7 +466,9 @@ func jsonSyntaxMessage(b []byte, err error) string {
 	}
 	switch {
 	case strings.HasSuffix(msg, "looking for beginning of object key string"):
-		if char == "}" {
+		// After a comma a name must follow; after the opening brace the
+		// object may also end (Claude Code 2.1.358, live, both).
+		if prev := bytes.TrimRight(b[:off], " \t\r\n"); char == "}" || len(prev) > 0 && prev[len(prev)-1] == ',' {
 			return "JSON Parse error: Property name must be a string literal"
 		}
 		return "JSON Parse error: Expected '}'"

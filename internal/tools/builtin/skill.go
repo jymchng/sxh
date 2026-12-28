@@ -3,7 +3,6 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -111,7 +110,8 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}
 	a.Name = strings.TrimPrefix(strings.TrimSpace(a.Name), "/")
 	if a.Name == "" {
-		return tools.Result{}, fmt.Errorf("skill is required")
+		// Claude Code 2.1.358 (live).
+		return tools.Result{Output: tools.ToolUseError("Invalid skill format: "), IsError: true}, nil
 	}
 	sk, ok := t.loader.Load(ctx, a.Name, a.Arguments)
 	if !ok {
@@ -129,7 +129,9 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		// Claude Code 2.1.337: the result says the skill launched; its
 		// content follows in the same message.
 		return tools.Result{
-			Output: "Launching skill: " + sk.Name, Followup: sk.Followup,
+			// The name as the model gave it (Claude Code 2.1.358, live: a
+			// skill called by its display name is "launched" under it).
+			Output: "Launching skill: " + a.Name, Followup: sk.Followup,
 			Data: sk.data(),
 		}, nil
 	}
