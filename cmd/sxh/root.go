@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -282,6 +283,14 @@ func attachCommand() *cmdline.Command {
 				fmt.Fprintln(os.Stderr, "Usage: sxh attach <id|name>")
 				return exitError
 			}
+			// With no daemon running the session is still in the store:
+			// the daemon is started first, as Claude Code 2.1.358's
+			// `claude attach <id>` starts its background service and opens
+			// the session (live; before, sxh answered `No session
+			// matching` until something else had started the daemon).
+			if o, err := optionsOf(p.WithParent(), os.Stdout); err == nil {
+				startDaemonForAttach(o)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			sid, startErr, err := cli.ResolveSessionStart(ctx, p.Args[0])
 			cancel()
@@ -304,6 +313,30 @@ func attachCommand() *cmdline.Command {
 			return launch(o)
 		}),
 	}
+}
+
+// ensureDaemon is daemonlink.EnsureDaemon (a test replaces it).
+var ensureDaemon = daemonlink.EnsureDaemon
+
+// startDaemonForAttach starts sxh-daemon when none answers, with the
+// launch's own rules (--no-autostart and the autostart preference keep
+// it off). Errors are left to the launch that follows.
+func startDaemonForAttach(o *options) {
+	socket, dataDir, _ := daemonPaths(config.ResolvePath(o.config), o.socket)
+	if o.noAutostart || !autostartPref(sxhConfigDir()) || launchGate.refused() {
+		return // a launch the version policy refuses starts no daemon
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows := 0
+	_ = ensureDaemon(ctx, daemonlink.AutostartOptions{
+		Socket: socket, DataDir: dataDir, ConfigPath: config.ResolvePath(o.config), ClientID: clientIdentity(),
+		Progress:       func(msg string) { fmt.Fprintln(os.Stderr, msg); rows++ },
+		Upgrade:        true,
+		Version:        version.String(),
+		ProcessWrapper: config.ProcessWrapperSetting(config.ResolvePath(o.config)),
+	})
+	eraseProgressRows(os.Stderr, rows)
 }
 
 func contains(list []string, s string) bool {
