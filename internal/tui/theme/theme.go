@@ -189,6 +189,12 @@ func (s Spec) Merge(o Spec) Spec {
 	if o.BG != nil {
 		s.BG = o.BG
 	}
+	// Bold over dim text is bold alone: in the ANSI themes grey text is
+	// white and dim, and its bold words are white and bold (Claude Code
+	// 2.1.358, live: `Read 1 file` with a bold, not dim, number).
+	if o.Bold && !o.Faint {
+		s.Faint = false
+	}
 	s.Bold = s.Bold || o.Bold
 	s.Faint = s.Faint || o.Faint
 	s.Italic = s.Italic || o.Italic

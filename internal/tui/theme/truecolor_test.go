@@ -222,3 +222,18 @@ func TestThemes256AsClaudeCode(t *testing.T) {
 		t.Errorf("light \"!\" band = %v, want 231", l.Spec(BashMessageBg).BG)
 	}
 }
+
+// Bold over a dim spec is bold alone (the ANSI themes' grey text is dim).
+func TestMergeBoldOverDim(t *testing.T) {
+	th, _ := Builtin("ansi16")
+	got := th.Spec(Subtle).Merge(Spec{Bold: true})
+	if !got.Bold || got.Faint || got.FG != ansi.White {
+		t.Errorf("bold over the dim grey = %+v, want white and bold", got)
+	}
+	if both := (Spec{Faint: true}).Merge(Spec{Bold: true, Faint: true}); !both.Bold || !both.Faint {
+		t.Errorf("an overlay that asks for both keeps both: %+v", both)
+	}
+	if dim := (Spec{Bold: true}).Merge(Spec{Faint: true}); !dim.Bold || !dim.Faint {
+		t.Errorf("dim over bold keeps both: %+v", dim)
+	}
+}
