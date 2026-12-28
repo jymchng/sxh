@@ -79,6 +79,24 @@ func (m *Model) modelOnlyText(name string) string {
 	return ModelOnlyText(skill)
 }
 
+// DisabledSkillText is Claude Code 2.1.358's answer to /name for a skill
+// that skillOverrides turns off (live, capture
+// cc-2.1.358/extensions-runtime, case sk4); skill is the folder's name.
+func DisabledSkillText(skill string) string {
+	return "Skill \"" + skill + "\" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it."
+}
+
+// disabledSkillText is DisabledSkillText for a typed name, "" for any
+// other name.
+func (m *Model) disabledSkillText(name string) string {
+	st := feature[customCmds](m, "custom")
+	skill, ok := st.disabled[name]
+	if !ok {
+		return ""
+	}
+	return DisabledSkillText(skill)
+}
+
 // ModelOnlyText is modelOnlyText for a skill known to be model-only
 // (print mode asks the daemon itself).
 func ModelOnlyText(skill string) string {
@@ -143,6 +161,17 @@ func (m *Model) commandNotice(text string) {
 func (m *Model) unknownCommand(sub composer.Submission) tea.Cmd {
 	name := strings.ToLower(sub.Command)
 	text := m.serviceCommandText(name)
+	off := m.disabledSkillText(name)
+	if off == "" {
+		off = m.disabledSkillText(sub.Command) // as typed: the names keep their case
+	}
+	if off != "" {
+		m.comp.CloseMenu()
+		return m.recordLocalCommand(sub.Command, sub.Args, off, false, func(m *Model) tea.Cmd {
+			m.commandNotice(off)
+			return nil
+		})
+	}
 	if text := m.modelOnlyText(name); text != "" {
 		m.comp.CloseMenu()
 		return m.recordLocalCommand(sub.Command, sub.Args, text, false, func(m *Model) tea.Cmd {

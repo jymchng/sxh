@@ -725,3 +725,22 @@ func TestModStderrLine(t *testing.T) {
 		t.Fatalf("no item: %q", got)
 	}
 }
+
+// TestPrintDisabledSkill: `sxh -p /name` of a skill that skillOverrides
+// turns off is answered by its folder's name, whichever name was typed
+// (Claude Code 2.1.358, live, capture cc-2.1.358/extensions-runtime,
+// case sk4).
+func TestPrintDisabledSkill(t *testing.T) {
+	link := &daemonlink.FakeLink{CallFn: func(method string, _, result any) error {
+		if method != "commands.list" {
+			t.Fatalf("called %s", method)
+		}
+		return json.Unmarshal([]byte(`{"commands":[{"name":"other"}],"disabled":[{"name":"dp","aliases":["deploy-prod"]}]}`), result)
+	}}
+	r := headlessRun{link: link, sid: "ses_1"}
+	for typed, want := range map[string]string{"dp": "dp", "deploy-prod": "dp", "other": "", "nosuch": ""} {
+		if _, _, got := r.customCommand(context.Background(), typed); got != want {
+			t.Errorf("%s: disabled %q, want %q", typed, got, want)
+		}
+	}
+}

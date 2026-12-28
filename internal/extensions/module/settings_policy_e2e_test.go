@@ -221,8 +221,16 @@ func TestSkillOverridesAndShell(t *testing.T) {
 		}
 	}
 	txt := reqText(reqs[1])
-	if !strings.Contains(txt, `Skill manual cannot be used with Skill tool due to disable-model-invocation`) || !strings.Contains(txt, `Unknown skill: gone`) || !strings.Contains(txt, "QUIET-BODY") {
+	// Claude Code 2.1.358 (live, capture cc-2.1.358/extensions-runtime,
+	// case sk4): one text for "off" and "user-invocable-only".
+	if !strings.Contains(txt, `Skill manual is disabled for model invocation in skillOverrides settings`) ||
+		!strings.Contains(txt, `Skill gone is disabled for model invocation in skillOverrides settings`) || !strings.Contains(txt, "QUIET-BODY") {
 		t.Fatalf("skill tool results: %s", txt)
+	}
+	// The skill that is off is named for the clients, which answer a
+	// typed /gone themselves.
+	if len(cl.Disabled) != 1 || cl.Disabled[0].Name != "gone" {
+		t.Fatalf("commands.list disabled = %+v", cl.Disabled)
 	}
 
 	// /manual still runs, with its shell expansion replaced.

@@ -276,6 +276,20 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		}
 	}
 	sort.Slice(res.ModelOnly, func(i, j int) bool { return res.ModelOnly[i].Name < res.ModelOnly[j].Name })
+	// The skills skillOverrides turns off: a typed /name is answered,
+	// not sent to the model (Claude Code 2.1.358, live, case sk4).
+	for _, s := range snap.skills {
+		if s.Override == extensions.OverrideOff && !taken[s.Name] {
+			d := dto.CommandInfo{Name: s.Name, Kind: string(extensions.KindSkill), Scope: string(s.Scope), Source: s.Source}
+			for _, a := range s.Aliases {
+				if !taken[a] {
+					d.Aliases = append(d.Aliases, a)
+				}
+			}
+			res.Disabled = append(res.Disabled, d)
+			taken[s.Name] = true
+		}
+	}
 	return res, nil
 }
 

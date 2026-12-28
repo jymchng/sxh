@@ -69,6 +69,11 @@ type CommandsListResult struct {
 	// lists them, and typed as /name they get Claude Code's "This skill
 	// can only be invoked by …" answer, not "Unknown command".
 	ModelOnly []CommandInfo `json:"model_only,omitempty"`
+	// Disabled names the skills that skillOverrides turns off ("off"),
+	// with their other names: typed as /name they get Claude Code's
+	// 'Skill "<name>" is disabled via skillOverrides. …' answer and no
+	// turn (feature disabled_skills).
+	Disabled []CommandInfo `json:"disabled,omitempty"`
 	// CommandRunHooked: a hooks module of the session hooks command.run,
 	// so a built-in command the client runs asks first (commands.render
 	// {builtin}; feature mods_command_run).
