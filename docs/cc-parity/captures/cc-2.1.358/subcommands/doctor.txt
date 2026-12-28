@@ -97,7 +97,7 @@ Daemon settings: none (built-in defaults and environment)
 Daemon: not running (socket /tmp/sxsub/sxh/e9298e19/sxh.sock)
 
 API keys
-- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key 31e4c4d3
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key <hash>
 
 Settings files
 - managed: /etc/sxh/managed-settings.json · not found

@@ -59,7 +59,7 @@ Daemon settings: none (built-in defaults and environment)
 Daemon: not running (socket /tmp/sxsub/doctor/sxh/200f1610/sxh.sock)
 
 API keys
-- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key 543aa801
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key <hash>
 
 Settings files
 - managed: /etc/sxh/managed-settings.json · not found
@@ -134,7 +134,7 @@ Daemon settings: none (built-in defaults and environment)
 Daemon: not running (socket /tmp/sxsub/doctor-extra/sxh/f733a426/sxh.sock)
 
 API keys
-- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key ba5860bb
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key <hash>
 
 Settings files
 - managed: /etc/sxh/managed-settings.json · not found

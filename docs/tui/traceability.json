@@ -7848,5 +7848,41 @@
     "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
     "status": "done",
     "tests": "internal/mcp/mcpcli: TestLoginLogout; internal/mcp: TestSignInWebPage"
+  },
+  "STORE-17": {
+    "impl": "internal/cli/purge.go, selectkey.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "internal/cli: TestPurgeAsksWhichProject, TestPurgeInteractiveList, TestPurgeCountsMemoryAndBackups, TestPurgeAllTakesFoldersWhole, TestPurgeProject"
+  },
+  "STORE-18": {
+    "impl": "internal/cli/purge.go (purgeRecord)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "internal/cli: TestPurgeRecordsWhatIsLeft"
+  },
+  "STORE-19": {
+    "impl": "cmd/sxh/config.go (recordPrintStartup), tui.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrintStartupIsNotCounted"
+  },
+  "LAUNCH-27": {
+    "impl": "internal/cli/tree.go (connectStarting), automode.go; cmd/sxh/config.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "internal/cli: TestConnectStartingStartsTheDaemon, TestAutoModeCritiqueFailure, TestAutoModeCommand; cmd/sxh: TestCliAutostartFollowsThePreference"
+  },
+  "LAUNCH-28": {
+    "impl": "internal/cli/install.go, cccmds.go; internal/cli/cmdline/cmdline.go (Option.Required)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "internal/cli: TestInstallAndUpdate; internal/cli/cmdline: TestRequiredOptionBeforeUnknown"
+  },
+  "LAUNCH-29": {
+    "impl": "internal/cli/doctor.go (updaterLines)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/09-settings-and-configuration.md, \"Second round, subcommands\"); OWN-122",
+    "status": "done",
+    "tests": "internal/cli: TestDoctorUpdaterLines"
   }
 }

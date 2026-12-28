@@ -234,7 +234,7 @@ Proxy: http://127.0.0.1:9
 === auth-status-text [sxh] $ sxh auth status --text
 --- exit 0
 --- stdout
-anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key b3cffeae
+anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key <hash>
 --- stderr
 
 === auth-status-both [claude 2.1.358] $ claude auth status --text --json
@@ -248,7 +248,7 @@ Proxy: http://127.0.0.1:9
 === auth-status-both [sxh] $ sxh auth status --text --json
 --- exit 0
 --- stdout
-anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key c5d0aafc
+anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key <hash>
 --- stderr
 
 === auth-status-extra [claude 2.1.358] $ claude auth status x
