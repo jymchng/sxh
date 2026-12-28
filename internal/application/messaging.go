@@ -9,11 +9,13 @@ package application
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/settings"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -146,12 +148,50 @@ func AsRefusal(err error) (*messaging.Refusal, bool) { return messaging.AsRefusa
 const ConfigHandle = "handle"
 
 // handleOf is a session's messaging handle: its configured handle, else
-// a slug of its title.
+// a slug of its title. A session nobody named (its title is the default
+// `<folder>-<MMDD-HHMM>`) gets Claude Code's derived name instead:
+// `<folder>-<two hex digits>` (2.1.358 live: `/list-agents` in a folder
+// `zqparity` says `This session: zqparity-e4 [15f702]`, and
+// sessions/<pid>.json has `"name":"zqparity-e4","nameSource":"derived"`;
+// the digits could not be traced to the session id, the pid or the ids
+// of .claude.json). sxh takes them from the session id, or from the
+// first session of a chain of /clears, so the name stays over a /clear
+// as it does there.
 func handleOf(s *session.Session) string {
 	if h := s.Config[ConfigHandle]; h != "" {
 		return h
 	}
+	if base, ok := defaultNamed(s); ok {
+		seed := s.Metadata[session.MetaPeerSeed]
+		if seed == "" {
+			seed = s.ID
+		}
+		sum := sha256.Sum256([]byte(seed))
+		if h := messaging.Slug(base + "-" + hex.EncodeToString(sum[:1])); messaging.ValidHandle(h) == nil {
+			return h
+		}
+	}
 	return messaging.Slug(s.Name)
+}
+
+// defaultNamed reports a session whose title is the one a client gives
+// a session nobody named, `<folder>-<MMDD-HHMM>`
+// (daemonlink.DefaultSessionName), and that folder name.
+func defaultNamed(s *session.Session) (string, bool) {
+	if s.Metadata[session.MetaNameSource] == session.NameSourceUser || s.WorkspacePath == "" {
+		return "", false
+	}
+	base := filepath.Base(filepath.Clean(s.WorkspacePath))
+	rest, ok := strings.CutPrefix(s.Name, base+"-")
+	if !ok || base == "" || len(rest) != len("0102-1504") || rest[4] != '-' {
+		return "", false
+	}
+	for i, c := range rest {
+		if i != 4 && (c < '0' || c > '9') {
+			return "", false
+		}
+	}
+	return base, true
 }
 
 // validateHandle checks session.configure handle: well formed and not

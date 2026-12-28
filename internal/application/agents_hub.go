@@ -551,6 +551,13 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 			continue
 		}
 		seen[s.ID] = true
+		if c.Relation == messaging.RelationOther && m.factsOf(ctx, s, d).Cleared {
+			// Left with /clear and not run since: Claude Code lists no
+			// such session (2.1.358 live: /list-agents after a /clear
+			// says `No subagents, teammates or other Claude sessions`),
+			// its process has one conversation at a time.
+			continue
+		}
 		p := peerOf(s, c.Relation)
 		if lead != nil && s.ID == lead.SessionID {
 			p.TeamLead, p.TeammateName = true, lead.Name
@@ -608,7 +615,9 @@ func markRefs(p *Peers) {
 		ids[k][e.SessionID] = true
 	}
 	for _, e := range rows {
-		if len(ids[key(e)]) > 1 {
+		// Self always: Claude Code 2.1.358 writes `This session:
+		// ws-71 [1b2b3a]` with no other session listed.
+		if len(ids[key(e)]) > 1 || e == &p.Self {
 			e.Ref = messaging.Ref(e.SessionID)
 		}
 	}
