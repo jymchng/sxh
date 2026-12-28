@@ -118,3 +118,28 @@ func TestFilesReadInKeptMessages(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// The compaction prompt stands before the system messages that end the
+// conversation (Claude Code 2.1.358, live: the summary request of
+// auto-compact-kept edits ends "…tool result, prompt" and then the
+// system message "The user hasn't heard from you in a while. …").
+func TestForkSummaryPromptBeforeTrailingSystemMessages(t *testing.T) {
+	text := func(role providers.Role, s string) providers.Message {
+		return providers.Message{Role: role, Blocks: []providers.ContentBlock{providers.TextBlock{Text: s}}}
+	}
+	msgs := []providers.Message{text(providers.RoleUser, "go"), text(providers.RoleAssistant, "ok"), text(providers.RoleUser, "more"),
+		text(providers.RoleSystem, "The user hasn't heard from you in a while.")}
+	r := BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs}, "sys", nil, nil, "", providers.PromptCache{})
+	if n := len(r.Messages); n != 5 || r.Messages[3].Role != providers.RoleUser || !strings.HasPrefix(r.Messages[3].Text(), ForkSummaryMarker) || r.Messages[4].Role != providers.RoleSystem {
+		t.Fatalf("%d messages: %+v", len(r.Messages), r.Messages)
+	}
+	if len(msgs) != 4 {
+		t.Fatal("the conversation was changed")
+	}
+	// Nothing but the prompt after a conversation that ends with the
+	// model's or the user's words.
+	r = BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs[:2]}, "sys", nil, nil, "", providers.PromptCache{})
+	if n := len(r.Messages); n != 3 || !strings.HasPrefix(r.Messages[2].Text(), ForkSummaryMarker) {
+		t.Fatalf("%+v", r.Messages)
+	}
+}
