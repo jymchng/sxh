@@ -63,3 +63,29 @@ func TestEffortOfFamilyRowModel(t *testing.T) {
 		t.Fatalf("the slider is not on medium:\n%s\n%s", bar, names)
 	}
 }
+
+// Claude Code 2.1.358, live (OWN-122): "/model nonsense" records the
+// switch and, under it, that the model is not recognized; nothing is
+// added to the warning row.
+func TestModelSwitchToUnknownModelSaysSoInTheRecord(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		familyModels(l)
+		l.Respond("session.configure", map[string]any{})
+	}), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
+	levels := []string{"low", "medium", "high", "xhigh", "max"}
+	f.link.Respond("model.list", map[string]any{
+		"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-6"},
+		"models": []map[string]any{{"provider": "anthropic", "model": "opus", "display": "Opus", "resolved": "claude-opus-5-6", "source": "alias",
+			"supports_effort": true, "effort_levels": levels, "aliases": []string{"opus"}, "default": true}},
+		"effort_levels": levels,
+		"session":       map[string]any{"provider": "anthropic", "model": "nonsense", "assumed_context_window": 1000000},
+	})
+	before := len(f.m.o.Warnings)
+	f.command("/model nonsense")
+	wantRecord(t, f, "model", "nonsense", "Set model to `nonsense` and saved as your default for new sessions\n"+
+		`sxh doesn't recognize the model "nonsense", so it assumes a context window of 1m tokens. Update sxh, or see `+
+		"https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.", "", false)
+	if len(f.m.o.Warnings) != before {
+		t.Fatalf("warning row: %q", f.m.o.Warnings)
+	}
+}

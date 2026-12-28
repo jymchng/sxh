@@ -78,6 +78,18 @@ func localCommandOf(it *state.Item) localCommand {
 	return c
 }
 
+// clearRecord reports the record of a /clear that worked. Claude Code
+// 2.1.358 keeps it in the new session for the model and draws no row
+// for it: the screen after /clear is the banner and nothing else (live,
+// 2026-12-28, captures/cc-2.1.358/slash-dialogs/clear-*.txt; 2.1.351
+// still drew "❯ /clear").
+func (c localCommand) clearRecord() bool {
+	if c.Command != "clear" || c.Retry != nil || c.Notice != "" || c.Stderr != nil {
+		return false
+	}
+	return c.Stdout == nil || strings.TrimSpace(*c.Stdout) == ""
+}
+
 // line is the command as typed: "/export notes".
 func (c localCommand) line() string {
 	return strings.TrimSpace("/" + c.Command + " " + c.Args)
@@ -466,11 +478,15 @@ func (m *Model) localCommandLiveRows(w int) []string {
 	}
 	c := transcript.RenderCtx{S: m.s, W: w, O: m.trOptions()}
 	var out []string
-	for i, r := range st.recs {
-		if i > 0 {
+	for _, r := range st.recs {
+		rows := localCommandBlock(r.cmd, c)
+		if len(rows) == 0 {
+			continue
+		}
+		if len(out) > 0 {
 			out = append(out, "")
 		}
-		out = append(out, localCommandBlock(r.cmd, c)...)
+		out = append(out, rows...)
 	}
 	return out
 }
@@ -513,6 +529,9 @@ func styleMatches(th *theme.Theme, re *regexp.Regexp, line string) string {
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
 func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
+	if lc.clearRecord() {
+		return nil
+	}
 	if lc.Retry != nil {
 		switch {
 		case lc.Retry.Hidden:
