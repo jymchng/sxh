@@ -346,51 +346,41 @@ func (d *SetupChoice) Placement() Placement       { return Pane }
 func (d *SetupChoice) Modal() bool                { return true }
 func (d *SetupChoice) Contexts() []keymap.Context { return []keymap.Context{keymap.Select} }
 func (d *SetupChoice) HandleKey(_ Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	text := msg.Text
-	if text == "" && msg.Keystroke() == "space" {
-		text = " "
-	}
-	if cmd, ok := d.typed(text, msg); ok {
-		return true, cmd
+	if msg.Text == " " || msg.Keystroke() == "space" {
+		d.space()
 	}
 	return true, nil
 }
 
-// typed handles a character typed at a typeThrough question as Claude
-// Code 2.1.358 does (live): a letter, a digit or a sign closes it with no
-// answer recorded and is typed into the prompt ("/" opens the command
+// ClosesOnTyping implements TypedCloser for a typeThrough question, as
+// Claude Code 2.1.358 (live): a letter, a digit or a sign closes it with
+// no answer recorded and is typed into the prompt ("/" opens the command
 // menu); Space keeps it and changes the hint, and is typed into the
 // prompt with the character that closes the question ("❯  jx").
-func (d *SetupChoice) typed(text string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if !d.typeThrough || d.sent {
-		return nil, false
-	}
-	if text == " " || text == "space" {
-		d.waiting = true
-		d.spaces++ // typed into the prompt once the question closes
-		return nil, true
-	}
-	r := []rune(text)
-	if len(r) != 1 || r[0] < 0x20 || r[0] == 0x7f {
-		return nil, false
+func (d *SetupChoice) ClosesOnTyping(msg tea.KeyPressMsg) (string, bool) {
+	if !d.typeThrough || d.sent || strings.TrimSpace(msg.Text) == "" {
+		return "", false
 	}
 	d.sent = true
-	if msg.Text == "" {
-		msg = tea.KeyPressMsg{Code: r[0], Text: text}
+	return strings.Repeat(" ", d.spaces), true
+}
+
+// space notes a Space at a typeThrough question; false for any other.
+func (d *SetupChoice) space() bool {
+	if !d.typeThrough || d.sent {
+		return false
 	}
-	cmds := []tea.Cmd{Close(d.id, "")}
-	for i := 0; i < d.spaces; i++ {
-		cmds = append(cmds, func() tea.Msg { return tea.KeyPressMsg{Code: ' ', Text: " "} })
-	}
-	return tea.Sequence(append(cmds, func() tea.Msg { return msg })...), true
+	d.waiting = true
+	d.spaces++ // typed into the prompt once the question closes
+	return true
 }
 func (d *SetupChoice) Sync(Env, state.Change) tea.Cmd { return nil }
 func (d *SetupChoice) Height(env Env, w int) int      { return len(d.View(env, w, 1<<20)) }
 
 // HandleAction implements Dialog.
 func (d *SetupChoice) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if cmd, ok := d.typed(key, tea.KeyPressMsg{}); ok {
-		return true, cmd
+	if (key == "space" || key == " ") && d.space() {
+		return true, nil
 	}
 	if d.sent || (d.sel.HideIndexes && digitKey(key)) {
 		return true, nil

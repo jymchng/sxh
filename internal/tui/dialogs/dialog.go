@@ -100,7 +100,9 @@ type CloseMsg struct {
 // own could be overtaken by the next one, and a burst of text reached
 // the prompt with its letters in another order.
 type TypedCloser interface {
-	ClosesOnTyping() bool
+	// ClosesOnTyping reports whether the key closes the dialog, and the
+	// text that goes to the prompt before the key's own.
+	ClosesOnTyping(msg tea.KeyPressMsg) (before string, ok bool)
 }
 
 // TypedText reports a key that types text.

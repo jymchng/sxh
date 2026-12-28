@@ -102,7 +102,7 @@ func TestAutoDefaultNudge(t *testing.T) {
 	}
 	ty.key("j")
 	ty.key("x")
-	if s := ty.screen(); strings.Contains(s, "Make auto mode") || !strings.Contains(s, "❯  jx") {
+	if s := ty.screen(); strings.Contains(s, "Make auto mode") || !strings.Contains(s, "❯\u00a0 jx") {
 		t.Fatalf("typed through:\n%s", s)
 	}
 	if len(ty.link.CallsTo("settings.update")) != 0 || ty.m.prefs.Bool(prefs.SeenAutoDefaultNudge, false) {
@@ -115,5 +115,19 @@ func TestAutoDefaultNudge(t *testing.T) {
 	feature[autoDefaultUI](h.m, "auto_default_nudge").done = false
 	if h.m.autoDefaultNudge(); strings.Contains(h.screen(), "Make auto mode") {
 		t.Fatal("asked again")
+	}
+}
+
+// Text typed in one burst over the question reaches the prompt in its
+// order: the question closes and the key is handled in one step (the
+// rewind menu shuffled such text when each key was a message of its own).
+func TestAutoDefaultNudgeKeepsTheOrderOfABurst(t *testing.T) {
+	f := nudgeFixture(t, "default")
+	for _, r := range "  config" {
+		// No message a key returns is delivered before the next key.
+		f.m.handleKey(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	if s := f.screen(); !strings.Contains(s, "❯\u00a0  config") {
+		t.Fatalf("typed over the question:\n%s", s)
 	}
 }

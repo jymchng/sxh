@@ -960,11 +960,11 @@ func renderOrphanResult(it *state.Item, c RenderCtx) []string {
 	return fitLines(outputRows(out, isErr, c), c.W)
 }
 
-// fitStrings truncates pre-rendered lines to w cells.
+// fitStrings truncates pre-rendered (styled) lines to w cells.
 func fitStrings(ls []string, w int) []string {
 	for i, l := range ls {
 		if term.Width(l) > w {
-			ls[i] = sline{{text: l, raw: true}}.truncate(w)
+			ls[i] = term.TruncateWith(l, w, "") // keeps the resets after the cut
 		}
 	}
 	return ls

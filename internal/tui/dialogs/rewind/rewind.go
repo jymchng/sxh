@@ -223,7 +223,7 @@ func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 // ClosesOnTyping: Claude Code 2.1.349 (D349-14) closes the rewind menu on
 // typed text ("j" and "k" too), which goes into the prompt instead of
 // being lost or moving the selection.
-func (p *Picker) ClosesOnTyping() bool { return true }
+func (p *Picker) ClosesOnTyping(tea.KeyPressMsg) (string, bool) { return "", true }
 
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 

@@ -1,5 +1,5 @@
 [38;5;153m────────────────────────────────────────[m
- [38;5;231mBash command[m
+ [1;38;5;153mBash command[m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
  python -m pytest -q --cov=calc
   --cov-report=term-missing tests/
