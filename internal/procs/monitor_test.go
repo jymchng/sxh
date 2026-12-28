@@ -173,9 +173,8 @@ func TestMonitorCapsLinesAndShowsCount(t *testing.T) {
 	if !strings.Contains(in, "<event>row 0\nrow 1\nrow 2\nrow 3\nrow 4\n...(truncated)</event>") || strings.Contains(in, "row 5") {
 		t.Fatalf("capped input:\n%s", in)
 	}
-	if !strings.Contains(in, mon.ProcessID) {
-		t.Fatalf("the input must point at the full log:\n%s", in)
-	}
+	// Claude Code 2.1.358 names no file for what was cut; the log keeps
+	// every line (below).
 	ev := h.store.eventsOf(EventMonitorEvent)
 	if len(ev) != 1 || ev[0].Payload["truncated"] != 8 || len(ev[0].Payload["lines"].([]string)) != 5 {
 		t.Fatalf("event: %v", ev)

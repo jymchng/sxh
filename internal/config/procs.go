@@ -74,7 +74,7 @@ type Monitors struct {
 	DefaultDeadline Duration `json:"default_deadline"` // default 5m
 	MaxDeadline     Duration `json:"max_deadline"`     // default 30m (DefaultMonitorMaxDeadline)
 	BatchWindow     Duration `json:"batch_window"`     // default 200ms
-	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
+	MaxLines        int      `json:"max_lines"`        // lines per event, default 3000
 	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
 	// WSAllowPrivate lets WebSocket monitors connect to private,
 	// loopback and link-local addresses (default false: refused).
