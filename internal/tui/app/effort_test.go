@@ -3,10 +3,12 @@ package app
 import (
 	tea "charm.land/bubbletea/v2"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -308,5 +310,28 @@ func TestHeaderNamesEffortSwitch(t *testing.T) {
 	}
 	if !strings.Contains(head(f), " with medium effort · API Usage Billing") {
 		t.Fatalf("header after the change:\n%s", head(f))
+	}
+}
+
+// TestHelpEffortKeysHintSwitch: the ? panel lists "shift+↑/↓ to change
+// effort" only with SXH_HELP_EFFORT_KEYS (Claude Code's
+// tengu_velvety_kay), between "to cycle modes" and "to see full
+// transcript" as there.
+func TestHelpEffortKeysHintSwitch(t *testing.T) {
+	const hint = "shift+↑/↓ to change effort"
+	entries := func() []string {
+		f := newFixtureWith(t, fixtureOpts{})
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		return dialogs.ShortcutEntries(f.m.env())
+	}
+	t.Setenv(envHelpEffortKeys, "")
+	if es := entries(); slices.ContainsFunc(es, func(e string) bool { return strings.Contains(e, "to change effort") }) {
+		t.Fatalf("hint listed without the switch: %q", es)
+	}
+	t.Setenv(envHelpEffortKeys, "1")
+	es := entries()
+	i := slices.Index(es, hint)
+	if i < 1 || i+1 >= len(es) || !strings.HasSuffix(es[i-1], "to cycle modes") || !strings.HasSuffix(es[i+1], "to see full transcript") {
+		t.Fatalf("hint at %d of %q", i, es)
 	}
 }

@@ -403,7 +403,19 @@ func effortKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) 
 	return m.stepEffort(dir), true
 }
 
+// The ? panel's hint of the effort keys, "shift+↑/↓ to change effort",
+// third in the middle column: Claude Code 2.1.358 lists it under its
+// server flag tengu_velvety_kay (off in the binary;
+// docs/cc-parity/captures/cc-2.1.358/flags/terminal.diff).
+// SXH_HELP_EFFORT_KEYS=1 lists it in sxh.
+const (
+	gateEffortKeysHint = "tui:effort_keys_hint"
+	envHelpEffortKeys  = "SXH_HELP_EFFORT_KEYS"
+)
+
 func init() {
+	keymap.RegisterHint(keymap.Hint{Keys: "shift+↑/↓", Text: "to change effort", Feature: gateEffortKeysHint, Order: 225})
+	clientGates[gateEffortKeysHint] = func(*Model) bool { return envx.Truthy(envHelpEffortKeys) }
 	RegisterKeyHook(effortKeys)
 	RegisterFrameHook(func(m *Model) tea.Cmd { return m.effortNoticeFrame() })
 	RegisterDeadlineHook(func(m *Model) time.Time {
