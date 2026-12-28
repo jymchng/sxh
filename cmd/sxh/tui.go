@@ -271,7 +271,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 		}
 	}
 	if p.Has("effort") {
-		o.effort = p.String("effort")
+		o.effort = effortLevel(p.String("effort"))
 	}
 	if p.Has("profile") {
 		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true
@@ -429,13 +429,14 @@ func launch(o *options) int {
 		Upgrade: true, Version: version.String(),
 		ProcessWrapper: config.ProcessWrapperSetting(o.config),
 	}
+	logFrom := daemonLogSize(dataDir)
 	err := daemonlink.EnsureDaemon(ectx, start)
 	ecancel()
 	if err != nil {
 		if launchGate.refused() {
 			return exitError
 		}
-		fmt.Fprintln(os.Stderr, "sxh:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", startFailure(err, logFrom))
 		return exitError
 	}
 	// Started: the "Starting sxh-daemon…" rows go, so the first screen

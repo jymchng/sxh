@@ -456,10 +456,13 @@ func buildProviders(cfg *config.Config, keys *keyStore) (*providers.Registry, er
 				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(name, pc, keys), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
 			}
+			if pc.APIKeyHelper != "" {
+				opts.BearerHelper = pc.HelperKey // also sent as Authorization: Bearer (Claude Code 2.1.358)
+			}
 			if g := newGatewayAuth(cfg, keys); g != nil && pc.GatewaySignIn {
 				// Company sign-in (inferenceIdpOidc): the identity
 				// provider's token is the only credential sent there.
-				opts.APIKey, opts.Key, opts.HeaderHelper = "", g.key(), g.headers
+				opts.APIKey, opts.Key, opts.HeaderHelper, opts.BearerHelper = "", g.key(), g.headers, nil
 				fromEnv := opts.FromEnv
 				opts.FromEnv = func(lookup netx.Lookup) (providers.EnvConfig, error) {
 					ec, err := fromEnv(lookup)

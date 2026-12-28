@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# Generates tests/parity/scenarios/oddcli2.json (OWN-122, second round): -p
+# with flags and values that oddcli does not cover.
+#   python3 scripts/parity/gen-oddcli2.py tests/parity/scenarios
+import json, sys
+out = sys.argv[1]
+W = "{{ws}}"
+P = "parity oddcli2"
+rules = [{"name": "tool", "match": {"prompt": P, "step": 0, "tools": True}, "reply": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "Bash", "input": {"command": "echo hi"}}]}},
+         {"name": "final", "match": {"prompt": P, "tools": True}, "reply": {"content": [{"type": "text", "text": "{\"answer\": 42}"}]}}]
+V = []
+def var(n, args, modes=None, **k):
+    v = dict({"name": n, "args": args}, **k)
+    if modes: v["modes"] = modes
+    V.append(v)
+A = ["--allowedTools", "Bash"]
+T, J, SJ = ["text"], ["json"], ["stream-json"]
+U = "11111111-2222-4333-8444-555555555555"
+SCHEMA = '{"type":"object","properties":{"answer":{"type":"number"}},"required":["answer"]}'
+var("out-bogus", ["--output-format", "bogus"], T)
+var("in-bogus", ["--input-format", "bogus"], T)
+var("in-stream-text", ["--input-format", "stream-json"], T)
+var("in-text", A + ["--input-format", "text"], J)
+var("prompt-tool-bogus", ["--permission-prompt-tool", "nosuch"], J)
+var("prompt-tool-stdio", ["--permission-prompt-tool", "stdio"], J)
+var("thinking-1000", A + ["--max-thinking-tokens", "1000"], SJ)
+var("thinking-abc", A + ["--max-thinking-tokens", "abc"], T)
+var("thinking-0", A + ["--max-thinking-tokens", "0"], J)
+var("append-ok", A + ["--append-system-prompt", "Extra line."], J)
+var("sysprompt-file-ok", A + ["--system-prompt-file", W + "/notes.txt"], J)
+var("fallback-other", A + ["--fallback-model", "sonnet"], J)
+var("session-id-resume", ["--session-id", U, "--resume", U], T)
+var("session-id-continue", ["--session-id", U, "--continue"], T)
+var("continue-fork", ["--continue", "--fork-session"], T)
+var("replay-json", A + ["--replay-user-messages"], J)
+var("hook-events-json", A + ["--include-hook-events"], J)
+var("schema-stream", A + ["--json-schema", SCHEMA], SJ)
+var("effort-max", A + ["--effort", "max"], J)
+var("effort-low", A + ["--effort", "low"], J)
+var("effort-upper", A + ["--effort", "HIGH"], T)
+var("strict-alone", A + ["--strict-mcp-config"], J)
+var("no-slash", A + ["--disable-slash-commands"], J)
+var("tools-case", ["--tools", "bash"] + A, J)
+var("allowed-comma-space", ["--allowedTools", "Bash(echo hi), Read"], J)
+var("allowed-twice", ["--allowedTools", "Read", "--allowedTools", "Bash"], J)
+var("mode-auto", ["--permission-mode", "auto"], J)
+var("mode-upper", ["--permission-mode", "AcceptEdits"], T)
+var("max-turns-twice", A + ["--max-turns", "5", "--max-turns", "1"], J)
+var("budget-neg", A + ["--max-budget-usd", "-1"], T)
+var("print-long", A + ["--print"], T)
+s = {"name": "oddcli2", "description": "Print mode with more unusual flags and values (second round).",
+     "prompt": P + ": go", "modes": ["text"], "timeout": 60,
+     "files": {"notes.txt": "alpha\n"}, "script": {"rules": rules}, "variants": V}
+json.dump(s, open(out + "/oddcli2.json", "w"), indent=2); open(out + "/oddcli2.json", "a").write("\n")

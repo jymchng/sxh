@@ -154,6 +154,14 @@ func TestStreamJSONHookAndRetryMessages(t *testing.T) {
 		if started["hook_id"] != resp["hook_id"] || resp["hook_name"] != "SessionStart:startup" || resp["outcome"] != "success" || resp["stdout"] != "hi\n" {
 			t.Errorf("SessionStart lines: %v %v", started, resp)
 		}
+		// Every hook line says when it was written, and two hooks have
+		// two ids (OWN-122, live 2.1.358, oddhooks/events-flag).
+		if started["written_at"] == nil || resp["written_at"] == nil {
+			t.Errorf("hook lines without written_at: %v %v", started, resp)
+		}
+		if include && lines[3]["hook_id"] == started["hook_id"] {
+			t.Errorf("two hooks share the hook_id %v", started["hook_id"])
+		}
 		retry := lines[len(lines)-1]
 		if retry["attempt"] != float64(1) || retry["max_retries"] != float64(10) || retry["retry_delay_ms"] != float64(500) ||
 			retry["error_status"] != float64(429) || retry["error"] != "rate_limit" {

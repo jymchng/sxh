@@ -1,0 +1,17 @@
+## --allowedTools Bash(echo Edit(
+--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.allow in settings this session reads. This list has 1 more like it.
+## --disallowedTools Bash(echo Edit( NoSuch
+Permission deny rule "Bash(echo" matches no known tool — check for typos.
+Permission deny rule "Edit(" matches no known tool — check for typos.
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+--disallowedTools: "Bash(echo" doesn't look like a complete rule, so a tool you meant to block may still run. A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.deny in settings this session reads. This list has 1 more like it.
+## --disallowedTools LS MultiEdit NotebookRead StructuredOutput bash(ls) (ls)
+Permission deny rule "LS" matches no known tool — check for typos.
+Permission deny rule "MultiEdit" matches no known tool — check for typos.
+Permission deny rule "NotebookRead" matches no known tool — check for typos.
+Permission deny rule "StructuredOutput" matches no known tool — check for typos.
+Permission deny rule "bash(ls)" matches no known tool — check for typos.
+Permission deny rule "(ls)" matches no known tool — check for typos.
+--disallowedTools: "(ls)" doesn't look like a complete rule, so a tool you meant to block may still run. A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.deny in settings this session reads.
+## --disallowedTools Task Agent KillShell TodoWrite BashOutput mcp__x * Bash*
+## --allowedTools NoSuch LS

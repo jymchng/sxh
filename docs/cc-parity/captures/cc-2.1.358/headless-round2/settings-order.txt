@@ -1,0 +1,11 @@
+## --settings {"model":3,"permissions":{"defaultMode":"x","deny":"Bash","allow":"Bash"},"env":3,"cleanupPeriodDays":"x","apiKeyHelper":3,"outputStyle":3,"hooks":3}
+These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  --settings (inline JSON) (apiKeyHelper): Expected string, but received number
+  --settings (inline JSON) (cleanupPeriodDays): Expected number, but received string
+  --settings (inline JSON) (env): Expected record, but received number
+  --settings (inline JSON) (permissions.allow): Expected array, but received string
+  --settings (inline JSON) (permissions.deny): Expected array, but received string
+  --settings (inline JSON) (permissions.defaultMode): Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"
+  --settings (inline JSON) (model): Expected string, but received number
+  --settings (inline JSON) (outputStyle): Expected string, but received number
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
