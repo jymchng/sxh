@@ -79,7 +79,11 @@ func TestMessageDelta(t *testing.T) {
 	s.ApplyEphemeral(ephemeral(20, "message.delta", obj{"turn_id": "t1", "delta": "Let me ", "kind": "thinking"}))
 	s.ApplyEphemeral(ephemeral(21, "message.delta", obj{"turn_id": "t1", "delta": "think.", "kind": "thinking"}))
 	st := s.Stream("t1")
-	if st == nil || st.Thinking != "Let me think." || st.Phase != "thinking" || !st.ThinkingStart.Equal(at(20)) || !st.ThinkingEnd.IsZero() {
+	// The reasoning that opens a model call counts from the call's
+	// start (the turn's, at 11), as Claude Code 2.1.358 does (live,
+	// OWN-122: a reply held back 3 s reads `Thought for 3s`); sxh
+	// counted from the first reasoning text.
+	if st == nil || st.Thinking != "Let me think." || st.Phase != "thinking" || !st.ThinkingStart.Equal(at(11)) || !st.ThinkingEnd.IsZero() {
 		t.Fatalf("thinking stream = %+v", st)
 	}
 	ch := s.ApplyEphemeral(ephemeral(23, "message.delta", obj{"turn_id": "t1", "delta": "Hello"}))
@@ -91,6 +95,20 @@ func TestMessageDelta(t *testing.T) {
 	s.ApplyEphemeral(ephemeral(30, "message.delta", obj{"turn_id": "t1", "delta": " more", "kind": "thinking"}))
 	if !st.ThinkingStart.Equal(at(30)) || !st.ThinkingEnd.IsZero() || st.Thinking != "Let me think. more" {
 		t.Errorf("resumed thinking = %+v", st)
+	}
+	// After a tool result the next call's reasoning counts from the
+	// result; reasoning after the call's text counts from itself.
+	s.Apply(durable(12, "message.created", obj{"item_id": "own122-r1", "turn_id": "t1", "type": ItemToolResult}))
+	s.ApplyEphemeral(ephemeral(45, "message.delta", obj{"turn_id": "t1", "delta": "x"}))
+	s.Apply(durable(13, "message.created", obj{"item_id": "own122-r2", "turn_id": "t1", "type": ItemToolResult}))
+	s.ApplyEphemeral(ephemeral(53, "message.delta", obj{"turn_id": "t1", "delta": "again", "kind": "thinking"}))
+	if st = s.Stream("t1"); !st.ThinkingStart.Equal(at(13)) {
+		t.Errorf("reasoning after a tool result starts at %v, want %v", st.ThinkingStart, at(13))
+	}
+	s.ApplyEphemeral(ephemeral(55, "message.delta", obj{"turn_id": "t1", "delta": "text"}))
+	s.ApplyEphemeral(ephemeral(58, "message.delta", obj{"turn_id": "t1", "delta": "late", "kind": "thinking"}))
+	if !st.ThinkingStart.Equal(at(58)) {
+		t.Errorf("reasoning after the call's text starts at %v, want %v", st.ThinkingStart, at(58))
 	}
 	// Empty deltas and deltas without a turn are ignored.
 	rev := st.Rev

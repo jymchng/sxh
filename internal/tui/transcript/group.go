@@ -832,13 +832,16 @@ func groupElapsed(gs groupState, o Options) string {
 }
 
 // shellMeta is a running shell command's " (4s · 12 lines)" after its
-// hint, from two seconds on (lines: of the live tail).
+// hint, from three seconds on (lines: of the live tail). Claude Code
+// 2.1.358 (live, sampled every 0.2 s): the row has no "(2s)"; "(3s)"
+// comes with the hint to move the command to the background, while the
+// group's own " · 2s" shows from two seconds.
 func shellMeta(v *toolView, o Options) string {
 	if v == nil || v.ts == nil || v.ts.StartedAt.IsZero() || o.Motion == anim.MotionOff {
 		return ""
 	}
 	d := o.Now.Sub(v.ts.StartedAt)
-	if d < 2*time.Second {
+	if d < BackgroundHintAfter {
 		return ""
 	}
 	meta := anim.FormatElapsed(d)
@@ -989,6 +992,10 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	return out
 }
 
+// unrunHintLines is how many lines of a call that did not run a
+// finished group shows.
+const unrunHintLines = 2
+
 // unrunRows are the rows under a finished group's label for its calls
 // that did not run: the first one's hint, the interrupted row when the
 // turn stopped there, and the row of the calls rejected with a comment.
@@ -996,8 +1003,17 @@ func (g groupState) unrunRows(c RenderCtx) []sline {
 	var out []sline
 	if len(g.unrunHint) > 0 {
 		sub := c.O.Theme.Spec(theme.Subtle)
-		rows := make([]sline, len(g.unrunHint))
-		for i, h := range g.unrunHint {
+		// Two lines of the command at most, "…" after the second
+		// (Claude Code 2.1.358, live: a refused command of four lines
+		// reads "$ touch a.txt" / "touch b.txt…"; its prompt showed
+		// all four while it waited).
+		hint := g.unrunHint
+		if len(hint) > unrunHintLines {
+			hint = append([]string{}, hint[:unrunHintLines]...)
+			hint[unrunHintLines-1] = strings.TrimSuffix(hint[unrunHintLines-1], c.O.Glyphs.Ellipsis) + c.O.Glyphs.Ellipsis
+		}
+		rows := make([]sline, len(hint))
+		for i, h := range hint {
 			rows[i] = truncSpans(sline{{text: h, sp: sub}}, c.W-ResultIndent, c.O.Glyphs.Ellipsis)
 		}
 		out = append(out, resultBlock(rows, c)...)

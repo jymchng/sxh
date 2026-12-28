@@ -31,7 +31,7 @@ func TestReadGlobNotebookRows(t *testing.T) {
 	for _, want := range []string{
 		"⎿ \u00a0Read image (3KB)", "⎿ \u00a0Read 4 cells", "⎿ \u00a0Read 3 pages (1.2MB)", "⎿ \u00a0Read 2 lines",
 		`● Search(pattern: "**/*.go", path: "src")`, "⎿ \u00a0Found 2 files",
-		"● Edit Notebook(nb.ipynb@c1)", "⎿ \u00a0Updated cell c1:", "       print(2)",
+		"● Edit Notebook(nb.ipynb@c1, content: print(1) print(2)…, edit_mode: replace)", "⎿ \u00a0Updated cell c1:", "       print(2)",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

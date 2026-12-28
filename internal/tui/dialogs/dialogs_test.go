@@ -103,6 +103,8 @@ func TestPermissionBashPane(t *testing.T) {
 	want := strings.Join([]string{
 		strings.Repeat("─", 60),
 		" Bash command",
+		" Run shell command", // the call has no description (2.1.358, live)
+		"",
 		strings.Repeat("╌", 60),
 		" make test",
 		strings.Repeat("╌", 60),
@@ -116,7 +118,7 @@ func TestPermissionBashPane(t *testing.T) {
 	if got != want {
 		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
 	}
-	if p.Height(e, 60) != 11 {
+	if p.Height(e, 60) != 13 {
 		t.Fatalf("height %d", p.Height(e, 60))
 	}
 }

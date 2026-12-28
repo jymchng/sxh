@@ -1,4 +1,3 @@
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 
 
 [38;5;252;48;5;235m❯ add a mod() function to calc.py next to div(), then run   [m
@@ -6,13 +5,14 @@
 
 [38;5;248m●[m [38;5;231mRunning python -m pytest -q --cov=calc --cov-report=term-[m…
   [38;5;248m⎿[m  [38;5;248m$ python -m pytest -q --cov=calc --cov-report=term-mis[m…
+
 [38;5;153m────────────────────────────────────────────────────────────[m
  [1;38;5;153mBash command[m
+ [38;5;248mRun shell command[m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
  python -m pytest -q --cov=calc --cov-report=term-missing
   tests/
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
-
  Do you want to proceed?
  [38;5;153m❯[m [38;5;248m1. [m[38;5;153mYes[m
    [38;5;248m2. [mNo

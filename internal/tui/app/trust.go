@@ -64,7 +64,18 @@ type trustModel struct {
 	w, h    int
 	trusted bool
 	done    bool
+	// status is the exit status of a launch that was not trusted
+	// (Claude Code 2.1.358, live): 1 after "No, exit" and after Ctrl+C
+	// or Ctrl+D twice, 0 after Esc.
+	status int
+	// again: the first Ctrl+C or Ctrl+D, whose row reads "ctrl+c again
+	// to exit" for the double-press window.
+	againKey string
+	againAt  time.Time
 }
+
+// trustAgainOverMsg ends the row of the first Ctrl+C.
+type trustAgainOverMsg struct{ at time.Time }
 
 type trustSetMsg struct{ err error }
 
@@ -82,8 +93,17 @@ func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		res := t.o.Keys.Resolve(t.d.Contexts(), msg, time.Now())
 		switch res.Action {
 		case keymap.AppInterrupt, keymap.AppExit:
-			t.done = true
-			return t, tea.Quit
+			key := "ctrl+c"
+			if res.Action == keymap.AppExit {
+				key = "ctrl+d"
+			}
+			now := time.Now()
+			if t.againKey == key && now.Sub(t.againAt) < doublePress {
+				t.done, t.status = true, 1
+				return t, tea.Quit
+			}
+			t.againKey, t.againAt = key, now
+			return t, tea.Tick(doublePress, func(time.Time) tea.Msg { return trustAgainOverMsg{at: now} })
 		case "":
 			return t, nil
 		}
@@ -98,6 +118,9 @@ func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !msg.Trusted {
 			t.done = true
+			if !msg.Cancelled {
+				t.status = 1 // "No, exit"; Esc leaves 0
+			}
 			return t, tea.Quit
 		}
 		link, path := t.o.Link, msg.Path
@@ -116,6 +139,10 @@ func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			return trustSetMsg{err: link.Call(ctx, "workspace.trust.set", map[string]any{"path": path, "trusted": true}, nil)}
+		}
+	case trustAgainOverMsg:
+		if msg.at.Equal(t.againAt) {
+			t.againKey = ""
 		}
 	case trustSetMsg:
 		if msg.err != nil {
@@ -141,6 +168,12 @@ func (t *trustModel) View() tea.View {
 		h = 24
 	}
 	lines := t.d.View(t.env(), w, h)
+	if t.againKey != "" {
+		// "ctrl+c again to exit" in place of the key row.
+		if a := dialogs.AgainOf(t.d, lines); a.Row >= 0 {
+			lines[a.Row] = " " + t.o.Theme.Render(theme.Subtle, t.againKey+" again to exit")
+		}
+	}
 	if len(lines) < h {
 		// Claude Code 2.1.351 (live, harness screen "trust"): an empty
 		// first row above the dialog's rule, as above its welcome
@@ -155,6 +188,14 @@ func (t *trustModel) View() tea.View {
 // recorded, the link creates this run's sessions there as untrusted);
 // false for "No, exit".
 func RunTrust(ctx context.Context, o TrustOptions, info dialogs.TrustInfo, popts ...tea.ProgramOption) (bool, error) {
+	trusted, _, err := RunTrustStatus(ctx, o, info, popts...)
+	return trusted, err
+}
+
+// RunTrustStatus is RunTrust with the exit status of a launch that was
+// not trusted: 1 after "No, exit" and after Ctrl+C or Ctrl+D twice, 0
+// after Esc (Claude Code 2.1.358, live; 2.1.341 left 0 for all).
+func RunTrustStatus(ctx context.Context, o TrustOptions, info dialogs.TrustInfo, popts ...tea.ProgramOption) (bool, int, error) {
 	if o.Theme == nil {
 		o.Theme = theme.Default()
 	}
@@ -167,7 +208,10 @@ func RunTrust(ctx context.Context, o TrustOptions, info dialogs.TrustInfo, popts
 	m := &trustModel{o: o, d: dialogs.NewTrust(info, o.Term.Home)}
 	p := tea.NewProgram(m, append([]tea.ProgramOption{tea.WithContext(ctx)}, popts...)...)
 	if _, err := p.Run(); err != nil {
-		return false, err
+		return false, 1, err
 	}
-	return m.trusted, nil
+	if m.trusted {
+		return true, 0, nil
+	}
+	return false, m.status, nil
 }

@@ -213,7 +213,10 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	collapsed := opts()
 	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
-	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (2s)") {
+	// Claude Code 2.1.358 (live, OWN-122): at two seconds the group reads
+	// "· 2s" and the command's row has no "(2s)"; "(3s)" comes with the
+	// hint.
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "Running sleep 20 && echo finished · 2s\n  ⎿  $ sleep 20 && echo finished\n") {
 		t.Fatalf("collapsed, no hint before 3 s:\n%s", scr)
 	}
 	collapsed.Now = t0.Add(time.Second)

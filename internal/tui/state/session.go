@@ -25,15 +25,19 @@ type Session struct {
 	results    map[string]*Item      // tool_result items by call id
 	calls      map[string]*Item      // tool_call items by call id
 	streams    map[string]*Stream    // by turn id
-	usage      Usage
-	provider   string
-	model      string
-	cursor     int64
-	pending    map[int64]Event // out-of-order durable events awaiting a gap fill
-	conn       Conn
-	rev        int64
-	ext        map[string]any
-	loaded     bool
+	// callStart is when the model call of a turn that has sent nothing
+	// yet began, by turn id: the turn's start or its last tool result
+	// (see noteCallStart).
+	callStart map[string]time.Time
+	usage     Usage
+	provider  string
+	model     string
+	cursor    int64
+	pending   map[int64]Event // out-of-order durable events awaiting a gap fill
+	conn      Conn
+	rev       int64
+	ext       map[string]any
+	loaded    bool
 
 	// Older history (older.go, PERF-HIST-05): olderFrom is the sequence
 	// before which items are not loaded (0: everything is), older the
@@ -635,9 +639,33 @@ func (s *Session) stream(turnID string) *Stream {
 	return st
 }
 
+// noteCallStart records that a model call of the turn begins at at: the
+// turn started or a tool result came in. Claude Code 2.1.358 (live:
+// a reply held back 3 s reads `Thought for 3s`, one held back 1.2 s
+// after a 4 s command `Thought for 1s`) counts a thought from the
+// request, not from its first reasoning text.
+func (s *Session) noteCallStart(turnID string, at time.Time) {
+	if turnID == "" || at.IsZero() {
+		return
+	}
+	if s.callStart == nil {
+		s.callStart = map[string]time.Time{}
+	}
+	s.callStart[turnID] = at
+}
+
+// takeCallStart returns the start of the turn's model call for its
+// first output and forgets it (zero for later output of the call).
+func (s *Session) takeCallStart(turnID string) time.Time {
+	at := s.callStart[turnID]
+	delete(s.callStart, turnID)
+	return at
+}
+
 // endTurn clears ephemeral state when a turn reaches a terminal status.
 func (s *Session) endTurn(t *Turn, at time.Time) {
 	delete(s.streams, t.ID)
+	delete(s.callStart, t.ID)
 	for _, it := range s.items {
 		if it.TurnID != t.ID || it.Type != ItemToolCall {
 			continue

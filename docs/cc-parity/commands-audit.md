@@ -2730,6 +2730,16 @@ Captures: [captures/cc-2.1.358/slash-dialogs/](captures/cc-2.1.358/slash-dialogs
 | unknown command | the `∷ Unknown command` row keeps its place | done |
 | `/permissions` | focus kept across tabs; header focus on Auto mode and Workspace; Workspace sentence and `Started in:`; empty Recently blocked hint | done |
 | `/fast` | subtitle `Draws from usage credits at a higher rate`; `✘ Fast mode is currently unavailable` with an API key | subtitle done; the panel is an owner decision |
-| `/reload-plugins`, `/reload-skills` | `6 agents`, `13 skills available` | open: sxh says 0 agents and 19 skills |
-| `/ide` | with no `code` binary: `Couldn't install the Claude Code extension in VS Code: Command failed with ENOENT: …`, a footer notice and an `IDE:` row in `/status` | open: sxh says `The code command couldn't be run or didn't finish` |
+| `/reload-plugins`, `/reload-skills` | `6 agents`, `13 skills available` | done (98d68a5c0: the session's agent types; the skills the model can invoke and the custom commands) |
+| `/ide` | with no `code` binary: `Couldn't install the Claude Code extension in VS Code: Command failed with ENOENT: …`, a footer notice and an `IDE:` row in `/status` | done (98d68a5c0: the failure text, the footer notice and the `IDE:` row) |
 | the others | `/config`, `/hooks`, `/skills`, `/theme`, `/memory`, `/agents`, `/output-style`, `/color`, `/copy`, `/diff`, `/tasks`, `/terminal-setup`, `/workflows`, `/focus`, `/goal`, `/auto-mode-setup`, `/tui`, `/recap`, `/rename`, `/powerup`, `/context`, bad arguments, Esc | matching (apart from docs/differences-from-cc.md) |
+
+Second round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/terminal-2/](captures/cc-2.1.358/terminal-2/NOTES.md). The facts, with their tests: knowledge/14-tui.md, "Second round, terminal (OWN-122)".
+
+| Command | Claude Code 2.1.358 | sxh |
+|---|---|---|
+| every dialog | Ctrl+C or Ctrl+D shows `ctrl+c again to close` (`cancel`, `go back`: the word of the key row) and a second press within 800 ms closes it | done, in the shared dialog code |
+| `/context` | after a response the total is that response's input usage and `Messages` the rest of it; `System tools` counts the loaded tools' definitions; the terminal view lists no deferred rows; MCP tools in name order | done |
+| `/mcp` | a server of `--mcp-config`: `Config location:  Dynamically configured`, no `Command` row; the other views match | done |
+| `/permissions`, Auto mode tab | Environment entries read `None configured` | done |
+| `/help`, `?` | `shift+enter to add a line` in Ghostty, Kitty, iTerm2, WezTerm and Warp | done |

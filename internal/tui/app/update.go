@@ -106,14 +106,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.quiting = true
 		return m, tea.Quit
 	case tea.KeyPressMsg:
-		was := m.comp.HistoryIndex()
+		was, multi := m.comp.HistoryIndex(), m.draftMultiline()
 		cmd = m.handleKey(msg)
 		m.historyHint(was)
+		m.draftEditorHint(multi) // editor_hint.go
 		if m.ccEnvTrue("CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT") {
 			cmd = tea.Batch(cmd, tea.ClearScreen)
 		}
 	case tea.PasteMsg:
+		multi := m.draftMultiline()
 		cmd = m.handlePaste(msg.Content)
+		m.draftEditorHint(multi)
 	case tea.MouseWheelMsg:
 		if m.wheelPanel(msg) {
 			break
@@ -313,6 +316,9 @@ func (m *Model) arm() tea.Cmd {
 		if !at.IsZero() && now.Sub(at) < doublePress {
 			ds = append(ds, at.Add(doublePress))
 		}
+	}
+	if d := m.againDeadline(); !d.IsZero() {
+		ds = append(ds, d)
 	}
 	if c := m.s.Conn(); c.State == state.ConnReconnecting && !c.RetryAt.IsZero() && c.RetryAt.After(now) {
 		ds = append(ds, anim.NextBoundary(c.RetryAt, now, time.Second))
