@@ -225,7 +225,7 @@ func (m *Model) observeThinking(s *state.Session) bool {
 		}
 		cur = &thought{
 			key: "thought:" + t.ID + ":" + itoa(len(list)), turnID: t.ID,
-			afterID: turnAnchor(s, t.ID), start: st.ThinkingStart, textFrom: from,
+			afterID: turnAnchor(s, t.ID, st.ThinkingItem), start: st.ThinkingStart, textFrom: from,
 		}
 		m.thoughts[t.ID] = append(list, cur)
 		started = true
@@ -263,15 +263,35 @@ func (m *Model) closeThoughts(keep string) {
 // turn's latest item, or "turn:<id>" (after the turn's prompt) when the
 // turn has no item yet. Never after an item of another turn: a local
 // notice added meanwhile would otherwise carry the thought below the
-// turn.
-func turnAnchor(s *state.Session, turnID string) string {
+// turn. The items of the model call the thought opens (modelItem) are
+// passed over: a quick answer is stored before the thought is drawn.
+func turnAnchor(s *state.Session, turnID, modelItem string) string {
 	items := s.Items()
 	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].TurnID == turnID {
+		if items[i].TurnID == turnID && !ofModelCall(s, items[i], modelItem) {
 			return items[i].ID
 		}
 	}
 	return "turn:" + turnID
+}
+
+// ofModelCall reports whether it came out of the model call whose item
+// id is modelItem: its message, a tool call it made or the call's result.
+func ofModelCall(s *state.Session, it *state.Item, modelItem string) bool {
+	if modelItem == "" {
+		return false
+	}
+	var callID string
+	switch it.Type {
+	case state.ItemToolCall:
+		callID, _, _ = it.ToolCall()
+	case state.ItemToolResult:
+		callID, _, _ = it.ToolResult()
+	default:
+		return it.ID == modelItem
+	}
+	ts := s.Tool(callID)
+	return ts != nil && ts.ModelItem == modelItem
 }
 
 // memberKind classifies a block for grouping (gkNone = not groupable).
