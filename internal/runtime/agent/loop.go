@@ -1888,6 +1888,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	prov, name := cs.Provider, cs.ProviderName
 	policy := l.retryPolicy(prov)
 	var lastErr error
+	// The tries of this call share a retry group (the Anthropic
+	// adapter's anthropic-retry-group-id header, when it is on).
+	ctx = providers.WithRetryGroup(ctx)
 	// A failed apiKeyHelper is told to the session's clients
 	// (provider.key_helper_failed): Claude Code prints "apiKeyHelper
 	// failed: …" and goes on with the environment's key.

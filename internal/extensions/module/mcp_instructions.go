@@ -147,6 +147,10 @@ func jsString(s string) string {
 // that did not connect.
 const noticeFailedMCPServers = "mcp_failed_servers"
 
+// failedMCPServersOrder puts the notice after the deferred tools and
+// before the agent types.
+const failedMCPServersOrder = agent.NoticeOrderDeferred + 1
+
 // failedMCPServersText is Claude Code 2.1.358's notice (live, parity run
 // oddcli/mcp-dead: after the deferred tools, before the agent types).
 // Each line is `name (CODE): "error"`, or `name: "error"` without a code.

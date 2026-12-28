@@ -239,7 +239,9 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 			if rule, ok := badCLIRule(err); ok && o.launchFlags.dropCLIRule(rule) {
 			} else if own.settings != "" && invalidSettings(err) {
 				o.debug.logf("settings", "--settings ignored: %v", withDetail(err))
-				settingsNotLoaded(stderr, own.settings, err)
+				if !o.launchFlags.quietOutput() || guardsSomething(own.settings) {
+					settingsNotLoaded(stderr, own.settings, err)
+				}
 				own.settings = ""
 			} else {
 				break
@@ -292,6 +294,48 @@ func settingsKeyRank(key string) int {
 		}
 	}
 	return len(settingsKeyOrder)
+}
+
+// quietOutput reports -p with json or stream-json output: Claude Code
+// 2.1.358 prints its notes about settings and rules on the standard
+// error stream with text output only (live: a --settings file or
+// object with a wrong type gives the "These settings did not load"
+// lines with text output, nothing with json).
+func (f *launchFlags) quietOutput() bool {
+	return f.nonInteractive && f.outputFormat != formatText
+}
+
+// guardsSomething reports a --settings value (a file or an object)
+// whose loss makes the session less safe: one with sandbox settings or
+// with permission rules that deny or ask. sxh tells the user that such
+// settings did not load whatever the output format
+// (docs/differences-from-cc.md). A value that cannot be read counts.
+func guardsSomething(value string) bool {
+	text := strings.TrimSpace(value)
+	if !strings.HasPrefix(text, "{") {
+		b, err := os.ReadFile(text)
+		if err != nil {
+			return true
+		}
+		text = string(b)
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal([]byte(text), &doc) != nil {
+		return true
+	}
+	if _, ok := doc["sandbox"]; ok {
+		return true
+	}
+	var perms map[string]json.RawMessage
+	if raw, ok := doc["permissions"]; ok && json.Unmarshal(raw, &perms) != nil {
+		return string(bytes.TrimSpace(raw)) != "null"
+	}
+	for _, k := range []string{"deny", "ask"} {
+		if v := string(bytes.TrimSpace(perms[k])); v != "" && v != "null" && v != "[]" {
+			return true
+		}
+	}
+	return false
 }
 
 // settingsNotLoaded writes Claude Code's lines about a --settings value

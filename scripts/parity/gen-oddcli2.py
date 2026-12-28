@@ -69,10 +69,25 @@ var("budget-big", A + ["--max-budget-usd", "5"], J)
 var("mcp-dead-http", A + ["--mcp-config", json.dumps({"mcpServers": {"h": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}})], SJ)
 var("mcp-dead-exit", A + ["--mcp-config", json.dumps({"mcpServers": {"e": {"command": "false"}}})], SJ)
 var("verbose-text", A + ["--verbose"], T)
+# CLAUDE_CODE_ENABLE_CHAPTERS: the MarkChapter tool, called by the stub.
+CP = "parity chapters"
+CH = {"rules": [{"name": "mark", "match": {"prompt": CP, "step": 0, "tools": True}, "reply": {"content": [{"type": "text", "text": "Marking."}, {"type": "tool_use", "name": "MarkChapter", "input": {"title": "Setting up", "summary": "First steps of the work"}}]}},
+                {"name": "mark2", "match": {"prompt": CP, "step": 1, "tools": True}, "reply": {"content": [{"type": "tool_use", "name": "MarkChapter", "input": {"title": "A title that is far longer than the forty characters the schema asks for"}}, {"type": "tool_use", "name": "MarkChapter", "input": {"summary": "no title"}}]}},
+                {"name": "done", "match": {"prompt": CP, "tools": True}, "reply": {"content": [{"type": "text", "text": "Chapters marked."}]}}]}
+CE = {"CLAUDE_CODE_ENABLE_CHAPTERS": "1"}
+var("chapters-on", [], T + SJ, prompt=CP + ": go", env=CE, script=CH)
+var("chapters-off", [], SJ, prompt=CP + ": go", script=CH)
+var("chapters-tui", [], ["tui"], prompt=CP + ": go", env=CE, script=CH,
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Chapters marked", "timeout": 60}, {"settle": 1500}, {"capture": "marked"}])
+# @file mentions: two files, a directory, and the terminal.
+var("at-two", A, SJ, prompt=P + ": read @notes.txt and @b.txt")
+var("at-dir", A, SJ, prompt=P + ": list @sub")
+var("at-file-tui", A, ["tui"], prompt=P + ": read @notes.txt",
+    tui=[{"preset": "start"}, {"type": P + ": read @notes.txt "}, {"settle": 800}, {"key": "Enter"}, {"wait": "answer", "timeout": 60}, {"settle": 1500}, {"capture": "read"}])
 START = [{"preset": "start"}, {"settle": 2000}, {"capture": "start"}]
 for n, m in (("retired", "claude-3-5-haiku-20241022"), ("soon", "claude-opus-4-5"), ("remap", "claude-opus-4-1"), ("unknown-claude", "claude-opus-5-7")):
     var("model-" + n + "-tui", ["--model", m], ["tui"], tui=START)
 s = {"name": "oddcli2", "description": "Print mode with more unusual flags and values (second round).",
      "prompt": P + ": go", "modes": ["text"], "timeout": 60,
-     "files": {"notes.txt": "alpha\n"}, "script": {"rules": rules}, "variants": V}
+     "files": {"notes.txt": "alpha\n", "b.txt": "beta\n", "sub/one.txt": "1\n"}, "script": {"rules": rules}, "variants": V}
 json.dump(s, open(out + "/oddcli2.json", "w"), indent=2); open(out + "/oddcli2.json", "a").write("\n")

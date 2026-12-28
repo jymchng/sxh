@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -256,5 +257,17 @@ func TestModelNotice(t *testing.T) {
 	ml.Session.Provider, ml.Session.Model = "gw", "claude-3-5-haiku-20241022"
 	if got := modelNotice(ml, now); got != "" {
 		t.Errorf("another kind of provider: %q", got)
+	}
+}
+
+// OWN-122: the output names a tool call as the model made it.
+func TestToolUseAsCalled(t *testing.T) {
+	b := toolUseAsCalled("t1", "TaskStop", json.RawMessage(`{"task_id":"x"}`), "KillShell", json.RawMessage(`{"shell_id":"x"}`))
+	if b["name"] != "KillShell" || string(b["input"].(json.RawMessage)) != `{"shell_id":"x"}` {
+		t.Errorf("as called: %v", b)
+	}
+	b = toolUseAsCalled("t1", "TaskStop", json.RawMessage(`{"task_id":"x"}`), "", nil)
+	if b["name"] != "TaskStop" || string(b["input"].(json.RawMessage)) != `{"task_id":"x"}` {
+		t.Errorf("by its name: %v", b)
 	}
 }

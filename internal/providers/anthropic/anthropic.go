@@ -749,6 +749,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		heal.preset(&body)
 		noTokenCount = true
 	}
+	// CLAUDE_CODE_RETRY_GROUP_HEADER: one id for this request and its
+	// retries (the caller's, when it retries: providers.WithRetryGroup).
+	retryGroup := ""
+	if providers.EnvTruthy(lookup, providers.EnvRetryGroupHeader) {
+		retryGroup = providers.RetryGroup(ctx)
+	}
 	send := func() (*http.Response, error) {
 		f := facts
 		f.safeguards = a.sendsSafeguards(req, experimental)
@@ -798,6 +804,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			httpReq.Header.Set("anthropic-version", a.version)
 			setAuth(httpReq, header, lookup, apiKey, *keySrc)
 			a.setBetas(httpReq.Header, names)
+			if retryGroup != "" {
+				httpReq.Header.Set(providers.RetryGroupHeader, retryGroup)
+			}
 			return httpReq, nil
 		})
 		if err != nil {

@@ -1789,7 +1789,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			args = json.RawMessage(`{}`)
 		}
 		var resp struct {
-			ResponseID string `json:"response_id"`
+			ResponseID string          `json:"response_id"`
+			CalledAs   string          `json:"called_as"`
+			CalledArgs json.RawMessage `json:"called_arguments"`
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
@@ -1800,7 +1802,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			c.mainCalls = append(c.mainCalls, id)
 		}
 		c.calls[id] = ccCall{name: name, input: args}
-		r.emit(assistant(resp.ResponseID, map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}))
+		r.emit(assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)))
 		if parent == nil {
 			r.ccStreamFlush(false)
 		}
@@ -3325,4 +3327,18 @@ var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-t
 // session does not have.
 func noSuchTool(out string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(out, "<tool_use_error>"), "Error: No such tool available: ")
+}
+
+// toolUseAsCalled is the tool_use block of the output: a call the model
+// made by an older name of the tool is printed as it was made (Claude
+// Code 2.1.358, live, parity run oddtools: KillShell {"shell_id":"x"}
+// stays KillShell in the stream-json output).
+func toolUseAsCalled(id, name string, args json.RawMessage, calledAs string, calledArgs json.RawMessage) map[string]any {
+	if calledAs != "" {
+		name = calledAs
+		if len(calledArgs) > 0 {
+			args = calledArgs
+		}
+	}
+	return map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}
 }

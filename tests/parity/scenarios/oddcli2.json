@@ -7,7 +7,9 @@
   ],
   "timeout": 60,
   "files": {
-    "notes.txt": "alpha\n"
+    "notes.txt": "alpha\n",
+    "b.txt": "beta\n",
+    "sub/one.txt": "1\n"
   },
   "script": {
     "rules": [
@@ -618,6 +620,319 @@
       ],
       "modes": [
         "text"
+      ]
+    },
+    {
+      "name": "chapters-on",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "env": {
+        "CLAUDE_CODE_ENABLE_CHAPTERS": "1"
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "text",
+        "stream-json"
+      ]
+    },
+    {
+      "name": "chapters-off",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "chapters-tui",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "env": {
+        "CLAUDE_CODE_ENABLE_CHAPTERS": "1"
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Chapters marked",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "capture": "marked"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "at-two",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: read @notes.txt and @b.txt",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-dir",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: list @sub",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-file-tui",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: read @notes.txt",
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "type": "parity oddcli2: read @notes.txt "
+        },
+        {
+          "settle": 800
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": "answer",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "capture": "read"
+        }
+      ],
+      "modes": [
+        "tui"
       ]
     },
     {

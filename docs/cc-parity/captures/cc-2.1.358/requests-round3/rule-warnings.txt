@@ -1,0 +1,29 @@
+## settings: {"permissions":{"deny":["NoSuch","LS","bash(ls)","Read"]}} ; args: 
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+Permission deny rule "LS" matches no known tool — check for typos.
+These settings entries were skipped; the rest of each source is in effect:
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "bash(ls)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+## settings: {"permissions":{"deny":["Bash(echo","NoSuch"],"allow":["Edit(","Nope"],"ask":["Zed","Bash(x"]}} ; args: 
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+Permission ask rule "Zed" matches no known tool — check for typos.
+These settings entries were skipped; the rest of each source is in effect:
+  <t>/home/.claude/settings.json (permissions.allow): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "Bash(echo" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  <t>/home/.claude/settings.json (permissions.ask): Invalid permission rule "Bash(x" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+## settings: {"permissions":{"deny":["mcp__x","Task","Agent(foo)","WebFetch(domain:x.com)"]}} ; args: 
+## settings: {} ; args: --settings {"permissions":{"deny":["NoSuch2"]}}
+Permission deny rule "NoSuch2" matches no known tool — check for typos.
+## settings: {"permissions":{"deny":["NoSuch"]}} ; args: --disallowedTools NoSuch Other
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+Permission deny rule "Other" matches no known tool — check for typos.
+## settings: {"permissions":{"deny":["NoSuch"]}} ; args: --output-format json
+## settings: {} ; args: --disallowedTools NoSuch --output-format json
+## settings: {} ; args: --disallowedTools NoSuch Bash(echo --output-format stream-json --verbose
+## settings: {} ; args: --allowedTools Bash(echo --output-format json
+## settings: {"permissions":{"deny":["Bash(echo"]}} ; args: --output-format json
+## settings: {"permissions":{"ask":["NoSuch"],"deny":["Nope"]}} ; args: 
+Permission deny rule "Nope" matches no known tool — check for typos.
+Permission ask rule "NoSuch" matches no known tool — check for typos.

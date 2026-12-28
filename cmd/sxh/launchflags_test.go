@@ -817,3 +817,38 @@ func TestThinkingDisplayOfVerboseJSON(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: with json output a --settings value that did not load is not
+// mentioned (Claude Code 2.1.358, live), unless what was lost guards
+// something: sandbox settings, deny or ask rules.
+func TestQuietSettingsUnlessTheyGuard(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays":"x","permissions":{"deny":["Bash"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for value, want := range map[string]bool{
+		`{"cleanupPeriodDays":"x"}`:                              false,
+		`{"model":3,"permissions":{"allow":["Bash"],"deny":[]}}`: false,
+		`{"model":3,"permissions":{"deny":["Bash"]}}`:            true,
+		`{"model":3,"permissions":{"ask":"Bash"}}`:               true,
+		`{"model":3,"permissions":["x"]}`:                        true,
+		`{"model":3,"sandbox":{"enabled":true}}`:                 true,
+		file:                                                     true,
+		filepath.Join(filepath.Dir(file), "missing.json"):        true,
+	} {
+		if got := guardsSomething(value); got != want {
+			t.Errorf("%s: %v", value, got)
+		}
+	}
+	for args, want := range map[string]bool{
+		"-p hi": false, "-p --output-format json hi": true, "-p --output-format stream-json --verbose hi": true, "hi": false,
+	} {
+		o, err := parseFlags(strings.Fields(args), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := o.launchFlags.quietOutput(); got != want {
+			t.Errorf("%s: quiet %v", args, got)
+		}
+	}
+}
