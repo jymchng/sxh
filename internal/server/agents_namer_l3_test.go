@@ -247,3 +247,32 @@ func TestSessionAutoNameNotInPrintMode(t *testing.T) {
 		t.Fatalf("%d title requests in print mode", n)
 	}
 }
+
+// While a turn nobody typed runs (a background task's notice), the
+// overview's row keeps the session's last answer, as Claude Code
+// 2.1.358's agents view does (live, 2026-12-28): sxh showed the raw
+// `<task-notification> <task-id>…` there.
+func TestOverviewNoticeTurnKeepsTheLastAnswer(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
+		{Match: "task-notification", Steps: []fakeStep{{Text: []string{"the job finished"}, Hold: "notice"}}},
+		{Match: "run the job", Steps: []fakeStep{{Text: []string{"started it"}}}},
+	}})
+	submitAndWait(t, d, c, sid, "run the job", "COMPLETED")
+	waitFor(t, "the row reading the first answer", func() bool { return overviewOf(t, c, sid).Activity == "started it" })
+	notice := "<task-notification>\n<task-id>prc_1</task-id>\n<status>completed</status>\n<summary>Background command \"job\" completed (exit code 0)</summary>\n</task-notification>"
+	tr, err := c.TurnSubmitWith(ctx, sid, notice, client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the notice turn running", func() bool { return overviewOf(t, c, sid).Status == "running" })
+	if e := overviewOf(t, c, sid); e.Activity != "started it" {
+		t.Fatalf("the row of a running notice turn reads %q, want the last answer", e.Activity)
+	}
+	d.Fake().Release("notice")
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	waitFor(t, "the row reading the notice turn's answer", func() bool { return overviewOf(t, c, sid).Activity == "the job finished" })
+}

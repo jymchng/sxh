@@ -274,11 +274,18 @@ func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
 	if ok {
 		return text
 	}
-	var input string
-	if err := m.s.db.SQL().QueryRowContext(ctx, `SELECT substr(input, 1, 2000) FROM turns WHERE id = ?`, turnID).Scan(&input); err != nil {
+	var input, sessionID, meta string
+	if err := m.s.db.SQL().QueryRowContext(ctx, `SELECT substr(input, 1, 2000), session_id, metadata FROM turns WHERE id = ?`, turnID).Scan(&input, &sessionID, &meta); err != nil {
 		return ""
 	}
 	text = oneLine(input, intentMax)
+	if noticeTurn(input, meta) {
+		// A turn nobody typed (a background task's notice, a message of
+		// another session, a wake-up): Claude Code 2.1.358's row keeps
+		// the text it had, the last answer, while such a turn runs
+		// (live, 2026-12-28); sxh showed the raw <task-notification>.
+		text = m.answerBefore(ctx, sessionID, turnID)
+	}
 	m.mu.Lock()
 	if len(m.prompts) > 1024 {
 		m.prompts = map[string]string{}
@@ -286,6 +293,32 @@ func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
 	m.prompts[turnID] = text
 	m.mu.Unlock()
 	return text
+}
+
+// noticeTurn reports a turn whose input is not a prompt of the user:
+// its source says so, or its input is a notification frame.
+func noticeTurn(input, meta string) bool {
+	var md map[string]string
+	_ = json.Unmarshal([]byte(meta), &md)
+	switch md[turn.MetaSource] {
+	case SourceMonitor, SourceSystem, SourceSubagent, SourceMessage:
+		return true
+	}
+	in := strings.TrimSpace(input)
+	return strings.HasPrefix(in, "<task-notification>") || strings.HasPrefix(in, "[SYSTEM NOTIFICATION")
+}
+
+// answerBefore is the session's last answer written before turn turnID
+// began, on one line ("" when there is none).
+func (m *AgentsModule) answerBefore(ctx context.Context, sessionID, turnID string) string {
+	var raw string
+	err := m.s.db.SQL().QueryRowContext(ctx,
+		`SELECT content FROM conversation_items WHERE session_id = ? AND type = ? AND turn_id != ? ORDER BY seq DESC LIMIT 1`,
+		sessionID, string(conversation.AssistantMessage), turnID).Scan(&raw)
+	if err != nil {
+		return ""
+	}
+	return resultLine(raw)
 }
 
 // resultMax bounds the result text of an overview row (bytes).
