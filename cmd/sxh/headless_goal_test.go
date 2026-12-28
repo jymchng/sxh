@@ -179,7 +179,7 @@ func TestPrintGoalLocalAnswers(t *testing.T) {
 		{active, "stop", "Goal cleared: c"},
 		{active, "", "Goal active: c (2 turns)\nLast check: missing"},
 		{map[string]any{"condition": "c"}, "", "Goal active: c (not yet evaluated)"},
-		{nil, strings.Repeat("é", 4001), "Goal condition is limited to 4000 characters (got 4001)"},
+		{nil, strings.Repeat("é", 8001), "Goal condition is limited to 8000 characters (got 8001)"},
 	} {
 		r := headlessRun{link: goalFake(c.goal, "turn-1"), sid: "ses-1", out: &bytes.Buffer{}, errw: &bytes.Buffer{}}
 		out := r.printGoal(context.Background(), c.args)

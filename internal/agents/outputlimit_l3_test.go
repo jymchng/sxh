@@ -51,7 +51,7 @@ func TestSubagentCutReportReachesResultL3(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("child requests = %d", len(reqs))
 	}
-	if got := reqs[1].Messages[len(reqs[1].Messages)-1].Text(); got != agent.OutputLimitRestate {
+	if got := reqs[1].Messages[len(reqs[1].Messages)-1].Text(); got != agent.OutputLimitReminder(agent.OutputLimitRestate) {
 		t.Fatalf("continuation %q", got)
 	}
 }

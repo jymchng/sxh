@@ -44,6 +44,14 @@ const (
 	OutputLimitRestateShorter = "Output token limit hit again. Your caller does not receive an answer in pieces. If you were giving your final answer, give the whole answer in at most half the length of your last attempt: keep every item and cut the detail. Do not shorten text that must stay exact, such as code, data or translations. If it cannot be made that short, say so in your first line, then give what fits. If you were not giving your final answer, continue the work in smaller pieces."
 )
 
+// OutputLimitReminder is a continuation message as it is sent: inside
+// <system-reminder> tags (Claude Code 2.1.358, live, for
+// OutputLimitResume in the main conversation and in a subagent:
+// auto-maxtok-main, auto-agent-ends; before, the bare text).
+func OutputLimitReminder(text string) string {
+	return "<system-reminder>\n" + text + "\n</system-reminder>"
+}
+
 // OutputLimitError is Claude Code's message of a response cut at the
 // output limit once the continuations are spent (S1o; "API Error" is gf).
 func OutputLimitError(maxTokens int) string {

@@ -156,3 +156,22 @@ func TestEmptyTextReplyIsAskedAgain(t *testing.T) {
 		t.Fatalf("user texts = %q", texts)
 	}
 }
+
+// The ask for a visible answer joins the last message of the user or of
+// tool results, before the session's system messages (Claude Code
+// 2.1.358, live: auto-empty-main plain and after-tool).
+func TestVisibleAskStaysBeforeSystemMessages(t *testing.T) {
+	text := func(s string) []providers.ContentBlock { return []providers.ContentBlock{providers.TextBlock{Text: s}} }
+	env := providers.Message{Role: providers.RoleSystem, Blocks: text("# Environment")}
+	got := appendToLastUser([]providers.Message{{Role: providers.RoleUser, Blocks: text("go")}, env}, NoVisibleOutputText)
+	if len(got) != 2 || got[1].Role != providers.RoleSystem || len(got[0].Blocks) != 2 ||
+		got[0].Blocks[0].(providers.TextBlock).Text != "go\n" || got[0].Blocks[1].(providers.TextBlock).Text != NoVisibleOutputText {
+		t.Fatalf("after a prompt: %+v", got)
+	}
+	result := providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: "hi"}}}
+	got = appendToLastUser([]providers.Message{{Role: providers.RoleUser, Blocks: text("go")}, env,
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{CallID: "c1", Name: "Bash"}}}, result}, NoVisibleOutputText)
+	if len(got) != 4 || got[3].Role != providers.RoleTool || len(got[3].Blocks) != 2 || got[3].Blocks[1].(providers.TextBlock).Text != NoVisibleOutputText {
+		t.Fatalf("after tool results: %+v", got)
+	}
+}

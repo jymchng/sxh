@@ -657,3 +657,29 @@ func TestTaskStopUnknownIDListsWorkflowAgents(t *testing.T) {
 	}
 	h.d.Fake().Release("wfheld")
 }
+
+// budget.spent() is the output tokens of the turn so far: the main
+// conversation's responses and the workflow's agents (Claude Code
+// 2.1.358: the Workflow tool's reference, and live, auto-workflow-odd).
+func TestWorkflowBudgetSpent(t *testing.T) {
+	h := startWF(t)
+	script := "export const meta = {name: 'spent', description: 'Spent'}\n" +
+		"const a = await agent('TASK-S say hi')\n" +
+		"return budget.spent()"
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w1", map[string]any{"script": script})}, Usage: &fake.UsageSpec{Input: 100, Output: 7}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "s", Match: "(?s)computed task.*TASK-S", Steps: []fake.ScriptStep{{Text: []string{"hello"}, Usage: &fake.UsageSpec{Input: 50, Output: 5}}}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
+	if note := allText(h.d.Fake().RequestsFor("notice")); !strings.Contains(note, "<result>12</result>") {
+		t.Fatalf("budget.spent() is not 7 + 5:\n%s", note)
+	}
+}

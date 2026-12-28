@@ -65,7 +65,15 @@ const NoVisibleOutputText = "<system-reminder>\n[Your previous response had no v
 // appendToLastUser adds a text block to the last message when it is the
 // user's (the prompt's text then ends in a newline), else a user message.
 func appendToLastUser(msgs []providers.Message, text string) []providers.Message {
-	if n := len(msgs) - 1; n >= 0 && msgs[n].Role == providers.RoleUser {
+	// The message asked again is the last one of the user or of tool
+	// results: the session's system messages after it (the environment,
+	// the listings) stay where they are (Claude Code 2.1.358, live:
+	// auto-empty-main plain and after-tool).
+	n := len(msgs) - 1
+	for n >= 0 && msgs[n].Role == providers.RoleSystem {
+		n--
+	}
+	if n >= 0 && (msgs[n].Role == providers.RoleUser || msgs[n].Role == providers.RoleTool) {
 		m := msgs[n]
 		bl := append([]providers.ContentBlock(nil), m.Blocks...)
 		if k := len(bl) - 1; k >= 0 {
@@ -75,8 +83,9 @@ func appendToLastUser(msgs []providers.Message, text string) []providers.Message
 			}
 		}
 		m.Blocks = append(bl, providers.TextBlock{Text: text})
-		out := append([]providers.Message(nil), msgs[:n]...)
-		return append(out, m)
+		out := append([]providers.Message(nil), msgs...)
+		out[n] = m
+		return out
 	}
 	return append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
 }

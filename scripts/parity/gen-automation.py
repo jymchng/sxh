@@ -269,6 +269,21 @@ scenario("auto-workflow-odd", "Workflows: a script that never returns, a failing
     WF(script=M + "while(true){ await null }\n"), WAIT(33),
 ], wfkids), args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=300, probe=True)
 
+# A workflow resumed: the stub takes the run id and the script's path
+# from the first run's answer ("{{expression}}").
+RESUME = M + "const a = await agent('zwskid one')\nconst b = await agent('zwskid two')\nconst c = await agent('zwskid three')\nreturn {a, b, c}\n"
+RUNID = "{{Run ID: (wf_[a-z0-9-]+)}}"
+SPATH = '{{scriptPath: "([^"]+)(")}}'
+scenario("auto-workflow-resume", "A workflow resumed after a failed agent, with the script edited, with other args, from no run", "zws go", seq("zws go", [
+    WF(script=RESUME), WAIT(8),
+    WF(script=RESUME, resumeFromRunId=RUNID), WAIT(8),
+    WF(scriptPath=SPATH, resumeFromRunId=RUNID), WAIT(8),
+    WF(script=RESUME.replace("'zwskid two'", "'zwskid two edited'"), resumeFromRunId=RUNID), WAIT(8),
+    WF(script=RESUME, resumeFromRunId=RUNID, args={"x": 1}), WAIT(8),
+    WF(script=RESUME, resumeFromRunId="wf_doesnotexist1"), WAIT(5),
+], [{"name": "kid-three-fails", "match": {"prompt": "zwskid three"}, "times": 1, "reply": {"status": 400, "error_type": "invalid_request_error", "message": "zws: three cannot run"}},
+    kid("zwskid", text("kid result"))]), args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=300, probe=True)
+
 # 5. Schedules, wake-ups, monitors, the task list.
 def C(**k): return ("CronCreate", k)
 scenario("auto-cron", "Cron tools: inputs, answers and errors", "zcr go", seq("zcr go", [
@@ -407,6 +422,41 @@ scenario("auto-worktree", "EnterWorktree and ExitWorktree: names, clean-up and e
 ], initrun), before=[{"prompt": "zwkinit", "args": ["--allowedTools", "Bash"]}],
     args=["--allowedTools", "Bash,EnterWorktree,ExitWorktree"], timeout=240)
 
+# The base of a new worktree (worktree.baseRef) and hooks inside a
+# repository. The repository has a remote whose main is one commit
+# behind the local one.
+INITB = ("git init -q -b main . && " + GITC + " commit -q --allow-empty -m remote-has-this && git clone -q --bare . ../origin.git && git remote add origin ../origin.git"
+         " && git fetch -q origin && git branch -q -u origin/main && echo local > l.txt && git add l.txt && " + GITC + " commit -q -m local-only && echo ready")
+initb = [{"name": "init", "match": {"prompt": "zwbinit", "step": 0, "tools": True}, "reply": call("Bash", {"command": INITB, "description": "init"})},
+         {"name": "init-done", "match": {"prompt": "zwbinit"}, "reply": text("ready")}]
+WHERE = "pwd | sed 's|.*/ws|<ws>|'; git log -1 --format=%s; git branch --show-current; git rev-parse --abbrev-ref @{u} 2>&1 | tail -1"
+HOOKC = "d=\"$CLAUDE_PROJECT_DIR/hooked\"; cat > \"$CLAUDE_PROJECT_DIR/create.json\"; mkdir -p \"$d\"; echo \"$d\""
+HOOKR = "cat > \"$CLAUDE_PROJECT_DIR/remove.json\""
+scenario("auto-worktree-base", "The base of a new worktree, and worktree hooks inside a repository", "zwb go", seq("zwb go", [
+    LOAD("EnterWorktree", "ExitWorktree"),
+    E(name="based"),
+    B(WHERE),
+    X(action="remove"),
+    B("ls; for f in create.json remove.json; do [ -f $f ] && tr , '\\n' < $f | grep -v 'session_id\\|transcript_path' | sed 's|/[^\"]*/ws|<ws>|g'; done; git worktree list | wc -l"),
+    A(description="iso", prompt="zwbkid where", isolation="worktree"),
+], initb + [{"name": "kid0", "match": {"prompt": "zwbkid", "step": 0}, "reply": call("Bash", {"command": WHERE, "description": "d"})},
+            kid("zwbkid", text("kid done"))]), before=[{"prompt": "zwbinit", "args": ["--allowedTools", "Bash"]}],
+    args=["--allowedTools", "Bash,EnterWorktree,ExitWorktree,Agent"], timeout=200, probe=True, variants=[
+    {"name": "plain"},
+    {"name": "head", "settings": {"worktree": {"baseRef": "head"}}},
+    {"name": "fresh", "settings": {"worktree": {"baseRef": "fresh"}}},
+    {"name": "hooks", "settings": {"hooks": {"WorktreeCreate": [{"hooks": [{"type": "command", "command": HOOKC}]}], "WorktreeRemove": [{"hooks": [{"type": "command", "command": HOOKR}]}]}}},
+])
+
+# A date change during a session: a preload shim (not in the repository)
+# moves the clock of Claude Code one day on once the file .zdate-next-day
+# exists in the working folder. sxh is not moved by it.
+scenario("auto-date", "The date changes during a session", "zdc two", seq("zdc two", [B("echo second-turn")],
+    [{"name": "one0", "match": {"prompt": "zdc one", "step": 0, "tools": True}, "reply": call("Bash", {"command": "touch .zdate-next-day; echo flagged", "description": "d"})},
+     {"name": "one1", "match": {"prompt": "zdc one", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo same-turn", "description": "d"})},
+     {"name": "one2", "match": {"prompt": "zdc one"}, "reply": text("first turn done")}]),
+    before=[{"prompt": "zdc one", "args": ["--allowedTools", "Bash,Read"]}], args=["-c", "--allowedTools", "Bash,Read"], env={"LD_PRELOAD": os.path.expanduser("~/.cache/sxh-automation-tmp/shim/libday.so")}, timeout=120, probe=True)
+
 # 7. Compaction: manual, a second one, with a file read before, automatic.
 SUMMARY = "<analysis>thinking it over</analysis>\n<summary>\n1. Primary Request and Intent:\n   zcp summary of the talk\n</summary>"
 cprules = [
@@ -416,6 +466,7 @@ cprules = [
     {"name": "one-1", "match": {"prompt": "zcp one", "last": "notes line", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zcp-bash-ran", "description": "e"})},
 ]
 cprules += [
+    {"name": "nr-0", "match": {"prompt": "zcp noread", "step": 0, "tools": True}, "reply": call("Bash", {"command": "echo zcp-bash-ran", "description": "e"})},
     {"name": "ed-0", "match": {"prompt": "zcp edits", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"})},
     {"name": "ed-1", "match": {"prompt": "zcp edits", "step": 1, "tools": True}, "reply": call("Edit", {"file_path": W + "/notes.txt", "old_string": "line 1", "new_string": "line one"})},
     {"name": "ed-2", "match": {"prompt": "zcp edits", "step": 2, "tools": True}, "reply": call("Write", {"file_path": W + "/made.txt", "content": "made here\n"})},
@@ -441,13 +492,23 @@ scenario("auto-compact-kept", "Manual compaction that keeps the last round", "zc
              {"name": "twice", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW},
                                           {"prompt": "zcp two", "args": ["-c"] + ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
              {"name": "edits", "before": [{"prompt": "zcp edits", "args": ALLOWW}, {"prompt": "/compact", "args": ["-c"] + ALLOWW}], "args": ["-c"] + ALLOWW},
+             # More shapes (third round): no file read, so no note.
+             {"name": "noread", "before": [{"prompt": "zcp noread", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
+             # A turn after the first prompt that follows the compaction.
+             {"name": "later", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}, {"prompt": "zcp between", "args": ["-c"] + ALLOW}]},
          ])
 scenario("auto-compact-auto", "Automatic compaction in the middle of a turn", "zca go", {"rules": [
     {"name": "summary", "match": {"last": "Your task is to create a detailed summary"}, "reply": text(SUMMARY)},
     {"name": "summary2", "match": {"last": "CRITICAL: Respond with TEXT ONLY"}, "reply": text(SUMMARY)},
     {"name": "s0", "match": {"prompt": "zca go", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"}, input_tokens=120000)},
     {"name": "s1", "match": {"prompt": "zca go", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zca-bash-ran", "description": "e"}, input_tokens=395000)},
-    {"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=ALLOW, timeout=200, probe=True)
+    {"name": "n0", "match": {"prompt": "zca noread", "step": 0, "tools": True}, "reply": call("Bash", {"command": "echo zca-first", "description": "e"}, input_tokens=120000)},
+    {"name": "n1", "match": {"prompt": "zca noread", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zca-bash-ran", "description": "e"}, input_tokens=395000)},
+    {"name": "t0", "match": {"prompt": "zca two", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"}, input_tokens=120000)},
+    {"name": "t1", "match": {"prompt": "zca two", "step": 1, "tools": True}, "reply": dict(calls(("Bash", {"command": "echo zca-bash-ran", "description": "e"}), ("Read", {"file_path": W + "/other.txt"})), input_tokens=395000)},
+    {"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=ALLOW, timeout=200, probe=True,
+    variants=[{"name": "plain"}, {"name": "noread", "prompt": "zca noread"}, {"name": "two", "prompt": "zca two"},
+              {"name": "next", "prompt": "zca after", "args": ["-c"] + ALLOW, "before": [{"prompt": "zca go", "args": ALLOW}]}])
 
 # 8. The system prompt and reminders in unusual set-ups.
 big = "# Big rules\n" + "".join("- Rule number %d of the big file: keep the answer short and exact.\n" % i for i in range(1, 1201))
@@ -475,7 +536,7 @@ prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing fil
 # folder would come in an order that differs from machine to machine.
 prompt_scenario("auto-prompt-rules", "Rules folders: plain rules, rules for paths, nested folders, local files", {
     "CLAUDE.md": "# Rules\n- Rule one\n", "CLAUDE.local.md": "- local rule\n", ".claude/CLAUDE.md": "- dot claude rule\n",
-    "../home/.claude/rules/always.md": "- always rule\n", ".claude/rules/go.md": "---\npaths:\n  - \"**/*.go\"\n---\n- go rule\n",
+    "../home/.claude/rules/always.md": "- always rule\n", "../home/.sxh/rules/always.md": "- always rule\n", ".claude/rules/go.md": "---\npaths:\n  - \"**/*.go\"\n---\n- go rule\n",
     ".claude/rules/sub/nested.md": "- nested rule\n", ".claude/rules/notes.txt": "- not a rule\n",
     ".claude/rules/bad.md": "---\npaths: [unclosed\n---\n- bad rule\n", "main.go": "package main\n"},
     variants=[{"name": "plain"}, {"name": "read", "script": seq("zsp go", [("Read", {"file_path": W + "/main.go"})])}],
@@ -569,6 +630,8 @@ scenario("auto-plan-launch", "Plan mode at launch in a print run", "zpl go", seq
     {"name": "allowed", "args": ["--permission-mode", "plan", "--allowedTools", "Bash,Write,Agent"]},
 ])
 
+scenario("auto-maxtok-main", "The main conversation is cut at the output limit", "zmt go", {"rules": [
+    {"name": "any", "match": {}, "reply": text("cut off he", stop_reason="max_tokens")}]}, timeout=90, probe=True)
 scenario("auto-empty-main", "The main conversation answers with an empty text", "zem go", {"rules": [
     {"name": "s0", "match": {"prompt": "zem go", "step": 0}, "reply": text("")},
     {"name": "any", "match": {}, "reply": text("ok done")}]}, timeout=60, probe=True, variants=[
@@ -578,7 +641,55 @@ scenario("auto-empty-main", "The main conversation answers with an empty text", 
         {"name": "s1", "match": {"prompt": "zem go", "step": 1}, "reply": text("")},
         {"name": "s2", "match": {"prompt": "zem go", "step": 2}, "reply": text("")},
         {"name": "any", "match": {}, "reply": text("ok done")}]}},
+    # Text was already written in the turn, beside the tool call.
+    {"name": "after-text", "args": ALLOW, "script": {"rules": [
+        {"name": "s0", "match": {"prompt": "zem go", "step": 0}, "reply": {"content": [{"type": "text", "text": "the report"}, {"type": "tool_use", "name": "Bash", "input": {"command": "echo hi", "description": "d"}}]}},
+        {"name": "s1", "match": {"prompt": "zem go", "step": 1}, "reply": text("")},
+        {"name": "any", "match": {}, "reply": text("ok done")}]}},
 ])
+
+# 11. The terminal: task and workflow rows, /tasks, /workflows, /goal,
+# /loop, a teammate. Screens are compared by eye (result.json "screens").
+def slow(t, ms): return dict(text(t), delay_ms=ms)
+TUIM = "export const meta = {name:'ztuwf',description:'a terminal workflow',phases:[{title:'One'},{title:'Two'}]}\n"
+def cap(name, settle=1200): return [{"settle": settle}, {"capture": name}]
+def cmd(text_, name, wait=None, timeout=20):
+    st = [{"type": text_}, {"settle": 400}, {"key": "Enter"}]
+    if wait:
+        st.append({"wait": wait, "timeout": timeout})
+    return st + cap(name)
+scenario("auto-tui", "The terminal: background rows, /tasks, /workflows, /goal, /loop", "ztu go", {"rules": [
+    {"name": "kid-slow", "match": {"prompt": "ztukid slow"}, "reply": slow("slow kid done", 45000)},
+    {"name": "kid", "match": {"prompt": "ztukid"}, "reply": text("kid done")},
+    {"name": "judge", "match": {"tools": False, "last": "ztg"}, "reply": text('{"ok": true, "reason": "ztg is there"}')},
+    {"name": "s0", "match": {"prompt": "ztu go", "step": 0, "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "ztukid slow one"})},
+    {"name": "s1", "match": {"prompt": "ztu go", "step": 1, "tools": True}, "reply": call("Workflow", {"script": TUIM + "phase('One')\nconst a = await agent('ztukid slow two', {label: 'first'})\nphase('Two')\nreturn a\n"})},
+    {"name": "s2", "match": {"prompt": "ztu go", "step": 2, "tools": True}, "reply": call("Bash", {"command": "sleep 60", "description": "a long sleep", "run_in_background": True})},
+    {"name": "s3", "match": {"prompt": "ztu go", "step": 3, "tools": True}, "reply": text("ztu launched")},
+    {"name": "any", "match": {}, "reply": text("ok done")}]},
+    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "ztu launched", "timeout": 40}] + cap("rows", 2000)
+        + cmd("/tasks", "tasks") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/workflows", "workflows") + [{"key": "Escape"}, {"settle": 500}]
+        + [{"key": "Down"}] + cap("down") + [{"key": "Enter"}] + cap("down-enter") + [{"key": "Escape"}, {"settle": 500}, {"key": "Escape"}, {"settle": 500}]
+        + cmd("/goal", "goal-none")
+        + cmd("/goal ztg the word ztg was said", "goal-set", wait="ok done")
+        + cmd("/goal", "goal-shown")
+        + cmd("/goal clear", "goal-clear")
+        + cmd("/loop", "loop-bare", wait="ok done")
+        + cmd("/loop 5m ztl check it", "loop-5m", wait="ok done"),
+    variants=[{"name": "plain"}])
+
+scenario("auto-tui-cron", "The terminal: a cron job with an empty prompt fires", "zce go", {"rules": [
+    {"name": "s0", "match": {"prompt": "zce go", "step": 0, "tools": True}, "reply": call("ToolSearch", {"query": "select:CronCreate,CronList", "max_results": 5})},
+    {"name": "s1", "match": {"prompt": "zce go", "step": 1, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": "", "recurring": False})},
+    {"name": "s2", "match": {"prompt": "zce go", "step": 2, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": "   ", "recurring": False})},
+    {"name": "s3", "match": {"prompt": "zce go", "step": 3, "tools": True}, "reply": text("zce made")},
+    {"name": "any", "match": {}, "reply": text("zce fired answer")}]},
+    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "zce made", "timeout": 40}] + cap("made")
+        + [{"wait": "zce fired answer", "timeout": 100}] + cap("fired", 4000),
+    variants=[{"name": "plain"}])
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None
 for s in S:

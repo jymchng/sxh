@@ -597,8 +597,10 @@ func (r headlessRun) printGoal(ctx context.Context, args string) slashOutcome {
 			return slashOutcome{handled: true, text: "Goal cleared: " + g.Goal.Condition}
 		}
 	}
-	if n := len(utf16.Encode([]rune(cond))); n > 4000 {
-		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 4000 characters (got %d)", n)}
+	// 8,000 UTF-16 units (Claude Code 2.1.358, live: auto-goal long and
+	// huge; 4,000 before 2.1.354).
+	if n := len(utf16.Encode([]rune(cond))); n > 8000 {
+		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 8000 characters (got %d)", n)}
 	}
 	var set struct {
 		Condition string `json:"condition"`
