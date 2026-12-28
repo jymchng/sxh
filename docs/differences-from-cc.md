@@ -78,6 +78,8 @@ follows from that:
 | API keys from the shell (owner decisions OWN-100 and OWN-101, 2026-12-21) | the process reads `ANTHROPIC_API_KEY` from the shell that started it, for its whole life | a session takes the provider key variables of the shell that starts or resumes it (`session.keys.set`), kept in the daemon's memory for that session and its subagents only, bound to the providers' endpoints; below the settings `env`, above the daemon's own environment, which stays the fallback (sessions started from a shell without the variable, schedules). The shell's base-URL variable (`ANTHROPIC_BASE_URL`) is taken too; an endpoint the shell names gets no credential the shell did not send (the daemon's key and header variables, a stored key not stored for it). Not sent from inside a session's environment, nor with `--no-shell-env`. A planned restart hands them to the next daemon; after a crash a session's requests wait for its client to send them again, at most 10 seconds after the start. There is no "Detected a custom API key in your environment" approval (sxh has no `/login` to fall back to) |
 | A header value that cannot be sent (OWN-101) | checked before the send with the runtime's `Headers`: `Invalid API key · Fix external API key · Invalid X-Api-Key header value from ANTHROPIC_API_KEY: …` and the like | the same messages and check; sxh names its own sources (` from GATEWAY_API_KEY` for a provider's `apiKeyEnv`, ` from the key stored with sxh auth set` for Claude Code's ` from the saved /login API key`, `Invalid <customHeadersEnv> · Fix the environment variable` for a provider's custom headers variable). Go refuses every control character but tab where Bun refuses only line breaks and NUL: those values fail with Claude Code's own fallback, `it contains a character the HTTP runtime does not accept (N characters)` |
 | A refused key from a variable (OWN-101 row 6) | 401: the request ends with `Invalid API key · Fix external API key` (the variable is read again and is the same) | before failing, `apiKeyHelper` and the stored key are asked again and the request is retried once with a different key. A refused stored key also reads `Invalid API key · Fix external API key` (Claude Code: `Not logged in · Please run /login` for its `/login` key; sxh has no `/login`) |
+| A session open in several places (daemon design, 2026-12-28, OWN-122) | one process owns a conversation: `claude --continue` in a folder whose latest conversation runs in the background prints `Your most recent conversation is running in the background (session <uuid>). Use \`claude agents\` to find and attach to it, or \`claude --resume\` to pick another session.` and exits 1 (2.1.358, live) | the daemon owns the session and any number of clients may open it at once: `sxh --continue` and `--resume` open a session that runs in the background or is open in another terminal, and nothing is refused |
+| A session whose client has gone (daemon design, 2026-12-28, OWN-122) | the session ends with its process: the other sessions no longer list it, and a `SendMessage` to its name answers `No agent named '<name>' is reachable.` (2.1.358, live) | the session stays in the daemon until it is archived: it is still listed and a message to it is accepted. Of several sessions of one name, the one a client has open is the one addressed |
 | Protected-path check when `.sxh` is missing | | the sandbox mounts an empty read-only `.sxh` (and `.claude`) folder over a working directory that has none, so a sandboxed command cannot create settings or agents there; Claude Code protects only the files that exist |
 
 ## 3. Names and places
@@ -1340,7 +1342,8 @@ these differences in what the model is told:
   exit, … the user will be prompted to keep or remove it" is left out;
 - SendMessage reaches the agents and sessions of this daemon (`ses_…` ids,
   `<agent_message from_session="…">`), not Claude Code's other machines,
-  Remote Control and cloud sessions or their delivery and idle notices
+  Remote Control and cloud sessions or their delivery notices; idle
+  notices match since 2026-12-28, a request without a message included
   (parity harness entry `b-w20-worktree-sendmessage`);
 - the older parameter names and the ids `sxh` prints are accepted beside
   Claude Code's;
@@ -1521,3 +1524,36 @@ In sxh the daemon holds it (the session's MCP server `ide`), so:
   edit another one waits with (`TestIDEDiffOtherSessionPrompt`);
 - a session with no terminal attached still gets the editor's new
   diagnostics after an edit.
+
+## Skills, MCP servers and output styles in a session (2026-12-28, OWN-122)
+
+Seen against Claude Code 2.1.358 (captures
+`docs/cc-parity/captures/cc-2.1.358/extensions-runtime`) and left as they
+are:
+
+- a skill whose folder name has capital letters runs when the user types
+  it in lower case (`/has_upper` for `Has_Upper`); Claude Code answers
+  that the command is unknown;
+- the list of commands after an unknown one names each command once, and
+  names a skill whose frontmatter name has a space; Claude Code lists a
+  shadowed name twice and leaves that skill out;
+- a tool an MCP server adds under a call can be called from the next
+  turn on, not within the same turn: a turn's tools are fixed when it
+  starts;
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` are read by
+  the daemon when it starts, not from each `sxh -p`;
+- `default.md` in an output-styles folder does not replace the default
+  style (the name is reserved and the file is reported), and a style
+  file without text is refused; Claude Code sends the first one's text
+  and an empty `# Output Style: <name>` for the second;
+- the line of a hooks module that did not load is printed where the
+  daemon reports it, which is before the answer as in Claude Code, but
+  only for a plugin from `--plugin-dir` or the dev-mods folder.
+- skill rules and a skill's two names (folder and frontmatter `name`):
+  an ask rule on either name covers a Skill call by either name, and a
+  `skillOverrides` entry under the frontmatter name applies as one under
+  the folder's name does. Claude Code 2.1.358 runs the skill under an
+  ask rule in `-p` and reads `skillOverrides` by the folder's name only.
+  sxh keeps the stricter reading, so rules and overrides written before
+  the folder named the skill keep their hold. Deny and allow rules are
+  read as Claude Code reads them (knowledge/07, "A skill's two names").

@@ -1,0 +1,46 @@
+
+[38;2;95;95;95m  ⎿  [1m[39mContext usage[0m
+     [38;2;138;138;138m⛁ ⛁ ⛁ [38;2;95;95;95m⛁ ⛁ [38;2;128;76;0m⛀ [38;2;128;25;163m⛁ [38;2;95;95;95m⛶ ⛶ ⛶ [39m  Opus 5.6
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;95;95;95mclaude-opus-5-6[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;95;95;95m26.6k/400k tokens (7%)[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;95;95;95mEstimated tokens by category[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;138;138;138m⛁[39m System prompt: [38;2;95;95;95m12.1k (3%)[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;95;95;95m⛁[39m System tools: [38;2;95;95;95m9.5k (2%)[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;128;76;0m⛁[39m Skills: [38;2;95;95;95m2.1k (0.5%)[39m
+     [38;2;95;95;95m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;2;128;25;163m⛁[39m Messages: [38;2;95;95;95m2.9k (0.7%)[39m
+     [38;2;95;95;95m⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ [39m  [38;2;95;95;95m⛶[39m Free space: [38;2;95;95;95m340.4k (85%)[39m
+                           [38;2;95;95;95m⛝[39m [38;2;95;95;95mAutocompact buffer: 33k (8%)[39m
+
+     [1mAuto-compact window:[0m  auto (400k tokens)
+
+     [38;2;95;95;95m13 skills[39m
+     [38;2;95;95;95m/context all to expand[39m
+
+[38;2;95;95;95m[48;2;240;240;240m❯[39m [38;2;0;0;0m/memory[39m [49m
+[38;2;95;95;95m  ⎿  [39mClosed memory
+
+[38;2;95;95;95m[48;2;240;240;240m❯[39m [38;2;0;0;0m/mcp[39m
+[38;2;95;95;95m[49m  ⎿  [39mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's
+     server, run [38;2;76;76;238mclaude mcp reset-project-choices[39m, then restart. For config problems, run [38;2;76;76;238mclaude [39m
+     [38;2;76;76;238mdoctor[39m. To add one, run [38;2;76;76;238mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+
+[38;2;95;95;95m[48;2;240;240;240m❯[39m [38;2;0;0;0m/agents[39m
+[38;2;95;95;95m[49m  ⎿  [39mThe /agents wizard has been removed.
+
+     Ask Claude to create or update subagents for you (e.g. "create a code-reviewer subagent that
+     ..."),
+     or edit the files directly:
+       • .claude/agents/       (this project)
+       • ~/.claude/agents/     (all projects)
+
+     Docs: ]8;id=zu4zy1;https://code.claude.com/docs/en/sub-agents\https://code.claude.com/docs/en/sub-agents]8;;\
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mHooks[0m
+  [38;2;95;95;95mno hooks yet[39m
+
+  [38;2;95;95;95mThis menu is read-only. To add or change a hook, edit settings.json or ask Claude. ]8;id=1pj8vua;https://code.claude.com/docs/en/hooks\Learn more[39m]8;;\
+
+  [38;2;76;76;238m❯[39m [38;2;76;76;238mAll events[39m
+
+  [38;2;95;95;95menter to view · esc to close[39m

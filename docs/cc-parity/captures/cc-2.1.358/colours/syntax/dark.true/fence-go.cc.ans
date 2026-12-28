@@ -1,0 +1,60 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+
+[38;2;168;168;168m[48;2;50;50;50m❯ [38;2;255;255;255mkf-go=[39m
+
+[38;2;255;255;255m[49m●[39m [32m// Package store keeps users.[39m
+  [94mpackage[39m store
+
+  [94mimport[39m (
+          [31m"context"[39m
+          [31m"errors"[39m
+          [31m"fmt"[39m
+  )
+
+  [94mconst[39m maxUsers = [32m100[39m
+
+  [94mvar[39m ErrNotFound = errors.New([31m"not found"[39m)
+
+  [94mtype[39m User [94mstruct[39m {
+          ID   [2m[36mint64[0m  [31m`json:"id"`[39m
+          Name [2m[36mstring[0m [31m`json:"name"`[39m
+  }
+
+  [94mtype[39m Store [94minterface[39m {
+          Get(ctx context.Context, id [2m[36mint64[0m) (*User, [2m[36merror[0m)
+  }
+
+  [94mfunc[33m [39m(s *memStore) Get(ctx context.Context, id [2m[36mint64[0m) (*User, [2m[36merror[0m) {
+          s.mu.Lock()
+          [94mdefer[39m s.mu.Unlock()
+          [94mif[39m u, ok := s.users[id]; ok {
+                  [94mreturn[39m u, [94mnil[39m
+          }
+          [94mfor[39m i := [94mrange[39m [32m3[39m {
+                  [94mgo[39m [94mfunc[39m() { fmt.Println(i, [36mlen[39m(s.users), [94mnil[39m, [94mtrue[39m) }()
+          }
+          [94mreturn[39m [94mnil[39m, fmt.Errorf([31m"user %d: %w"[39m, id, ErrNotFound)
+  }
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mBrewed for 0s · done 6:48 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;175;135;255m⏵⏵ accept edits on[38;2;168;168;168m (shift+tab to cycle)[39m

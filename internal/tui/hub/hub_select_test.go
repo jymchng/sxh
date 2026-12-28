@@ -362,6 +362,8 @@ func TestHubSelectionAfterRemovePinnedAndWorkspaceView(t *testing.T) {
 	list := selEntries()
 	for i := range list {
 		list[i].WorkspacePath = "/ws/a"
+		// The directory view lists by start time (Claude Code 2.1.358).
+		list[i].CreatedAt = t0.Add(time.Duration(i-10) * time.Minute)
 	}
 	h = selHub(t, list)
 	kx(h, e, "ctrl+s") // one group: w1 w2 c3 c2 c1

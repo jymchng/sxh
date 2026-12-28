@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [90mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀[39m  [90mOpus 5.6 · API Usage Billing[39m
+[91m ▝▝   ▝▝ [39m  [90m~/ws/proj[39m
+
+
+[90m[47m❯ [30mkedgo[39m
+
+[49m  [90mRead [1m1[0m[90m file[39m
+
+[90m●[39m [1mUpdate[0m(m.go)
+
+
+
+
+
+
+
+
+[34m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[34mEdit file[0m
+ [90mm.go[39m
+
+[90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[2m[30m  6 [0m[30m [96mconst[30m limit = [94m10[39m
+[2m[30m  7 [0m[30m [39m
+[2m[30m  8 [0m[30m [96mfunc[30m [93mcheck[30m(n [96mint[30m) [96merror[30m {[39m
+[91m  9 -[2m[30m  if n > limit {
+[0m[92m  9 +[30m  [90m// check the limit first[30m
+[92m 10 +[30m  [95mif[30m n >= limit {
+[2m 11 [0m[30m     [95mreturn[30m fmt.Errorf([92m"too large: %d"[30m, n)[39m
+[2m[30m 12 [0m[30m   }[39m
+[92m 13 +[30m  [96mvar[30m ok = [94mtrue[30m
+[92m 14 +[30m  _ = ok
+[2m 15 [0m[30m   [95mreturn[30m [94mnil[39m
+[2m[30m 16 [0m[30m }[39m
+[2m[30m 17 [0m[30m [39m
+[90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to make this edit to [1mm.go[0m?
+ [34m❯[39m [90m1. [34mYes[39m
+   [90m2. [39mYes, and switch to [1maccept edits (auto-approve file edits and common file commands)[0m for this
+      session [1m(shift+tab)[0m
+   [90m3. [39mNo
+
+ [90mtab to amend · esc to cancel[39m

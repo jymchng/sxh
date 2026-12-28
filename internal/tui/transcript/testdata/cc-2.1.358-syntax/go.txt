@@ -1,0 +1,119 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a go snippet in an answer's
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
+file x.go
+lang go
+S // Package store keeps users.
+A GG GGGGGGG GGGGG GGGGG GGGGGG
+D cc ccccccc ccccc ccccc cccccc
+L cc ccccccc ccccc ccccc cccccc
+S package store
+A KKKKKKK .....
+D kkkkkkk .....
+L kkkkkkk .....
+S 
+S import (
+A KKKKKK .
+D kkkkkk .
+L kkkkkk .
+S 	"context"
+A  SSSSSSSSS
+D  qqqqqqqqq
+L  qqqqqqqqq
+S 	"errors"
+A  SSSSSSSS
+D  qqqqqqqq
+L  qqqqqqqq
+S 	"fmt"
+A  SSSSS
+D  qqqqq
+L  qqqqq
+S )
+A .
+D .
+L .
+S 
+S const maxUsers = 100
+A KKKKK ........ . GGG
+D sssss ........ . lll
+L kkkkk ........ . bbb
+S 
+S var ErrNotFound = errors.New("not found")
+A KKK ........... . ...........SSSS SSSSSS.
+D sss ........... . ...........qqqq qqqqqq.
+L kkk ........... . ...........qqqq qqqqqq.
+S 
+S type User struct {
+A KKKK .... KKKKKK .
+D ssss .... ssssss .
+L kkkk .... kkkkkk .
+S 	ID   int64  `json:"id"`
+A  ..   TTTTT  SSSSSSSSSSS
+D  ..   ggggg  qqqqqqqqqqq
+L  ..   bbbbb  qqqqqqqqqqq
+S 	Name string `json:"name"`
+A  .... TTTTTT SSSSSSSSSSSSS
+D  .... gggggg qqqqqqqqqqqqq
+L  .... bbbbbb qqqqqqqqqqqqq
+S }
+A .
+D .
+L .
+S 
+S type Store interface {
+A KKKK ..... KKKKKKKKK .
+D ssss ..... sssssssss .
+L kkkk ..... kkkkkkkkk .
+S 	Get(ctx context.Context, id int64) (*User, error)
+A  ....... ................ .. TTTTT. ....... TTTTT.
+D  ....... ................ .. ggggg. ....... ggggg.
+L  ....... ................ .. bbbbb. ....... bbbbb.
+S }
+A .
+D .
+L .
+S 
+S func (s *memStore) Get(ctx context.Context, id int64) (*User, error) {
+A KKKK .. .......... ....... ................ .. TTTTT. ....... TTTTT. .
+D ssss pp pppppppppp ....... ................ .. ggggg. ....... ggggg. .
+L kkkk bb bbbbbbbbbb ....... ................ .. bbbbb. ....... bbbbb. .
+S 	s.mu.Lock()
+A  ...........
+D  ...........
+L  ...........
+S 	defer s.mu.Unlock()
+A  KKKKK .............
+D  kkkkk .............
+L  kkkkk .............
+S 	if u, ok := s.users[id]; ok {
+A  KK .. .. .. ............ .. .
+D  kk .. .. .. ............ .. .
+L  kk .. .. .. ............ .. .
+S 		return u, nil
+A   KKKKKK .. KKK
+D   kkkkkk .. lll
+L   kkkkkk .. bbb
+S 	}
+A  .
+D  .
+L  .
+S 	for i := range 3 {
+A  KKK . .. KKKKK G .
+D  kkk . .. kkkkk l .
+L  kkk . .. kkkkk b .
+S 		go func() { fmt.Println(i, len(s.users), nil, true) }()
+A   KK KKKK.. . .............. BBB.......... KKK. KKKK. ...
+D   kk sssspp . .............. ggg.......... lll. llll. ...
+L   kk kkkkbb . .............. bbb.......... bbb. bbbb. ...
+S 	}
+A  .
+D  .
+L  .
+S 	return nil, fmt.Errorf("user %d: %w", id, ErrNotFound)
+A  KKKKKK KKK. ...........SSSSS SSS SSS. ... ............
+D  kkkkkk lll. ...........qqqqq qqq qqq. ... ............
+L  kkkkkk bbb. ...........qqqqq qqq qqq. ... ............
+S }
+A .
+D .
+L .

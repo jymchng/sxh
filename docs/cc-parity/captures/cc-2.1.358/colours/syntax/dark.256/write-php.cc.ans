@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-php=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.php)
+[38;5;248m  ⎿  [39mWrote [1m25[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.php[0m
+     [2m  1 [0m[38;5;246m<?php[39m
+     [2m  2 [0m[38;5;204mdeclare[39m(strict_types=[38;5;141m1[39m);
+     [2m  3 [0m
+     [2m  4 [0m[38;5;81mnamespace[39m [38;5;148mApp[39m\[38;5;148mService[39m;
+     [2m  5 [0m
+     [2m  6 [0m[38;5;204muse[39m [38;5;148mApp[39m\[38;5;148mModel[39m\[38;5;148mUser[39m;
+     [2m  7 [0m
+     [2m  8 [0m[38;5;204mfinal[39m [38;5;81mclass[39m [38;5;148mUserService[39m
+     [2m  9 [0m{
+     [2m 10 [0m    [38;5;204mprivate[39m [38;5;81mconst[39m MAX = [38;5;141m100[39m;
+     [2m 11 [0m
+     [2m 12 [0m    [38;5;204mpublic[39m [38;5;81mfunction[39m [38;5;148m__construct[39m([38;5;204mprivate[38;5;208m [38;5;204marray[38;5;208m [39m$users[38;5;208m = [][39m) {}
+     [2m 13 [0m
+     [2m 14 [0m    [38;5;246m/** Find a user. */[39m
+     [2m 15 [0m    [38;5;204mpublic[39m [38;5;81mfunction[39m [38;5;148mfind[39m([38;5;204mint[38;5;208m [39m$id): ?[38;5;148mUser[39m
+     [2m 16 [0m    {
+     [2m 17 [0m        [38;5;204mif[39m ($id < [38;5;141m0[39m || $id > [38;5;148mself[39m::MAX) {
+     [2m 18 [0m            [38;5;204mthrow[39m [38;5;204mnew[39m [38;5;148m\InvalidArgumentException[39m([38;5;186m"bad id: [39m{$id}[38;5;186m"[39m);
+     [2m 19 [0m        }
+     [2m 20 [0m        [38;5;204mforeach[39m ($this->users [38;5;204mas[39m $key => $user) {
+     [2m 21 [0m            [38;5;204mecho[39m $user->name . [38;5;186m'x'[39m, PHP_EOL;
+     [2m 22 [0m        }
+     [2m 23 [0m        [38;5;204mreturn[39m $this->users[$id] ?? [38;5;141mnull[39m; [38;5;246m// may be null[39m
+     [2m 24 [0m    }
+     [2m 25 [0m}
+
+                                                                                     [38;5;248m05:18 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mCooked for 0s · done 5:18 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

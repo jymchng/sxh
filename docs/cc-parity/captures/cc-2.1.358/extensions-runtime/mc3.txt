@@ -1,0 +1,48 @@
+$ claude mcp add srv -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc3/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc3/w]
+[exit 0]
+$ claude -p 'do T_ND1' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_ND1" success []
+[exit 0]
+$ claude -p 'do T_ND2' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_ND2" success []
+[exit 0]
+$ claude -p 'do T_ND3' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_ND3" success []
+[exit 0]
+$ claude -p 'do T_ND4' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_ND4" success []
+[exit 0]
+$ claude -p 'do T_LATE' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_LATE" success []
+[exit 0]
+$ noapp
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_NOAPP" success [{"tool_name": "mcp__srv__echo", "tool_use_id": "toolu_stub0026", "tool_input": {"text": "needs approval"}}]
+$ claude -p 'do T_OFF' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_OFF" success []
+[exit 0]
+$ claude -p 'do T_SLOW' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 16
+result "finished T_SLOW" success []
+[exit 0]
+$ claude -p 'hi hang' --strict-mcp-config --mcp-config {"mcpServers":{"hang":{"command":"python3","args":["/home/user/tmp/parity-ext-area1/srv/srv.py"],"env":{"SRV_MODE":"hang"}}}}
+mcp_servers [{"name": "hang", "source": "dynamic", "status": "failed"}]
+tools 0
+result "ok" success []
+[exit 0]

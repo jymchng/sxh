@@ -1,0 +1,58 @@
+Claude Code 2.1.358, started with --mcp-config naming one stdio server
+"labsrv": tools echo, fail, long_output, picture; instructions "Use echo
+to repeat text.". The stub answers every count request with
+1000 + (length of the request body) / 4, and every response with a
+usage of 100 input tokens unless said otherwise.
+
+After one turn that called mcp__labsrv__picture: /context all (120 columns)
+
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛀ ⛶   Opus 5.6
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-6
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   25.8k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 9.7k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP tools: 154 (<0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP server instructions: 1k (0.3%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛁ Skills: 2.1k (0.5%)
+                           ⛁ Messages: 685 (0.2%)
+                           ⛶ Free space: 341.3k (85%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     MCP tools · /mcp (loaded on-demand)
+     Loaded
+     └ mcp__labsrv__picture: 154 tokens
+     Available
+     ├ mcp__labsrv__echo
+     ├ mcp__labsrv__fail
+     └ mcp__labsrv__long_output
+     Skills · /skills
+     …
+
+The same session, in order (total; MCP tools; Messages; count requests
+the stub had received so far):
+
+  /context        after the picture turn       25.1k   154   no row   28
+  /context all                                 25.8k   154   685      28
+  /context                                     26.5k   154   1.4k     28
+  a turn whose response reported 12345 input tokens
+  /context                                     25.1k   154   no row   28
+  /context                                     25.8k   154   685      28
+  a turn that called mcp__labsrv__echo
+  /context                                     25.3k   354   no row   28
+  /context                                     26k     354   703      28
+
+The 28 count requests of the first /context: 26 that sxh sends too (the
+pieces of the system prompt, the loaded tools together, each deferred
+tool alone, the Skill tool), and two it did not send:
+
+  {"model":"claude-opus-5-6","messages":[{"role":"user","content":"## labsrv\nUse echo to repeat text."}],"tools":[]}
+      body 115 bytes: the stub answered 1028, the row reads "1k"
+  "foo" with the four MCP tools declared together, in name order (echo,
+  fail, long_output, picture; their JSON is 157, 107, 119 and 120 bytes)
+      body 589 bytes: the stub answered 1147
+
+It sent no baseline "foo" without tools and no count of the conversation
+(sxh sent both).

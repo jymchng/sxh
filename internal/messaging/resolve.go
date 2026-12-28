@@ -50,6 +50,10 @@ const (
 // replying session's own log, where that client reads it.
 const OutcomeAnsweredClient = "answered_client"
 
+// OutcomeSubscribed: a notify_when_idle request without a message; the
+// recipient's model is told nothing.
+const OutcomeSubscribed = "subscribed"
+
 // Kinds of message.
 const (
 	KindText     = "text"

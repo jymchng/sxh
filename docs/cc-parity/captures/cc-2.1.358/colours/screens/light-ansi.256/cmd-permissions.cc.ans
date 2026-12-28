@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [90mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀[39m  [90mOpus 5.6 · API Usage Billing[39m
+[91m ▝▝   ▝▝ [39m  [90m~/ws/proj[39m
+
+
+[90m[47m❯[39m [30m/model[39m [49m
+[90m  ⎿  [39mKept model as [34mOpus 5.6 (default)[39m
+
+[90m[47m❯[39m [30m/context[39m [49m
+[90m  ⎿  [1m[39mContext usage[0m
+     [37m⛁ ⛁ ⛁ [90m⛁ ⛁ [33m⛀ [35m⛁ [90m⛶ ⛶ ⛶ [39m  Opus 5.6
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90mclaude-opus-5-6[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90m26.6k/400k tokens (7%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90mEstimated tokens by category[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [37m⛁[39m System prompt: [90m12.1k (3%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90m⛁[39m System tools: [90m9.5k (2%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [33m⛁[39m Skills: [90m2.1k (0.5%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [35m⛁[39m Messages: [90m2.9k (0.7%)[39m
+     [90m⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ [39m  [90m⛶[39m Free space: [90m340.4k (85%)[39m
+                           [90m⛝[39m [90mAutocompact buffer: 33k (8%)[39m
+
+     [1mAuto-compact window:[0m  auto (400k tokens)
+
+     [90m13 skills[39m
+     [90m/context all to expand[39m
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPermissions[0m  Recently blocked  [1m[37m[44m Allow [0m  Ask   Deny   Auto mode   Workspace
+
+  Claude Code won't ask before using allowed tools.
+
+  [90m⌕ type to search[39m
+
+  [90m❯[39m Add a new rule…
+
+  [90m↓ to navigate · ←/→ to switch · / to search · esc to close[39m

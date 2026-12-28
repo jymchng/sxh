@@ -196,6 +196,9 @@ func EntryMessage(err error) string {
 	return strings.TrimPrefix(err.Error(), ErrInvalidEntry.Error()+": ")
 }
 
+// JSONKind names a JSON value as Claude Code's validator does.
+func JSONKind(raw json.RawMessage) string { return jsonKind(raw) }
+
 // jsonKind names a JSON value as Claude Code's validator does.
 func jsonKind(raw json.RawMessage) string {
 	raw = bytes.TrimSpace(raw)

@@ -7,10 +7,12 @@
 package resume
 
 import (
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -121,7 +123,7 @@ type (
 	Rename struct{ ID, Name string }
 	// Archive asks the app to archive a session (session.archive).
 	Archive struct{ ID string }
-	// PreviewReq asks the app for a session's recent messages.
+	// PreviewReq asks the app for a session's conversation (SetPane).
 	PreviewReq struct{ ID string }
 )
 
@@ -151,6 +153,18 @@ type Options struct {
 	Loading bool
 }
 
+// Pane is a session's conversation for the preview (Space): Claude
+// Code 2.1.358 draws it as its detailed view does, in a pane of its
+// own that scrolls (live, captures/cc-2.1.358/sessions/resume-preview*).
+type Pane struct {
+	// Rows draws the whole conversation at a width.
+	Rows func(w int) []string
+	// Messages counts the prompts and answers; Updated is when the
+	// last one was written.
+	Messages int
+	Updated  time.Time
+}
+
 // Picker is the session picker pane.
 type Picker struct {
 	o        Options
@@ -164,7 +178,11 @@ type Picker struct {
 	field    string
 	preview  bool
 	prevID   string
-	prevText []string
+	pane     *Pane
+	paneW    int      // the width paneRows was drawn at
+	paneRows []string // the conversation's rows at paneW
+	paneTop  int      // first row shown
+	paneH    int      // rows shown at the last View
 	prevErr  string
 	notice   string
 	loading  bool
@@ -341,6 +359,26 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		}
 		return true, nil
 	}
+	if p.preview {
+		// The preview pane: Enter resumes, Esc goes back to the list,
+		// the arrows and page keys scroll; other keys do nothing.
+		switch a {
+		case keymap.SelectAccept:
+			p.closePane()
+		case keymap.SelectCancel, keymap.AppEscape:
+			p.closePane()
+			return true, nil
+		case keymap.SelectPrev:
+			p.paneTop--
+			return true, nil
+		case keymap.SelectNext:
+			p.paneTop++
+			return true, nil
+		default:
+			p.paneKey(key)
+			return true, nil
+		}
+	}
 	if p.renaming != "" {
 		switch a {
 		case keymap.SelectAccept:
@@ -359,10 +397,8 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	switch a {
 	case keymap.SelectPrev:
 		p.cur = max(p.cur-1, 0)
-		p.refreshPreview()
 	case keymap.SelectNext:
 		p.cur = min(p.cur+1, max(len(p.visible())-1, 0))
-		p.refreshPreview()
 	case keymap.SelectAccept:
 		s, ok := p.focused()
 		if !ok {
@@ -418,10 +454,13 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 			}
 		}
 	case ActPreview:
-		p.preview = !p.preview
-		if p.preview {
-			return true, p.refreshPreview()
+		s, ok := p.focused()
+		if !ok {
+			return true, nil
 		}
+		p.preview, p.prevID, p.pane, p.prevErr = true, s.ID, nil, ""
+		p.paneRows, p.paneTop = nil, 0
+		return true, func() tea.Msg { return PreviewReq{ID: s.ID} }
 	default:
 		return false, nil
 	}
@@ -435,20 +474,35 @@ func (p *Picker) setFilter(f, otherwise Filter) {
 		p.filter = f
 	}
 	p.cur, p.offset = 0, 0
-	p.refreshPreview()
 }
 
-// refreshPreview asks for the focused session's preview when it is shown.
-func (p *Picker) refreshPreview() tea.Cmd {
+// paneKey scrolls the preview by a page or to an end.
+func (p *Picker) paneKey(key string) {
+	page := max(p.paneH-1, 1)
+	switch key {
+	case "pgup":
+		p.paneTop -= page
+	case "pgdown":
+		p.paneTop += page
+	case "home":
+		p.paneTop = 0
+	case "end":
+		p.paneTop = 1 << 30
+	}
+}
+
+// closePane leaves the preview for the list.
+func (p *Picker) closePane() {
+	p.preview, p.prevID, p.pane, p.paneRows, p.prevErr = false, "", nil, nil, ""
+}
+
+// Previewing reports the session whose preview pane is open ("" when
+// the list shows).
+func (p *Picker) Previewing() string {
 	if !p.preview {
-		return nil
+		return ""
 	}
-	s, ok := p.focused()
-	if !ok || s.ID == p.prevID {
-		return nil
-	}
-	p.prevID, p.prevText, p.prevErr = s.ID, nil, ""
-	return func() tea.Msg { return PreviewReq{ID: s.ID} }
+	return p.prevID
 }
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -468,9 +522,12 @@ func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 		}
 		return true, nil
 	}
+	if p.preview {
+		p.paneKey(msg.String())
+		return true, nil
+	}
 	if p.search.HandleKey(msg) {
 		p.cur, p.offset = 0, 0
-		return true, p.refreshPreview()
 	}
 	return true, nil
 }
@@ -498,14 +555,14 @@ func (p *Picker) Renamed(id, name string) {
 	}
 }
 
-// SetPreview stores the preview of a session (lines of recent messages).
-func (p *Picker) SetPreview(id string, lines []string, err error) {
-	if id != p.prevID {
+// SetPane gives the conversation of the session being previewed.
+func (p *Picker) SetPane(id string, pane *Pane, err error) {
+	if !p.preview || id != p.prevID {
 		return
 	}
-	p.prevText = lines
+	p.pane, p.paneRows, p.paneTop = pane, nil, 0
 	if err != nil {
-		p.prevErr = err.Error()
+		p.pane, p.prevErr = nil, err.Error()
 	}
 }
 
@@ -716,10 +773,11 @@ func (p *Picker) hintLines(w int) []string {
 
 func (p *Picker) Height(env dialogs.Env, w int) int {
 	n := len(p.visible())
-	body := 1 + 2 + 2 + max(2*n, 1)
 	if p.preview {
-		body += 8
+		// As tall as the conversation, up to the room there is.
+		return 1 + len(p.paneBody(env, w))
 	}
+	body := 1 + 2 + 2 + max(2*n, 1)
 	if n > 1 {
 		body += n - 1 // a blank row between two sessions
 	}
@@ -732,6 +790,9 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	p.clamp()
+	if p.preview {
+		return p.paneView(env, w, h)
+	}
 	head := []string{kit.Title(env, "Resume session")}
 	head = append(head, "", p.search.ViewLine(env, w, p.renaming == ""))
 	if hd := p.heading(env); hd != "" {
@@ -743,11 +804,7 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	if p.notice != "" {
 		tail = append(tail, "  "+th.Render(theme.Warning, term.Truncate(p.notice, w-2)))
 	}
-	var prev []string
-	if p.preview {
-		prev = p.previewLines(env, w)
-	}
-	room := h - 1 - len(head) - len(tail) - len(prev) - 1 - len(hintLines)
+	room := h - 1 - len(head) - len(tail) - 1 - len(hintLines)
 	vis := p.visible()
 	var body []string
 	switch {
@@ -807,7 +864,6 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 		}
 	}
 	all := append(head, body...)
-	all = append(all, prev...)
 	all = append(all, tail...)
 	all = append(all, "")
 	for _, l := range hintLines {
@@ -820,49 +876,91 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	return out
 }
 
-func (p *Picker) previewLines(env dialogs.Env, w int) []string {
-	out := []string{""}
-	s, ok := p.focused()
-	if !ok {
-		return nil
-	}
-	out = append(out, "  "+env.Theme.Render(theme.TextStrong, "Preview · "+term.Truncate(p.title(s), max(w-14, 4))))
+// paneBody is the preview's content: the conversation, two columns
+// in, then a rule, `<age> · N messages · <branch>` and the keys.
+func (p *Picker) paneBody(env dialogs.Env, w int) []string {
+	iw := max(w-4, 10)
+	var out []string
 	switch {
 	case p.prevErr != "":
-		out = append(out, "  "+env.Theme.Render(theme.Error, term.Truncate("preview failed: "+p.prevErr, w-2)))
-	case p.prevText == nil:
+		out = append(out, "  "+env.Theme.Render(theme.Error, term.Truncate("preview failed: "+p.prevErr, iw)))
+	case p.pane == nil:
 		out = append(out, "  "+kit.Dim(env, "Loading"+env.Glyphs.Ellipsis))
-	case len(p.prevText) == 0:
-		out = append(out, "  "+kit.Dim(env, "No messages yet"))
 	default:
-		for _, l := range p.prevText {
-			out = append(out, "  "+term.Truncate(l, max(w-2, 4)))
+		if p.paneRows == nil || p.paneW != iw {
+			rows := p.pane.Rows(iw)
+			for len(rows) > 0 && strings.TrimSpace(term.StripANSI(rows[0])) == "" {
+				rows = rows[1:] // the header is the pane's first row
+			}
+			p.paneW, p.paneRows = iw, append([]string{}, rows...)
 		}
+		for _, l := range p.paneRows {
+			if strings.TrimSpace(term.StripANSI(l)) == "" {
+				out = append(out, "")
+				continue
+			}
+			out = append(out, "  "+l)
+		}
+		var facts []string
+		if a := shortAge(env.Now, p.pane.Updated); a != "" {
+			facts = append(facts, a)
+		}
+		n := "messages"
+		if p.pane.Messages == 1 {
+			n = "message"
+		}
+		facts = append(facts, fmt.Sprintf("%d %s", p.pane.Messages, n))
+		for _, s := range p.all {
+			if s.ID == p.prevID {
+				facts = append(facts, kit.Clean(s.BranchName()))
+			}
+		}
+		out = append(out, "  "+theme.Spec{Faint: true}.Style().Styled(strings.Repeat(env.Glyphs.Rule, iw)),
+			"    "+term.Truncate(strings.Join(facts, " \u00b7 "), iw))
+	}
+	return append(out, "    "+kit.Dim(env, "enter to resume \u00b7 esc to go back"))
+}
+
+// paneView draws the preview pane: the rule, then as much of the
+// content as fits from paneTop, with an arrow at the right of the first
+// or last row while more is above or below.
+func (p *Picker) paneView(env dialogs.Env, w, h int) []string {
+	body := p.paneBody(env, w)
+	room := max(h-1, 1)
+	p.paneH = room
+	p.paneTop = min(max(p.paneTop, 0), max(len(body)-room, 0))
+	end := min(p.paneTop+room, len(body))
+	rows := append([]string{}, body[p.paneTop:end]...)
+	mark := func(i int, arrow string) {
+		rows[i] = term.PadRight(term.Truncate(rows[i], w-2), w-1) + arrow
+	}
+	if p.paneTop > 0 && len(rows) > 0 {
+		mark(0, "\u2191")
+	}
+	if end < len(body) && len(rows) > 0 {
+		mark(len(rows)-1, "\u2193")
+	}
+	out := dialogs.Frame{RuleTok: theme.Rule, Margin: 2}.Render(env, rows, w, h)
+	if p.o.Standalone && len(out) > 0 {
+		out[0] = layout.Rule(w, env.Glyphs.Rule)
 	}
 	return out
 }
 
-// PreviewText formats recent conversation items for the preview: the
-// last few user prompts and assistant replies, one line each.
-func PreviewText(items []state.Item, g *term.GlyphSet, n int) []string {
-	var out []string
-	for i := len(items) - 1; i >= 0 && len(out) < n; i-- {
-		it := items[i]
-		var prefix string
-		switch it.Type {
-		case state.ItemUser:
-			prefix = g.Prompt + " "
-		case state.ItemAssistant:
-			prefix = g.Bullet + " "
-		default:
-			continue
-		}
-		if t := kit.FirstLine(it.Text()); t != "" {
-			out = append(out, prefix+t)
-		}
+// shortAge is the age in the preview's last row: "30s ago", "4m ago",
+// "2h ago", "3d ago".
+func shortAge(now, t time.Time) string {
+	if t.IsZero() {
+		return ""
 	}
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
+	d := max(now.Sub(t), 0)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds ago", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d/time.Hour))
 	}
-	return out
+	return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 }

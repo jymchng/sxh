@@ -35,6 +35,7 @@ Conventions used below:
 | `add_dir_extensions` | `session.add_dir` of a folder inside the working directory loads its skills, commands and agents (`inside`, `loads`, `included`; session config key `extension_dirs`); the skills, commands and agents of additional directories load too; events `agents.announced` and `skills.announced` count the new entries |
 | `announced_rows` | `agents.announced` and `skills.announced` are durable events: a client reads them back (`events.replay` with `types`) to draw `⎿  N agent types available` / `⎿  N skills available` under their prompt after a resume |
 | `worktree_sessions` | `session.create_worktree` |
+| `worktree_reuse` | `session.create_worktree` with a `worktree.name` and neither `worktree.branch` nor `worktree.path` makes a session in the worktree of that name when the daemon made it earlier |
 | `worktree_pull_request` | `session.create_worktree` takes `#<n>` or a pull request URL as `worktree.name` |
 | `worktree_tools` | tools `EnterWorktree` and `ExitWorktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `Agent` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
@@ -402,6 +403,20 @@ The same values are stored in the session `metadata` (`worktree_path`,
 runs in a worktree. Project memory is shared with the source repository.
 The daemon never removes a worktree by itself: archiving or deleting the
 session leaves the directory and the branch in place.
+
+**A worktree that exists** (feature `worktree_reuse`). A call with
+`worktree.name` and neither `worktree.branch` nor `worktree.path` whose
+default path already holds a worktree makes a new session in it, as a
+second `claude --worktree <name>` runs in the worktree of the first
+(Claude Code 2.1.358): `created_branch` is false and `worktree_base` is
+the commit the worktree shares with the repository's HEAD, so the
+commits of earlier sessions count as its work. The worktree is used
+only when git lists that directory as a worktree of this repository
+with the branch `sxh/<name>` checked out. Otherwise the call fails with
+-32602 and nothing is changed: a directory that is not a worktree of
+this repository, a worktree on another branch or with a detached HEAD,
+an explicit `worktree.path` or `worktree.branch`, and a pull request
+worktree.
 
 With `workspace.require_trust`, the folder `workspace_path` names must be
 trusted (`-32006` otherwise, before any worktree is created); the worktree

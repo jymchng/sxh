@@ -1,0 +1,100 @@
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/modp
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/modp/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+Validating hooks: /home/user/tmp/parity-ext-area1/w/modp/hooks/hooks.json
+
+  ❯ ./register.js hooks: prompt.submit, classic.PreToolUse
+  ❯ ./register.js gating hook without .catch: prompt.submit
+  ❯ ./register.js gating hook without .catch: classic.PreToolUse
+  ❯ ./register.js calls: nothing on $
+
+Provides:
+
+  ❯ modules: hooks/register.js
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/modp. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+About these checks:
+
+  ❯ hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+[exit 0]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/badmod
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/badmod/.claude-plugin/plugin.json
+
+⚠ Found 2 warnings:
+
+  ❯ description: No description provided. Adding a description helps users understand what your plugin does
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+Validating hooks: /home/user/tmp/parity-ext-area1/w/badmod/hooks/hooks.json
+
+✘ Found 1 error:
+
+  ❯ modules../register.js: badmod: /home/user/tmp/parity-ext-area1/w/badmod/hooks/register.js does not parse: Unexpected token (3:0)
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/badmod. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+About these checks:
+
+  ❯ hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude -p 'SUFFIX hello' --plugin-dir /home/user/tmp/parity-ext-area1/w/modp
+ok
+[exit 0]
+$ claude -p 'plain hello' --plugin-dir /home/user/tmp/parity-ext-area1/w/modp
+ok
+[exit 0]
+$ claude -p 'do T_RM' --plugin-dir /home/user/tmp/parity-ext-area1/w/modp
+finished T_RM
+[exit 0]
+$ claude -p 'do T_ECHO' --plugin-dir /home/user/tmp/parity-ext-area1/w/modp
+finished T_ECHO
+[exit 0]
+$ claude -p 'SUFFIX bad' --plugin-dir /home/user/tmp/parity-ext-area1/w/badmod
+badmod: hooks module did not load: /home/user/tmp/parity-ext-area1/w/badmod/hooks/register.js does not parse: Unexpected token (3:0)
+ok
+[exit 0]
+$ claude -p 'SUFFIX both' --plugin-dir /home/user/tmp/parity-ext-area1/w/badmod --plugin-dir /home/user/tmp/parity-ext-area1/w/modp
+badmod: hooks module did not load: /home/user/tmp/parity-ext-area1/w/badmod/hooks/register.js does not parse: Unexpected token (3:0)
+ok
+[exit 0]

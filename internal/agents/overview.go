@@ -36,6 +36,11 @@ const InterruptedByShutdown = "daemon shutdown"
 // respawning`; application.RespawningText).
 const RespawningText = "exit -1; respawning"
 
+// StartingText is the activity of a background session that has not
+// reported anything yet (Claude Code's job detail before its first
+// state, 2.1.358: `"detail": "starting…"` in the job's state.json).
+const StartingText = "starting…"
+
 // JobFacts is a session's job state (Claude Code's state.json: state,
 // tempo, needs, detail, output.result), decided when its latest turn
 // ended (application.JobStateSource; feature overview_working).
@@ -202,6 +207,9 @@ type Facts struct {
 	// activity of a turn that has reported none yet, as Claude Code's
 	// row reads the prompt until the first tool call.
 	Prompt string
+	// Starting: a background session in its first turn, which has said
+	// and done nothing yet: the row reads StartingText, not the prompt.
+	Starting bool
 	// Job is the job state of a session whose latest turn ended (nil: the
 	// overview's own rules decide).
 	Job *JobFacts
@@ -218,6 +226,9 @@ type Facts struct {
 	// Needs is what the oldest pending permission prompt or question
 	// needs, in Claude Code's words (`approve Bash: ls`).
 	Needs string
+	// PendingCommand is the oldest slash command replied to the session
+	// from an agents view that no client has run yet ("" when none).
+	PendingCommand string
 	// Stopped: the user stopped the session from an agents view while
 	// its latest turn was its last run (turn.cancel {stop: true}).
 	Stopped bool
@@ -281,20 +292,23 @@ type OverviewEntry struct {
 	StalledSince        *time.Time `json:"stalled_since,omitempty"`
 	PendingApprovals    int        `json:"pending_approvals"`
 	PendingInteractions int        `json:"pending_interactions"`
-	NeedsInput          bool       `json:"needs_input"`
-	QueuedTurns         int        `json:"queued_turns"`
-	QueuedMessages      int        `json:"queued_messages"`
-	Children            int        `json:"children"`
-	ChildrenRunning     int        `json:"children_running"`
-	ChildrenNeedInput   int        `json:"children_needing_input"`
-	AttachedClients     int        `json:"attached_clients"`
-	Description         string     `json:"description,omitempty"`
-	SubagentType        string     `json:"subagent_type,omitempty"`
-	Usage               *Usage     `json:"usage,omitempty"`
-	SubtreeUsage        *Usage     `json:"subtree_usage,omitempty"`
-	LastActivityAt      time.Time  `json:"last_activity_at"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	// PendingCommand is the oldest slash command replied to the session
+	// from an agents view and not run yet (feature hub_commands).
+	PendingCommand    string    `json:"pending_command,omitempty"`
+	NeedsInput        bool      `json:"needs_input"`
+	QueuedTurns       int       `json:"queued_turns"`
+	QueuedMessages    int       `json:"queued_messages"`
+	Children          int       `json:"children"`
+	ChildrenRunning   int       `json:"children_running"`
+	ChildrenNeedInput int       `json:"children_needing_input"`
+	AttachedClients   int       `json:"attached_clients"`
+	Description       string    `json:"description,omitempty"`
+	SubagentType      string    `json:"subagent_type,omitempty"`
+	Usage             *Usage    `json:"usage,omitempty"`
+	SubtreeUsage      *Usage    `json:"subtree_usage,omitempty"`
+	LastActivityAt    time.Time `json:"last_activity_at"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 	// Shell is the session's latest user shell command when that is its
 	// latest run (feature overview_shell): status and activity follow it.
 	Shell *ShellFacts `json:"shell,omitempty"`
@@ -353,6 +367,10 @@ func (f Facts) OverviewStatus() string {
 		return OverviewRunning
 	case f.QueuedTurns > 0:
 		return OverviewQueued
+	case f.PendingCommand != "":
+		// A command typed as a reply waits for a client to run it, as
+		// Claude Code's session waits with the command's panel open.
+		return OverviewNeedsInput
 	case f.StartError != "":
 		return OverviewFailed
 	case f.Shell != nil:
@@ -443,6 +461,11 @@ func (f Facts) AgentStatus() string {
 // Activity is the short activity text of a session ("" when idle): the
 // text of Claude Code's agents-view row.
 func (f Facts) Activity() string {
+	if f.PendingCommand != "" && !f.NeedsInput() && f.SessionStatus != "ARCHIVED" && (f.QueuedTurns == 0 || f.ActiveTurn) {
+		// The row reads the command, while the turn before it runs
+		// (Claude Code's row reads `/effort` then too) and after.
+		return f.PendingCommand
+	}
 	if w := f.Waiting; w != nil && !f.ActiveTurn && f.QueuedTurns == 0 {
 		return w.Text()
 	}
@@ -483,6 +506,9 @@ func (f Facts) Activity() string {
 	case OverviewRunning:
 		if f.LiveActivity != "" {
 			return f.LiveActivity
+		}
+		if f.Starting {
+			return StartingText
 		}
 		if f.Prompt != "" {
 			// Claude Code's agents view: a turn reads its prompt until
@@ -631,6 +657,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
 			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom, Removed: f.Removed,
 			StartError: f.StartError, Job: f.Job, Busy: f.Busy > 0, BackgroundShells: f.BackgroundShells,
+			PendingCommand: f.PendingCommand,
 		}
 		if f.StartError != "" {
 			e.StartPrompt = f.StartPrompt

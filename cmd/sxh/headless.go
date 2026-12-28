@@ -218,6 +218,25 @@ func toolListPromptOf(args []string) (value, flag string) {
 	return value, flag
 }
 
+// modStderrLine is the line of a module's row that a print run puts on
+// stderr (the daemon marks it; Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case md2: "<plugin>: hooks module did
+// not load: <reason>"), "" for any other event.
+func modStderrLine(e state.Event) string {
+	if e.Item == nil || len(e.Item.Content) == 0 {
+		return ""
+	}
+	var c struct {
+		Text    string `json:"text"`
+		Subtype string `json:"subtype"`
+		Stderr  bool   `json:"stderr"`
+	}
+	if json.Unmarshal(e.Item.Content, &c) != nil || c.Subtype != "mod_notice" || !c.Stderr {
+		return ""
+	}
+	return c.Text
+}
+
 // noInputError is Claude Code's refusal of a print-mode run without a
 // prompt: no input at all, or input of nothing but white space.
 func noInputError(prompt string) string {
@@ -1041,6 +1060,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
 						fmt.Fprintln(r.errw, msg)
 					}
+				}
+				if msg := modStderrLine(e); msg != "" {
+					fmt.Fprintln(r.errw, msg)
 				}
 				if e.Type == "session.transcript_health" {
 					r.sayUnsaved(e.Payload)
@@ -1916,7 +1938,7 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 // session; found by the D349-12/D349-24 probes of 2026-12-17).
 func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
 	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession, sessionID: o.sessionID,
 		print:       true, // -c with nothing to continue starts a session; --resume's errors (OWN-122)
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }

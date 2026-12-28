@@ -1,0 +1,97 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a python snippet in an answer's
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
+file x.py
+lang python
+S """Module docstring."""
+A SSSSSSSSS SSSSSSSSSSSSS
+D qqqqqqqqq qqqqqqqqqqqqq
+L qqqqqqqqq qqqqqqqqqqqqq
+S import os
+A KKKKKK ..
+D kkkkkk ..
+L kkkkkk ..
+S from dataclasses import dataclass, field
+A KKKK ........... KKKKKK .......... .....
+D kkkk ........... kkkkkk .......... .....
+L kkkk ........... kkkkkk .......... .....
+S 
+S LIMIT = 0x1F  # a hex number
+A ..... . GGGG  G G GGG GGGGGG
+D ..... . llll  c c ccc cccccc
+L ..... . bbbb  c c ccc cccccc
+S 
+S 
+S @dataclass
+A MMMMMMMMMM
+D cccccccccc
+L cccccccccc
+S class Point:
+A KKKKK KKKKK.
+D sssss ggggg.
+L kkkkk ......
+S     x: float = 0.0
+A     .. BBBBB . GGG
+D     .. ggggg . lll
+L     .. bbbbb . bbb
+S     y: float = 0.0
+A     .. BBBBB . GGG
+D     .. ggggg . lll
+L     .. bbbbb . bbb
+S     tags: list[str] = field(default_factory=list)
+A     ..... BBBB.BBB. . ......................BBBB.
+D     ..... gggg.ggg. . ......................gggg.
+L     ..... bbbb.bbb. . ......................bbbb.
+S 
+S     @property
+A     MMMMMMMMM
+D     ccccccccc
+L     ccccccccc
+S     def norm(self) -> float:
+A     KKK FFFF...... .. BBBBB.
+D     sss gggg.pppp. .. ggggg.
+L     kkk tttt.bbbb. .. bbbbb.
+S         return (self.x ** 2 + self.y ** 2) ** 0.5
+A         KKKKKK ....... .. G . ...... .. G. .. GGG
+D         kkkkkk ....... .. l . ...... .. l. .. lll
+L         kkkkkk .bbbb.. .. b . bbbb.. .. b. .. bbb
+S 
+S 
+S def load(path: str, *, strict: bool = True) -> dict | None:
+A KKK FFFF...... BBB. .. ....... BBBB . KKKK. .. BBBB . KKKK.
+D sss gggg.ppppp gggp pp ppppppp gggg p llll. .. gggg . llll.
+L kkk tttt.bbbbb bbbb bb bbbbbbb bbbb b bbbb. .. bbbb . bbbb.
+S     if not os.path.exists(path):
+A     KK KKK .....................
+D     kk kkk .....................
+L     kk kkk .....................
+S         raise FileNotFoundError(f"missing {path!r}")
+A         KKKKK ..................SSSSSSSSS ..........
+D         kkkkk ..................qqqqqqqqq ........q.
+L         kkkkk ..................qqqqqqqqq ........q.
+S     with open(path, encoding="utf-8") as f:
+A     KKKK BBBB...... .........SSSSSSS. KK ..
+D     kkkk gggg...... .........qqqqqqq. kk ..
+L     kkkk bbbb...... .........qqqqqqq. kk ..
+S         for n, line in enumerate(f, 1):
+A         KKK .. .... KK BBBBBBBBB... G..
+D         kkk .. .... kk ggggggggg... l..
+L         kkk .. .... kk bbbbbbbbb... b..
+S             print(len(line), n, None, True)
+A             BBBBB.BBB....... .. KKKK. KKKK.
+D             ggggg.ggg....... .. llll. llll.
+L             bbbbb.bbb....... .. bbbb. bbbb.
+S     return {"ok": True, "items": [x for x in range(3) if x % 2 == 0]}
+A     KKKKKK .SSSS. KKKK. SSSSSSS. .. KKK . KK BBBBB.G. KK . . G .. G..
+D     kkkkkk .qqqq. llll. qqqqqqq. .. kkk . kk ggggg.l. kk . . l .. l..
+L     kkkkkk .qqqq. bbbb. qqqqqqq. .. kkk . kk bbbbb.b. kk . . b .. b..
+S 
+S 
+S async def main():
+A KKKKK KKK FFFF...
+D kkkkk sss gggg...
+L kkkkk kkk tttt...
+S     result = await fetch(lambda v: v + 1)
+A     ...... . KKKKK ......KKKKKK .. . . G.
+D     ...... . kkkkk ......kkkkkk .. . . l.
+L     ...... . kkkkk ......kkkkkk .. . . b.

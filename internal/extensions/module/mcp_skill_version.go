@@ -119,11 +119,13 @@ func (l *skillLoader) MCPSkillAbout(ctx context.Context, name string) *tools.Abo
 	if l.snap == nil {
 		return nil
 	}
-	if sk, _, ok := l.m.loadable(l.sessionID, l.snap, name); ok && sk.MCPServer == "" {
+	if sk, _, ok := l.find(ctx, name); ok && sk.MCPServer == "" {
+		// The skill's names, for the rules (permissions, skill_names.go).
+		names := append([]string{sk.Name}, sk.Aliases...)
 		if !skillAsks(sk) {
-			return nil
+			return &tools.About{SkillNames: names, SkillCanonical: sk.Name}
 		}
-		return &tools.About{Name: sk.Name, Description: skillShownDescription(sk), Skill: sk.Name}
+		return &tools.About{Name: sk.Name, Description: skillShownDescription(sk), Skill: sk.Name, SkillNames: names, SkillCanonical: sk.Name}
 	}
 	if l.m.pool == nil {
 		return nil

@@ -48,6 +48,13 @@ type WorktreeSpec struct {
 	// repository, already present in the worktree, absolute or climbing
 	// out ("..") is skipped.
 	SymlinkDirs []string
+	// Reuse: when the default path (Path "", under BaseDir) already
+	// holds a worktree of this repository on the expected branch, use
+	// it instead of failing (Claude Code 2.1.358: a second
+	// `--worktree <name>` runs in the worktree of the first). Never
+	// with an explicit Path, a directory git does not list as a
+	// worktree of this repository, or a worktree on another branch.
+	Reuse bool
 }
 
 // WorktreeResult describes a created worktree.
@@ -61,6 +68,12 @@ type WorktreeResult struct {
 	// Hook: a WorktreeCreate hook made the worktree (no branch; git
 	// knows nothing of it).
 	Hook bool
+	// Reused: the worktree existed (WorktreeSpec.Reuse): nothing was
+	// created, and a caller that fails later must not remove it. Base
+	// is then the commit it shares with the repository's HEAD, so that
+	// the commits of earlier sessions still count as its work.
+	Reused bool
+	Base   string
 }
 
 // RedirectedWorktreePrefix opens the refusal of a hook's folder that git
@@ -153,6 +166,9 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 	}
 	path = filepath.Clean(path)
 	if entries, err := os.ReadDir(path); err == nil {
+		if len(entries) > 0 && spec.Reuse && spec.Path == "" {
+			return reuseWorktree(ctx, g, top, path, name, branch)
+		}
 		if len(entries) > 0 {
 			return WorktreeResult{}, fmt.Errorf("workspace: worktree path %q already exists and is not empty", path)
 		}
@@ -212,6 +228,47 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 	}
 	linkDirs(top, real, spec.SymlinkDirs)
 	return res, nil
+}
+
+// reuseWorktree returns the worktree at path, which sxh made under its
+// own base directory for the same name, when git lists it as a worktree
+// of this repository with branch checked out. Anything else is refused:
+// a directory that is no worktree of this repository, the repository's
+// main checkout, a worktree on another branch or with a detached HEAD.
+func reuseWorktree(ctx context.Context, g *Git, top, path, name, branch string) (WorktreeResult, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		real = path
+	}
+	list, err := g.WorktreeList(ctx)
+	if err != nil {
+		return WorktreeResult{}, err
+	}
+	for i, w := range list {
+		p := w.Path
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			p = r
+		}
+		if p != real {
+			continue
+		}
+		if i == 0 {
+			break // the main checkout is never a session worktree
+		}
+		if w.Branch != branch {
+			on := "a detached HEAD"
+			if w.Branch != "" {
+				on = "branch " + w.Branch
+			}
+			return WorktreeResult{}, fmt.Errorf("workspace: worktree %q exists at %s on %s, not on %s; switch it back or use another name", name, path, on, branch)
+		}
+		res := WorktreeResult{Path: real, Name: name, Branch: branch, RepoRoot: top, Reused: true}
+		if base, err := NewGit(real).run(ctx, "merge-base", "HEAD", strings.TrimSpace(HeadCommit(ctx, top))); err == nil {
+			res.Base = strings.TrimSpace(base)
+		}
+		return res, nil
+	}
+	return WorktreeResult{}, fmt.Errorf("workspace: worktree path %q already exists and is not a worktree of this repository", path)
 }
 
 // sparseCheckout limits a worktree made with --no-checkout to the cone

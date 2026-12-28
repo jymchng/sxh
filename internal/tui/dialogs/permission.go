@@ -1065,7 +1065,23 @@ var (
 	labelCommandsRE = regexp.MustCompile(`^Yes, and don't ask again for (.+) commands in (.+)$`)
 	labelFolderRE   = regexp.MustCompile(`^Yes, (?:and always allow access to|allow reading from|allow all edits in) (.+?)(?: from this project| for this session| during this session)`)
 	labelForRE      = regexp.MustCompile(`^Yes, and don't ask again for (\S+)$`)
+	// "Yes, and allow access to <dir> and <A> commands" and "Yes, and
+	// allow <dir> and <dir> access and <A> and <B> commands": the
+	// answers of a compound command that reads or writes a folder.
+	labelDirCommandRE   = regexp.MustCompile(`^Yes, and allow access to (.+?) and (.+) commands$`)
+	labelDirsCommandsRE = regexp.MustCompile(`^Yes, and allow (.+) access and (.+) commands$`)
 )
+
+// labelList splits "A", "A and B" or "A, B, and C".
+func labelList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(s, ", and ", " and "), ", ", " and "), " and ") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
 
 func labelBolds(label string) []string {
 	var out []string
@@ -1076,12 +1092,17 @@ func labelBolds(label string) []string {
 	switch {
 	case labelCommandsRE.MatchString(rest):
 		m := labelCommandsRE.FindStringSubmatch(rest)
-		for _, part := range strings.Split(strings.ReplaceAll(m[1], ", ", " and "), " and ") {
-			out = append(out, strings.TrimSpace(part))
-		}
+		out = append(out, labelList(m[1])...)
 		out = append(out, m[2])
+	case labelDirCommandRE.MatchString(rest):
+		m := labelDirCommandRE.FindStringSubmatch(rest)
+		out = append(out, m[1], m[2])
+	case labelDirsCommandsRE.MatchString(rest):
+		m := labelDirsCommandsRE.FindStringSubmatch(rest)
+		out = append(out, labelList(m[1])...)
+		out = append(out, labelList(m[2])...)
 	case labelFolderRE.MatchString(rest):
-		out = append(out, labelFolderRE.FindStringSubmatch(rest)[1])
+		out = append(out, labelList(labelFolderRE.FindStringSubmatch(rest)[1])...)
 	case labelForRE.MatchString(rest):
 		if m := labelForRE.FindStringSubmatch(rest)[1]; m != "this" {
 			out = append(out, m)

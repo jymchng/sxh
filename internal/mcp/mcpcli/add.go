@@ -28,6 +28,12 @@ func (e *Env) addServer(name string, raw json.RawMessage, scope string) (*mcp.En
 	if err := mcp.CheckName(name); err != nil {
 		return nil, err
 	}
+	if reservedNames[name] {
+		return nil, fmt.Errorf("Cannot add MCP server %q: this name is reserved.", name)
+	}
+	if err := internalType(name, raw); err != nil {
+		return nil, err
+	}
 	st := e.store()
 	if _, _, present := st.Enterprise(); present {
 		return nil, errors.New(errEnterprise)
@@ -51,6 +57,64 @@ func (e *Env) addServer(name string, raw json.RawMessage, scope string) (*mcp.En
 	return st.Add(name, raw, scope)
 }
 
+// shownURL is a server address as Claude Code 2.1.358 prints it after
+// `mcp add` (live): without its query, then without one trailing slash.
+// The address is stored whole.
+func shownURL(u string) string {
+	u, _, _ = strings.Cut(u, "?")
+	return strings.TrimSuffix(u, "/")
+}
+
+// reservedNames are the server names Claude Code 2.1.358 keeps for its
+// own servers (live: `mcp add` and `mcp add-json`, every scope and
+// transport, before the configuration is read; the match is exact).
+var reservedNames = map[string]bool{"claude-in-chrome": true, "computer-use": true}
+
+// internalType refuses the server types Claude Code's configuration
+// schema knows but never stores (live 2.1.358, `mcp add-json`): its
+// required members are checked first, as the schema does.
+func internalType(name string, raw json.RawMessage) error {
+	o, err := mcp.ParseObject(raw)
+	if err != nil {
+		return nil
+	}
+	var typ string
+	if t, ok := o.Get("type"); !ok || json.Unmarshal(t, &typ) != nil {
+		return nil
+	}
+	var need []string
+	why := "servers are registered by the host application at runtime, not stored in configuration"
+	switch typ {
+	case "sdk":
+		need = []string{"name"}
+	case "sse-ide", "ws-ide":
+		need = []string{"url", "ideName"}
+	case "claudeai-proxy":
+		need = []string{"url", "id"}
+		why = `is used only by claude.ai connectors — connect the service at claude.ai/customize/connectors, or add it with type "http"`
+	default:
+		return nil
+	}
+	var missing []string
+	for _, k := range need {
+		v, ok := o.Get(k)
+		var s string
+		if !ok {
+			missing = append(missing, k+": expected string, received undefined")
+		} else if json.Unmarshal(v, &s) != nil {
+			missing = append(missing, k+": expected string, received "+mcp.JSONKind(v))
+		}
+	}
+	switch {
+	case len(missing) > 0 && typ != "sdk" && typ != "claudeai-proxy":
+		// The IDE types with a member missing match no type of the schema.
+		return nil
+	case len(missing) > 0:
+		return fmt.Errorf("Invalid configuration: %s", strings.Join(missing, ", "))
+	}
+	return fmt.Errorf("Cannot add MCP server %q: type %q %s", name, typ, why)
+}
+
 // looksLikeURL is Claude Code's test of a stdio command that is probably
 // a server address.
 func looksLikeURL(s string) bool {
@@ -60,6 +124,10 @@ func looksLikeURL(s string) bool {
 
 func cmdAdd(_ context.Context, p parsed, e *Env) error {
 	name, target, args := p.args[0], p.args[1], p.args[2:]
+	if name == "" {
+		// Claude Code 2.1.358 (live).
+		return e.fail("Error: Missing a server name.\nUsage: sxh mcp add <name> <command> [args...]")
+	}
 	scope, err := mcp.ParseScope(p.value("scope"))
 	if err != nil {
 		return e.failX(err.Error())
@@ -105,7 +173,7 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		if secret != "" {
 			e.saveClientSecret(name, transport, target, p.value("client-id"), secret)
 		}
-		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added %s MCP server %s with URL: %s to %s config", label, name, target, scope)))
+		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added %s MCP server %s with URL: %s to %s config", label, name, shownURL(target), scope)))
 		if headers != nil {
 			// Secret headers are not echoed (Claude Code).
 			fmt.Fprintf(e.Stdout, "Headers: %s\n", indentJSON(mcp.RedactObject(headers)))
@@ -129,7 +197,7 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		if _, err := e.addServer(name, mcp.StdioEntry(target, args, env), scope); err != nil {
 			return e.failX(err.Error())
 		}
-		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added stdio MCP server %s with command: %s %s to %s config", name, target, strings.Join(args, " "), scope)))
+		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added stdio MCP server %s with command: %s to %s config", name, strings.Join(append([]string{target}, args...), " "), scope)))
 	}
 	fmt.Fprintf(e.Stdout, "File modified: %s\n", st.DescribeFile(scope))
 	return nil

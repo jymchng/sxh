@@ -1,0 +1,915 @@
+$ claude plugin marketplace add ./mk
+Adding marketplace…✔ Successfully added marketplace: localmk (declared in user settings)
+[exit 0]
+$ claude plugin install v1@localmk
+Installing plugin "v1@localmk"...✘ Failed to install plugin "v1@localmk": Plugin temp_local_1798475982126_idvjoe has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475982126_idvjoe/.claude-plugin/plugin.json.
+
+Validation errors: version: Invalid input: expected string, received number
+
+[exit 1]
+$ claude plugin install v2@localmk
+Installing plugin "v2@localmk"...✘ Failed to install plugin "v2@localmk": Plugin temp_local_1798475983436_ifm6fj has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475983436_ifm6fj/.claude-plugin/plugin.json.
+
+Validation errors: name: Invalid input: expected string, received undefined
+
+[exit 1]
+$ claude plugin install v3@localmk
+Installing plugin "v3@localmk"...✔ Successfully installed plugin: v3@localmk (scope: user)
+[exit 0]
+$ claude plugin install v4@localmk
+Installing plugin "v4@localmk"...✘ Failed to install plugin "v4@localmk": Plugin temp_local_1798475985918_mmcpqq has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475985918_mmcpqq/.claude-plugin/plugin.json.
+
+Validation errors: agents: Invalid string: must end with ".md"
+
+[exit 1]
+$ claude plugin install v5@localmk
+Installing plugin "v5@localmk"...✔ Successfully installed plugin: v5@localmk (scope: user)
+[exit 0]
+$ claude plugin install v6@localmk
+Installing plugin "v6@localmk"...✘ Failed to install plugin "v6@localmk": Plugin temp_local_1798475988222_20ch3s has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475988222_20ch3s/.claude-plugin/plugin.json.
+
+Validation errors: name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")
+
+[exit 1]
+$ claude plugin install v7@localmk
+Installing plugin "v7@localmk"...✘ Failed to install plugin "v7@localmk": Plugin temp_local_1798475989530_hrv0b2 has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475989530_hrv0b2/.claude-plugin/plugin.json.
+
+Validation errors: manifest must be an object
+
+[exit 1]
+$ claude plugin install v8@localmk
+Installing plugin "v8@localmk"...✘ Failed to install plugin "v8@localmk": Plugin temp_local_1798475990740_87i1ht has a corrupt manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475990740_87i1ht/.claude-plugin/plugin.json.
+
+JSON parse error: JSON Parse error: Unexpected EOF
+
+[exit 1]
+$ claude plugin install v9@localmk
+Installing plugin "v9@localmk"...✘ Failed to install plugin "v9@localmk": Plugin temp_local_1798475991838_btozcp has an invalid manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475991838_btozcp/.claude-plugin/plugin.json.
+
+Validation errors: mcpServers: Invalid input
+
+[exit 1]
+$ claude plugin install v10@localmk
+Installing plugin "v10@localmk"...✔ Successfully installed plugin: v10@localmk (scope: user)
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ v10@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10
+    Scope: user
+    Status: ⚠ partly loaded
+    Error: Hook load failed: JSON Parse error: Expected ’}’
+
+  ❯ v3@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v3
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ v5@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v5
+    Scope: user
+    Status: ✔ enabled
+    Note: "author" in plugin.json is malformed and ignored. Earlier versions of Claude Code refused this plugin
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin install alpha@localmk
+Installing plugin "alpha@localmk"...✔ Successfully installed plugin: alpha@localmk (scope: user)
+[exit 0]
+$ claude plugin update alpha
+Checking for updates for plugin "alpha"…
+✔ Plugin "alpha" updated from 1.2.3 to 1.3.0 for scope user. Restart to apply changes.
+[exit 0]
+$ claude plugin update alpha --json
+{"command":"update","outcome":"ok","plugin":"alpha","pluginId":"alpha@localmk","scope":"user","message":"alpha is already at the latest version (1.3.0).","updateOutcome":"up_to_date","oldVersion":"1.3.0","newVersion":"1.3.0"}
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.3.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ v10@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10
+    Scope: user
+    Status: ⚠ partly loaded
+    Error: Hook load failed: JSON Parse error: Expected ’}’
+
+  ❯ v3@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v3
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ v5@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/v5
+    Scope: user
+    Status: ✔ enabled
+    Note: "author" in plugin.json is malformed and ignored. Earlier versions of Claude Code refused this plugin
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin update alpha --json
+{"command":"update","outcome":"ok","plugin":"alpha","pluginId":"alpha@localmk","scope":"user","message":"alpha is already at the latest version (1.3.0).","updateOutcome":"up_to_date","oldVersion":"1.3.0","newVersion":"1.3.0"}
+[exit 0]
+$ claude plugin marketplace update localmk
+Updating marketplace: localmk...Validating local marketplace
+✔ Successfully updated marketplace: localmk
+[exit 0]
+$ claude plugin update alpha
+Checking for updates for plugin "alpha"…
+alpha is read from its folder, /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha: nothing to update. Edits there take effect at the next session start or /reload-plugins.
+✔ alpha is already at the latest version (1.3.0).
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "alpha@localmk",
+    "version": "1.3.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.3.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha",
+    "folderVersion": "1.3.0",
+    "installedAt": "2026-12-28T16:39:57.443Z",
+    "lastUpdated": "2026-12-28T16:39:59.942Z",
+    "mcpServers": {
+      "asrv": {
+        "command": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    },
+    "mcpServerNamespace": "alpha",
+    "projectEnabled": false
+  },
+  {
+    "id": "v10@localmk",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/v10/unknown",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/v10",
+    "installedAt": "2026-12-28T16:39:53.437Z",
+    "lastUpdated": "2026-12-28T16:39:53.437Z",
+    "errors": [
+      "Hook load failed: JSON Parse error: Expected ’}’"
+    ],
+    "errorDetails": [
+      {
+        "type": "hook-load-failed",
+        "plugin": "v10",
+        "path": "/home/user/tmp/parity-ext-area1/w/mk/plugins/v10/hooks/hooks.json"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "v3@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/v3/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/v3",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T16:39:44.934Z",
+    "lastUpdated": "2026-12-28T16:39:44.934Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "v5@localmk",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/v5/unknown",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/v5",
+    "installedAt": "2026-12-28T16:39:46.939Z",
+    "lastUpdated": "2026-12-28T16:39:46.939Z",
+    "notes": [
+      "\"author\" in plugin.json is malformed and ignored. Earlier versions of Claude Code refused this plugin"
+    ],
+    "noteDetails": [
+      {
+        "type": "manifest-field-ignored",
+        "plugin": "v5"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha/.claude-plugin/plugin.json
+
+Provides:
+
+  ❯ hooks: SessionStart command "echo alpha-start"
+  ❯ mcpServers: asrv stdio python3 ["${CLAUDE_PLUGIN_ROOT}/srv.py"]
+  ❯ skills: alpha:sk1
+  ❯ commands: alpha:hello
+  ❯ commands: alpha:sub:deep
+  ❯ agents: alpha:helper
+
+Hosts not read for: hooks (1), mcpServers (1), skills (1), commands (2)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed
+[exit 0]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v1
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v1/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ version: Invalid input: expected string, received number
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v1. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v2
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v2/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ name: Invalid input: expected string, received undefined
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v2. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v3
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v3/.claude-plugin/plugin.json
+
+⚠ Found 2 warnings:
+
+  ❯ description: No description provided. Adding a description helps users understand what your plugin does
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v3. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+[exit 0]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v4
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v4/.claude-plugin/plugin.json
+
+✘ Found 4 errors:
+
+  ❯ agents: Invalid string: must end with ".md"
+  ❯ commands[0]: Path not found: ./nope.md. The runtime loader will report this as a load failure.
+  ❯ hooks[0]: Path not found: ./nohooks.json. The runtime loader will report this as a load failure.
+  ❯ agents[0]: Path not found: ./noagents. The runtime loader will report this as a load failure.
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v4. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v5
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v5/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ author: Invalid input: expected object, received string
+
+⚠ Found 1 warning:
+
+  ❯ unknownKey: Unknown field 'unknownKey'. Claude Code ignores it at load time.
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v5. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v6
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v6/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v6. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v7
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v7/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ root: manifest must be an object
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v8
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v8/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v9
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/v9/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ mcpServers: Invalid input
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v9. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/v10
+Validating components in: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10
+
+Validating skill: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10/skills/bad/SKILL.md
+
+⚠ Found 1 warning:
+
+  ❯ frontmatter: No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.
+
+Validating agent: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10/agents/a.md
+
+⚠ Found 1 warning:
+
+  ❯ description: No description in frontmatter. A description helps users and Claude understand when to use this agent.
+
+Validating hooks: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10/hooks/hooks.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'. At runtime this breaks the entire plugin load.
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/v10. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 3 problems the plugin directory refuses a submission for:
+
+  ❯ .claude-plugin/plugin.json file: No plugin.json (MANIFEST_NOT_FOUND). No .claude-plugin/plugin.json. The directory lists only plugins that have one.
+    Fix: Add .claude-plugin/plugin.json with at least {"name": "…"}. If the plugin is listed already, use the name of its folder or repository.
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+About these checks:
+
+  ❯ No repository root was found for this folder (the search looks for a .git folder or file in it and in up to 32 parents, and stops at a .git of any other kind), so the name the directory would use for it is not known. The directory's rules for that name (MANIFEST_NAME_FORMAT, MANIFEST_NAME_NOT_KEBAB and IDENTIFIER_NON_ASCII) were not checked. Submitted as a sub-folder under its present name, "v10", none of them would apply.
+  ❯ hooks/hooks.json is not valid JSON. The directory refuses a plugin with such a file (HOOKS_JSON_INVALID). Fix the JSON.
+  ❯ No remote service was seen in what these checks could read, and plugin.json sets no privacy policy URL that they accept, so the directory's privacy warning (PRIVACY_URL_MISSING) cannot be ruled out until the file named above can be read in full. Fix that first, or set `privacyPolicyUrl` in plugin.json if the plugin connects to a remote service.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/broken
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/broken/.claude-plugin/plugin.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Property name must be a string literal
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/beta
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/beta
+
+✘ Found 1 error:
+
+  ❯ directory: No manifest found in directory. Expected .claude-plugin/marketplace.json or .claude-plugin/plugin.json
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+[exit 0]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/nope
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/nope
+
+✘ Found 1 error:
+
+  ❯ file: File not found: /home/user/tmp/parity-ext-area1/w/mk/plugins/nope
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk
+Validating marketplace manifest: /home/user/tmp/parity-ext-area1/w/mk/.claude-plugin/marketplace.json
+
+✘ Found 12 errors:
+
+  ❯ plugins[2] plugin.json → json: Invalid JSON syntax: JSON Parse error: Property name must be a string literal
+  ❯ plugins[5] plugin.json → version: Invalid input: expected string, received number
+  ❯ plugins[6] plugin.json → name: Invalid input: expected string, received undefined
+  ❯ plugins[8] plugin.json → agents: Invalid string: must end with ".md"
+  ❯ plugins[8] plugin.json → commands[0]: Path not found: ./nope.md. The runtime loader will report this as a load failure.
+  ❯ plugins[8] plugin.json → hooks[0]: Path not found: ./nohooks.json. The runtime loader will report this as a load failure.
+  ❯ plugins[8] plugin.json → agents[0]: Path not found: ./noagents. The runtime loader will report this as a load failure.
+  ❯ plugins[9] plugin.json → author: Invalid input: expected object, received string
+  ❯ plugins[10] plugin.json → name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")
+  ❯ plugins[11] plugin.json → root: manifest must be an object
+  ❯ plugins[12] plugin.json → json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
+  ❯ plugins[13] plugin.json → mcpServers: Invalid input
+
+⚠ Found 5 warnings:
+
+  ❯ plugins[0].version: Entry declares version "1.2.3" but plugins/alpha/.claude-plugin/plugin.json says "1.3.0". At install time, plugin.json wins (calculatePluginVersion precedence) — the entry version is silently ignored. Update this entry to "1.3.0" to match.
+  ❯ plugins[3] plugin.json → author: No author information provided. Consider adding author details for plugin attribution
+  ❯ plugins[7] plugin.json → description: No description provided. Adding a description helps users understand what your plugin does
+  ❯ plugins[7] plugin.json → author: No author information provided. Consider adding author details for plugin attribution
+  ❯ plugins[9] plugin.json → unknownKey: Unknown field 'unknownKey'. Claude Code ignores it at load time.
+
+Validating hooks: /home/user/tmp/parity-ext-area1/w/mk/plugins/v10/hooks/hooks.json
+
+✘ Found 1 error:
+
+  ❯ json: Invalid JSON syntax: JSON Parse error: Expected '}'. At runtime this breaks the entire plugin load.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/.claude-plugin/marketplace.json
+Validating marketplace manifest: /home/user/tmp/parity-ext-area1/w/mk/.claude-plugin/marketplace.json
+
+✘ Found 12 errors:
+
+  ❯ plugins[2] plugin.json → json: Invalid JSON syntax: JSON Parse error: Property name must be a string literal
+  ❯ plugins[5] plugin.json → version: Invalid input: expected string, received number
+  ❯ plugins[6] plugin.json → name: Invalid input: expected string, received undefined
+  ❯ plugins[8] plugin.json → agents: Invalid string: must end with ".md"
+  ❯ plugins[8] plugin.json → commands[0]: Path not found: ./nope.md. The runtime loader will report this as a load failure.
+  ❯ plugins[8] plugin.json → hooks[0]: Path not found: ./nohooks.json. The runtime loader will report this as a load failure.
+  ❯ plugins[8] plugin.json → agents[0]: Path not found: ./noagents. The runtime loader will report this as a load failure.
+  ❯ plugins[9] plugin.json → author: Invalid input: expected object, received string
+  ❯ plugins[10] plugin.json → name: Plugin name cannot contain spaces. Use kebab-case (e.g., "my-plugin")
+  ❯ plugins[11] plugin.json → root: manifest must be an object
+  ❯ plugins[12] plugin.json → json: Invalid JSON syntax: JSON Parse error: Unexpected EOF
+  ❯ plugins[13] plugin.json → mcpServers: Invalid input
+
+⚠ Found 5 warnings:
+
+  ❯ plugins[0].version: Entry declares version "1.2.3" but plugins/alpha/.claude-plugin/plugin.json says "1.3.0". At install time, plugin.json wins (calculatePluginVersion precedence) — the entry version is silently ignored. Update this entry to "1.3.0" to match.
+  ❯ plugins[3] plugin.json → author: No author information provided. Consider adding author details for plugin attribution
+  ❯ plugins[7] plugin.json → description: No description provided. Adding a description helps users understand what your plugin does
+  ❯ plugins[7] plugin.json → author: No author information provided. Consider adding author details for plugin attribution
+  ❯ plugins[9] plugin.json → unknownKey: Unknown field 'unknownKey'. Claude Code ignores it at load time.
+
+✘ Validation failed
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha/.claude-plugin/plugin.json
+Validating plugin manifest: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha/.claude-plugin/plugin.json
+
+Provides:
+
+  ❯ hooks: SessionStart command "echo alpha-start"
+  ❯ mcpServers: asrv stdio python3 ["${CLAUDE_PLUGIN_ROOT}/srv.py"]
+  ❯ skills: alpha:sk1
+  ❯ commands: alpha:hello
+  ❯ commands: alpha:sub:deep
+  ❯ agents: alpha:helper
+
+Hosts not read for: hooks (1), mcpServers (1), skills (1), commands (2)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+
+Plugin directory checks for /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed
+[exit 0]
+$ claude plugin validate
+error: missing required argument 'path'
+[exit 1]
+$ claude plugin validate /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha --json
+{
+  "success": true,
+  "strict": false,
+  "target": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": {
+    "modules": [],
+    "hooks": [
+      {
+        "event": "SessionStart",
+        "type": "command",
+        "command": "echo alpha-start"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "asrv",
+        "type": "stdio",
+        "target": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    ],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [
+      "alpha:sk1"
+    ],
+    "commands": [
+      "alpha:hello",
+      "alpha:sub:deep"
+    ],
+    "agents": [
+      "alpha:helper"
+    ],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [],
+    "unread": [
+      {
+        "kind": "hooks",
+        "name": "SessionStart",
+        "reason": "process"
+      },
+      {
+        "kind": "mcpServers",
+        "name": "asrv",
+        "reason": "process"
+      },
+      {
+        "kind": "skills",
+        "name": "alpha:sk1",
+        "reason": "process"
+      },
+      {
+        "kind": "commands",
+        "name": "alpha:hello",
+        "reason": "process"
+      },
+      {
+        "kind": "commands",
+        "name": "alpha:sub:deep",
+        "reason": "process"
+      }
+    ],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "README_MISSING",
+        "title": "README missing",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": "README.md",
+        "field": "",
+        "message": "This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.",
+        "fix": "Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder."
+      },
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}
+[exit 0]
+$ claude plugin details v4
+Plugin "v4" not found. Run `claude plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.
+[exit 1]
+$ claude plugin details v10
+v10
+  Source: v10@localmk
+
+Component inventory
+  Skills (2)  bad, c
+  Agents (1)  a
+  Hooks (0)
+  MCP servers (0)
+  LSP servers (0)
+
+Projected token cost
+  Always-on:   ~1,034 tok   added to every session
+
+Per-component (rounded)
+  component  always-on  on-invoke
+  bad             ~430       ~450
+  a               ~310       ~450
+  c               ~290       ~130
+
+  On-invoke cost is paid each time a skill or agent fires.
+  Token counts are estimates and may differ from actual usage.
+[exit 0]

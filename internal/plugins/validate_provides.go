@@ -43,9 +43,15 @@ type ProvidedProcess struct {
 	Args    []string `json:"args,omitempty"`
 }
 
+// ProvidedModule is a hooks module, by its path in the plugin
+// ("hooks/register.js").
+type ProvidedModule struct {
+	Path string `json:"path"`
+}
+
 // Provides is what the plugin brings, by kind.
 type Provides struct {
-	Modules      []string          `json:"modules"`
+	Modules      []ProvidedModule  `json:"modules"`
 	Hooks        []ProvidedHook    `json:"hooks"`
 	MCPServers   []ProvidedServer  `json:"mcpServers"`
 	LSPServers   []ProvidedProcess `json:"lspServers"`
@@ -371,13 +377,18 @@ func hostOfURL(raw string) string {
 // buildProvides fills r.Provides, r.Runs and r.HostsReport for a plugin
 // that loaded.
 func buildProvides(r *Report, p *Plugin, keys map[string]json.RawMessage) {
-	pv := &Provides{Modules: []string{}, Hooks: []ProvidedHook{}, MCPServers: []ProvidedServer{}, LSPServers: []ProvidedProcess{},
+	pv := &Provides{Modules: []ProvidedModule{}, Hooks: []ProvidedHook{}, MCPServers: []ProvidedServer{}, LSPServers: []ProvidedProcess{},
 		Monitors: []ProvidedProcess{}, Skills: []string{}, Commands: []string{}, Agents: []string{}, OutputStyles: []string{},
 		Themes: []string{}, Workflows: []string{}, Bin: append([]string{}, r.Bin...)}
 	runs := &Runs{MCPServerEnv: []NamedEnv{}, MCPHeadersHelpers: []NamedCommand{}, MCPBundlesNotListed: []string{},
 		LSPServerEnv: []NamedEnv{}, SkillHooks: []SkillHook{}, InlineShell: []NamedCommand{}, SubagentStatusLine: []string{},
 		OptionDefaults: []OptionDefault{}}
 	hr := &HostsReport{Named: []NamedHost{}, Unread: []UnreadPart{}}
+	if mod, err := HooksModule(p); err == nil && mod != "" {
+		if rel, err := filepath.Rel(p.Dir, mod); err == nil {
+			pv.Modules = append(pv.Modules, ProvidedModule{Path: filepath.ToSlash(rel)})
+		}
+	}
 	hr.Declared.Servers = []string{}
 	named := map[string][]HostSource{}
 	addHost := func(h string, src HostSource) {
@@ -533,7 +544,9 @@ func (pv *Provides) Lines() []string {
 			out = append(out, kind+": "+it)
 		}
 	}
-	add("modules", pv.Modules...)
+	for _, m := range pv.Modules {
+		add("modules", m.Path)
+	}
 	for _, h := range pv.Hooks {
 		add("hooks", h.Line())
 	}

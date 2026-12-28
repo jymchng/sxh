@@ -177,6 +177,14 @@ func (f *fixture) connected(term *harness.Term) {
 	term.WaitFor(modeAcceptEdits)
 	set("")
 	term.WaitGone(modeAcceptEdits)
+	// The probe leaves before the scenario goes on: the daemon learns of
+	// a closed connection a little later, and until then the session
+	// had a second client (an agents view opened at once drew `● 1` on
+	// its row and offered no `and end it`: TestHubCurrentSessionAndGeneratedTitle
+	// failed so on a busy machine).
+	if err := c.Detach(ctx, id); err != nil {
+		f.t.Fatalf("session.detach (readiness probe): %v", err)
+	}
 	_ = c.Close()
 }
 

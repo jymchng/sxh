@@ -240,6 +240,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		}
 		if req.Tool == SkillTool {
 			q.SkillAsks = req.About.Skill
+			q.SkillNames, q.SkillCanonical = req.About.SkillNames, req.About.SkillCanonical
 		}
 	}
 	sessionID := ""
@@ -385,7 +386,7 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
 	}
-	if about != nil {
+	if about.ForPrompt() {
 		d.About, _ = json.Marshal(about)
 	}
 	return d

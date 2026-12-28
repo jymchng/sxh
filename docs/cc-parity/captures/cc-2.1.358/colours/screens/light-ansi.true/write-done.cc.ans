@@ -1,0 +1,46 @@
+
+
+[90m[47m❯ [30mkedgo[39m
+
+[49m  [90mRead [1m1[0m[90m file[39m
+
+[32m●[39m [1mUpdate[0m(m.go)
+[90m  ⎿  [39mAdded [1m4[0m lines, removed [1m1[0m line
+     [2m[30m  6 [0m[30m [96mconst[30m limit = [94m10[39m
+     [2m[30m  7 [0m[30m [39m
+     [2m[30m  8 [0m[30m [96mfunc[30m [93mcheck[30m(n [96mint[30m) [96merror[30m {[39m
+     [91m  9 -[2m[30m  if n > limit {                                                                   [0m
+     [92m  9 +[30m  [90m// check the limit first[30m                                                         [39m
+     [92m 10 +[30m  [95mif[30m n >= limit {                                                                  [39m
+     [2m[30m 11 [0m[30m     [95mreturn[30m fmt.Errorf([92m"too large: %d"[30m, n)[39m
+     [2m[30m 12 [0m[30m   }[39m
+     [92m 13 +[30m  [96mvar[30m ok = [94mtrue[30m                                                                    [39m
+     [92m 14 +[30m  _ = ok                                                                           [39m
+     [2m[30m 15 [0m[30m   [95mreturn[30m [94mnil[39m
+     [2m[30m 16 [0m[30m }[39m
+     [2m[30m 17 [0m[30m [39m
+
+[30m●[39m All done.
+
+[90m✻[39m [90mWorked for 2s · done 5:08 PM[39m
+
+[90m[47m❯ [30mkwrite[39m
+
+[32m[49m●[39m [1mWrite[0m(new.py)
+[90m  ⎿  [39mWrote [1m7[0m lines to [1mnew.py[0m
+     [2m[30m 1 [0m[95mimport[30m os[39m
+     [2m[30m 2 [0m
+     [2m[30m 3 [0m
+     [2m[30m 4 [0m[96mclass[30m [93mThing[30m:[39m
+     [2m[30m 5 [0m[30m    [96mdef[30m [93mrun[30m(self, n=[94m3[30m):[39m
+     [2m[30m 6 [0m[30m        [90m# a comment[39m
+     [2m[30m 7 [0m[30m        [95mreturn[30m os.getcwd() + [96mstr[30m(n)[39m
+
+[30m●[39m All done.
+
+[90m✻[39m [90mChurned for 0s · done 5:08 PM[39m
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [90m⏸ manual mode on · ? for shortcuts[39m

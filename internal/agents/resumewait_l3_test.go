@@ -43,7 +43,12 @@ func TestSendMessageWaitsForTheResumedAgent(t *testing.T) {
 			child := h.children(sid)[0]
 			if !tc.disabled {
 				h.waitNotices(sid, 1) // an unread one would refuse the message
-				h.waitTurn(sid, h.lastTurn(sid), "COMPLETED")
+				// Read in a turn of its own, or in the launch's turn when the
+				// child ended first: its queued turn is then dequeued.
+				h.waitTurn(sid, h.lastTurn(sid), "COMPLETED", "CANCELLED")
+				if tr, err := h.d.App.TurnGet(h.ctx, sid, h.lastTurn(sid)); err != nil || tr.Status.String() == "CANCELLED" && tr.Error != "dequeued" {
+					t.Fatalf("the notice's turn: %+v, %v", tr, err)
+				}
 			}
 			h.d.Fake().SetScript(&fake.Script{Rules: append([]fake.Rule{
 				{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{calls(sendTool("s1", map[string]any{"to": child, "summary": "follow up", "message": "MORE please"})), text("over")}},

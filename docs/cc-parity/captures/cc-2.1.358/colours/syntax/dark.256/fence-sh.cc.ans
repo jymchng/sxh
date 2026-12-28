@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mkf-sh=[39m
+
+[38;5;231m[49m●[39m [90m#!/usr/bin/env bash[39m
+  [36mset[39m -euo pipefail
+
+  [32m# Deploy the build[39m
+  [36mreadonly[39m TARGET=[31m"[39m${1:-staging}"
+  count=0
+
+  deploy() {
+    [36mlocal[39m [36mdir[39m=[31m"[39m$1"
+    [94mif[39m [[ ! -d [31m"[39m$dir" ]]; [94mthen[39m
+      [36mecho[39m [31m"missing: [39m$dir" >&2
+      [36mreturn[39m 1
+    [94mfi[39m
+    [94mfor[39m f [94min[39m [31m"[39m$dir"/*.tar.gz; [94mdo[39m
+      tar -xzf [31m"[39m$f" -C /srv/app && count=$((count + [32m1[39m))
+    [94mdone[39m
+  }
+
+  [94mcase[39m [31m"[39m$TARGET" [94min[39m
+    prod|staging) deploy [31m"./dist/[39m$TARGET" ;;
+    *) [36mecho[39m [31m"unknown target"[39m ; [36mexit[39m 2 ;;
+  [94mesac[39m
+  [36mprintf[39m [31m'%d files\n'[39m [31m"[39m$count" | [36mtee[39m -a deploy.log
+  [36mexport[39m PATH=[31m"[39m$HOME/bin:$PATH"
+
+[38;5;248m✻[39m [38;5;248mChurned for 0s · done 5:19 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;147m⏵⏵ accept edits on[38;5;248m (shift+tab to cycle)[39m

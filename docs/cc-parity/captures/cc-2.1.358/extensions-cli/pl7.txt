@@ -1,0 +1,356 @@
+$ claude plugin marketplace add ./mk
+Adding marketplace…✔ Successfully added marketplace: localmk (declared in user settings)
+[exit 0]
+$ claude plugin install delta@localmk
+Installing plugin "delta@localmk"...✔ Successfully installed plugin: delta@localmk (scope: user) (+ 2 dependencies: alpha, zeta)
+[exit 0]
+$ claude plugin install epsilon
+Installing plugin "epsilon"...✘ Failed to install plugin "epsilon": Dependency "alpha@localmk" is installed at 1.2.3, which does not satisfy: ^9.0.0. To look for a version in range, run `claude plugin update alpha@localmk`
+
+[exit 1]
+$ claude plugin disable alpha -s project
+✘ Failed to disable plugin "alpha": alpha is still required by delta. Disable that plugin first, or disable everything together: claude plugin disable delta@localmk && claude plugin disable alpha@localmk
+[exit 1]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ delta@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/delta
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ epsilon@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/epsilon
+    Scope: user
+    Status: ✘ failed to load
+    Error: Requires "alpha@localmk" ^9.0.0, installed 1.2.3
+
+  ❯ zeta@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/zeta
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "alpha@localmk",
+    "version": "1.2.3",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.2.3",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha",
+    "folderVersion": "1.2.3",
+    "installedAt": "2026-12-28T17:01:03.124Z",
+    "lastUpdated": "2026-12-28T17:01:03.124Z",
+    "mcpServers": {
+      "asrv": {
+        "command": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    },
+    "mcpServerNamespace": "alpha",
+    "projectEnabled": false
+  },
+  {
+    "id": "delta@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/delta/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/delta",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T17:01:03.022Z",
+    "lastUpdated": "2026-12-28T17:01:03.022Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "epsilon@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/epsilon/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/epsilon",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T17:01:04.820Z",
+    "lastUpdated": "2026-12-28T17:01:04.820Z",
+    "errors": [
+      "Requires \"alpha@localmk\" ^9.0.0, installed 1.2.3"
+    ],
+    "errorDetails": [
+      {
+        "type": "dependency-version-unsatisfied",
+        "plugin": "epsilon",
+        "dependency": "alpha@localmk",
+        "required": "^9.0.0"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "zeta@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/zeta/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/zeta",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T17:01:03.132Z",
+    "lastUpdated": "2026-12-28T17:01:03.132Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin uninstall zeta
+✔ Successfully uninstalled plugin: zeta (scope: user) — warning: required by delta
+[exit 0]
+$ claude plugin uninstall alpha --json
+{"command":"uninstall","outcome":"ok","plugin":"alpha","pluginId":"alpha@localmk","scope":"user","keptData":false,"message":"Successfully uninstalled plugin: alpha (scope: user)"}
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ delta@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/delta
+    Scope: user
+    Status: ✘ failed to load
+    Error: Dependency "alpha@localmk" is not installed — run `claude plugin install alpha@localmk`, or check that its marketplace is added
+
+  ❯ epsilon@localmk
+    Version: 1.0.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/epsilon
+    Scope: user
+    Status: ✘ failed to load
+    Error: Dependency "alpha@localmk" is not installed — run `claude plugin install alpha@localmk`, or check that its marketplace is added
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "delta@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/delta/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/delta",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T17:01:03.022Z",
+    "lastUpdated": "2026-12-28T17:01:03.022Z",
+    "errors": [
+      "Dependency \"alpha@localmk\" is not installed — run `claude plugin install alpha@localmk`, or check that its marketplace is added"
+    ],
+    "errorDetails": [
+      {
+        "type": "dependency-unsatisfied",
+        "plugin": "delta",
+        "dependency": "alpha@localmk",
+        "cause": "not-found"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "epsilon@localmk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/epsilon/1.0.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/epsilon",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-28T17:01:04.820Z",
+    "lastUpdated": "2026-12-28T17:01:04.820Z",
+    "errors": [
+      "Dependency \"alpha@localmk\" is not installed — run `claude plugin install alpha@localmk`, or check that its marketplace is added"
+    ],
+    "errorDetails": [
+      {
+        "type": "dependency-unsatisfied",
+        "plugin": "epsilon",
+        "dependency": "alpha@localmk",
+        "cause": "not-found"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin install v10x
+Installing plugin "v10x"...✘ Failed to install plugin "v10x": Plugin "v10x" not found in any configured marketplace. (The Anthropic Directory could not be checked: it could not be reached; check your network connection)
+
+[exit 1]

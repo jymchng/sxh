@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -115,4 +117,21 @@ func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*
 		}
 		return th, nil
 	}
+}
+
+// colorOptions are the program options that make the renderer follow
+// Claude Code's colour rules where its own detection would not
+// (term.ColorLevel): on a terminal that takes 24-bit colour it keeps the
+// themes' RGB values (tmux with CLAUDE_CODE_TMUX_TRUECOLOR, for one), and
+// with FORCE_COLOR it keeps colour against NO_COLOR.
+func colorOptions(c term.Caps) []tea.ProgramOption {
+	if c.TrueColor {
+		return []tea.ProgramOption{tea.WithColorProfile(colorprofile.TrueColor)}
+	}
+	if c.Env != nil && !c.NoColor {
+		if v, _ := c.Env("NO_COLOR"); v != "" {
+			return []tea.ProgramOption{tea.WithColorProfile(c.Profile)}
+		}
+	}
+	return nil
 }

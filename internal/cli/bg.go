@@ -35,21 +35,24 @@ const (
 
 // AgentSession is one entry of `sxh agents --json`, Claude Code's
 // shape: `id` is the short id, `sessionId` the full one, `kind`
-// "interactive" while a client is attached and "background" otherwise,
-// `state` "working" or "stopped", `status` "busy", "waiting" or "idle",
-// and `waitingFor` what a waiting session waits for (jsonStatus).
+// "background" for a session `sxh --bg` started (attached or not) and
+// for one no client is attached to, "interactive" otherwise, `state`
+// "working" or "stopped", `status` "busy", "waiting" or "idle", and
+// `waitingFor` what a waiting session waits for (jsonStatus).
 type AgentSession struct {
 	// PID and Status are left out for a session that failed before it
 	// started, as Claude Code lists its failed job.
-	PID       int    `json:"pid,omitempty"`
-	ID        string `json:"id"`
+	PID int `json:"pid,omitempty"`
+	// ID and State are those of a background job: the entry of an
+	// interactive session has neither (Claude Code 2.1.358, live).
+	ID        string `json:"id,omitempty"`
 	Cwd       string `json:"cwd"`
 	Kind      string `json:"kind"`
 	StartedAt int64  `json:"startedAt"`
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
 	Status    string `json:"status,omitempty"`
-	State     string `json:"state"`
+	State     string `json:"state,omitempty"`
 	// WaitingFor is left out unless the status is "waiting", as Claude
 	// Code leaves out an undefined waitingFor.
 	WaitingFor string `json:"waitingFor,omitempty"`
@@ -62,6 +65,7 @@ const (
 	waitingPermission = "permission prompt"
 	waitingWorker     = "worker request"
 	waitingInput      = "input needed"
+	waitingDialog     = "dialog open"
 	waitingSandbox    = "sandbox request"
 	// sandboxNetworkTool is permissions.SandboxNetworkTool.
 	sandboxNetworkTool = "SandboxNetworkAccess"
@@ -85,6 +89,10 @@ func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 		return "waiting", waitingInput
 	case e.ChildrenNeedInput > 0:
 		return "waiting", waitingWorker
+	case e.Status == "needs_input" && e.PendingCommand != "":
+		// A command replied from an agents view waits for a client, as
+		// Claude Code's session waits with the command's panel open.
+		return "waiting", waitingDialog
 	case e.Status == "needs_input" || e.NeedsInput:
 		return "waiting", waitingInput
 	case e.Status == "running" || e.Status == "queued" || e.Busy:
@@ -173,39 +181,63 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 	}
 	out := []AgentSession{}
 	for _, e := range entries {
-		bg := bgState[e.SessionID]
-		switch {
-		case e.StartError != "":
-			// Failed before it started (OWN-050): Claude Code lists its
-			// failed job with --all only.
-			if !all {
-				continue
-			}
-		case activeEntry(e), bg == BackgroundRunning:
-		case all && bg == BackgroundStopped:
-		default:
-			continue
-		}
 		if cwd != "" && e.WorkspacePath != cwd && !strings.HasPrefix(e.WorkspacePath, strings.TrimSuffix(cwd, "/")+"/") {
 			continue
 		}
-		s := AgentSession{
-			PID: pid, ID: runtimedir.SessionShort(e.SessionID), Cwd: e.WorkspacePath, Kind: "background",
-			StartedAt: e.CreatedAt.UnixMilli(), SessionID: e.SessionID, Name: entryName(e), State: "working",
+		if s, ok := agentSessionOf(e, bgState[e.SessionID], all, pid); ok {
+			out = append(out, s)
 		}
-		s.Status, s.WaitingFor = jsonStatus(e)
-		if e.AttachedClients > 0 {
-			s.Kind = "interactive"
-		}
-		if e.Status == "stopped" || e.SessionStatus == "COMPLETED" || bg == BackgroundStopped {
-			s.State = "stopped"
-		}
-		if e.StartError != "" {
-			s.State, s.Status, s.WaitingFor, s.PID = "failed", "", "", 0
-		}
-		out = append(out, s)
 	}
 	return out, nil
+}
+
+// lostTurn reports a session whose turn sxh-daemon lost and did not
+// resume (a crash loop, a turn of a kind that is not resumed): the
+// overview reads "failed" for an INTERRUPTED turn only then (a turn the
+// user interrupted leaves the earlier state, one cut by `sxh daemon
+// stop` reads "stopped").
+func lostTurn(e client.OverviewEntry) bool {
+	return e.Status == "failed" && e.TurnStatus == "INTERRUPTED" && e.AttachedClients == 0
+}
+
+// agentSessionOf is the `sxh agents --json` entry of an overview entry
+// (bg: its `background` metadata); ok is false when the list leaves it
+// out.
+func agentSessionOf(e client.OverviewEntry, bg string, all bool, pid int) (AgentSession, bool) {
+	failed := e.StartError != "" || (lostTurn(e) && bg != "")
+	switch {
+	case failed:
+		// Failed before it started (OWN-050), or its work was lost
+		// with the process that ran it: Claude Code lists a failed job
+		// with --all only (2.1.358, live: background sessions whose
+		// processes were killed read `state: failed`, with no status
+		// and no pid).
+		if !all {
+			return AgentSession{}, false
+		}
+	case activeEntry(e), bg == BackgroundRunning:
+	case all && bg == BackgroundStopped:
+	default:
+		return AgentSession{}, false
+	}
+	s := AgentSession{
+		PID: pid, ID: runtimedir.SessionShort(e.SessionID), Cwd: e.WorkspacePath, Kind: "background",
+		StartedAt: e.CreatedAt.UnixMilli(), SessionID: e.SessionID, Name: entryName(e), State: "working",
+	}
+	s.Status, s.WaitingFor = jsonStatus(e)
+	if e.Status == "stopped" || e.SessionStatus == "COMPLETED" || bg == BackgroundStopped {
+		s.State = "stopped"
+	}
+	if failed {
+		s.State, s.Status, s.WaitingFor, s.PID = "failed", "", "", 0
+	}
+	// A session a terminal started and still shows is no job: no
+	// short id and no state. One started with --bg stays a
+	// background session while a client is attached to it.
+	if e.AttachedClients > 0 && bg == "" && e.StartError == "" {
+		s.Kind, s.ID, s.State = "interactive", "", ""
+	}
+	return s, true
 }
 
 // daemonProcess is the pid of the daemon that runs the sessions (0 when

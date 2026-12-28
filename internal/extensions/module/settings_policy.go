@@ -263,7 +263,7 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 			if pluginOf(sk.Source) != "" {
 				continue
 			}
-			if v, ok := overrides[sk.Name]; ok {
+			if v := overrideOf(overrides, *sk); v != "" {
 				sk.ApplyOverride(v)
 			}
 		}
@@ -359,4 +359,21 @@ func flagScopeHooks(s *settings.Snapshot) []hooks.Hook {
 		out = append(out, hooks.FromConfig(byEvent, string(sc.scope), sc.source)...)
 	}
 	return out
+}
+
+// overrideOf is the skillOverrides value of a skill: the one of its
+// folder's name, or of its frontmatter name when that one hides more.
+// Up to 2.1.354's naming a skill had its frontmatter name only, so an
+// override written for it keeps its hold. Claude Code 2.1.358 reads the
+// folder's name only (live, capture cc-2.1.358/extensions-runtime, case
+// sk4); sxh stays the stricter one (docs/differences-from-cc.md).
+func overrideOf(overrides map[string]string, sk extensions.Skill) string {
+	rank := map[string]int{extensions.OverrideNameOnly: 1, extensions.OverrideUserInvocableOnly: 2, extensions.OverrideOff: 3}
+	v := overrides[sk.Name]
+	for _, a := range sk.Aliases {
+		if w := overrides[a]; rank[w] > rank[v] {
+			v = w
+		}
+	}
+	return v
 }

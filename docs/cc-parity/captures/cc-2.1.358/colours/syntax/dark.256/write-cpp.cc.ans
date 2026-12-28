@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-cpp=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.cpp)
+[38;5;248m  ⎿  [39mWrote [1m28[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.cpp[0m
+     [2m  1 [0m[38;5;246m#[38;5;204minclude[38;5;246m [38;5;186m<iostream>[39m
+     [2m  2 [0m[38;5;246m#[38;5;204minclude[38;5;246m [38;5;186m<vector>[39m
+     [2m  3 [0m
+     [2m  4 [0m[38;5;81mnamespace[39m app {
+     [2m  5 [0m
+     [2m  6 [0m[38;5;204mtemplate[39m <[38;5;204mtypename[39m T>
+     [2m  7 [0m[38;5;81mclass[39m [38;5;148mStack[39m {
+     [2m  8 [0m[38;5;204mpublic[39m:
+     [2m  9 [0m    [38;5;204mexplicit[39m [38;5;148mStack[38;5;208m(std::[38;5;148msize_t[38;5;208m cap)[39m : cap_(cap) {}
+     [2m 10 [0m    [38;5;148mvoid[39m [38;5;148mpush[38;5;208m([38;5;148mconst[38;5;208m T& v)[39m {
+     [2m 11 [0m        [38;5;204mif[39m (items_.[38;5;148msize[39m() >= cap_) [38;5;204mthrow[39m std::[38;5;148mruntime_error[39m([38;5;186m"full"[39m);
+     [2m 12 [0m        items_.[38;5;148mpush_back[39m(v);
+     [2m 13 [0m    }
+     [2m 14 [0m    [[nodiscard]] [38;5;148mbool[39m [38;5;148mempty[38;5;208m()[39m [38;5;148mconst[39m [38;5;204mnoexcept[39m { [38;5;204mreturn[39m items_.[38;5;148mempty[39m(); }
+     [2m 15 [0m
+     [2m 16 [0m[38;5;204mprivate[39m:
+     [2m 17 [0m    std::vector<T> items_;
+     [2m 18 [0m    std::[38;5;148msize_t[39m cap_ = [38;5;141m0[39m;
+     [2m 19 [0m};
+     [2m 20 [0m
+     [2m 21 [0m}  [38;5;246m// namespace app[39m
+     [2m 22 [0m
+     [2m 23 [0m[38;5;148mint[39m [38;5;148mmain[38;5;208m()[39m {
+     [2m 24 [0m    app::Stack<[38;5;148mint[39m> s{[38;5;141m4[39m};
+     [2m 25 [0m    [38;5;204mauto[39m f = [&]([38;5;148mint[39m x) -> [38;5;148mbool[39m { s.[38;5;148mpush[39m(x); [38;5;204mreturn[39m [38;5;141mtrue[39m; };
+     [2m 26 [0m    [38;5;204mfor[39m ([38;5;148mint[39m i = [38;5;141m0[39m; i < [38;5;141m3[39m; ++i) std::cout << [38;5;148mf[39m(i) << [38;5;186m"\n"[39m;
+     [2m 27 [0m    [38;5;204mreturn[39m [38;5;141mnullptr[39m == [38;5;141mNULL[39m ? [38;5;141m0[39m : [38;5;141m1[39m;
+     [2m 28 [0m}
+
+                                                                                     [38;5;248m05:16 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mBrewed for 1s · done 5:16 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

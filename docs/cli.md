@@ -117,7 +117,7 @@ one argument or `sxh -p "config list"`.
 | `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
 | `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: the session runs in a tmux session named `<repo folder>_<worktree branch>` (`/`, `.`, `#` become `_`), attached with `new-session -A`; inside tmux it is created detached and switched to. Without a worktree name one is made up (`swift-fox-1a2b`). `ExitWorktree` kills that tmux session on `remove` and leaves it on `keep`. `classic` does the same: `--tmux` has no iTerm2 native-pane form in sxh |
-| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head |
+| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head. A name whose worktree sxh made earlier starts the session in that worktree (it must still be on its branch `sxh/<name>`) |
 | `--teammate-mode <mode>` | `auto`, `tmux`, `iterm2` or `in-process` (another value is the choices error): how the terminal UI shows the teammates of an [agent team](getting-started.md#agent-teams), in panes of their own or in the lead's session. It wins over the `teammateMode` setting for this run, and `/config` then shows `Teammate mode [overridden: <mode>]` |
 | `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks (`--task-budget must be a positive integer`) and without effect: nothing in sxh reads a task budget from the command line, and sessions message through sxh-daemon |
 | `--allow-account-switch` | `-p` with `--resume` or `--continue`: lets the current API key continue a session that began with another one. Without it such a run stops with `Nothing was sent: this session can't continue on your current API key. …` (`CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` does the same as the option) |
@@ -195,7 +195,7 @@ migration: owner decision).
 
 | Claude Code | sxh |
 |---|---|
-| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, `state`, and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
+| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, for a background session also `id` and `state` (a session a terminal started and shows is `interactive` and has neither; one started with `--bg` stays `background` while attached), and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
 | `attach <id\|name>` | the session in this terminal (short id, id, name or part of it) |
 | `logs <id\|name>` | the session's recent output (last 200 lines of its text export) |
 | `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |
@@ -315,6 +315,13 @@ backgrounded · 93132ea8
 `--bg` with `-p` is Claude Code's error. An untrusted folder is
 refused (run `sxh` there once and accept the trust prompt). `sxh stop`
 sets `background` to `stopped`; `sxh rm` archives the session.
+
+When no daemon runs, `sxh attach <id>` starts it before it looks the
+session up, and `sxh agents --json` starts it when the data directory
+holds a store, so the sessions of before a reboot are found and listed
+(`--no-autostart`, the autostart preference and the version policy keep
+the daemon off). `logs`, `stop` and `rm` answer `No session matching`
+until a daemon runs.
 
 ### Shell jobs: `--bg --exec`
 

@@ -585,8 +585,12 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	spec := s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
+		// A worktree asked for by name is used again when it exists
+		// (Claude Code 2.1.358, live: a second `-w feat`).
+		Reuse: strings.TrimSpace(opts.WorktreeName) != "" && opts.Branch == "" && opts.Path == "",
 	})
 	if n, ok := workspace.PullRequestNumber(opts.WorktreeName); ok {
+		spec.Reuse = false
 		// `--worktree "#123"` or a pull request URL: the worktree pr-123
 		// starts from the pull request's head (Claude Code).
 		sha, ferr := workspace.FetchPullRequest(ctx, opts.WorkspacePath, n)
@@ -612,6 +616,10 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 			}
 		}
 	}
+	base := wt.Base // a reused worktree: the earlier sessions' commits are work too
+	if base == "" {
+		base = workspace.HeadCommit(ctx, wt.Path)
+	}
 	sess, err = s.SessionCreateWith(ctx, CreateOptions{
 		Name: opts.Name, WorkspacePath: wsPath, IdempotencyKey: opts.IdempotencyKey,
 		AllowUntrusted: opts.AllowUntrusted,
@@ -620,9 +628,13 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 			MetaWorktreeRepo: wt.RepoRoot, MetaWorktreeName: wt.Name,
 			// What the worktree started from: ExitWorktree counts the
 			// commits after it as work.
-			MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
+			MetaWorktreeBase: base,
 		},
 	})
+	if err != nil && wt.Reused {
+		// It was there before this call: it is left alone.
+		return nil, wt, false, err
+	}
 	if err != nil {
 		// Do not leave an orphan worktree behind a rejected session.
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -1764,7 +1776,10 @@ func (s *Services) activeOutputStyle(ctx context.Context, sessionID string) (out
 	}
 	name := sess.Config[ConfigOutputStyle]
 	if name == "" {
-		name = s.settingsDefault(sess, ConfigOutputStyle) // settings files: "outputStyle"
+		// settings files: "outputStyle"
+		if name = s.settingsDefault(sess, ConfigOutputStyle); name != "" {
+			return outputstyles.Configured(s.styleDirs(ctx, sess), name)
+		}
 	}
 	if name == "" {
 		return outputstyles.Style{}, false
@@ -1788,14 +1803,17 @@ func (s *Services) OutputStyles(ctx context.Context, sessionID string) (OutputSt
 	}
 	styles, problems := outputstyles.List(s.styleDirs(ctx, sess))
 	out := OutputStyleList{Styles: styles, Problems: problems, Current: outputstyles.Default}
-	if cur := sess.Config[ConfigOutputStyle]; cur != "" {
+	cur, find := sess.Config[ConfigOutputStyle], outputstyles.Get
+	if cur == "" {
+		// The style of the settings files is the session's until it
+		// chooses one (activeOutputStyle).
+		cur, find = s.settingsDefault(sess, ConfigOutputStyle), outputstyles.Configured
+	}
+	if cur != "" {
 		out.Current = cur
 		out.Missing = true
-		for _, st := range styles {
-			if outputstyles.Key(st.Name) == outputstyles.Key(cur) {
-				out.Current, out.Missing = st.Name, false
-				break
-			}
+		if st, ok := find(s.styleDirs(ctx, sess), cur); ok {
+			out.Current, out.Missing = st.Name, false
 		}
 	}
 	return out, nil

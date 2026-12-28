@@ -1,0 +1,17 @@
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mWorked for 1s · done 5:20 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m  Status   Config  [1m[38;2;0;0;0m[48;2;177;185;249m Usage [0m  Stats
+
+  [1mSession[0m
+  [1mEstimated cost:[0m         $0.0006
+  [1mTotal duration (API):[0m   0s
+  [1mTotal duration (wall):[0m  3m 1s
+  [1mTotal code changes:[0m     0 lines added, 0 lines removed
+  [1mUsage by model:[0m
+  [1mclaude-haiku-5-5:[0m       200 input, 20 output, 0 cache read, 0 cache write ($0.0000)
+  [1mclaude-opus-5-6:[0m        100 input, 10 output, 0 cache read, 0 cache write ($0.0006)
+  [1mPrompt cache (main):[0m    1 request · 0% of input tokens from cache · no misses · no prompt
+                          caching reported by the API
+
+  [38;2;168;168;168m←/→ to switch · esc to close[39m

@@ -504,6 +504,9 @@ func launch(o *options) int {
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
+	// Where Claude Code draws 24-bit colour the themes carry its RGB
+	// values, and the renderer passes them through (OWN-122).
+	theme.UseTrueColor(tcaps.TrueColor)
 	if n := screenReaderNotice(pv, o.linear || tc.ScreenReader || tcaps.Linear, config.UserSettingsPath()); n != "" {
 		fmt.Fprintln(os.Stderr, n)
 	}
@@ -615,7 +618,7 @@ func launch(o *options) int {
 	}
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
-		created: &app.WorktreeInfo{}}
+		created: &app.WorktreeInfo{}, sessionID: o.sessionID}
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
@@ -666,7 +669,7 @@ func launch(o *options) int {
 	// Demo mode skips this start-up step and records no answer (Claude
 	// Code 2.1.346, captures/cc-2.1.346/demo-mode).
 	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt && !demoMode() {
-		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps})
+		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps}, colorOptions(tcaps)...)
 		switch {
 		case err != nil:
 			fmt.Fprintln(os.Stderr, "sxh: bypass permissions warning:", err)
@@ -684,7 +687,7 @@ func launch(o *options) int {
 	// 2.1.351, captures/cc-2.1.351/signedin 28): "Exit" and Esc end the
 	// program.
 	if len(o.devChannels) > 0 && interactive && !demoMode() {
-		ans, err := app.RunDevChannelsWarning(ctx, app.TrustOptions{Term: tcaps}, o.devChannels)
+		ans, err := app.RunDevChannelsWarning(ctx, app.TrustOptions{Term: tcaps}, o.devChannels, colorOptions(tcaps)...)
 		switch {
 		case err != nil:
 			fmt.Fprintln(os.Stderr, "sxh: development channels warning:", err)
@@ -751,7 +754,7 @@ func launch(o *options) int {
 	var askCodeMode func() string
 	if interactive && !demoMode() {
 		askCodeMode = func() string {
-			ans, err := app.RunCodeModeOptIn(ctx, app.TrustOptions{Term: tcaps})
+			ans, err := app.RunCodeModeOptIn(ctx, app.TrustOptions{Term: tcaps}, colorOptions(tcaps)...)
 			switch {
 			case err != nil || ans == app.CodeModeQuit:
 				return ""
@@ -845,7 +848,7 @@ func launch(o *options) int {
 			return th
 		}
 		name, ok, cerr := app.RunThemeChooser(ctx, app.ThemeChooserOptions{Term: tcaps, Current: "auto", Resolve: resolve,
-			Version: version.String(), NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv})
+			Version: version.String(), NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv}, colorOptions(tcaps)...)
 		if cerr != nil || !ok {
 			return exitOK
 		}
@@ -977,7 +980,7 @@ func launch(o *options) int {
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
-		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubOverview: hubRows,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubModeGiven: o.permMode != "" || o.skipPerms, HubOverview: hubRows,
 		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv, PrefsFresh: prefsFresh,
@@ -1002,7 +1005,7 @@ func launch(o *options) int {
 			r := cli.AutoUpdate(ctx)
 			return app.UpdateResult{Status: r.Status, Version: r.Version}
 		},
-	}, tea.WithContext(context.Background()))
+	}, append(colorOptions(tcaps), tea.WithContext(context.Background()))...)
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
 		return exitError

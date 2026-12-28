@@ -258,7 +258,8 @@ func List(d Dirs) ([]Style, []Problem) {
 	return append(styles, custom...), problems
 }
 
-// Get looks a style up by name (see Key).
+// Get looks a style up by name (see Key), as a session's own choice
+// does.
 func Get(d Dirs, name string) (Style, bool) {
 	k := Key(name)
 	if k == "" {
@@ -266,7 +267,38 @@ func Get(d Dirs, name string) (Style, bool) {
 	}
 	styles, _ := List(d)
 	for _, s := range styles {
+		if s.Name == strings.TrimSpace(name) {
+			return s, true
+		}
+	}
+	for _, s := range styles {
 		if Key(s.Name) == k {
+			return s, true
+		}
+	}
+	return Style{}, false
+}
+
+// Configured looks up the style a settings file names: the name as
+// written, else a name that differs only as Key allows. A project's
+// style is found by its name as written only (Claude Code 2.1.358,
+// live, capture cc-2.1.358/extensions-runtime, case os1: "terse" finds
+// the user's Terse and "explanatory" the built-in, "proj" and "clash"
+// do not find the project's Proj and Clash).
+func Configured(d Dirs, name string) (Style, bool) {
+	k := Key(name)
+	if k == "" {
+		k = Default
+	}
+	styles, _ := List(d)
+	want := strings.TrimSpace(name)
+	for _, s := range styles {
+		if s.Name == want {
+			return s, true
+		}
+	}
+	for _, s := range styles {
+		if Key(s.Name) == k && s.Source != SourceProject {
 			return s, true
 		}
 	}
@@ -281,18 +313,10 @@ func LoadDir(dir, source string) ([]Style, []Problem) { return load(dir, source)
 
 // load reads the styles of one directory.
 func load(dir, source string) ([]Style, []Problem) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, nil
-	}
 	var out []Style
 	var problems []Problem
 	seen := map[string]bool{}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
-			continue
-		}
-		p := filepath.Join(dir, e.Name())
+	for _, p := range styleFiles(dir, 0) {
 		if len(out) >= maxStyleFiles {
 			problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("more than %d style files; the rest are ignored", maxStyleFiles)})
 			break
@@ -314,6 +338,38 @@ func load(dir, source string) ([]Style, []Problem) {
 		out = append(out, s)
 	}
 	return out, problems
+}
+
+// maxStyleDepth bounds the folders read below an output-styles folder.
+const maxStyleDepth = 4
+
+// styleFiles lists the .md files of an output-styles folder and of its
+// folders: Claude Code 2.1.358 reads a style of a folder under its plain
+// name (live, case os1: sub/nested.md is "Nested", not "sub:nested").
+func styleFiles(dir string, depth int) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var files, below []string
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		switch {
+		case e.IsDir():
+			if depth < maxStyleDepth && !strings.HasPrefix(e.Name(), ".") {
+				below = append(below, styleFiles(p, depth+1)...)
+			}
+		case strings.HasSuffix(strings.ToLower(e.Name()), ".md"):
+			files = append(files, p)
+		}
+	}
+	return append(files, below...)
+}
+
+// unreadableValue reports a frontmatter value that opens a list or a
+// map and does not close it: YAML that cannot be read.
+func unreadableValue(v string) bool {
+	return strings.HasPrefix(v, "[") && !strings.HasSuffix(v, "]") || strings.HasPrefix(v, "{") && !strings.HasSuffix(v, "}")
 }
 
 // readStyle reads one style file. plugin, when set, namespaces the name
@@ -347,8 +403,15 @@ func readStyle(p, source, plugin string) (Style, error) {
 		return Style{}, fmt.Errorf("the style has no prompt text")
 	}
 	name := strings.TrimSpace(instructions.FrontmatterValue(meta, "name"))
+	fileName := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
 	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+		name = fileName
+	}
+	if unreadableValue(name) && nameRE.MatchString(fileName) {
+		// A frontmatter that cannot be read is left out and the file
+		// names the style (Claude Code 2.1.358, live, case os1: "name:
+		// [unclosed" in broken.md gives the style "broken").
+		name, meta = fileName, nil
 	}
 	if !nameRE.MatchString(name) {
 		return Style{}, fmt.Errorf("invalid style name %q (letters, digits, space, dot, dash and underscore; at most 64 characters)", name)
