@@ -195,6 +195,8 @@ type AgentsModule struct {
 	results map[string]string
 	// prompts caches the input of turns, by turn id (turnPrompt).
 	prompts map[string]string
+	// begun: turns known to be past their start (jobStarting).
+	begun map[string]bool
 	// rest keeps the history facts of the sessions at rest for the hub
 	// reads (agents_hubcache.go).
 	rest hubRestCache

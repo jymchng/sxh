@@ -371,8 +371,28 @@ type filter struct {
 
 func parseFilter(q string) filter {
 	var f filter
-	for _, tok := range strings.Fields(strings.ToLower(q)) {
+	q = strings.ToLower(q)
+	// Claude Code's prefix (`n:`, `s:`, `a:`) names the field of the
+	// words that follow it; sxh's own tokens stay usable after it.
+	var field *[]string
+	var plain []string
+	if findPrefixed(q) {
+		switch q[0] {
+		case 'n':
+			field = &f.names
+		case 's':
+			field = &f.states
+		case 'a':
+			field = &f.agents
+		}
+		q = q[2:]
+	}
+	for _, tok := range strings.Fields(q) {
 		k, v, ok := strings.Cut(tok, ":")
+		if (!ok || v == "") && field != nil {
+			plain = append(plain, tok)
+			continue
+		}
 		if !ok || v == "" {
 			f.words = append(f.words, tok)
 			continue
@@ -391,6 +411,10 @@ func parseFilter(q string) filter {
 		default:
 			f.words = append(f.words, tok)
 		}
+	}
+	if len(plain) > 0 {
+		// One value: `n:fix the` finds the names that hold "fix the".
+		*field = append(*field, strings.Join(plain, " "))
 	}
 	return f
 }

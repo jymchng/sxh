@@ -1738,8 +1738,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			q = ""
 		}
 		h.in.Clear()
-		h.find.SetValue(q)
-		h.setFilter(q)
+		h.find.SetValue("n:" + q)
+		h.setFilter("n:" + q)
 		h.selectKey("")
 		return true, nil
 	case ActSessions:
@@ -1957,9 +1957,7 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		h.unsay()
 	}
 	h.edit(msg)
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	return true, nil // modal: the input takes every other key
 }
 
@@ -1976,9 +1974,7 @@ func (h *Hub) Paste(text string) bool {
 	}
 	h.note(h.input().HandlePaste(text))
 	h.input().CloseMenu()
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	return true
 }
 
@@ -1990,9 +1986,7 @@ func (h *Hub) typeText(t string) {
 	}
 	h.input().InsertText(t)
 	h.closeMenus()
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	if !h.peekOpen && h.mode == "" {
 		h.unsay()
 	}
@@ -2622,6 +2616,43 @@ func (h *Hub) endFind(restore bool) {
 		h.selectKey(h.findPrev)
 	}
 	h.findPrev = ""
+}
+
+// findPrefixed reports a text that is a filter: it starts with one of
+// Claude Code's prefixes, `a:`, `n:` (name, what Ctrl+F writes) or `s:`
+// (state). Claude Code 2.1.358 (live): the agents view has one input,
+// and it is the filter (`⌕ n:…`) exactly while its text starts so.
+func findPrefixed(v string) bool {
+	return len(v) >= 2 && v[1] == ':' && (v[0] == 'a' || v[0] == 'n' || v[0] == 's')
+}
+
+// syncFind follows the text after an edit, as Claude Code does: a task
+// that now starts with a filter prefix is the filter (typing `s:` on an
+// empty input finds by state), and a filter whose prefix was edited away
+// is a task again (Backspace on `⌕ n:` leaves the filter).
+func (h *Hub) syncFind() {
+	switch {
+	case h.mode == "find":
+		v := h.find.Value()
+		if findPrefixed(v) {
+			h.setFilter(v)
+			return
+		}
+		h.endFind(true)
+		h.in.SetValue(v)
+	case h.mode == "" && !h.peekOpen && !h.in.ShellMode():
+		v := h.in.Value()
+		if !findPrefixed(v) || strings.Contains(v, "\n") {
+			return
+		}
+		h.findPrev = h.Selected()
+		h.mode = "find"
+		h.unsay()
+		h.in.Clear()
+		h.find.SetValue(v)
+		h.setFilter(v)
+		h.selectKey("")
+	}
 }
 
 // setFilter applies the find query; the selection stays on a listed row.
@@ -3717,7 +3748,8 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 	}
 	rows := h.syncSel()
 	if len(rows) == 0 {
-		return []string{"  " + th.Render(theme.Subtle, "no session matches the filter")}, 0
+		// Claude Code 2.1.358 (live): `No sessions match "s:done"`.
+		return []string{"  " + th.Render(theme.Subtle, `No sessions match "`+h.filter+`"`)}, 0
 	}
 	if one := h.loneRow(rows); one != nil {
 		h.nameW = h.nameWidth(env, rows, w)
@@ -4524,8 +4556,8 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 	if g.ASCII {
 		glass = "/"
 	}
-	label := th.Render(theme.Subtle, glass) + " " + th.Render(theme.Suggestion, "n:")
-	lw := term.Width(glass) + 3
+	label := th.Render(theme.Subtle, glass) + " "
+	lw := term.Width(glass) + 1
 	h.find.SetTheme(th)
 	h.find.SetGlyphs(g)
 	h.find.SetPlaceholder("")
@@ -4535,6 +4567,10 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 	text := ""
 	if len(fl) > 0 {
 		text = ansi.Cut(fl[0], pw, fw)
+	}
+	if v := h.find.Value(); findPrefixed(v) && strings.HasPrefix(ansi.Strip(text), v[:2]) {
+		// The prefix in the selection colour, as Claude Code draws it.
+		text = th.Render(theme.Suggestion, v[:2]) + ansi.Cut(text, 2, fw)
 	}
 	return []string{term.Truncate(label+text, w)}, lw + max(cx-pw, 0), 0
 }
@@ -4570,7 +4606,16 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	case h.mode == "rename":
 		parts = []string{"enter to save", "esc to cancel"}
 	case h.mode == "find":
-		parts = withModel("enter to open", "esc to clear")
+		// Claude Code 2.1.358 (live): nothing to open when no session
+		// matches; a stopped or failed one is resumed.
+		switch {
+		case r == nil || r.kind != rowSession:
+			parts = withModel("esc to clear")
+		case resumable(r.e):
+			parts = withModel("enter to resume", "esc to clear")
+		default:
+			parts = withModel("enter to open", "esc to clear")
+		}
 	case h.peekOpen && h.comment:
 		parts = []string{"enter to reject with the comment", "ctrl+enter to approve with it", "esc to drop it"}
 	case h.peekOpen:
@@ -4611,6 +4656,11 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		parts = []string{"session still running", stop + " to stop", "enter to return", "? for shortcuts"}
 	case r != nil:
 		enter := "enter to open"
+		if resumable(r.e) {
+			// Claude Code 2.1.358 (live): a stopped job (`claude stop`)
+			// and a failed one read `enter to resume`.
+			enter = "enter to resume"
+		}
 		if r.e.SessionID == h.cameFrom() {
 			enter = "enter to return" // Claude Code's word for the session you came from
 		}
@@ -4659,6 +4709,12 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		b.WriteString(th.Render(theme.Subtle, rest))
 	}
 	return "  " + b.String()
+}
+
+// resumable reports a row whose work ended without finishing: stopped
+// or failed. Enter resumes it.
+func resumable(e *Entry) bool {
+	return e != nil && e.Shell == nil && (stopped(e) || e.Status == StatusFailed)
 }
 
 // modeIndicator is the window's permission mode as Claude Code 2.1.341's
