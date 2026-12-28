@@ -79,7 +79,19 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		jobs = append(jobs, j)
 		return j
 	}
-	add(countPlaceholder, nil) // Claude Code's baseline
+	// Once a response has come (and until the next compaction) the
+	// conversation and the baseline are not counted: its size follows that response's
+	// usage (below; 2.1.358 sends no count for it then).
+	m.mu.Lock()
+	_, answered := m.calib[sessionID]
+	m.mu.Unlock()
+	var usage int64
+	if answered {
+		usage, _, answered = m.lastRealInput(ctx, sessionID)
+	}
+	if !answered {
+		add(countPlaceholder, nil) // Claude Code's baseline
+	}
 	var loaded []providers.ToolDef
 	var skill *providers.ToolDef
 	for _, d := range p.Tools {
@@ -120,16 +132,6 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	}
 	if skill != nil {
 		add(countPlaceholder, []providers.ToolDef{*skill})
-	}
-	// Once a response has come (and until the next compaction) the
-	// conversation is not counted: its size follows that response's
-	// usage (below; 2.1.358 sends no count for it then).
-	m.mu.Lock()
-	_, answered := m.calib[sessionID]
-	m.mu.Unlock()
-	var usage int64
-	if answered {
-		usage, _, answered = m.lastRealInput(ctx, sessionID)
 	}
 	conversation := conversationText(p.Messages)
 	var messages *job

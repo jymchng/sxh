@@ -244,11 +244,6 @@ type ToolRenderer struct {
 	// Code's ExitPlanMode draws `Rejected Claude's plan:` for an error
 	// result, with no call row.
 	WholeAlways bool
-	// Bare: when the call is drawn without its header row (the first
-	// row is the result's "⎿"), it hangs under the block before it with
-	// no blank row (Claude Code 2.1.358, live: ExitPlanMode outside plan
-	// mode, `❯ <prompt>` / `  ⎿  Error: You are not in plan mode. …`).
-	Bare bool
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool

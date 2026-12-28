@@ -16,3 +16,6 @@ prompt refused with Esc before the next).
 | File | What |
 |---|---|
 | `bash-second-answer.txt` | The second answer of the Bash permission prompt for some eighty commands, and what three of the answers wrote to `.claude/settings.local.json`. |
+| `shell-header-time.txt` | The header and the result row of a running `sleep 25` (`Sleeping longer · Ns` and `$ sleep 25; echo slept (Ns)`), read from the screen as fast as the loaded machine allowed; only the changes are listed. |
+| `context-mcp.txt` | `/context all` after one call of an MCP tool (a test server with four tools and instructions), the rows of later `/context` runs, and the count requests the stub received. |
+| `mcp-image-and-plan.txt` | The detailed view of an MCP result with an image; ExitPlanMode called outside plan mode; a background agent's end and the row after its wake-up turn. 150 columns. |

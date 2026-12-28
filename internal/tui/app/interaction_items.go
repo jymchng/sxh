@@ -42,7 +42,7 @@ func init() {
 		WholeAlways:     true,
 		HiddenUntilDone: true,
 	})
-	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Whole: planCallRows, WholeAlways: true, HiddenUntilDone: true, Bare: true})
+	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Whole: planCallRows, WholeAlways: true, HiddenUntilDone: true})
 
 	transcript.RegisterItemRenderer(state.ItemQuestion, renderQuestionItem)
 	transcript.RegisterItemRenderer(state.ItemPlan, renderPlanItem)

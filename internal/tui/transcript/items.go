@@ -1344,14 +1344,18 @@ func ErrorResultRows(text string, c RenderCtx) []string {
 	return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
 }
 
-// bareCall reports a tool call whose renderer is Bare and whose rows
-// start with the result glyph.
+// bareCall reports a tool call drawn without its header row: its first
+// row is the result's "⎿". It hangs under the block before it with no
+// blank row (Claude Code 2.1.358, live: ExitPlanMode outside plan mode,
+// `❯ <prompt>` / `  ⎿  Error: You are not in plan mode. …`, the same
+// under a text of the model, and `  ⎿  Error: No such tool available:
+// <name>`; 2.1.341, captures plan-rows: `  ⎿  Rejected Claude's plan:`
+// under the call before it).
 func bareCall(it *state.Item, lines []string) bool {
 	if it == nil || it.Type != state.ItemToolCall || len(lines) == 0 {
 		return false
 	}
-	r, ok := toolRenderer(it.CallInfo().Name)
-	return ok && r.Bare && strings.HasPrefix(strings.TrimLeft(term.StripANSI(lines[0]), " "), "⎿")
+	return strings.HasPrefix(strings.TrimLeft(term.StripANSI(lines[0]), " "), "⎿")
 }
 
 // interruptedRows is "  ⎿  Interrupted · What should sxh do instead?",
