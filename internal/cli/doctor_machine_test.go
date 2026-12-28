@@ -182,3 +182,40 @@ func TestDoctorSandboxWarnings(t *testing.T) {
 		t.Errorf("warned with the user's sandbox off:\n%s", got)
 	}
 }
+
+// Claude Code 2.1.358's doctor says how the program was installed and
+// whether it updates itself, and ends with where the fuller check is.
+func TestDoctorUpdaterLines(t *testing.T) {
+	prevG, prevU := autoUpdateGlobal, ReadUpdaterSettings
+	t.Cleanup(func() { autoUpdateGlobal, ReadUpdaterSettings = prevG, prevU })
+	for _, k := range []string{"DISABLE_UPDATES", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		t.Setenv(k, "")
+	}
+	autoUpdateGlobal = func() *sxhhome.Global { return nil }
+	ReadUpdaterSettings = func(context.Context, string) (*UpdaterSettings, error) { return nil, errors.New("none") }
+	// A test build carries no release commit: a development build.
+	if got := strings.Join(updaterLines(context.Background()), "\n"); got != "Config install method: not set\nAuto-updates: disabled (development build)\nAuto-update channel: latest" {
+		t.Fatalf("no global file:\n%s", got)
+	}
+	g := &sxhhome.Global{}
+	g.SetRaw(sxhhome.KeyInstallMethod, json.RawMessage(`"native"`))
+	autoUpdateGlobal = func() *sxhhome.Global { return g }
+	ReadUpdaterSettings = func(context.Context, string) (*UpdaterSettings, error) {
+		return &UpdaterSettings{AutoUpdatesChannel: "stable"}, nil
+	}
+	t.Setenv("DISABLE_AUTOUPDATER", "1")
+	if got := strings.Join(updaterLines(context.Background()), "\n"); got != "Config install method: native\nAuto-updates: disabled (set by env: DISABLE_AUTOUPDATER)\nAuto-update channel: stable" {
+		t.Fatalf("native, stable:\n%s", got)
+	}
+
+	old := doctorSettingsView
+	t.Cleanup(func() { doctorSettingsView = old })
+	doctorSettingsView = func(context.Context, string) (*doctorView, error) { return &doctorView{}, nil }
+	t.Setenv(sxhhome.EnvDir, t.TempDir())
+	var out bytes.Buffer
+	doctor(context.Background(), &out)
+	if !strings.Contains(out.String(), "\nPath: ") || !strings.Contains(out.String(), "\nConfig install method: native\nAuto-updates: disabled (set by env: DISABLE_AUTOUPDATER)\nAuto-update channel: stable\n") ||
+		!strings.HasSuffix(out.String(), "\n\nFor a full setup checkup that can also fix issues, run /doctor in an sxh session on this machine.\n") {
+		t.Fatalf("doctor:\n%s", out.String())
+	}
+}
