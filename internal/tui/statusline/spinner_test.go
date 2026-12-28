@@ -78,6 +78,13 @@ func TestSpinnerRowStall(t *testing.T) {
 	if !strings.Contains(got, "38;5;211") {
 		t.Fatalf("stall colour missing: %q", got)
 	}
+	// On the way there the colour stays in the 256-colour palette.
+	mid := row(now, 43*time.Second)
+	mid.Anim.Stallable = true
+	mid.Anim.LastActivity = now.Add(28 * time.Second) // 15 s of silence
+	if got := mid.Render(80); strings.Contains(got, "38;2;") || strings.Contains(got, "38;5;211") || !strings.Contains(got, "38;5;") {
+		t.Fatalf("a half-stalled row of a 256-colour theme: %q", got)
+	}
 	r.Anim.Stallable = false // waiting on the user: never a stall
 	if got := r.Render(80); strings.Contains(got, "38;5;211") {
 		t.Fatalf("not stallable: %q", got)
