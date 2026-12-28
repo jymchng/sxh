@@ -44,12 +44,14 @@ func init() {
 type statusExtra struct {
 	roots   []string // additional working directories (workspace.roots)
 	sources []string // loaded settings files, Claude Code's names (settings.get)
-	profile string   // an active profile whose file is missing (settings.get; CFG-15)
-	mcp     *mcpCount
-	instr   []usageview.InstructionFile
-	mem     []usageview.MemoryEntry
-	hasIns  bool
-	hasMem  bool
+	// sourcesRead: settings.get answered, so an empty sources is "none".
+	sourcesRead bool
+	profile     string // an active profile whose file is missing (settings.get; CFG-15)
+	mcp         *mcpCount
+	instr       []usageview.InstructionFile
+	mem         []usageview.MemoryEntry
+	hasIns      bool
+	hasMem      bool
 	// memOver is the load limit the auto memory's index is over (memory.list
 	// index_over; memoryOver).
 	memOver string
@@ -236,7 +238,7 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 		}
 		return call(m, "settings.get", map[string]any{"session_id": m.sid()}, func(m *Model, r statusSettings, err error) tea.Cmd {
 			if err == nil {
-				x.sources = settingSources(r.Scopes)
+				x.sources, x.sourcesRead = settingSources(r.Scopes), true
 				x.profile = r.missingProfile()
 			}
 			return afterSettings(m)

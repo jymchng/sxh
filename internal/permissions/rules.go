@@ -555,8 +555,10 @@ func partsAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
 		}
 		// A deny or ask rule that names this command alone ("Bash(exit
 		// 3)" does not match the whole line) leaves the line asking.
-		if bestMatch(rs.All(), pq, func(r PolicyRule) bool { return r.Effect != Allow }) != nil {
-			return nil
+		for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings} {
+			if bestMatch(layer, pq, func(r PolicyRule) bool { return r.Effect != Allow }) != nil {
+				return nil
+			}
 		}
 		if readOnlyShellCall(pq, rs, floor) {
 			continue

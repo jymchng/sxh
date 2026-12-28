@@ -14,7 +14,10 @@ import (
 //   - a shell command: "Yes, and don’t ask again for: <prefix> *" writes
 //     Bash(<prefix> *) to the project's local settings file; a compound
 //     command writes one rule per part ("Yes, and don't ask again for A
-//     and B commands in <cwd>"); a command with a variable offers no rule;
+//     and B commands in <cwd>"), with the directories its parts read or
+//     its pipeline writes ("Yes, and allow access to /etc and exit 3
+//     commands": compoundGrantOption); a command with a variable offers
+//     no rule;
 //   - a shell command that reads a path outside the working directories:
 //     "Yes, allow reading from <dir> from this project", a Read rule on
 //     the directory for the session;
@@ -556,7 +559,7 @@ func commandsOption(q Query, rules, contents []string) *GrantOption {
 // compoundGrantOption is the answer for a command of several parts, at
 // least two of which need an answer; compound is false when fewer do
 // (the command is then answered as its one part alone). Claude Code
-// 2.1.358, measured live on some sixty commands
+// 2.1.358, measured live on some eighty commands
 // (docs/cc-parity/captures/cc-2.1.358/terminal-3/bash-second-answer.txt):
 //
 //   - a part that only reads, in the working directories or under a
