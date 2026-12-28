@@ -1,0 +1,139 @@
+{
+ "rules": [
+  {
+   "name": "T_TYPED-0",
+   "match": {
+    "prompt": "T_TYPED",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__typed",
+      "input": {
+       "n": "1.5",
+       "i": "7",
+       "b": "true",
+       "arr": "[1,2]",
+       "obj": "{\"k\":1}",
+       "s": 5,
+       "neg": "-3",
+       "exp": "1e3",
+       "sp": " 4 ",
+       "empty": "",
+       "nul": "null",
+       "b2": "False",
+       "i2": "7.5",
+       "any": "9",
+       "nested": {
+        "k": "3"
+       },
+       "list": [
+        "1",
+        "2"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_TYPED-end",
+   "match": {
+    "prompt": "T_TYPED",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_TYPED"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOMATCH-0",
+   "match": {
+    "prompt": "T_NOMATCH",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "zzzzqqq",
+       "max_results": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOMATCH-end",
+   "match": {
+    "prompt": "T_NOMATCH",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_NOMATCH"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-0",
+   "match": {
+    "prompt": "T_SLOW",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__slow",
+      "input": {
+       "seconds": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-end",
+   "match": {
+    "prompt": "T_SLOW",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SLOW"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

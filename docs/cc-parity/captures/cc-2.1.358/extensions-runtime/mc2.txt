@@ -1,0 +1,98 @@
+$ claude mcp add srv -e SRV_INSTR=3000 -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc2/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc2/w]
+[exit 0]
+$ claude mcp add bad -e SRV_MODE=nostart -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server bad with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc2/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc2/w]
+[exit 0]
+$ claude mcp add nocmd -- /nonexistent/binary-xyz
+Added stdio MCP server nocmd with command: /nonexistent/binary-xyz to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc2/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc2/w]
+[exit 0]
+$ claude mcp add --transport http deadhttp http://127.0.0.1:9/mcp
+Added HTTP MCP server deadhttp with URL: http://127.0.0.1:9/mcp to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc2/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc2/w]
+[exit 0]
+$ claude mcp add-json my.srv x {"command":"python3","args":["/home/user/tmp/parity-ext-area1/srv/srv.py"],"env":{"SRV_MODE":"toolsonly"}}
+Invalid name my.srv x. Names can only contain letters, numbers, hyphens, and underscores.
+[exit 1]
+$ claude mcp list
+Checking MCP server health…
+
+proj: python3 /home/user/tmp/parity-ext-area1/srv/srv.py - ⏸ Pending approval (run `claude` here and approve when asked)
+srv: python3 /home/user/tmp/parity-ext-area1/srv/srv.py - ✔ Connected
+bad: python3 /home/user/tmp/parity-ext-area1/srv/srv.py - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+nocmd: /nonexistent/binary-xyz - ✘ Failed to connect — ENOENT: no such file or directory, posix_spawn '/nonexistent/binary-xyz'
+deadhttp: http://127.0.0.1:9/mcp (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+[exit 0]
+$ claude mcp get bad
+bad:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed
+  Type: stdio
+  Command: python3
+  Args: /home/user/tmp/parity-ext-area1/srv/srv.py
+  Environment:
+    SRV_MODE=nostart
+
+To remove this server, run: claude mcp remove bad -s local
+[exit 0]
+$ claude mcp get proj
+proj:
+  Scope: Project config (shared via .mcp.json)
+  Status: ⏸ Pending approval (run `claude` here and approve when asked)
+  Type: stdio
+  Command: python3
+  Args: /home/user/tmp/parity-ext-area1/srv/srv.py
+  Environment:
+    SRV_MODE=noinstr
+
+To remove this server, run: claude mcp remove proj -s project
+[exit 0]
+$ claude -p 'hi there' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "ok" success
+[exit 0]
+$ claude -p 'do T_LOADED' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_LOADED" success
+[exit 0]
+$ claude -p 'do T_SEARCH' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_SEARCH" success
+[exit 0]
+$ claude -p 'do T_SLOW' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_SLOW" success
+[exit 0]
+$ claude -p 'do T_DOT' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_DOT" success
+[exit 0]
+$ claude -p 'do T_PROJ' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_PROJ" success
+[exit 0]
+$ claude -p 'do T_DIRECT' 
+mcp_servers [{"name": "proj", "source": "project", "status": "connected"}, {"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "nocmd", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__proj__add mcp__proj__ask mcp__proj__boom mcp__proj__crash mcp__proj__destroy mcp__proj__echo mcp__proj__empty mcp__proj__fail mcp__proj__grow mcp__proj__image mcp__proj__long mcp__proj__mixed mcp__proj__odd_name_with_chars mcp__proj__progress mcp__proj__slow mcp__proj__structured mcp__srv__add mcp__srv__ask mcp__srv__boom mcp__srv__crash mcp__srv__destroy mcp__srv__echo mcp__srv__empty mcp__srv__fail mcp__srv__grow mcp__srv__image mcp__srv__long mcp__srv__mixed mcp__srv__odd_name_with_chars mcp__srv__progress mcp__srv__slow mcp__srv__structured
+result "finished T_DIRECT" success
+[exit 0]
+$ claude -p 'hi strict' --strict-mcp-config --mcp-config {"mcpServers":{"only":{"command":"python3","args":["/home/user/tmp/parity-ext-area1/srv/srv.py"]}}}
+mcp_servers [{"name": "only", "source": "dynamic", "status": "connected"}]
+tools ListMcpResourcesTool ReadMcpResourceDirTool ReadMcpResourceTool mcp__only__add mcp__only__ask mcp__only__boom mcp__only__crash mcp__only__destroy mcp__only__echo mcp__only__empty mcp__only__fail mcp__only__grow mcp__only__image mcp__only__long mcp__only__mixed mcp__only__odd_name_with_chars mcp__only__progress mcp__only__slow mcp__only__structured
+result "ok" success
+[exit 0]
+$ claude -p 'hi hang' --strict-mcp-config --mcp-config {"mcpServers":{"hang":{"command":"python3","args":["/home/user/tmp/parity-ext-area1/srv/srv.py"],"env":{"SRV_MODE":"hang"}}}}
+mcp_servers [{"name": "hang", "source": "dynamic", "status": "failed"}]
+tools 
+result "ok" success
+[exit 0]

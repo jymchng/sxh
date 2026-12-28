@@ -14,6 +14,7 @@ pending = {}
 def tools():
     t = [
         {"name": "echo", "description": "Echo the text back", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+        {"name": "typed", "description": "Echo typed arguments", "inputSchema": {"type": "object", "properties": {"n": {"type": "number"}, "i": {"type": "integer"}, "b": {"type": "boolean"}, "arr": {"type": "array", "items": {"type": "number"}}, "obj": {"type": "object"}, "s": {"type": "string"}, "neg": {"type": "number"}, "exp": {"type": "number"}, "sp": {"type": "number"}, "empty": {"type": "number"}, "nul": {"type": ["number", "null"]}, "b2": {"type": "boolean"}, "i2": {"type": "integer"}, "any": {}, "nested": {"type": "object", "properties": {"k": {"type": "number"}}}, "list": {"type": "array", "items": {"type": "integer"}}}}},
         {"name": "add", "title": "Add Numbers", "description": "Add two numbers", "inputSchema": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}}, "required": ["a", "b"]},
          "annotations": {"readOnlyHint": True, "title": "Adder"}},
         {"name": "image", "description": "Return a picture", "inputSchema": {"type": "object", "properties": {}}},
@@ -49,6 +50,8 @@ def call(name, args, req):
     meta = (req.get("params") or {}).get("_meta") or {}
     if name == "echo":
         return text("echo: " + str(args.get("text")))
+    if name == "typed":
+        return text("typed: " + json.dumps(args, sort_keys=True))
     if name == "add":
         return text(str(args.get("a", 0) + args.get("b", 0)))
     if name == "image":
