@@ -539,9 +539,12 @@ func TestContextCategoriesAsClaudeCode(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
 	f.command("/context")
 	f.mustContain("System tools: 7k (4%)", "MCP tools: 2k (1%)", "MCP server instructions: 1k (0.5%)",
-		"MCP tools (deferred): 6k (3%)", "System tools (deferred): 4k (2%)", "Custom agents: 1k (0.5%)",
+		"Custom agents: 1k (0.5%)",
 		"Skills: 2k (1%)", "Messages: 24k (12%)", "Free space: 138k (69%)",
 		"2 MCP tools (loaded on-demand) · 1 agent · 3 memory files · 2 skills", "/context all to expand")
+	// Claude Code 2.1.358 (live, OWN-122): the terminal's list has no
+	// row for deferred tools; `-p /context` keeps them (below).
+	f.mustNotContain("(deferred)")
 	f.key("esc")
 	f.command("/context all")
 	f.mustContain("MCP tools · /mcp (loaded on-demand)", "Loaded", "└ mcp__github__search: 2k tokens", "Available", "└ mcp__linear__list",

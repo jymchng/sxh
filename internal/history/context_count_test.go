@@ -19,7 +19,7 @@ import (
 // slash/context-json): a baseline, the loaded tools together, each
 // piece of the system prompt, the Skill tool alone, the conversation
 // ("foo" while empty) and each deferred tool alone; System prompt is
-// the pieces' sum, System tools the loaded tools' count less Skills,
+// the pieces' sum, System tools the loaded tools' count (2.1.358),
 // each deferred tool's count less 500.
 func TestContextCountedAsClaudeCode(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
@@ -116,7 +116,7 @@ func TestContextCountedAsClaudeCode(t *testing.T) {
 	}
 	b := rep.Breakdown
 	if b["system"] != sections || b["memory"] != 0 || b["messages"] != foo+listing || b["system_tools_deferred"] != deferred ||
-		b["tools"] != max(int64(all)-b["skills"], 0) {
+		b["tools"] != int64(all) { // 2.1.358: the count as it is (2.1.351: less Skills)
 		t.Fatalf("figures: %v (sections %d, deferred %d)", b, sections, deferred)
 	}
 	if rep.Total != b["system"]+b["tools"]+b["skills"]+b["messages"]+b["instructions"]+b["mcp_tools"]+b["mcp_instructions"]+b["custom_agents"] {

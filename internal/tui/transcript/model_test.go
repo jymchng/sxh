@@ -412,24 +412,36 @@ func TestToolHeaderWrapsAndCuts(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.runTool("T1", "c1", "Bash", map[string]any{"command": strings.Repeat("echo word && ", 30) + "true"}, "ok", false)
-	o := opts()
-	o.Detailed = true // collapsed, the call is a group
-	lines := strip(m.View(f.s, 60, 12, o))
-	var hdr []string
-	for i, l := range lines {
-		if strings.HasPrefix(l, "● Bash(") {
-			hdr = lines[i : i+3]
+	f.runTool("T1", "c1", "Deploy", map[string]any{"target": strings.Repeat("echo word; ", 30) + "true"}, "ok", false)
+	header := func(o Options) []string {
+		t.Helper()
+		lines := strip(m.View(f.s, 60, 24, o))
+		for i, l := range lines {
+			if strings.HasPrefix(l, "● Deploy(") {
+				return lines[i:]
+			}
 		}
+		t.Fatalf("no header in\n%s", strings.Join(lines, "\n"))
+		return nil
 	}
-	if hdr == nil {
-		t.Fatalf("no Bash header in\n%s", strings.Join(lines, "\n"))
-	}
-	if !strings.HasPrefix(hdr[1], "      ") || !strings.HasSuffix(hdr[1], "…)") {
+	hdr := header(opts())
+	if !strings.HasPrefix(hdr[1], "      ") || strings.HasPrefix(hdr[1], "       ") || !strings.HasSuffix(hdr[1], "…)") {
 		t.Errorf("second header row must hang at 6 columns and end in …): %q", hdr[1])
 	}
 	if !strings.HasPrefix(hdr[2], "  ⎿ \u00a0ok") {
 		t.Errorf("the header is cut to two rows, then the result: %q", hdr[2])
+	}
+	// The detailed view shows all of it, under the bracket (Claude Code
+	// 2.1.358, live, OWN-122).
+	o := opts()
+	o.Detailed = true
+	hdr = header(o)
+	n := 0
+	for n < len(hdr) && !strings.HasPrefix(hdr[n], "  ⎿") {
+		n++
+	}
+	if n < 6 || !strings.HasPrefix(hdr[1], "        ") || strings.HasPrefix(hdr[1], "         ") || strings.HasSuffix(hdr[1], "…)") || !strings.HasSuffix(hdr[n-1], `true"})`) {
+		t.Errorf("the detailed header shows every row under the bracket: %q", hdr[:n])
 	}
 }
 

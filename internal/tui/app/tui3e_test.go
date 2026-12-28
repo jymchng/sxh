@@ -496,3 +496,21 @@ func TestPluginMarketplaceCompletions(t *testing.T) {
 		t.Fatalf("marketplace names: %+v", got)
 	}
 }
+
+// A question closed with Esc reads as in Claude Code 2.1.358 (live,
+// OWN-122): the questions with their options, no `Question(…)` row and
+// no interrupted row.
+func TestDeclinedQuestionRow(t *testing.T) {
+	f := afkFixture(t)
+	twoQuestions(f, "int-1", true)
+	f.emit(f.ev("interaction.cancelled", map[string]any{"interaction_id": "int-1", "kind": "question", "state": "CANCELLED", "cancelled_by": f.link.ClientID()}))
+	r := f.ev("message.created", map[string]any{"item_id": "res-1", "turn_id": "turn-1", "type": state.ItemToolResult})
+	r.Item = item("res-1", "turn-1", state.ItemToolResult, 22, map[string]any{"call_id": "cq-int-1",
+		"output": map[string]any{"output": "The user declined to answer.", "is_error": true}})
+	f.emit(r)
+	s := f.screen()
+	if !strings.Contains(s, "● Declined to answer sxh's questions:\n  ⎿ \u00a0· Which colour do you prefer? (") ||
+		!strings.Contains(s, "     · Which size do you prefer? (") || strings.Contains(s, "Question(") || strings.Contains(s, "Interrupted") {
+		t.Fatalf("declined row:\n%s", s)
+	}
+}

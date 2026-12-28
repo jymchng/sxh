@@ -185,7 +185,8 @@ func sliceSpans(spans []span, starts []int, a, b int) sline {
 // wrapRanges word-wraps one paragraph (no "\n"): byte ranges of the lines;
 // the first line holds w0 cells, the rest w. Lines break at spaces; a word
 // longer than a line is hard-broken at grapheme boundaries, and text with
-// wide (CJK) characters may break between characters to fill a line.
+// wide (CJK) characters may break between characters to fill a line. The
+// line after an exactly full one holds a cell less (see below).
 func wrapRanges(s string, w0, w int) [][2]int {
 	w0, w = max(w0, 1), max(w, 1)
 	var out [][2]int
@@ -224,7 +225,16 @@ func wrapRanges(s string, w0, w int) [][2]int {
 					end, ws = spEnd+cut, spEnd+cut
 				}
 			}
+			// A line that is exactly full leaves the next one a cell
+			// less (Claude Code 2.1.358, live: after a line of 98 of
+			// 98 cells, words of 97 cells stay on one line and words
+			// of 98 do not; its wrapping keeps the space of the break
+			// at the start of the next line and counts it).
+			full := cw >= limit && ws == spEnd
 			emit(start, end)
+			if full && w > 2 {
+				limit = w - 1
+			}
 			start = ws
 		case len(out) == 0 && nsp > 0 && nsp < limit:
 			cw = nsp // leading indentation of the paragraph's first line

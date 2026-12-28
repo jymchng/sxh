@@ -450,7 +450,10 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 	legend = append(legend, kit.Dim(env, fmt.Sprintf("%s/%s tokens (%s)", kit.Tokens(total), kit.Tokens(win), pct(total, win))),
 		"", kit.Dim(env, "Estimated tokens by category"))
 	for _, x := range cats {
-		if x.Kind != "used" && x.Kind != "deferred" {
+		// The terminal's list has no deferred rows (Claude Code 2.1.358,
+		// live with deferred system and MCP tools; `-p /context` lists
+		// them: Markdown below).
+		if x.Kind != "used" {
 			continue
 		}
 		legend = append(legend, th.Render(x.Tok, g.Used)+" "+x.Name+": "+kit.Dim(env, fmt.Sprintf("%s (%s)", kit.Tokens(x.Tokens), pct(x.Tokens, win))))
@@ -515,7 +518,12 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 			}
 			section("MCP tools", note)
 			var loaded, avail []string
-			for _, t := range c.MCPTools {
+			// By name (Claude Code 2.1.358, live: echo, fail,
+			// long_output, picture for a server that lists echo,
+			// picture, fail, long_output).
+			tools := append([]ContextTool(nil), c.MCPTools...)
+			sort.SliceStable(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
+			for _, t := range tools {
 				if t.Loaded || !c.ToolSearch {
 					loaded = append(loaded, valued(t.Name, kit.Tokens(t.Tokens)))
 				} else {

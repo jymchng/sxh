@@ -1059,6 +1059,8 @@ func TestPermissionAnswersAsClaudeCode(t *testing.T) {
 	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
 	want := strings.Join([]string{
 		" Bash command",
+		" Run shell command",
+		"",
 		strings.Repeat("╌", 100),
 		" make zz",
 		strings.Repeat("╌", 100),
