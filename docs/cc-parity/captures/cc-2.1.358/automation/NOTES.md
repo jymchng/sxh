@@ -17,3 +17,12 @@ Probes added to `scripts/parity/gen-automation.py` (made only when named): `auto
 How the order after a compaction was read: each run's transcript (`<home>/.claude/projects/<folder>/<session>.jsonl`) lists, after its `compact_boundary` line, the attachments and messages in the order of their `parentUuid` chain; the attachment types (`compact_file_reference`, `instructions`, `session_context`, `date`, `deferred_tools_delta`, `agent_listing_delta`, `skill_listing`, `environment`, `model`) were set against the blocks of the next request.
 
 - `libday.s`: the source of the library used for `auto-date`. It defines `clock_gettime`, `gettimeofday` and `time`, which call the kernel and add 86,400 seconds for the wall clock while a file `.zdate-next-day` exists in the working directory of the process. Built with `as -o t.o libday.s && ld -shared -o libday.so t.o` and given to Claude Code with `LD_PRELOAD`. The scenario's stub has the model run `touch .zdate-next-day` between two tool calls, so the date changes in the middle of a turn. It works for Claude Code (Bun calls libc); a Go program reads the clock without libc, so sxh was not run with it.
+
+### Scenarios that differed once under load, and why
+
+`auto-monitor` and `auto-prompt-rules` (plain and read) each showed one difference once in `TestTold` while the machine was at load 35 and more; alone they passed. Neither was a fault of sxh; both scenarios depended on timing:
+
+- `auto-monitor`: the burst was a shell loop of 400 `echo` calls. sxh gathers a monitor's lines for 200 ms before it sends them as one event, as Claude Code does. Measured on this machine, the loop took 20 ms when idle and up to 210 ms under load, so the burst sometimes fell into two events and the conversation had one message more. The burst is now one write (`seq -f 'line %g' 1 400`), which no load splits.
+- `auto-prompt-rules`: the scenario wrote its rule files in the order the generator's dictionary gave, and had always-on rules in one home folder only; Claude Code reads a rules folder in the directory's own order (knowledge 02), which on the test file system depends on how the files were made. The files are now written in sorted order, with one always-on rule in each folder (the project's and both of the home's).
+
+After the change, `go test ./tests/parity -run 'TestTold/(auto-monitor|auto-prompt-rules)' -count=3` passed at load 30.
