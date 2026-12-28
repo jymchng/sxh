@@ -76,3 +76,7 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 ## Models 5.6 in 2.1.354 (OWN-106, recorded 2026-12-22)
 
 - 2.1.354: DISABLE_PROMPT_CACHING_OPUS, _SONNET and _HAIKU name claude-opus-5-6, claude-sonnet-5-6 and claude-haiku-5-5 only; Opus 5.5 keeps caching with _OPUS. Breakpoints of the 5.6 models are those of 5.5; no minimum size is applied by the client.<br>live: [captures/cc-2.1.354/models56-requests](../captures/cc-2.1.354/models56-requests/)<br>sxh: done (internal/providers/cache.go; TestCacheEnvResolve)
+
+## Second round, automation (OWN-122)
+
+- Cache marks around a compaction (Claude Code 2.1.358, live, request logs of `auto-compact` and `auto-compact-auto`, 2026-12-28): the summary request has one mark in its messages, on the last assistant block before the compaction prompt (the prompt itself has none); the first request after the compaction has its mark on the last system text of the conversation (the listings announced again), as any request has.<br>sxh: matching (both runs show the marks on the same blocks)

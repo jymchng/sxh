@@ -272,9 +272,10 @@ system notification frame.
 
 - **Monitor batching**: stdout lines that arrive within a 200 ms window
   (`monitors.batch_window`) form one `monitor.event` and one input; at
-  most 200 lines (`monitors.max_lines`) are quoted, the rest are counted
-  (`truncated`, and `[+N lines not shown …]` in the input) and stay in
-  the process log. Lines are cut at 2000 bytes. While a monitor's
+  most 3000 lines (`monitors.max_lines`) are taken, the rest are counted
+  (`truncated`) and stay in the process log. As Claude Code 2.1.358
+  does, a line is cut at 500 bytes (`...(truncated)`) and the input's
+  text at 3,000 (a line break, then `...(truncated)`). While a monitor's
   previous input still waits in the queue, new lines accumulate instead
   of queueing another turn.
 - **Line filter** (`pattern`): lines that do not match are only logged;

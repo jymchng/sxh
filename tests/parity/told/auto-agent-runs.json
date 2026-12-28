@@ -1,0 +1,315 @@
+{
+ "name": "auto-agent-runs",
+ "description": "Subagents in the background, in parallel, nested and with long reports",
+ "prompt": "zar go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Read,Agent"
+ ],
+ "timeout": 240,
+ "script": {
+  "rules": [
+   {
+    "name": "kid-zarkid-nest-outer",
+    "match": {
+     "prompt": "zarkid nest outer",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "inner",
+        "prompt": "zarkid nest inner",
+        "run_in_background": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid-nest-outer",
+    "match": {
+     "prompt": "zarkid nest outer"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "outer saw the inner"
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid-nest-inner",
+    "match": {
+     "prompt": "zarkid nest inner"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "inner report"
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid-longbg",
+    "match": {
+     "prompt": "zarkid longbg"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Long line of the report 0123456789.\n",
+       "repeat": 2000
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid-long",
+    "match": {
+     "prompt": "zarkid long"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Long line of the report 0123456789.\n",
+       "repeat": 6000
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid-tooluser",
+    "match": {
+     "prompt": "zarkid tooluser",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo kid-ran",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zarkid",
+    "match": {
+     "prompt": "zarkid"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "kid report"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zar go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "bg one",
+        "prompt": "zarkid bg quick",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zar go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zar go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "par a",
+        "prompt": "zarkid par a"
+       }
+      },
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "par b",
+        "prompt": "zarkid par b"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zar go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "nest",
+        "prompt": "zarkid nest outer"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zar go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "long",
+        "prompt": "zarkid long report"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zar go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "description": "long bg",
+        "prompt": "zarkid longbg report",
+        "run_in_background": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "zar go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 5",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "zar go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "tools",
+        "prompt": "zarkid tooluser"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,237 @@
+{
+ "name": "auto-compact",
+ "description": "Manual compaction of a short conversation and of none",
+ "prompt": "zcp after",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  "other.txt": "other line\n",
+  "notes.txt": "notes line 1\nnotes line 2\n",
+  "CLAUDE.md": "# Rules\n- Rule one\n"
+ },
+ "args": [
+  "-c",
+  "--allowedTools",
+  "Bash,Read"
+ ],
+ "timeout": 200,
+ "variants": [
+  {
+   "name": "empty",
+   "before": [
+    {
+     "prompt": "/compact",
+     "args": [
+      "--allowedTools",
+      "Bash,Read"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "short",
+   "before": [
+    {
+     "prompt": "zcp short",
+     "args": [
+      "--allowedTools",
+      "Bash,Read"
+     ]
+    },
+    {
+     "prompt": "/compact",
+     "args": [
+      "-c",
+      "--allowedTools",
+      "Bash,Read"
+     ]
+    }
+   ]
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "summary",
+    "match": {
+     "last": "Your task is to create a detailed summary"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "<analysis>thinking it over</analysis>\n<summary>\n1. Primary Request and Intent:\n   zcp summary of the talk\n</summary>"
+      }
+     ]
+    }
+   },
+   {
+    "name": "summary2",
+    "match": {
+     "last": "CRITICAL: Respond with TEXT ONLY"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "<analysis>thinking it over</analysis>\n<summary>\n1. Primary Request and Intent:\n   zcp summary of the talk\n</summary>"
+      }
+     ]
+    }
+   },
+   {
+    "name": "one-0",
+    "match": {
+     "prompt": "zcp one",
+     "last": "zcp one",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{ws}}/notes.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "one-1",
+    "match": {
+     "prompt": "zcp one",
+     "last": "notes line",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo zcp-bash-ran",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ed-0",
+    "match": {
+     "prompt": "zcp edits",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{ws}}/notes.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ed-1",
+    "match": {
+     "prompt": "zcp edits",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Edit",
+       "input": {
+        "file_path": "{{ws}}/notes.txt",
+        "old_string": "line 1",
+        "new_string": "line one"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ed-2",
+    "match": {
+     "prompt": "zcp edits",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "{{ws}}/made.txt",
+        "content": "made here\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ed-3",
+    "match": {
+     "prompt": "zcp edits",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Read",
+       "input": {
+        "file_path": "{{ws}}/other.txt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ed-4",
+    "match": {
+     "prompt": "zcp edits",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo zcp-bash-ran",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

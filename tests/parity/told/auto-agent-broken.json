@@ -1,0 +1,164 @@
+{
+ "name": "auto-agent-broken",
+ "description": "Agent files that do not load",
+ "prompt": "zab go",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": "",
+  ".claude/agents/znodesc.md": "---\nname: znodesc\n---\nNo description here.\n",
+  ".sxh/agents/znodesc.md": "---\nname: znodesc\n---\nNo description here.\n",
+  ".claude/agents/znoname.md": "---\ndescription: no name here\n---\nBody.\n",
+  ".sxh/agents/znoname.md": "---\ndescription: no name here\n---\nBody.\n",
+  ".claude/agents/znofm.md": "Just a body, no frontmatter.\n",
+  ".sxh/agents/znofm.md": "Just a body, no frontmatter.\n",
+  ".claude/agents/zbadyaml.md": "---\nname: zbadyaml\ndescription: [unclosed\n---\nBody.\n",
+  ".sxh/agents/zbadyaml.md": "---\nname: zbadyaml\ndescription: [unclosed\n---\nBody.\n",
+  ".claude/agents/Bad Name.md": "---\nname: Bad Name\ndescription: a name with a space\n---\nBody.\n",
+  ".sxh/agents/Bad Name.md": "---\nname: Bad Name\ndescription: a name with a space\n---\nBody.\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "kid-zabkid",
+    "match": {
+     "prompt": "zabkid"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "kid report"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zab go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "d",
+        "prompt": "zabkid a",
+        "subagent_type": "znodesc"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zab go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "d",
+        "prompt": "zabkid b",
+        "subagent_type": "znoname"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zab go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "d",
+        "prompt": "zabkid c",
+        "subagent_type": "znofm"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zab go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "d",
+        "prompt": "zabkid d",
+        "subagent_type": "zbadyaml"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zab go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "d",
+        "prompt": "zabkid e",
+        "subagent_type": "Bad Name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

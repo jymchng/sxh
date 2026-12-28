@@ -1,0 +1,374 @@
+{
+ "name": "auto-cron",
+ "description": "Cron tools: inputs, answers and errors",
+ "prompt": "zcr go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,CronCreate,CronList,CronDelete"
+ ],
+ "timeout": 150,
+ "script": {
+  "rules": [
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zcr go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:CronCreate,CronList,CronDelete"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zcr go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zcr go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "*/5 * * * *",
+        "prompt": "check it"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zcr go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "30 14 28 2 *",
+        "prompt": "once",
+        "recurring": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zcr go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "0 9 * * 1-5",
+        "prompt": "durable one",
+        "durable": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zcr go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "not a cron",
+        "prompt": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "zcr go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "* * * *",
+        "prompt": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "zcr go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "61 * * * *",
+        "prompt": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s08",
+    "match": {
+     "prompt": "zcr go",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "* * 31 2 *",
+        "prompt": "never"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s09",
+    "match": {
+     "prompt": "zcr go",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "@daily",
+        "prompt": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zcr go",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "*/5 * * * *"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zcr go",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "prompt": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zcr go",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "0 0 * * *",
+        "prompt": "/compact"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zcr go",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "zcr go",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronDelete",
+       "input": {
+        "id": "nosuchid"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "zcr go",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronDelete",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "zcr go",
+     "step": 16,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronDelete",
+       "input": {
+        "id": "{{one-shot task (\\w+)}}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "zcr go",
+     "step": 17,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

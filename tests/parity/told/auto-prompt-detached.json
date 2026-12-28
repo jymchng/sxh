@@ -1,0 +1,31 @@
+{
+ "name": "auto-prompt-detached",
+ "description": "A repository on a detached HEAD",
+ "prompt": "zsp go",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  ".git/HEAD": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": "",
+  "CLAUDE.md": "# Rules\n- Rule one\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

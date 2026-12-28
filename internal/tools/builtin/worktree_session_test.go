@@ -72,10 +72,10 @@ func TestWorktreeToolsInput(t *testing.T) {
 		}
 		return res
 	}
-	if r := run(ToolEnterWorktree, `{"name":"a","path":"/x"}`); !r.IsError || r.Output != "Provide at most one of `name` or `path`, not both." {
+	if r := run(ToolEnterWorktree, `{"name":"a","path":"/x"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Provide at most one of `name` or `path`, not both.\"\n  }\n]" {
 		t.Fatalf("both: %+v", r)
 	}
-	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || !strings.Contains(r.Output, "Invalid worktree name") {
+	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": \"Invalid worktree name \\\"a b\\\": each \\\"/\\\"-separated segment must be non-empty and contain only letters, digits, dots, underscores, and dashes\",\n    \"path\": [\n      \"name\"\n    ]\n  }\n]" {
 		t.Fatalf("bad name: %+v", r)
 	}
 	if r := run(ToolExitWorktree, `{"action":"drop"}`); !r.IsError || r.Output != `action must be "keep" or "remove"` {
@@ -117,9 +117,9 @@ func TestTaskIsolationInput(t *testing.T) {
 	if r := exec(`{"description":"d","prompt":"p","model":"gpt-x"}`); !r.IsError || !strings.Contains(r.Output, `expected one of "sonnet"|"opus"|"haiku"|"fable"`) {
 		t.Fatalf("unknown model: %+v", r)
 	}
-	exec(`{"description":"d","prompt":"p","isolation":"worktree","name":" my  agent "}`)
+	exec(`{"description":"d","prompt":"p","isolation":"worktree","name":"my-agent"}`) // 2.1.358: letters, digits, _ and - only
 	exec(`{"description":"d","prompt":"p","isolation":"remote","model":"opus"}`)
-	if len(got) != 2 || got[0].Isolation != "worktree" || got[0].Name != "my agent" || got[1].Isolation != "remote" || got[1].Model != "opus" {
+	if len(got) != 2 || got[0].Isolation != "worktree" || got[0].Name != "my-agent" || got[1].Isolation != "remote" || got[1].Model != "opus" {
 		t.Fatalf("requests: %+v", got)
 	}
 }

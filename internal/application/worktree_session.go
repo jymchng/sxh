@@ -331,6 +331,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	st := worktreeSession{RepoRoot: top}
 	verb, note := "Created", ""
+	lockName := ""
 	if req.Path != "" {
 		p := req.Path
 		if !filepath.IsAbs(p) {
@@ -368,8 +369,13 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if name == "" {
 			name = workspace.WorktreeSlug()
 		}
-		path := filepath.Join(top, builtin.WorktreeDir, filepath.FromSlash(name))
-		branch := builtin.WorktreeBranchPrefix + name
+		lockName = name
+		// A "/" of the name is a "+" in the folder and in the branch
+		// (Claude Code 2.1.358, live, tests/parity/told/auto-worktree:
+		// "feat/one" is worktrees/feat+one on worktree-feat+one).
+		flat := strings.ReplaceAll(name, "/", "+")
+		path := filepath.Join(top, builtin.WorktreeDir, flat)
+		branch := builtin.WorktreeBranchPrefix + flat
 		if info, found, _ := workspace.FindWorktree(ctx, top, path); found {
 			st.WorktreePath, st.Branch = info.Path, info.Branch
 			verb, note = "Resumed", wtResumed
@@ -399,6 +405,13 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			excludeWorktreeDir(ctx, top)
 			st.WorktreePath, st.Branch = wt.Path, wt.Branch
 		}
+	}
+	if !st.EnteredExisting {
+		// The worktree is locked while the session is in it (Claude
+		// Code 2.1.358, live: `git worktree list` says "locked" after
+		// EnterWorktree made or resumed one, and no longer after
+		// ExitWorktree).
+		_ = workspace.NewGit(top).WorktreeLock(ctx, st.WorktreePath, workspace.SessionLockReason(lockName, os.Getpid(), processStart))
 	}
 	st.BaseCommit = workspace.HeadCommit(ctx, st.WorktreePath)
 	if prev != nil {
@@ -535,6 +548,9 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if err := m.moveSession(ctx, sess.ID, "exit", back, cwd, nil, extra); err != nil {
 		return wtError("The session was not moved: %v", err)
 	}
+	if !st.EnteredExisting {
+		_ = workspace.NewGit(st.RepoRoot).WorktreeUnlock(context.WithoutCancel(ctx), st.WorktreePath)
+	}
 	_ = ws.Rebase(back)
 	builtin.ForgetFileReads(sess.ID)
 	if backNote == "" {
@@ -622,8 +638,9 @@ func workSummary(files, commits int, branch string, discarded bool) string {
 	if commits > 0 {
 		commitText = plural(commits, "commit", "commits")
 		if !discarded {
-			b := branch
-			if b == "" {
+			// The branch in curly quotes (Claude Code 2.1.358, live).
+			b := curlyQuote(branch)
+			if branch == "" {
 				b = "the worktree branch"
 			}
 			commitText += " on " + b
@@ -823,3 +840,7 @@ func onBranchText(branch string) string {
 	}
 	return " on branch " + curlyQuote(branch)
 }
+
+// processStart is when this process started, for the lock a session
+// puts on its worktree.
+var processStart = time.Now()

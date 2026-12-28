@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/hub"
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 )
 
 // SESS-16: removing a session from the hub asks about its git worktree
@@ -187,6 +188,12 @@ func removeWorktrees(wts []sessWorktree, discard bool) (left []string) {
 		repo := w.repo
 		if repo == "" {
 			repo = w.path
+		}
+		// The session's own lock goes with it; a lock sxh did not make
+		// stays and so does the worktree.
+		if err := wtlock.Release(context.Background(), repo, w.path); err != nil {
+			left = append(left, w.path+" (locked by something other than sxh)")
+			continue
 		}
 		args := []string{"worktree", "remove"}
 		if discard {

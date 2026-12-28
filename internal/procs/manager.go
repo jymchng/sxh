@@ -52,8 +52,9 @@ type Config struct {
 	// MonitorWindow is the monitor batching window (default 200ms, as
 	// Claude Code).
 	MonitorWindow time.Duration
-	// MonitorMaxLines caps the lines of one monitor event (default 200);
-	// MonitorMaxLineBytes one line (default 2000).
+	// MonitorMaxLines caps the lines of one monitor event (default 3000:
+	// the event's text is cut at MonitorEventMax first);
+	// MonitorMaxLineBytes one line (default 500, as Claude Code 2.1.358).
 	MonitorMaxLines     int
 	MonitorMaxLineBytes int
 	// MaxMonitorsPerSession caps active monitors (default 16).
@@ -119,10 +120,10 @@ func (c Config) withDefaults() Config {
 		c.MonitorWindow = 200 * time.Millisecond // Claude Code: 200ms
 	}
 	if c.MonitorMaxLines <= 0 {
-		c.MonitorMaxLines = 200
+		c.MonitorMaxLines = 3000
 	}
 	if c.MonitorMaxLineBytes <= 0 {
-		c.MonitorMaxLineBytes = 2000
+		c.MonitorMaxLineBytes = 500
 	}
 	if c.MaxMonitorsPerSession <= 0 {
 		c.MaxMonitorsPerSession = 16

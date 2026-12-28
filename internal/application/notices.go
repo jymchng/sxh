@@ -142,14 +142,15 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 			worktree = worktree || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil
 		}
 	}
-	body := environmentBody(worktree, isGitRepo(info.WorkspacePath), cwd, roots, shell)
+	repo := announcedRepo(announced, cwd, isGitRepo(info.WorkspacePath))
+	body := environmentBody(worktree, repo, cwd, roots, shell)
 	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
 		return "", announced, nil
 	}
-	if delta, ok := environmentDelta(worktree, isGitRepo(info.WorkspacePath), cwd, shell, announced, roots); ok {
+	if delta, ok := environmentDelta(worktree, repo, cwd, shell, announced, roots); ok {
 		return delta, body, nil
 	}
 	head := "# Environment"
@@ -157,6 +158,26 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 		head = "# Environment update"
 	}
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
+}
+
+// announcedRepo is whether the environment says the directory is a git
+// repository: what was announced for cwd stays said while the session
+// is in it. Claude Code 2.1.358 looks once (live,
+// tests/parity/told/auto-worktree: after `git init` in the working
+// directory the next request has no "# Environment update", and
+// EnterWorktree still answers "not in a git repository").
+func announcedRepo(announced, cwd string, now bool) bool {
+	first, rest, _ := strings.Cut(announced, "\n")
+	if old, ok := strings.CutPrefix(first, primaryDirLine); !ok || old != cwd {
+		return now
+	}
+	switch {
+	case strings.HasPrefix(rest, " - Is a git repository: true\n"), strings.Contains(rest, "\n - Is a git repository: true\n"):
+		return true
+	case strings.HasPrefix(rest, " - Is a git repository: false\n"), strings.Contains(rest, "\n - Is a git repository: false\n"):
+		return false
+	}
+	return now
 }
 
 // environmentDelta is Claude Code's "# Environment update" when only the

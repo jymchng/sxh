@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/netx"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -129,11 +130,20 @@ func (m *Module) compactionRange(ctx context.Context, sessionID, scope, anchor s
 	latest := visible[len(visible)-1].Seq
 	from, through = 1, latest
 	if anchor == "" {
-		// The whole conversation: Claude Code 2.1.339's /compact sends
-		// every message, the last response included, and keeps none of
-		// them after the summary (its transcript has the boundary, the
-		// summary and the command's record only).
-		return from, through, Range(View(visible), from, through), nil
+		// The whole conversation but its last round: Claude Code
+		// 2.1.358's /compact summarizes up to the round before the last
+		// response and keeps that one after the summary (live,
+		// tests/parity/told/auto-compact; 2.1.339 sent every message
+		// and kept none). A conversation of one round is summarized
+		// whole.
+		view := View(visible)
+		// A mod that hooks session.compact decides what the transcript
+		// becomes: it is handed every message, so none is kept outside
+		// its reach.
+		if p := keepLast(Rounds(view), 1); len(p.items) > 0 && substantive(p.items) && hasAssistant(p.items) && !m.svc.CompactRewritten(ctx, sessionID) {
+			through = p.through
+		}
+		return from, through, Range(view, from, through), nil
 	}
 	first, _, ok, err := m.hist.TurnBoundsTx(ctx, db, sessionID, anchor)
 	if err != nil {
@@ -324,10 +334,28 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.ToolsUsed = toolsUsed(items)
-	c.MemoriesChanged = memoriesChanged(items)
-	if files := builtin.RecentFileReads(sessionID); len(files) > 0 {
-		c.RestoreFiles = files[:min(len(files), restoreCandidates)]
+	// The tools of the messages kept after the summary are named too,
+	// and those an earlier summary named (Claude Code 2.1.358, live:
+	// "Bash, Read" with Bash called in the kept round, and again after a
+	// second /compact that summarized no call).
+	if visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID); err == nil {
+		var after []conversation.Item
+		for _, it := range visible {
+			if it.Seq > c.ThroughSeq {
+				after = append(after, it)
+			}
+		}
+		c.ToolsUsed = mergeTools(c.ToolsUsed, toolsUsed(after))
 	}
+	for _, it := range items {
+		if it.Type == ItemCompaction {
+			if e, err := DecodeCompaction(it); err == nil {
+				c.ToolsUsed = mergeTools(c.ToolsUsed, e.ToolsUsed)
+			}
+		}
+	}
+	c.MemoriesChanged = memoriesChanged(items)
+	c.NoteFiles = m.noteFiles(sessionID, builtin.RecentFileUses(sessionID))
 	if hs, ok := m.svc.Module("homestore").(interface {
 		TranscriptPath(context.Context, string) string
 	}); ok {
@@ -834,4 +862,19 @@ func firstUserText(items []conversation.Item) string {
 		}
 	}
 	return ""
+}
+
+// mergeTools is a and b, sorted, each name once.
+func mergeTools(a, b []string) []string {
+	if len(b) == 0 {
+		return a
+	}
+	out := append([]string(nil), a...)
+	for _, n := range b {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

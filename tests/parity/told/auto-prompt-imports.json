@@ -1,0 +1,37 @@
+{
+ "name": "auto-prompt-imports",
+ "description": "CLAUDE.md imports, a loop, a missing file and a file outside",
+ "prompt": "zsp go",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  "CLAUDE.md": "# Rules\n- Rule one\n@a.md\n@docs/b.md\n@missing.md\n@~/home-rules.md\n`@notimported.md`\n\n```\n@fenced.md\n```\n",
+  "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n",
+  "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n",
+  "docs/deep.md": "- deep\n@deeper.md\n",
+  "docs/deeper.md": "- deeper\n@deepest.md\n",
+  "docs/deepest.md": "- deepest\n@six.md\n",
+  "docs/six.md": "- six\n@seven.md\n",
+  "docs/seven.md": "- seven\n",
+  "c.md": "- from c\n",
+  "notimported.md": "- not imported\n",
+  "fenced.md": "- fenced\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

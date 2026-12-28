@@ -170,13 +170,19 @@ func TestTypesNotice(t *testing.T) {
 		{Name: "reviewer", Description: "reviews", Tools: []string{"Read"}},
 		{Name: "explorer", Description: "explores", DisallowedTools: []string{"Edit", "Write"}},
 		{Name: "helper", Description: "helps", Source: SourceProject},
+		{Name: "star", Description: "all", Tools: []string{"*"}, Source: SourceProject},
+		{Name: "both", Description: "both", Tools: []string{"Read", "Bash(echo *)", "Write"}, DisallowedTools: []string{"Bash"}, Source: SourceProject},
 	}
 	want := "Available agent types for the Agent tool:\n" +
-		"- general-purpose: does things (Tools: *)\n" +
+		// 2.1.358: the description's line break is kept.
+		"- general-purpose: does\n things (Tools: *)\n" +
 		"- reviewer: reviews (Tools: Read)\n" +
 		"- explorer: explores (Tools: All tools except Edit, Write)\n" +
 		// Claude Code 2.1.341: a file's agent without tools.
 		"- helper: helps (Tools: All tools)\n" +
+		// 2.1.358: "*" reads "All tools"; a disallowed tool is not listed.
+		"- star: all (Tools: All tools)\n" +
+		"- both: both (Tools: Read, Write)\n" +
 		"\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
 	if got := TypesNotice(defs); got != want {
 		t.Errorf("notice:\n%s\nwant:\n%s", got, want)
@@ -217,6 +223,14 @@ func TestBuildTree(t *testing.T) {
 	}
 	if BuildTree("missing", nodes) != nil {
 		t.Fatal("missing root should return nil")
+	}
+}
+
+// A long report reaches the parent whole (Claude Code 2.1.358, live).
+func TestLongReportIsNotCut(t *testing.T) {
+	text := strings.Repeat("Long line of the report 0123456789.\n", 6000)
+	if s, cut := TruncateResult(text, MaxResultBytes, "ses_child"); cut || s != text {
+		t.Fatalf("cut=%v, %d of %d bytes", cut, len(s), len(text))
 	}
 }
 

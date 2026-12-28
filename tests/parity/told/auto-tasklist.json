@@ -1,0 +1,739 @@
+{
+ "name": "auto-tasklist",
+ "description": "Task tools: inputs, answers and errors",
+ "prompt": "ztl go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,TaskCreate,TaskUpdate,TaskList,TaskGet"
+ ],
+ "timeout": 200,
+ "script": {
+  "rules": [
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "ztl go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:TaskCreate,TaskUpdate,TaskList,TaskGet"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "ztl go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "ztl go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "First",
+        "description": "Do the first thing"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "ztl go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "Second",
+        "description": "Do the second thing",
+        "activeForm": "Doing second",
+        "metadata": {
+         "k": "v"
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "ztl go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "Third",
+        "description": ""
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "ztl go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "",
+        "description": "no subject"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "ztl go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "only subject"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "ztl go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "description": "only description"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s08",
+    "match": {
+     "prompt": "ztl go",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s09",
+    "match": {
+     "prompt": "ztl go",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskGet",
+       "input": {
+        "taskId": "1"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "ztl go",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskGet",
+       "input": {
+        "taskId": "99"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "ztl go",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskGet",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "ztl go",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "in_progress"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "ztl go",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "2",
+        "addBlockedBy": [
+         "1"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "ztl go",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "3",
+        "addBlocks": [
+         "2"
+        ],
+        "owner": "zed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "ztl go",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "2",
+        "addBlockedBy": [
+         "99"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "ztl go",
+     "step": 16,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "2",
+        "addBlockedBy": [
+         "2"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "ztl go",
+     "step": 17,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "bogus"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s18",
+    "match": {
+     "prompt": "ztl go",
+     "step": 18,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "99",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s19",
+    "match": {
+     "prompt": "ztl go",
+     "step": 19,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s20",
+    "match": {
+     "prompt": "ztl go",
+     "step": 20,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "2",
+        "metadata": {
+         "k": null,
+         "n": 1
+        },
+        "subject": "Second renamed",
+        "description": "new d",
+        "activeForm": "Renaming"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s21",
+    "match": {
+     "prompt": "ztl go",
+     "step": 21,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskGet",
+       "input": {
+        "taskId": "2"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s22",
+    "match": {
+     "prompt": "ztl go",
+     "step": 22,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s23",
+    "match": {
+     "prompt": "ztl go",
+     "step": 23,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s24",
+    "match": {
+     "prompt": "ztl go",
+     "step": 24,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s25",
+    "match": {
+     "prompt": "ztl go",
+     "step": 25,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "pending"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s26",
+    "match": {
+     "prompt": "ztl go",
+     "step": 26,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "3",
+        "status": "deleted"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s27",
+    "match": {
+     "prompt": "ztl go",
+     "step": 27,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskGet",
+       "input": {
+        "taskId": "3"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s28",
+    "match": {
+     "prompt": "ztl go",
+     "step": 28,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "3",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s29",
+    "match": {
+     "prompt": "ztl go",
+     "step": 29,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s30",
+    "match": {
+     "prompt": "ztl go",
+     "step": 30,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "2",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s31",
+    "match": {
+     "prompt": "ztl go",
+     "step": 31,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "4",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s32",
+    "match": {
+     "prompt": "ztl go",
+     "step": 32,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskUpdate",
+       "input": {
+        "taskId": "1",
+        "status": "completed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s33",
+    "match": {
+     "prompt": "ztl go",
+     "step": 33,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s34",
+    "match": {
+     "prompt": "ztl go",
+     "step": 34,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskCreate",
+       "input": {
+        "subject": "After all done",
+        "description": "x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s35",
+    "match": {
+     "prompt": "ztl go",
+     "step": 35,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "TaskList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
