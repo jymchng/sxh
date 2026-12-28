@@ -72,18 +72,51 @@ func runKeyHelper(ctx context.Context, command string) (string, error) {
 		if errors.As(err, &ee) {
 			code = ee.ExitCode()
 		}
+		if msg == "" {
+			return "", fmt.Errorf("exited %d", code)
+		}
 		return "", fmt.Errorf("exited %d: %s", code, msg)
 	}
 	key := strings.TrimSpace(out.String())
 	if key == "" {
 		return "", errors.New("did not return a value")
 	}
-	for _, r := range key {
-		if r < 0x21 || r > 0x7e {
-			return "", errors.New("returned output that cannot be used as an API key: it holds a character that is not printable ASCII. The script must print only the key to stdout.")
-		}
+	if why := badKeyOutput(key); why != "" {
+		return "", errors.New(why)
 	}
 	return key, nil
+}
+
+// badKeyOutput is Claude Code 2.1.358's refusal of a helper's output
+// that is not one printable-ASCII word ("" when it is one): the first
+// character that is not names what is wrong (live probes, 2026-12-28).
+func badKeyOutput(key string) string {
+	n, lines := 0, strings.Count(key, "\n")+1
+	for range key {
+		n++
+	}
+	i := 0
+	for _, r := range key {
+		i++
+		if r >= 0x21 && r <= 0x7e {
+			continue
+		}
+		what := "a control character"
+		switch {
+		case r == '\n' || r == '\r':
+			what = "a line break"
+		case r == ' ' || r == '\t':
+			what = "whitespace"
+		case r > 0x7e && r != 0x7f:
+			what = "a non-ASCII character"
+		}
+		size := fmt.Sprintf("%d characters", n)
+		if lines > 1 {
+			size += fmt.Sprintf(" on %d lines", lines)
+		}
+		return fmt.Sprintf("returned output that cannot be used as an API key: it contains %s at character %d (%s). The script must print only the key to stdout.", what, i, size)
+	}
+	return ""
 }
 
 // keyHelperTTL is the time a helper's key is kept.

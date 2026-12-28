@@ -459,3 +459,20 @@ func TestSettingsModelNotAString(t *testing.T) {
 		t.Fatalf("settings with model 5: %v", err)
 	}
 }
+
+// A "sandbox" setting that cannot be read stops the start (Claude Code
+// 2.1.358 drops it and starts), and the error says which key, what it
+// takes and why sxh refuses.
+func TestSandboxSettingThatCannotBeReadSaysWhy(t *testing.T) {
+	dir := isolate(t)
+	writeFile(t, filepath.Join(dir, "settings.json"), `{"sandbox": {"enabled": "x"}}`)
+	_, err := LoadRuntime("", nil)
+	if err == nil {
+		t.Fatal("the settings loaded")
+	}
+	for _, want := range []string{"settings.json: sandbox.enabled: must be true or false, not a string. ", "could leave commands running outside the sandbox"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q lacks %q", err, want)
+		}
+	}
+}

@@ -57,10 +57,16 @@ func TestHelperKey(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"echo secret-on-stdout; echo boom >&2; exit 3": "exited 3: boom",
 		"true":              "did not return a value",
-		"printf 'a\\nb\\n'": "cannot be used as an API key",
+		"printf 'a\\nb\\n'": "returned output that cannot be used as an API key: it contains a line break at character 2 (3 characters on 2 lines). The script must print only the key to stdout.",
+		// Claude Code 2.1.358's texts (live probes, 2026-12-28).
+		"exit 3":                 "exited 3",
+		"printf 'a\\tb'":         "it contains whitespace at character 2 (3 characters).",
+		"printf 'a\\001b'":       "it contains a control character at character 2 (3 characters).",
+		"printf 'a\\303\\251b'":  "it contains a non-ASCII character at character 2 (3 characters).",
+		"printf '\\tabc d\\001'": "it contains whitespace at character 4 (6 characters).",
 	} {
 		_, err := ProviderConfig{APIKeyHelper: cmd}.HelperKey(ctx, false)
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret-on-stdout") {
+		if err == nil || !strings.Contains(err.Error()+"$", want+"$") && !strings.Contains(err.Error(), want+" The script must print only the key to stdout.") || strings.Contains(err.Error(), "secret-on-stdout") {
 			t.Fatalf("%q: err = %v, want %q", cmd, err, want)
 		}
 	}

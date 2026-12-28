@@ -788,3 +788,14 @@ func runsUnasked(q Query, rs RuleSet, floor string) bool {
 	}
 	return true
 }
+
+// ReadOnlyShellKind reports whether a result counts a Bash call of cmd
+// as read_only (tool_calls of a -p result) as Claude Code 2.1.358 does:
+// the command is read-only whatever paths it names, and nothing in it
+// is left to the shell to expand. `echo $HOME` runs without a rule but
+// counts as may_change; `ls /etc`, refused for its path, counts as
+// read_only (live, parity scenario oddkinds).
+func ReadOnlyShellKind(cmd string) bool {
+	p := parseShell(cmd)
+	return !p.Opaque && readOnlyParse(cmd, p)
+}
