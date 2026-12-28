@@ -179,3 +179,48 @@ scen("oddtools", "Unknown tools, wrong argument types and the smaller tools on u
     ("SendMessage", {"to": "nobody", "message": "hi"}), ("SendMessage", {}), ("LS", {"path": W}), ("MultiEdit", {"file_path": W + "/notes.txt", "edits": []}),
 ], files={"notes.txt": "alpha\n", "nb.ipynb": json.dumps({"cells": [{"cell_type": "code", "id": "c1", "metadata": {}, "source": ["print(1)"], "outputs": [], "execution_count": 1}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}),
     "bad.ipynb": "{not json", "empty.ipynb": "", "nocells.ipynb": "{\"metadata\":{},\"nbformat\":4,\"nbformat_minor\":5}"})
+
+# The `&` rule: which commands with a background job an allow rule `Bash` still asks for.
+scen("oddbg", "Bash with background jobs under the allow rule Bash.", [
+    B("sleep 0.2 & echo started"), B("echo a & echo b"), B("echo a &"), B("sleep 0.1 &"), B("echo a & wait"), B("sleep 0.1 & wait $!"),
+    B("echo a; echo b"), B("echo a && echo b &"), B("(sleep 0.1 &)"), B("{ sleep 0.1 & }"), B("echo a &> /dev/null"), B("echo a 2>&1"),
+    B("echo 'a & b'"), B("echo a \\& b"), B("true & true & true"), B("nohup sleep 0.1 &"), B("sleep 0.1 & disown"),
+    B("sleep 0.1 >/dev/null 2>&1 &"), B("echo a |& cat"), B("sleep 0.1 & echo $!"), B("bash -c 'sleep 0.1 &'"),
+    B("sleep 0.1 &\necho next"), B("echo a & echo b", run_in_background=True), B("if true; then sleep 0.1 & fi"),
+    B("for i in 1 2; do echo $i & done; wait"), B("echo $(sleep 0.1 & echo x)"), B("sleep 0.1 & jobs"), B("sleep 0.1 & kill %1"),
+    B("cat notes.txt & cat notes.txt"), B("ls & pwd"), B("echo a & echo b & wait"), B("sleep 0.1 & sleep 0.1; echo end"),
+], files={"notes.txt": "alpha\n"}, args=["--allowedTools", "Bash"])
+scen("oddbg2", "Bash with background jobs: default mode, a rule Bash(*), and rules for each part.", [
+    B("sleep 0.2 & echo started"), B("echo a & echo b"), B("echo a &"), B("ls & pwd"),
+], args=["--allowedTools", "Bash(*)"])
+scen("oddbg3", "Bash with background jobs under rules for each part.", [
+    B("sleep 0.2 & echo started"), B("echo a & echo b"), B("echo a &"), B("ls & pwd"), B("echo a; echo b"),
+], args=["--allowedTools", "Bash(sleep *),Bash(echo *)"])
+scen("oddbg4", "Bash with background jobs with no rule (read-only commands).", [
+    B("ls & pwd"), B("cat notes.txt & cat notes.txt"), B("ls &"), B("ls; pwd"), B("echo a & echo b"),
+], files={"notes.txt": "alpha\n"}, args=["--permission-mode", "default"])
+scen("oddbg5", "Bash with background jobs: which words lift the question.", [
+    B("setsid sleep 0.1 &"), B("sleep 0.1 & echo done; wait"), B("sleep 0.1 & fg"), B("sleep 0.1 & bg"), B("timeout 1 sleep 0.1 &"),
+    B("env sleep 0.1 &"), B("sleep 0.1 & echo \"$!\""), B("sleep 0.1 & pid=$!"), B("echo wait & echo b"), B("sleep 0.1 & true; kill $!"),
+    B("nohup echo a & echo b"), B("echo a & nohup echo b"), B("time sleep 0.1 &"), B("command sleep 0.1 &"), B("FOO=1 sleep 0.1 &"),
+    B("echo a | cat &"), B("(sleep 0.1) &"), B("{ sleep 0.1; } &"), B("sleep 0.1 & exit"), B("sleep 0.1 & sleep 0.1 & wait -n"),
+    B("echo a & echo disown"), B("sleep 0.1 & echo b; disown"), B("sleep 0.1 & echo b; jobs"), B("echo a & echo b &"), B("echo a & echo b & echo c; wait"),
+    B("nohup sleep 0.1 > /dev/null 2>&1 &"), B("nohup sleep 0.1 & echo started"), B("sleep 0.1 & echo started; wait $!; echo over"),
+    B("wait; sleep 0.1 &"), B("echo $! ; sleep 0.1 &"), B("sleep 0.1 &\nwait"), B("sleep 0.1 & # wait"), B("sleep 0.1 & echo 'wait'"),
+    B("true && sleep 0.1 & wait"), B("sleep 0.1 & sleep 0.1 & wait $!"), B("sleep 0.1 & disown; sleep 0.1 &"), B("kill -0 $$ & echo x"),
+    B("while false; do :; done & echo x"), B("f() { sleep 0.1; }; f &"), B("sleep 0.1 & wait || true"),
+], args=["--allowedTools", "Bash"])
+scen("oddbg6", "Bash with background jobs under a rule naming the whole command, and in acceptEdits mode.", [
+    B("sleep 0.2 & echo started"), B("echo a &"),
+], args=["--allowedTools", "Bash(sleep 0.2 & echo started),Bash(echo a &)", "--permission-mode", "acceptEdits"])
+scen("oddbg7", "Bash with background jobs: which commands and words the question covers.", [
+    B("git status &"), B("make -n &"), B("python3 -c 1 &"), B("./run.sh &"), B("nosuchcmd-xyz &"), B("sleep 0.1 & echo $HOME"),
+    B("sleep 0.1 & echo ~"), B("sleep 0.1 & echo *"), B("echo \"a b\" &"), B("echo a > f.txt &"), B("nice sleep 0.1 &"),
+    B("cd /tmp & ls"), B("export A=1 &"), B("A=1 &"), B("sleep 0.1 & A=1 echo x"), B(": &"), B("[ 1 ] &"), B("test 1 &"),
+    B("printf x &"), B("eval ls &"), B("sh -c ls &"), B("stdbuf -o0 ls &"), B("sleep 0.1 & echo a; exit 0"), B("echo a & echo $(date +%Y)"),
+    B("echo a & echo `date +%Y`"), B("echo a & echo ${X}"), B("echo a & echo $X"), B("echo a & echo $?"), B("echo a & echo $$"),
+    B("echo a & true"), B("true &"), B("sleep 0.1 & wait & echo x"), B("echo wait &"), B("xargs echo < /dev/null &"), B("sleep 0.1 & echo x; echo y; wait"),
+    B("unset A &"), B("set -e; sleep 0.1 &"), B("sleep 0.1 & trap '' INT"), B("sleep 0.1 & read -t 0 x"), B("sleep 0.1 & echo a | wc -l"),
+    B("sleep 0.1 & echo \"$HOME\""), B("sleep 0.1 & echo '$!'"), B("sleep 0.1 & echo \\$!"), B("sleep 0.1 & exec true"), B("sleep 0.1 & source /dev/null"),
+], files={"run.sh": "#!/bin/sh\necho hi\n"}, args=["--allowedTools", "Bash"])
+
