@@ -304,6 +304,13 @@ func hiddenToolCall(s *state.Session, it *state.Item, detailed bool) bool {
 	if r.BriefHidden && !detailed && r.BriefShow != nil && s != nil && r.BriefShow(s, it) {
 		return false
 	}
+	if r.Hidden && s != nil && noSuchTool(inspectTool(s, it)) {
+		// The session does not offer the tool: Claude Code draws the
+		// error of such a call whatever the tool (2.1.358, live:
+		// EndConversation without its flag, two "⎿  Error: No such tool
+		// available: EndConversation. …" rows).
+		return false
+	}
 	return r.Hidden || r.BriefHidden && !detailed
 }
 

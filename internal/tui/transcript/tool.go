@@ -347,7 +347,11 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	if noSuchTool(v) && !c.O.Detailed {
 		// A tool that does not exist has no row of its own in Claude
 		// Code: only "⎿  Error: No such tool available: <name>".
-		return fitLines(errorRows(strings.TrimPrefix(noSuchToolOutput(v), "Error: "), c), c.W)
+		// A long one wraps at words under the result glyph (2.1.358,
+		// live: "… in subagents as well" / "as here.").
+		avail := max(c.W-ResultIndent, 1)
+		text := term.Sanitize(strings.TrimSpace(noSuchToolOutput(v)), term.Inline)
+		return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
 	}
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Whole != nil && !r.WholeAlways {

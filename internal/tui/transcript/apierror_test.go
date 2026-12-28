@@ -146,3 +146,21 @@ func TestConversationEndedBox(t *testing.T) {
 		t.Errorf("EndConversation's calls are drawn")
 	}
 }
+
+// A call to EndConversation in a session that does not offer it: its
+// error is drawn, as Claude Code 2.1.358 draws it without the flag.
+func TestEndConversationDisabledRow(t *testing.T) {
+	const out = "<tool_use_error>Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well as here.</tool_use_error>"
+	m, f := finishedTurn(t)
+	f.runTool("T1", "c9", "EndConversation", map[string]any{}, out, true)
+	scr := screenText(m, f.s, 120, 30, opts())
+	if !strings.Contains(scr, "  ⎿ \u00a0Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well\n     as here.\n") || strings.Contains(scr, "tool_use_error") {
+		t.Errorf("screen:\n%s", scr)
+	}
+	// A call the session does offer draws nothing.
+	m, f = finishedTurn(t)
+	f.runTool("T1", "c9", "EndConversation", map[string]any{}, "Claude has ended this chat.", false)
+	if scr := screenText(m, f.s, 120, 30, opts()); strings.Contains(scr, "EndConversation") || strings.Contains(scr, "ended this chat") {
+		t.Errorf("a row for the call:\n%s", scr)
+	}
+}
