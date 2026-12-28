@@ -155,9 +155,13 @@ func (m *Module) itemBoundary(ctx context.Context, sessionID, itemID, position s
 	if at < 0 {
 		return 0, nil, fmt.Errorf("%w: message %s is not a visible item of session %s", errInvalid, itemID, sessionID)
 	}
-	tr, err := m.svc.TurnLookup(ctx, items[at].TurnID)
-	if err != nil {
-		return 0, nil, fmt.Errorf("%w: message %s has no turn", errInvalid, itemID)
+	// A local command's record belongs to no turn (the rewind list
+	// offers it as Claude Code's does): the result names no turn then.
+	tr := &turn.Turn{SessionID: sessionID}
+	if items[at].TurnID != "" || items[at].Type != application.ItemLocalCommand {
+		if tr, err = m.svc.TurnLookup(ctx, items[at].TurnID); err != nil {
+			return 0, nil, fmt.Errorf("%w: message %s has no turn", errInvalid, itemID)
+		}
 	}
 	callOf := func(it *sqlite.HistoryItem) string {
 		var c struct {

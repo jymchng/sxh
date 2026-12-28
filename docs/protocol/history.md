@@ -575,6 +575,10 @@ Role: **controller**; rejected while a turn is active (`session_busy`).
   is never separated from its result: the boundary moves past the
   result (`after`) or before the call (`before`). `to_turn_id` in the
   result is the item's turn. Claude Code's `--resume-session-at`.
+  With feature `rewind_to_command` the item may be a local command's
+  record (`session.record_local_command`, which belongs to no turn):
+  `to_turn_id` and `prompt` in the result are empty then. Clients list
+  such records in the rewind picker as Claude Code 2.1.358 does.
 - `mode: "conversation"` hides items; `"code"` restores files only;
   `"both"` (default) does both.
 - Code: every path a write tool (effect `write`) touched after the
