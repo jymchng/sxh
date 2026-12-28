@@ -13,6 +13,8 @@ func TestBackgroundFloor(t *testing.T) {
 		"echo a & echo disown", "echo a & echo b &", "sleep 0.1 & # wait", "sleep 0.1 & echo 'wait'", "git status &",
 		"sleep 0.1 & echo $HOME", "sleep 0.1 & echo ~", "echo \"a b\" &", "test 1 &", "printf x &", "echo a & true",
 		"true &", "echo wait &", "sleep 0.1 & echo \"$HOME\"", "sleep 0.1 & echo '$!'",
+		// Second round (same runs): assignments alone, `[`, xargs.
+		"sleep 0.1 & pid=$!", "A=1 &", "[ 1 ] &", "xargs echo < /dev/null &",
 	}
 	runs := []string{
 		"echo a & wait", "sleep 0.1 & wait $!", "echo a; echo b", "(sleep 0.1 &)", "{ sleep 0.1 & }", "echo a &> /dev/null",
@@ -25,7 +27,8 @@ func TestBackgroundFloor(t *testing.T) {
 		"./run.sh &", "nosuchcmd-xyz &", "echo a > f.txt &", "nice sleep 0.1 &", "cd /tmp & ls", "export A=1 &", ": &", "eval ls &",
 		"sh -c ls &", "stdbuf -o0 ls &", "echo a & echo $(date +%Y)", "echo a & echo `date +%Y`", "echo a & echo ${X}",
 		"echo a & echo $X", "echo a & echo $?", "unset A &", "set -e; sleep 0.1 &", "sleep 0.1 & trap '' INT", "sleep 0.1 & exec true",
-		"sleep 0.1 & source /dev/null", "ls", "ls; pwd",
+		"sleep 0.1 & source /dev/null", "ls", "ls; pwd", "sleep 0.1 & A=1 echo x", "A=1", "sleep 0.1 & A=$(date) echo x", "make & A=1",
+		"xargs rm < /dev/null &",
 	}
 	q := func(cmd string, mode Mode) Query {
 		return Query{Tool: "Bash", Resource: cmd, Effects: []string{"shell"}, WorkspaceRoot: "/w", Mode: mode}

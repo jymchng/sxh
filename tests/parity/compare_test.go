@@ -156,3 +156,22 @@ func TestNormalizeScreenTimers(t *testing.T) {
 		}
 	}
 }
+
+// sxh's "Starting sxh-daemon…" line does not make a warning that both
+// programs print a difference; alone it stays (known.json names it).
+func TestDaemonStartLineBesideAWarning(t *testing.T) {
+	zero := 0
+	cc := &Shape{Run: "r", ExitCode: &zero, Stderr: "Warning: x"}
+	sx := &Shape{Run: "r", ExitCode: &zero, Stderr: "Starting <product>-daemon…\nWarning: x"}
+	if d := Compare(cc, sx); len(d) != 0 {
+		t.Fatalf("differences: %+v", d)
+	}
+	sx.Stderr = "Warning: x\nStarting <product>-daemon…"
+	if d := Compare(cc, sx); len(d) != 0 {
+		t.Fatalf("differences: %+v", d)
+	}
+	cc.Stderr = ""
+	if d := Compare(cc, sx); len(d) != 1 || d[0].Field != "stderr" {
+		t.Fatalf("differences: %+v", d)
+	}
+}
