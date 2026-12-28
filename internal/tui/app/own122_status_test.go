@@ -109,3 +109,19 @@ func TestDetailedTranscriptRuleIsDim(t *testing.T) {
 		t.Fatalf("the rule: %q", rule)
 	}
 }
+
+// TestBackgroundSessionRuleNamesIt: the rule over the prompt of a
+// background session carries the session's name, a generated one too
+// (Claude Code 2.1.358, live: `──── done. ─` in a session the agents
+// view started); another session shows only a name the user gave.
+func TestBackgroundSessionRuleNamesIt(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "fix-parser", "metadata": map[string]any{"name_source": "auto"}}))
+	if scr := f.screen(); strings.Contains(scr, " fix-parser ─") {
+		t.Fatalf("a generated name on the rule of a plain session:\n%s", scr)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"background": "true"}, "by": "test"}))
+	if scr := f.screen(); !strings.Contains(scr, "─ fix-parser ─") {
+		t.Fatalf("the rule of a background session:\n%s", scr)
+	}
+}
