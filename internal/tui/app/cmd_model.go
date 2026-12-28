@@ -580,6 +580,20 @@ type effortTarget struct {
 	env, envLevel string
 }
 
+// resolvedModel is the family row of models that stands for the model
+// id name (its Resolved), on provider when one is given.
+func resolvedModel(models []state.ModelInfo, provider, name string) (state.ModelInfo, bool) {
+	if name == "" {
+		return state.ModelInfo{}, false
+	}
+	for _, m := range models {
+		if m.Resolved == name && (provider == "" || m.Provider == provider) {
+			return m, true
+		}
+	}
+	return state.ModelInfo{}, false
+}
+
 // effortModel resolves the session's model and its effort levels.
 func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd {
 	resolve := func(m *Model, l *modelList, levels []string) tea.Cmd {
@@ -598,6 +612,20 @@ func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd
 		}
 		if info, ok := state.FindModel(models, p, name); ok {
 			t.known, t.info, t.name, t.id = true, info, displayName(info), info.Model
+			if len(info.EffortLevels) > 0 {
+				t.levels = info.EffortLevels
+			}
+		} else if info, ok := resolvedModel(models, p, name); ok {
+			// The session's model is the one a family row stands for
+			// (the list has "opus", the session claude-opus-5-6): its
+			// levels and default are the row's. Claude Code 2.1.358,
+			// live: /effort opens on medium for Opus 5.6 and "/effort
+			// current" says "Effort level: auto (currently medium)".
+			t.known, t.info = true, info
+			t.info.Model = name
+			if cm, ok := ccprompt.LookupClaudeModel(name); ok {
+				t.name = cm.Name
+			}
 			if len(info.EffortLevels) > 0 {
 				t.levels = info.EffortLevels
 			}

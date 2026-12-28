@@ -179,7 +179,7 @@ const Docs = "https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-se
 
 // EmptyText is Claude Code's record when /mcp finds no server ("claude"
 // → "sxh", its docs link → sxh's).
-const EmptyText = "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see " + Docs
+const EmptyText = "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices`, then restart. For config problems, run `sxh doctor`. To add one, run `sxh mcp --help` or see " + Docs
 
 // remote reports whether the server is reached over the network.
 func (s Server) remote() bool {

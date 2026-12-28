@@ -299,7 +299,7 @@ func TestMCPEmptyListExplained(t *testing.T) {
 	if f.topID() == "mcp" {
 		t.Fatal("panel opened with no server")
 	}
-	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
+	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices`, then restart. For config problems, run `sxh doctor`. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
 	for _, tc := range []struct {
 		state obj
 		want  string
