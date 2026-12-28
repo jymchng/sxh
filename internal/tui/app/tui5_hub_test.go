@@ -719,3 +719,32 @@ func queueCmd(f *fixture, id, line string) tea.Cmd {
 		return nil
 	}
 }
+
+// OWN-122, Claude Code 2.1.358 (live): a plain `claude agents` has no
+// permission mode in its footer; `agents --permission-mode auto` and the
+// view opened from a session show `⏵⏵ auto mode ·`. A mode that skips
+// the questions is always shown.
+func TestPlainAgentsViewShowsNoMode(t *testing.T) {
+	footer := func(holder string, given bool, mode string) string {
+		f := hubFixture(t)
+		info := f.m.s.Info()
+		info.Config = map[string]string{"permission_mode": mode}
+		f.m.s.Load(state.Snapshot{Session: info})
+		f.m.o.HubHolder, f.m.o.HubModeGiven = holder, given
+		f.run(f.m.openHub(holder != ""), 0)
+		rows := strings.Split(strings.TrimRight(f.screen(), "\n"), "\n")
+		return rows[len(rows)-1]
+	}
+	if got := footer("ses-holder", false, "auto"); strings.Contains(got, "auto mode") || !strings.Contains(got, "enter to open") {
+		t.Errorf("plain agents view: %q", got)
+	}
+	if got := footer("ses-holder", true, "auto"); !strings.Contains(got, "⏵⏵ auto mode · ") {
+		t.Errorf("agents --permission-mode auto: %q", got)
+	}
+	if got := footer("", false, "auto"); !strings.Contains(got, "⏵⏵ auto mode · ") {
+		t.Errorf("opened from a session: %q", got)
+	}
+	if got := footer("ses-holder", false, "bypassPermissions"); !strings.Contains(got, "⏵⏵ bypass permissions · ") {
+		t.Errorf("a plain agents view in bypass mode: %q", got)
+	}
+}

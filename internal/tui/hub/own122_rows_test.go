@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // OWN-122, Claude Code 2.1.358 (live, two sessions sharing one config
@@ -108,4 +109,37 @@ func TestRowsIdleNotices(t *testing.T) {
 			t.Errorf("detailed %v: the notice is drawn as a message:\n%s", detailed, out)
 		}
 	}
+}
+
+// OWN-122: an agents view opened before the model list was read (`sxh
+// agents`) names the model once it is known; Claude Code 2.1.358's
+// header reads `New sessions: Opus 5.6 · medium effort` there (live).
+// Before, it read `New sessions: default model` for good.
+func TestHeaderLearnsTheModel(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, Root: true, Version: "1.2.3"})
+	h.SetOverview(entries(), "", t0, false)
+	head := func() string { return strings.Join(plainRows(h.View(e, 100, 30)[:5]), "\n") }
+	if got := head(); !strings.Contains(got, "New sessions: default model") {
+		t.Fatalf("before the model list:\n%s", got)
+	}
+	h.SetNewSessionModel("opus-5-6", "medium", nil)
+	if got := head(); !strings.Contains(got, "New sessions: opus-5-6 · medium effort") {
+		t.Fatalf("after the model list:\n%s", got)
+	}
+	// What the user chose in the view stays.
+	h2 := New(Options{CanSubmit: true, Root: true, Model: "sonnet", Effort: "high"})
+	h2.SetOverview(entries(), "", t0, false)
+	h2.SetNewSessionModel("opus-5-6", "medium", nil)
+	if got := strings.Join(plainRows(h2.View(e, 100, 30)[:5]), "\n"); !strings.Contains(got, "New sessions: sonnet · high effort") {
+		t.Fatalf("a view opened with a model:\n%s", got)
+	}
+}
+
+func plainRows(rows []string) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = plain([]string{r})
+	}
+	return out
 }

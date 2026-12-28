@@ -577,6 +577,22 @@ var hubCommandNames = map[string]bool{"mode": true, "isolate": true, "new": true
 // SetAgents gives the "@" completion its agents (agent.definitions.list).
 func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
 
+// SetNewSessionModel names what new sessions start with once the model
+// list is read: a view opened before it (`sxh agents`) had no model and
+// its header read `New sessions: default model` for good. What the view
+// was opened with, or its user chose, stays.
+func (h *Hub) SetNewSessionModel(model, effort string, models []PickModel) {
+	if h.o.Model == "" {
+		h.o.Model = model
+		if h.o.Effort == "" {
+			h.o.Effort = effort
+		}
+	}
+	if len(h.o.Models) == 0 {
+		h.o.Models = models
+	}
+}
+
 // SetLive says whether the global event feed drives the refreshes
 // (HUB-17): the counts line then drops `refreshing every 2s`.
 func (h *Hub) SetLive(on bool) { h.o.Live = on }
