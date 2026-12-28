@@ -380,6 +380,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		Notices: []agent.Notice{
 			{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice},
 			{Kind: noticeResumedAfterLimit, Order: agent.NoticeOrderTotalTokens - 1, Build: m.pausedNotice},
+			{Kind: NoticeBudget, Order: agent.NoticeOrderRapidRefill, Build: m.budgetNotice},
 		},
 		NoticeGates:      []agent.NoticeGate{m.subagentNotices},
 		ToolFilters:      []agent.ToolFilter{m.filterTools, m.teamToolDefs},
@@ -964,6 +965,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool), builtin.NewListAgentsTool(m.listFromTool)}
 	out = append(out, m.handbackTools(info)...)
 	out = append(out, m.s.endConversationTools(info)...)
+	out = append(out, m.s.chapterTools(info)...)
 	depth := 0
 	if info.SessionID != "" {
 		depth = m.depthOf(ctx, info.SessionID)

@@ -55,7 +55,10 @@ type modelList struct {
 		DefaultModel string `json:"default_model"`
 		Kind         string `json:"type"`
 		BaseURL      string `json:"base_url"`
-		Discovery    *struct {
+		// Authoritative: the provider's list is complete (configured
+		// or discovered models); nil from a daemon that does not say.
+		Authoritative *bool `json:"authoritative"`
+		Discovery     *struct {
 			State string `json:"state"`
 			Error string `json:"error"`
 		} `json:"discovery"`
@@ -383,6 +386,9 @@ type modelPickState struct {
 	// told are the models whose "isn't recognized" note went into the
 	// record of the /model that switched to them: no warning row then.
 	told map[string]bool
+	// warning is the warning about the session's model that the header
+	// shows (transcript.Header.ModelWarning).
+	warning string
 }
 
 type pickFrom uint8
@@ -1511,13 +1517,23 @@ func codeSpan(name string) string { return "`" + name + "`" }
 // warning row, once: the model is used as given, without a known context
 // window. A list still being fetched or that failed says nothing.
 func (m *Model) warnUnknownModel(l modelList, provider, model string) {
-	if feature[modelPickState](m, "modelpick").told[model] {
+	w := ""
+	if !feature[modelPickState](m, "modelpick").told[model] {
+		if w, _ = unknownModelTexts(l, provider, model); w == "" {
+			w = modelNoticeRow(l, provider, model, time.Now())
+		}
+	}
+	if !m.o.Header.IsZero() {
+		// Under the header, as Claude Code 2.1.358 draws it; it follows
+		// the session's model.
+		feature[modelPickState](m, "modelpick").warning = w
+		m.syncHeader()
 		return
 	}
-	w, _ := unknownModelTexts(l, provider, model)
 	if w == "" {
 		return
 	}
+	// No header (embedded use): the start-up warning row.
 	for _, x := range m.o.Warnings {
 		if x == w {
 			return
@@ -1549,11 +1565,22 @@ func unknownModelTexts(l modelList, provider, model string) (row, sentence strin
 	if info, ok := l.claudeAliasModel(model); ok && (info.Provider == provider || provider == "") {
 		return // one of Claude Code's aliases on a provider that serves them
 	}
-	if _, known := ccprompt.LookupClaudeModel(model); known && l.anthropicProvider(provider) {
+	if _, known := ccprompt.LookupClaudeModel(model); (known || claudemodel.Recognized(model)) && l.anthropicProvider(provider) {
 		// One of Claude Code's own models, which it knows without the
 		// provider's list (2.1.351, harness model/id-tui: no warning for
-		// --model claude-sonnet-4-6).
+		// --model claude-sonnet-4-6; 2.1.358, -p: claude-3-haiku-20240307
+		// is recognized too).
 		return
+	}
+	for _, pr := range l.Providers {
+		// A list that is not complete cannot call a model unknown: only
+		// a provider that speaks the Anthropic API is then asked Claude
+		// Code's own list (above). A provider of another kind serves
+		// models of its own, so a name outside its incomplete list is
+		// normal (OWN-122).
+		if pr.Name == provider && pr.Authoritative != nil && !*pr.Authoritative && pr.Kind != "anthropic" {
+			return
+		}
 	}
 	listed := false
 	for _, mi := range l.Models {
@@ -1631,4 +1658,37 @@ func init() {
 // guessed from its name.
 func effortDeclared(info state.ModelInfo) bool {
 	return info.Source == "config" || info.Source == "picker"
+}
+
+// modelNoticeRow is Claude Code 2.1.358's start-up warning for a Claude
+// model that is retired, soon to be, or replaced by the latest Opus
+// (live, parity runs oddcli2/model-retired-tui, model-soon-tui and
+// model-remap-tui): `Claude 3.5 Haiku retired February 19, 2026 ·
+// /model to switch`, `Claude Opus 4.5 retires January 22, 2027 · /model
+// to switch`, `Claude Opus 4.1 now runs as the latest Opus · /model to
+// change`. "" for any other model, and on a provider that does not
+// speak the Anthropic API.
+func modelNoticeRow(l modelList, provider, model string, now time.Time) string {
+	if !l.anthropicProvider(provider) {
+		return ""
+	}
+	asked := model
+	if l.Session != nil && l.Session.Configured != "" {
+		asked = l.Session.Configured
+	}
+	if _, ok := claudemodel.LegacyRemap(asked); ok {
+		if asked == model {
+			return "" // kept: the provider lists it, or the switch is set
+		}
+		return "Claude " + ccprompt.ModelName(asked) + " now runs as the latest Opus · /model to change"
+	}
+	name, on, ok := claudemodel.Retirement(asked)
+	if !ok {
+		return ""
+	}
+	verb := "retired"
+	if now.Before(on) {
+		verb = "retires"
+	}
+	return name + " " + verb + " " + on.Format("January 2, 2006") + " · /model to switch"
 }

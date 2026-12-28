@@ -750,9 +750,48 @@ func TestLaunchWarnings358(t *testing.T) {
 			t.Fatalf("%q was not dropped", r)
 		}
 	}
-	f.warnCLIRules(&errw, deny)
+	// The rules of the settings files come first: deny, then ask; an
+	// allow rule, a known tool and a rule of another source draw none
+	// (third round, live: user settings under -p with text output).
+	fromSettings := unknownToolLines([]settingsRule{
+		{Source: "settings", Effect: "ask", Rule: "Zed"}, {Source: "settings", Effect: "allow", Rule: "Nope"},
+		{Source: "settings", Effect: "deny", Rule: "LS"}, {Source: "settings", Effect: "deny", Rule: "Read"},
+		{Source: "settings", Effect: "deny", Rule: "mcp__x"}, {Source: "session", Effect: "deny", Rule: "Other"},
+	})
+	// json and stream-json output: no line at all.
+	quiet := launchFlags{nonInteractive: true, outputFormat: formatJSON, droppedAllow: []string{"Bash(echo"}}
+	quiet.warnCLIRules(&errw, []string{"NoSuch"}, fromSettings, false)
+	if errw.Len() != 0 || quiet.droppedAllow != nil {
+		t.Errorf("json output: %q", errw.String())
+	}
+	// Except for a --disallowedTools rule sxh could not read: it is not
+	// applied, so the lost guard is told in every output format (the
+	// typo hints and the --allowedTools line stay for text output).
+	for _, format := range []string{formatJSON, formatStreamJSON} {
+		errw.Reset()
+		guard := launchFlags{nonInteractive: true, outputFormat: format, droppedAllow: []string{"Bash(echo"}, droppedDeny: []string{"Edit("}}
+		guard.warnCLIRules(&errw, []string{"NoSuch", "Edit("}, fromSettings, false)
+		got := errw.String()
+		if !strings.HasPrefix(got, `--disallowedTools: "Edit(" doesn't look like a complete rule, so a tool you meant to block may still run.`) ||
+			strings.Count(got, "\n") != 1 || strings.Contains(got, "matches no known tool") || strings.Contains(got, "--allowedTools") || guard.droppedDeny != nil {
+			t.Errorf("%s output with a deny rule that is not applied: %q", format, got)
+		}
+	}
+	errw.Reset()
+	f.nonInteractive, f.outputFormat = true, formatText
+	// With the daemon's list at hand the command line's accepted rules
+	// are in it: only the refused ones are told from the flag.
+	listed := launchFlags{nonInteractive: true, outputFormat: formatText, droppedDeny: []string{"Edit("}}
+	listed.warnCLIRules(&errw, []string{"NoSuch", "Edit("}, []string{"Permission deny rule \"NoSuch\" matches no known tool — check for typos."}, true)
+	if got := errw.String(); strings.Count(got, `"NoSuch" matches no known tool`) != 1 || !strings.Contains(got, `Permission deny rule "Edit(" matches`) {
+		t.Errorf("listed rules: %q", got)
+	}
+	errw.Reset()
+	f.warnCLIRules(&errw, deny, fromSettings, false)
 	const tail = ` A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.`
-	want = "Permission deny rule \"Edit(\" matches no known tool — check for typos.\n" +
+	want = "Permission deny rule \"LS\" matches no known tool — check for typos.\n" +
+		"Permission ask rule \"Zed\" matches no known tool — check for typos.\n" +
+		"Permission deny rule \"Edit(\" matches no known tool — check for typos.\n" +
 		"Permission deny rule \"(ls)\" matches no known tool — check for typos.\n" +
 		"Permission deny rule \"NoSuch\" matches no known tool — check for typos.\n" +
 		`--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant.` + tail + "allow in settings this session reads. This list has 1 more like it.\n" +
@@ -778,5 +817,60 @@ func TestEffortLevelInAnyCase(t *testing.T) {
 	_ = effortArg("huge")
 	if !strings.Contains(buf.String(), "Unknown --effort value 'huge'") {
 		t.Fatalf("huge: %q", buf.String())
+	}
+}
+
+// OWN-122: the thinking display follows the output: "updates" where the
+// output prints the messages (stream-json, and json with --verbose:
+// Claude Code 2.1.358, live, parity run oddcli/verbose-json).
+func TestThinkingDisplayOfVerboseJSON(t *testing.T) {
+	for args, want := range map[string]any{
+		"-p --output-format json --verbose hi":        "updates",
+		"-p --output-format stream-json --verbose hi": "updates",
+		"-p --output-format json hi":                  nil,
+		"-p --verbose hi":                             nil,
+	} {
+		o, err := parseFlags(strings.Fields(args), io.Discard)
+		if err != nil {
+			t.Fatalf("%s: %v", args, err)
+		}
+		if got := o.sessionConfig(0)["thinking_display"]; got != want {
+			t.Errorf("%s: thinking_display %v, want %v", args, got, want)
+		}
+	}
+}
+
+// OWN-122: with json output a --settings value that did not load is not
+// mentioned (Claude Code 2.1.358, live), unless what was lost guards
+// something: sandbox settings, deny or ask rules.
+func TestQuietSettingsUnlessTheyGuard(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays":"x","permissions":{"deny":["Bash"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for value, want := range map[string]bool{
+		`{"cleanupPeriodDays":"x"}`:                              false,
+		`{"model":3,"permissions":{"allow":["Bash"],"deny":[]}}`: false,
+		`{"model":3,"permissions":{"deny":["Bash"]}}`:            true,
+		`{"model":3,"permissions":{"ask":"Bash"}}`:               true,
+		`{"model":3,"permissions":["x"]}`:                        true,
+		`{"model":3,"sandbox":{"enabled":true}}`:                 true,
+		file:                                                     true,
+		filepath.Join(filepath.Dir(file), "missing.json"):        true,
+	} {
+		if got := guardsSomething(value); got != want {
+			t.Errorf("%s: %v", value, got)
+		}
+	}
+	for args, want := range map[string]bool{
+		"-p hi": false, "-p --output-format json hi": true, "-p --output-format stream-json --verbose hi": true, "hi": false,
+	} {
+		o, err := parseFlags(strings.Fields(args), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := o.launchFlags.quietOutput(); got != want {
+			t.Errorf("%s: quiet %v", args, got)
+		}
 	}
 }

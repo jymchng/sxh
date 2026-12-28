@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
 )
 
 // Per-request limits of the streaming transports.
@@ -211,7 +212,19 @@ func (s *Server) dispatch(ci *ConnInfo, req *jsonrpc.Request, send func(*jsonrpc
 			timeout = DefaultRequestTimeout
 		}
 		ci.readSlotsOnce.Do(func() { ci.readSlots = make(chan struct{}, MaxReadsPerConn) })
-		s.dispatchAside(ci, l.after(key), ci.readSlots, timeout, req, send)
+		deps := l.after(key)
+		if req.Method == methods.RuntimeHealth {
+			// The liveness probe reads no session and waits for no
+			// request. On a session's socket every request has the
+			// session's key (ConnInfo.scope), so the probe waited behind
+			// the session's turn.submit; a print run's submit is held
+			// until its MCP servers have connected or failed (30 s for
+			// one that never answers), the client's probe went
+			// unanswered, the client took the daemon for dead and closed
+			// the connection: "submit: sxh-daemon connection lost".
+			deps = nil
+		}
+		s.dispatchAside(ci, deps, ci.readSlots, timeout, req, send)
 		return true
 	}
 	deps, done := l.enqueue(key)

@@ -1,0 +1,50 @@
+## The tool in the request (CLAUDE_CODE_ENABLE_CHAPTERS=1, claude -p, stream-json)
+{
+ "name": "MarkChapter",
+ "description": "Mark the start of a new chapter in this session.\n\nCall this when the work shifts to a meaningfully different phase — e.g. after finishing exploration and starting implementation, after a fix lands and you move to verification, or when the user pivots to an unrelated request. The user sees a divider in the transcript and a floating table of contents for jumping between chapters.\n\nUse sparingly: a chapter should cover a coherent stretch of work, not every tool call. A typical session has 3–8 chapters. Do not mark a chapter for the very first message — the session start is implicit.\n\nThe title is a short noun phrase (\"Codebase exploration\", \"Auth bug fix\", \"Test verification\"), not a sentence.",
+ "input_schema": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+   "title": {
+    "description": "Short noun-phrase title for the chapter (under 40 chars). Shown in the table of contents.",
+    "type": "string"
+   },
+   "summary": {
+    "description": "Optional one-line summary of what this chapter covers. Shown on hover in the table of contents.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "title"
+  ],
+  "additionalProperties": false
+ }
+}
+## The calls and their results, as the last request sends them back
+assistant: [{"text": "Marking.", "type": "text"}, {"id": "toolu_stub0001", "input": {"title": "Setting up", "summary": "First steps of the work"}, "name": "MarkChapter", "type": "tool_use"}]
+user: [{"tool_use_id": "toolu_stub0001", "type": "tool_result", "content": "Chapter marked. Continue your current work."}]
+assistant: [{"id": "toolu_stub0003", "input": {"title": "A title that is far longer than the forty characters the schema asks for"}, "name": "MarkChapter", "type": "tool_use"}, {"id": "toolu_stub0004", "input": {"summary": "no title"}, "name": "MarkChapter", "type": "tool_use"}]
+user: [{"tool_use_id": "toolu_stub0003", "type": "tool_result", "content": "Chapter marked. Continue your current work."}, {"type": "tool_result", "content": "<tool_use_error>InputValidationError: MarkChapter failed due to the following issue:\nThe required parameter `title` is missing</tool_use_error>", "is_error": true, "tool_use_id": "toolu_stub0004", "cache_control": {"type": "ephemeral"}}]
+## stream-json lines of the results (ids and times cut)
+{"message": {"role": "user", "content": [{"tool_use_id": "toolu_stub0001", "type": "tool_result", "content": "Chapter marked. Continue your current work."}]}, "tool_use_result": {}, "tool_result_meta": [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]}
+{"message": {"role": "user", "content": [{"tool_use_id": "toolu_stub0003", "type": "tool_result", "content": "Chapter marked. Continue your current work."}]}, "tool_use_result": {}, "tool_result_meta": [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config"}}]}
+{"message": {"role": "user", "content": [{"type": "tool_result", "content": "<tool_use_error>InputValidationError: MarkChapter failed due to the following issue:\nThe required parameter `title` is missing</tool_use_error>", "is_error": true, "tool_use_id": "toolu_stub0004"}]}, "tool_use_result": "InputValidationError: [\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"title\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]", "tool_result_meta": [{"id": "toolu_stub0004", "remedy": {"kind": "advice_to_claude"}, "input_invalid": true}]}
+## The terminal after the same calls (screen "marked")
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <run>/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ parity chapters: go
+● Marking.
+  ⎿  Invalid tool parameters
+● Chapters marked.
+✻ Cooked for 1s · done 7:00 PM
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

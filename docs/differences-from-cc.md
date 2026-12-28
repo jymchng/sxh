@@ -666,6 +666,32 @@ commit stamp counts as a development build and never updates itself
   costs $0 to the limit. A `-p` run then says once on stderr
   `Warning: --max-budget-usd cannot be enforced: no price is configured
   for <model>, …`; stdout is unchanged.
+- **A `--settings` value that did not load is still reported with json
+  output when it guarded something** (coordinator's instruction,
+  2026-12-28, OWN-122). Claude Code 2.1.358 prints "These settings did
+  not load, …" on stderr with text output only; with
+  `--output-format json` or `stream-json` it says nothing. sxh does the
+  same, except when the lost value holds `sandbox` settings or
+  `permissions.deny` / `permissions.ask` rules: then the lines are
+  printed whatever the output format, because the run is less
+  restricted than its caller asked for (cmd/sxh/profile.go
+  `guardsSomething`).
+- **A `--disallowedTools` rule that is not applied is told with json
+  output too** (2026-12-28, OWN-122). Claude Code 2.1.358 prints its
+  warnings about `--allowedTools` and `--disallowedTools` under `-p`
+  with text output only. sxh takes a `--disallowedTools` rule it cannot
+  read (`Edit(`) out of the list and does not apply it, so it prints
+  `--disallowedTools: "Edit(" doesn't look like a complete rule, so a
+  tool you meant to block may still run. …` on stderr with json and
+  stream-json output as well. The hints about unknown tool names and
+  the `--allowedTools` line stay for text output (cmd/sxh/profile.go
+  `warnCLIRules`).
+- **A user settings file that is not JSON stops the start** (2026-12-28,
+  OWN-122). Claude Code 2.1.358 skips a user `settings.json` that is cut
+  off or whose top level is a list and runs with the other files. sxh
+  does not start (`config: parse <file>: …`, status 1): the same file
+  holds the sandbox settings and the deny rules, and a run that drops
+  them silently is less safe than no run.
 - **The agents view's notification title** is "sxh".
 - **`/plan` writes a plan for review in the terminal** (owner decision
   OWN-044). Claude Code 2.1.346 opens such plans in a sidebar of its

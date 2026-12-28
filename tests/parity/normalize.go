@@ -84,6 +84,9 @@ var textRules = []struct {
 	// Product names (Claude Code's on one side, sxh's on the other).
 	{regexp.MustCompile(`Anthropic's Claude Agent SDK|Claude Agent SDK|Claude Code`), "<product>"},
 	{regexp.MustCompile(`\bclaude-cli/[0-9.]+`), "<product>/<version>"},
+	// The tag of a stderr signal line: [claude-code:unrecognized_model],
+	// [sxh:unrecognized_model].
+	{regexp.MustCompile(`\[claude-code:`), "[<product>:"},
 	{regexp.MustCompile(`\bsxh(-daemon)?/[0-9][0-9A-Za-z.+-]*`), "<product>/<version>"},
 	{regexp.MustCompile(`\bsxh\b`), "<product>"},
 	{regexp.MustCompile(`\.claude\b`), ".<product>"},

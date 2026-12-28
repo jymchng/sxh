@@ -1,0 +1,26 @@
+## oddcli_at-file.stream-json (first request)
+ messages[0] user, a string: "<system-reminder>\nCalled the Read tool with the following input: {\"file_path\":\"<run>/ws/notes.txt\"}\n</system-reminder>"
+ messages[1].content[0] user: "<system-reminder>\nResult of calling the Read tool:\n1\talpha\n2\t\n</system-reminder>" … "ha\n2\t\n</system-reminder>"
+ messages[1].content[1] user: "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude " … "ode)\n</system-reminder>\n"
+ messages[1].content[2] user: "parity oddcli: read @notes.txt" … " oddcli: read @notes.txt"
+ messages[2].content[0] system: "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <run>/ws\n - I" … "ay's date is 2026-12-28."
+## oddcli2_at-two.stream-json (first request)
+ messages[0] user, a string: "<system-reminder>\nCalled the Read tool with the following input: {\"file_path\":\"<run>/ws/notes.txt\"}\n</system-reminder>"
+ messages[1].content[0] user: "<system-reminder>\nResult of calling the Read tool:\n1\talpha\n2\t\n</system-reminder>\n" … "a\n2\t\n</system-reminder>\n"
+ messages[1].content[1] user: "<system-reminder>\nCalled the Read tool with the following input: {\"file_path\":\"<run>/ws/b.txt\"}\n</system-remin" … "xt\"}\n</system-reminder>\n"
+ messages[1].content[2] user: "<system-reminder>\nResult of calling the Read tool:\n1\tbeta\n2\t\n</system-reminder>" … "ta\n2\t\n</system-reminder>"
+ messages[1].content[3] user: "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude " … "ode)\n</system-reminder>\n"
+ messages[1].content[4] user: "parity oddcli2: read @notes.txt and @b.txt" … "ad @notes.txt and @b.txt"
+ messages[2].content[0] system: "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <run>/ws\n - I" … "ay's date is 2026-12-28."
+## oddcli2_at-dir.stream-json (first request)
+ messages[0] user, a string: "<system-reminder>\nCalled the Bash tool with the following input: {\"command\":\"ls <run>/ws/sub\",\"description\":\"Lists files in <run>/ws/sub\"}\n</system-reminder>"
+ messages[1].content[0] user: "<system-reminder>\nResult of calling the Bash tool:\none.txt\n</system-reminder>" … "e.txt\n</system-reminder>"
+ messages[1].content[1] user: "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude " … "ode)\n</system-reminder>\n"
+ messages[1].content[2] user: "parity oddcli2: list @sub" … "arity oddcli2: list @sub"
+ messages[2].content[0] system: "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <run>/ws\n - I" … "ay's date is 2026-12-28."
+## oddcli2_at-file-tui.tui (first request)
+ messages[0] user, a string: "<system-reminder>\nCalled the Read tool with the following input: {\"file_path\":\"<run>/ws/notes.txt\"}\n</system-reminder>"
+ messages[1].content[0] user: "<system-reminder>\nResult of calling the Read tool:\n1\talpha\n2\t\n</system-reminder>" … "ha\n2\t\n</system-reminder>"
+ messages[1].content[1] user: "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude " … "ode)\n</system-reminder>\n"
+ messages[1].content[2] user: "parity oddcli2: read @notes.txt" … "oddcli2: read @notes.txt"
+ messages[2].content[0] system: "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <run>/ws\n - I" … "ay's date is 2026-12-28."

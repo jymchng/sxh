@@ -574,6 +574,8 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | TOOL-133 | A damaged image, in a Read, a prompt or an MCP result, is told to the model in words and never sent; good ones beside it are. A model that takes no images gets the conversation without them, with one notice, in /compact too (D354-64, D354-63, OWN-112). | CC 2.1.354 changelog, bundle and live (docs/cc-parity/diff-2.1.353-2.1.354.md; captures/cc-2.1.354/) | observed | applicable | P2 | daemon |
 | TOOL-134 | NUL bytes of a command output reach the model as spaces. A Grep or Glob cut by a message or its time limit says so and keeps what it found (D354-65, D354-85, OWN-112). | CC 2.1.354 changelog, bundle and live (docs/cc-parity/diff-2.1.353-2.1.354.md; captures/cc-2.1.354/) | observed | applicable | P2 | daemon |
 | TOOL-135 | File tools: read state by the path as given, a "\r\n" put into an "\n" file, one U+FFFD per bad byte, the input kept without trailing blanks, lone surrogates, a `file:` URL in WebFetch (OWN-122). | claude 2.1.358 live, second round (docs/cc-parity/knowledge/03-tools.md) | observed | applicable | P2 | daemon |
+| TOOL-136 | `MarkChapter` behind `CLAUDE_CODE_ENABLE_CHAPTERS` (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/03-tools.md) | observed | applicable | P2 | daemon |
+| TOOL-137 | A launch list naming a todo tool offers the task list tools; a call by an older tool name is kept as made (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/03-tools.md) | observed | applicable | P2 | daemon |
 
 ### 1.10 PLAN — plan mode, questions, todo checklist
 
@@ -974,6 +976,11 @@ Owner decision in the memory study: every session of a project gets the same ins
 | HEAD-28 | `-p` launch warnings about command-line rules and settings that did not load; hook lines of stream-json with one id a hook (OWN-122). | claude 2.1.358 live, second round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
 | HEAD-29 | A failed apiKeyHelper is reported with its reason, never the key; its key also goes in `Authorization: Bearer` to the same provider (OWN-122). | claude 2.1.358 live, second round (docs/cc-parity/knowledge/09-settings-and-configuration.md) | observed | applicable | P2 | daemon, CLI |
 | HEAD-30 | When sxh-daemon does not start, the launch says why; a sandbox setting that cannot be read is refused with its name (OWN-122). | claude 2.1.358 live, second round (docs/cc-parity/knowledge/09-settings-and-configuration.md) | observed | applicable | P2 | CLI |
+| HEAD-31 | Retired, soon retired, replaced and unknown Claude models are named at the start; Opus 4 and 4.1 run as the latest Opus (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
+| HEAD-32 | Request details: the model's name and id as told, beta headers, an empty replacement prompt, the settings' directories (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
+| HEAD-33 | Settings rules of unknown tools are told under `-p` with text output; settings that guarded something are told in every format (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
+| HEAD-34 | `CLAUDE_CODE_RETRY_GROUP_HEADER` gives a request and its retries one id (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
+| HEAD-35 | A print run outlasts an MCP server that never answers, and a lost daemon connection never exits 0 (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | CLI |
 
 ### 1.20 NET — outbound networking
 
