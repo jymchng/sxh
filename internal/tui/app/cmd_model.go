@@ -1523,10 +1523,13 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 			w = modelNoticeRow(l, provider, model, time.Now())
 		}
 	}
+	// Under the header, as Claude Code 2.1.358 draws it; it follows the
+	// session's model. syncHeader takes it from here, also when the
+	// header is only there later (the model list can answer first; the
+	// row then moved to the start-up warnings for good: live, parity
+	// run oddcli2/model-soon-tui).
+	feature[modelPickState](m, "modelpick").warning = w
 	if !m.o.Header.IsZero() {
-		// Under the header, as Claude Code 2.1.358 draws it; it follows
-		// the session's model.
-		feature[modelPickState](m, "modelpick").warning = w
 		m.syncHeader()
 		return
 	}

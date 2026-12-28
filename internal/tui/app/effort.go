@@ -81,7 +81,8 @@ func (m *Model) effortInfo() (levels []string, def string, supports, known bool)
 		// "● high · /effort" for --model claude-sonnet-4-6).
 		if _, name := state.EffectiveModel(m.s); name != "" {
 			if _, known := ccprompt.LookupClaudeModel(name); known {
-				return defaultEffortLevels, claudemodel.DefaultEffort(name), true, true
+				def, supports := claudeEffort(name, strings.Contains(feature[modelPickState](m, "modelpick").warning, "now runs as the latest Opus"))
+				return defaultEffortLevels, def, supports, true
 			}
 		}
 		// A model nobody knows, on Anthropic's API: Claude Code sends
@@ -606,4 +607,20 @@ func ultracodeArg(args string) (on, ok bool) {
 		return true, true
 	}
 	return false, f[1] == "off"
+}
+
+// claudeEffort is the default effort and whether an effort is sent at
+// all for a Claude model the provider's list leaves out, as Claude Code
+// 2.1.358 marks it at start (live, parity runs oddcli2/model-*-tui): no
+// mark for a model that takes no effort (Haiku 3.5), and for a replaced
+// model (replaced: the header says it "now runs as the latest Opus")
+// the mark of the model that runs ("◐ medium" for Opus 4.1).
+func claudeEffort(name string, replaced bool) (def string, supports bool) {
+	def = claudemodel.DefaultEffort(name)
+	if replaced {
+		if d := claudemodel.RunsAsDefaultEffort(name); d != "" {
+			def = d
+		}
+	}
+	return def, claudemodel.SupportsEffort(name)
 }

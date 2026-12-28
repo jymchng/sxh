@@ -526,6 +526,16 @@ func TestUnknownModelWarning(t *testing.T) {
 	if f.m.o.Header.ModelWarning != want || len(f.m.o.Warnings) != 0 {
 		t.Fatalf("header warning %q, warnings %v", f.m.o.Header.ModelWarning, f.m.o.Warnings)
 	}
+	// A warning that was told before there was a header (the model
+	// list answered first) moves under the header when it is there
+	// (OWN-122, live: parity run oddcli2/model-soon-tui drew it in the
+	// start-up warning row).
+	feature[modelPickState](f.m, "modelpick").warning = "W"
+	f.m.o.Warnings = []string{"W", "other"}
+	f.m.syncHeader()
+	if f.m.o.Header.ModelWarning != "W" || len(f.m.o.Warnings) != 1 || f.m.o.Warnings[0] != "other" {
+		t.Fatalf("after the header came: header warning %q, warnings %v", f.m.o.Header.ModelWarning, f.m.o.Warnings)
+	}
 }
 
 // CONF-130: modelPicker rows, which model.list appends (Source
@@ -891,5 +901,25 @@ func TestModelNoticeRow(t *testing.T) {
 	l.Session.Configured = "claude-opus-4-1"
 	if got := modelNoticeRow(l, "anthropic", "claude-opus-5-6", now); got != "Claude Opus 4.1 now runs as the latest Opus · /model to change" {
 		t.Errorf("replaced: %q", got)
+	}
+}
+
+// OWN-122: the effort mark of a Claude model the list leaves out.
+func TestClaudeEffortOfOldAndReplacedModels(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		replaced bool
+		def      string
+		supports bool
+	}{
+		{"claude-3-5-haiku-20241022", false, "high", false},
+		{"claude-opus-4-5", false, "high", true},
+		{"claude-opus-4-1", true, "medium", true},
+		{"claude-opus-4-1", false, "high", true}, // kept: the remap is switched off
+		{"claude-opus-5-6", false, "medium", true},
+	} {
+		if def, supports := claudeEffort(c.name, c.replaced); def != c.def || supports != c.supports {
+			t.Errorf("%s (replaced %v): %q %v", c.name, c.replaced, def, supports)
+		}
 	}
 }
