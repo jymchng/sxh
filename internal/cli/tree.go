@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -124,6 +125,36 @@ func connect(ctx context.Context) (*client.Client, error) {
 		return nil, fmt.Errorf("connect: %v (is the daemon running? `sxh daemon start`)", err)
 	}
 	return c, nil
+}
+
+// AutostartAllowed says whether a command may start sxh-daemon when
+// none answers: the user's sxhTui.autostart preference (cmd/sxh sets
+// it; the default allows it).
+var AutostartAllowed = func() bool { return true }
+
+// ensureDaemon starts sxh-daemon (replaced in tests).
+var ensureDaemon = func(ctx context.Context) error {
+	opts, err := startPlan(startFlags{})
+	if err != nil {
+		return err
+	}
+	return daemonlink.EnsureDaemon(ctx, opts)
+}
+
+// connectStarting is connect for the commands Claude Code runs in its
+// own process (`auto-mode`, `purge`): Claude Code needs nothing
+// running for them, so sxh starts its daemon when none answers, as the
+// interactive sxh and `sxh -p` do. With sxhTui.autostart false, or
+// when the daemon cannot be started, the error is connect's.
+func connectStarting(ctx context.Context) (*client.Client, error) {
+	c, err := connect(ctx)
+	if err == nil || !AutostartAllowed() {
+		return c, err
+	}
+	if serr := ensureDaemon(ctx); serr != nil {
+		return nil, err
+	}
+	return connect(ctx)
 }
 
 // report prints a command's error and returns the exit status.

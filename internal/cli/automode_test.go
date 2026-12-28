@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,8 +103,14 @@ func TestAutoModeCommand(t *testing.T) {
 		t.Fatalf("critique requests: %+v", reqs)
 	}
 	head := "This resets auto mode to its defaults by removing the autoMode section from " + user + ":\n  - soft_deny (2 entries)\n"
-	if out, code := autoMode(t, "n\n", "reset"); code != 0 || out != head+"Reset auto mode configuration to defaults? [y/N] Aborted.\n" {
-		t.Fatalf("reset declined (exit %d): %q", code, out)
+	// Claude Code 2.1.358: a declined reset says "Aborted." on stderr
+	// and exits with status 1 (an answer of "n" and an empty stdin).
+	for _, answer := range []string{"n\n", ""} {
+		var stdout, stderr bytes.Buffer
+		code := autoModeCmd(context.Background(), []string{"reset"}, strings.NewReader(answer), &stdout, &stderr)
+		if code != 1 || stdout.String() != head+"Reset auto mode configuration to defaults? [y/N] " || stderr.String() != "Aborted.\n" {
+			t.Fatalf("reset declined with %q (exit %d): stdout %q stderr %q", answer, code, stdout.String(), stderr.String())
+		}
 	}
 	if _, ok, _ := settings.Member(user, "autoMode"); !ok {
 		t.Fatal("a declined reset removed the section")
@@ -119,4 +126,59 @@ func TestAutoModeCommand(t *testing.T) {
 	if out, code := autoMode(t, "", "help"); code != 0 || !strings.Contains(out, "Inspect or reset auto mode configuration") {
 		t.Fatalf("help (exit %d): %q", code, out)
 	}
+}
+
+// Claude Code 2.1.358: when the model cannot be asked, `auto-mode
+// critique` leaves a blank line on stdout, says why on stderr and exits
+// with status 1.
+func TestAutoModeCritiqueFailure(t *testing.T) {
+	prev := autoModeCall
+	t.Cleanup(func() { autoModeCall = prev })
+	autoModeCall = func(_ context.Context, method string, _, out any) error {
+		if method == "permission.auto_mode.rules" {
+			return json.Unmarshal([]byte(`{"custom":true}`), out)
+		}
+		return errors.New("Connection error.")
+	}
+	var stdout, stderr bytes.Buffer
+	code := autoModeCmd(context.Background(), []string{"critique"}, strings.NewReader(""), &stdout, &stderr)
+	if code != 1 || stdout.String() != "Analyzing your auto mode rules…\n\n\n" || stderr.String() != "Couldn't analyze rules: Connection error.\n" {
+		t.Fatalf("exit %d: stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// `sxh auto-mode` and `sxh purge` start sxh-daemon when none answers
+// (Claude Code needs nothing running for them), unless the user turned
+// autostart off.
+func TestConnectStartingStartsTheDaemon(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(settings.EnvUserFile, filepath.Join(dir, "settings.json"))
+	t.Setenv(settings.EnvManagedFile, filepath.Join(dir, "managed-settings.json"))
+	sock := filepath.Join(dir, "none.sock")
+	t.Setenv("SXH_SOCKET_PATH", sock)
+	prevStart, prevAllowed := ensureDaemon, AutostartAllowed
+	t.Cleanup(func() { ensureDaemon, AutostartAllowed = prevStart, prevAllowed })
+
+	started := 0
+	ensureDaemon = func(context.Context) error { started++; return errors.New("no binary") }
+	AutostartAllowed = func() bool { return false }
+	if _, err := connectStarting(context.Background()); err == nil || started != 0 || !strings.Contains(err.Error(), "sxh daemon start") {
+		t.Fatalf("autostart off: started %d, err %v", started, err)
+	}
+	AutostartAllowed = func() bool { return true }
+	if _, err := connectStarting(context.Background()); err == nil || started != 1 || !strings.Contains(err.Error(), "sxh daemon start") {
+		t.Fatalf("a start that fails: started %d, err %v", started, err)
+	}
+	// A start that works: the second dial reaches the daemon.
+	d := daemontest.Start(t, daemontest.Options{})
+	ensureDaemon = func(context.Context) error {
+		started++
+		t.Setenv("SXH_SOCKET_PATH", d.Socket)
+		return nil
+	}
+	c, err := connectStarting(context.Background())
+	if err != nil || started != 2 {
+		t.Fatalf("after a start: started %d, err %v", started, err)
+	}
+	c.Close()
 }
