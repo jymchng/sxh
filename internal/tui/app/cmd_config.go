@@ -62,6 +62,9 @@ type tuiSettings struct {
 	// styles is output_style.list as last read (the Output style row).
 	styles []styledlg.Style
 	sl     statuslineRun
+	// only is the one row the next Config tab shows (cfgdlg.Settings.
+	// Only): set by /notifications' "s".
+	only string
 }
 
 // ConfigTabName is the settings tab of the /config dialog.
@@ -621,6 +624,10 @@ func init() {
 	RegisterConfigTab(ConfigTabName, 20, func(m *Model) cfgdlg.TabView {
 		s := cfgdlg.NewSettings(m.settingRows())
 		s.OnChange = m.applyConfigChange
+		if m.cfg.only != "" {
+			s.Only(m.cfg.only)
+			m.cfg.only = ""
+		}
 		return s
 	})
 	commands.Register(&commands.Command{
