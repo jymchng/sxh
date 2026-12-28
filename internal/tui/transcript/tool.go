@@ -506,6 +506,9 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 // indent, cut to two lines ending in "…)".
 func toolHeader(v toolView, c RenderCtx) []sline {
 	title, arg := toolTitle(v.name, v.args)
+	if r, ok := toolRenderer(v.name); ok && r.ArgDetailed != nil && c.O.Detailed {
+		return toolHeaderOf(v, title, r.ArgDetailed(v.args), c)
+	}
 	return toolHeaderOf(v, title, displayArg(v.name, arg, v.ws), c)
 }
 

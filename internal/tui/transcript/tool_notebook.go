@@ -15,9 +15,10 @@ import (
 // new source indented, as Claude Code renders every edit mode.
 func init() {
 	RegisterTool("NotebookEdit", ToolRenderer{
-		Title: "Edit Notebook",
-		Arg:   notebookArg,
-		Body:  notebookBody,
+		Title:       "Edit Notebook",
+		Arg:         notebookArg,
+		ArgDetailed: notebookArgDetailed,
+		Body:        notebookBody,
 		// Claude Code 2.1.358 (live): a failed edit reads "Couldn't edit
 		// notebook" in the error colour, without the error's text.
 		Failed: func(_, _ *state.Item, c RenderCtx) []string {
@@ -38,6 +39,40 @@ func notebookArg(a json.RawMessage) string {
 		p += "@" + id
 	}
 	return p
+}
+
+// notebookContentShown is how much of the new source the detailed
+// header shows.
+const notebookContentShown = 30
+
+// notebookArgDetailed is the detailed view's header (Claude Code
+// 2.1.358, live): the path as the call gave it, "@<cell>", then
+// "content: " with the first 30 characters of the new source and "…"
+// (also after a shorter one), "cell_type: <type>" when the call names
+// one, and "edit_mode: <mode>" ("replace" when it names none):
+//
+//	Edit Notebook(/w/n.ipynb@c1, content: print(1)…, edit_mode: replace)
+//
+// A line break in the source showed as one unreadable cell there; here
+// it is a space.
+func notebookArgDetailed(a json.RawMessage) string {
+	p := notebookArg(a)
+	if p == "" {
+		return ""
+	}
+	src := []rune(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(argString(a, "new_source")))
+	if len(src) > notebookContentShown {
+		src = src[:notebookContentShown]
+	}
+	out := p + ", content: " + string(src) + "…"
+	if t := argString(a, "cell_type"); t != "" {
+		out += ", cell_type: " + t
+	}
+	mode := argString(a, "edit_mode")
+	if mode == "" {
+		mode = "replace"
+	}
+	return out + ", edit_mode: " + mode
 }
 
 // notebookPreviewLines is how many source lines show when collapsed.

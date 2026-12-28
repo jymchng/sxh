@@ -217,6 +217,9 @@ type ToolRenderer struct {
 	// Arg summarises the arguments for the parentheses ("" = no
 	// parentheses). The result is sanitised by the caller.
 	Arg func(args json.RawMessage) string
+	// ArgDetailed, when set, gives the parentheses of the detailed view
+	// (ctrl+o), shown as it is: paths are not made relative.
+	ArgDetailed func(args json.RawMessage) string
 	// Body renders a custom result body (diffs, written files) for a call
 	// whose result succeeded. nil, or a nil return, means the default
 	// output preview.
