@@ -298,6 +298,47 @@ func TestRmKeepsAWorktreeAnotherSessionUses(t *testing.T) {
 	}
 }
 
+// OWN-122, Claude Code 2.1.358 (live: `--bg` sessions, then SIGKILL of
+// the background service and of the sessions' processes): the sessions
+// read `state: failed` with no status and no pid, with --all only. In
+// sxh a turn outlives a crash (it is resumed), so the case is a
+// background session whose turn the daemon lost and gave up on: it read
+// `state: working, status: idle`. A turn cut by `sxh daemon stop` reads
+// "stopped" as before (Claude Code's `daemon stop`), and one the user
+// interrupted stays "working".
+func TestAgentsJSONLostTurnIsFailed(t *testing.T) {
+	lost := client.OverviewEntry{SessionID: "ses_0123456789abcdef01234567", Name: "job", Status: "failed", TurnStatus: "INTERRUPTED"}
+	if _, ok := agentSessionOf(lost, BackgroundRunning, false, 42); ok {
+		t.Fatal("a failed job is listed without --all")
+	}
+	s, ok := agentSessionOf(lost, BackgroundRunning, true, 42)
+	if !ok || s.State != "failed" || s.Status != "" || s.PID != 0 || s.WaitingFor != "" || s.Kind != "background" || s.ID == "" {
+		t.Fatalf("lost turn: %+v %v", s, ok)
+	}
+	b, _ := json.Marshal(s)
+	if strings.Contains(string(b), `"pid"`) || strings.Contains(string(b), `"status"`) {
+		t.Fatalf("a failed job has no pid and no status: %s", b)
+	}
+	for name, e := range map[string]client.OverviewEntry{
+		"cut by daemon stop":       {SessionID: lost.SessionID, Status: "stopped", TurnStatus: "INTERRUPTED"},
+		"interrupted by the user":  {SessionID: lost.SessionID, Status: "idle", TurnStatus: "INTERRUPTED"},
+		"a turn that ended failed": {SessionID: lost.SessionID, Status: "failed", TurnStatus: "FAILED"},
+		"open in a terminal":       {SessionID: lost.SessionID, Status: "failed", TurnStatus: "INTERRUPTED", AttachedClients: 1},
+	} {
+		s, ok := agentSessionOf(e, BackgroundRunning, false, 42)
+		if !ok || s.State == "failed" || s.PID != 42 {
+			t.Errorf("%s: %+v %v", name, s, ok)
+		}
+	}
+	if s, _ := agentSessionOf(client.OverviewEntry{SessionID: lost.SessionID, Status: "stopped", TurnStatus: "INTERRUPTED"}, BackgroundRunning, false, 42); s.State != "stopped" {
+		t.Errorf("cut by daemon stop: state %q, want stopped", s.State)
+	}
+	// A session that is no background job is not listed as one.
+	if _, ok := agentSessionOf(lost, "", true, 42); ok {
+		t.Error("a session that was never in the background is listed as a failed job")
+	}
+}
+
 // OWN-050: a background session that failed before it started is, as
 // Claude Code 2.1.346 has its failed job (live): left out of `sxh agents
 // --json`, listed with --all as state "failed" without pid and status;
