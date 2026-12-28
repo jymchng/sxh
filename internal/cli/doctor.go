@@ -56,6 +56,9 @@ func doctor(ctx context.Context, w io.Writer) int {
 	fmt.Fprintf(w, "Commit: %s\n", version.Commit)
 	fmt.Fprintf(w, "Platform: %s-%s\n", runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(w, "Path: %s\n", exe)
+	for _, l := range updaterLines(ctx) {
+		fmt.Fprintln(w, l)
+	}
 	if bin, err := daemonlink.FindDaemon(); err == nil {
 		fmt.Fprintf(w, "Daemon binary: %s\n", bin)
 	} else {
@@ -253,7 +256,44 @@ func doctor(ctx context.Context, w io.Writer) int {
 			fmt.Fprintln(w, "- "+m)
 		}
 	}
+	// Claude Code 2.1.358 ends with where the fuller check is.
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "For a full setup checkup that can also fix issues, run /doctor in an sxh session on this machine.")
 	return status
+}
+
+// updaterLines are the lines of Claude Code's doctor about how sxh was
+// installed and whether it updates itself (2.1.358, live):
+//
+//	Config install method: native
+//	Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+//	Auto-update channel: latest
+//
+// The method is installMethod of the global file ("unknown" without
+// it); the reason is AutoUpdateOff's, worded as Claude Code words it.
+func updaterLines(ctx context.Context) []string {
+	g := autoUpdateGlobal()
+	method := "unknown"
+	if g != nil {
+		var m string
+		if json.Unmarshal(g.Raw(sxhhome.KeyInstallMethod), &m) == nil && m != "" {
+			method = m
+		}
+	}
+	u, _ := ReadUpdaterSettings(ctx, "")
+	updates := "enabled"
+	switch why := AutoUpdateOff(os.Getenv, u, g); why {
+	case "":
+	case "config", "development build":
+		updates = "disabled (" + why + ")"
+	default:
+		updates = "disabled (set by env: " + why + ")"
+	}
+	channel := "latest"
+	if u != nil && u.AutoUpdatesChannel != "" {
+		channel = u.AutoUpdatesChannel
+	}
+	return []string{"Config install method: " + method, "Auto-updates: " + updates, "Auto-update channel: " + channel}
 }
 
 // authSource words a provider's auth source (model.list providers[].auth).

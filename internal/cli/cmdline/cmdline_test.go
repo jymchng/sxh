@@ -368,3 +368,38 @@ func TestDoubleDashSelectsCommandAndWithParent(t *testing.T) {
 		t.Fatalf("WithParent: %+v", m)
 	}
 }
+
+// commander checks the required options before the unknown ones
+// (Claude Code 2.1.358: `claude gateway --bogus` says that --config is
+// missing, `claude gateway --bogus --config x` that --bogus is unknown).
+func TestRequiredOptionBeforeUnknown(t *testing.T) {
+	root := &Command{Name: "sxh", Commands: []*Command{{
+		Name:    "gateway",
+		Options: []*Option{{Flags: "--check <checks...>"}, {Flags: "--config <path>", Required: true}},
+		Run:     func(*Parsed) int { return 0 },
+	}}}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"gateway"}, "error: required option '--config <path>' not specified"},
+		{[]string{"gateway", "--bogus"}, "error: required option '--config <path>' not specified"},
+		{[]string{"gateway", "--check", "config", "--bogus"}, "error: required option '--config <path>' not specified"},
+		{[]string{"gateway", "--bogus", "--config", "x"}, "error: unknown option '--bogus'"},
+		{[]string{"gateway", "--config"}, "error: option '--config <path>' argument missing"},
+		{[]string{"gateway", "--config", "x"}, ""},
+	} {
+		_, err := root.Parse(c.args)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != c.want {
+			t.Errorf("%v: %q, want %q", c.args, got, c.want)
+		}
+	}
+	// A help page is not refused for it.
+	if p, err := root.Parse([]string{"gateway", "--help"}); err != nil || !p.Help {
+		t.Fatalf("help: %v", err)
+	}
+}

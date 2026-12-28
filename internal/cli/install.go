@@ -101,7 +101,9 @@ func targetTag(ctx context.Context, target string) (string, error) {
 	}
 	v := strings.TrimPrefix(target, "v")
 	if _, ok := parseVersion(v); !ok {
-		return "", plainf("Invalid version: %s. Use stable, latest, or a version number such as 0.1.29.", target)
+		// Claude Code's words for a target that is neither a channel nor
+		// a version (2.1.358, live).
+		return "", plainf("Invalid channel: %s. Use 'latest' or 'stable'", target)
 	}
 	return "v" + v, nil
 }
@@ -269,7 +271,24 @@ func installCommand() *cmdline.Command {
 	}
 }
 
+// installRun is `sxh install` as Claude Code 2.1.358 prints it: all on
+// stdout, a failure under "✘ Couldn't install sxh" with status 1.
 func installRun(w io.Writer, p *cmdline.Parsed) error {
+	fmt.Fprint(w, "\nChecking installation…\n")
+	err := installDo(w, p)
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	var pl plain
+	if !errors.As(err, &pl) {
+		msg = "sxh: " + msg
+	}
+	fmt.Fprintf(w, "✘ Couldn't install sxh\n\n%s\n\n\nTry running with --force to override checks\n", msg)
+	return exitCode(1)
+}
+
+func installDo(w io.Writer, p *cmdline.Parsed) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	target := ""
@@ -296,7 +315,7 @@ func installRun(w io.Writer, p *cmdline.Parsed) error {
 		fmt.Fprintf(w, "sxh %s is already installed at %s (use --force to install it again)\n", ver, dir)
 		return nil
 	}
-	fmt.Fprintf(w, "Installing sxh %s (%s/%s) into %s…\n", tag, runtime.GOOS, runtime.GOARCH, dir)
+	fmt.Fprintf(w, "Installing sxh native build %s…\n", ver)
 	if err := installRelease(ctx, tag, dir); err != nil {
 		return err
 	}

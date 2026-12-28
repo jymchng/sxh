@@ -47,6 +47,10 @@ type Option struct {
 	Extra string
 	// Check validates a value; its error text follows "is invalid. ".
 	Check func(value string) error
+	// Required options must be given: commander reports a missing one
+	// (`error: required option '--config <path>' not specified`)
+	// before an unknown option.
+	Required bool
 	// EqOnly marks a flag that takes a value only as --flag=value
 	// (`--tmux=classic`); alone it is a plain flag. With Accept set,
 	// --flag=other is an unknown option, as commander has it.
@@ -432,6 +436,11 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 	}
 	if p.Help {
 		return p, nil
+	}
+	for _, o := range c.Options {
+		if o.Required && !p.set[o.Key()] {
+			return nil, errorf("required option '%s' not specified", o.Flags)
+		}
 	}
 	if unknown != "" {
 		return nil, c.unknownOption(unknown)
