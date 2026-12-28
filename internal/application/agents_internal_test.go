@@ -158,7 +158,7 @@ func TestLongAgentResultIsSaved(t *testing.T) {
 	if got := savedAgentResult(dir, "toolu_1", short); got.Output != short.Output {
 		t.Fatal("a result of 50,000 characters must come whole")
 	}
-	long := tools.Result{Output: "[Subagent hand-back] <b>\n" + strings.Repeat("Long line of the report 0123456789.\n", 1400)}
+	long := tools.Result{Output: "[Subagent hand-back] b\n" + strings.Repeat("Long line of the report 0123456789.\n", 1400)}
 	got := savedAgentResult(dir, "toolu_2", long)
 	raw, err := os.ReadFile(filepath.Join(dir, "toolu_2.json"))
 	if err != nil {
@@ -168,7 +168,7 @@ func TestLongAgentResultIsSaved(t *testing.T) {
 	if err := json.Unmarshal(raw, &blocks); err != nil || len(blocks) != 1 || blocks[0].Type != "text" || blocks[0].Text != long.Output {
 		t.Fatalf("the file does not hold the result: %v", err)
 	}
-	if !strings.HasPrefix(string(raw), "[\n  {\n    \"type\": \"text\",\n    \"text\": \"[Subagent hand-back] <b>\\n") || !strings.HasSuffix(string(raw), "\"\n  }\n]") {
+	if !strings.HasPrefix(string(raw), "[\n  {\n    \"type\": \"text\",\n    \"text\": \"[Subagent hand-back] b\\n") || !strings.HasSuffix(string(raw), "\"\n  }\n]") {
 		t.Fatalf("the file's form: %q … %q", raw[:60], raw[len(raw)-12:])
 	}
 	head := "<persisted-output>\nOutput too large (" + formatFileSize(int64(len(raw))) + "). Full output saved to: " + filepath.Join(dir, "toolu_2.json") + "\n\nPreview (first 2KB):\n[\n"
@@ -188,5 +188,13 @@ func TestLongNoticeIsCut(t *testing.T) {
 	want := strings.Repeat("a", 50000) + "\n\n... [20000 characters truncated] ...\n\n" + strings.Repeat("b", 50000)
 	if got := cutLongNotice(s); got != want {
 		t.Fatalf("cut to %d characters: %.80q", len(got), got[49990:])
+	}
+}
+
+func TestReportAsWritten(t *testing.T) {
+	for in, want := range map[string]string{"done\n": "done\n", " done ": "done", " \n": "", "a\nb\n\n": "a\nb\n"} {
+		if got := reportAsWritten(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

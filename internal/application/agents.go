@@ -2172,7 +2172,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if status == agents.StatusCompleted {
 		text = m.rewriteReport(childID, text, run.Background)
 	}
-	report := agents.SanitizeReport(strings.TrimSpace(text))
+	report := agents.SanitizeReport(reportAsWritten(text))
 	if status == agents.StatusCompleted {
 		if hb, ok := m.handbackResult(ctx, childID); ok {
 			text, report = hb, hb
@@ -3158,4 +3158,19 @@ func answeredMessage(ctx context.Context, r sqlite.Runner, sessionID, turnID str
 		}
 	}
 	return ""
+}
+
+// reportAsWritten is a subagent's last text as its notice carries it:
+// Claude Code 2.1.358 keeps the line break a report ends with
+// (`…0123456789.\n</result>`, live, tests/parity/told/auto-agent-runs);
+// a text of white space only is no report.
+func reportAsWritten(text string) string {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return ""
+	}
+	if strings.HasSuffix(text, "\n") {
+		return t + "\n"
+	}
+	return t
 }
