@@ -226,9 +226,9 @@ func cacheSlots(msgs []anthropicMessage) []providers.CacheSlot {
 }
 
 // EnvCachePin turns on the second message breakpoint, on the message
-// before the last (Claude Code: the server flag tengu_basalt_spur, off in
-// the binary; docs/cc-parity/diff-2.1.355-2.1.358.md).
-const EnvCachePin = "SXH_CACHE_PIN_PREVIOUS"
+// before the last (providers.EnvCachePinPrevious; the OpenAI adapter
+// reads the same switch).
+const EnvCachePin = providers.EnvCachePinPrevious
 
 // stampMessages puts the message breakpoints of a request. marked holds
 // the caller's own breakpoints (message index, block index); when it is

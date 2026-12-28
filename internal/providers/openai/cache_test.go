@@ -113,11 +113,12 @@ var on5m = providers.PromptCache{On: true, TTL: providers.CacheTTL5m}
 const reminderEnv = `\u003csystem-reminder\u003e\nenv\n\u003c/system-reminder\u003e`
 
 func TestCacheControlClaudeThroughGateway(t *testing.T) {
+	t.Setenv(providers.EnvCachePinPrevious, "")
 	for _, model := range []string{"claude-sonnet-4-6", "anthropic/claude-sonnet-4-6", "bedrock/us.anthropic.claude-opus-5-5-v1:0", "vertex_ai/claude-opus-5-5@20261101", "openrouter/anthropic/claude-haiku-4-5"} {
 		got := capture(t, Options{}, toolLoop(model, on5m))
 		want := `[{"role":"system","content":[{"type":"text","text":"You are sxh.","cache_control":{"type":"ephemeral"}},{"type":"text","text":"\nRules.","cache_control":{"type":"ephemeral"}}]},` +
 			`{"role":"user","content":[{"type":"text","text":"list"},{"type":"text","text":"` + reminderEnv + `"}]},` +
-			`{"role":"assistant","content":"Listing.","tool_calls":[{"id":"c1","type":"function","function":{"name":"Bash","arguments":"{\"command\":\"ls\"}"},"cache_control":{"type":"ephemeral"}}]},` +
+			`{"role":"assistant","content":"Listing.","tool_calls":[{"id":"c1","type":"function","function":{"name":"Bash","arguments":"{\"command\":\"ls\"}"}}]},` +
 			`{"role":"tool","content":[{"type":"text","text":"a.txt","cache_control":{"type":"ephemeral"}}],"tool_call_id":"c1"}]`
 		if m := messagesJSON(t, got.body); m != want {
 			t.Fatalf("%s:\n got %s\nwant %s", model, m, want)
@@ -191,8 +192,9 @@ func TestCacheControlOffAndHelpers(t *testing.T) {
 }
 
 func TestCacheControlOneHourAndBetas(t *testing.T) {
+	t.Setenv(providers.EnvCachePinPrevious, "")
 	got := capture(t, Options{}, toolLoop("claude-opus-5-5", providers.PromptCache{On: true, TTL: providers.CacheTTL1h}))
-	if n := bytes.Count(got.body, []byte(`"cache_control":{"type":"ephemeral","ttl":"1h"}`)); n != 4 {
+	if n := bytes.Count(got.body, []byte(`"cache_control":{"type":"ephemeral","ttl":"1h"}`)); n != 3 {
 		t.Fatalf("one-hour breakpoints = %d: %s", n, got.body)
 	}
 	if b := got.header.Get("anthropic-beta"); b != providers.BetaExtendedCacheTTL {
@@ -215,6 +217,34 @@ func TestCacheControlOneHourAndBetas(t *testing.T) {
 	got = capture(t, Options{Header: http.Header{"Anthropic-Beta": {"custom-1"}}}, toolLoop("claude-opus-5-5", providers.PromptCache{On: true, TTL: providers.CacheTTL1h}))
 	if b := got.header.Get("anthropic-beta"); b != "custom-1,"+providers.BetaExtendedCacheTTL {
 		t.Fatalf("configured beta kept: %q", b)
+	}
+}
+
+// One message breakpoint, as the Anthropic adapter and Claude Code since
+// 2.1.339 (parity harness, 2026-12-09; 2.1.358 live, captures/
+// cc-2.1.358/flags/cache-pin.txt); the message before the last is marked
+// too only under SXH_CACHE_PIN_PREVIOUS (Claude Code's server flag
+// tengu_basalt_spur), and never without the betas.
+func TestCacheControlPinSwitch(t *testing.T) {
+	const pinned = `"arguments":"{\"command\":\"ls\"}"},"cache_control":{"type":"ephemeral"}}]}`
+	marks := func(cache providers.PromptCache) (int, bool) {
+		m := messagesJSON(t, capture(t, Options{}, toolLoop("claude-opus-5-5", cache)).body)
+		return strings.Count(m, "cache_control"), strings.Contains(m, pinned)
+	}
+	t.Setenv(providers.EnvCachePinPrevious, "")
+	if n, pin := marks(on5m); n != 3 || pin {
+		t.Errorf("default: %d breakpoints, previous message marked %v; want 3 (two system, the last message), false", n, pin)
+	}
+	t.Setenv(providers.EnvCachePinPrevious, "1")
+	if n, pin := marks(on5m); n != 4 || !pin {
+		t.Errorf("switch on: %d breakpoints, previous message marked %v; want 4, true", n, pin)
+	}
+	if n, pin := marks(providers.PromptCache{On: true, NoBetas: true}); n != 3 || pin {
+		t.Errorf("switch on, no betas: %d breakpoints, previous message marked %v; want 3, false", n, pin)
+	}
+	// Skip write: its one message breakpoint and no other.
+	if n, _ := marks(providers.PromptCache{On: true, SkipWrite: true}); n != 3 {
+		t.Errorf("switch on, skip write: %d breakpoints, want 3", n)
 	}
 }
 
@@ -253,6 +283,7 @@ func TestCacheControlCallerBreakpoints(t *testing.T) {
 // last message in one request is the same bytes, without its mark, in
 // the next (the cached prefix does not change).
 func TestCacheControlStablePrefix(t *testing.T) {
+	t.Setenv(providers.EnvCachePinPrevious, "")
 	first := toolLoop("claude-opus-5-5", on5m)
 	next := first
 	next.Messages = append(append([]providers.Message(nil), first.Messages...),
@@ -274,8 +305,9 @@ func TestCacheControlStablePrefix(t *testing.T) {
 	if !strings.HasPrefix(pb, strings.TrimSuffix(pa, "]")) {
 		t.Fatalf("prefix changed:\n%s\n%s", pa, pb)
 	}
-	// The second request marks the new last message and the one before.
-	if !strings.HasSuffix(b, `{"role":"assistant","content":[{"type":"text","text":"Done.","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":[{"type":"text","text":"thanks","cache_control":{"type":"ephemeral"}}]}]`) {
+	// The second request marks the new last message (and no longer the
+	// one before it: TestCacheControlPinSwitch).
+	if !strings.HasSuffix(b, `{"role":"assistant","content":"Done."},{"role":"user","content":[{"type":"text","text":"thanks","cache_control":{"type":"ephemeral"}}]}]`) {
 		t.Fatalf("turn N+1: %s", b)
 	}
 }
@@ -283,6 +315,7 @@ func TestCacheControlStablePrefix(t *testing.T) {
 // Images of a tool result travel in a user message after the results:
 // the breakpoint goes on its last part.
 func TestCacheControlMediaResult(t *testing.T) {
+	t.Setenv(providers.EnvCachePinPrevious, "")
 	req := toolLoop("claude-opus-5-5", on5m)
 	req.Messages[3] = providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{
 		CallID: "c1", Content: "shot", Parts: []providers.ResultPart{{Type: "image", MediaType: "image/png", Data: "AAAA"}},
@@ -292,7 +325,7 @@ func TestCacheControlMediaResult(t *testing.T) {
 		!strings.HasSuffix(m, `{"cache_control":{"type":"ephemeral"},"image_url":{"url":"data:image/png;base64,AAAA"},"type":"image_url"}]}]`) {
 		t.Fatalf("media: %s", m)
 	}
-	if strings.Count(m, "cache_control") != 4 {
+	if strings.Count(m, "cache_control") != 3 {
 		t.Fatalf("media breakpoints: %s", m)
 	}
 }
