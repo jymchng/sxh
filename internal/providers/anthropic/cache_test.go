@@ -609,3 +609,22 @@ func TestCachePinSwitch(t *testing.T) {
 		t.Fatalf("skip-write marks = %q, want 1.1", got)
 	}
 }
+
+// The Edit call kept in the history gets "replace_all": false as Claude
+// Code adds it; with SXH_REPLAY_INPUT_AS_SENT (Claude Code's server flag
+// tengu_humble_hammock, 2.1.358) the input stays as the model sent it.
+func TestReplayInputAsSentSwitch(t *testing.T) {
+	in := json.RawMessage(`{"file_path":"/a","old_string":"x","new_string":"y"}`)
+	t.Setenv(EnvReplayAsSent, "")
+	if got := string(replayInput("Edit", in)); !strings.Contains(got, `"replace_all":false`) {
+		t.Errorf("default: %s", got)
+	}
+	t.Setenv(EnvReplayAsSent, "1")
+	if got := string(replayInput("Edit", in)); got != string(in) {
+		t.Errorf("switch on: %s, want the input as sent", got)
+	}
+	// An input that is no object keeps Claude Code's wrapper either way.
+	if got := string(replayInput("Edit", json.RawMessage(`"oops"`))); !strings.Contains(got, "__unparsedToolInput") {
+		t.Errorf("unparsed input: %s", got)
+	}
+}
