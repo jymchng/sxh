@@ -128,6 +128,11 @@ func SetMemoryFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID,
 func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown string) string {
 	st, err := os.Stat(loc.Real)
 	if err != nil {
+		if errors.Is(err, syscall.ENAMETOOLONG) {
+			// Live 2.1.358 (parity run oddedit2), in tags.
+			msg, _ := nodeFileError(syscall.ENAMETOOLONG, "stat", loc.Abs)
+			return "Error calling tool (Write): " + msg
+		}
 		return ""
 	}
 	if st.IsDir() {
@@ -572,11 +577,6 @@ func (t *searchText) PathScope(_ context.Context, in json.RawMessage) tools.Scop
 func writeFileLikeClaudeCode(ws *workspace.Workspace, loc workspace.Location, shown string, data []byte) error {
 	err := ws.WriteFileAt(loc.Real, shown, data)
 	if err == nil || !errors.Is(err, syscall.EACCES) {
-		if err != nil && errors.Is(err, syscall.ENAMETOOLONG) {
-			if msg, ok := nodeFileError(syscall.ENAMETOOLONG, "stat", loc.Abs); ok {
-				return errors.New("Error calling tool (Write): " + msg)
-			}
-		}
 		return err
 	}
 	if st, serr := os.Stat(loc.Real); serr == nil && st.Mode().IsRegular() {

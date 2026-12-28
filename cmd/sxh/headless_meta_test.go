@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
 // OWN-122: tool_result_meta of a failed call, as Claude Code 2.1.358
@@ -60,5 +63,37 @@ func TestHookErrorLead(t *testing.T) {
 		if got := hookErrorLead(text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+// OWN-122: launch options of -p as Claude Code 2.1.358 reads them
+// (live, parity scenario oddcli).
+func TestPrintLaunchOptions358(t *testing.T) {
+	o := &options{cont: true}
+	if sel := printSelection(o, "/w", nil); !sel.print || !sel.cont {
+		t.Errorf("printSelection: %+v", sel)
+	}
+	if _, err := agentsFlag(`{"x":{}}`, true); err == nil || err.Error() != "Error: Invalid --agents configuration:\nx.description: Invalid input: expected string, received undefined\nx.prompt: Invalid input: expected string, received undefined" {
+		t.Errorf("--agents without fields: %v", err)
+	}
+	if _, err := agentsFlag(`{"x":{"description":"d","prompt":"p"}}`, true); err != nil {
+		t.Errorf("--agents: %v", err)
+	}
+	if err := checkJSONSchemaFlag("[1]"); err == nil || err.Error() != "Error: --json-schema must be a JSON object" {
+		t.Errorf("--json-schema [1]: %v", err)
+	}
+	link := daemonlink.NewFake()
+	link.CallFn = func(method string, _, result any) error {
+		if method != "agent.definitions.list" {
+			return nil
+		}
+		return json.Unmarshal([]byte(`{"definitions":[{"name":"sxh"},{"name":"Explore"}]}`), result)
+	}
+	ctx := context.Background()
+	if got := unknownAgentFlag(ctx, link, "s", "nope"); got != "--agent 'nope' not found. Available agents: sxh, Explore" {
+		t.Errorf("--agent nope: %q", got)
+	}
+	if got := unknownAgentFlag(ctx, link, "s", "Explore") + unknownAgentFlag(ctx, link, "s", ""); got != "" {
+		t.Errorf("--agent Explore: %q", got)
 	}
 }

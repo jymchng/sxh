@@ -302,6 +302,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		return exitError
 	}
 	if err != nil {
+		if msg := err.Error(); strings.HasPrefix(msg, "No conversation found") || strings.HasPrefix(msg, "Error: ") {
+			fmt.Fprintln(os.Stderr, msg) // Claude Code's own lines
+			return code
+		}
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
@@ -325,6 +329,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
+	}
+	if msg := unknownAgentFlag(ctx, link, sid, o.agent); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
 	}
 	// Code Mode: -p gets it only after its opt-in was accepted in the
 	// terminal (CODEMODE-01).
@@ -425,7 +433,7 @@ type headlessRun struct {
 	// 0 = none), the turn's subagents included. denyPrompts denies every
 	// approval the turn asks for (print mode's default) instead of
 	// leaving it to another client (--permission-prompts host).
-	maxTurns    int
+	maxTurns    float64
 	maxBudget   float64
 	denyPrompts bool
 	// partial and hookEvents add stream_event lines and every hook's
@@ -654,6 +662,11 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		}
 		return "", "", ""
 	}
+	if _, own := requestingOf(e, turnID); own && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
+		// The request after the last allowed one: its tool calls ran
+		// and their results are written.
+		return r.maxTurnsHit()
+	}
 	if e.Type != "usage.recorded" {
 		return "", "", ""
 	}
@@ -676,11 +689,21 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 			return budget()
 		}
 	}
-	// Another model call follows a tool use; the limit stops it.
-	if r.maxTurns > 0 && *calls >= r.maxTurns && u.StopReason == "tool_use" {
-		return "error_max_turns", fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns), fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns)
+	// Another model call follows a tool use; the limit stops it. Claude
+	// Code 2.1.358 (live, parity run oddcli/max-turns-1) writes the
+	// calls and their results first: with a daemon that announces its
+	// model requests the run stops at the next one (above).
+	if r.maxTurns != 0 && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
+		return r.maxTurnsHit()
 	}
 	return "", "", ""
+}
+
+// maxTurnsHit is the result of a run stopped by --max-turns. The number
+// is written as it was given (1.5, -1).
+func (r headlessRun) maxTurnsHit() (subtype, msg, reason string) {
+	n := strconv.FormatFloat(r.maxTurns, 'f', -1, 64)
+	return "error_max_turns", "Error: Reached max turns (" + n + ")", "Reached maximum number of turns (" + n + ")"
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
@@ -918,13 +941,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 							if r.cc != nil {
 								r.cc.goalTurns++
 							}
-							if r.maxTurns > 0 && calls+1 > r.maxTurns {
+							if r.maxTurns > 0 && float64(calls+1) > r.maxTurns {
 								// Claude Code counts the continuation as a
 								// turn of the run and stops at --max-turns;
 								// the goal stays.
 								_ = r.link.Cancel(context.Background(), r.sid, next.ID)
-								r.limitText(fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns))
-								finish("error_max_turns", nil, fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns))
+								sub, msg, reason := r.maxTurnsHit()
+								r.limitText(msg)
+								finish(sub, nil, reason)
 								return exitError
 							}
 							turn = *next
@@ -1850,5 +1874,32 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
 	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		print:       true, // -c with nothing to continue starts a session; --resume's errors (OWN-122)
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
+}
+
+// unknownAgentFlag is Claude Code 2.1.358's refusal of -p --agent with
+// a name the session has no agent of (live, parity run
+// oddcli/agent-missing; exit 1, nothing is sent). "" when the agent
+// exists, none was asked for, or the daemon cannot list them.
+func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent string) string {
+	if agent == "" {
+		return ""
+	}
+	var defs struct {
+		Definitions []struct {
+			Name string `json:"name"`
+		} `json:"definitions"`
+	}
+	if link.Call(ctx, "agent.definitions.list", sid, &defs) != nil || len(defs.Definitions) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(defs.Definitions))
+	for _, d := range defs.Definitions {
+		if d.Name == agent {
+			return ""
+		}
+		names = append(names, d.Name)
+	}
+	return "--agent '" + agent + "' not found. Available agents: " + strings.Join(names, ", ")
 }

@@ -15,7 +15,11 @@ import (
 // that cannot be parsed matches nothing.
 func HookIfMatches(rule string, def tools.Definition, tool string, input json.RawMessage, workspace string) bool {
 	home, _ := os.UserHomeDir()
-	rules, err := ParseRule(rule, Allow, RuleContext{WorkspaceRoot: workspace, Home: home})
+	// Parsed as a deny rule: a command of several parts is covered when
+	// one of its parts is (Claude Code 2.1.358, live, parity run
+	// oddhooks/if-rule: `if: "Bash(echo two*)"` runs the hook for
+	// `echo two; exit 3`), where an allow rule needs every part.
+	rules, err := ParseRule(rule, Deny, RuleContext{WorkspaceRoot: workspace, Home: home})
 	if err != nil {
 		return false
 	}

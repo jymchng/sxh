@@ -224,6 +224,13 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// Interrupted before any content arrived: no timing (probe3).
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
+	if res.Subtype == "error_max_turns" || res.Subtype == "error_max_budget_usd" {
+		// A run stopped at a limit: no api_error_status and no timing
+		// (Claude Code 2.1.358, live, parity runs oddcli/max-turns-1
+		// and budget-tiny).
+		res.APIError = nil
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	if res.Terminal == "api_error" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil

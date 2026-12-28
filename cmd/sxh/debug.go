@@ -25,6 +25,8 @@ type debugLog struct {
 	filter debugFilter
 	path   string
 	stderr bool
+	// quiet: -p, where Claude Code does not say where the log is.
+	quiet bool
 
 	mu sync.Mutex
 	f  *os.File
@@ -98,8 +100,10 @@ func (d *debugLog) open(configDir string) error {
 		return err
 	}
 	d.f, d.path = f, path
-	fmt.Fprintln(os.Stderr, "Debug mode enabled")
-	fmt.Fprintln(os.Stderr, "Logging to: "+path)
+	if !d.quiet {
+		fmt.Fprintln(os.Stderr, "Debug mode enabled")
+		fmt.Fprintln(os.Stderr, "Logging to: "+path)
+	}
 	return nil
 }
 

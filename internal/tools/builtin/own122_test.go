@@ -106,6 +106,10 @@ func TestEditWriteBashUnusualInput(t *testing.T) {
 			t.Errorf("Write to an unwritable file: %q (err %v)", res.Output, res.IsError)
 		}
 	}
+	long := strings.Repeat("x", 300) + ".txt"
+	if got, want := validate(t, reg, "Write", `{"file_path":"`+long+`","content":"x"}`), "Error calling tool (Write): ENAMETOOLONG: name too long, stat '"+filepath.Join(root, long)+"'"; got != want {
+		t.Errorf("Write to a name too long: %q", got)
+	}
 	for _, in := range []string{`{"command":""}`, `{"command":"   "}`} {
 		if res := run(t, reg, "Bash", in); res.IsError || res.Output != "(Bash completed with no output)" {
 			t.Errorf("Bash %s: %q (err %v)", in, res.Output, res.IsError)
