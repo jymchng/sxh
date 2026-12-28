@@ -1,6 +1,11 @@
 package homestore
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/events"
+)
 
 // SetJobTimings shortens the timings of the state classifier for a test
 // and returns the function that restores them.
@@ -19,4 +24,9 @@ func (m *Module) EnableReference() {
 	defer m.mu.Unlock()
 	m.shadow = newView(true, ".ref")
 	m.hold = m.app.DB().HoldWrites
+}
+
+// OnEvent delivers an event to the module as the event feed does.
+func (m *Module) OnEvent(ctx context.Context, typ, sessionID string) {
+	m.onEvent(ctx, events.Envelope{Type: typ, SessionID: sessionID})
 }

@@ -1,8 +1,10 @@
 package homestore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -172,6 +174,49 @@ func (m *Module) TranscriptSize(ctx context.Context, sessionID string) (int64, b
 		return 0, false
 	}
 	return fi.Size(), true
+}
+
+// TranscriptBranch returns the git branch of the last row of a
+// session's transcript file that names one (its `gitBranch`), as Claude
+// Code's /resume picker reads it for its rows (2.1.358, live: `1 minute
+// ago · main · 157.9KB`). "" when the session has no transcript or was
+// outside a repository. Like TranscriptSize it reads the file as it is.
+func (m *Module) TranscriptBranch(ctx context.Context, sessionID string) string {
+	if m == nil || !m.layout.Valid() || sessionID == "" {
+		return ""
+	}
+	ts, err := m.loadState(ctx, sessionID)
+	if err != nil || !ts.known || ts.path == "" {
+		return ""
+	}
+	f, err := os.Open(ts.path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	// The last rows: every row of a session in a repository names the
+	// branch, so the end of the file is enough.
+	const tail = 64 << 10
+	off := max(fi.Size()-tail, 0)
+	buf := make([]byte, fi.Size()-off)
+	if _, err := f.ReadAt(buf, off); err != nil && err != io.EOF {
+		return ""
+	}
+	const key = `"gitBranch":"`
+	i := bytes.LastIndex(buf, []byte(key))
+	if i < 0 {
+		return ""
+	}
+	rest := buf[i+len(key)-1:]
+	var branch string
+	if json.NewDecoder(bytes.NewReader(rest)).Decode(&branch) != nil {
+		return ""
+	}
+	return branch
 }
 
 func shortOf(sessionID string) string { return runtimedir.SessionShort(sessionID) }

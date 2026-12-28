@@ -160,7 +160,11 @@ policy rule can still deny the tool by name).
 (set through `session.configure`: lowercase letters, digits and single dashes,
 at most 48 bytes, not a keyword, not shaped like a session id, unique among
 live sessions), else a slug of its title (`API worker #2` → `api-worker-2`;
-empty when the title has no letters or digits). A leading `@` is accepted
+empty when the title has no letters or digits). A session nobody named
+(its title is a client's default `<folder>-<MMDD-HHMM>`) has Claude Code's
+derived name instead: `<folder>-<two hex digits>`, the digits from its
+session id, or from the first session of a chain of `/clear`s, so the name
+stays over a `/clear` (metadata `peer_seed`). A leading `@` is accepted
 everywhere.
 
 `to` resolves, in order: the keyword `parent` (alias `main`); an exact session
@@ -501,9 +505,11 @@ subagent_type?, teammate?, teammate_name?}` (feature `peers_started`: `created_a
 started, `subagent_type` a subagent's type; /list-agents prints them) (`relation` as
 seen by `session_id`; `self` has relation `self`; `status` is the agent status
 of `agents.md` §3.1; `ref` is set when another listed session shares the
-handle, or the title when there is no handle). `siblings` repeats the `tree`
-members that share the session's parent. `peers` lists every other live
-session of the daemon (relation `other`), most recently active first. Scope
+handle, or the title when there is no handle, and always on `self`).
+`siblings` repeats the `tree` members that share the session's parent.
+`peers` lists every other live session of the daemon (relation `other`),
+most recently active first; a session a `/clear` replaced is left out
+until it runs a turn again. Scope
 `all` is kept for older clients: its `sessions` list is now always empty,
 since no live session is out of reach. Values are computed on every call. It
 backs `/peers` and `@` completion.

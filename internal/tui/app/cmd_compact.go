@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -189,30 +190,61 @@ func compactFailure(msg string) string {
 // (history.ErrEmptySummary, "the model returned an empty summary").
 func noSummary(msg string) bool { return strings.Contains(msg, "empty summary") }
 
-// renderCompaction renders a compaction item as Claude Code's boundary:
-// italic dim "✻ Conversation compacted (ctrl+o for the summary)", and
-// the summary text when the transcript is expanded (ctrl+o).
+// renderCompaction renders a compaction item as Claude Code 2.1.358
+// does (live, captures cc-2.1.358/compact): nothing in the conversation
+// view, after a /compact as after an automatic compaction (the /compact
+// record's `Compacted (ctrl+o to see full summary)` is the only row),
+// and in the detailed view (ctrl+o) `● Compact summary` with the text
+// the model is given under `⎿`: the preamble, the summary and, when
+// messages from before follow it, the note that they do. sxh drew
+// `✻ Conversation compacted (ctrl+o for the summary)` in both.
 func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
+	if !c.O.Detailed {
+		return nil
+	}
 	var cc state.CompactionContent
 	_ = json.Unmarshal(it.Content, &cc)
 	th, g := c.O.Theme, c.O.Glyphs
-	text := "Conversation compacted"
-	if cc.Summary != "" && !c.O.Detailed {
-		text += " (ctrl+o for the summary)"
+	out := []string{th.Render(theme.Text, g.Bullet+" ") + th.Spec(theme.Text).Merge(theme.Spec{Bold: true}).Render("Compact summary")}
+	text := compactSummaryPreamble + "\n\n" + compactSummaryBody(cc.Summary)
+	if cc.Kept {
+		text += "\n\n" + compactSummaryKept
 	}
-	italic := th.Spec(theme.Subtle).Merge(theme.Spec{Italic: true})
-	out := []string{th.Render(theme.Subtle, g.Summary+" ") + italic.Render(term.Truncate(text, max(c.W-2, 1)))}
-	if !c.O.Detailed {
-		return out
-	}
-	for i, l := range term.Wrap(term.Sanitize(cc.Summary, term.Prose), max(c.W-5, 10)) {
-		lead := "     "
-		if i == 0 {
-			lead = "  " + g.Gutter + " " + transcript.Gap(g)
+	first := true
+	for _, para := range strings.Split(term.Sanitize(text, term.Prose), "\n") {
+		for _, l := range term.Wrap(para, max(c.W-5, 10)) {
+			lead := "     "
+			if first {
+				lead, first = "  "+g.Gutter+" "+transcript.Gap(g), false
+			}
+			out = append(out, th.Render(theme.Subtle, lead+l))
 		}
-		out = append(out, th.Render(theme.Subtle, lead+l))
 	}
 	return out
+}
+
+// Claude Code's texts around a compaction summary, as the model reads
+// them (internal/history/view.go summaryPreamble, summaryKept).
+const (
+	compactSummaryPreamble = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
+	compactSummaryKept     = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+)
+
+var (
+	compactAnalysisRE = regexp.MustCompile(`(?s)<analysis>.*?</analysis>`)
+	compactSummaryRE  = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
+	compactBlanksRE   = regexp.MustCompile(`\n{3,}`)
+)
+
+// compactSummaryBody is the summary as the model is given it (Claude
+// Code's formatting, history.FormatSummary): the <analysis> draft goes,
+// a <summary> block becomes `Summary:` and its text.
+func compactSummaryBody(s string) string {
+	s = compactAnalysisRE.ReplaceAllString(s, "")
+	s = compactSummaryRE.ReplaceAllStringFunc(s, func(m string) string {
+		return "Summary:\n" + strings.TrimSpace(compactSummaryRE.FindStringSubmatch(m)[1])
+	})
+	return strings.TrimSpace(compactBlanksRE.ReplaceAllString(s, "\n\n"))
 }
 
 // CompactNoSummaryText is Claude Code 2.1.346's "Claude didn't write a

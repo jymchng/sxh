@@ -59,7 +59,11 @@ func (s *Services) ClearedMove(ctx context.Context, from, to string) {
 	if _, err := s.askActor(ctx, from, msgUpdateSession{Merge: map[string]string{session.MetaClearedTo: to, session.MetaClearedAt: at}}); err != nil {
 		s.Logger().Debug("clear: mark the old session", "session", from, "err", err)
 	}
-	if _, err := s.askActor(ctx, to, msgUpdateSession{Merge: map[string]string{session.MetaClearedFrom: from}}); err != nil {
+	seed := from
+	if old, err := s.SessionGet(ctx, from); err == nil && old.Metadata[session.MetaPeerSeed] != "" {
+		seed = old.Metadata[session.MetaPeerSeed]
+	}
+	if _, err := s.askActor(ctx, to, msgUpdateSession{Merge: map[string]string{session.MetaClearedFrom: from, session.MetaPeerSeed: seed}}); err != nil {
 		s.Logger().Debug("clear: mark the new session", "session", to, "err", err)
 	}
 }

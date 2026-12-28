@@ -311,6 +311,11 @@ func (m *Model) ctrlC() tea.Cmd {
 		return m.kcursorCopy() // the keyboard cursor (kcursor.go)
 	}
 	if !m.ctrlCAt.IsZero() && m.now.Sub(m.ctrlCAt) < doublePress {
+		if cmd, ok := m.stillRunningHub(); ok {
+			m.ctrlCAt = time.Time{}
+			m.toasts.Clear()
+			return cmd
+		}
 		return quit
 	}
 	var with tea.Cmd

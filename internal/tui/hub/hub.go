@@ -322,6 +322,13 @@ type Options struct {
 	// (not from one it opened from a hub): Claude Code's notice `Your
 	// session moved to the background` shows.
 	Moved bool
+	// StillRunning: the hub was opened by Ctrl+C twice in a session
+	// that had moved to the background: Claude Code 2.1.358 does not
+	// leave then, it shows the agents view with `session still running
+	// · ctrl+x to stop · enter to return · ? for shortcuts` under the
+	// session's row (live, captures cc-2.1.358/exit-running). Ctrl+C
+	// twice in the view leaves, and the session keeps running.
+	StillRunning bool
 }
 
 // Defaults are the hub-only settings of new sessions (HUB-10): /model,
@@ -4571,6 +4578,8 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		parts = append(parts, "? for shortcuts")
 	case r != nil && r.kind == rowChild:
 		parts = withModel("enter to open", "space to peek", "tab to fold", "? for shortcuts")
+	case r != nil && h.o.StillRunning && r.kind == rowSession && r.e.SessionID == h.cameFrom():
+		parts = []string{"session still running", stop + " to stop", "enter to return", "? for shortcuts"}
 	case r != nil:
 		enter := "enter to open"
 		if r.e.SessionID == h.cameFrom() {

@@ -112,6 +112,11 @@ const (
 	MetaClearedTo   = "cleared_to"
 	MetaClearedAt   = "cleared_at"
 	MetaClearedFrom = "cleared_from"
+	// MetaPeerSeed, on a session a /clear started, is the id of the
+	// first session of its chain of /clears: the derived name other
+	// sessions message it by stays the one it had before the /clear, as
+	// in Claude Code, where the name belongs to the running process.
+	MetaPeerSeed = "peer_seed"
 	// MetaHubRemovedAt is when (RFC 3339, the daemon's clock) the user
 	// removed the session they were attached to from an agents view
 	// (Ctrl+X twice, as Claude Code 2.1.341 removes its job): hubs do not

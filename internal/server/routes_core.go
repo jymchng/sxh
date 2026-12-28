@@ -1028,11 +1028,15 @@ type sessionFacts struct {
 	// SizeBytes is the size of the session's transcript file (absent
 	// when the daemon keeps none).
 	SizeBytes *int64 `json:"size_bytes,omitempty"`
+	// GitBranch is the branch the session's transcript last names
+	// (absent outside a repository).
+	GitBranch string `json:"git_branch,omitempty"`
 }
 
 // transcriptSizer is the home store's part of the facts.
 type transcriptSizer interface {
 	TranscriptSize(ctx context.Context, sessionID string) (int64, bool)
+	TranscriptBranch(ctx context.Context, sessionID string) string
 }
 
 func sessionsWithFacts(ctx context.Context, app *application.Services, list []*session.Session) []sessionFacts {
@@ -1046,6 +1050,7 @@ func sessionsWithFacts(ctx context.Context, app *application.Services, list []*s
 		if sizer != nil {
 			if n, ok := sizer.TranscriptSize(ctx, sess.ID); ok {
 				f.SizeBytes = &n
+				f.GitBranch = sizer.TranscriptBranch(ctx, sess.ID)
 			}
 		}
 		out = append(out, f)

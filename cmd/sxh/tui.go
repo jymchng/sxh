@@ -440,9 +440,6 @@ func launch(o *options) int {
 	}
 	// Started: the "Starting sxh-daemon…" rows go, so the first screen
 	// is Claude Code's (which has no daemon to wait for).
-	// daemonStarted: this launch started (or restarted) the daemon, so
-	// its first session.overview reads every session once.
-	daemonStarted := progressRows > 0
 	eraseProgressRows(os.Stderr, progressRows)
 	lo := daemonlink.Options{Socket: socket, ClientID: clientID, ModelRequesting: o.print}
 	if !start.Disabled {
@@ -463,6 +460,14 @@ func launch(o *options) int {
 		return exitError
 	}
 	defer link.Close()
+	// `sxh agents`: the list of sessions is asked for first, beside
+	// everything the launch reads, so that the first frame has the rows
+	// also when this launch started the daemon (OWN-122). It is dropped
+	// below when the view does not open after all.
+	var hubRows *app.HubOverview
+	if o.hub && !o.print && !o.background {
+		hubRows = app.ReadHubOverview(ctx, link)
+	}
 	// The capabilities and the facts read before the session is picked
 	// come in one session.open (startup_open.go, PERF-BOOT-10).
 	opened := openFacts(ctx, link, o, workspace)
@@ -600,8 +605,9 @@ func launch(o *options) int {
 	// The agents view's list is asked for now, beside the steps that
 	// make the session behind it: the first frame has the rows, as
 	// Claude Code's agents view has (OWN-121, hubOverviewWait).
-	var hubRows *app.HubOverview
-	if hubStart && caps.Gate(daemonlink.GateOverview) && !tcaps.Linear {
+	if !hubStart || !caps.Gate(daemonlink.GateOverview) || tcaps.Linear {
+		hubRows = nil
+	} else if hubRows == nil {
 		hubRows = app.ReadHubOverview(ctx, link)
 	}
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
@@ -720,10 +726,10 @@ func launch(o *options) int {
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	}
 	if errors.Is(err, errCancelled) {
-		return exitOK
+		return code // the picker was left: 1, as Claude Code, no message
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh:", err)
+		fmt.Fprintln(os.Stderr, selectErrorText(err))
 		return code
 	}
 	// The settings first: --managed-settings and --settings can
@@ -950,13 +956,15 @@ func launch(o *options) int {
 	// The prompt a deep link supplied is marked as such in the prompt
 	// hint (app.LaunchPromptHint).
 	app.LaunchPromptFromLink = o.launchFlags.deepLink != ""
-	if hubRows != nil && !daemonStarted {
+	if hubRows != nil {
 		// Nearly always there already: the steps above took longer
 		// than the overview. A daemon that is slow to answer holds the
 		// first frame no longer than this; the hub then opens on
 		// `Loading sessions…` and takes the answer when it comes. A
-		// daemon this launch started is not waited for at all: its
-		// first overview reads every session once.
+		// daemon this launch started is waited for too (OWN-122): it
+		// reads the history facts the last daemon kept on disk
+		// (application/agents_hubcache_file.go), so its first overview
+		// costs about what a later one does.
 		hubRows.WaitFor(hubOverviewWait)
 	}
 	info, err := app.Run(runCtx, app.Options{

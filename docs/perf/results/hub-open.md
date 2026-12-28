@@ -189,6 +189,42 @@ overview of a daemon it started. (An earlier build waited 100 ms there
 too; its first frame came at 1,704 / 2,097 against the old 1,401 / 1,686
 in the same turn, which is why the wait was removed for this case.)
 
+#### Rows in the first frame of a daemon that was just started (OWN-122, 2026-12-28)
+
+Claude Code's first frame holds the rows whether or not its supervisor
+ran before, so the rows following the first frame were a difference.
+Two changes close it:
+
+- The daemon keeps the history facts of its sessions on disk
+  (`<data dir>/cache/hub-rest.json`, written 3 s after they change and
+  when the daemon closes; `internal/application/agents_hubcache_file.go`).
+  A new daemon reads the file with its first overview and reads the
+  history only of the sessions that changed since (the same change stamp
+  as in memory). The CPU of a new daemon's first overview with 300
+  sessions went from 250 ms to 110 ms (profile). A missing, old or
+  unreadable file costs the full read, as before.
+  Test: `TestHubOverviewAfterARestartReadsNoHistory`
+  (`internal/application/sqlguard`).
+- `sxh agents` asks for the overview as soon as the daemon answers, before
+  the client's other start-up requests, and waits the same 100 ms for it
+  as with a running daemon (`cmd/sxh/tui.go`).
+
+300 sessions, daemon not running, old and new run in turn. The machine
+was under load 28 to 45 during these runs (other agents' builds), so the
+wall times are high and vary; the comparison is between runs side by
+side. Milliseconds, min / median / max of 6:
+
+| | first frame | list on screen | first frame to list |
+|---|---|---|---|
+| before | 2,785 / 4,540 / 7,894 | 3,499 / 4,897 / 8,913 | 213 / 866 / 2,295 |
+| after | 2,602 / 5,152 / 9,291 | 2,602 / 5,152 / 9,291 | 0 / 0 / 0 |
+
+In 6 of 6 runs the rows were in the first frame (in an earlier set of 5
+under load 9 to 19: in 3, and 291 and 414 ms after it in 2, against 303
+to 3,794 ms before). The first frame did not come measurably later: the
+list was on screen sooner in 4 of the 6 pairs. A quiet machine was not
+available for this measurement.
+
 ### ← inside a session, Enter on a row, ← back (300 sessions, 5 runs in turn, load 10)
 
 Milliseconds from the key, min / median / max.
@@ -228,9 +264,11 @@ of client CPU over one run of `sxh agents`.
   load 28.** The list is then in the first frame. In the other 3 runs the
   daemon took longer than the 100 ms the start waits, and the rows came up
   to 1.2 s after the first frame. On a daemon that was just started (not
-  running before) the target is not met: its first overview reads every
-  session once (about 0.5 s of CPU with 300 sessions, beside its start-up
-  work).
+  running before) the target was not met on 2026-12-25: its first
+  overview read every session once. Since OWN-122 it reads the facts it
+  kept on disk, and the rows were in the first frame in 9 of 11 runs
+  under load (see "Rows in the first frame of a daemon that was just
+  started").
 - **Opening inside a session feels immediate: met.** The first frame
   after ← holds the rows of the footer's last read (at most 30 s old);
   the new overview is asked for with the key. When ← is pressed before the

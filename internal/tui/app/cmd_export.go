@@ -206,8 +206,32 @@ func (m *Model) export(format, args string, then func(m *Model, r exportResult) 
 			text := "Couldn't export conversation: " + errText(err)
 			return m.exportReport(args, text, toastFallback(text, 6*time.Second))
 		}
+		if text, ok := m.exportRendered(); ok {
+			r.Content = text
+		}
 		return then(m, r)
 	})
+}
+
+// exportWidth is the width Claude Code 2.1.358 draws an export at,
+// whatever the terminal's (live at 120 columns: the prompt rows of the
+// file are 80 wide).
+const exportWidth = 80
+
+// exportRendered is the conversation as Claude Code 2.1.358 exports it
+// (live, the file of `/export` in a side-by-side run): the rows of the
+// conversation view, header first (`❯ prompt`, `● answer`, `✻ Brewed
+// for 2s · done 10:14 AM`, a local command as `❯ /rename` with its
+// `⎿` output), not a list of `> prompt` paragraphs. ok is false when
+// this client does not hold the whole conversation (older pages not
+// loaded, or nothing loaded): the daemon's text is written then.
+func (m *Model) exportRendered() (string, bool) {
+	if m.s == nil || len(m.s.Items()) == 0 || m.s.HasOlder() {
+		return "", false
+	}
+	o := m.trOptions()
+	o.Detailed, o.Focus, o.Motion = false, false, 0
+	return m.tr.PlainText(m.s, exportWidth, o), true
 }
 
 // exportClipboard copies the conversation and records the outcome in

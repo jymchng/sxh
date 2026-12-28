@@ -33,6 +33,8 @@ type CompactionContent struct {
 	Instructions    string `json:"instructions,omitempty"`
 	Provider        string `json:"provider,omitempty"`
 	Model           string `json:"model,omitempty"`
+	// Kept: messages from before the compaction follow the summary.
+	Kept bool `json:"kept,omitempty"`
 }
 
 func init() {

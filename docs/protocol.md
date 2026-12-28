@@ -316,8 +316,9 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?, facts?}` → `{sessions: [Session]}`
   With `facts: true` (feature `session_list_facts`) each session also carries
   `has_prompt` (it has a user message), `first_prompt` (that message's text, cut to
-  400 characters; absent without one) and `size_bytes` (the size of its transcript
-  file under the home store; absent when there is none). The `/resume` picker shows
+  400 characters; absent without one), `size_bytes` (the size of its transcript
+  file under the home store; absent when there is none) and `git_branch` (the
+  branch the last rows of that file name; absent outside a git repository). The `/resume` picker shows
   and filters on them as Claude Code's does: a session without a prompt and a print
   run's session (`config.entrypoint` `sdk-cli`) are not listed, a session nobody
   named reads as its first prompt, and a row reads `<age> · [bg ·] <branch> · <size>`

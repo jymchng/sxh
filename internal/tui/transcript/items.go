@@ -1029,6 +1029,25 @@ func headerNotice(notice string, sep bool, c RenderCtx) []string {
 	return fitLines(out, c.W)
 }
 
+// compactionTurn reports a turn that only wrote a compaction summary
+// (a requested /compact).
+func compactionTurn(s *state.Session, t *state.Turn) bool {
+	if s == nil || t.Input != "" {
+		return false
+	}
+	found := false
+	for _, it := range s.Items() {
+		if it.TurnID != t.ID {
+			continue
+		}
+		if it.Type != "compaction" {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 // renderSummary renders the row after a finished turn.
 func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
@@ -1042,6 +1061,12 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	}
 	switch t.Status {
 	case state.TurnCompleted:
+		if compactionTurn(s, t) {
+			// A /compact is its record row and nothing else in Claude
+			// Code 2.1.358 (live, captures cc-2.1.358/compact): no
+			// `✻ … for 0s · done` row for the turn that wrote the summary.
+			return nil
+		}
 		if goalContinues(s, t) {
 			// `◯ Goal not yet met… continuing` stands for the row: the
 			// goal's next turn belongs to the same run (BG-31).

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -31,9 +32,11 @@ func TestSelectSessionPickerAndFork(t *testing.T) {
 	if got != "ses-aaa2" || err != nil || asked[1] != "ses-aaa" {
 		t.Fatalf("ambiguous: %q %v %q", got, err, asked)
 	}
-	// Esc in the picker ends the launch without an error message.
+	// Esc in the picker ends the launch without an error message and
+	// with status 1, as Claude Code 2.1.358's `--resume` picker (live,
+	// captures cc-2.1.358/resume-picker).
 	_, code, err = selectSession(ctx, fakeWithSessions(), selection{resume: true, picker: picker("")}, nil, &out)
-	if !errors.Is(err, errCancelled) || code != exitOK {
+	if !errors.Is(err, errCancelled) || code != exitError {
 		t.Fatalf("cancel: %d %v", code, err)
 	}
 	// --fork-session forks the chosen session.
@@ -264,5 +267,20 @@ func TestSelectSessionSkipsHubHolders(t *testing.T) {
 		if s.ID == "ses-hold" {
 			t.Fatal("the holder is listed")
 		}
+	}
+}
+
+// OWN-122: `claude --continue` without a conversation prints `No
+// conversation found to continue` (live 2.1.358, status 1); sxh printed
+// `sxh: No conversation found to continue`.
+func TestNothingToContinueIsPrintedAsClaudeCodeDoes(t *testing.T) {
+	if got := selectErrorText(errNothingToContinue); got != "No conversation found to continue" {
+		t.Fatalf("got %q", got)
+	}
+	if got := selectErrorText(fmt.Errorf("resume: %w", errNothingToContinue)); got != "resume: No conversation found to continue" {
+		t.Fatalf("wrapped: %q", got)
+	}
+	if got := selectErrorText(errors.New("no session matches x")); got != "sxh: no session matches x" {
+		t.Fatalf("other errors lost the prefix: %q", got)
 	}
 }

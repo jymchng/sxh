@@ -4,10 +4,12 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
-[38;5;248m✻ [m[3;38;5;248mConversation compacted (ctrl+o for the summary)[m
-
-
-
+● [1mCompact summary[m
+[38;5;248m  ⎿  This session is being continued from a previous conversation that ran out[m
+[38;5;248m     of context. The summary below covers the earlier portion of the[m
+[38;5;248m     conversation.[m
+[38;5;248m     [m
+[38;5;248m     The user asked for a calculator. Parser and tests are done.[m
 
 
 
@@ -19,6 +21,4 @@
 
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-❯ [7m [m
-[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;248m? for shortcuts[m
+  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[m     [38;5;248mverbose [m
