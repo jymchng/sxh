@@ -152,7 +152,18 @@ func (d *Dialog) view() TabView {
 	return d.tabs[d.hdr.Index].View
 }
 
-func (d *Dialog) ID() string                   { return ID }
+func (d *Dialog) ID() string { return ID }
+
+// AgainWord: with the focus in the search field ("esc to go back") or
+// text in it ("esc to clear"), Claude Code 2.1.358 reads "ctrl+c again
+// to close" and the second press closes Settings (live).
+func (d *Dialog) AgainWord() (string, bool) {
+	if v, ok := d.view().(*Settings); ok && v.sub == nil && v.focus == inSearch {
+		return "close", true
+	}
+	return "", false
+}
+
 func (d *Dialog) Placement() dialogs.Placement { return dialogs.Pane }
 func (d *Dialog) Modal() bool                  { return true }
 func (d *Dialog) Contexts() []keymap.Context   { return []keymap.Context{Context} }

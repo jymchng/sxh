@@ -158,7 +158,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 				}
 			}
 		}
-		paneLines := pane.View(env, w, ph)
+		paneLines := m.againRows(pane, pane.View(env, w, ph))
 		bottom = append(bottom, paneLines...)
 		if warning != "" {
 			bottom = append(bottom, warning)
@@ -495,7 +495,7 @@ func (m *Model) StatusCtx() statusline.Ctx { return m.statusCtx() }
 // implements Cursor places the terminal cursor.
 func (m *Model) screenView(d dialogs.Dialog, w, h int) ([]string, *[2]int) {
 	env := m.env()
-	lines := layout.Fit(d.View(env, w, h), w, h)
+	lines := layout.Fit(m.againRows(d, d.View(env, w, h)), w, h)
 	if c, ok := d.(interface {
 		Cursor(env dialogs.Env, w, h int) (x, y int, ok bool)
 	}); ok {

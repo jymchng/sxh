@@ -314,6 +314,9 @@ func (m *Model) arm() tea.Cmd {
 			ds = append(ds, at.Add(doublePress))
 		}
 	}
+	if d := m.againDeadline(); !d.IsZero() {
+		ds = append(ds, d)
+	}
 	if c := m.s.Conn(); c.State == state.ConnReconnecting && !c.RetryAt.IsZero() && c.RetryAt.After(now) {
 		ds = append(ds, anim.NextBoundary(c.RetryAt, now, time.Second))
 	}

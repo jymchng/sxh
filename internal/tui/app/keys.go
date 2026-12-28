@@ -80,6 +80,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 					return cmd
 				}
 			}
+			// Any other dialog: "ctrl+c again to close" (dialog_again.go).
+			if !m.kcursorOn() && againDialog(d) {
+				return m.dialogAgainKey(d, "ctrl+c")
+			}
 		}
 		return m.ctrlC()
 	case keymap.AppRedraw:
@@ -109,6 +113,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return tea.Batch(cmd, m.handleKey(msg))
 		}
 		env := m.env()
+		if res.Action == keymap.AppExit && againDialog(d) && !m.dialogTyping(d) {
+			return m.dialogAgainKey(d, "ctrl+d") // dialog_again.go
+		}
 		if res.Action != "" {
 			if ok, cmd := d.HandleAction(env, res.Action, res.Key); ok {
 				return cmd

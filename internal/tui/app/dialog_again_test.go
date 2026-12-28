@@ -1,0 +1,153 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+func lastRow(screen string) string {
+	rows := strings.Split(strings.TrimRight(ansi.Strip(screen), "\n "), "\n")
+	return strings.TrimSpace(rows[len(rows)-1])
+}
+
+// Claude Code 2.1.358, live (OWN-122): Ctrl+C on an open dialog puts
+// "ctrl+c again to close" in place of its key row for 800 ms; a second
+// press in that time closes it, a later one only shows the row again.
+// Ctrl+D does the same with its own name. sxh armed its exit instead,
+// unseen, and a second press left the program.
+func TestCtrlCTwiceClosesADialog(t *testing.T) {
+	for _, key := range []string{"ctrl+c", "ctrl+d"} {
+		f := newFixture(t, daemonlink.RoleApprover)
+		f.command("/help")
+		if f.topID() != "help" {
+			t.Fatalf("help not open: %q", f.topID())
+		}
+		before := lastRow(f.screen())
+		if !strings.Contains(before, "esc to close") {
+			t.Fatalf("key row: %q", before)
+		}
+		f.key(key)
+		if got := lastRow(f.screen()); got != key+" again to close" {
+			t.Fatalf("%s: row %q", key, got)
+		}
+		f.advance(790 * time.Millisecond)
+		if got := lastRow(f.screen()); got != key+" again to close" {
+			t.Fatalf("%s: row gone before 800 ms: %q", key, got)
+		}
+		f.advance(20 * time.Millisecond)
+		if got := lastRow(f.screen()); got != before {
+			t.Fatalf("%s: row after 800 ms: %q", key, got)
+		}
+		f.key(key) // too late: armed again
+		if f.topID() != "help" || f.m.quiting {
+			t.Fatalf("%s: a late second press closed the dialog (top %q, quit %v)", key, f.topID(), f.m.quiting)
+		}
+		f.advance(300 * time.Millisecond)
+		f.key(key)
+		if f.topID() == "help" || f.m.quiting {
+			t.Fatalf("%s: second press: top %q, quit %v", key, f.topID(), f.m.quiting)
+		}
+		// The dialog is gone: the next press is the prompt's.
+		f.key(key)
+		if !strings.Contains(f.screen(), key+" again to exit") {
+			t.Fatalf("%s: no exit row after the dialog closed:\n%s", key, f.screen())
+		}
+	}
+}
+
+// The other key does not close: Ctrl+C then Ctrl+D shows Ctrl+D's row.
+func TestCtrlCThenCtrlDOnADialog(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.command("/help")
+	f.key("ctrl+c")
+	f.advance(100 * time.Millisecond)
+	f.key("ctrl+d")
+	if got := lastRow(f.screen()); got != "ctrl+d again to close" || f.topID() != "help" {
+		t.Fatalf("row %q, top %q", got, f.topID())
+	}
+}
+
+// A permission prompt is a dialog like the others (Claude Code 2.1.358,
+// live): the first Ctrl+C reads "ctrl+c again to cancel" and decides
+// nothing; the second does what Esc does. sxh stopped the turn at the
+// first press.
+func TestCtrlCTwiceCancelsAPermissionPrompt(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.turnStarted("turn-1", "go")
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "operation": "execute", "state": "PENDING", "expires_at": f.clock.Now().Add(10 * time.Minute).UnixNano()})
+	f.emit(perm)
+	f.mustContain("tab to amend · esc to cancel")
+	calls := len(f.link.Calls())
+	f.key("ctrl+c")
+	if got := lastRow(f.screen()); got != "ctrl+c again to cancel" {
+		t.Fatalf("row %q", got)
+	}
+	if n := len(f.link.Calls()); n != calls {
+		t.Fatalf("the first press called the daemon: %+v", f.link.Calls()[calls:])
+	}
+	f.advance(200 * time.Millisecond)
+	f.key("ctrl+c")
+	dec := f.link.CallsTo("permission.decide")
+	if len(dec) != 1 || dec[0].Args[0] != "ap-1" || dec[0].Args[1].(daemonlink.Decision).Approve {
+		t.Fatalf("decide calls = %+v", dec)
+	}
+}
+
+// Settings' search field (Claude Code 2.1.358, live): "esc to go back"
+// with the field empty and "esc to clear" with text in it both read
+// "ctrl+c again to close", and the second press closes Settings whole.
+// The model picker reads "esc to cancel" and "ctrl+c again to close".
+func TestCtrlCTwiceClosesSettingsFromItsSearchField(t *testing.T) {
+	for _, typed := range []string{"", "the"} {
+		f := plainCfg(t)
+		f.command("/config")
+		f.typeText(typed)
+		want := "esc to go back"
+		if typed != "" {
+			want = "esc to clear"
+		}
+		if got := lastRow(f.screen()); !strings.Contains(got, want) {
+			t.Fatalf("%q: key row %q", typed, got)
+		}
+		f.key("ctrl+c")
+		if got := lastRow(f.screen()); got != "ctrl+c again to close" {
+			t.Fatalf("%q: row %q", typed, got)
+		}
+		f.key("ctrl+c")
+		if id := f.topID(); id != "" {
+			t.Fatalf("%q: still open: %q\n%s", typed, id, f.screen())
+		}
+	}
+}
+
+func TestCtrlCOnTheModelPickerReadsClose(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(familyModels), append([]string{"model_switch", "turn_effort", "model_default_effort"}, recFeatures...)...)
+	f.command("/model")
+	if got := lastRow(f.screen()); !strings.Contains(got, "esc to cancel") {
+		t.Fatalf("key row %q (top %q)", got, f.topID())
+	}
+	f.key("ctrl+c")
+	if got := lastRow(f.screen()); got != "ctrl+c again to close" {
+		t.Fatalf("row %q, top %T\n%s", got, f.m.dlg.Top(), f.screen())
+	}
+}
+
+// Transcript mode (Claude Code 2.1.358, live): one Ctrl+C leaves it,
+// and nothing is armed. sxh showed "ctrl+c again to exit" and stayed.
+func TestCtrlCLeavesTranscriptMode(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	f.key("ctrl+o")
+	if !f.m.inTranscriptMode() {
+		t.Fatal("ctrl+o opens transcript mode")
+	}
+	f.key("ctrl+c")
+	if f.m.inTranscriptMode() || strings.Contains(f.screen(), "again to exit") {
+		t.Fatalf("after ctrl+c:\n%s", f.screen())
+	}
+}

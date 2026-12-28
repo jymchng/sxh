@@ -144,6 +144,19 @@ func (t *transcriptMode) leave() {
 	m.ti.leftAt = m.now
 }
 
+// Interrupt is Ctrl+C in transcript mode (Claude Code 2.1.358, live):
+// one press leaves it, turn running or not, and the turn goes on. In
+// the search field it ends the search.
+func (t *transcriptMode) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
+	if t.searching {
+		t.searching, t.building, t.enterPending = false, false, false
+		t.m.tr.Search(t.prevQuery)
+		return true, nil
+	}
+	t.leave()
+	return true, nil
+}
+
 // swallow drops a navigation letter typed right after leaving transcript
 // mode (the CC pitfall in TERM-08).
 func (m *Model) swallow(msg tea.KeyPressMsg) bool {
