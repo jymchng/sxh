@@ -633,12 +633,14 @@ func TestPasteCollapseAndExpandOnSubmit(t *testing.T) {
 	if !r.Handled || r.Toast == "" {
 		t.Fatalf("%+v", r)
 	}
-	if got := m.Value(); got != "see [Pasted text #1 +5 lines]" {
+	// Claude Code counts the line breaks (live 2.1.358: twelve lines
+	// read "+11 lines") and names none for a single long line.
+	if got := m.Value(); got != "see [Pasted text #1 +4 lines]" {
 		t.Fatalf("value %q", got)
 	}
 	long := strings.Repeat("x", PasteMaxChars+1)
 	m.HandlePaste(long)
-	if got := m.Value(); got != "see [Pasted text #1 +5 lines][Pasted text #2 +1 lines]" {
+	if got := m.Value(); got != "see [Pasted text #1 +4 lines][Pasted text #2]" {
 		t.Fatalf("value %q", got)
 	}
 	exact := strings.Repeat("y", PasteMaxChars)
@@ -646,14 +648,14 @@ func TestPasteCollapseAndExpandOnSubmit(t *testing.T) {
 	if strings.Contains(m.Value(), "#3") {
 		t.Fatal("800 chars must not collapse")
 	}
-	m.SetValue("see [Pasted text #1 +5 lines] and [Pasted text #9 +2 lines]")
+	m.SetValue("see [Pasted text #1 +4 lines] and [Pasted text #9 +2 lines]")
 	r = m.Do(ActionSubmit)
 	if r.Submit == nil || r.Submit.Text != "see "+big+" and [Pasted text #9 +2 lines]" {
 		t.Fatalf("submit %+v", r.Submit)
 	}
 	// Placeholder numbering restarts after a submit.
 	m.HandlePaste(big)
-	if m.Value() != "[Pasted text #1 +5 lines]" {
+	if m.Value() != "[Pasted text #1 +4 lines]" {
 		t.Fatalf("after submit %q", m.Value())
 	}
 }
@@ -676,7 +678,7 @@ func TestPasteAgainExpandsInPlace(t *testing.T) {
 func TestPlaceholderIsAtomic(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "a")
-	m.HandlePaste("1\n2\n3\n4")
+	m.HandlePaste("1\n2\n3\n4\n5")
 	typeText(m, "b")
 	press(m, "left", "left")
 	if got := caret(m); got != "a|[Pasted text #1 +4 lines]b" {
@@ -1333,5 +1335,20 @@ func TestPlainPromptGapAsAgentsView(t *testing.T) {
 		if got := ansi.Strip(lines[0]); !strings.HasPrefix(got, tc.want) {
 			t.Errorf("plain=%v: row %q, want prefix %q", tc.plain, got, tc.want)
 		}
+	}
+}
+
+// Alt+Left and Alt+Right move by word, as Alt+B and Alt+F do (Claude
+// Code 2.1.358, live).
+func TestAltArrowsMoveByWord(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "one two three")
+	press(m, "alt+left")
+	if got := caret(m); got != "one two |three" {
+		t.Fatalf("alt+left %q", got)
+	}
+	press(m, "alt+left", "alt+right")
+	if got := caret(m); got != "one two| three" {
+		t.Fatalf("alt+right %q", got)
 	}
 }

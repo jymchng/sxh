@@ -12,8 +12,9 @@ import (
 
 // highlight splits code into lines of spans coloured by the chroma lexer
 // for lang. An unknown or empty language (or a lexer error) gives plain
-// lines. Only keyword, function, string, number, builtin and comment
-// classes are coloured, with the theme's Code* tokens.
+// lines. The tokens are sorted into Claude Code's syntax classes
+// (hlscope.go) and coloured with the theme's Code* tokens; a span keeps
+// its class, which a diff row colours with its own palette.
 func highlight(code, lang string, th *theme.Theme) [][]span {
 	code = strings.TrimSuffix(code, "\n")
 	rawLines := strings.Split(code, "\n")
@@ -32,23 +33,31 @@ func highlight(code, lang string, th *theme.Theme) [][]span {
 	if lx == nil {
 		return plain()
 	}
-	it, err := chroma.Coalesce(lx).Tokenise(nil, code)
+	it, err := lx.Tokenise(nil, code)
 	if err != nil {
 		return plain()
 	}
+	cl := newScopeClassifier(lx.Config().Name)
 	out := make([][]span, 1, len(rawLines))
 	for tok := it(); tok != chroma.EOF; tok = it() {
-		sp := theme.Spec{}
-		if t, ok := codeToken(tok.Type); ok {
-			sp = th.Spec(t)
-		}
-		parts := strings.Split(tok.Value, "\n")
-		for i, p := range parts {
-			if i > 0 {
-				out = append(out, nil)
-			}
-			if p != "" {
-				out[len(out)-1] = append(out[len(out)-1], span{text: p, sp: sp})
+		for _, piece := range cl.token(tok.Type, tok.Value) {
+			sp := scopeSpec(piece.scope, th)
+			parts := strings.Split(piece.text, "\n")
+			for i, p := range parts {
+				if i > 0 {
+					out = append(out, nil)
+					cl.newline()
+				}
+				if p == "" {
+					continue
+				}
+				row := out[len(out)-1]
+				if n := len(row); n > 0 && row[n-1].scope == piece.scope {
+					row[n-1].text += p // neighbours of one class are one span
+				} else {
+					row = append(row, span{text: p, sp: sp, scope: piece.scope})
+				}
+				out[len(out)-1] = row
 			}
 		}
 	}
@@ -95,26 +104,3 @@ var (
 	knownLexers     sync.Map // language → bool
 	knownLexerCount atomic.Int64
 )
-
-// codeToken maps a chroma token type to a theme token.
-func codeToken(t chroma.TokenType) (theme.Token, bool) {
-	switch {
-	case t.InCategory(chroma.Comment):
-		return theme.CodeComment, true
-	case t.InCategory(chroma.Keyword):
-		return theme.CodeKeyword, true
-	case t == chroma.NameFunctionMagic, t.InSubCategory(chroma.NameBuiltin):
-		return theme.CodeBuiltin, true
-	case t.InSubCategory(chroma.NameFunction):
-		return theme.CodeFunction, true
-	case t.InSubCategory(chroma.LiteralString):
-		return theme.CodeString, true
-	case t.InSubCategory(chroma.LiteralNumber):
-		return theme.CodeNumber, true
-	case t == chroma.GenericInserted:
-		return theme.DiffAddedMarker, true
-	case t == chroma.GenericDeleted:
-		return theme.DiffRemovedMarker, true
-	}
-	return 0, false
-}

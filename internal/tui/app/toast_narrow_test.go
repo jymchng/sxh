@@ -49,8 +49,8 @@ func TestToastVisibleAtNarrowSizes(t *testing.T) {
 		}
 		// The double-press exit hint replaces the footer and fits one
 		// row at 40 columns.
-		f.m.toasts.ShowFooter("Press Ctrl-C again to exit", f.m.now, 800*time.Millisecond)
-		if scr := f.screen(); !strings.Contains(lastLine(scr), "Press Ctrl-C again to exit") {
+		f.m.toasts.ShowFooter("ctrl+c again to exit", f.m.now, 800*time.Millisecond)
+		if scr := f.screen(); !strings.Contains(lastLine(scr), "ctrl+c again to exit") {
 			t.Fatalf("%dx%d: exit hint:\n%s", sz[0], sz[1], scr)
 		}
 		// Once the toast expires the footer is one row again.

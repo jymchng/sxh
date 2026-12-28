@@ -224,8 +224,8 @@ var defaultBindings = []defaultBinding{
 //	/ for commands          shift+tab to cycle modes           ctrl+z to suspend
 //	@ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
 //	/btw for side question  ctrl+t to toggle tasks             alt+p to switch model
-//	shift+← to select text  backslash (\) then enter to add a  ctrl+s to stash prompt
-//	ctrl+] to open the      line                               ctrl+g to edit in $EDITOR
+//	shift+← to select text  \ then enter to add a line         ctrl+s to stash prompt
+//	ctrl+] to open the                                         ctrl+g to edit in $EDITOR
 //	link at the cursor                                         /keybindings to customize
 var defaultHints = []Hint{
 	{Keys: "!", Text: "for shell mode", Feature: FeatureShellMode, Order: 105},
@@ -235,7 +235,7 @@ var defaultHints = []Hint{
 	// Claude Code 2.1.348 (live 2.1.351, captures cc-2.1.351/tui/shortcuts-help).
 	{Keys: "shift+←", Text: "to select text", Order: 140},
 	{Keys: "esc twice", Text: "to clear input", Order: 210},
-	{Keys: `backslash (\) then enter`, Text: "to add a line", Order: 290},
+	{Keys: `\ then enter`, Text: "to add a line", Order: 290},
 	{Keys: "/keybindings", Text: "to customize", Feature: FeatureKeybindingsCommand, Order: 370},
 }
 

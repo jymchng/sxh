@@ -99,8 +99,8 @@ func TestGoalIndicatorNoticeRow(t *testing.T) {
 func TestExitHintReplacesFooter(t *testing.T) {
 	f := tui5Fixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	f.m.toasts.ShowFooter("Press Ctrl-C again to exit", f.m.now, time.Second)
-	if s := strings.TrimSpace(f.footerText()); !strings.HasPrefix(s, "Press Ctrl-C again to exit") {
+	f.m.toasts.ShowFooter("ctrl+c again to exit", f.m.now, time.Second)
+	if s := strings.TrimSpace(f.footerText()); !strings.HasPrefix(s, "ctrl+c again to exit") {
 		t.Fatalf("footer: %q", s)
 	}
 	if s := f.noticeRow(); strings.Contains(s, "Press Ctrl-C") {

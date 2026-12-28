@@ -472,7 +472,8 @@ func (t *transcriptMode) footer(w int) string {
 	// Claude Code truncates the left text at its end (wrap: truncate-end).
 	text := term.Truncate(strings.Join(append(head, tail), sep), max(room-term.Width(right)-1, 1))
 	left = strings.Repeat(" ", pad) + left + m.th.Render(theme.Subtle, text)
-	return layout.JoinRight(left, right, w, 1, 0)
+	// The badge ends one column from the edge (live 2.1.358).
+	return layout.JoinRight(left, right, w, 0, 0)
 }
 
 // tmodeVerbose is the right-hand badge of the detailed transcript.

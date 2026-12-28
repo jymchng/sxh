@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -185,8 +186,13 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	if err == nil {
 		_, statErr := os.Stat(loc.Real)
 		existed = statErr == nil
-		if existed && filepath.Ext(loc.Real) == ".json" {
-			before, _ = os.ReadFile(loc.Real)
+		if existed {
+			// The text before: for the notes about rules a settings
+			// file gained, and for the diff a client draws of a Write
+			// over a file (small files only).
+			if st, e := os.Stat(loc.Real); e == nil && (filepath.Ext(loc.Real) == ".json" || st.Size() <= maxEditHunkBytes) {
+				before, _ = os.ReadFile(loc.Real)
+			}
 		}
 		err = t.ws.WriteFileAt(loc.Real, a.Path, []byte(a.Content))
 	}
@@ -209,9 +215,18 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	} else {
 		out += noteStateCurrent
 	}
+	data := map[string]any{"path": a.Path, "size": len(a.Content)}
+	// A Write over a file is shown as the edit it amounts to (Claude
+	// Code 2.1.358: "Added 2 lines, removed 1 line" and the diff): the
+	// file's lines before and after, as one hunk.
+	if existed && len(before) > 0 && utf8.Valid(before) && string(before) != a.Content {
+		if hunks := editHunks(string(before), string(before), a.Content, false); hunks != nil {
+			data["edit"] = editData(a.Path, hunks, 1)
+		}
+	}
 	return tools.Result{
 		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
-		Data:   map[string]any{"path": a.Path, "size": len(a.Content)},
+		Data:   data,
 		Real:   loc.Real,
 	}, nil
 }

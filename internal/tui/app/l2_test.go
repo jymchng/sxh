@@ -300,7 +300,7 @@ func TestL2DoubleCtrlCRestoresTerminal(t *testing.T) {
 		t.Fatal("program should run in the alternate screen")
 	}
 	x.key('c', tea.ModCtrl)
-	x.waitFor("Press Ctrl-C again to exit")
+	x.waitFor("ctrl+c again to exit")
 	x.key('c', tea.ModCtrl)
 	select {
 	case <-x.done:

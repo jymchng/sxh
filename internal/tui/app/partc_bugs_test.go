@@ -68,8 +68,8 @@ func TestDoublePressWindow(t *testing.T) {
 		t.Fatalf("doublePress = %v, Claude Code 2.1.335 uses 800 ms", doublePress)
 	}
 	for _, tc := range []struct{ key, hint string }{
-		{"ctrl+c", "Press Ctrl-C again to exit"},
-		{"ctrl+d", "Press Ctrl-D again to exit"},
+		{"ctrl+c", "ctrl+c again to exit"},
+		{"ctrl+d", "ctrl+d again to exit"},
 	} {
 		// A second press after the window only re-arms.
 		f := newFixture(t, daemonlink.RoleApprover)
@@ -139,7 +139,7 @@ func TestCtrlDRouting(t *testing.T) {
 	f.typeText("abc")
 	f.key("left")
 	f.key("ctrl+d")
-	if got := f.m.comp.Value(); got != "ab" || strings.Contains(f.screen(), "Press Ctrl-D again to exit") {
+	if got := f.m.comp.Value(); got != "ab" || strings.Contains(f.screen(), "ctrl+d again to exit") {
 		t.Fatalf("ctrl+d with text: draft %q\n%s", got, f.screen())
 	}
 	f.key("ctrl+d") // at the end of the draft: nothing to delete, no exit
@@ -149,7 +149,7 @@ func TestCtrlDRouting(t *testing.T) {
 
 	f = newFixture(t, daemonlink.RoleApprover)
 	f.key("ctrl+d")
-	if !strings.Contains(f.screen(), "Press Ctrl-D again to exit") || f.m.quiting {
+	if !strings.Contains(f.screen(), "ctrl+d again to exit") || f.m.quiting {
 		t.Fatalf("first ctrl+d:\n%s", f.screen())
 	}
 	f.advance(300 * time.Millisecond)

@@ -123,7 +123,7 @@ func lineEnd(rs []rune, i int) int {
 
 // placeholderRE matches a collapsed paste token, or the token that
 // stands for the middle of an over-long draft (truncate.go).
-var placeholderRE = regexp.MustCompile(`\[(?:Pasted text|\.\.\.Truncated text) #(\d+) \+\d+ lines?(?:\.\.\.)?\]`)
+var placeholderRE = regexp.MustCompile(`\[(?:Pasted text|\.\.\.Truncated text) #(\d+)(?: \+\d+ lines?)?(?:\.\.\.)?\]`)
 
 // span is a half-open rune range [start, end).
 type span struct{ start, end, n int }

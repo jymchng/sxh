@@ -213,7 +213,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	footToast, noteToast := m.toastsByRow()
 	if len(below) == 0 {
 		if footToast != "" {
-			// `Press Ctrl-C again to exit` replaces the footer (Claude Code).
+			// `ctrl+c again to exit` replaces the footer (Claude Code).
 			below = []string{term.Truncate("  "+m.th.Render(theme.Subtle, term.Sanitize(footToast, term.Inline)), w)}
 		} else {
 			below = append(m.unsavedRow(pw), statusline.Footer(m.statusCtx(), "", pw))
