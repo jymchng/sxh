@@ -1608,9 +1608,9 @@
   },
   "LAUNCH-11": {
     "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
-    "notes": "new session in a new linked worktree; refused with -c/-r/--fork-session or without the gate | daemon: Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree.",
+    "notes": "new session in a new linked worktree; refused with -c/-r/--fork-session or without the gate | daemon: Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree. OWN-122 second round (Claude Code 2.1.358, live): a second `-w <name>` starts its session in the worktree sxh made for that name (feature worktree_reuse); only a worktree of this repository on sxh/<name> is used again.",
     "status": "done",
-    "tests": "cmd/sxh TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon | internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
+    "tests": "cmd/sxh TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon | internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree; TestCreateSessionWorktreeReuse, TestCreateSessionWorktreeReuseRefusesForeignDirs, TestSessionCreateWorktreeAgain"
   },
   "LAUNCH-13": {
     "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh/tui.go printExitLine (`Resume this session with: sxh --resume <id>`, ` (still running)` when a turn is active or queued)",
