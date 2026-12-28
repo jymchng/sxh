@@ -186,6 +186,10 @@ func (t *readFile) Validate(ctx context.Context, input json.RawMessage) string {
 	if binaryExts[ext] && !imageExts[ext] && ext != ".pdf" {
 		return fmt.Sprintf("This tool cannot read binary files. The file appears to be a binary %s file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", ext)
 	}
+	// The device guard (device_guard.go): /dev/zero, /proc/N/environ.
+	if msg := deviceRefusal(a.Path, abs, realOrSelf(abs)); msg != "" {
+		return msg
+	}
 	return ""
 }
 
@@ -195,7 +199,10 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		return tools.Result{}, err
 	}
 	if a.Path == "" {
-		return tools.Result{}, fmt.Errorf("path is required")
+		// Claude Code 2.1.358 (live) resolves an empty file_path to the
+		// working directory: "EISDIR: illegal operation on a directory,
+		// read '<cwd>'".
+		a.Path = t.ws.Locate(".").Abs
 	}
 	fail := func(msg string) (tools.Result, error) { return tools.Result{Output: msg, IsError: true}, nil }
 	if msg := t.Validate(ctx, input); msg != "" {
@@ -217,10 +224,19 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		if os.IsNotExist(err) {
 			return fail(t.notFound(abs))
 		}
+		if msg, ok := nodeFileError(err, "stat", abs); ok {
+			return fail(msg)
+		}
 		return fail(err.Error())
 	}
 	if st.IsDir() {
-		return fail(fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", abs))
+		shown := abs
+		if strings.HasSuffix(a.Path, "/") && abs != "/" {
+			// Node's text for a path given with a final slash (live
+			// 2.1.358: read '<dir>//').
+			shown += "//"
+		}
+		return fail(fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", shown))
 	}
 	r := &reader{t: t, ctx: ctx, a: a, abs: abs, statePath: statePath, shown: t.ws.DisplayPath(abs)}
 	res, err := r.read(st)
@@ -475,6 +491,9 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	}
 	f, err := os.Open(r.abs)
 	if err != nil {
+		if msg, ok := nodeFileError(err, "open", r.abs); ok {
+			return r.fail(msg)
+		}
 		return r.fail(err.Error())
 	}
 	defer f.Close()
@@ -608,7 +627,13 @@ func numberLines(content string, start int) string {
 		}
 		b.WriteString(strconv.Itoa(n))
 		b.WriteByte('\t')
-		b.WriteString(strings.TrimSuffix(line, "\r"))
+		line = strings.TrimSuffix(line, "\r")
+		if strings.IndexByte(line, 0) >= 0 {
+			// A NUL byte reaches the model as a space, as in a
+			// command's output (live 2.1.358: "a\0b" reads "a b").
+			line = strings.ReplaceAll(line, "\x00", " ")
+		}
+		b.WriteString(line)
 		if i < 0 {
 			break
 		}

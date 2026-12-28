@@ -76,8 +76,10 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	if res.IsError || res.Data["timeout_ms"] != int64(20700) || res.Data["timeout_clamped"] != true || res.Output != "ok" {
 		t.Fatalf("clamped timeout: %+v", res)
 	}
-	if _, err := sh.Execute(context.Background(), json.RawMessage(`{"command":"true","timeout":-5}`)); err == nil {
-		t.Fatal("a negative timeout must be rejected")
+	// Claude Code 2.1.358 (live, OWN-122): a negative timeout is the
+	// default one.
+	if res, err := sh.Execute(context.Background(), json.RawMessage(`{"command":"true","timeout":-5}`)); err != nil || res.IsError {
+		t.Fatalf("a negative timeout: %+v, %v", res, err)
 	}
 	// The executor waits for the call's timeout, not its own.
 	ct := sh.(tools.CallTimeouter)

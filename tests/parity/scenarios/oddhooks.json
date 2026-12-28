@@ -1,0 +1,1399 @@
+{
+  "name": "oddhooks",
+  "description": "Hooks: every kind of answer (exit codes, JSON outputs, matchers, bad settings) and the payload each event gets.",
+  "prompt": "parity oddhooks: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read,Write"
+  ],
+  "timeout": 60,
+  "files": {
+    "notes.txt": "alpha\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddhooks",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo one"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Read",
+        "match": {
+          "prompt": "parity oddhooks",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Bash",
+        "match": {
+          "prompt": "parity oddhooks",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo two; exit 3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Write",
+        "match": {
+          "prompt": "parity oddhooks",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/new.txt",
+                "content": "n\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddhooks",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "payloads",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PostToolUseFailure": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PostToolBatch": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "Notification": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "SessionEnd": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "StopFailure": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "SubagentStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "SubagentStop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PreCompact": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PostCompact": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PermissionRequest": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "PermissionDenied": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "Setup": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "ConfigChange": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "InstructionsLoaded": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "CwdChanged": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "FileChanged": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "UserPromptExpansion": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "TaskCreated": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "TaskCompleted": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "Elicitation": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "ElicitationResult": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ],
+          "TeammateIdle": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "{ cat; echo; } >> \"$HOME/hook-payloads.jsonl\""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "env",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "env | grep -iE '^(CLAUDE|SXH)' | sed 's/=.*//' | sort -u > \"$HOME/hook-env.txt\"; pwd >> \"$HOME/hook-env.txt\""
+                }
+              ],
+              "matcher": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-exit2",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo blocked by hook >&2; exit 2"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-exit2-silent",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "exit 2"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-exit1",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo out; echo warn >&2; exit 1"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-exit127",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "nosuchhook-xyz"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-stdout",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo plain words"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-badjson",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"decision\": '"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-deny",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"not today\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-ask",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"sure?\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-defer",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"defer\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-bogus-decision",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"maybe\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-wrong-event",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"x\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-updated",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"updatedInput\": {\"command\": \"echo rewritten\"}}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-updated-noallow",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"updatedInput\": {\"command\": \"echo rewritten\"}}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-legacy-block",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"decision\": \"block\", \"reason\": \"legacy no\"}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-legacy-approve",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"decision\": \"approve\", \"reason\": \"legacy yes\"}'"
+                }
+              ],
+              "matcher": "Write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-continue-false",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"continue\": false, \"stopReason\": \"halt here\"}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-sysmsg",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"systemMessage\": \"a system message\", \"suppressOutput\": true}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-timeout",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "sleep 4; echo late",
+                  "timeout": 1
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pre-async",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"async\": true}'; sleep 1; echo '{\"systemMessage\": \"later\"}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "post-exit2",
+      "settings": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo post says no >&2; exit 2"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "post-exit1",
+      "settings": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo post warn >&2; exit 1"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "post-continue-false",
+      "settings": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"continue\": false, \"stopReason\": \"post halt\"}'"
+                }
+              ],
+              "matcher": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "post-stdout",
+      "settings": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo post plain"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "fail-ctx",
+      "settings": {
+        "hooks": {
+          "PostToolUseFailure": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUseFailure\", \"additionalContext\": \"failure seen\"}}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ups-exit2",
+      "settings": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo prompt refused >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ups-block",
+      "settings": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"decision\": \"block\", \"reason\": \"no prompts\"}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ups-exit1",
+      "settings": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo ups warn >&2; exit 1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ups-continue-false",
+      "settings": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"continue\": false, \"stopReason\": \"ups halt\"}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ups-ctx",
+      "settings": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"ups ctx\"}}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stop-block",
+      "settings": {
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "[ -f \"$HOME/s\" ] || { touch \"$HOME/s\"; echo '{\"decision\": \"block\", \"reason\": \"one more\"}'; }"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stop-continue-false",
+      "settings": {
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"continue\": false, \"stopReason\": \"stop halt\"}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stop-exit1",
+      "settings": {
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo stop warn >&2; exit 1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stop-forever",
+      "settings": {
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo again >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "start-exit2",
+      "settings": {
+        "hooks": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo start refused >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "start-ctx",
+      "settings": {
+        "hooks": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"start ctx\"}, \"systemMessage\": \"start sys\"}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "start-matcher",
+      "settings": {
+        "hooks": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo matched startup"
+                }
+              ],
+              "matcher": "startup"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "start-matcher-no",
+      "settings": {
+        "hooks": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo matched resume"
+                }
+              ],
+              "matcher": "resume"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "end-exit2",
+      "settings": {
+        "hooks": {
+          "SessionEnd": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo end says >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-pipe",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "Read|Write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-regex",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "^Ba.*"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-star",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "*"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-empty",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-lower",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-badregex",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "Bash("
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "m-rule",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "Bash(echo one)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "if-rule",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2",
+                  "if": "Bash(echo two*)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "two-hooks",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo first >&2; exit 2"
+                },
+                {
+                  "type": "command",
+                  "command": "echo second >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-and-deny",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\"}}'"
+                },
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"second denies\"}}'"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "disabled",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        },
+        "disableAllHooks": true
+      }
+    },
+    {
+      "name": "bad-event",
+      "settings": {
+        "hooks": {
+          "NoSuchEvent": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo x"
+                }
+              ]
+            }
+          ],
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo m >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bad-type",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "bogus",
+                  "command": "echo x"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bad-nocommand",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bad-shape",
+      "settings": {
+        "hooks": {
+          "PreToolUse": "echo x"
+        }
+      }
+    },
+    {
+      "name": "http-dead",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "http",
+                  "url": "http://127.0.0.1:9/hook"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "events-flag",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo plain words"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      },
+      "args": [
+        "--include-hook-events"
+      ]
+    }
+  ]
+}

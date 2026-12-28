@@ -432,10 +432,13 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{}, err
 	}
 	if strings.TrimSpace(a.Command) == "" {
-		return tools.Result{}, fmt.Errorf("command is required")
+		// Claude Code 2.1.358 (live) runs an empty command: nothing
+		// happens and the result is its "no output" line.
+		return tools.Result{Output: "(Bash completed with no output)"}, nil
 	}
 	if a.Timeout < 0 {
-		return tools.Result{}, fmt.Errorf("timeout must be a positive number of milliseconds")
+		// Live 2.1.358: a negative timeout is the default one.
+		a.Timeout = 0
 	}
 	a.Description = strings.TrimSpace(a.Description)
 	if len(a.Description) > 200 {

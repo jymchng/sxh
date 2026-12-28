@@ -89,6 +89,30 @@ func (t *searchFiles) PathScope(_ context.Context, in json.RawMessage) tools.Sco
 	return pathScope(t.ws, in, "path", false)
 }
 
+// Validate implements tools.Validator: Claude Code's Glob refuses a
+// relative pattern with a ".." folder before asking for permission.
+func (t *searchFiles) Validate(_ context.Context, input json.RawMessage) string {
+	var a globArgs
+	if err := arg(input, &a); err != nil {
+		return ""
+	}
+	return globDotDotRefusal(a.Pattern)
+}
+
+// globDotDotRefusal is Claude Code 2.1.358's refusal (live) of a
+// relative pattern that climbs out of the folder searched.
+func globDotDotRefusal(pattern string) string {
+	if strings.HasPrefix(pattern, "/") {
+		return ""
+	}
+	for _, seg := range strings.Split(pattern, "/") {
+		if seg == ".." {
+			return "A relative pattern with a \"..\" folder matches nothing. Give the folder to search as `path`."
+		}
+	}
+	return ""
+}
+
 func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a globArgs
 	if err := arg(input, &a); err != nil {
@@ -96,7 +120,11 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	fail := func(msg string) (tools.Result, error) { return tools.Result{Output: msg, IsError: true}, nil }
 	if a.Pattern == "" {
-		return fail("pattern is required")
+		// Claude Code 2.1.358 (live): an empty pattern lists every file.
+		a.Pattern = "**"
+	}
+	if msg := globDotDotRefusal(a.Pattern); msg != "" {
+		return fail(msg)
 	}
 	if a.Path != "" {
 		loc := t.ws.Locate(a.Path)
@@ -198,7 +226,9 @@ func globFiles(ctx context.Context, root, pattern string) (_ []string, stopped b
 		if !d.Type().IsRegular() {
 			return nil // symbolic links and devices
 		}
-		if ov.overrideMatch(p, false) != matchWhitelist {
+		// A pattern that only excludes ("!*.txt") lets every other file
+		// through, as rg --glob does (Claude Code 2.1.358, live).
+		if ov.overrideMatch(p, false) == matchIgnore {
 			return nil
 		}
 		info, err := d.Info()

@@ -773,6 +773,26 @@ func UnavailableToolText(name string) string {
 	return "<tool_use_error>" + text + "</tool_use_error>"
 }
 
+// withCaseHint adds Claude Code's hint to the plain "No such tool"
+// error when the name is an offered tool's in another case (2.1.358,
+// live: `read` gets "Error: No such tool available: read. Tool names
+// are case-sensitive: call Read instead.").
+func withCaseHint(text, name string, allowed map[string]tools.Definition) string {
+	if text != UnavailableToolText(name) || !strings.HasSuffix(text, name+"</tool_use_error>") {
+		return text
+	}
+	match := ""
+	for offered := range allowed {
+		if strings.EqualFold(offered, name) && (match == "" || offered < match) {
+			match = offered
+		}
+	}
+	if match == "" {
+		return text
+	}
+	return strings.TrimSuffix(text, "</tool_use_error>") + ". Tool names are case-sensitive: call " + match + " instead.</tool_use_error>"
+}
+
 // lateTool is the definition of a filtered-out tool that runs after all.
 func (h *Hooks) lateTool(ctx context.Context, info TurnInfo, name string, input json.RawMessage) (tools.Definition, bool) {
 	if h != nil {

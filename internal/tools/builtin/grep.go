@@ -121,6 +121,52 @@ type grepArgs struct {
 	MaxHits flexInt  `json:"max_hits"`
 }
 
+// Validate implements tools.Validator: Claude Code's Grep checks
+// head_limit and offset, and refuses a device or process file, before
+// asking for permission (2.1.358, live: the refusals come in
+// <tool_use_error> tags).
+func (t *searchText) Validate(_ context.Context, input json.RawMessage) string {
+	var a grepArgs
+	if err := arg(input, &a); err != nil {
+		return ""
+	}
+	if !a.HeadLimit.set && a.MaxHits.set {
+		a.HeadLimit = a.MaxHits
+	}
+	if msg := grepLimitRefusal(a); msg != "" {
+		return msg
+	}
+	if a.Path != "" {
+		abs := t.ws.Locate(a.Path).Abs
+		if msg := deviceRefusal(a.Path, abs); msg != "" {
+			return msg
+		}
+	}
+	return ""
+}
+
+// grepLimitRefusal is Claude Code's refusal of a head_limit or offset
+// that is not a whole number of 0 or more.
+func grepLimitRefusal(a grepArgs) string {
+	for _, f := range []struct {
+		name string
+		v    flexInt
+	}{{"head_limit", a.HeadLimit}, {"offset", a.Offset}} {
+		if f.v.set && (f.v.bad != "" || f.v.v < 0) {
+			got := f.v.bad
+			if got == "" {
+				got = strconv.Itoa(f.v.v)
+			}
+			msg := fmt.Sprintf("%s must be a whole number of 0 or more, got %s.", f.name, got)
+			if f.name == "head_limit" {
+				msg += " Pass 0 for unlimited."
+			}
+			return msg
+		}
+	}
+	return ""
+}
+
 func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a grepArgs
 	if err := arg(input, &a); err != nil {
@@ -136,9 +182,8 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 			a.OutputMode = "content"
 		}
 	}
-	if a.Pattern == "" {
-		return tools.Result{}, fmt.Errorf("pattern is required")
-	}
+	// An empty pattern matches every line (Claude Code 2.1.358, live:
+	// `pattern: ""` lists every file).
 	if !a.HeadLimit.set && a.MaxHits.set {
 		a.HeadLimit = a.MaxHits
 	}
@@ -149,21 +194,8 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	default:
 		return fail(fmt.Sprintf(`output_mode must be "content", "files_with_matches" or "count", got %q.`, a.OutputMode))
 	}
-	for _, f := range []struct {
-		name string
-		v    flexInt
-	}{{"head_limit", a.HeadLimit}, {"offset", a.Offset}} {
-		if f.v.set && (f.v.bad != "" || f.v.v < 0) {
-			got := f.v.bad
-			if got == "" {
-				got = strconv.Itoa(f.v.v)
-			}
-			msg := fmt.Sprintf("%s must be a whole number of 0 or more, got %s.", f.name, got)
-			if f.name == "head_limit" {
-				msg += " Pass 0 for unlimited."
-			}
-			return fail(msg)
-		}
+	if msg := grepLimitRefusal(a); msg != "" {
+		return fail(msg)
 	}
 	for _, f := range []flexInt{a.A, a.B, a.C, a.Context} {
 		if f.set && (f.bad != "" || f.v < 0) {
@@ -503,6 +535,17 @@ func (g *grepRun) searchFile(path string, explicit bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
+	}
+	// As ripgrep, which reads UTF-16 behind its byte-order mark as text
+	// (Claude Code 2.1.358, live: a match in a UTF-16LE file is "1:hi").
+	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xFE {
+		data = []byte(decodeUTF16LE(data[2:]))
+	} else if len(data) >= 2 && data[0] == 0xFE && data[1] == 0xFF {
+		swapped := make([]byte, len(data)-2)
+		for i := 0; i+1 < len(swapped); i += 2 {
+			swapped[i], swapped[i+1] = data[i+3], data[i+2]
+		}
+		data = []byte(decodeUTF16LE(swapped))
 	}
 	nul := bytes.IndexByte(data, 0)
 	if nul >= 0 && !explicit {

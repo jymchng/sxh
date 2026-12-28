@@ -74,6 +74,42 @@ scen("oddedit", "Edit and Write on unusual files and arguments.", [
     Wr("sp ace.txt", "over\n"), Wr("unicode-é.txt", "ünï\n"), B("cat 'sp ace.txt' unicode-é.txt"),
 ], files=files)
 
+setup2 = ("printf 'a\\nb\\nc\\r\\nd\\n' > lfmix.txt; printf 'ro\\n' > ro.txt; chmod 444 ro.txt; printf 'caf\\xe9\\n' > latin1.txt; "
+          "printf 'a\\0b\\nline\\n' > nul.txt; printf '\\xff\\xfeh\\0i\\0\\n\\0' > utf16.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; "
+          "printf '\\xfe\\xff\\0h\\0i\\0\\n' > utf16be.txt; mkdir -p rodir; printf 'x\\n' > rodir/f.txt; chmod 555 rodir; "
+          "printf '#!/bin/sh\\necho hi\\n' > run.sh; chmod 755 run.sh; ln notes.txt hard.txt; echo ok")
+scen("oddedit2", "Edit and Write: line endings, encodings, permissions, whitespace (second round).", [
+    B(setup2),
+    R("crlf.txt"), E("crlf.txt", "one\r\ntwo", "ONE\r\nTWO"), E("crlf.txt", "one\ntwo", "ONE\nTWO"), B("od -c crlf.txt | head -3"),
+    E("crlf.txt", "three", "3\r\n4"), B("od -c crlf.txt | head -3"),
+    R("mixed.txt"), E("mixed.txt", "mixed\nend", "MIXED\nEND"), B("od -c mixed.txt | head -3"),
+    E("mixed.txt", "tab", "T\nA"), B("od -c mixed.txt | head -3"),
+    R("lfmix.txt"), E("lfmix.txt", "c\nd", "C\nD"), E("lfmix.txt", "c\r\nd", "C\r\nD"), E("lfmix.txt", "a", "A\nA2"), B("od -c lfmix.txt | head -3"),
+    R("notes.txt"), E("notes.txt", "alpha", "al\r\npha"), B("od -c notes.txt | head -3"),
+    Wr("ws1.txt", "x   \ny\t\n"), B("od -c ws1.txt"), E("ws1.txt", "y", "z  \nw \t"), B("od -c ws1.txt"),
+    Wr("ws1.md", "x   \ny\t\n"), B("od -c ws1.md"), E("ws1.md", "y", "z  \nw \t"), B("od -c ws1.md"),
+    R("ro.txt"), E("ro.txt", "ro", "rw"), Wr("ro.txt", "new\n"), B("cat ro.txt; ls -l ro.txt | cut -c1-10"),
+    R("rodir/f.txt"), E("rodir/f.txt", "x", "y"), Wr("rodir/f.txt", "z\n"), Wr("rodir/new.txt", "z\n"), B("cat rodir/f.txt; ls rodir"),
+    R("run.sh"), E("run.sh", "hi", "ho"), B("ls -l run.sh | cut -c1-10"), Wr("run.sh", "#!/bin/sh\necho hey\n"), B("ls -l run.sh | cut -c1-10"),
+    R("hard.txt"), E("hard.txt", "second", "2nd"), B("ls -l hard.txt notes.txt | awk '{print $2}'; grep -c 2nd notes.txt"),
+    Wr("latin1.txt", "over\n"), R("latin1.txt"), Wr("latin1.txt", "over\n"), B("od -c latin1.txt | head -2"),
+    R("nul.txt"), E("nul.txt", "line", "LINE"), Wr("nul.txt", "fresh\n"), B("od -c nul.txt | head -2"),
+    R("utf16.txt"), Wr("utf16.txt", "héllo\n"), B("od -c utf16.txt | head -2"),
+    R("utf16be.txt"), E("utf16be.txt", "hi", "ho"), B("od -c utf16be.txt | head -2"),
+    R("bom.txt"), Wr("bom.txt", "replaced\n"), B("od -c bom.txt | head -2"),
+    E("bom.txt", "replaced", "\ufeffagain"), B("od -c bom.txt | head -2"),
+    Wr("new-crlf.txt", "a\r\nb\n"), B("od -c new-crlf.txt"),
+    R("crlf.txt"), Wr("crlf.txt", "p\nq\n"), B("od -c crlf.txt"),
+    E("notes.txt", "third line\n", ""), E("notes.txt", "second line", ""), B("od -c notes.txt | tail -4"),
+    E("sub/inner.txt", "inner one\ninner two\n", ""), B("ls -l sub/inner.txt | awk '{print $5}'"),
+    Wr("emoji.txt", "😀 \ud83d\n"), B("od -c emoji.txt"),
+    E("notes.txt", "al", "tab\there\u2028sep"), B("od -c notes.txt | head -3"),
+    Wr(".git/config", "x\n"), Wr(".claude/settings.json", "{}\n"), Wr("../outside.txt", "x\n"), Wr("/proc/self/x", "x"), Wr("/dev/null", "x"),
+    ("Write", {"file_path": "rel.txt", "content": "relative\n"}), B("cat rel.txt"), ("Write", {"file_path": "~/home.txt", "content": "h\n"}), B("ls ~ | head; ls"),
+    ("Write", {"file_path": W + "/a/b/../c.txt", "content": "c\n"}), B("find a"),
+    Wr("x" * 300 + ".txt", "long name\n"),
+], files=files)
+
 scen("oddbash", "Bash on unusual commands and arguments.", [
     B("echo out; echo err >&2; exit 3"), B("exit 0"), B("echo only-err >&2"), B("false"), B(""), B("   "),
     B("sleep 3", timeout=500), B("echo hi", timeout=700000), B("echo hi", timeout=0), B("echo hi", timeout=-5), B("echo hi", timeout="1000"),

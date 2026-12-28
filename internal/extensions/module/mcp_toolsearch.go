@@ -761,8 +761,12 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 		Query      string   `json:"query"`
 		MaxResults *float64 `json:"max_results"`
 	}
-	if err := json.Unmarshal(input, &a); err != nil || strings.TrimSpace(a.Query) == "" {
+	if err := json.Unmarshal(input, &a); err != nil {
 		return tools.Result{Output: "ToolSearch needs a query", IsError: true}, nil
+	}
+	if strings.TrimSpace(a.Query) == "" {
+		// Claude Code 2.1.358 (live): an empty query matches nothing.
+		return tools.Result{Output: "No matching deferred tools found"}, nil
 	}
 	limit := toolSearchDefaultResults
 	if a.MaxResults != nil && *a.MaxResults >= 1 {

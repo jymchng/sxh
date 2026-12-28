@@ -1436,12 +1436,28 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	if message == "" {
 		message = p.reason
 	}
+	if hookErrorLead(message) != "" {
+		// Claude Code 2.1.358 (live, parity runs oddhooks/pre-deny,
+		// pre-exit2): a call a PreToolUse hook refused has no
+		// permission_denied line; its tool_result_meta names the hook.
+		return
+	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
 		line["decision_reason_type"] = t
 	}
 	r.emit(line)
+}
+
+// hookErrorLead is the "<Event>:<Tool> hook error: " start of a
+// refusal a hook made, "" for any other text.
+func hookErrorLead(message string) string {
+	i := strings.Index(message, " hook error: ")
+	if i <= 0 || strings.ContainsAny(message[:i], " \n") || !strings.Contains(message[:i], ":") {
+		return ""
+	}
+	return message[:i+len(" hook error: ")]
 }
 
 // ccDeniedReasonType is the decision_reason_type of a permission_denied
@@ -1483,6 +1499,88 @@ func ccReadReason(mode string, content json.RawMessage) string {
 // permissions.DontAskDenied).
 func dontAskRefusal(message string) bool {
 	return strings.HasPrefix(message, "Permission to use ") && strings.Contains(message, " is running in don't ask mode. IMPORTANT: ")
+}
+
+// ccErrorMeta adds what Claude Code 2.1.358's tool_result_meta says of
+// a call that failed (live, parity runs oddread, oddedit, oddsearch and
+// oddtools):
+//   - input_invalid and the remedy advice_to_claude for an input the
+//     schema refuses (a tool whose schema was not loaded: the remedy
+//     alone; Grep's own list of issues: input_invalid alone);
+//   - file_refusal, the reason a file tool gave up, with the number of
+//     matches for a repeated old_string;
+//   - permission_decision for a call that was allowed, ran and failed
+//     (a refusal made before the permission check has none).
+func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMessage) {
+	text := toolUseErrorText(out)
+	validation := strings.HasPrefix(out, "<tool_use_error>")
+	refusal := func(reason string) map[string]any {
+		r := map[string]any{"reason": reason}
+		meta["file_refusal"] = r
+		return r
+	}
+	switch {
+	case strings.HasPrefix(text, "InputValidationError: "):
+		if !strings.Contains(text, "This tool's schema was not sent to the API") {
+			meta["input_invalid"] = true
+		}
+		if !strings.HasPrefix(text, "InputValidationError: [") {
+			meta["remedy"] = map[string]any{"kind": "advice_to_claude"}
+		}
+		return
+	case meta["call_ended"] != nil:
+		return
+	}
+	switch name {
+	case "Edit":
+		switch {
+		case strings.HasPrefix(text, "String to replace not found in file."):
+			refusal("text_not_found")
+		case strings.HasPrefix(text, "File does not exist."):
+			refusal("file_not_found")
+		case strings.HasPrefix(text, "No changes to make:"):
+			refusal("no_change")
+		case strings.HasPrefix(text, "Found ") && strings.Contains(text, " matches of the string to replace"):
+			r := refusal("text_repeated")
+			if n, err := strconv.Atoi(strings.Fields(text)[1]); err == nil {
+				r["matches"] = n
+			}
+		case strings.HasPrefix(text, "File has not been read yet."):
+			refusal("not_read")
+		}
+	case "Write", "NotebookEdit":
+		if strings.HasPrefix(text, "File has not been read yet.") {
+			refusal("not_read")
+		}
+	case "Read":
+		switch {
+		case strings.HasPrefix(text, "File does not exist."):
+			refusal("file_not_found")
+		case strings.HasPrefix(text, "EISDIR: "):
+			refusal("is_folder")
+		}
+	case "Grep":
+		if strings.HasPrefix(text, "Path does not exist: ") {
+			refusal("path_not_found")
+		}
+	case "Glob":
+		if strings.HasPrefix(text, "Directory does not exist: ") {
+			refusal("folder_not_found")
+		}
+	}
+	if validation || meta["permission_decision"] != nil {
+		return
+	}
+	// An error without the tags comes from the tool's run, after the
+	// permission check let it through.
+	decision := ccAcceptDecision(mode, content)
+	if readOnlyTool(name) {
+		decision["reason_type"] = ccReadReason(mode, content)
+	}
+	if name == "ToolSearch" || name == "SendMessage" {
+		delete(decision, "reason_type")
+	}
+	meta["permission_decision"] = decision
 }
 
 // ccAcceptDecision is the permission_decision of a Bash call that ran:
@@ -1655,6 +1753,18 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				meta["refused_by"] = "dont_ask"
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
 			}
+			if lead := hookErrorLead(out); lead != "" {
+				// Refused by a hook (live 2.1.358, oddhooks/pre-deny).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "hook", "reason_type": "hook",
+					"hook_framing": map[string]any{"lead": lead}}
+			}
+			if strings.HasPrefix(out, "Refusing to write ") {
+				// A write through a symbolic link, refused by the
+				// permission check itself (live 2.1.358, oddedit).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "other"}
+			}
 			switch c.promptTool[id] {
 			case "deny":
 				meta["non_execution_kind"] = "permission-rule"
@@ -1678,6 +1788,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					meta["permission_decision"] = d
 				}
 			}
+			ccErrorMeta(meta, call.name, out, c.mode, it.Content)
 		default:
 			if call.name == "Bash" || call.name == "Workflow" {
 				block["is_error"] = false // Claude Code marks these results
@@ -1703,8 +1814,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" {
-				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode
+			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" {
+				// Allowed by the tool itself, no rule or mode (ToolSearch
+				// and SendMessage: live 2.1.358, parity run oddtools).
+				delete(decision, "reason_type")
 			}
 			if c.promptTool[id] == "allow" {
 				// Allowed by the --permission-prompt-tool: Claude Code
@@ -1712,6 +1825,14 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
 			}
 			meta["permission_decision"] = decision
+			if call.name == "Write" {
+				// Claude Code 2.1.358 (live, parity run oddedit): whether
+				// the Write made the file or replaced it.
+				meta["write_kind"] = "update"
+				if strings.HasPrefix(out, "File created successfully") {
+					meta["write_kind"] = "create"
+				}
+			}
 		}
 		if call.name == "Bash" && !c.denied[id] && strings.HasSuffix(strings.TrimRight(out, "\n"), "</sandbox_violations>") {
 			// Claude Code 2.1.351 (live): a result that carries the
