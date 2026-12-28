@@ -81,6 +81,9 @@ type ccOut struct {
 	// promptTool: how the --permission-prompt-tool answered a call
 	// ("allow", "deny", or "invalid" for an answer it could not read).
 	promptTool map[string]string
+	// hookN counts the hooks written, so that each has its own hook_id
+	// (the events that announce them are not all numbered).
+	hookN int
 	// mainCalls: the ids of the main session's tool calls, in order
 	// (the result's tool_calls).
 	mainCalls []string
@@ -1360,9 +1363,10 @@ func (r headlessRun) ccHook(e state.Event) {
 		// hook_started was written when the hook began (hook.progress).
 		delete(r.cc.hooksOpen, key)
 	} else {
-		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
+		r.cc.hookN++
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), fmt.Sprint(r.cc.hookN), p.Event, p.Command)
 		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+			"uuid": ccUUID(id, "started"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 	}
 	outcome := "success"
 	switch {
@@ -1377,7 +1381,7 @@ func (r headlessRun) ccHook(e state.Event) {
 	}
 	r.emit(map[string]any{"type": "system", "subtype": "hook_response", "hook_id": id, "hook_name": name, "hook_event": p.Event,
 		"output": p.Stdout + stderr, "stdout": p.Stdout, "stderr": stderr, "exit_code": p.ExitCode, "outcome": outcome,
-		"uuid": ccUUID(id, "response"), "session_id": r.sid})
+		"uuid": ccUUID(id, "response"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 }
 
 // ccHookProgress follows a hook while it runs (with
@@ -1408,13 +1412,14 @@ func (r headlessRun) ccHookProgress(e state.Event) {
 	key := hookKey(p.Event, p.TurnID, p.Tool)
 	id, open := r.cc.hooksOpen[key]
 	if !open {
-		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.TurnID, p.Tool)
+		r.cc.hookN++
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), fmt.Sprint(r.cc.hookN), p.Event, p.TurnID, p.Tool)
 		if r.cc.hooksOpen == nil {
 			r.cc.hooksOpen = map[string]string{}
 		}
 		r.cc.hooksOpen[key] = id
 		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+			"uuid": ccUUID(id, "started"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 	}
 	// No hook_progress: Claude Code's carries what the hook has written
 	// so far, and it writes none for a hook that has written nothing
