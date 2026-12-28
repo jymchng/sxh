@@ -560,6 +560,15 @@ func partsAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
 				return nil
 			}
 		}
+		// The daemon configuration's rules too: a deny rule, or an ask
+		// rule that names a command. Its ask rule on the whole tool is
+		// the default an allow rule on a command answers, as it does
+		// for that command alone.
+		if bestMatch(rs.Config, pq, func(r PolicyRule) bool {
+			return r.Effect == Deny || (r.Effect != Allow && r.ResourcePattern != "" && r.ResourcePattern != "*")
+		}) != nil {
+			return nil
+		}
 		if readOnlyShellCall(pq, rs, floor) {
 			continue
 		}
