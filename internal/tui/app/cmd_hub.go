@@ -62,6 +62,9 @@ type hubState struct {
 	// opening the agents view from them (moveToBackground): Ctrl+C
 	// twice in one shows the view again (stillRunningHub).
 	movedBg map[string]bool
+	// movedAt is when this client first opened the agents view from
+	// each session (hub.Options.MovedAt).
+	movedAt map[string]time.Time
 	// held: the agents view opened in this client (or it started in
 	// one): Claude Code's session is then held by its background
 	// service, and the /btw pane shows `← for agents` and takes ← to
@@ -282,8 +285,17 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		o.ClearedHeld = hubUI(m).clearedHeld[m.s.ID()]
 	}
 	o.Attached, o.Holder = m.s.ID(), m.o.HubHolder
-	h := hub.New(o)
 	st := hubUI(m)
+	if o.Moved {
+		if st.movedAt == nil {
+			st.movedAt = map[string]time.Time{}
+		}
+		if st.movedAt[m.s.ID()].IsZero() {
+			st.movedAt[m.s.ID()] = m.now
+		}
+		o.MovedAt = st.movedAt[m.s.ID()]
+	}
+	h := hub.New(o)
 	// The rows this client knows are on the hub's first frame, as
 	// Claude Code's agents view draws its list with its first frame:
 	// the overview the launch read for `sxh agents`, else the newest
@@ -764,6 +776,14 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					}
 				}
 				hubUI(m).pollAt = m.now
+				for _, id := range ids {
+					if id == own && own != "" {
+						// The session the view was opened from is in
+						// the group: it is let go as Ctrl+X twice on
+						// its own row lets it go (kept, resumable).
+						return m.removeOwnSession(own)
+					}
+				}
 				return nil
 			}
 		})

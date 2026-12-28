@@ -14,12 +14,13 @@ import (
 // as rows, and the last row when the list got shorter.
 
 // selEntries is two working rows and three completed ones, in list
-// order: Working w1 w2, Completed c3 c2 c1 (newest first).
+// order: Working w1 w2 (updated last first), Completed c3 c2 c1 (newest
+// first).
 func selEntries() []Entry {
 	ago := func(d time.Duration) time.Time { return t0.Add(-d) }
 	return []Entry{
-		{SessionID: "w1", Name: "work one", Status: StatusRunning, TurnID: "t1", CreatedAt: ago(5 * time.Minute)},
-		{SessionID: "w2", Name: "work two", Status: StatusRunning, TurnID: "t2", CreatedAt: ago(4 * time.Minute)},
+		{SessionID: "w1", Name: "work one", Status: StatusRunning, TurnID: "t1", CreatedAt: ago(5 * time.Minute), UpdatedAt: ago(1 * time.Minute)},
+		{SessionID: "w2", Name: "work two", Status: StatusRunning, TurnID: "t2", CreatedAt: ago(4 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
 		{SessionID: "c3", Name: "done three", Status: StatusIdle, LastActivityAt: ago(1 * time.Minute)},
 		{SessionID: "c2", Name: "done two", Status: StatusIdle, LastActivityAt: ago(2 * time.Minute)},
 		{SessionID: "c1", Name: "done one", Status: StatusIdle, LastActivityAt: ago(3 * time.Minute)},

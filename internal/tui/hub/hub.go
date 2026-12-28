@@ -34,7 +34,11 @@ const PollEvery = 2 * time.Second
 const spinStep = 120 * time.Millisecond
 
 // freshFor is how long after its last activity a running row animates.
-const freshFor = 5 * time.Second
+// Claude Code 2.1.358 (live): the glyph of a session whose request the
+// model does not answer keeps turning, and was steady once its job had
+// not been updated for five minutes (turning at 4 min 36 s, steady at
+// 5 min 17 s). sxh stopped it after 5 s.
+const freshFor = 5 * time.Minute
 
 // shellFreshFor is how long a running shell job's row animates after the
 // hub saw its output change: one poll period (PollEvery) and a margin, so
@@ -326,6 +330,12 @@ type Options struct {
 	// (not from one it opened from a hub): Claude Code's notice `Your
 	// session moved to the background` shows.
 	Moved bool
+	// MovedAt is when this client first opened the view from that
+	// session: Claude Code's job of a session starts when the session
+	// moves to the background, and its row's age counts from then
+	// (2.1.358, live: `hello  OK.  16s` beside tasks started later, and
+	// `createdAt` of its job file is the time of ←).
+	MovedAt time.Time
 	// StillRunning: the hub was opened by Ctrl+C twice in a session
 	// that had moved to the background: Claude Code 2.1.358 does not
 	// leave then, it shows the agents view with `session still running
@@ -1100,7 +1110,7 @@ func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
 	}
 	switch {
 	case h.stopSec == "" && r.e.SessionID == h.stopID:
-	case h.stopSec != "" && r.sec == h.stopSec && !h.mine(r.e.SessionID) && r.e.Status != StatusStarting:
+	case h.stopSec != "" && r.sec == h.stopSec && r.e.Status != StatusStarting:
 	default:
 		return ""
 	}
@@ -3078,8 +3088,11 @@ func (h *Hub) terminate() tea.Cmd {
 
 // removeGroup is Ctrl+X on a group header (Claude Code): the first press
 // arms every row of the group (each reads `ctrl+x again to remove`), a
-// second press within 2 s removes them all; the attached session is left
-// out.
+// second press within 2 s removes them all, the session the view was
+// opened from included (2.1.358, live: a `Needs input` group holding only
+// that session offers `ctrl+x to remove all`, arms its row and removes
+// it; sxh left it out). That session is let go as Ctrl+X twice on its
+// own row lets it go: kept, and resumable.
 func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 	ids := h.removable(r.sec)
 	if len(ids) == 0 {
@@ -4201,6 +4214,9 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 		title = renameField(th, g, []rune(h.ren.Value()), h.ren.Cursor(), titleW)
 	}
 	age := rowAge(e, grp, now)
+	if r.kind == rowSession && h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && h.o.MovedAt.After(e.CreatedAt) && !now.Before(h.o.MovedAt) && ageTicks(e, grp) {
+		age = FormatAge(now.Sub(h.o.MovedAt))
+	}
 	// Right part: chips, children, workspace, cost, age.
 	var right []string
 	if grp == GroupNeedsYou {
@@ -4522,6 +4538,15 @@ func rowAge(e *Entry, grp Group, now time.Time) string {
 	return FormatAge(end.Sub(e.CreatedAt))
 }
 
+// ageTicks reports a row whose age still counts (rowAge): one under
+// Working or waiting under Needs input, not a finished job.
+func ageTicks(e *Entry, grp Group) bool {
+	if grp != GroupRunning && (grp != GroupNeedsYou || e.Status == StatusFailed || e.Status == StatusInterrupted) {
+		return false
+	}
+	return !(e.Status == StatusWorking && !e.Busy && e.Job != nil && terminalJob(e.Job.State))
+}
+
 // FormatAge is the compact age: 41s, 5m, 2h, 3d.
 func FormatAge(d time.Duration) string {
 	switch {
@@ -4593,14 +4618,17 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 // one in plan mode in plan mode, from one in auto mode in auto mode.
 // sxh started them in the configured default (auto) whatever the view
 // showed. A view in "don't ask" mode hands that on too: the configured
-// default could be looser. A view in bypass mode hands nothing on (not
-// seen in Claude Code): such a session starts in the configured mode.
+// default could be looser. A view in bypass mode hands that on as well
+// (2.1.358, live in a scratch folder: the job's flags read
+// `--permission-mode bypassPermissions`, and `dontAsk` from a don't-ask
+// view; the opened session's footer says so). The new session is never
+// looser than the view.
 func (h *Hub) dispatchMode() string {
 	if h.def.Mode != "" {
 		return h.def.Mode
 	}
 	switch h.o.Mode {
-	case "default", "plan", "acceptEdits", "auto", "dontAsk":
+	case "default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions":
 		return h.o.Mode
 	}
 	return ""
@@ -4805,7 +4833,7 @@ func (h *Hub) removable(sec string) []string {
 			continue
 		}
 		for _, e := range s.rows {
-			if !h.mine(e.SessionID) && e.Status != StatusStarting {
+			if e.Status != StatusStarting {
 				ids = append(ids, e.SessionID)
 			}
 		}

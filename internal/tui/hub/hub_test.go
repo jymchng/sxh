@@ -38,7 +38,7 @@ func entries() []Entry {
 	return []Entry{
 		{SessionID: "a", Name: "idle one", Status: StatusIdle, LastActivityAt: ago(time.Hour)},
 		{SessionID: "b", Name: "wants approval", Status: StatusNeedsInput, NeedsInput: true, PendingApprovals: 2, TurnID: "tb", Activity: "approve Bash: make", LastActivityAt: ago(time.Minute)},
-		{SessionID: "c", Name: "busy", Status: StatusRunning, TurnID: "tc", Activity: "Reading go.mod", CreatedAt: ago(5 * time.Minute)},
+		{SessionID: "c", Name: "busy", Status: StatusRunning, TurnID: "tc", Activity: "Reading go.mod", CreatedAt: ago(5 * time.Minute), UpdatedAt: ago(30 * time.Second)},
 		{SessionID: "d", Name: "broke", Status: StatusFailed, Activity: "provider error", UpdatedAt: ago(2 * time.Hour)},
 		{SessionID: "e", Name: "queued", Status: StatusQueued, CreatedAt: ago(time.Minute)},
 	}

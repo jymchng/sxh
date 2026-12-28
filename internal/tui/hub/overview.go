@@ -372,8 +372,13 @@ func rowLess(g Group, a, b *Entry) bool {
 			return wa.Before(wb)
 		}
 	case GroupRunning:
-		if !a.CreatedAt.Equal(b.CreatedAt) {
-			return a.CreatedAt.Before(b.CreatedAt)
+		// Claude Code 2.1.358 (live): the row updated last stands first.
+		// A new session, a prompt sent to one, a tool call in its turn
+		// and the turn's end each put it on top (its job file's
+		// `updatedAt`). sxh listed by creation time, oldest first.
+		la, lb := lastActive(a), lastActive(b)
+		if !la.Equal(lb) {
+			return la.After(lb)
 		}
 	default:
 		la, lb := lastActive(a), lastActive(b)

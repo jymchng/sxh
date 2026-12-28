@@ -67,3 +67,43 @@ func TestHubRemoveAttachedSessionOldDaemon(t *testing.T) {
 		t.Fatal("session.update without overview_removed")
 	}
 }
+
+// Claude Code 2.1.358 (live): Ctrl+X twice on the header of a group
+// removes its sessions, the one the view was opened from included
+// (`ctrl+x to remove all` on a `Needs input` group that holds only it).
+// sxh lets that session go as Ctrl+X twice on its own row does: kept,
+// detached, hidden from the view. It left it in place before.
+func TestHubRemoveAllTakesTheAttachedSession(t *testing.T) {
+	f := hubFixture(t, append(append([]string{}, tui5Features...), "overview_removed", "session_merge_metadata")...)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.update":   okv(map[string]any{"id": "ses-1"}),
+		"session.delete":   okv(map[string]any{}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-1")
+	for i := 0; i < 12 && !strings.Contains(f.screen(), "to remove all"); i++ {
+		f.key("up")
+	}
+	f.has("ctrl+x to remove all")
+	f.key("ctrl+x")
+	f.has("ctrl+x to confirm")
+	if len(f.link.CallsTo("session.update")) != 0 {
+		t.Fatal("the first press already removed")
+	}
+	f.key("ctrl+x")
+	p := f.lastCall("session.update")
+	if md, _ := p["merge_metadata"].(map[string]string); p["session_id"] != "ses-1" || md["hub_removed_at"] == "" {
+		t.Fatalf("session.update %+v", p)
+	}
+	for _, c := range f.link.CallsTo("session.delete") {
+		if len(c.Args) > 0 && c.Args[0] == "ses-1" {
+			t.Fatal("the attached session was deleted")
+		}
+	}
+	if got := f.hub().Gone(); got != "ses-1" {
+		t.Fatalf("hub gone = %q", got)
+	}
+}
