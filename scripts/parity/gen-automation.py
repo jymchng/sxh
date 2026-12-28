@@ -150,8 +150,14 @@ for part, group in (("a", names[:half]), ("b", names[half:])):
     scenario("auto-agent-files-" + part, "Custom agents from files, one field each (%s)" % part, "zac go", seq("zac go", steps, filekids),
              files=dict(GIT, **agents(custom), **skill, **{"CLAUDE.md": "# Rules\n- Rule one\n"}), timeout=240,
              args=["--allowedTools", "Bash,Read,Agent"])
+# What ExitPlanMode answers a plan agent of a print run (third round).
+plankids = [
+    kid("zackid zplan", call("ToolSearch", {"query": "select:ExitPlanMode", "max_results": 3}), step=1),
+    kid("zackid zplan", call("ExitPlanMode", {"plan": "1. write the file"}), step=2),
+    kid("zackid zplan", call("Write", {"file_path": W + "/plan-out2.txt", "content": "y\n"}), step=3),
+]
 scenario("auto-agent-special", "Custom agents in plan mode and with hooks of their own", "zac go",
-         seq("zac go", [A(description="run " + n, prompt="zackid %s: say hi" % n, subagent_type=n) for n in sorted(special)], filekids),
+         seq("zac go", [A(description="run " + n, prompt="zackid %s: say hi" % n, subagent_type=n) for n in sorted(special)], plankids + filekids),
          files=dict(GIT, **agents(special)), args=["--allowedTools", "Bash,Read,Agent"], probe=True)
 scenario("auto-agent-broken", "Agent files that do not load", "zab go", seq("zab go", [
     A(description="d", prompt="zabkid a", subagent_type="znodesc"),

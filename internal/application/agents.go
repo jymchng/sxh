@@ -1112,6 +1112,13 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 			// So is the auto mode notice (live, told/forwarded-words), in the
 			// form of a session without a user.
 			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
+		case NoticePlanMode:
+			// And the plan-mode text of an agent in plan mode (2.1.358,
+			// live: auto-agent-special, an agent file with
+			// permissionMode: plan; its system message after the first
+			// tool results reads the agent types, then "Plan mode is
+			// active. …").
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
 		}
