@@ -200,7 +200,6 @@ func TestSettingsErrorsNameFileAndKey(t *testing.T) {
 		`{"providers": {"a/b": {"type": "fake"}}}`:                    `providers.a/b: a provider name`,
 		`{"providers": {"p": {"type": "fake", "baseURL": "x"}}}`:      `providers.p.baseURL: unknown key (did you mean "baseUrl"?)`,
 		`{"sandbox": {"enabled": "yes"}}`:                             `sandbox`,
-		`{"model": 3}`:                                                `model: must be a string`,
 		`{"daemon": {"workers": {"leaseTtl": "soon"}}}`:               `invalid duration`,
 		"{\n  \"daemon\": {,}\n}":                                     `line 2, column 1`,
 		`{"daemon": {"http": {"listen": "a", "listen ": "b"}}}`:       `unknown key`,
@@ -446,5 +445,17 @@ func TestSettingsKeepProviderFileOrder(t *testing.T) {
 	}
 	if cfg.Providers.Default != "zeta" || cfg.Providers.Registry["zeta"].Model != "shared" {
 		t.Fatalf("default = %s/%s, want zeta/shared", cfg.Providers.Default, cfg.Providers.Registry[cfg.Providers.Default].Model)
+	}
+}
+
+// OWN-122: a model that is not a string is ignored, as Claude Code
+// 2.1.358 does (live, parity run oddsettings/model-number): the daemon
+// starts.
+func TestSettingsModelNotAString(t *testing.T) {
+	dir := isolate(t)
+	writeFile(t, filepath.Join(dir, "settings.json"), `{"model": 5, "daemon": {"log": {"level": "info"}}}`)
+	cfg, err := LoadRuntime("", nil)
+	if err != nil || cfg.Log.Level != "info" {
+		t.Fatalf("settings with model 5: %v", err)
 	}
 }

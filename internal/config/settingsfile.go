@@ -525,8 +525,12 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 	}
 	model := ""
 	if raw, ok := top[KeyModel]; ok {
+		// A model that is not a string is not a model: Claude Code
+		// 2.1.358 starts with its default (live, parity run
+		// oddsettings/model-number), so the daemon must not refuse to
+		// start over it.
 		if json.Unmarshal(raw, &model) != nil {
-			return fmt.Errorf("model: must be a string")
+			model = ""
 		}
 	}
 	if !probe {
