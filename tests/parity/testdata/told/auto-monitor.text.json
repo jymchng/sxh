@@ -54,7 +54,7 @@
     "assistant call Bash {\"command\":\"sleep 3\",\"description\":\"wait\"}",
     "user result text (Bash completed with no output)",
     "system text [SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cid\u003e\u003c/task-id\u003e\n\u003csummary\u003eMonitor event: \"times out\"\u003c/summary\u003e\n\u003cevent\u003e[Monitor expired after 1s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]\u003c/event\u003e\n\u003c/task-notification\u003e",
-    "assistant call Monitor {\"command\":\"for i in $(seq 1 400); do echo line $i; done\",\"description\":\"many lines\",\"timeout_ms\":10000}",
+    "assistant call Monitor {\"command\":\"seq -f 'line %g' 1 400\",\"description\":\"many lines\",\"timeout_ms\":10000}",
     "user result text Monitor started (task \u003cid\u003e, expires in 10s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.",
     "assistant call Bash {\"command\":\"sleep 3\",\"description\":\"wait\"}",
     "user result text (Bash completed with no output)",

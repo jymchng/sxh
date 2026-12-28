@@ -251,7 +251,7 @@
        "type": "tool_use",
        "name": "Monitor",
        "input": {
-        "command": "for i in $(seq 1 400); do echo line $i; done",
+        "command": "seq -f 'line %g' 1 400",
         "description": "many lines",
         "timeout_ms": 10000
        }
