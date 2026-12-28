@@ -383,7 +383,7 @@ func (m *Model) menuItems() []composer.MenuItem {
 
 // env is the dialog environment.
 func (m *Model) env() dialogs.Env {
-	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks}
+	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks, Rows: m.h}
 }
 
 // Push opens a dialog.

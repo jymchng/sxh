@@ -992,6 +992,10 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	return out
 }
 
+// unrunHintLines is how many lines of a call that did not run a
+// finished group shows.
+const unrunHintLines = 2
+
 // unrunRows are the rows under a finished group's label for its calls
 // that did not run: the first one's hint, the interrupted row when the
 // turn stopped there, and the row of the calls rejected with a comment.
@@ -999,8 +1003,17 @@ func (g groupState) unrunRows(c RenderCtx) []sline {
 	var out []sline
 	if len(g.unrunHint) > 0 {
 		sub := c.O.Theme.Spec(theme.Subtle)
-		rows := make([]sline, len(g.unrunHint))
-		for i, h := range g.unrunHint {
+		// Two lines of the command at most, "…" after the second
+		// (Claude Code 2.1.358, live: a refused command of four lines
+		// reads "$ touch a.txt" / "touch b.txt…"; its prompt showed
+		// all four while it waited).
+		hint := g.unrunHint
+		if len(hint) > unrunHintLines {
+			hint = append([]string{}, hint[:unrunHintLines]...)
+			hint[unrunHintLines-1] = strings.TrimSuffix(hint[unrunHintLines-1], c.O.Glyphs.Ellipsis) + c.O.Glyphs.Ellipsis
+		}
+		rows := make([]sline, len(hint))
+		for i, h := range hint {
 			rows[i] = truncSpans(sline{{text: h, sp: sub}}, c.W-ResultIndent, c.O.Glyphs.Ellipsis)
 		}
 		out = append(out, resultBlock(rows, c)...)

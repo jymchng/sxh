@@ -54,6 +54,8 @@ type Env struct {
 	// Hyperlinks: OSC 8 links are emitted (a link's text is shown
 	// either way).
 	Hyperlinks bool
+	// Rows is the screen's height (0 = not known).
+	Rows int
 }
 
 // HasGate is a nil-safe Gate call.

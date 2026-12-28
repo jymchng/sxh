@@ -36,3 +36,23 @@ func TestNotebookEditDetailedHeader(t *testing.T) {
 		t.Errorf("brief view:\n%s", got)
 	}
 }
+
+// Claude Code 2.1.358 (live): a finished group shows two lines of a
+// command that did not run, "…" after the second; sxh showed five.
+func TestUnrunHintKeepsTwoLines(t *testing.T) {
+	g := groupState{unrunHint: []string{"$ touch a.txt", "touch b.txt", "touch c.txt", "touch d.txt"}}
+	o := opts()
+	rows := g.unrunRows(RenderCtx{W: 80, O: o})
+	var got []string
+	for _, r := range rows {
+		got = append(got, strings.TrimRight(r.plain(), " "))
+	}
+	want := []string{"  ⎿ \u00a0$ touch a.txt", "     touch b.txt…"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rows %q, want %q", got, want)
+	}
+	g.unrunHint = g.unrunHint[:2]
+	if rows := g.unrunRows(RenderCtx{W: 80, O: o}); len(rows) != 2 || strings.Contains(rows[1].plain(), "…") {
+		t.Errorf("two lines stay as they are: %v", rows)
+	}
+}

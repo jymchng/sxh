@@ -560,7 +560,38 @@ func (m *Model) paneLive(w int) []string {
 	for len(live) > 0 && live[len(live)-1] == "" {
 		live = live[:len(live)-1]
 	}
+	if len(live) == 0 && m.requestPaneOnTop() {
+		// A request of the turn (a permission prompt, a question) keeps
+		// one empty row above its rule (Claude Code 2.1.358, live: Bash
+		// and Write prompts and AskUserQuestion over a conversation
+		// longer than the screen; /model there has none).
+		live = []string{""}
+	}
 	return live
+}
+
+// requestPaneOnTop reports that the top pane is a request of the
+// session waiting for the user (not a dialog opened over one).
+func (m *Model) requestPaneOnTop() bool {
+	if m.s == nil || m.paneRequestWaiting() {
+		return false
+	}
+	d := m.dlg.Top()
+	if d == nil || d.Placement() != dialogs.Pane {
+		return false
+	}
+	id := d.ID()
+	for _, a := range m.s.PendingApprovals() {
+		if dialogs.PermissionID(a.ID) == id {
+			return true
+		}
+	}
+	for _, in := range state.PendingInteractions(m.s) {
+		if strings.Contains(id, in.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // paneRequestWaiting reports a pane (a permission request, a question)

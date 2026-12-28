@@ -141,14 +141,24 @@ type Permission struct {
 	editing bool
 	edit    string
 	editPos int // caret, in runes
+	// compact: the prompt opened on a screen of fewer than
+	// compactBelowRows rows (see there).
+	compact bool
 }
+
+// compactBelowRows: Claude Code 2.1.358 (live, a Bash prompt of one and
+// of four command lines) leaves out the empty row under the description
+// and the one above the question when the prompt opens on a screen of
+// fewer than 28 rows. The choice is made when the prompt opens: a
+// resize does not change it.
+const compactBelowRows = 28
 
 // NewPermission builds the prompt for approval a. The options are fixed at
 // creation from what the daemon offers: grant options and then_modes
 // appear only when the daemon advertises grants (never client-invented
 // rules). A high-risk request focuses "No".
 func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission {
-	p := &Permission{id: PermissionID(a.ID), o: o, armed: -1}
+	p := &Permission{id: PermissionID(a.ID), o: o, armed: -1, compact: env.Rows > 0 && env.Rows < compactBelowRows}
 	if a.OutsideReadsChoice() {
 		p.sel = NewSelect(outsideReadsOptions(a))
 		p.sel.Inert = !o.CanApprove
@@ -722,12 +732,17 @@ func (p *Permission) View(env Env, w, h int) []string {
 		// The file path (edits) or the host a fetch reads.
 		// Grey, under the title.
 		head = append(head, " "+th.Render(theme.Subtle, term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2)))
+		if sp.kind == "diff" && sp.path != "" && !sp.noBox && !p.compact {
+			// An empty row under the file's path (Claude Code 2.1.358,
+			// live: Write and Edit prompts on 28 rows or more).
+			head = append(head, "")
+		}
 	}
 	if sp.desc != "" {
 		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {
 			head = append(head, " "+th.Render(theme.Subtle, wl))
 		}
-		if !sp.hostLine {
+		if !sp.hostLine && !p.compact {
 			head = append(head, "") // Claude Code 2.1.339: a blank row before the command box
 		}
 	} else if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
@@ -916,7 +931,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if narrow >= 0 {
 		extra = append(extra, " "+theme.Spec{Faint: true}.Render(g.Bar)+" "+term.Truncate("This tool: "+sp.thisTool, max1(w-3)))
 	}
-	if len(extra) == 0 && !sp.tight {
+	if len(extra) == 0 && !sp.tight && !p.compact {
 		// Claude Code leaves a blank row before the question.
 		extra = []string{""}
 	}

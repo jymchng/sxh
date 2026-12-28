@@ -208,3 +208,19 @@ func TestTrustQuestionCtrlCAndStatus(t *testing.T) {
 		t.Fatalf("esc: done %v trusted %v status %d", m.done, m.trusted, m.status)
 	}
 }
+
+// Claude Code 2.1.358, live (OWN-122): the detailed transcript's footer
+// keeps `verbose` at its right while the effort notice is due; sxh put
+// the notice there.
+func TestTranscriptFooterKeepsVerboseOverTheEffortNotice(t *testing.T) {
+	f := modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "● high · /effort" {
+		t.Fatalf("start notice %q", got)
+	}
+	f.key("ctrl+o")
+	foot := lastRow(f.screen())
+	if !strings.HasSuffix(foot, "verbose") || strings.Contains(foot, "/effort") {
+		t.Fatalf("footer %q", foot)
+	}
+}
