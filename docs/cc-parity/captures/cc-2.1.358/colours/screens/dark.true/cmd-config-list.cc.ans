@@ -1,0 +1,46 @@
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m  Status  [1;7m Config [0m  Usage   Stats
+
+  [38;2;168;168;168m⌕ Search settings…[39m
+
+    Auto-compact                      [38;2;168;168;168mon[39m
+  [38;2;177;185;249m❯[39m [38;2;177;185;249mAuto-compact window[39m               [38;2;168;168;168mauto (400k tokens) ›[39m
+    Idle compaction                   [38;2;168;168;168mon[39m
+    Continue automatically at usage   [38;2;168;168;168mon[39m
+      limit
+    Switch models when a message is   [38;2;168;168;168mSwitch automatically ›[39m
+      flagged
+    Show tips                         [38;2;168;168;168mon[39m
+    Reduce motion                     [38;2;168;168;168moff[39m
+    [38;2;168;168;168mThinking mode[39m                     [38;2;168;168;168mon[39m
+    Session recap                     [38;2;168;168;168mon[39m
+    Rewind code (checkpoints)         [38;2;168;168;168mon[39m
+    Dynamic workflows                 [38;2;168;168;168mon[39m
+    Ultracode keyword trigger         [38;2;168;168;168mon[39m
+    Dynamic workflow size             [38;2;168;168;168mmedium (default)[39m
+    Verbose output                    [38;2;168;168;168moff[39m
+    Terminal progress bar             [38;2;168;168;168mon[39m
+    Show turn duration                [38;2;168;168;168mon[39m
+    Time format                       [38;2;168;168;168mauto ›[39m
+    Default permission mode           [38;2;168;168;168mAuto (default)[39m
+    Worktree base ref                 [38;2;168;168;168mfresh[39m
+    Use auto mode during plan         [38;2;168;168;168mon[39m
+    Respect .gitignore in file        [38;2;168;168;168mon[39m
+      picker
+    Skip the /copy picker             [38;2;168;168;168moff[39m
+    Copy on select                    [38;2;168;168;168mon[39m
+    Auto-scroll                       [38;2;168;168;168mon[39m
+    Open agents view by default       [38;2;168;168;168moff[39m
+    ← opens agents                    [38;2;168;168;168mon[39m
+    Auto-update channel               [38;2;168;168;168mdisabled (set by env: CLAUDE_CODE_DISABLE_NONESSENTIAL_T…[39m
+    Theme                             [38;2;168;168;168mDark mode ›[39m
+    Local notifications               [38;2;168;168;168mAuto[39m
+    Output style                      [38;2;168;168;168mdefault ›[39m
+    Language                          [38;2;168;168;168mDefault (English) ›[39m
+    Editor mode                       [38;2;168;168;168mnormal[39m
+    Question auto-continue timeout    [38;2;168;168;168mnever[39m
+    [38;2;168;168;168m↓ 9 more[39m
+
+  [38;2;168;168;168m↑/↓ to navigate · / to search · enter to open · esc to close[39m
