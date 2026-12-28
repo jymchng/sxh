@@ -248,17 +248,12 @@ func isCommandTurn(t *turn.Turn) bool {
 	return ok
 }
 
-// commandItemsFor builds the items a starting command turn contributes:
-// the user_message with the command line and the context item with the
-// command's prompt. The prompt leaves the turn's metadata: from here on
-// the context item holds it.
-func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*conversation.Item, err error) {
-	return commandItemsIn(tr, tr.ID, nil)
-}
-
-// commandItemsIn builds the items of command turn tr as items of turn
-// turnID (tr's own, or the running turn that takes it mid-turn), with
-// extra fields in the user_message content.
+// commandItemsIn builds the items a command turn tr contributes, as
+// items of turn turnID (tr's own, or the running turn that takes it
+// mid-turn): the user_message with the command line (and the extra
+// fields in its content) and the context item with the command's
+// prompt. The prompt leaves the turn's metadata: from here on the
+// context item holds it.
 func commandItemsIn(tr *turn.Turn, turnID string, extra map[string]any) (user, prompt *conversation.Item, more []*conversation.Item, err error) {
 	name, args, _ := tr.Command()
 	text := tr.Input

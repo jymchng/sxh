@@ -638,3 +638,42 @@ func TestBackgroundWaitCountsMCPTasks(t *testing.T) {
 		t.Fatalf("ended MCP task still waited for: %+v", items)
 	}
 }
+
+// The init line names a --plugin-dir plugin as Claude Code 2.1.358 does
+// (live, captures cc-2.1.358/extensions-runtime, case sk2): its folder,
+// "<name>@inline" and its version, before the built-in plugins.
+func TestInitPluginDirEntry(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	dir := filepath.Join(d.Dir, "plug")
+	if err := os.MkdirAll(filepath.Join(dir, ".claude-plugin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".claude-plugin", "plugin.json"), []byte(`{"name":"plug","version":"1.2.3"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := link.Call(ctx, "session.attach", map[string]any{"session_id": sid, "client_id": link.ClientID(), "role": string(daemonlink.RoleController)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := link.Call(ctx, "session.configure", map[string]any{"session_id": sid, "plugin_dirs": dir}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^hi$", Steps: []fake.ScriptStep{{Text: []string{"hello"}}}}}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	if code := r.run(ctx, "hi", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	plugins, _ := ndjson(t, out.String())[0]["plugins"].([]any)
+	if len(plugins) < 2 {
+		t.Fatalf("plugins = %v", plugins)
+	}
+	first, _ := plugins[0].(map[string]any)
+	if first["name"] != "plug" || first["path"] != dir || first["source"] != "plug@inline" || first["version"] != "1.2.3" {
+		t.Errorf("first plugin = %v", first)
+	}
+	if last, _ := plugins[len(plugins)-1].(map[string]any); last["path"] != "builtin" {
+		t.Errorf("last plugin = %v", last)
+	}
+}

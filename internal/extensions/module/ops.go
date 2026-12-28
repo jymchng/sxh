@@ -356,6 +356,19 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 			e = &list[i]
 		}
 	}
+	// The clients send a typed name in lower case (tui/commands.Parse):
+	// a skill whose folder has capitals is found by it. Claude Code
+	// 2.1.358 runs /UPPER and calls /upper unknown (live); sxh runs both.
+	for i := range list {
+		if e == nil && strings.EqualFold(list[i].info.Name, name) {
+			e = &list[i]
+		}
+	}
+	for i := range list {
+		if e == nil && slices.ContainsFunc(list[i].info.Aliases, func(a string) bool { return strings.EqualFold(a, name) }) {
+			e = &list[i]
+		}
+	}
 	if e == nil && strings.HasPrefix(name, MCPToolPrefix) {
 		// The server may not be connected yet: connect the session's
 		// servers once and look again.

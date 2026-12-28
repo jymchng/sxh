@@ -431,7 +431,10 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// pre: the reminders with the mentioned images among them
 		// (mention order).
 		var pre []providers.ContentBlock
-		if content.Command == nil {
+		// A command's own mentions (its file's "@path", or one among
+		// its arguments) are read the same way and open the message
+		// that holds its tags (Claude Code 2.1.358, live).
+		{
 			img := 0
 			for i := 0; i <= len(content.Attachments); i++ {
 				for ; img < len(content.MentionImages) && content.MentionImages[img].At <= i; img++ {
@@ -456,7 +459,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		notes := false
 		if content.Command != nil && content.Command.Name != "" {
 			m.out = append(m.out, providers.Message{Role: providers.RoleUser,
-				Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
+				Blocks: append(pre, providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)})})
 		} else if content.Delivered == DeliveredMidTurn && fromUser() {
 			mm := MidTurnMessage(content.Text)
 			mm.Blocks = append(folded(), mm.Blocks...)
