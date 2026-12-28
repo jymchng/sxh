@@ -1592,9 +1592,15 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 	// A background session that failed before it started (OWN-050):
 	// Claude Code's Enter respawns the job, which runs its prompt.
 	resume := ""
+	// unwatched: when the turn of a session nobody was attached to
+	// ended (zero otherwise): opening it shows its recap (recapOnOpen).
+	var unwatched time.Time
 	if h := m.hub(); h != nil {
 		if e := h.Entry(id); e != nil && e.StartError != "" {
 			resume = e.StartPrompt
+		} else if e != nil && e.Shell == nil && e.AttachedClients == 0 && e.TurnID != "" &&
+			(e.Status == hub.StatusIdle || e.Status == hub.StatusWorking) {
+			unwatched = e.LastActivityAt
 		}
 	}
 	return m.switchTo(id, func(m *Model) tea.Cmd {
@@ -1602,7 +1608,7 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		if resume != "" {
 			return m.submit(composer.Submission{Text: resume})
 		}
-		return nil
+		return m.recapOnOpen(unwatched)
 	})
 }
 
