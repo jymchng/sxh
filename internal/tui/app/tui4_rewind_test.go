@@ -364,3 +364,51 @@ func TestRewindNoBackupWarning(t *testing.T) {
 	f.mustContain("The code will be unchanged.", "⚠ a.txt won't be changed: no backup from then.")
 	f.mustNotContain("commands ran")
 }
+
+// Claude Code 2.1.358's /rewind also lists the local commands kept as
+// user messages (/export, /effort, /clear; not the system records of
+// /rename or /color), each with `No code changes` or the next prompt's
+// figures, and after a /clear of this run, first,
+// `/resume <id> (previous session)` with nothing under it (live,
+// 2026-12-28). Going back to before a command cuts at its record and
+// puts the command in the prompt.
+func TestRewindListsLocalCommands(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.checkpoints", map[string]any{"checkpoints": []map[string]any{
+			{"turn_id": "t1", "input": "hello one", "status": "COMPLETED", "has_prompt": true, "first_seq": 5, "last_seq": 9},
+			{"turn_id": "t2", "input": "hello two", "status": "COMPLETED", "has_prompt": true, "first_seq": 30, "last_seq": 34},
+		}})
+		l.Respond("session.rewind", map[string]any{"rewind_id": "rwd-2", "mode": "conversation", "items_hidden": 3, "prompt": ""})
+	}, "session_rewind", "file_snapshots", "compaction", "rewind_to_item", "rewind_to_command")
+	f.emit(localCommandEvent(f, "it-exp", "export", "x.txt", "Conversation exported to x.txt", ""))
+	f.emit(localCommandEvent(f, "it-ren", "rename", "foo", "Session renamed to: foo", "system"))
+	feature[rewindPrevious](f.m, "rewind.previous").of = map[string]string{f.m.s.ID(): "ses-before"}
+	f.command("/rewind")
+	scr := f.screen()
+	want := []string{"    /resume ses-before (previous session)\n\n\n", "    hello one\n    No code changes\n", "    /export x.txt\n    No code changes\n", "    hello two\n", "  ❯ (current)"}
+	at := 0
+	for _, w := range want {
+		i := strings.Index(scr[at:], w)
+		if i < 0 {
+			t.Fatalf("%q is missing or out of order:\n%s", w, scr)
+		}
+		at += i
+	}
+	if strings.Contains(scr, "    /rename") {
+		t.Fatalf("a system record is listed:\n%s", scr)
+	}
+	f.key("up")
+	f.key("up")
+	f.mustContain("❯ /export x.txt")
+	f.key("enter")
+	f.mustContain("Restore to the point before you sent this message:", "│ /export x.txt", "The conversation goes back to before this message.")
+	f.key("enter")
+	var p map[string]any
+	lastParams(t, f.link, "session.rewind", &p)
+	if p["to_item_id"] != "it-exp" || p["to_turn_id"] != nil || p["position"] != "before" {
+		t.Fatalf("params %+v", p)
+	}
+	if f.m.comp.Value() != "/export x.txt" {
+		t.Fatalf("composer %q", f.m.comp.Value())
+	}
+}

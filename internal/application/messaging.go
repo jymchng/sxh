@@ -227,7 +227,10 @@ const refusedKeep = 100
 // an archived session) is recorded as a `refused` row with
 // message.refused in the recipient's log, and has no other effect.
 func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendResult, error) {
-	if err := messaging.ValidateBodyMax(o.Text, m.s.cfg.Agents.MaxBytes()); err != nil {
+	// A notify_when_idle request of a session may come without a message
+	// (subscribeIdle).
+	pure := o.NotifyWhenIdle && o.FromSessionID != "" && strings.TrimSpace(o.Text) == ""
+	if err := messaging.ValidateBodyMax(o.Text, m.s.cfg.Agents.MaxBytes()); err != nil && !pure {
 		return nil, fmt.Errorf("%w: %v", errInvalid, err)
 	}
 	kind := messaging.KindNotice
@@ -276,6 +279,17 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 				return nil, err
 			}
 			c, err := messaging.Resolve(o.To, from.ID, cands)
+			if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonAmbiguousTarget {
+				// Several sessions of that name: the one a client has
+				// open is meant (Claude Code 2.1.358, live: a session
+				// that ended is not reachable, and a new one started
+				// under its name gets the message).
+				if open := m.openOnly(ctx, cands); len(open) < len(cands) {
+					if c2, err2 := messaging.Resolve(o.To, from.ID, open); err2 == nil {
+						c, err = c2, nil
+					}
+				}
+			}
 			if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget && from.Name != "" {
 				t := strings.TrimPrefix(strings.TrimSpace(o.To), "@")
 				self := strings.EqualFold(t, from.Name) || t == handleOf(from)
@@ -369,6 +383,9 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 				held = to.Config[ConfigAlwaysDeliver] == ""
 			}
 		}
+	}
+	if pure {
+		return m.subscribeIdle(ctx, to, msg)
 	}
 	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
 	remote := isRemoteChild(to)
@@ -915,6 +932,21 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 	return out, nil
 }
 
+// openOnly drops the user's other sessions that no client has open.
+func (m *AgentsModule) openOnly(ctx context.Context, cands []messaging.Candidate) []messaging.Candidate {
+	d, err := m.loadHubData(ctx)
+	if err != nil {
+		return cands
+	}
+	var out []messaging.Candidate
+	for _, c := range cands {
+		if c.Relation != messaging.RelationOther || d.connectedClients(c.SessionID) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func candidateOf(s *session.Session, rel string) messaging.Candidate {
 	return messaging.Candidate{SessionID: s.ID, Name: s.Name, Handle: handleOf(s), Relation: rel,
 		Workspace: s.WorkspacePath, State: strings.ToLower(s.Status.String())}
@@ -1005,6 +1037,9 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	raw, _ := json.Marshal(res)
 	_ = json.Unmarshal(raw, &data)
 	text := messaging.ResultText(res.Outcome, name, res.QueuedMessages)
+	if res.Outcome == messaging.OutcomeSubscribed {
+		return tools.Result{Output: sendOutcomeJSON{Success: true, Message: messaging.SubscribedText(strings.TrimPrefix(name, "@"))}.String(), Data: data}, nil
+	}
 	if res.Remote != "" && !res.Duplicate {
 		text = messaging.QueuedForRemoteText(strings.TrimPrefix(name, "@"), res.Remote)
 		data["queuedForAgent"] = true
@@ -1030,6 +1065,13 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 		messaging.TargetKeyword(req.To) == messaging.TargetParent && !o.await && res.ToSessionID == m.rootOf(ctx, cc.SessionID) {
 		// To the main conversation, idle or not (2.1.354, live).
 		text, out.Pin = "Message queued for the main conversation's next turn.", nil
+	}
+	if from, err := m.s.SessionGet(ctx, cc.SessionID); err == nil && res.MessageID != "" {
+		if to, err := m.s.SessionGet(ctx, res.ToSessionID); err == nil && m.relationOf(ctx, from, to) == messaging.RelationOther {
+			// Claude Code's result for another session of the user
+			// carries the message's id (2.1.358, live).
+			out.MsgID = res.MessageID
+		}
 	}
 	if res.Duplicate {
 		text = "Not sent again: an identical message to " + name + " is still waiting to be read (" + res.MessageID + "). " + text
@@ -1066,6 +1108,8 @@ type sendOutcomeJSON struct {
 	Message string   `json:"message"`
 	Resumed string   `json:"resumedAgentId,omitempty"`
 	Pin     *sendPin `json:"pin,omitempty"`
+	// MsgID: the message, when it went to another session of the user.
+	MsgID string `json:"msg_id,omitempty"`
 }
 
 type sendPin struct {

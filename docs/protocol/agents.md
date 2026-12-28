@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn`, `overview_session_ids` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn`, `hub_commands`, `overview_session_ids` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -1139,6 +1139,17 @@ facts the same way.
   agent-started background shells and monitors (held notices) and its
   pending wake-ups. A session whose background agent ran is then
   `stopped`, not `working`.
+- **`hub_commands`** (OWN-122; Claude Code 2.1.358 types a slash
+  command replied from its agents view into the background session,
+  which runs it in its own hidden terminal): session metadata
+  `hub_commands` is a JSON array of command lines (`["/effort","/model
+  opus"]`, oldest first; `""` for none), written with `session.update
+  {metadata}`. While it holds a command the entry carries
+  `pending_command` (the oldest), its `activity` is that command, and,
+  once no turn runs or waits, its `status` is `needs_input` (`sxh agents
+  --json`: `waitingFor` `dialog open`). A client that opens the session
+  with a controller role clears the metadata and runs the commands in
+  order, as if typed there.
 - **`overview_respawn`** (hubfollow; Claude Code 2.1.351 respawns a
   background worker that exited unexpectedly): a turn sxh-daemon lost in
   a crash waits `daemon.workers.respawnDelay` (10 s) after the next start;

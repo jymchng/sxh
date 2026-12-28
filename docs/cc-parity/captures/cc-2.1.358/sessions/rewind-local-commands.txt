@@ -1,0 +1,40 @@
+
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+
+❯ hello four
+
+● OK.
+
+✻ Baked for 0s · done 2:56 PM
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /resume
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    /clear
+    No code changes
+
+    hello three
+    No code changes
+
+    /export x.txt
+    No code changes
+
+    /effort low
+    No code changes
+
+    hello four
+    No code changes
+
+  ❯ (current)
+
+
+
+  ↑/↓ to navigate · enter to continue · esc to cancel

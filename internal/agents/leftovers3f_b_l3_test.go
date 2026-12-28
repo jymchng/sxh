@@ -192,7 +192,7 @@ func TestNotifyWhenIdleExpires(t *testing.T) {
 			calls(sendTool("n1", map[string]any{"to": "bee", "text": "job-123", "notify_when_idle": true})), text("delegated"),
 		}},
 		{Name: "b", Match: "job-123", Steps: []fake.ScriptStep{{Text: []string{"job finished"}, Hold: "busy-bee"}}},
-		{Name: "a-idle", Match: `is idle \(last turn`, Steps: []fake.ScriptStep{text("good")}},
+		{Name: "a-idle", Match: `Cross-session idle notice\] "`, Steps: []fake.ScriptStep{text("good")}},
 		{Name: "a-next", Match: "carry-on-now", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	a := h.session("ay", "controller")

@@ -446,6 +446,10 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
 		m.noteProviders(l)
+		if hb := m.hub(); hb != nil {
+			id := m.newSessionModelID()
+			hb.SetNewSessionModel(id, m.newSessionEffort(id), m.hubPickModels())
+		}
 		if l.Session != nil {
 			fs := feature[fastState](m, "fast")
 			fs.model, fs.preview, fs.price = l.Session.FastModel, l.Session.FastPreview, l.Session.FastPrice

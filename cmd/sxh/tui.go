@@ -615,7 +615,7 @@ func launch(o *options) int {
 	}
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
-		created: &app.WorktreeInfo{}}
+		created: &app.WorktreeInfo{}, sessionID: o.sessionID}
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
@@ -977,7 +977,7 @@ func launch(o *options) int {
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
-		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubOverview: hubRows,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder, HubModeGiven: o.permMode != "" || o.skipPerms, HubOverview: hubRows,
 		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv, PrefsFresh: prefsFresh,

@@ -71,6 +71,20 @@ func (m *Model) PageFullDown() { m.ScrollBy(max(m.h-1, 1)) }
 // viewport, the render cache or the search of m (whose observed reasoning
 // it includes).
 func (m *Model) PlainText(s *state.Session, w int, o Options) string {
+	o.Hyperlinks = false
+	var b strings.Builder
+	for _, l := range m.Rows(s, w, o) {
+		b.WriteString(strings.TrimRight(ansi.Strip(l), " "))
+		b.WriteByte('\n')
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// Rows renders the whole transcript of s at width w with options o:
+// every row, styled, with the blank rows between the blocks (the
+// /resume picker's preview pane scrolls over them). Like PlainText it
+// leaves m's viewport, cache and search alone.
+func (m *Model) Rows(s *state.Session, w int, o Options) []string {
 	tmp := New()
 	if s == m.s {
 		tmp.thoughts = m.thoughts
@@ -78,22 +92,20 @@ func (m *Model) PlainText(s *state.Session, w int, o Options) string {
 	tmp.s = s
 	tmp.Sync(s, state.Change{Reset: true})
 	o = o.withDefaults()
-	o.Hyperlinks = false
-	tmp.s, tmp.w, tmp.o, tmp.header = s, max(w, 1), o, o.Header
+	tmp.s, tmp.w, tmp.o, tmp.header, tmp.detailed = s, max(w, 1), o, o.Header, o.Detailed
 	tmp.rebuild()
-	var b strings.Builder
+	var out []string
 	for i := range tmp.blocks {
 		ls := tmp.lines(i) // once per block: the cache key is not free
 		if len(ls) == 0 {
 			continue
 		}
-		b.WriteString(strings.Repeat("\n", tmp.gapBefore(i)))
-		for _, l := range ls {
-			b.WriteString(strings.TrimRight(ansi.Strip(l), " "))
-			b.WriteByte('\n')
+		for range tmp.gapBefore(i) {
+			out = append(out, "")
 		}
+		out = append(out, ls...)
 	}
-	return strings.TrimRight(b.String(), "\n") + "\n"
+	return out
 }
 
 // NearTop reports whether the view is within one screen of the first

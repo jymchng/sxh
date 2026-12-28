@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -248,6 +251,12 @@ func agentsCommand() *cmdline.Command {
 		},
 		Run: func(p *cmdline.Parsed) int {
 			if p.Has("json") {
+				// The sessions are in the store when no daemon runs
+				// (a reboot, a stopped daemon): Claude Code 2.1.358
+				// lists its background sessions then too (live).
+				if o, err := optionsOf(p.WithParent(), io.Discard); err == nil {
+					startDaemonForStore(o)
+				}
 				return cli.AgentsJSON(os.Stdout, p.Has("all"), p.String("cwd"))
 			}
 			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) && p.String("permission-mode") != "default" {
@@ -282,6 +291,14 @@ func attachCommand() *cmdline.Command {
 				fmt.Fprintln(os.Stderr, "Usage: sxh attach <id|name>")
 				return exitError
 			}
+			// With no daemon running the session is still in the store:
+			// the daemon is started first, as Claude Code 2.1.358's
+			// `claude attach <id>` starts its background service and opens
+			// the session (live; before, sxh answered `No session
+			// matching` until something else had started the daemon).
+			if o, err := optionsOf(p.WithParent(), os.Stdout); err == nil {
+				startDaemonForAttach(o)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			sid, startErr, err := cli.ResolveSessionStart(ctx, p.Args[0])
 			cancel()
@@ -304,6 +321,45 @@ func attachCommand() *cmdline.Command {
 			return launch(o)
 		}),
 	}
+}
+
+// startDaemonForStore starts sxh-daemon for `sxh agents --json` when
+// none answers and the data directory holds a store: its sessions are
+// listed, where the list was empty before. A home that never ran sxh
+// starts nothing and lists nothing.
+func startDaemonForStore(o *options) {
+	_, dataDir, _ := daemonPaths(config.ResolvePath(o.config), o.socket)
+	if dataDir == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "sxh.db")); err != nil {
+		return
+	}
+	startDaemonForAttach(o)
+}
+
+// ensureDaemon is daemonlink.EnsureDaemon (a test replaces it).
+var ensureDaemon = daemonlink.EnsureDaemon
+
+// startDaemonForAttach starts sxh-daemon when none answers, with the
+// launch's own rules (--no-autostart and the autostart preference keep
+// it off). Errors are left to the launch that follows.
+func startDaemonForAttach(o *options) {
+	socket, dataDir, _ := daemonPaths(config.ResolvePath(o.config), o.socket)
+	if o.noAutostart || !autostartPref(sxhConfigDir()) || launchGate.refused() {
+		return // a launch the version policy refuses starts no daemon
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows := 0
+	_ = ensureDaemon(ctx, daemonlink.AutostartOptions{
+		Socket: socket, DataDir: dataDir, ConfigPath: config.ResolvePath(o.config), ClientID: clientIdentity(),
+		Progress:       func(msg string) { fmt.Fprintln(os.Stderr, msg); rows++ },
+		Upgrade:        true,
+		Version:        version.String(),
+		ProcessWrapper: config.ProcessWrapperSetting(config.ResolvePath(o.config)),
+	})
+	eraseProgressRows(os.Stderr, rows)
 }
 
 func contains(list []string, s string) bool {

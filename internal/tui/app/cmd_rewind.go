@@ -93,15 +93,61 @@ func (m *Model) openRewind() tea.Cmd {
 		if err != nil {
 			return m.failed("checkpoints", err)
 		}
-		pts := r.Checkpoints
+		pts := m.rewindRows(r.Checkpoints)
 		m.s.SetExt("tui4.checkpoints", pts)
 		return m.Push(m.rewindPicker(pts))
 	})
 }
 
+// rewindPrevious holds, by session, the session a /clear of this run
+// left (process state in Claude Code too: a restart forgets it).
+type rewindPrevious struct{ of map[string]string }
+
+// rewindRows adds to the prompts what else Claude Code 2.1.358 lists
+// (live, 2026-12-28): the local commands kept as user messages
+// (/clear, /export, /effort: those the model reads with the caveat;
+// not the system records of /rename, /color or a cancelled /resume),
+// and first, after a /clear of this run, the session that was left.
+func (m *Model) rewindRows(pts []rewind.Checkpoint) []rewind.Checkpoint {
+	var cmds []rewind.Checkpoint
+	for _, it := range m.s.Items() {
+		// rewind_to_command: session.rewind {to_item_id} takes a local
+		// command's record.
+		if it.Type != ItemLocalCommand || !m.gate("rewind_to_command") {
+			continue
+		}
+		lc := localCommandOf(it)
+		if lc.Display != "" || lc.Retry != nil {
+			continue
+		}
+		var next *rewind.Checkpoint
+		for i := range pts {
+			if pts[i].FirstSeq > it.Seq {
+				next = &pts[i]
+				break
+			}
+		}
+		cmds = append(cmds, rewind.Command(it.ID, lc.line(), it.Seq, it.CreatedAt, next))
+	}
+	if prev := feature[rewindPrevious](m, "rewind.previous").of[m.s.ID()]; prev != "" {
+		cmds = append(cmds, rewind.Previous(prev))
+	}
+	if len(cmds) == 0 {
+		return pts
+	}
+	return rewind.Merge(pts, cmds)
+}
+
 // rewindMenu offers the actions for the chosen checkpoint (Claude Code
 // 2.1.337's action stage, rewind.Confirm).
 func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
+	if prev := c.Point.PreviousSession; prev != "" {
+		// No question: the session that was left opens at once.
+		return m.resumeAttach(prev, func(m *Model, err error) tea.Cmd {
+			const text = "Couldn't resume the session. Run /resume to try again"
+			return m.record("resume", "", text, recUser, noticeFallback(text))
+		})
+	}
 	pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
 	var files []string
 	var effects, nobackup []string
@@ -205,6 +251,11 @@ type conflictFile struct {
 // conflicts are shown before anything changes.
 func (m *Model) doRewind(c rewind.Checkpoint, mode string, force bool) tea.Cmd {
 	p := map[string]any{"session_id": m.sid(), "to_turn_id": c.TurnID, "mode": mode, "position": "before"}
+	if c.ItemID != "" {
+		// A local command's row: the cut is before its record.
+		delete(p, "to_turn_id")
+		p["to_item_id"] = c.ItemID
+	}
 	if force {
 		p["force"] = true
 	}
@@ -240,6 +291,9 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 		m.s.SetExt(extLastRewind, r.RewindID)
 		var after tea.Cmd
 		if mode != "code" {
+			if c.ItemID != "" {
+				r.Prompt = c.Input // the command as it was typed
+			}
 			if r.Prompt != "" && m.comp.Empty() {
 				m.comp.SetValue(r.Prompt)
 			}
