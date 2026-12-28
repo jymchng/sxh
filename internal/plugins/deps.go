@@ -90,6 +90,10 @@ type DepError struct {
 	// Dependency is the id of the dependency.
 	Dependency string `json:"dependency"`
 	Message    string `json:"message"`
+	// Cause ("not-found") and Required (the version range) are the
+	// members Claude Code 2.1.358 adds under `plugin list --json` (live).
+	Cause    string `json:"cause,omitempty"`
+	Required string `json:"required,omitempty"`
 }
 
 // DepState is what CheckDependencies knows of an available plugin.
@@ -116,18 +120,20 @@ func CheckDependencies(id, mk string, deps []Dependency, available map[string]De
 		}
 		switch {
 		case !ok:
-			out = append(out, DepError{id, DepUnsatisfied, did, fmt.Sprintf("Dependency %q is not installed", did)})
+			// Claude Code 2.1.358 (live).
+			out = append(out, DepError{Plugin: id, Type: DepUnsatisfied, Dependency: did, Cause: "not-found",
+				Message: fmt.Sprintf("Dependency %q is not installed — run `sxh plugin install %s`, or check that its marketplace is added", did, did)})
 		case !st.Enabled:
-			out = append(out, DepError{id, DepUnsatisfied, did, fmt.Sprintf("Dependency %q is disabled", did)})
+			out = append(out, DepError{Plugin: id, Type: DepUnsatisfied, Dependency: did, Message: fmt.Sprintf("Dependency %q is disabled", did)})
 		case d.Version != "":
 			r, err := ParseRange(d.Version)
 			if err != nil {
-				out = append(out, DepError{id, DepVersionUnsatisfied, did, fmt.Sprintf("Plugin %q has an invalid version requirement among: %s", id, d.Version)})
+				out = append(out, DepError{Plugin: id, Type: DepVersionUnsatisfied, Dependency: did, Message: fmt.Sprintf("Plugin %q has an invalid version requirement among: %s", id, d.Version)})
 				continue
 			}
 			v, err := ParseVersion(st.Version)
 			if err != nil || !r.Match(v) {
-				out = append(out, DepError{id, DepVersionUnsatisfied, did, fmt.Sprintf("Requires %q %s, installed %s", did, d.Version, st.Version)})
+				out = append(out, DepError{Plugin: id, Type: DepVersionUnsatisfied, Dependency: did, Required: d.Version, Message: fmt.Sprintf("Requires %q %s, installed %s", did, d.Version, st.Version)})
 			}
 		}
 	}

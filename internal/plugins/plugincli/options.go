@@ -215,6 +215,7 @@ func (c *cli) applyInstallConfig(id string, pairs []string) {
 func (c *cli) configNote(applied bool, line string) {
 	fmt.Fprintln(c.out, line)
 	c.last += "\n" + line
+	c.said = append(c.said, line)
 	c.extra = append(c.extra, jsonField{"configApplied", applied})
 }
 

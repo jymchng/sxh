@@ -1,0 +1,119 @@
+$ claude plugin marketplace add ./mk
+stdout<<Adding marketplaceM-bM-^@M-&M-bM-^\M-^T Successfully added marketplace: localmk (declared in user settings)$>>
+stderr<<>>
+[exit 0]
+$ claude plugin marketplace add ./mk
+stdout<<Adding marketplaceM-bM-^@M-&M-bM-^\M-^T Marketplace 'localmk' already on disk M-bM-^@M-^T declared in user settings$>>
+stderr<<>>
+[exit 0]
+$ claude plugin marketplace add ./nope
+stdout<<>>
+stderr<<M-bM-^\M-^X Path does not exist: /home/user/tmp/parity-ext-area1/w/nope$>>
+[exit 1]
+$ claude plugin install alpha
+stdout<<Installing plugin "alpha"...M-bM-^\M-^T Successfully installed plugin: alpha@localmk (scope: user)$>>
+stderr<<>>
+[exit 0]
+$ claude plugin install nope@localmk
+stdout<<Installing plugin "nope@localmk"...$>>
+stderr<<M-bM-^\M-^X Failed to install plugin "nope@localmk": Plugin "nope" not found in marketplace "localmk". Your local copy may be out of date M-bM-^@M-^T try `claude plugin marketplace update localmk`.$>>
+[exit 1]
+$ claude plugin install alpha@nomk
+stdout<<Installing plugin "alpha@nomk"...$>>
+stderr<<M-bM-^\M-^X Failed to install plugin "alpha@nomk": Plugin "alpha" not found in marketplace "nomk". No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `claude plugin marketplace add <source>`, then run the install again.$>>
+[exit 1]
+$ claude plugin install broken@localmk
+stdout<<Installing plugin "broken@localmk"...$>>
+stderr<<M-bM-^\M-^X Failed to install plugin "broken@localmk": Plugin temp_local_1798475028738_ygwibe has a corrupt manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798475028738_ygwibe/.claude-plugin/plugin.json.$
+$
+JSON parse error: JSON Parse error: Property name must be a string literal$>>
+[exit 1]
+$ claude plugin install -s bogus alpha
+stdout<<>>
+stderr<<Unknown scope "bogus". Use one of: user, project, local.$>>
+[exit 1]
+$ claude plugin install gamma@localmk
+stdout<<Installing plugin "gamma@localmk"...M-bM-^\M-^T Successfully installed plugin: gamma@localmk (scope: user)$>>
+stderr<<>>
+[exit 0]
+$ claude plugin disable alpha
+stdout<<>>
+stderr<<M-bM-^\M-^X Failed to disable plugin "alpha": alpha is still required by gamma. Disable that plugin first, or disable everything together: claude plugin disable gamma@localmk && claude plugin disable alpha@localmk$>>
+[exit 1]
+$ claude plugin enable alpha
+stdout<<>>
+stderr<<M-bM-^\M-^X Failed to enable plugin "alpha": Plugin "alpha" is already enabled$>>
+[exit 1]
+$ claude plugin update alpha
+stdout<<Checking for updates for plugin "alpha"M-bM-^@M-&$
+alpha is read from its folder, /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha: nothing to update. Edits there take effect at the next session start or /reload-plugins.$
+M-bM-^\M-^T alpha is already at the latest version (1.2.3).$>>
+stderr<<>>
+[exit 0]
+$ claude plugin update nope
+stdout<<Checking for updates for plugin "nope"M-bM-^@M-&$>>
+stderr<<M-bM-^\M-^X Failed to update plugin "nope": Plugin "nope" is not installed$>>
+[exit 1]
+$ claude plugin details nope
+stdout<<Plugin "nope" not found. Run `claude plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.$>>
+stderr<<>>
+[exit 1]
+$ claude plugin uninstall nope
+stdout<<>>
+stderr<<M-bM-^\M-^X Failed to uninstall plugin "nope": Plugin "nope" not found in installed plugins$>>
+[exit 1]
+$ claude plugin marketplace update
+stdout<<Updating marketplaces...Anthropic Directory (built in) could not be refreshed and was skipped (see --debug)$
+M-bM-^\M-^T Successfully updated 1 marketplace$>>
+stderr<<>>
+[exit 0]
+$ claude plugin marketplace update localmk
+stdout<<Updating marketplace: localmk...Validating local marketplace$
+M-bM-^\M-^T Successfully updated marketplace: localmk$>>
+stderr<<>>
+[exit 0]
+$ claude plugin marketplace update nomk
+stdout<<Updating marketplace: nomk...$>>
+stderr<<M-bM-^\M-^X Failed to update marketplace(s): Marketplace 'nomk' not found. Available marketplaces: localmk, anthropic-plugin-directory$>>
+[exit 1]
+$ claude plugin marketplace remove nomk
+stdout<<>>
+stderr<<M-bM-^\M-^X Failed to remove marketplace: Marketplace 'nomk' not found$>>
+[exit 1]
+$ claude plugin uninstall gamma
+stdout<<M-bM-^\M-^T Successfully uninstalled plugin: gamma (scope: user)$>>
+stderr<<>>
+[exit 0]
+$ claude plugin uninstall alpha
+stdout<<M-bM-^\M-^T Successfully uninstalled plugin: alpha (scope: user)$>>
+stderr<<>>
+[exit 0]
+$ claude plugin uninstall alpha --keep-data
+stdout<<>>
+stderr<<M-bM-^\M-^X Failed to uninstall plugin "alpha": Plugin "alpha" not found in installed plugins$>>
+[exit 1]
+$ claude plugin marketplace remove localmk
+stdout<<M-bM-^\M-^T Successfully removed marketplace: localmk$>>
+stderr<<>>
+[exit 0]
+$ claude mcp add x -- /bin/true
+stdout<<Added stdio MCP server x with command: /bin/true to local config$
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]$>>
+stderr<<>>
+[exit 0]
+$ claude mcp add x -- /bin/true
+stdout<<>>
+stderr<<MCP server x already exists in local config$>>
+[exit 1]
+$ claude mcp get nope
+stdout<<>>
+stderr<<No MCP server named "nope". Configured servers: x$>>
+[exit 1]
+$ claude mcp remove nope
+stdout<<>>
+stderr<<No MCP server named "nope". Configured servers: x$>>
+[exit 1]
+$ claude mcp add-json j {bad
+stdout<<>>
+stderr<<Invalid configuration: not a JSON object. Check its quotes, commas and braces.$>>
+[exit 1]

@@ -61,7 +61,7 @@ func TestPluginOptionsCLI(t *testing.T) {
  "user_config":{"greeting":{"type":"string","title":"Greeting","required":true},"secret":{"type":"string","title":"Secret","sensitive":true,"required":true},"opt":{"type":"string","title":"Optional","default":"dflt"}}}`, "srv.py": ""}), 0o644)
 
 	inPlace := " — it loads in place from " + filepath.Join(mkt, "plugins", "optp") + ", so edits there take effect at the next session start or /reload-plugins\n"
-	already := "Installing plugin \"optp\"...\n✔ Plugin \"optp@optm\" is already installed (scope: user)" + inPlace
+	already := "Installing plugin \"optp@optm\"...✔ Plugin \"optp@optm\" is already installed (scope: user)" + inPlace
 	notApplied := "‼ Installed, but --config not applied: "
 	steps := []struct {
 		args  []string
@@ -69,8 +69,8 @@ func TestPluginOptionsCLI(t *testing.T) {
 		code  int
 		want  string
 	}{
-		{[]string{"marketplace", "add", mkt}, "", 0, "Adding marketplace…\n✔ Successfully added marketplace: optm (declared in user settings)\n"},
-		{[]string{"install", "optp@optm"}, "", 0, "Installing plugin \"optp\"...\n✔ Successfully installed plugin: optp@optm (scope: user)\n4 userConfig options not yet set (2 required) — run /plugin configure optp@optm in sxh, or pass --config KEY=VALUE.\n"},
+		{[]string{"marketplace", "add", mkt}, "", 0, "Adding marketplace…✔ Successfully added marketplace: optm (declared in user settings)\n"},
+		{[]string{"install", "optp@optm"}, "", 0, "Installing plugin \"optp@optm\"...✔ Successfully installed plugin: optp@optm (scope: user)\n4 userConfig options not yet set (2 required) — run /plugin configure optp@optm in sxh, or pass --config KEY=VALUE.\n"},
 		{[]string{"install", "optp@optm", "--config", "bogus=1"}, "", 0, already + notApplied + "--config key \"bogus\" isn't declared in this plugin's userConfig. Known keys: api_token, region, level, verbose.\n"},
 		{[]string{"install", "optp@optm", "--config", "level=abc"}, "", 0, already + notApplied + "--config level: \"abc\" is not a number\n"},
 		{[]string{"install", "optp@optm", "--config", "level=12"}, "", 0, already + notApplied + "--config validation failed: Level must be at most 9\n"},
@@ -79,8 +79,8 @@ func TestPluginOptionsCLI(t *testing.T) {
 		{[]string{"install", "optp@optm", "--config", "region="}, "", 0, already + notApplied + "--config region: value is empty. Omit the flag to leave \"region\" unset.\n"},
 		{[]string{"install", "optp@optm", "--config", "region=us", "--config", "verbose=true"}, "", 0, already + "Configuration saved.\n2 userConfig options not yet set (1 required) — run /plugin configure optp@optm in sxh, or pass --config KEY=VALUE.\n"},
 		{[]string{"install", "optp@optm", "--config", "api_token=sekret1"}, "", 0, already + "Configuration saved.\n1 userConfig option not yet set — run /plugin configure optp@optm in sxh, or pass --config KEY=VALUE.\n"},
-		{[]string{"install", "optp@optm", "--config", "region=us", "--json"}, "", 0, `{"command":"install","outcome":"ok","plugin":"optp","scope":"user","message":"Plugin \"optp@optm\" is already installed (scope: user) — it loads in place from ` + filepath.Join(mkt, "plugins", "optp") + `, so edits there take effect at the next session start or /reload-plugins\nConfiguration saved.","configApplied":true}` + "\n"},
-		{[]string{"install", "plain@optm", "--config", "a=1"}, "", 0, "Installing plugin \"plain\"...\n✔ Successfully installed plugin: plain@optm (scope: user)\n" + notApplied + "--config was given but plugin \"plain@optm\" declares no userConfig options.\n"},
+		{[]string{"install", "optp@optm", "--config", "region=us", "--json"}, "", 0, `{"command":"install","outcome":"ok","plugin":"optp@optm","pluginId":"optp@optm","scope":"user","message":"Plugin \"optp@optm\" is already installed (scope: user) — it loads in place from ` + filepath.Join(mkt, "plugins", "optp") + `, so edits there take effect at the next session start or /reload-plugins\nConfiguration saved.","installedVersion":"1.0.0","availableVersion":"1.0.0","configApplied":true}` + "\n"},
+		{[]string{"install", "plain@optm", "--config", "a=1"}, "", 0, "Installing plugin \"plain@optm\"...✔ Successfully installed plugin: plain@optm (scope: user)\n" + notApplied + "--config was given but plugin \"plain@optm\" declares no userConfig options.\n"},
 		{[]string{"configure", "optp@optm"}, "", 0, "Options for optp (optp@optm):\n  > api_token — API token (required, sensitive, set)\n  > region — Region (required, set)\n  > level — Level (optional, not set)\n  > verbose — Verbose (optional, set)\n\nSet values with /plugin configure <plugin> in sxh, or pipe a JSON object to `sxh plugin configure <plugin> --values-stdin`.\n"},
 		{[]string{"configure", "optp"}, "", 1, "No installed plugin has the id \"optp\". Use its full id (name@marketplace), as `sxh plugin list` shows it.\n"},
 		{[]string{"configure", "plain@optm"}, "", 0, "plain (plain@optm) has no options to set.\n"},
@@ -93,9 +93,9 @@ func TestPluginOptionsCLI(t *testing.T) {
 		{[]string{"configure", "optp@optm", "--values-stdin"}, `{"verbose":"maybe"}`, 1, "Failed to save configuration: Verbose must be true or false (or 1/0, yes/no, on/off).\n"},
 		{[]string{"configure", "optp@optm", "--values-stdin"}, `{"level":"x"}`, 1, "Failed to save configuration: Level: It takes a number between 1 and 9.\n"},
 		{[]string{"configure", "optp@optm", "--values-stdin"}, `{"region":"a\nb"}`, 1, "Failed to save configuration: Region must be a single line.\n"},
-		{[]string{"install", "mbp@optm", "--config", "greeting=hi"}, "", 0, "Installing plugin \"mbp\"...\n✔ Successfully installed plugin: mbp@optm (scope: user)\nConfiguration saved.\nMCP server \"bunsrv\" needs configuration before it can start: set bunsrv.secret with --config KEY=VALUE, or in sxh run /plugin, select \"mbp\" in the Installed tab, and choose Configure.\n"},
-		{[]string{"install", "mbp@optm", "--config", "bunsrv.secret=s3", "--config", "bunsrv.nope=1"}, "", 0, "Installing plugin \"mbp\"...\n✔ Plugin \"mbp@optm\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "mbp") + ", so edits there take effect at the next session start or /reload-plugins\n" + notApplied + "--config key \"bunsrv.nope\" isn't declared in this plugin's userConfig or by its bundled MCP servers. Known keys: bunsrv.greeting, bunsrv.secret, bunsrv.opt.\n"},
-		{[]string{"install", "mbp@optm", "--config", "bunsrv.secret=s3"}, "", 0, "Installing plugin \"mbp\"...\n✔ Plugin \"mbp@optm\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "mbp") + ", so edits there take effect at the next session start or /reload-plugins\nConfiguration saved.\n"},
+		{[]string{"install", "mbp@optm", "--config", "greeting=hi"}, "", 0, "Installing plugin \"mbp@optm\"...✔ Successfully installed plugin: mbp@optm (scope: user)\nConfiguration saved.\nMCP server \"bunsrv\" needs configuration before it can start: set bunsrv.secret with --config KEY=VALUE, or in sxh run /plugin, select \"mbp\" in the Installed tab, and choose Configure.\n"},
+		{[]string{"install", "mbp@optm", "--config", "bunsrv.secret=s3", "--config", "bunsrv.nope=1"}, "", 0, "Installing plugin \"mbp@optm\"...✔ Plugin \"mbp@optm\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "mbp") + ", so edits there take effect at the next session start or /reload-plugins\n" + notApplied + "--config key \"bunsrv.nope\" isn't declared in this plugin's userConfig or by its bundled MCP servers. Known keys: bunsrv.greeting, bunsrv.secret, bunsrv.opt.\n"},
+		{[]string{"install", "mbp@optm", "--config", "bunsrv.secret=s3"}, "", 0, "Installing plugin \"mbp@optm\"...✔ Plugin \"mbp@optm\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "mbp") + ", so edits there take effect at the next session start or /reload-plugins\nConfiguration saved.\n"},
 		{[]string{"configure", "mbp@optm"}, "", 0, "mbp (mbp@optm) has no options to set.\n"},
 	}
 	for _, s := range steps {

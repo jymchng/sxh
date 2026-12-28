@@ -136,6 +136,26 @@ var knownManifestKeys = map[string]bool{
 	"types": true, "engines": true, "userConfig": true, "network": true,
 }
 
+func hasFinding(list []Finding, path string) bool {
+	for _, f := range list {
+		if f.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
+// hasComponentFolders reports whether a folder without a manifest holds
+// plugin parts in their default places.
+func hasComponentFolders(dir string) bool {
+	for _, n := range []string{"skills", "agents", "commands", "hooks"} {
+		if st, err := os.Stat(filepath.Join(dir, n)); err == nil && st.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 // Validate inspects a plugin directory without enabling anything and
 // reports every component, executable and referenced network host, with
 // Claude Code 2.1.353's checks (validate_cc.go, validate_contents.go,
@@ -149,14 +169,28 @@ func Validate(dir string) (r Report) {
 	}
 	defer r.finish()
 	st, err := os.Stat(dir)
-	if err != nil || !st.IsDir() {
+	if err != nil {
+		// Claude Code 2.1.358 (live).
+		r.ManifestFile = dir
+		r.ManifestErrors = append(r.ManifestErrors, Finding{Path: "file", Message: "File not found: " + dir})
+		return r
+	}
+	if !st.IsDir() {
 		r.ManifestErrors = append(r.ManifestErrors, Finding{Message: fmt.Sprintf("%s is not a directory", dir)})
 		return r
 	}
 	mp, err := findManifest(dir)
 	if err != nil {
 		// Claude Code: a folder with no plugin.json has its components
-		// and the plugin directory's checks validated.
+		// and the plugin directory's checks validated. A folder with
+		// none of the component folders is refused (2.1.358, live: a
+		// folder holding only "cmds/"; which folders count was not
+		// measured beyond skills, agents, commands and hooks together).
+		if !hasComponentFolders(dir) {
+			r.ManifestFile = dir
+			r.ManifestErrors = append(r.ManifestErrors, Finding{Path: "directory", Message: "No manifest found in directory. Expected .claude-plugin/marketplace.json or .claude-plugin/plugin.json"})
+			return r
+		}
 		r.NoManifest = true
 		r.Contents = append(r.Contents, contentChecks(dir)...)
 		r.Directory = directoryNoManifest(dir)
@@ -174,7 +208,8 @@ func Validate(dir string) (r Report) {
 		if json.Unmarshal(raw, &top) != nil {
 			r.ManifestErrors = append(r.ManifestErrors, Finding{Path: "json", Message: "Invalid JSON syntax: " + jsonSyntaxMessage(raw, err)})
 		} else {
-			r.ManifestErrors = append(r.ManifestErrors, Finding{Message: "Invalid input: expected object, received " + zodType(raw)})
+			// Claude Code 2.1.358 (live).
+			r.ManifestErrors = append(r.ManifestErrors, Finding{Path: "root", Message: "manifest must be an object"})
 		}
 		return r
 	}
@@ -257,6 +292,7 @@ func Validate(dir string) (r Report) {
 		case missing[prob]:
 		case hooksFile["hooks"] && strings.HasPrefix(prob, "hooks: "):
 		case hooksFile["mcp"] && strings.HasPrefix(prob, "mcpServers: "):
+		case strings.HasPrefix(prob, "mcpServers: ") && hasFinding(schema, "mcpServers"):
 		case strings.Contains(prob, "Missing environment variables: user_config."):
 			// Options are filled in when the plugin loads.
 		default:

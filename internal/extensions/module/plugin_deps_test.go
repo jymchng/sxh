@@ -37,7 +37,7 @@ func TestPluginDependencyLoadCheck(t *testing.T) {
 	}}
 	var msgs []string
 	kept := dropUnsatisfied(snap, []*plugins.Plugin{snap.plugins[0].p}, func(path, msg string) { msgs = append(msgs, msg) })
-	if len(kept) != 0 || snap.plugins[0].status != StatusUnsatisfied || len(msgs) != 1 || msgs[0] != `Dependency "b" is not installed` || snap.pluginErrors != 1 {
+	if len(kept) != 0 || snap.plugins[0].status != StatusUnsatisfied || len(msgs) != 1 || msgs[0] != "Dependency \"b\" is not installed — run `sxh plugin install b`, or check that its marketplace is added" || snap.pluginErrors != 1 {
 		t.Fatalf("kept %v status %s msgs %v", kept, snap.plugins[0].status, msgs)
 	}
 }
