@@ -212,6 +212,9 @@ func init() {
 			if m == nil {
 				return nil
 			}
+			// The record shows the line as typed (Claude Code 2.1.358,
+			// live: "❯ /scroll-speed foo"); the arguments do nothing.
+			feature[scrollArgs](m, "scroll-speed.args").args = strings.TrimSpace(args)
 			return m.openScrollSpeed()
 		},
 	})
@@ -239,8 +242,11 @@ func (m *Model) openScrollSpeed() tea.Cmd {
 	}))
 }
 
+// scrollArgs are the arguments /scroll-speed was typed with.
+type scrollArgs struct{ args string }
+
 func (m *Model) scrollOut(text string) tea.Cmd {
-	return m.record("scroll-speed", "", text, recUser, toastFallback(text, 6*time.Second))
+	return m.record("scroll-speed", feature[scrollArgs](m, "scroll-speed.args").args, text, recUser, toastFallback(text, 6*time.Second))
 }
 
 func (m *Model) scrollSpeedDone(d scrollspeed.Done) tea.Cmd {

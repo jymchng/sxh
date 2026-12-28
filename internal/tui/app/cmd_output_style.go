@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"slices"
 	"strings"
 	"time"
@@ -71,7 +72,15 @@ func (m *Model) setOutputStyle(name, args string) tea.Cmd {
 		toast = "Cleared the output style (default) · applies from the next turn"
 	}
 	return m.configureThen(map[string]any{"output_style": name}, func(m *Model) tea.Cmd {
-		return m.record("output-style", args, "Output style set to "+kit.Clean(name), recUser, toastFallback(toast, 5*time.Second))
+		// Claude Code 2.1.358 (live, OWN-122) saves the typed style as
+		// outputStyle in the project's settings.local.json, "default"
+		// too, as the /config row does.
+		var save tea.Cmd
+		if m.o.Prefs != nil {
+			save = m.setPrefs(prefs.Change{Pref: prefs.OutputStyle, Value: name})
+		}
+		return tea.Batch(save,
+			m.record("output-style", args, "Output style set to "+kit.Clean(name), recUser, toastFallback(toast, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := "Couldn't save output style: " + errText(err)
 		return m.record("output-style", args, text, recUser, toastFallback(text, 6*time.Second))

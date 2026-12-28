@@ -8,6 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // familyModels is model.list of an anthropic provider that serves Claude
@@ -128,4 +130,52 @@ func TestStatusModelRow(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(familyModels), append([]string{"model_switch"}, recFeatures...)...)
 	f.command("/status")
 	f.mustContain("Model:", "claude-opus-5-6")
+}
+
+// Claude Code 2.1.358, live (OWN-122): "/output-style Concise" saves
+// outputStyle in the project's settings.local.json.
+func TestOutputStyleArgumentIsSaved(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("output_style.list", map[string]any{
+			"styles":  []map[string]any{{"name": "default", "source": "builtin"}, {"name": "Concise", "source": "builtin"}},
+			"current": "default",
+		})
+	}), append([]string{"output_styles"}, recFeatures...)...)
+	f.command("/output-style Concise")
+	wantRecord(t, f, "output-style", "Concise", "Output style set to Concise", "", false)
+	if got := f.m.prefs.String(prefs.OutputStyle); got != "Concise" {
+		t.Fatalf("outputStyle = %q", got)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): an "Unknown command" row stays
+// where it was written; what comes later is under it.
+func TestUnknownCommandNoticeKeepsItsPlace(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.command("/zzznope")
+	f.command("/zzzother")
+	t0 := f.clock.Now()
+	msg := func(id, typ string, seq int64, text string) state.Event {
+		e := f.ev("message.created", map[string]any{"item_id": id, "turn_id": "turn-1", "type": typ})
+		e.Item = item(id, "turn-1", typ, seq, map[string]any{"text": text})
+		e.Item.CreatedAt = t0
+		return e
+	}
+	f.turnStarted("turn-1", "go")
+	f.emit(msg("u-1", state.ItemUser, 1, "go"), msg("a-1", state.ItemAssistant, 2, "a later prompt"))
+	scr := f.screen()
+	a, b, c := strings.Index(scr, "Unknown command: /zzznope"), strings.Index(scr, "Unknown command: /zzzother"), strings.Index(scr, "a later prompt")
+	if a < 0 || b < a || c < b {
+		t.Fatalf("order %d %d %d:\n%s", a, b, c, scr)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): /autocompact saves the window
+// under the model a family alias stands for.
+func TestAutocompactKeyOfAlias(t *testing.T) {
+	s := state.New()
+	state.SetModelCatalog(s, []state.ModelInfo{{Provider: "anthropic", Model: "sonnet", Resolved: "claude-sonnet-5-6", Aliases: []string{"sonnet"}}}, "anthropic", "sonnet")
+	if got := acModelKey(s, ""); got != "claude-sonnet-5-6" {
+		t.Fatalf("key %q", got)
+	}
 }

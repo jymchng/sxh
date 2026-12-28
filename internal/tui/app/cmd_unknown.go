@@ -122,9 +122,13 @@ func init() {
 // commandNotice adds Claude Code's notice row to the transcript. It is a
 // row of this client only: nothing is sent to the daemon or the model.
 func (m *Model) commandNotice(text string) {
-	var seq int64
-	if items := m.s.Items(); len(items) > 0 {
-		seq = items[len(items)-1].Seq
+	// The row stays where it was written: it takes the highest sequence
+	// so far (items without one are kept last, and an earlier notice of
+	// an empty session is such an item), 1 in an empty session, so what
+	// comes later is drawn under it, as in Claude Code (2.1.358, live).
+	seq := int64(1)
+	for _, it := range m.s.Items() {
+		seq = max(seq, it.Seq)
 	}
 	content, _ := json.Marshal(map[string]string{"text": text, "subtype": itemCommandNotice})
 	it := state.Item{ID: "command-notice-" + newQueryID(), SessionID: m.sid(), Type: state.ItemSystem,

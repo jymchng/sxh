@@ -5,8 +5,8 @@
 ────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────
-  ! for shell mode · needs user_shell
-  / for commands
-  @ for file paths · needs workspace_fi…
-  /btw for side question · needs side_q…
-  shift+← to select text
+  / for     esc twice to   ctrl+shift+
+  commands  clear input    _ to undo
+  shift+←   shift+tab to   ctrl+z to
+  to        cycle modes    suspend
+  select    ctrl+o to see  ctrl+s to
