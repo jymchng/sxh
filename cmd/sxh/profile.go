@@ -526,6 +526,33 @@ func (f *launchFlags) warnSkippedRules(ctx context.Context, link daemonlink.Link
 // keeps the deny and ask rules alone. flagValue is --settings as given
 // (its entries are named as Claude Code names them).
 func writeSkippedEntries(w io.Writer, entries []skippedEntry, guardsOnly bool, flagValue string) {
+	// Claude Code's order: the sources as they come, and in each the
+	// allow rules, then deny, then ask (live: --settings with deny and
+	// ask rules, a user file with all three).
+	rank := func(path string) int {
+		switch path {
+		case "permissions.allow":
+			return 0
+		case "permissions.deny":
+			return 1
+		case "permissions.ask":
+			return 2
+		}
+		return 3
+	}
+	first := map[string]int{}
+	for i, e := range entries {
+		if _, ok := first[e.File]; !ok {
+			first[e.File] = i
+		}
+	}
+	entries = append([]skippedEntry(nil), entries...)
+	sort.SliceStable(entries, func(a, b int) bool {
+		if fa, fb := first[entries[a].File], first[entries[b].File]; fa != fb {
+			return fa < fb
+		}
+		return rank(entries[a].Path) < rank(entries[b].Path)
+	})
 	var lines []string
 	for _, e := range entries {
 		if e.Severity != "warning" {
