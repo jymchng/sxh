@@ -49,6 +49,22 @@ func NoteKeySource(ctx context.Context, s KeySource) {
 	}
 }
 
+type keyHelperFailureKey struct{}
+
+// WithKeyHelperFailure returns ctx with fn, which is told when the
+// apiKeyHelper of a request under ctx failed (the text after Claude
+// Code's "apiKeyHelper failed: ").
+func WithKeyHelperFailure(ctx context.Context, fn func(msg string)) context.Context {
+	return context.WithValue(ctx, keyHelperFailureKey{}, fn)
+}
+
+func noteKeyHelperFailure(ctx context.Context, err error) {
+	slog.Warn("apiKeyHelper failed: " + err.Error())
+	if fn, ok := ctx.Value(keyHelperFailureKey{}).(func(string)); ok && fn != nil {
+		fn(err.Error())
+	}
+}
+
 // SendWithKey sends the request build makes for a key. A key from the
 // environment (static) is used when there is one, as Claude Code prefers
 // ANTHROPIC_API_KEY to apiKeyHelper; otherwise the key comes from the
@@ -58,6 +74,24 @@ func NoteKeySource(ctx context.Context, s KeySource) {
 // key again before it fails (Claude Code's "Invalid API key · Fix
 // external API key").
 func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
+	if hopts.BearerHelper != nil {
+		inner := build
+		build = func(k string) (*http.Request, error) {
+			req, err := inner(k)
+			if err != nil || req == nil || req.Header.Get("Authorization") != "" {
+				return req, err
+			}
+			// The helper's key is kept between requests (its TTL), so
+			// this runs the command only when the key is due.
+			token, herr := hopts.BearerHelper(ctx, false)
+			if herr != nil {
+				noteKeyHelperFailure(ctx, herr)
+				token = ""
+			}
+			req.Header.Set("Authorization", strings.TrimSpace("Bearer "+token))
+			return req, nil
+		}
+	}
 	if hopts.HeaderHelper != nil {
 		inner := build
 		var extra http.Header
@@ -155,6 +189,7 @@ func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 				// missing key.
 				noKey, k, key = nk, "", nil
 			} else {
+				noteKeyHelperFailure(ctx, err)
 				return nil, fmt.Errorf("apiKeyHelper failed: %w", err)
 			}
 		}

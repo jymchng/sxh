@@ -144,6 +144,19 @@ func (t *transcriptMode) leave() {
 	m.ti.leftAt = m.now
 }
 
+// Interrupt is Ctrl+C in transcript mode (Claude Code 2.1.358, live):
+// one press leaves it, turn running or not, and the turn goes on. In
+// the search field it ends the search.
+func (t *transcriptMode) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
+	if t.searching {
+		t.searching, t.building, t.enterPending = false, false, false
+		t.m.tr.Search(t.prevQuery)
+		return true, nil
+	}
+	t.leave()
+	return true, nil
+}
+
 // swallow drops a navigation letter typed right after leaving transcript
 // mode (the CC pitfall in TERM-08).
 func (m *Model) swallow(msg tea.KeyPressMsg) bool {
@@ -197,10 +210,8 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 			m.tr.ClearSelection()
 			return true, nil
 		}
-		if key == "esc" && m.tr.Query() != "" {
-			m.tr.Search("")
-			return true, nil
-		}
+		// A kept search does not hold Esc back: Claude Code 2.1.358
+		// (live) leaves the detailed transcript at once.
 		t.leave()
 	case keymap.TranscriptScrollUp:
 		m.tr.ScrollBy(-1)
@@ -384,10 +395,15 @@ func (t *transcriptMode) View(env dialogs.Env, w, h int) []string {
 	if len(tail) > h/2 {
 		tail = nil
 	}
-	transH := max(h-1-len(bottom)-len(tail), 1)
+	// One empty row stays between the transcript and the rule (Claude
+	// Code 2.1.358, live: under the last row of a long conversation).
+	transH := max(h-2-len(bottom)-len(tail), 1)
 	o := m.trOptions()
-	o.Detailed, o.ShowAll, o.Focus = true, t.showAll, false
+	o.Detailed, o.ShowAll, o.Focus, o.NoJumpPill = true, t.showAll, false, true
 	rows := m.tr.View(m.s, w, transH, o)
+	if h-1-len(bottom)-len(tail) > transH {
+		rows = append(rows, "")
+	}
 	out := append(append(append(rows, tail...), rule), bottom...)
 	return layout.Fit(out, w, h)
 }
@@ -418,6 +434,11 @@ func (t *transcriptMode) footer(w int) string {
 		prefix = "working"
 	}
 	status := m.toasts.Current(m.now)
+	if status != "" && status == effortState(m).displayed {
+		// The effort notice belongs to the row above the prompt: Claude
+		// Code 2.1.358 (live) keeps `verbose` here while it is due.
+		status = ""
+	}
 	cur, total := 0, 0
 	q := m.tr.Query()
 	if q != "" {
@@ -526,7 +547,9 @@ func (t *transcriptMode) searchRow(w int) string {
 	}
 	right := strings.Join(parts, " "+m.g.Sep+" ")
 	q := term.Sanitize(string(t.query), term.Inline)
-	room := max(w-2-term.Width(right)-4, 1)
+	// Claude Code 2.1.358 (live): `⌕ ` before the field.
+	mark := m.g.Search + " "
+	room := max(w-2-term.Width(mark)-term.Width(right)-4, 1)
 	var input string
 	if q == "" {
 		ph := []rune(searchPlaceholder)
@@ -541,7 +564,7 @@ func (t *transcriptMode) searchRow(w int) string {
 		}
 		input = m.th.Render(theme.TextStrong, q) + theme.Spec{Reverse: true}.Render(" ")
 	}
-	left := "  " + input
+	left := "  " + mark + input
 	if right == "" {
 		return left
 	}

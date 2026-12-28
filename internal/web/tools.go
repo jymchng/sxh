@@ -79,7 +79,10 @@ func (t *FetchTool) Validate(_ context.Context, input json.RawMessage) string {
 	if len(in.URL) > MaxURLLength {
 		return fmt.Sprintf("url: URL is longer than %d characters", MaxURLLength)
 	}
-	if u, err := url.Parse(in.URL); err != nil || u.Scheme == "" || u.Host == "" {
+	// A file: URL without a host parses (JavaScript's URL takes it): it
+	// passes this check and fails the fetch's own as plain "Invalid
+	// URL" (Claude Code 2.1.358, live, parity scenario oddtools step 30).
+	if u, err := url.Parse(in.URL); err != nil || u.Scheme == "" || (u.Host == "" && u.Scheme != "file") {
 		return fmt.Sprintf("Error: Invalid URL %q. The URL provided could not be parsed.", in.URL)
 	}
 	if in.Offset != nil && *in.Offset < 0 {

@@ -434,7 +434,11 @@ func (p *Picker) syncLevel() {
 	}
 }
 
-func (p *Picker) ID() string                   { return ID }
+func (p *Picker) ID() string { return ID }
+
+// AgainWord: Claude Code 2.1.358's picker reads "esc to cancel" and
+// "ctrl+c again to close" (live).
+func (p *Picker) AgainWord() (string, bool)    { return "close", false }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
 func (p *Picker) Contexts() []keymap.Context {

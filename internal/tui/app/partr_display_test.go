@@ -57,7 +57,7 @@ func TestBackgroundHintOnScreen(t *testing.T) {
 	f.advance(2 * time.Second)
 	// The command folds into a group (REND-24): the hint follows the
 	// group's "$ <command>" line, as Claude Code draws it outside the row.
-	if scr := f.screen(); !strings.Contains(scr, "  ⎿  $ sleep 20 (2s)") || strings.Contains(scr, "run in background") {
+	if scr := f.screen(); !strings.Contains(scr, "  ⎿  $ sleep 20\n") || strings.Contains(scr, "(2s)") || strings.Contains(scr, "run in background") {
 		t.Fatalf("at 2 s:\n%s", scr)
 	}
 	f.advance(time.Second)

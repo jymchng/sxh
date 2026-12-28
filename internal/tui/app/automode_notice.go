@@ -68,6 +68,14 @@ func (m *Model) autoModeEntryNotice() tea.Cmd {
 	if m.s.PermissionMode() != "auto" || m.autoOptedIn() || m.prefs.Bool(prefs.SeenAutoDefaultNotice, false) {
 		return nil
 	}
+	if m.o.ModeFromFlag {
+		// Auto mode was asked for, it is not the default at work:
+		// Claude Code 2.1.358 (live, OWN-122) shows no notice with
+		// --permission-mode auto and shows it with no flag. The notice
+		// is not recorded as seen (what Claude Code records then was
+		// not seen).
+		return nil
+	}
 	st.show = true
 	m.syncHeader()
 	return m.setPref(prefs.SeenAutoDefaultNotice, true)

@@ -63,3 +63,16 @@ func TestAutoModeSwitchShowsNoNotice(t *testing.T) {
 		t.Fatalf("%d transcript items after the switch", n)
 	}
 }
+
+// Claude Code 2.1.358 (live, OWN-122): started with --permission-mode
+// auto the header has no notice; with no flag it has. sxh showed it in
+// both.
+func TestAutoModeNoticeNotWithTheFlag(t *testing.T) {
+	f := autoFixture(t, "auto", func(f *fixture) { f.m.o.ModeFromFlag = true })
+	if s := f.screen(); strings.Contains(s, "Auto mode is now") || strings.Contains(s, "Auto mode lets sxh") {
+		t.Fatalf("a notice with --permission-mode auto:\n%s", s)
+	}
+	if f.m.prefs.Bool(prefs.SeenAutoDefaultNotice, false) {
+		t.Fatal("recorded as seen")
+	}
+}

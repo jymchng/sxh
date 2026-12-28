@@ -261,7 +261,50 @@ func decodeInto(raw json.RawMessage, dst any, path string) error {
 	dec := json.NewDecoder(bytes.NewReader(tagged))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field != "" {
+			// "sandbox.enabled: must be true or false, not a string"
+			// instead of the decoder's words about Go types.
+			return fmt.Errorf("%s.%s: must be %s, not %s", path, te.Field, kindWords(te.Type), jsonWords(te.Value))
+		}
 		return fmt.Errorf("%s: %s", path, strings.TrimPrefix(err.Error(), "json: "))
 	}
 	return nil
+}
+
+// kindWords names what a setting of Go type t takes, for a person.
+func kindWords(t reflect.Type) string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return "true or false"
+	case reflect.String:
+		return "a string"
+	case reflect.Slice, reflect.Array:
+		return "a list"
+	case reflect.Map, reflect.Struct:
+		return "an object"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return "a number"
+	}
+	return "a " + t.String()
+}
+
+// jsonWords names the kind of JSON value the decoder met.
+func jsonWords(v string) string {
+	switch v {
+	case "array":
+		return "a list"
+	case "object":
+		return "an object"
+	case "bool":
+		return "true or false"
+	case "string", "number":
+		return "a " + v
+	}
+	return v
 }

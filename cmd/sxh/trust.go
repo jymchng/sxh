@@ -46,14 +46,16 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		fmt.Fprintf(stderr, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
 	}
-	trusted, err := app.RunTrust(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info, colorOptions(tcaps)...)
+	trusted, status, err := app.RunTrustStatus(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info, colorOptions(tcaps)...)
 	if err != nil {
 		fmt.Fprintln(stderr, "sxh: trust prompt:", err)
 		return false, exitError
 	}
 	if !trusted {
+		// Claude Code 2.1.358 (live): 1 after "No, exit" and after
+		// Ctrl+C twice, 0 after Esc.
 		fmt.Fprint(stderr, trustRefused)
-		return false, exitOK
+		return false, status
 	}
 	return true, exitOK
 }
@@ -69,7 +71,8 @@ func demoMode() bool { return envx.Get("IS_DEMO") != "" }
 
 // trustRefused is what Claude Code 2.1.341 writes to standard error
 // after "No, exit" or Esc (live, captures/cc-2.1.341/slash-mz/cc-trust-*), with
-// sxh's name; the exit status is 0.
+// sxh's name; the exit status was 0 for both, and in 2.1.358 it is 1
+// after "No, exit" and 0 after Esc (app.RunTrustStatus).
 const trustRefused = "\nsxh didn't start because this folder isn't trusted.\nRun sxh again and choose Yes, or run it in another folder.\n"
 
 // trustLine returns where the linear interface reads the trust answer

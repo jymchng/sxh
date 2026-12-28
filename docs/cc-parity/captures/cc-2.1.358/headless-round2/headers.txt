@@ -1,0 +1,10 @@
+## {"apiKeyHelper":"echo helper-key-value"}
+/v1/messages?beta=true auth='Bearer helper-key-value' key='<env key>'
+## {"apiKeyHelper":"exit 3"}
+/v1/messages?beta=true auth='Bearer' key='<env key>'
+## {}
+/v1/messages?beta=true auth=None key='<env key>'
+## helper, no env key
+/v1/messages?beta=true auth='Bearer helper-key-value' key='helper-key-value'
+/v1/messages?beta=true auth='Bearer helper-key-value' key='helper-key-value'
+/v1/messages?beta=true auth='Bearer helper-key-value' key='helper-key-value'

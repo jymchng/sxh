@@ -124,7 +124,7 @@ func TestPurgeProject(t *testing.T) {
 	if err := purge(context.Background(), p, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Purge plan for /w/app:", "  dir:    " + l.Project(proj) + "\n           project transcripts (.jsonl) and memory/\n",
+	for _, want := range []string{"Purge plan for /w/app:", "  dir:    " + l.Project(proj) + "\n           project transcripts (.jsonl)\n",
 		"  dir:    " + l.Tasks("s1") + "\n           tasks for session s1\n", "  filter: " + l.History() + "\n", "  config: projects[\"/w/app\"]\n           project entry in ", "file edit history for session s1", "1 prompt(s) typed in this project", `projects["/w/app"]`, "Dry run: 5 item(s) would be deleted."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("plan lacks %q:\n%s", want, out.String())
@@ -133,14 +133,17 @@ func TestPurgeProject(t *testing.T) {
 	// Declined: nothing deleted.
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj)
-	must(purge(context.Background(), p, strings.NewReader("n\n"), &out))
-	if !strings.Contains(out.String(), "Stopped. Nothing was deleted.") || !exists(l.Project(proj)) {
-		t.Fatalf("declined purge: %s", out.String())
+	// Claude Code 2.1.358: "item(s)" in the question; the refusal goes
+	// to stderr with status 1.
+	err := purge(context.Background(), p, strings.NewReader("n\n"), &out)
+	if err == nil || err.Error() != "Stopped. Nothing was deleted." || report(io.Discard, err) != 1 || !exists(l.Project(proj)) ||
+		!strings.HasSuffix(out.String(), "Delete 5 item(s) for /w/app from this computer? This can't be undone. [y/N] ") {
+		t.Fatalf("declined purge: %v\n%s", err, out.String())
 	}
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj, "-y")
 	must(purge(context.Background(), p, strings.NewReader(""), &out))
-	if !strings.Contains(out.String(), "Deleted:\n  session task lists\n  session file edit history\n  project transcripts (.jsonl) and memory/\n  project entry in ") ||
+	if !strings.Contains(out.String(), "Deleted:\n  session task lists\n  session file edit history\n  project transcripts (.jsonl)\n  project entry in ") ||
 		!strings.Contains(out.String(), "  1 prompt(s) typed in this project\nPurged 5 items for /w/app.") {
 		t.Fatalf("purge: %s", out.String())
 	}
@@ -230,12 +233,18 @@ func TestInstallAndUpdate(t *testing.T) {
 	bad = true
 	_ = os.Remove(filepath.Join(dir, "sxh"))
 	p, _ := run(t, installCommand(), "latest")
-	if err := installRun(&out, p); err == nil || !strings.Contains(err.Error(), "checksum mismatch") || exists(filepath.Join(dir, "sxh")) {
+	if err := installDo(&out, p); err == nil || !strings.Contains(err.Error(), "checksum mismatch") || exists(filepath.Join(dir, "sxh")) {
 		t.Fatalf("bad checksum: %v", err)
 	}
+	// Claude Code 2.1.358: a failure is printed on stdout under a
+	// heading, with status 1 and nothing on stderr.
 	p, _ = run(t, installCommand(), "nonsense")
-	if err := installRun(&out, p); err == nil || !strings.Contains(err.Error(), "Invalid version") {
-		t.Fatalf("bad target: %v", err)
+	out.Reset()
+	err := installRun(&out, p)
+	var stderr bytes.Buffer
+	if code := report(&stderr, err); code != 1 || stderr.Len() != 0 ||
+		out.String() != "\nChecking installation…\n✘ Couldn't install sxh\n\nInvalid channel: nonsense. Use 'latest' or 'stable'\n\n\nTry running with --force to override checks\n" {
+		t.Fatalf("bad target (exit %d, stderr %q): %q", code, stderr.String(), out.String())
 	}
 	if !newer("0.1.10", "0.1.9") || newer("0.1.9", "0.1.9") || newer("0.1.8", "0.1.9") {
 		t.Error("newer")
@@ -317,7 +326,7 @@ func TestPurgeLinkedAndUnreadableFolders(t *testing.T) {
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj, "-y")
 	err := purge(context.Background(), p, strings.NewReader(""), &out)
-	want := "Couldn't delete 1 item:\n  project transcripts (.jsonl) and memory/\n    " + l.Project(proj) +
+	want := "Couldn't delete 1 item:\n  project transcripts (.jsonl)\n    " + l.Project(proj) +
 		" is a link, so it was left. Another project may use the folder behind it. Delete only what this project saved there, then remove the link if this message stays."
 	if err == nil || err.Error() != want {
 		t.Fatalf("linked folder: %v", err)
@@ -368,7 +377,7 @@ func TestPurgeLinkedAndUnreadableFolders(t *testing.T) {
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj, "-y")
 	err = purge(context.Background(), p, strings.NewReader(""), &out)
-	if err == nil || err.Error() != "Couldn't delete 1 item:\n  project transcripts (.jsonl) and memory/\n    "+why {
+	if err == nil || err.Error() != "Couldn't delete 1 item:\n  project transcripts (.jsonl)\n    "+why {
 		t.Fatalf("unreadable folder: %v", err)
 	}
 	if !strings.Contains(out.String(), "Deleted:\n  1 prompt(s) typed in this project\n") {
