@@ -1,5 +1,54 @@
 # Changelog
 
+## v0.1.124 — 2026-12-29 — closer to Claude Code 2.1.358
+
+- sxh was run side by side with Claude Code 2.1.358, and most of the differences found are fixed in this version.
+
+### Permissions
+
+- Fixed: a session started from the agents view ran in the default mode (auto, unless you changed it) whatever mode the view showed. It now starts in the view's mode: manual stays manual.
+- A compound Bash command (`make test && make install`) runs without asking when each of its commands only reads or has its own allow rule. A deny or ask rule on any one part, a variable, a redirection to a file or a `cd` still makes it ask.
+- The second answer of a Bash prompt names what it saves, for example "Yes, and allow access to /etc and make test * commands".
+- A command that starts a background job always asks, also when it only reads.
+- A skill is named by its folder; the `name` in its file is a display name and also works. Deny and ask rules and `skillOverrides` on either name cover the skill.
+- A subagent whose `tools` list cannot be read gets no tools, instead of all of them.
+
+### Terminal
+
+- 24-bit colours in terminals that have them, Claude Code's own colours in all themes, and code highlighted as Claude Code does in 17 languages. `FORCE_COLOR` and `NO_COLOR` follow its rules.
+- The spinner, diffs, permission prompts, rewind and resume screens, `/context`, `/usage`, `/status`, `/permissions` and the detailed transcript are drawn as in Claude Code.
+- `/export` writes the conversation as it is drawn. An MCP tool's image is shown as an `[Image]` row with the file it was saved to.
+- A model that is retired, will be soon, or is not recognized is named under the header. Claude Opus 4 and 4.1 run as the latest Opus; `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1` keeps them.
+
+### Agents and sessions
+
+- The agents view names each session's state, filters with `a:`, `n:` and `s:`, and keeps a slash command sent to a session until it can run.
+- `sxh attach` starts the daemon when none runs, and `sxh agents --json` lists stored sessions after a reboot.
+- `sxh -w <name>` used again returns to the worktree made for that name.
+- Long results of subagents are saved to a file and the model is given its beginning.
+- Compaction keeps your last exchange after the summary.
+
+### Print mode and SDK (`sxh -p`)
+
+- Hooks, limits, launch warnings, the `init` message and the result's counts match Claude Code. `--max-budget-usd` says when it cannot be enforced because the model has no configured price.
+- An interrupt from an SDK is answered before the turn's last lines.
+- A `--disallowedTools` rule that cannot be read is told on stderr with every output format.
+- `CLAUDE_CODE_RETRY_GROUP_HEADER=1` gives a request and its retries one id; `CLAUDE_CODE_ENABLE_CHAPTERS=1` offers the `MarkChapter` tool.
+
+### MCP, plugins and commands
+
+- An MCP server that ends during a session is started again, a call that runs past its time limit says so, binary resources are saved to a file, and the model is told which servers failed to connect.
+- `sxh mcp` and `sxh plugin` print Claude Code's messages and JSON; a plugin's manifest is checked before it is installed. Output styles may be in subfolders.
+- Protocol: the `tool_call` item of a Bash call says whether it only reads (`only_reads`, feature `tool_call_only_reads`).
+- `sxh purge` lists projects and items and tells what it will delete. With `--all` it keeps shared files when a project's folder cannot be read. `sxh doctor` shows the install method and update channel.
+
+### Fixed
+
+- `sxh -p` no longer ends with "sxh-daemon connection lost" when an MCP server never answers: the run waits for the server's start limit and then answers.
+- Keys in an MCP server's URL are removed from its error messages.
+- An API key from `apiKeyHelper` is also sent as a bearer token, and its failures are shown.
+- A `model` setting of the wrong type no longer stops the daemon.
+
 ## v0.1.123 — 2026-12-25 — keys show at once at the start
 
 - A key typed as soon as sxh appears now shows at once: about 25 ms instead of 110 ms in `sxh` and 230 ms or more in `sxh agents` (300 sessions). What the daemon answers at the start is applied together, behind any waiting key, and drawn in one frame.
