@@ -312,11 +312,12 @@ func TestJobStateOfASessionThatFailedBeforeStart(t *testing.T) {
 }
 
 // OWN-122: a fork's history is copied after its session.created, so its
-// first state.json said "no prompt yet" (blocked) and nothing wrote it
-// again: a branch left behind with /branch sat under Needs input as
+// first state.json could say "no prompt yet" (blocked) and nothing wrote
+// it again: a branch left behind with /branch sat under Needs input as
 // `answer question`, `sxh agents --json` called it waiting for input,
-// and the footer of other sessions counted it as an agent. Its state is
-// that of the last turn it was given: done.
+// and the footer of other sessions counted it as an agent. The
+// session.forked event, appended with the copied history, writes the
+// state again: that of the last turn the fork was given.
 func TestJobStateOfAForkIsItsLastCopiedTurn(t *testing.T) {
 	e := setup(t, nil)
 	e.status(t)
@@ -332,4 +333,18 @@ func TestJobStateOfAForkIsItsLastCopiedTurn(t *testing.T) {
 	e.sid = fork.ID
 	defer func() { e.sid = src }()
 	e.jobIs(t, "a fork nothing ran in", map[string]string{"state": "done", "tempo": "idle"})
+
+	// The file as session.created wrote it when the history was not
+	// copied yet (the order the daemon had when it was seen live).
+	path := filepath.Join(e.m.Layout().Job(runtimedir.SessionShort(fork.ID)), "state.json")
+	js := e.jobFile(t)
+	js["state"], js["tempo"] = "blocked", "blocked"
+	b, _ := json.Marshal(js)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.m.OnEvent(ctx(t), "session.forked", fork.ID)
+	if js := e.jobFile(t); js["state"] != "done" || js["tempo"] != "idle" {
+		t.Fatalf("after session.forked: %v", js)
+	}
 }
