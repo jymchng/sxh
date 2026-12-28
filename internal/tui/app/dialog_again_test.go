@@ -5,9 +5,14 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 func lastRow(screen string) string {
@@ -149,5 +154,57 @@ func TestCtrlCLeavesTranscriptMode(t *testing.T) {
 	f.key("ctrl+c")
 	if f.m.inTranscriptMode() || strings.Contains(f.screen(), "again to exit") {
 		t.Fatalf("after ctrl+c:\n%s", f.screen())
+	}
+}
+
+// The trust question at the start (Claude Code 2.1.358, live): the
+// first Ctrl+C or Ctrl+D reads "ctrl+c again to exit" in place of the
+// key row and the second ends the launch with status 1; "No, exit"
+// ends it with 1 and Esc with 0. sxh left at the first Ctrl+C, with 0
+// for all.
+func TestTrustQuestionCtrlCAndStatus(t *testing.T) {
+	newModel := func() *trustModel {
+		return &trustModel{o: TrustOptions{Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Keys: keymap.Default()},
+			d: dialogs.NewTrust(dialogs.TrustInfo{Path: "/w/calc", Required: true}, ""), w: 80, h: 24}
+	}
+	run := func(m *trustModel, cmd tea.Cmd) {
+		for cmd != nil {
+			msg := cmd()
+			if _, ok := msg.(tea.QuitMsg); ok {
+				return
+			}
+			_, cmd = m.Update(msg)
+		}
+	}
+	for _, key := range []string{"ctrl+c", "ctrl+d"} {
+		m := newModel()
+		if got := lastRow(m.View().Content); got != "enter to confirm · esc to cancel" {
+			t.Fatalf("key row %q", got)
+		}
+		m.Update(keyMsg(key))
+		if got := lastRow(m.View().Content); got != key+" again to exit" || m.done {
+			t.Fatalf("%s: row %q, done %v", key, got, m.done)
+		}
+		m.Update(trustAgainOverMsg{at: m.againAt})
+		if got := lastRow(m.View().Content); got != "enter to confirm · esc to cancel" {
+			t.Fatalf("%s: row after the window %q", key, got)
+		}
+		m.Update(keyMsg(key))
+		m.Update(keyMsg(key))
+		if !m.done || m.trusted || m.status != 1 {
+			t.Fatalf("%s twice: done %v trusted %v status %d", key, m.done, m.trusted, m.status)
+		}
+	}
+	m := newModel()
+	_, cmd := m.Update(keyMsg("enter")) // No, exit
+	run(m, cmd)
+	if !m.done || m.trusted || m.status != 1 {
+		t.Fatalf("No, exit: done %v trusted %v status %d", m.done, m.trusted, m.status)
+	}
+	m = newModel()
+	_, cmd = m.Update(keyMsg("esc"))
+	run(m, cmd)
+	if !m.done || m.trusted || m.status != 0 {
+		t.Fatalf("esc: done %v trusted %v status %d", m.done, m.trusted, m.status)
 	}
 }
