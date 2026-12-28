@@ -1,0 +1,26 @@
+Where cache_control sits in the messages of each request of the main conversation of one print run
+(nine tool rounds; ENABLE_TOOL_SEARCH=false). Each mark: <message index><role letter>.<block>/<blocks>:<block type>.
+go-base: no flags. go-full: every boolean and number flag of the signed-in account; the group test
+puts the difference on tengu_basalt_spur=true. sxh 0.1.123 gives the go-base column.
+
+go-base
+   2 messages: 1s.0/1:text
+   4 messages: 3u.1/2:tool_result
+   6 messages: 5u.0/1:tool_result
+   8 messages: 7u.2/3:tool_result
+  10 messages: 9u.1/2:tool_result
+  13 messages: 12s.0/1:text
+  16 messages: 15s.0/1:text
+  18 messages: 17u.1/2:text
+  20 messages: 19u.0/1:text
+go-full
+   2 messages: 1s.0/1:text
+   4 messages: 2a.1/2:tool_use  3u.1/2:tool_result
+   6 messages: 4a.0/1:tool_use  5u.0/1:tool_result
+   8 messages: 6a.2/3:tool_use  7u.2/3:tool_result
+  10 messages: 8a.1/2:tool_use  9u.1/2:tool_result
+  13 messages: 10a.0/1:tool_use  12s.0/1:text
+  15 messages: 13a.1/2:tool_use  14u.1/2:tool_result
+  17 messages: 15a.0/1:tool_use  16u.1/2:text
+  19 messages: 17a.0/1:text  18u.0/1:text
+  21 messages: 19a.0/1:text  20u.0/1:text

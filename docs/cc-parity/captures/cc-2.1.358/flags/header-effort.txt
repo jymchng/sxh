@@ -1,0 +1,50 @@
+=== tengu_eager_garden alone (run eg) against no flag (eg0): the screen after each step
+--- after high, flag on
+▝▜██████▀  Opus 5.6 with high effort · API Usage Billing
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after high, flag off
+▝▜██████▀  Opus 5.6 with high effort · API Usage Billing
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after high-later, flag on
+▝▜██████▀  Opus 5.6 with high effort · API Usage Billing
+     testing and documentation
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after high-later, flag off
+▝▜██████▀  Opus 5.6 with high effort · API Usage Billing
+     testing and documentation
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after auto, flag on
+▝▜██████▀  Opus 5.6 with medium effort · API Usage Billing
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after auto, flag off
+▝▜██████▀  Opus 5.6 · API Usage Billing
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- after haiku, flag on
+▝▜██████▘    Haiku 5.5 with medium effort · API Usage Billing
+                                                                                        ◐ medium · ultracode · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────── ultracode ─
+--- after haiku, flag off
+▝▜██████▘    Haiku 5.5 · API Usage Billing
+                                                                                        ◐ medium · ultracode · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────── ultracode ─
+--- start, flag on
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with medium effort · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/sxh-own122-flags/runs/t1/work
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "refactor <filepath>"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+--- start, flag off
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/sxh-own122-flags/runs/t0/work
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
