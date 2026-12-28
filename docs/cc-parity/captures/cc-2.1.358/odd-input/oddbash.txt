@@ -1,0 +1,143 @@
+exit cc=0 sxh=0; results cc=57 sxh=57
+=== 0 Bash {"command": "echo out; echo err >&2; exit 3"} SAME
+ERR Exit code 3
+out
+err
+=== 1 Bash {"command": "exit 0"} SAME
+(Bash completed with no output)
+=== 2 Bash {"command": "echo only-err >&2"} SAME
+only-err
+=== 3 Bash {"command": "false"} SAME
+ERR Exit code 1
+=== 4 Bash {"command": ""} SAME
+(Bash completed with no output)
+=== 5 Bash {"command": "   "} SAME
+(Bash completed with no output)
+=== 6 Bash {"command": "sleep 3", "timeout": 500} DIFF
+--cc : Command did not complete within its 1s timeout and was moved to the background (ID: bcumndgc2). Output is being written to: /tmp/X/-home-xxxxxxxxx--cache-sxh-own122-headless-parity-runs-claude-code-oddbash-stream-json-ws/b0aae5d3-1d93-4e8d-98cd-06aa4955372b/tasks/bcumndgc2.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+--sxh: Command did not complete within its 1s timeout and was moved to the background (ID: prc_8fd7045292bfc0a404ca533c). Output is being written to: <home>/.sxh/procs/prc_8fd7045292bfc0a404ca533c.log. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+=== 7 Bash {"command": "echo hi", "timeout": 700000} SAME
+hi
+=== 8 Bash {"command": "echo hi", "timeout": 0} SAME
+hi
+=== 9 Bash {"command": "echo hi", "timeout": -5} SAME
+hi
+=== 10 Bash {"command": "echo hi", "timeout": 1000} SAME
+hi
+=== 11 Bash {"command": "kill -9 $$"} SAME
+ERR Exit code 1
+=== 12 Bash {"command": "kill -TERM $$"} SAME
+ERR Exit code 144
+=== 13 Bash {"command": "exit 130"} SAME
+ERR Exit code 130
+=== 14 Bash {"command": "printf 'no newline'"} SAME
+no newline
+=== 15 Bash {"command": "printf '\\n\\n\\nlead and trail\\n\\n\\n'"} SAME
+lead and trail
+=== 16 Bash {"command": "printf 'a\\r\\nb\\r\\n'"} SAME
+a
+b
+=== 17 Bash {"command": "printf '\\033[31mred\\033[0m\\n'"} SAME
+[31mred[0m
+=== 18 Bash {"command": "printf 'caf\\xe9\\n'"} SAME
+caf�
+=== 19 Bash {"command": "printf 'tab\\tsep\\n'"} SAME
+tab	sep
+=== 20 Bash {"command": "cd sub && pwd"} SAME
+<ws>/sub
+=== 21 Bash {"command": "pwd"} SAME
+<ws>/sub
+=== 22 Bash {"command": "export FOO=bar; echo set"} SAME
+set
+=== 23 Bash {"command": "echo \"[$FOO]\""} SAME
+[]
+=== 24 Bash {"command": "cd /tmp && pwd"} SAME
+/tmp
+Shell cwd was reset to <ws>
+=== 25 Bash {"command": "pwd"} SAME
+<ws>
+=== 26 Bash {"command": "nosuchcommand-xyz"} SAME
+ERR Exit code 127
+/bin/bash: line 1: nosuchcommand-xyz: command not found
+=== 27 Bash {"command": "echo $0; echo $SHELL; echo $-"} SAME
+/bin/bash
+/bin/bash
+hBc
+=== 28 Bash {"command": "echo $CLAUDECODE $CLAUDE_CODE_ENTRYPOINT; echo $TERM; echo $PAGER $GIT_EDITOR"} SAME
+1 sdk-cli
+xterm-256color
+true
+=== 29 Bash {"command": "cat"} SAME
+(Bash completed with no output)
+=== 30 Bash {"command": "read x; echo \"[$x]\""} SAME
+[]
+=== 31 Bash {"command": "tty; test -t 0 && echo in-tty; test -t 1 && echo out-tty; echo end"} SAME
+not a tty
+end
+=== 32 Bash {"command": "echo one\necho two"} SAME
+one
+two
+=== 33 Bash {"command": "echo 'unterminated"} SAME
+ERR Exit code 2
+/bin/bash: eval: line 1: unexpected EOF while looking for matching `''
+=== 34 Bash {"command": "for i in 1 2 3; do echo $i; done | tac"} SAME
+3
+2
+1
+=== 35 Bash {"command": "echo hi", "description": 5} SAME
+ERR <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `description` type is expected as `string` but provided as `number`</tool_use_error>
+=== 36 Bash {"command": "echo hi", "run_in_background": false} SAME
+hi
+=== 37 Bash {"command": "echo hi", "bogus": true} SAME
+ERR <tool_use_error>InputValidationError: Bash failed due to the following issue:
+An unexpected parameter `bogus` was provided</tool_use_error>
+=== 38 Bash {} SAME
+ERR <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The required parameter `command` is missing</tool_use_error>
+=== 39 Bash {"command": 5} SAME
+ERR <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `command` type is expected as `string` but provided as `number`</tool_use_error>
+=== 40 Bash {"command": ["echo", "hi"]} SAME
+ERR <tool_use_error>InputValidationError: Bash failed due to the following issue:
+The parameter `command` type is expected as `string` but provided as `array`</tool_use_error>
+=== 41 Bash {"command": "seq 1 3 | head -1; echo ${PIPESTATUS[*]}"} SAME
+1
+0 0
+=== 42 Bash {"command": "yes | head -c 100000 | wc -c"} SAME
+100000
+=== 43 Bash {"command": "ulimit -n; umask"} SAME
+524288
+0002
+=== 44 Bash {"command": "alias ll='ls -l'; type ll"} SAME
+ll is aliased to `ls -l'
+=== 45 Bash {"command": "ll notes.txt | wc -l"} SAME
+/bin/bash: line 1: ll: command not found
+0
+=== 46 Bash {"command": "f() { echo fn; }; f"} SAME
+fn
+=== 47 Bash {"command": "f"} SAME
+ERR Exit code 127
+/bin/bash: line 1: f: command not found
+=== 48 Bash {"command": "echo $PWD; echo $OLDPWD"} SAME
+<ws>
+=== 49 Bash {"command": "exec 2>&1; echo merged >&2"} SAME
+merged
+=== 50 Bash {"command": "exit 1 # nothing"} SAME
+ERR Exit code 1
+=== 51 Bash {"command": "true; (exit 7)"} SAME
+ERR Exit code 7
+=== 52 Bash {"command": "sleep 0.2 & echo started"} DIFF
+--cc : ERR This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it.
+--sxh: started
+=== 53 Bash {"command": "wait; echo waited"} SAME
+waited
+=== 54 Bash {"command": "echo é ✓ 日本"} SAME
+é ✓ 日本
+=== 55 Bash {"command": "printf '%s\\n' {1..3}"} SAME
+1
+2
+3
+=== 56 Bash {"command": "cat <<'EOF'\nheredoc $HOME\nEOF"} SAME
+heredoc $HOME
+differences: 2

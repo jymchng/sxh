@@ -1,0 +1,69 @@
+##### oddsettings_add-dirs-string.json
+##### oddsettings_add-dirs.json
+##### oddsettings_allow-badrule.json
+##### oddsettings_allow-bash.json
+##### oddsettings_allow-colon.json
+##### oddsettings_allow-empty-rule.json
+##### oddsettings_allow-lower.json
+##### oddsettings_allow-rule.json
+##### oddsettings_allow-string.json
+##### oddsettings_allow-unknown-tool.json
+##### oddsettings_apikeyhelper-fails.json
+  -err: apiKeyHelper failed: exited 3
+  -out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"tool_input": {"command": "ls /tmp >/dev/null && echo listed"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"file_path": "<ws>/notes.txt", "new_string": "beta", "old_string": "alpha", "replace_all": false}, "tool_name": "Edit", "to
+  +out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"tool_input": {"command": "ls /tmp >/dev/null && echo listed"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"file_path": "<ws>/notes.txt", "new_string": "beta", "old_string": "alpha", "replace_all": false}, "tool_name": "Edit", "to
+##### oddsettings_apikeyhelper.json
+##### oddsettings_ask-bash.json
+##### oddsettings_cleanup-negative.json
+##### oddsettings_cleanup-string.json
+##### oddsettings_coauthor-false.json
+##### oddsettings_deny-path.json
+##### oddsettings_deny-read.json
+##### oddsettings_disable-hooks-string.json
+##### oddsettings_edit-rule.json
+##### oddsettings_effort-bogus.json
+##### oddsettings_effort-high.json
+##### oddsettings_empty.json
+##### oddsettings_env-flag-settings.json
+##### oddsettings_env-list.json
+##### oddsettings_env-null.json
+##### oddsettings_env-number.json
+##### oddsettings_env.json
+##### oddsettings_flag-settings-deny.json
+##### oddsettings_flag-settings-merge.json
+##### oddsettings_flag-wins.json
+##### oddsettings_hooks-null.json
+##### oddsettings_language.json
+##### oddsettings_mcp-enable.json
+##### oddsettings_mode-accept.json
+##### oddsettings_mode-bogus.json
+##### oddsettings_mode-dontask.json
+##### oddsettings_mode-number.json
+##### oddsettings_mode-plan.json
+  -err: Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:45951, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is refused. To run these actions, switch to another permission mode. To use auto mode, use a sxh model and ask whoever runs 127.0.0.1:45951 to pass sxh's server-side safety check through: https://code.sxh.com/docs/en/llm-gateway-protocol#feature-pass-through
+  -err: Error: Auto mode could not check some actions sxh tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]
+  -out: {"api_error_status": null, "errors": ["Auto mode could not check some actions sxh tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]"], "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": true, "num_turns": 6, "permission_denials": [{"auto_mode_unchecked": "no_check_in_session", "tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"auto_mode_unchecked": "no_check_in_s
+  +err: Error: Auto mode could not check some actions sxh tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]
+  +out: {"api_error_status": null, "errors": ["Auto mode could not check some actions sxh tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]"], "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": true, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"auto_mode_unchecked": "no_verdict", "tool_input": {"command": "ls /tmp >/dev/nu
+##### oddsettings_model-number.json
+##### oddsettings_model-unknown.json
+  -err: [sxh-code:unrecognized_model] {"model":"no-such-model","query_source":"sdk"}
+  -out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"tool_input": {"command": "ls /tmp >/dev/null && echo listed"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"file_path": "<ws>/notes.txt", "new_string": "beta", "old_string": "alpha", "replace_all": false}, "tool_name": "Edit", "to
+  +out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"tool_input": {"command": "ls /tmp >/dev/null && echo listed"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"file_path": "<ws>/notes.txt", "new_string": "beta", "old_string": "alpha", "replace_all": false}, "tool_name": "Edit", "to
+##### oddsettings_model.json
+##### oddsettings_output-style-unknown.json
+##### oddsettings_perm-list.json
+##### oddsettings_perm-unknown-key.json
+##### oddsettings_plugins-list.json
+##### oddsettings_sandbox-bad.json
+  -exit=0
+  -out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 6, "permission_denials": [{"tool_input": {"command": "echo ${FOO:-unset} one"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"content": "n\n", "file_path": "<ws>/new.txt"}, "tool_name": "Write", "tool_use_id": "<tu>"}, {"tool_input": {"command": "ls /tmp >/dev/null && echo listed"}, "tool_name": "Bash", "tool_use_id": "<tu>"}, {"tool_input": {"file_path": "<ws>/notes.txt", "new_string": "beta", "old_string": "alpha", "replace_all": false}, "tool_name": "Edit", "to
+  +exit=1
+  +err: sxh: sxh-daemon exited during start-up
+  +err: See <home>/.sxh/daemon.log
+##### oddsettings_schema-key.json
+##### oddsettings_sources-none.json
+##### oddsettings_sources-project.json
+##### oddsettings_statusline-bad.json
+##### oddsettings_thinking-string.json
+##### oddsettings_unknown-key.json

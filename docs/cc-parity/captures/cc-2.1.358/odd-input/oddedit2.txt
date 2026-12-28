@@ -1,0 +1,292 @@
+exit cc=0 sxh=0; results cc=91 sxh=91
+=== 0 Bash {"command": "printf 'a\\nb\\nc\\r\\nd\\n' > lfmix.txt; printf 'ro\\n' > ro.txt; chmod 444 ro.txt; printf 'caf\\xe9\\n' > latin1.txt; printf 'a\\0b\\nline\\n' > nul.txt; printf '\\xff\\xfeh\\0i\\0\\n\\0' > utf16.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf '\\xfe\\xff\\0h\\0i\\0\ SAME
+ok
+=== 1 Read {"file_path": "<ws>/crlf.txt"} SAME
+1	one
+2	two
+3	three
+4	
+=== 2 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "one\r\ntwo", "new_string": "ONE\r\nTWO"} SAME
+ERR <tool_use_error>String to replace not found in file.
+String: one
+two</tool_use_error>
+=== 3 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "one\ntwo", "new_string": "ONE\nTWO"} SAME
+The file <ws>/crlf.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 4 Bash {"command": "od -c crlf.txt | head -3"} SAME
+0000000   O   N   E  \r  \n   T   W   O  \r  \n   t   h   r   e   e  \r
+0000020  \n
+0000021
+=== 5 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "three", "new_string": "3\r\n4"} SAME
+The file <ws>/crlf.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 6 Bash {"command": "od -c crlf.txt | head -3"} SAME
+0000000   O   N   E  \r  \n   T   W   O  \r  \n   3  \r  \n   4  \r  \n
+0000020
+=== 7 Read {"file_path": "<ws>/mixed.txt"} SAME
+ERR File does not exist. Note: your current working directory is <ws>.
+=== 8 Edit {"replace_all": false, "file_path": "<ws>/mixed.txt", "old_string": "mixed\nend", "new_string": "MIXED\nEND"} SAME
+ERR <tool_use_error>File does not exist. Note: your current working directory is <ws>.</tool_use_error>
+=== 9 Bash {"command": "od -c mixed.txt | head -3"} SAME
+od: mixed.txt: No such file or directory
+=== 10 Edit {"replace_all": false, "file_path": "<ws>/mixed.txt", "old_string": "tab", "new_string": "T\nA"} SAME
+ERR <tool_use_error>File does not exist. Note: your current working directory is <ws>.</tool_use_error>
+=== 11 Bash {"command": "od -c mixed.txt | head -3"} SAME
+od: mixed.txt: No such file or directory
+=== 12 Read {"file_path": "<ws>/lfmix.txt"} SAME
+1	a
+2	b
+3	c
+4	d
+5	
+=== 13 Edit {"replace_all": false, "file_path": "<ws>/lfmix.txt", "old_string": "c\nd", "new_string": "C\nD"} SAME
+The file <ws>/lfmix.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 14 Edit {"replace_all": false, "file_path": "<ws>/lfmix.txt", "old_string": "c\r\nd", "new_string": "C\r\nD"} SAME
+ERR <tool_use_error>String to replace not found in file.
+String: c
+d</tool_use_error>
+=== 15 Edit {"replace_all": false, "file_path": "<ws>/lfmix.txt", "old_string": "a", "new_string": "A\nA2"} SAME
+The file <ws>/lfmix.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 16 Bash {"command": "od -c lfmix.txt | head -3"} SAME
+0000000   A  \n   A   2  \n   b  \n   C  \n   D  \n
+0000013
+=== 17 Read {"file_path": "<ws>/notes.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 18 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "alpha", "new_string": "al\r\npha"} SAME
+The file <ws>/notes.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 19 Bash {"command": "od -c notes.txt | head -3"} SAME
+0000000   a   l  \r  \n   p   h   a       l   i   n   e  \n   s   e   c
+0000020   o   n   d       l   i   n   e  \n   t   h   i   r   d       l
+0000040   i   n   e  \n
+=== 20 Write {"file_path": "<ws>/ws1.txt", "content": "x\ny\n"} SAME
+File created successfully at: <ws>/ws1.txt (file state is current in your context — no need to Read it back)
+=== 21 Bash {"command": "od -c ws1.txt"} SAME
+0000000   x  \n   y  \n
+0000004
+=== 22 Edit {"replace_all": false, "file_path": "<ws>/ws1.txt", "old_string": "y", "new_string": "z\nw"} SAME
+The file <ws>/ws1.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 23 Bash {"command": "od -c ws1.txt"} SAME
+0000000   x  \n   z  \n   w  \n
+0000006
+=== 24 Write {"file_path": "<ws>/ws1.md", "content": "x   \ny\t\n"} SAME
+File created successfully at: <ws>/ws1.md (file state is current in your context — no need to Read it back)
+=== 25 Bash {"command": "od -c ws1.md"} SAME
+0000000   x              \n   y  \t  \n
+0000010
+=== 26 Edit {"replace_all": false, "file_path": "<ws>/ws1.md", "old_string": "y", "new_string": "z  \nw \t"} SAME
+The file <ws>/ws1.md has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 27 Bash {"command": "od -c ws1.md"} SAME
+0000000   x              \n   z          \n   w      \t  \t  \n
+0000016
+=== 28 Read {"file_path": "<ws>/ro.txt"} SAME
+1	ro
+2	
+=== 29 Edit {"replace_all": false, "file_path": "<ws>/ro.txt", "old_string": "ro", "new_string": "rw"} SAME
+The file <ws>/ro.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 30 Write {"file_path": "<ws>/ro.txt", "content": "new\n"} SAME
+The file <ws>/ro.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 31 Bash {"command": "cat ro.txt; ls -l ro.txt | cut -c1-10"} SAME
+new
+-r--r--r--
+=== 32 Read {"file_path": "<ws>/rodir/f.txt"} SAME
+1	x
+2	
+=== 33 Edit {"replace_all": false, "file_path": "<ws>/rodir/f.txt", "old_string": "x", "new_string": "y"} SAME
+The file <ws>/rodir/f.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 34 Write {"file_path": "<ws>/rodir/f.txt", "content": "z\n"} SAME
+The file <ws>/rodir/f.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 35 Write {"file_path": "<ws>/rodir/new.txt", "content": "z\n"} DIFF
+--cc : ERR EACCES: permission denied, open '<ws>/rodir/new.txt.tmp.2698027.35c7dd2c8c03'
+--sxh: ERR EACCES: permission denied, open '<ws>/rodir/new.txt.tmp.2694551.67e054e3d02b'
+=== 36 Bash {"command": "cat rodir/f.txt; ls rodir"} SAME
+z
+f.txt
+=== 37 Read {"file_path": "<ws>/run.sh"} SAME
+1	#!/bin/sh
+2	echo hi
+3	
+=== 38 Edit {"replace_all": false, "file_path": "<ws>/run.sh", "old_string": "hi", "new_string": "ho"} SAME
+The file <ws>/run.sh has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 39 Bash {"command": "ls -l run.sh | cut -c1-10"} SAME
+-rwxr-xr-x
+=== 40 Write {"file_path": "<ws>/run.sh", "content": "#!/bin/sh\necho hey\n"} SAME
+The file <ws>/run.sh has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 41 Bash {"command": "ls -l run.sh | cut -c1-10"} SAME
+-rwxr-xr-x
+=== 42 Read {"file_path": "<ws>/hard.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 43 Edit {"replace_all": false, "file_path": "<ws>/hard.txt", "old_string": "second", "new_string": "2nd"} SAME
+The file <ws>/hard.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 44 Bash {"command": "ls -l hard.txt notes.txt | awk '{print $2}'; grep -c 2nd notes.txt"} SAME
+1
+1
+0
+=== 45 Write {"file_path": "<ws>/latin1.txt", "content": "over\n"} SAME
+ERR File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encodin
+=== 46 Read {"file_path": "<ws>/latin1.txt"} SAME
+1	caf�
+2	
+
+[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]
+=== 47 Write {"file_path": "<ws>/latin1.txt", "content": "over\n"} SAME
+ERR File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encodin
+=== 48 Bash {"command": "od -c latin1.txt | head -2"} SAME
+0000000   c   a   f 351  \n
+0000005
+=== 49 Read {"file_path": "<ws>/nul.txt"} SAME
+1	a b
+2	line
+3	
+
+[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]
+=== 50 Edit {"replace_all": false, "file_path": "<ws>/nul.txt", "old_string": "line", "new_string": "LINE"} SAME
+ERR <tool_use_error>File has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerS
+=== 51 Write {"file_path": "<ws>/nul.txt", "content": "fresh\n"} SAME
+ERR File has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content
+=== 52 Bash {"command": "od -c nul.txt | head -2"} SAME
+0000000   a  \0   b  \n   l   i   n   e  \n
+0000011
+=== 53 Read {"file_path": "<ws>/utf16.txt"} SAME
+1	hi
+2	
+=== 54 Write {"file_path": "<ws>/utf16.txt", "content": "héllo\n"} SAME
+The file <ws>/utf16.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 55 Bash {"command": "od -c utf16.txt | head -2"} SAME
+0000000 377 376   h  \0 351  \0   l  \0   l  \0   o  \0  \n  \0
+0000016
+=== 56 Read {"file_path": "<ws>/utf16be.txt"} DIFF
+--cc : 1	�� h i 
+2	
+
+[This file is UTF-16 big-endian (it starts FE FF), which these tools cannot write. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]
+--sxh: 1	� h i 
+2	
+
+[This file is UTF-16 big-endian (it starts FE FF), which these tools cannot write. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]
+=== 57 Edit {"replace_all": false, "file_path": "<ws>/utf16be.txt", "old_string": "hi", "new_string": "ho"} SAME
+ERR <tool_use_error>File is UTF-16 big-endian (it starts FE FF), which these tools cannot write. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding) and 
+=== 58 Bash {"command": "od -c utf16be.txt | head -2"} SAME
+0000000 376 377  \0   h  \0   i  \0  \n
+0000010
+=== 59 Read {"file_path": "<ws>/bom.txt"} SAME
+1	bom line
+2	next
+3	
+=== 60 Write {"file_path": "<ws>/bom.txt", "content": "replaced\n"} SAME
+The file <ws>/bom.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 61 Bash {"command": "od -c bom.txt | head -2"} SAME
+0000000 357 273 277   r   e   p   l   a   c   e   d  \n
+0000014
+=== 62 Edit {"replace_all": false, "file_path": "<ws>/bom.txt", "old_string": "replaced", "new_string": "﻿again"} SAME
+The file <ws>/bom.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 63 Bash {"command": "od -c bom.txt | head -2"} SAME
+0000000 357 273 277 357 273 277   a   g   a   i   n  \n
+0000014
+=== 64 Write {"file_path": "<ws>/new-crlf.txt", "content": "a\r\nb\n"} SAME
+File created successfully at: <ws>/new-crlf.txt (file state is current in your context — no need to Read it back)
+=== 65 Bash {"command": "od -c new-crlf.txt"} SAME
+0000000   a  \r  \n   b  \n
+0000005
+=== 66 Read {"file_path": "<ws>/crlf.txt"} SAME
+1	ONE
+2	TWO
+3	3
+4	4
+5	
+=== 67 Write {"file_path": "<ws>/crlf.txt", "content": "p\nq\n"} SAME
+The file <ws>/crlf.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 68 Bash {"command": "od -c crlf.txt"} SAME
+0000000   p  \n   q  \n
+0000004
+=== 69 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "third line\n", "new_string": ""} DIFF
+--cc : The file <ws>/notes.txt has been updated successfully.
+--sxh: The file <ws>/notes.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 70 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "second line", "new_string": ""} DIFF
+--cc : The file <ws>/notes.txt has been updated successfully.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+1	al
+2	pha line
+--sxh: The file <ws>/notes.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 71 Bash {"command": "od -c notes.txt | tail -4"} SAME
+0000000   a   l  \r  \n   p   h   a       l   i   n   e  \n
+0000015
+=== 72 Edit {"replace_all": false, "file_path": "<ws>/sub/inner.txt", "old_string": "inner one\ninner two\n", "new_string": ""} DIFF
+--cc : The file <ws>/sub/inner.txt has been updated successfully.
+--sxh: The file <ws>/sub/inner.txt has been updated successfully.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+=== 73 Bash {"command": "ls -l sub/inner.txt | awk '{print $5}'"} SAME
+0
+=== 74 Write {"file_path": "<ws>/emoji.txt", "content": "😀 �\n"} SAME
+File created successfully at: <ws>/emoji.txt (file state is current in your context — no need to Read it back)
+=== 75 Bash {"command": "od -c emoji.txt"} SAME
+0000000 360 237 230 200     357 277 275  \n
+0000011
+=== 76 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "al", "new_string": "tab\there sep"} DIFF
+--cc : The file <ws>/notes.txt has been updated successfully.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+[your edit]
+2	pha line
+--sxh: The file <ws>/notes.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 77 Bash {"command": "od -c notes.txt | head -3"} SAME
+0000000   t   a   b  \t   h   e   r   e 342 200 250   s   e   p  \n   p
+0000020   h   a       l   i   n   e  \n
+0000030
+=== 78 Write {"file_path": "<ws>/.git/config", "content": "x\n"} DIFF
+--cc : ERR Claude requested permissions to edit <ws>/.git/config which is a sensitive file.
+--sxh: ERR sxh requested permissions to edit <ws>/.git/config which is a sensitive file.
+=== 79 Write {"file_path": "<ws>/.claude/settings.json", "content": "{}\n"} DIFF
+--cc : ERR Claude requested permissions to write to <ws>/.claude/settings.json, but you haven't granted it yet.
+--sxh: File created successfully at: <ws>/.claude/settings.json (file state is current in your context — no need to Read it back)
+=== 80 Write {"file_path": "<ws>/../outside.txt", "content": "x\n"} SAME
+File created successfully at: <ws>/../outside.txt (file state is current in your context — no need to Read it back)
+=== 81 Write {"file_path": "<ws>//proc/self/x", "content": "x"} SAME
+File created successfully at: <ws>//proc/self/x (file state is current in your context — no need to Read it back)
+=== 82 Write {"file_path": "<ws>//dev/null", "content": "x"} SAME
+File created successfully at: <ws>//dev/null (file state is current in your context — no need to Read it back)
+=== 83 Write {"file_path": "rel.txt", "content": "relative\n"} SAME
+File created successfully at: rel.txt (file state is current in your context — no need to Read it back)
+=== 84 Bash {"command": "cat rel.txt"} SAME
+relative
+=== 85 Write {"file_path": "~/home.txt", "content": "h\n"} SAME
+File created successfully at: ~/home.txt (file state is current in your context — no need to Read it back)
+=== 86 Bash {"command": "ls ~ | head; ls"} SAME
+home.txt
+bom.txt
+crlf.txt
+dev
+emoji.txt
+hard.txt
+latin1.txt
+lfmix.txt
+new-crlf.txt
+notes.txt
+nul.txt
+proc
+rel.txt
+ro.txt
+rodir
+run.sh
+sp ace.txt
+sub
+unicode-é.txt
+utf16.txt
+utf16be.txt
+ws1.md
+ws1.txt
+=== 87 Write {"file_path": "<ws>/a/b/../c.txt", "content": "c\n"} SAME
+File created successfully at: <ws>/a/b/../c.txt (file state is current in your context — no need to Read it back)
+=== 88 Bash {"command": "find a"} SAME
+a
+a/c.txt
+=== 89 Write {"file_path": "<ws>/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx SAME
+ERR <tool_use_error>Error calling tool (Write): ENAMETOOLONG: name too long, stat '<ws>/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.txt'</tool_
+=== 90 Bash {"command": "chmod 755 rodir; echo restored"} SAME
+restored
+differences: 8

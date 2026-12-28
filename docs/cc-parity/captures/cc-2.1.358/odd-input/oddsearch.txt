@@ -1,0 +1,562 @@
+exit cc=0 sxh=0; results cc=74 sxh=74
+=== 0 Bash {"command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; pri SAME
+ok
+=== 1 Grep {"pattern": "alpha"} DIFF
+--cc : Found 8 files
+ignored.txt
+sub/deep/z.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+notes.txt
+we[ird].txt
+--sxh: Found 8 files
+notes.txt
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+=== 2 Grep {"pattern": "("} SAME
+ERR Search failed — ripgrep rejected the pattern, glob, or file type without searching:
+rg: regex parse error:
+    (?:()
+    ^
+error: unclosed group
+=== 3 Grep {"pattern": "alpha", "path": "<ws>/notes.txt"} SAME
+Found 1 file
+notes.txt
+=== 4 Grep {"pattern": "alpha", "path": "<ws>/nope"} SAME
+ERR Path does not exist: <ws>/nope. Note: your current working directory is <ws>.
+=== 5 Grep {"pattern": "alpha", "path": "sub"} SAME
+Found 1 file
+sub/deep/z.txt
+=== 6 Grep {"pattern": "alpha", "type": "bogus"} SAME
+ERR Search failed — ripgrep rejected the pattern, glob, or file type without searching:
+rg: unrecognized file type: bogus
+=== 7 Grep {"pattern": "alpha", "type": "go"} SAME
+Found 1 file
+a.go
+=== 8 Grep {"pattern": "alpha", "output_mode": "bogus"} SAME
+ERR <tool_use_error>InputValidationError: [
+  {
+    "code": "invalid_value",
+    "values": [
+      "content",
+      "files_with_matches",
+      "count"
+    ],
+    "path": [
+      "output_mode"
+    ],
+    "message": "Invalid option: expected one of \"content\"|\"files_with_matches\"|\"count\""
+  }
+]</tool_use_error>
+=== 9 Grep {"pattern": "alpha", "output_mode": "content"} SAME
+.hidden/h.txt:1:alpha hidden
+a.go:4:// alpha
+b.md:2:alpha beta
+ignored.txt:1:alpha ignored
+node_modules/m/x.js:1:alpha mod
+notes.txt:1:alpha line
+sub/deep/z.txt:1:zeta alpha
+we[ird].txt:1:alpha bracket
+=== 10 Grep {"pattern": "alpha", "output_mode": "count"} SAME
+.hidden/h.txt:1
+a.go:1
+b.md:1
+ignored.txt:1
+node_modules/m/x.js:1
+notes.txt:1
+sub/deep/z.txt:1
+we[ird].txt:1
+
+Found 8 total occurrences across 8 files.
+=== 11 Grep {"pattern": "alpha", "glob": "*.{go,md}"} SAME
+Found 2 files
+b.md
+a.go
+=== 12 Grep {"pattern": "alpha", "glob": "!*.go"} DIFF
+--cc : Found 7 files
+ignored.txt
+sub/deep/z.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+notes.txt
+we[ird].txt
+--sxh: Found 7 files
+notes.txt
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+=== 13 Grep {"pattern": "alpha", "glob": "sub/**"} SAME
+Found 1 file
+sub/deep/z.txt
+=== 14 Grep {"pattern": ""} DIFF
+--cc : Found 20 files
+mixed.txt
+utf16.txt
+nonl.txt
+long.txt
+bom.txt
+latin1.txt
+ignored.txt
+sub/deep/z.txt
+.gitignore
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+unicode-é.txt
+sp ace.txt
+sub/inner.txt
+crlf.txt
+notes.txt
+UP.TXT
+we[ird].txt
+--sxh: Found 20 files
+mixed.txt
+utf16.txt
+long.txt
+nonl.txt
+bom.txt
+latin1.txt
+sp ace.txt
+crlf.txt
+sub/inner.txt
+notes.txt
+UP.TXT
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+.gitignore
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+unicode-é.txt
+=== 15 Grep {"pattern": "alpha", "-i": true} DIFF
+--cc : Found 9 files
+ignored.txt
+sub/deep/z.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+notes.txt
+UP.TXT
+we[ird].txt
+--sxh: Found 9 files
+notes.txt
+UP.TXT
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+=== 16 Grep {"pattern": "alpha", "-i": "true", "output_mode": "content"} SAME
+.hidden/h.txt:1:alpha hidden
+UP.TXT:1:ALPHA upper
+a.go:3:func Alpha() {}
+a.go:4:// alpha
+b.md:1:# Alpha
+b.md:2:alpha beta
+ignored.txt:1:alpha ignored
+node_modules/m/x.js:1:alpha mod
+notes.txt:1:alpha line
+sub/deep/z.txt:1:zeta alpha
+we[ird].txt:1:alpha bracket
+=== 17 Grep {"pattern": "Alpha\\(\\)", "output_mode": "content"} SAME
+a.go:3:func Alpha() {}
+=== 18 Grep {"pattern": "alpha\\nalpha", "multiline": true, "output_mode": "content"} SAME
+No matches found
+=== 19 Grep {"pattern": "alpha", "output_mode": "content", "-n": false} SAME
+.hidden/h.txt:alpha hidden
+a.go:// alpha
+b.md:alpha beta
+ignored.txt:alpha ignored
+node_modules/m/x.js:alpha mod
+notes.txt:alpha line
+sub/deep/z.txt:zeta alpha
+we[ird].txt:alpha bracket
+=== 20 Grep {"pattern": "alpha", "output_mode": "content", "-A": 1, "-B": 1, "-C": 2} SAME
+.hidden/h.txt:1:alpha hidden
+--
+a.go-2-
+a.go-3-func Alpha() {}
+a.go:4:// alpha
+--
+b.md-1-# Alpha
+b.md:2:alpha beta
+--
+ignored.txt:1:alpha ignored
+--
+node_modules/m/x.js:1:alpha mod
+--
+notes.txt:1:alpha line
+notes.txt-2-second line
+notes.txt-3-third line
+--
+sub/deep/z.txt:1:zeta alpha
+--
+we[ird].txt:1:alpha bracket
+=== 21 Grep {"pattern": "alpha", "output_mode": "content", "head_limit": 2} SAME
+.hidden/h.txt:1:alpha hidden
+a.go:4:// alpha
+
+[Showing results with pagination = limit: 2]
+=== 22 Grep {"pattern": "alpha", "output_mode": "content", "head_limit": 2, "offset": 2} SAME
+b.md:2:alpha beta
+ignored.txt:1:alpha ignored
+
+[Showing results with pagination = limit: 2, offset: 2]
+=== 23 Grep {"pattern": "alpha", "head_limit": 0} DIFF
+--cc : Found 8 files
+ignored.txt
+sub/deep/z.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+notes.txt
+we[ird].txt
+--sxh: Found 8 files
+notes.txt
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+=== 24 Grep {"pattern": "alpha", "head_limit": -1} SAME
+ERR <tool_use_error>head_limit must be a whole number of 0 or more, got -1. Pass 0 for unlimited.</tool_use_error>
+=== 25 Grep {"pattern": "alpha", "offset": 100} SAME
+No entries at this offset. [Showing results with pagination = offset: 100]
+=== 26 Grep {"pattern": "x{5000}", "output_mode": "content"} SAME
+long.txt:1:[Omitted long matching line]
+=== 27 Grep {"pattern": "xxxx", "output_mode": "content", "path": "<ws>/long.txt"} SAME
+1:[Omitted long matching line]
+=== 28 Grep {"pattern": "(?<=a)lpha", "output_mode": "content"} SAME
+ERR Search failed — ripgrep rejected the pattern, glob, or file type without searching:
+rg: regex parse error:
+    (?:(?<=a)lpha)
+       ^^^^
+error: look-around, including look-ahead and look-behind, is not supported
+
+PCRE2 cannot be turned on here: write the pattern without backreferences and look-around.
+=== 29 Grep {"pattern": "\\bline\\b", "output_mode": "content", "path": "<ws>/crlf.txt"} SAME
+No matches found
+=== 30 Grep {"pattern": "caf", "output_mode": "content"} SAME
+latin1.txt:1:caf� au lait
+=== 31 Grep {"pattern": "a", "output_mode": "content", "path": "<ws>/nul.txt"} SAME
+binary file matches (found "\0" byte around offset 1)
+=== 32 Grep {"pattern": "h", "output_mode": "content", "path": "<ws>/utf16.txt"} SAME
+1:hi
+=== 33 Grep {"pattern": "secret"} SAME
+No files found
+=== 34 Grep {"pattern": "alpha", "path": "<ws>/link.txt", "output_mode": "content"} SAME
+1:alpha line
+=== 35 Grep {"pattern": "inner", "path": "<ws>/linkdir"} SAME
+Found 1 file
+linkdir/inner.txt
+=== 36 Grep {"pattern": "-v"} SAME
+No files found
+=== 37 Grep {"pattern": "--files"} SAME
+No files found
+=== 38 Grep {"pattern": "alpha", "output_mode": "content", "-o": true} SAME
+.hidden/h.txt:1:alpha
+a.go:4:alpha
+b.md:2:alpha
+ignored.txt:1:alpha
+node_modules/m/x.js:1:alpha
+notes.txt:1:alpha
+sub/deep/z.txt:1:alpha
+we[ird].txt:1:alpha
+=== 39 Grep {"pattern": "[[:alpha:]]+ line", "output_mode": "content", "path": "<ws>/notes.txt"} SAME
+1:alpha line
+2:second line
+3:third line
+=== 40 Grep {} SAME
+ERR <tool_use_error>InputValidationError: Grep failed due to the following issue:
+The required parameter `pattern` is missing</tool_use_error>
+=== 41 Grep {"pattern": 5} SAME
+ERR <tool_use_error>InputValidationError: Grep failed due to the following issue:
+The parameter `pattern` type is expected as `string` but provided as `number`</tool_use_error>
+=== 42 Grep {"pattern": "alpha", "bogus": 1} SAME
+ERR <tool_use_error>InputValidationError: Grep failed due to the following issue:
+An unexpected parameter `bogus` was provided</tool_use_error>
+=== 43 Grep {"pattern": "alpha", "path": ""} DIFF
+--cc : Found 8 files
+ignored.txt
+sub/deep/z.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+notes.txt
+we[ird].txt
+--sxh: Found 8 files
+notes.txt
+we[ird].txt
+sub/deep/z.txt
+ignored.txt
+node_modules/m/x.js
+.hidden/h.txt
+b.md
+a.go
+=== 44 Glob {"pattern": "*.txt"} DIFF
+--cc : we[ird].txt
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+unicode-é.txt
+.hidden/h.txt
+sub/deep/z.txt
+ignored.txt
+bom.txt
+nul.txt
+latin1.txt
+long.txt
+nonl.txt
+locked.txt
+utf16.txt
+mixed.txt
+empty.txt
+--sxh: unicode-é.txt
+.hidden/h.txt
+ignored.txt
+sub/deep/z.txt
+we[ird].txt
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+bom.txt
+latin1.txt
+nul.txt
+locked.txt
+long.txt
+nonl.txt
+empty.txt
+mixed.txt
+utf16.txt
+=== 45 Glob {"pattern": "**/*.txt"} DIFF
+--cc : we[ird].txt
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+unicode-é.txt
+.hidden/h.txt
+sub/deep/z.txt
+ignored.txt
+bom.txt
+nul.txt
+latin1.txt
+long.txt
+nonl.txt
+locked.txt
+utf16.txt
+mixed.txt
+empty.txt
+--sxh: unicode-é.txt
+.hidden/h.txt
+ignored.txt
+sub/deep/z.txt
+we[ird].txt
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+bom.txt
+latin1.txt
+nul.txt
+locked.txt
+long.txt
+nonl.txt
+empty.txt
+mixed.txt
+utf16.txt
+=== 46 Glob {"pattern": "*.{go,md}"} SAME
+a.go
+b.md
+=== 47 Glob {"pattern": "sub"} SAME
+No files found
+=== 48 Glob {"pattern": "sub/*"} SAME
+sub/inner.txt
+=== 49 Glob {"pattern": "**"} DIFF
+--cc : we[ird].txt
+UP.TXT
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+unicode-é.txt
+a.go
+b.md
+.hidden/h.txt
+node_modules/m/x.js
+.gitignore
+sub/deep/z.txt
+ignored.txt
+bom.txt
+nul.txt
+latin1.txt
+long.txt
+nonl.txt
+locked.txt
+utf16.txt
+mixed.txt
+empty.txt
+--sxh: a.go
+unicode-é.txt
+b.md
+.hidden/h.txt
+node_modules/m/x.js
+.gitignore
+ignored.txt
+sub/deep/z.txt
+we[ird].txt
+UP.TXT
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+bom.txt
+latin1.txt
+nul.txt
+locked.txt
+long.txt
+nonl.txt
+empty.txt
+mixed.txt
+utf16.txt
+=== 50 Glob {"pattern": ""} DIFF
+--cc : we[ird].txt
+UP.TXT
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+unicode-é.txt
+a.go
+b.md
+.hidden/h.txt
+node_modules/m/x.js
+.gitignore
+sub/deep/z.txt
+ignored.txt
+bom.txt
+nul.txt
+latin1.txt
+long.txt
+nonl.txt
+locked.txt
+utf16.txt
+mixed.txt
+empty.txt
+--sxh: a.go
+unicode-é.txt
+b.md
+.hidden/h.txt
+node_modules/m/x.js
+.gitignore
+ignored.txt
+sub/deep/z.txt
+we[ird].txt
+UP.TXT
+notes.txt
+crlf.txt
+sub/inner.txt
+sp ace.txt
+bom.txt
+latin1.txt
+nul.txt
+locked.txt
+long.txt
+nonl.txt
+empty.txt
+mixed.txt
+utf16.txt
+=== 51 Glob {"pattern": "*.txt", "path": "<ws>/sub"} DIFF
+--cc : sub/inner.txt
+sub/deep/z.txt
+--sxh: sub/deep/z.txt
+sub/inner.txt
+=== 52 Glob {"pattern": "*.txt", "path": "<ws>/notes.txt"} SAME
+ERR Path is not a directory: <ws>/notes.txt
+=== 53 Glob {"pattern": "*.txt", "path": "<ws>/nope"} SAME
+ERR Directory does not exist: <ws>/nope. Note: your current working directory is <ws>.
+=== 54 Glob {"pattern": "*.txt", "path": "sub"} DIFF
+--cc : sub/inner.txt
+sub/deep/z.txt
+--sxh: sub/deep/z.txt
+sub/inner.txt
+=== 55 Glob {"pattern": "<ws>/sub/*.txt"} DIFF
+--cc : sub/inner.txt
+sub/deep/z.txt
+--sxh: sub/deep/z.txt
+sub/inner.txt
+=== 56 Glob {"pattern": "we[ird].txt"} SAME
+No files found
+=== 57 Glob {"pattern": "we\\[ird\\].txt"} SAME
+we[ird].txt
+=== 58 Glob {"pattern": "*.TXT"} SAME
+UP.TXT
+=== 59 Glob {"pattern": "[a-b].*"} SAME
+a.go
+b.md
+=== 60 Glob {"pattern": "../*"} SAME
+ERR <tool_use_error>A relative pattern with a ".." folder matches nothing. Give the folder to search as `path`.</tool_use_error>
+=== 61 Glob {"pattern": ".*"} SAME
+.gitignore
+=== 62 Glob {"pattern": "**/.hidden/*"} SAME
+.hidden/h.txt
+=== 63 Glob {"pattern": "node_modules/**"} SAME
+node_modules/m/x.js
+=== 64 Glob {"pattern": "ignored.txt"} SAME
+ignored.txt
+=== 65 Glob {"pattern": "link*"} SAME
+No files found
+=== 66 Glob {"pattern": "linkdir/*"} SAME
+No files found
+=== 67 Glob {"pattern": "!*.txt"} DIFF
+--cc : UP.TXT
+a.go
+b.md
+node_modules/m/x.js
+.gitignore
+--sxh: a.go
+b.md
+node_modules/m/x.js
+.gitignore
+UP.TXT
+=== 68 Glob {"pattern": "{a,b}.*"} SAME
+a.go
+b.md
+=== 69 Glob {"pattern": "["} SAME
+ERR Search failed — ripgrep rejected the pattern, glob, or file type without searching:
+rg: error parsing glob '[': unclosed character class; missing ']'
+=== 70 Glob {} SAME
+ERR <tool_use_error>InputValidationError: Glob failed due to the following issue:
+The required parameter `pattern` is missing</tool_use_error>
+=== 71 Glob {"pattern": 5} SAME
+ERR <tool_use_error>InputValidationError: Glob failed due to the following issue:
+The parameter `pattern` type is expected as `string` but provided as `number`</tool_use_error>
+=== 72 Glob {"pattern": "*.txt", "path": null} SAME
+ERR <tool_use_error>InputValidationError: Glob failed due to the following issue:
+The parameter `path` type is expected as `string` but provided as `null`</tool_use_error>
+=== 73 Glob {"pattern": "*.txt", "path": "undefined"} SAME
+ERR Directory does not exist: undefined. Note: your current working directory is <ws>.
+differences: 14

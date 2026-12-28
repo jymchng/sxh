@@ -1,0 +1,124 @@
+SAME oddcli_add-dir-file.text
+SAME oddcli_add-dir-missing.text
+SAME oddcli_agent-missing.text
+SAME oddcli_agents-bad.text
+##### oddcli_allow-skip.json
+##### oddcli_allowed-bad.text
+  -exit=0
+  -err: --allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.allow in settings this session reads.
+  -out: {"answer": 42}
+  +exit=1
+  +err: sxh: --settings, --allowedTools/--disallowedTools: invalid params
+##### oddcli_allowed-rule.json
+##### oddcli_allowed-two-args.json
+SAME oddcli_allowed-unknown.text
+SAME oddcli_append-both.text
+SAME oddcli_append-file-missing.text
+##### oddcli_at-file.stream-json
+  -out: {"additional_directories": [], "fast_mode_disabled_reason": "sdk_opt_in_required", "messaging_socket_path": "/tmp/cc-socks-1001/2585179.sock", "model": "sxh-opus-5-6", "original_cwd": "<ws>", "per_turn_effort_active": true, "permissionMode": "default", "product_feedback_disabled": true, "sandbox_enabled": false, "served_by_anthropic": false, "subtype": "init", "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"], "type": "system", "ultrathink_available": false, "ultrathink_typed_raises": false, "view_mode": "default"}
+  -out: {"c": [["text", "OK."]], "type": "assistant"}
+  -out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 1, "permission_denials": [], "queued_turn_count": 0, "result": "OK.", "result_index": 0, "safety_stops": 0, "stop_reason": "end_turn", "subtype": "success", "terminal_reason": "completed", "ttft_ms": 883, "type": "result"}
+  +out: {"additional_directories": [], "fast_mode_disabled_reason": "sdk_opt_in_required", "messaging_socket_path": "/tmp/px906509426/d.sock", "model": "sxh-opus-5-6", "original_cwd": "<ws>", "per_turn_effort_active": true, "permissionMode": "default", "product_feedback_disabled": true, "sandbox_enabled": false, "served_by_anthropic": false, "subtype": "init", "sxh_version": "0.1.123", "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"], "type": "system", "ultrathink_available": false, "ultrathink_typed_raises": false, "view_mode": "default"}
+  +out: {"c": [["text", "Working."]], "type": "assistant"}
+  +out: {"c": [["tool_use", "Bash"]], "type": "assistant"}
+  +out: {"message": {"content": [{"content": "hi", "is_error": false, "tool_use_id": "<tu>", "type": "tool_result"}], "role": "user"}, "parent_tool_use_id": null, "tool_result_meta": [{"id": "<tu>", "permission_decision": {"decision": "accept", "reason_type": "rule", "source": "config"}}], "tool_use_result": {"interrupted": false, "isImage": false, "noOutputExpected": false, "stderr": "", "stdout": "hi"}, "type": "user"}
+  +out: {"c": [["tool_use", "Bash"]], "type": "assistant"}
+  +out: {"message": {"content": [{"content": "again", "is_error": false, "tool_use_id": "<tu>", "type": "tool_result"}], "role": "user"}, "parent_tool_use_id": null, "tool_result_meta": [{"id": "<tu>", "permission_decision": {"decision": "accept", "reason_type": "rule", "source": "config"}}], "tool_use_result": {"interrupted": false, "isImage": false, "noOutputExpected": false, "stderr": "", "stdout": "again"}, "type": "user"}
+  +out: {"c": [["text", "{\"answer\": 42}"]], "type": "assistant"}
+  +out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 3, "permission_denials": [], "queued_turn_count": 0, "result": "{\"answer\": 42}", "result_index": 0, "safety_stops": 0, "stop_reason": "end_turn", "subtype": "success", "terminal_reason": "completed", "ttft_ms": 997, "type": "result"}
+SAME oddcli_at-missing.text
+SAME oddcli_bang.text
+##### oddcli_bare.json
+##### oddcli_betas.text
+  -err: Warning: Beta header 'foo-2025-01-01' is not allowed. Only the following betas are supported: context-1m-2025-08-07
+SAME oddcli_budget-abc.text
+##### oddcli_budget-tiny.json
+  -exit=1
+  +exit=0
+  ~ result/error_max_budget_usd: api_error_status cc="<none>" sxh=null | errors cc=["Reached maximum budget ($0.000001)"] sxh="<none>" | is_error cc=true sxh=false | num_turns cc=1 sxh=3 | result cc="<none>" sxh="{\"answer\": 42}" | stop_reason cc="tool_use" sxh="end_turn" | subtype cc="error_max_budget_usd" sxh="success" | terminal_reason cc="budget_exhausted" sxh="completed" | ttft_ms cc="<none>" sxh=401
+SAME oddcli_budget-zero.text
+SAME oddcli_continue-none.text
+SAME oddcli_debug-text.text
+##### oddcli_denied.json
+##### oddcli_denied.stream-json
+SAME oddcli_denied.text
+##### oddcli_disallowed-wins.json
+##### oddcli_disallowed.json
+SAME oddcli_double-print.text
+SAME oddcli_effort-bogus.text
+SAME oddcli_empty-prompt.text
+SAME oddcli_extra-operand.text
+SAME oddcli_fallback-alias-same.text
+SAME oddcli_fallback-same.text
+SAME oddcli_fork-alone.text
+SAME oddcli_hash.text
+SAME oddcli_hook-events-text.text
+SAME oddcli_max-turns-0.text
+SAME oddcli_max-turns-1.json
+##### oddcli_max-turns-1.stream-json
+SAME oddcli_max-turns-1.text
+SAME oddcli_max-turns-2.json
+SAME oddcli_max-turns-abc.text
+SAME oddcli_max-turns-float.text
+SAME oddcli_max-turns-neg.text
+SAME oddcli_mcp-bad.text
+##### oddcli_mcp-dead.stream-json
+SAME oddcli_mcp-missing.text
+SAME oddcli_mcp-strict.text
+##### oddcli_mode-acceptedits.json
+SAME oddcli_mode-bogus.text
+##### oddcli_mode-default.json
+##### oddcli_mode-dontask.json
+##### oddcli_mode-plan.json
+##### oddcli_model-empty.json
+##### oddcli_model-unknown.json
+  -err: [sxh-code:unrecognized_model] {"model":"no-such-model","query_source":"sdk"}
+  -out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 3, "permission_denials": [], "queued_turn_count": 0, "result": "{\"answer\": 42}", "result_index": 0, "safety_stops": 0, "stop_reason": "end_turn", "subtype": "success", "terminal_reason": "completed", "ttft_ms": 1002, "type": "result"}
+  +out: {"api_error_status": null, "fast_mode_disabled_reason": "sdk_opt_in_required", "is_error": false, "num_turns": 3, "permission_denials": [], "queued_turn_count": 0, "result": "{\"answer\": 42}", "result_index": 0, "safety_stops": 0, "stop_reason": "end_turn", "subtype": "success", "terminal_reason": "completed", "ttft_ms": 203, "type": "result"}
+##### oddcli_name-flag.json
+##### oddcli_no-persist.json
+SAME oddcli_partial-json.json
+SAME oddcli_partial-text.text
+SAME oddcli_replay-text.text
+SAME oddcli_resume-bogus.text
+SAME oddcli_resume-unknown.json
+SAME oddcli_resume-unknown.text
+SAME oddcli_schema-bad-json.text
+SAME oddcli_schema-invalid.text
+SAME oddcli_schema-not-object.text
+##### oddcli_schema.json
+SAME oddcli_schema.text
+SAME oddcli_session-id-bad.text
+##### oddcli_session-id-ok.json
+SAME oddcli_setting-sources-bogus.text
+SAME oddcli_setting-sources-empty.text
+SAME oddcli_settings-bad-file.text
+SAME oddcli_settings-bad-json.text
+##### oddcli_settings-bad-type.text
+  -exit=0
+  -err: These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  -err:   --settings (inline JSON) (permissions.allow): Expected array, but received string
+  -err: Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+  -out: {"answer": 42}
+  +exit=1
+  +err: sxh: --settings: invalid params
+##### oddcli_settings-inline.json
+SAME oddcli_settings-missing.text
+##### oddcli_settings-unknown-key.json
+SAME oddcli_skip-and-mode.text
+##### oddcli_slash-unknown.json
+##### oddcli_sysprompt-both.text
+  -err: Error: System prompt file not found: <ws>/{{ws}}/notes.txt
+  +err: Error: Cannot use both --system-prompt and --system-prompt-file. Please use only one.
+SAME oddcli_sysprompt-empty.text
+SAME oddcli_sysprompt-file-missing.text
+##### oddcli_tools-bogus.json
+##### oddcli_tools-default.json
+##### oddcli_tools-empty.json
+##### oddcli_tools-list.stream-json
+SAME oddcli_unknown-flag.text
+SAME oddcli_unknown-near.text
+##### oddcli_verbose-json.json
+  -out: [{"type":"system","subtype":"init","cwd":"<ws>","session_id":"<uuid>","tools":["Task","Bash","CronCreate","CronDelete","CronList","Edit","EnterWorktree","ExitWorktree","ListAgents","Monitor","NotebookEdit","Read","ReportFindings","ScheduleWakeup","SendMessage","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write"],"mcp_servers":[],"model":"sxh-opus-5-6","permissionMode":"default","slash_commands":["compact","clear","goal","usage","code-review","context","loop","reload-skills","deep-research","dataviz","update-config","verify","debug","simplify","batch","fewer-permissio
+  +out: [{"additional_directories":[],"agents":["sxh","Explore","general-purpose","Plan","statusline-setup"],"analytics_disabled":true,"apiKeySource":"ANTHROPIC_API_KEY","capabilities":["interrupt_receipt_v1","interrupt_cancel_queued_v1","interrupt_send_now_v1","interrupt_requeue_taken_v1","msg_lifecycle_v1","ask_user_question_unanswered_v1","lifecycle_wakeup_source_v1","sdk_mcp_tools_list_changed","sdk_mcp_manifests","reload_plugins_refuse_if_busy_v1","get_usage_detached_v1","mcp_set_servers_starts_in_v1","rewind_replaces_restart_v1","rewind_replaces_restart_v2","rewind_refuse_if_open_elsewhere_
+SAME oddcli_verbose-text.text

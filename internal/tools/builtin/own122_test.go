@@ -290,3 +290,14 @@ func TestEditWriteKeepTheFilesBytes(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: an edit that empties an unread file has no "you may not have
+// seen" note (live 2.1.358, parity run oddedit2 step 72).
+func TestUnseenEditNoteOfAnEmptiedFile(t *testing.T) {
+	if got := unseenEditNote("one\ntwo\n", "one\ntwo\n", "", false); got != "" {
+		t.Errorf("note: %q", got)
+	}
+	if got := unseenEditNote("one\ntwo\n", "one", "1", false); got == "" {
+		t.Error("no note for an edit that leaves text")
+	}
+}
