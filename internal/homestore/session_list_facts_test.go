@@ -2,6 +2,7 @@ package homestore_test
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -77,5 +78,51 @@ func TestSessionListFacts(t *testing.T) {
 		if s.HasPrompt != nil || s.FirstPrompt != nil || s.SizeBytes != nil {
 			t.Fatalf("session.list without facts gave them for %s: %+v", id, s)
 		}
+	}
+}
+
+// OWN-122: Claude Code 2.1.358's /resume rows name the session's git
+// branch (`1 minute ago · main · 157.9KB`, live, captures
+// cc-2.1.358/resume-picker); sxh's daemon reported none, so every row
+// said `HEAD`, the word for a folder outside a repository. session.list
+// {facts} gives git_branch: the branch the transcript last names.
+func TestSessionListFactsNameTheBranch(t *testing.T) {
+	e := setup(t, nil)
+	branch := func() string {
+		t.Helper()
+		var out struct {
+			Sessions []struct {
+				ID        string `json:"id"`
+				GitBranch string `json:"git_branch"`
+			} `json:"sessions"`
+		}
+		if err := e.c.Do(ctx(t), "session.list", map[string]any{"facts": true}, &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range out.Sessions {
+			if s.ID == e.sid {
+				return s.GitBranch
+			}
+		}
+		t.Fatal("the session is not listed")
+		return ""
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"fine"}})
+	e.turn(t, "outside a repository")
+	e.status(t)
+	if b := branch(); b != "" {
+		t.Fatalf("outside a repository: git_branch = %q", b)
+	}
+	if err := os.MkdirAll(filepath.Join(e.ws, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, ".git", "HEAD"), []byte("ref: refs/heads/topic/one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"fine again"}})
+	e.turn(t, "on a branch")
+	e.status(t)
+	if b := branch(); b != "topic/one" {
+		t.Fatalf("git_branch = %q, want topic/one", b)
 	}
 }

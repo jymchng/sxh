@@ -726,7 +726,7 @@ func launch(o *options) int {
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	}
 	if errors.Is(err, errCancelled) {
-		return exitOK
+		return code // the picker was left: 1, as Claude Code, no message
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh:", err)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
@@ -252,5 +253,28 @@ func TestSessionStartHooksAtStartAndClear(t *testing.T) {
 	}
 	if recorded < 0 || started > recorded {
 		t.Fatalf("hooks.session_start (call %d) must come before the /clear record (call %d)", started, recorded)
+	}
+}
+
+// OWN-122: Claude Code 2.1.358 draws no row for the /clear that opened
+// the conversation (live, captures cc-2.1.358/clear: the screen after
+// /clear is the header and the prompt; 2.1.341 drew `❯ /clear`, and so
+// did sxh). A /clear that failed keeps its row and its reason.
+func TestClearRecordHasNoRow(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	ctx := transcript.RenderCtx{S: f.m.s, W: 80, O: f.m.trOptions()}
+	empty := ""
+	for _, lc := range []localCommand{{Command: "clear"}, {Command: "clear", Stdout: &empty}, {Command: "clear", Args: "next task", Stdout: &empty}} {
+		if rows := localCommandBlock(lc, ctx); len(rows) != 0 {
+			t.Fatalf("/clear %q drew rows: %q", lc.Args, rows)
+		}
+	}
+	bad := "Not cleared · the daemon is gone"
+	if rows := term.StripANSI(strings.Join(localCommandBlock(localCommand{Command: "clear", Stderr: &bad}, ctx), "\n")); !strings.Contains(rows, "/clear") || !strings.Contains(rows, bad) {
+		t.Fatalf("a failed /clear: %q", rows)
+	}
+	// Other commands without output keep their row.
+	if rows := localCommandBlock(localCommand{Command: "color", Stdout: &empty}, ctx); len(rows) == 0 {
+		t.Fatal("a command without output lost its row")
 	}
 }

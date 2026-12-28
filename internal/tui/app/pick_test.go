@@ -67,10 +67,17 @@ func TestStandalonePickerChooses(t *testing.T) {
 	d, l := newPickDriver(t)
 	// The hint wraps; read it as one line.
 	screen := strings.Join(strings.Fields(term.StripANSI(strings.Join(d.pm.Render(), "\n"))), " ")
-	for _, want := range []string{"Resume session", "calc-mod", "fix flaky test", "esc to exit"} {
+	for _, want := range []string{"Resume session", "calc-mod", "fix flaky test", "esc to close"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)
 		}
+	}
+	// Claude Code 2.1.358's `claude --resume` (live, captures
+	// cc-2.1.358/resume-picker): the screen starts with a `─` rule, not
+	// the `▔` of the pane inside a session, and the hint ends `esc to
+	// close` (sxh said `esc to exit` under a `▔` rule).
+	if top := term.StripANSI(d.pm.Render()[0]); top != strings.Repeat("─", 80) {
+		t.Fatalf("top rule: %q", top)
 	}
 	d.send(keyMsg("down"))
 	d.send(keyMsg("space"))

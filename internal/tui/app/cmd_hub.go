@@ -58,6 +58,10 @@ type hubState struct {
 	// background` notice (Claude Code shows it for the session the
 	// client started in only).
 	viaHub map[string]bool
+	// movedBg are the sessions this client moved to the background by
+	// opening the agents view from them (moveToBackground): Ctrl+C
+	// twice in one shows the view again (stillRunningHub).
+	movedBg map[string]bool
 	// held: the agents view opened in this client (or it started in
 	// one): Claude Code's session is then held by its background
 	// service, and the /btw pane shows `← for agents` and takes ← to
@@ -212,7 +216,20 @@ func (m *Model) hub() *hub.Hub {
 // openHub pushes the hub screen (root: it is the first screen and Esc
 // quits). Its command marks the session it was opened from a background
 // one (moveToBackground).
-func (m *Model) openHub(root bool) tea.Cmd {
+func (m *Model) openHub(root bool) tea.Cmd { return m.openHubWith(root, false) }
+
+// stillRunningHub is Ctrl+C twice in a session that moved to the
+// background (the agents view was opened from it): Claude Code 2.1.358
+// shows the agents view with `session still running` in place of
+// leaving. It reports false for any other session.
+func (m *Model) stillRunningHub() (tea.Cmd, bool) {
+	if m.hub() != nil || m.o.Hub || !hubUI(m).movedBg[m.s.ID()] || m.agentViewOff() != "" {
+		return nil, false
+	}
+	return m.openHubWith(false, true), true
+}
+
+func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 	if m.hub() != nil {
 		return nil
 	}
@@ -238,11 +255,12 @@ func (m *Model) openHub(root bool) tea.Cmd {
 		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
 		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
-		NameSource: m.gate(string(daemonlink.GateNameSource)),
-		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
-		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
-		Working:    m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewWorking)),
-		Moved:      !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
+		NameSource:   m.gate(string(daemonlink.GateNameSource)),
+		Intent:       m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
+		Terminal:     m.gate(string(daemonlink.GateShellTerminal)),
+		Working:      m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewWorking)),
+		Moved:        !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
+		StillRunning: stillRunning,
 	}
 	o.DefaultToAgents = m.prefs.Bool(prefs.DefaultToAgents, false)
 	o.Commands = m.hubMenuCommands
@@ -283,6 +301,14 @@ func (m *Model) openHub(root bool) tea.Cmd {
 	st.pollAt, st.agentsAsked, st.pre = time.Time{}, false, pre
 	var cmds []tea.Cmd
 	if o.Moved {
+		if bgSeed(m.s, "") {
+			// It has something to carry on: a background job from
+			// now on, as in Claude Code (stillRunningHub).
+			if st.movedBg == nil {
+				st.movedBg = map[string]bool{}
+			}
+			st.movedBg[m.s.ID()] = true
+		}
 		cmds = append(cmds, m.moveToBackground())
 	}
 	if seeded && m.feedWanted() {

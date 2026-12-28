@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -428,6 +429,9 @@ func TestGoldenCompactionItem(t *testing.T) {
 		ev := f.ev("message.created", map[string]any{"item_id": "it-c", "turn_id": "turn-c", "type": "compaction"})
 		ev.Item = compactionItem(false)
 		f.emit(ev)
+		// The conversation view has no row for it (Claude Code
+		// 2.1.358); the golden is the detailed view.
+		f.key("ctrl+o")
 	})
 }
 
@@ -438,7 +442,16 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	ev := f.ev("message.created", map[string]any{"item_id": "it-c", "turn_id": "turn-c", "type": "compaction"})
 	ev.Item = compactionItem(true)
 	f.emit(ev, f.ev("session.compacted", map[string]any{"session_id": "ses-1", "automatic": true, "tokens_before": 91000, "tokens_after": 2100}))
-	f.mustContain("✻ Conversation compacted (ctrl+o for the summary)")
+	// Claude Code 2.1.358 (live, captures cc-2.1.358/compact): a
+	// compaction leaves no row in the conversation view; ctrl+o shows
+	// `● Compact summary` with what the model is given.
+	f.lacks("Conversation compacted")
+	f.lacks("Compact summary")
+	f.key("ctrl+o")
+	f.mustContain("● Compact summary", "This session is being continued from a previous conversation that ran out",
+		"The user asked for a calculator. Parser and tests are done.")
+	f.lacks("Conversation compacted")
+	f.key("ctrl+o")
 	if strings.Contains(f.screen(), "Auto-compacting") {
 		t.Fatal("footer line stayed after session.compacted")
 	}
@@ -448,6 +461,42 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": false, "phase": "failed", "error": "history: the model returned an empty summary"}))
 	f.mustContain("sxh didn't write a summary. Your conversation is unchanged. Try again.")
 	f.lacks("Auto-compaction failed")
+}
+
+// OWN-122: after a /compact Claude Code 2.1.358 shows the command's
+// record and nothing else (live, captures cc-2.1.358/compact). sxh drew
+// `✻ Conversation compacted (ctrl+o for the summary)` and a `✻ <verb>
+// for 0s · done` row for the turn that wrote the summary. A turn that
+// answered a prompt keeps its row when a compaction ran inside it.
+func TestCompactionTurnHasNoDurationRow(t *testing.T) {
+	finish := func(f *fixture, id, input string, items ...state.Event) {
+		f.turnStarted(id, input)
+		f.emit(items...)
+		f.advance(3 * time.Second)
+		done := f.ev("turn.completed", map[string]any{"turn_id": id, "status": state.TurnCompleted})
+		at := f.clock.Now()
+		start := at.Add(-3 * time.Second)
+		done.Turn = &state.Turn{ID: id, SessionID: "ses-1", Input: input, Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &at, CreatedAt: start}
+		f.emit(done)
+	}
+	compaction := func(f *fixture, id, turn string) state.Event {
+		ev := f.ev("message.created", map[string]any{"item_id": id, "turn_id": turn, "type": "compaction"})
+		it := compactionItem(false)
+		it.ID, it.TurnID = id, turn
+		ev.Item = it
+		return ev
+	}
+	f := contextFixture(t)
+	finish(f, "turn-c", "", compaction(f, "it-c", "turn-c"))
+	if scr := f.screen(); strings.Contains(scr, " for 3s") || strings.Contains(scr, "Conversation compacted") {
+		t.Fatalf("a /compact left rows:\n%s", scr)
+	}
+	msg := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-2", "type": state.ItemAssistant})
+	msg.Item = item("it-2", "turn-2", state.ItemAssistant, 12, map[string]any{"text": "Done."})
+	finish(f, "turn-2", "go on", compaction(f, "it-c2", "turn-2"), msg)
+	if scr := f.screen(); !strings.Contains(scr, " for 3s · done ") || strings.Contains(scr, "Conversation compacted") {
+		t.Fatalf("a turn with an automatic compaction:\n%s", scr)
+	}
 }
 
 // SESS-27: a model row priced with a configured multiplier says so.

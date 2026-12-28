@@ -284,7 +284,9 @@ func picked(id string, err error) (string, int, error) {
 	case err != nil:
 		return "", exitError, err
 	case id == "":
-		return "", exitOK, errCancelled
+		// Claude Code 2.1.358 (and 2.1.341) ends with status 1 when
+		// its `--resume` picker is left with Esc, and prints nothing.
+		return "", exitError, errCancelled
 	}
 	return id, exitOK, nil
 }

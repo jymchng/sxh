@@ -522,6 +522,12 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 		}
 		// The /permissions record after the notice: a command record.
 	}
+	if lc.Command == "clear" && lc.Stderr == nil && (lc.Stdout == nil || *lc.Stdout == "") {
+		// Claude Code 2.1.358 draws no row for the /clear that opened
+		// the conversation (live, captures cc-2.1.358/clear; 2.1.341
+		// drew `❯ /clear`). The record is still the model's to read.
+		return nil
+	}
 	th := c.O.Theme
 	out := transcript.UserPrompt(lc.line(), c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})
 	if lc.Notice != "" {

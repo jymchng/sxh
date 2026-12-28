@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -140,7 +141,9 @@ type Options struct {
 	Home      string // for ~ in workspace headings
 	Query     string // initial search (`-r <name>` with several matches)
 	Branch    string // current branch (Ctrl+B), "" when unknown
-	// Standalone pickers (sxh -r) say "Esc to exit".
+	// Standalone pickers (sxh -r) are the whole screen: their top rule
+	// is the prompt's `─`, where the pane inside a session has `▔`
+	// (Claude Code 2.1.358 and 2.1.341, live). The hint is the same.
 	Standalone bool
 	// CanArchive offers Ctrl+E (Claude Code's canArchive).
 	CanArchive bool
@@ -657,11 +660,7 @@ func (p *Picker) hint() string {
 	if on, h := p.expandHint(); on != "" {
 		parts = append(parts, on+" to "+h)
 	}
-	if p.o.Standalone {
-		parts = append(parts, "esc to exit")
-	} else {
-		parts = append(parts, "esc to close")
-	}
+	parts = append(parts, "esc to close")
 	return strings.Join(parts, " · ")
 }
 
@@ -814,7 +813,11 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	for _, l := range hintLines {
 		all = append(all, "  "+kit.Dim(env, l))
 	}
-	return dialogs.Frame{RuleTok: theme.Rule, Margin: 2}.Render(env, all, w, h)
+	out := dialogs.Frame{RuleTok: theme.Rule, Margin: 2}.Render(env, all, w, h)
+	if p.o.Standalone && len(out) > 0 {
+		out[0] = layout.Rule(w, env.Glyphs.Rule)
+	}
+	return out
 }
 
 func (p *Picker) previewLines(env dialogs.Env, w int) []string {

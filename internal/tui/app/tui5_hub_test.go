@@ -616,3 +616,65 @@ func TestHubStopMarksTheTurnStopped(t *testing.T) {
 		t.Fatalf("cancel %+v", c)
 	}
 }
+
+// OWN-122: Ctrl+C twice in a session that moved to the background (the
+// agents view was opened from it, then left with Esc) does not leave in
+// Claude Code 2.1.358: the agents view opens on the session's row with
+// `session still running · ctrl+x to stop · enter to return · ? for
+// shortcuts` (live, captures cc-2.1.358/exit-running). sxh left at
+// once. Ctrl+C twice in the view leaves; a session that never moved
+// leaves as before.
+func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
+	f := hubFixture(t)
+
+	// A session nothing was asked in is no background job.
+	f.key("left")
+	f.hub()
+	f.key("esc")
+	f.key("ctrl+c")
+	f.advance(100 * time.Millisecond)
+	f.key("ctrl+c")
+	if !f.m.quiting {
+		t.Fatal("ctrl+c twice in an empty session did not exit")
+	}
+
+	f = hubFixture(t)
+	f.turnStarted("turn-1", "go")
+	user := f.ev("message.created", map[string]any{"item_id": "it-u", "turn_id": "turn-1", "type": state.ItemUser})
+	user.Item = item("it-u", "turn-1", state.ItemUser, 1, map[string]any{"text": "go"})
+	f.emit(user)
+	f.key("left")
+	f.hub()
+	f.advance(0)
+	f.has("Your session moved to the background")
+	f.key("esc")
+	if f.m.hub() != nil {
+		t.Fatal("esc did not leave the hub")
+	}
+	f.key("ctrl+c")
+	f.has("Press Ctrl-C again to exit")
+	f.advance(100 * time.Millisecond)
+	f.key("ctrl+c")
+	if f.m.quiting {
+		t.Fatal("ctrl+c twice left a session that moved to the background")
+	}
+	h := f.hub()
+	f.advance(0)
+	if h.Selected() != "ses-1" {
+		t.Fatalf("the session's row is not selected: %q", h.Selected())
+	}
+	f.has("session still running · ctrl+x to stop · enter to return · ? for shortcuts")
+	f.lacks("Press Ctrl-C again to exit")
+	f.lacks("Your session moved to the background")
+	// Another row has its own keys.
+	f.key("down")
+	f.lacks("session still running")
+	f.key("up")
+	f.has("session still running")
+	f.key("ctrl+c")
+	f.advance(100 * time.Millisecond)
+	f.key("ctrl+c")
+	if !f.m.quiting {
+		t.Fatalf("ctrl+c twice in the agents view did not exit:\n%s", f.screen())
+	}
+}
