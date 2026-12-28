@@ -399,7 +399,7 @@ func (t *transcriptMode) View(env dialogs.Env, w, h int) []string {
 	// Code 2.1.358, live: under the last row of a long conversation).
 	transH := max(h-2-len(bottom)-len(tail), 1)
 	o := m.trOptions()
-	o.Detailed, o.ShowAll, o.Focus = true, t.showAll, false
+	o.Detailed, o.ShowAll, o.Focus, o.NoJumpPill = true, t.showAll, false, true
 	rows := m.tr.View(m.s, w, transH, o)
 	if h-1-len(bottom)-len(tail) > transH {
 		rows = append(rows, "")

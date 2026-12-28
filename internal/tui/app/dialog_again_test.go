@@ -224,3 +224,37 @@ func TestTranscriptFooterKeepsVerboseOverTheEffortNotice(t *testing.T) {
 		t.Fatalf("footer %q", foot)
 	}
 }
+
+// Claude Code 2.1.358, live (OWN-122), the detailed transcript: one
+// empty row stays above the footer's rule, a scrolled view shows no
+// `Jump to bottom` label, the search field starts with `⌕ `, a search
+// opens on its last match, and Esc leaves at once with a kept search.
+func TestTranscriptModeRowsAndSearch(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 12)
+	f.screen()
+	f.key("ctrl+o")
+	rows := strings.Split(f.screen(), "\n")
+	n := len(rows)
+	if !strings.HasPrefix(rows[n-2], "───") || strings.TrimSpace(rows[n-3]) != "" || strings.TrimSpace(rows[n-4]) == "" {
+		t.Fatalf("one empty row above the rule:\n%s", f.screen())
+	}
+	f.key("pgup")
+	if s := f.screen(); strings.Contains(s, "Jump to bottom") {
+		t.Fatalf("a scrolled detailed transcript has no label:\n%s", s)
+	}
+	f.key("/")
+	f.mustContain("  ⌕ Search transcript…")
+	f.typeText("second")
+	f.mustContain("  ⌕ second ")
+	f.mustContain("12 of 12 · enter to keep · esc to cancel")
+	f.key("enter")
+	f.key("n")
+	if cur, total := f.m.tr.Matches(); cur != 1 || total != 12 {
+		t.Fatalf("n from the last match: %d of %d", cur, total)
+	}
+	f.key("esc")
+	if f.m.inTranscriptMode() {
+		t.Fatal("esc leaves the detailed transcript with a kept search")
+	}
+}

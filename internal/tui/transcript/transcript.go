@@ -115,8 +115,11 @@ type Options struct {
 	Now      time.Time // views are pure: all time comes from here
 	Motion   anim.Motion
 	Detailed bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
-	Header   Header
-	Clock    anim.TimeFormat
+	// NoJumpPill leaves out `Jump to bottom (ctrl+End) ↓` when scrolled
+	// (the detailed transcript: Claude Code 2.1.358, live, shows none).
+	NoJumpPill bool
+	Header     Header
+	Clock      anim.TimeFormat
 	// Timestamps is showMessageTimestamps: a dim arrival time above
 	// each assistant message outside the detailed view.
 	Timestamps bool

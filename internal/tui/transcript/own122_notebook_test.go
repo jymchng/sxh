@@ -78,7 +78,7 @@ func TestWrapAfterAFullLine(t *testing.T) {
 		t.Errorf("98 cells: %q", got)
 	}
 	// A line that is not full leaves the next one all its cells.
-	short := strings.Repeat("aaaa ", 18) + "bbb"
+	short := strings.Repeat("aaaa ", 18) + "bbbbbbb" // 97 cells
 	if got := plainLines(short + " " + l2 + "d eeee"); len(got) != 3 || got[1] != l2+"d" {
 		t.Errorf("after a shorter line: %q", got)
 	}
