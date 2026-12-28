@@ -83,3 +83,43 @@ func TestWrapAfterAFullLine(t *testing.T) {
 		t.Errorf("after a shorter line: %q", got)
 	}
 }
+
+// Claude Code 2.1.358 (live, 80 columns, OWN-122), the detailed view:
+// a call's header shows its whole argument, later rows under the
+// bracket; a file's path is as the call gave it; output and error
+// text break at words. sxh cut the header to two rows, made the path
+// relative and cut the output's rows where the row ended.
+func TestDetailedHeaderAndOutputRows(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	var words []string
+	for i := 0; i < 40; i++ {
+		words = append(words, "word"+string(rune('0'+i/10))+string(rune('0'+i%10)))
+	}
+	out := strings.Join(words, " ")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "echo " + out, "description": "Echo many words"})
+	f.result("T1", "c1", out, false)
+	f.call("T1", "c2", "Read", map[string]any{"file_path": "/elsewhere/a/file-that-is-missing.txt"})
+	f.result("T1", "c2", "File does not exist. Note: your current working directory is /a/rather/long/working/directory.", true)
+	o := opts()
+	o.Detailed = true
+	m.Bottom()
+	d := strings.Join(strip(m.View(f.s, 80, 40, o)), "\n")
+	for _, want := range []string{
+		"● Bash(echo word00 word01 word02 word03 word04 word05 word06 word07 word08\n" +
+			"      word09 word10 word11 word12 word13 word14 word15 word16 word17 word18\n" +
+			"      word19 word20 word21 word22 word23 word24 word25 word26 word27 word28\n" +
+			"      word29 word30 word31 word32 word33 word34 word35 word36 word37 word38\n" +
+			"      word39)\n",
+		"  ⎿ \u00a0word00 word01 word02 word03 word04 word05 word06 word07 word08 word09\n" +
+			"     word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n",
+		"● Read(/elsewhere/a/file-that-is-missing.txt)\n",
+		"  ⎿ \u00a0Error: File does not exist. Note: your current working directory is\n     /a/rather/long/working/directory.\n",
+	} {
+		if !strings.Contains(d, want) {
+			t.Errorf("detailed view lacks\n%s\nin\n%s", want, d)
+		}
+	}
+}

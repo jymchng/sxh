@@ -503,11 +503,17 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 }
 
 // toolHeader renders "● Title(arg)": wrapped with a 6-column hanging
-// indent, cut to two lines ending in "…)".
+// indent, cut to two lines ending in "…)"; the detailed view shows all
+// of it (see toolHeaderOf).
 func toolHeader(v toolView, c RenderCtx) []sline {
 	title, arg := toolTitle(v.name, v.args)
-	if r, ok := toolRenderer(v.name); ok && r.ArgDetailed != nil && c.O.Detailed {
-		return toolHeaderOf(v, title, r.ArgDetailed(v.args), c)
+	if c.O.Detailed {
+		// The detailed view shows a file's path as the call gave it
+		// (Claude Code 2.1.358, live: Read and NotebookEdit).
+		if r, ok := toolRenderer(v.name); ok && r.ArgDetailed != nil {
+			arg = r.ArgDetailed(v.args)
+		}
+		return toolHeaderOf(v, title, arg, c)
 	}
 	return toolHeaderOf(v, title, displayArg(v.name, arg, v.ws), c)
 }
@@ -529,8 +535,17 @@ func toolHeaderOf(v toolView, title, arg string, c RenderCtx) []sline {
 	}
 	bw := term.Width(g.Bullet) + 1
 	hang := max(headerHang, bw)
+	if c.O.Detailed {
+		// The detailed view shows the whole argument, its later rows
+		// under the bracket (Claude Code 2.1.358, live: a Bash command
+		// of five rows and a Read path of three start at column 6,
+		// `Edit Notebook(` goes on at column 15).
+		if h := bw + term.Width(title); h < c.W/2 {
+			hang = h
+		}
+	}
 	lines := wrapSpans(spans, c.W-bw, c.W-hang)
-	if len(lines) > 2 {
+	if len(lines) > 2 && !c.O.Detailed {
 		tail := g.Ellipsis + ")"
 		lines = append(lines[:1], append(truncSpans(lines[1], c.W-hang-term.Width(tail), ""), plainSpan(tail)))
 	}
