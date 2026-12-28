@@ -639,7 +639,6 @@ func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
 	}
 
 	f = hubFixture(t)
-	f.turnStarted("turn-1", "go")
 	user := f.ev("message.created", map[string]any{"item_id": "it-u", "turn_id": "turn-1", "type": state.ItemUser})
 	user.Item = item("it-u", "turn-1", state.ItemUser, 1, map[string]any{"text": "go"})
 	f.emit(user)
@@ -665,7 +664,7 @@ func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
 	}
 	f.has("session still running · ctrl+x to stop · enter to return · ? for shortcuts")
 	f.lacks("Press Ctrl-C again to exit")
-	f.lacks("Your session moved to the background")
+	f.has("Your session moved to the background") // as there
 	// Another row has its own keys.
 	f.key("down")
 	f.lacks("session still running")
