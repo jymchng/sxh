@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯[39m [38;5;16m/clear[39m
+
+[38;5;240m❯ [38;5;16mkw-rs=[39m
+
+[38;5;29m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.rs)
+[38;5;240m  ⎿  [39mWrote [1m36[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.rs[0m
+     [2m  1 [0m[38;5;241m//! A small cache.[39m
+     [2m  2 [0m[38;5;125muse[39m std::collections::HashMap;
+     [2m  3 [0m
+     [2m  4 [0m[38;5;241m#[derive(Debug, Clone)][39m
+     [2m  5 [0m[38;5;125mpub[39m [38;5;125mstruct[39m Cache<T> {
+     [2m  6 [0m    items: HashMap<[38;5;25mString[39m, T>,
+     [2m  7 [0m    limit: [38;5;25musize[39m,
+     [2m  8 [0m}
+     [2m  9 [0m
+     [2m 10 [0m[38;5;125mpub[39m [38;5;125mtrait[39m Store {
+     [2m 11 [0m    [38;5;125mfn[39m [38;5;61mget[39m(&[38;5;125mself[39m, key: &[38;5;25mstr[39m) -> [38;5;25mOption[39m<&[38;5;25mstr[39m>;
+     [2m 12 [0m}
+     [2m 13 [0m
+     [2m 14 [0m[38;5;125mimpl[39m<T: [38;5;25mClone[39m> Cache<T> {
+     [2m 15 [0m    [38;5;125mpub[39m [38;5;125mfn[39m [38;5;61mnew[39m(limit: [38;5;25musize[39m) -> [38;5;125mSelf[39m {
+     [2m 16 [0m        [38;5;125mSelf[39m { items: HashMap::[38;5;61mnew[39m(), limit }
+     [2m 17 [0m    }
+     [2m 18 [0m
+     [2m 19 [0m    [38;5;125mpub[39m [38;5;125mfn[39m [38;5;61minsert[39m(&[38;5;125mmut[39m [38;5;125mself[39m, key: &[38;5;25mstr[39m, value: T) -> [38;5;25mResult[39m<(), [38;5;25mString[39m> {
+     [2m 20 [0m        [38;5;125mif[39m [38;5;125mself[39m.items.[38;5;61mlen[39m() >= [38;5;125mself[39m.limit {
+     [2m 21 [0m            [38;5;125mreturn[39m [38;5;61mErr[39m([38;5;25mformat![39m([38;5;18m"full: {}"[39m, [38;5;125mself[39m.limit));
+     [2m 22 [0m        }
+     [2m 23 [0m        [38;5;125mlet[39m [38;5;125mmut [38;5;25mn[39m = [38;5;25m0u32[39m;
+     [2m 24 [0m        [38;5;125mfor[39m (k, _) [38;5;125min[39m [38;5;125mself[39m.items.[38;5;61miter[39m() {
+     [2m 25 [0m            n += [38;5;25m1[39m;
+     [2m 26 [0m            [38;5;25mprintln![39m([38;5;18m"{k} {n}"[39m);
+     [2m 27 [0m        }
+     [2m 28 [0m        [38;5;125mself[39m.items.[38;5;61minsert[39m(key.[38;5;61mto_string[39m(), value);
+     [2m 29 [0m        [38;5;61mOk[39m(())
+     [2m 30 [0m    }
+     [2m 31 [0m}
+     [2m 32 [0m
+     [2m 33 [0m[38;5;125mfn[39m [38;5;61mmain[39m() {
+     [2m 34 [0m    [38;5;125mlet[39m [38;5;25mc[39m: Cache<[38;5;25mi32[39m> = Cache::[38;5;61mnew[39m([38;5;25m8[39m);
+     [2m 35 [0m    [38;5;125mmatch[39m c.items.[38;5;61mget[39m([38;5;18m"a"[39m) { [38;5;61mSome[39m(v) => [38;5;25mprintln![39m([38;5;18m"{}"[39m, v), [38;5;25mNone[39m => {} }
+     [2m 36 [0m}
+
+                                                                                     [38;5;240m05:25 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mCrunched for 0s · done 5:25 PM[39m
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;240mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;240mverbose

@@ -1,0 +1,46 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkperm[39m
+
+[38;5;16m[49m●[39m I will create the file.
+
+  [38;5;240mDid not run [1m1[0m[38;5;240m call[39m
+[38;5;240m  ⎿  $ touch perm.txt[39m
+[38;5;240m  ⎿  Interrupted · What should Claude do instead?[39m
+
+[38;5;240m[48;5;255m❯ [38;5;16mkfetch[39m
+[49m
+[38;5;240m●[39m [1mFetch[0m(https://example.com/x)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;63m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;63mFetch[0m
+ [38;5;240mClaude wants to fetch content from example.com[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m url: https://example.com/x
+ prompt: what is it
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to allow Claude to fetch this content?
+ [38;5;63m❯[39m [38;5;240m1. [38;5;63mYes[39m
+   [38;5;240m2. [39mYes, and don't ask again for [1mexample.com[0m
+   [38;5;240m3. [39mNo, and tell Claude what to do differently
+
+ [38;5;240menter to confirm · esc to cancel[39m

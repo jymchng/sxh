@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-py=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.py)
+[38;5;248m  ⎿  [39mWrote [1m29[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.py[0m
+     [2m  1 [0m[38;5;186m"""Module docstring."""[39m
+     [2m  2 [0m[38;5;204mimport[39m os
+     [2m  3 [0m[38;5;204mfrom[39m dataclasses [38;5;204mimport[39m dataclass, field
+     [2m  4 [0m
+     [2m  5 [0mLIMIT = [38;5;141m0x1F[39m  [38;5;246m# a hex number[39m
+     [2m  6 [0m
+     [2m  7 [0m
+     [2m  8 [0m[38;5;246m@dataclass[39m
+     [2m  9 [0m[38;5;81mclass[39m [38;5;148mPoint[39m:
+     [2m 10 [0m    x: [38;5;148mfloat[39m = [38;5;141m0.0[39m
+     [2m 11 [0m    y: [38;5;148mfloat[39m = [38;5;141m0.0[39m
+     [2m 12 [0m    tags: [38;5;148mlist[39m[[38;5;148mstr[39m] = field(default_factory=[38;5;148mlist[39m)
+     [2m 13 [0m
+     [2m 14 [0m[38;5;246m    @property[39m
+     [2m 15 [0m    [38;5;81mdef[39m [38;5;148mnorm[39m([38;5;208mself[39m) -> [38;5;148mfloat[39m:
+     [2m 16 [0m        [38;5;204mreturn[39m (self.x ** [38;5;141m2[39m + self.y ** [38;5;141m2[39m) ** [38;5;141m0.5[39m
+     [2m 17 [0m
+     [2m 18 [0m
+     [2m 19 [0m[38;5;81mdef[39m [38;5;148mload[39m([38;5;208mpath: [38;5;148mstr[38;5;208m, *, strict: [38;5;148mbool[38;5;208m = [38;5;141mTrue[39m) -> [38;5;148mdict[39m | [38;5;141mNone[39m:
+     [2m 20 [0m    [38;5;204mif[39m [38;5;204mnot[39m os.path.exists(path):
+     [2m 21 [0m        [38;5;204mraise[39m FileNotFoundError([38;5;186mf"missing [39m{path!r}[38;5;186m"[39m)
+     [2m 22 [0m    [38;5;204mwith[39m [38;5;148mopen[39m(path, encoding=[38;5;186m"utf-8"[39m) [38;5;204mas[39m f:
+     [2m 23 [0m        [38;5;204mfor[39m n, line [38;5;204min[39m [38;5;148menumerate[39m(f, [38;5;141m1[39m):
+     [2m 24 [0m            [38;5;148mprint[39m([38;5;148mlen[39m(line), n, [38;5;141mNone[39m, [38;5;141mTrue[39m)
+     [2m 25 [0m    [38;5;204mreturn[39m {[38;5;186m"ok"[39m: [38;5;141mTrue[39m, [38;5;186m"items"[39m: [x [38;5;204mfor[39m x [38;5;204min[39m [38;5;148mrange[39m([38;5;141m3[39m) [38;5;204mif[39m x % [38;5;141m2[39m == [38;5;141m0[39m]}
+     [2m 26 [0m
+     [2m 27 [0m
+     [2m 28 [0m[38;5;204masync[39m [38;5;81mdef[39m [38;5;148mmain[39m():
+     [2m 29 [0m    result = [38;5;204mawait[39m fetch([38;5;204mlambda[39m v: v + [38;5;141m1[39m)
+
+                                                                                     [38;5;248m05:13 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 5:13 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

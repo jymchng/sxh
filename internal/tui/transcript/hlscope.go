@@ -50,7 +50,7 @@ const (
 	scStringTail
 	scTag      // the marks of an HTML tag: grey in an answer, the text's colour in a diff
 	scVariable // variable: "$name", "@name", a property, a constant: no colour but in the light diff, and none from a parameter list
-	scFuncRest // C++: the text of a parameter list after its first class: a function's colour in an answer
+	scFuncRest // C++, Go: the text of a parameter list after its first class: a function's colour in an answer
 	scDocTag   // the marks and tags of a documentation comment: a comment's colour in an answer, the text's in a diff
 )
 
@@ -81,7 +81,7 @@ type scopeClassifier struct {
 	golang, js, json bool
 	yaml             bool
 	parenIn          bool // the parentheses belong to the parameter list (Go, Java, C)
-	cpp              bool
+	funcRest         bool // C++, Go: see scFuncRest
 	listNested       bool // a token with a class came in the parameter list
 	decl             bool // a declaring keyword was seen; its name comes next
 	wantParams       bool // the next "(" opens the parameter list
@@ -94,12 +94,12 @@ type scopeClassifier struct {
 func newScopeClassifier(lexer string) *scopeClassifier {
 	l := strings.ToLower(lexer)
 	return &scopeClassifier{
-		golang:  l == "go",
-		js:      l == "javascript" || l == "typescript" || l == "react" || l == "tsx" || l == "jsx" || l == "typoscript",
-		json:    l == "json",
-		parenIn: l == "go" || l == "java" || l == "c" || l == "c++",
-		cpp:     l == "c++",
-		yaml:    l == "yaml",
+		golang:   l == "go",
+		js:       l == "javascript" || l == "typescript" || l == "react" || l == "tsx" || l == "jsx" || l == "typoscript",
+		json:     l == "json",
+		parenIn:  l == "go" || l == "java" || l == "c" || l == "c++",
+		funcRest: l == "c++" || l == "go",
+		yaml:     l == "yaml",
 	}
 }
 
@@ -201,7 +201,7 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 			add(ch, scParams)
 		}
 	}
-	if c.cpp && c.listNested {
+	if c.funcRest && c.listNested {
 		for i := range out {
 			if out[i].scope == scParams {
 				out[i].scope = scFuncRest

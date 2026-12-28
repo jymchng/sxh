@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkf-go=[39m
+
+[38;5;16m[49m●[39m [32m// Package store keeps users.[39m
+  [34mpackage[39m store
+
+  [34mimport[39m (
+          [31m"context"[39m
+          [31m"errors"[39m
+          [31m"fmt"[39m
+  )
+
+  [34mconst[39m maxUsers = [32m100[39m
+
+  [34mvar[39m ErrNotFound = errors.New([31m"not found"[39m)
+
+  [34mtype[39m User [34mstruct[39m {
+          ID   [2m[36mint64[0m  [31m`json:"id"`[39m
+          Name [2m[36mstring[0m [31m`json:"name"`[39m
+  }
+
+  [34mtype[39m Store [34minterface[39m {
+          Get(ctx context.Context, id [2m[36mint64[0m) (*User, [2m[36merror[0m)
+  }
+
+  [34mfunc[33m [39m(s *memStore) Get(ctx context.Context, id [2m[36mint64[0m) (*User, [2m[36merror[0m) {
+          s.mu.Lock()
+          [34mdefer[39m s.mu.Unlock()
+          [34mif[39m u, ok := s.users[id]; ok {
+                  [34mreturn[39m u, [34mnil[39m
+          }
+          [34mfor[39m i := [34mrange[39m [32m3[39m {
+                  [34mgo[39m [34mfunc[39m() { fmt.Println(i, [36mlen[39m(s.users), [34mnil[39m, [34mtrue[39m) }()
+          }
+          [34mreturn[39m [34mnil[39m, fmt.Errorf([31m"user %d: %w"[39m, id, ErrNotFound)
+  }
+
+[38;5;240m✻[39m [38;5;240mCogitated for 0s · done 5:24 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;129m⏵⏵ accept edits on[38;5;240m (shift+tab to cycle)[39m

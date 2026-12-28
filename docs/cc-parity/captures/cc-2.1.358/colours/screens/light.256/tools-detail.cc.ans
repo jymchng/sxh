@@ -1,0 +1,46 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkbash[39m
+
+[49m                                                                           [38;5;240m04:47 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m I will run it.
+
+[38;5;29m●[39m [1mBash[0m(echo hello; ls)
+[38;5;240m  ⎿  [39mhello
+     a.txt
+     m.go
+
+                                                                           [38;5;240m04:47 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mChurned for 1s · done 4:47 PM[39m
+
+[38;5;240m[48;5;255m❯ [38;5;16mkfail[39m
+
+[38;5;125m[49m●[39m [1mBash[0m(cat missing-file.txt)
+[38;5;240m  ⎿  [38;5;125mError: Exit code 1[39m
+     [38;5;125mcat: missing-file.txt: No such file or directory[39m
+
+                                                                           [38;5;240m04:47 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mSautéed for 0s · done 4:47 PM[39m
+
+[38;5;240m[48;5;255m❯ [38;5;16mkread[39m
+
+[38;5;29m[49m●[39m [1mRead[0m(/HOME/.cache/sxh-colours-tmp/L/t-light-256/cc/ws/proj/a.txt)
+[38;5;240m  ⎿  [39mRead [1m3[0m lines
+
+                                                                           [38;5;240m04:47 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mWorked for 0s · done 4:47 PM[39m
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;240mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m                          [38;5;240mverbose

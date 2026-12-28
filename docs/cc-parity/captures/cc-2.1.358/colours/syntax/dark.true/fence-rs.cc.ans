@@ -1,0 +1,60 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+
+[38;2;168;168;168m[48;2;50;50;50m❯ [38;2;255;255;255mkf-rs=[39m
+
+[38;2;255;255;255m[49m●[39m [32m//! A small cache.[39m
+  [94muse[39m std::collections::HashMap;
+
+  [90m#[derive(Debug, Clone)][39m
+  [94mpub[39m [94mstruct[39m [94mCache[39m<T> {
+      items: HashMap<[2m[36mString[0m, T>,
+      limit: [2m[36musize[0m,
+  }
+
+  [94mpub[39m [94mtrait[39m [94mStore[39m {
+      [94mfn[39m [33mget[39m(&[94mself[39m, key: &[2m[36mstr[0m) -> [2m[36mOption[0m<&[2m[36mstr[0m>;
+  }
+
+  [94mimpl[39m<T: [36mClone[39m> Cache<T> {
+      [94mpub[39m [94mfn[39m [33mnew[39m(limit: [2m[36musize[0m) -> [94mSelf[39m {
+          [94mSelf[39m { items: HashMap::[33mnew[39m(), limit }
+      }
+
+      [94mpub[39m [94mfn[39m [33minsert[39m(&[94mmut[39m [94mself[39m, key: &[2m[36mstr[0m, value: T) -> [2m[36mResult[0m<(), [2m[36mString[0m> {
+          [94mif[39m [94mself[39m.items.[33mlen[39m() >= [94mself[39m.limit {
+              [94mreturn[39m [33mErr[39m([36mformat![39m([31m"full: {}"[39m, [94mself[39m.limit));
+          }
+          [94mlet[39m [94mmut [39mn = [32m0u32[39m;
+          [94mfor[39m (k, _) [94min[39m [94mself[39m.items.[33miter[39m() {
+              n += [32m1[39m;
+              [36mprintln![39m([31m"{k} {n}"[39m);
+          }
+          [94mself[39m.items.[33minsert[39m(key.[33mto_string[39m(), value);
+          [33mOk[39m(())
+      }
+  }
+
+  [94mfn[39m [33mmain[39m() {
+      [94mlet[39m c: Cache<[2m[36mi32[0m> = Cache::[33mnew[39m([32m8[39m);
+      [94mmatch[39m c.items.[33mget[39m([31m"a"[39m) { [33mSome[39m(v) => [36mprintln![39m([31m"{}"[39m, v), [94mNone[39m => {} }
+  }
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mCrunched for 0s · done 6:49 PM[39m
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;175;135;255m⏵⏵ accept edits on[38;2;168;168;168m (shift+tab to cycle)[39m

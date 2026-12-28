@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.358[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.6 · API Usage Billing[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+
+[37m[100m❯ [97mkperm[39m
+
+[97m[49m●[39m I will create the file.
+
+[2m[37m●[0m Creating perm.txt
+[2m[37m  ⎿  $ touch perm.txt[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[94m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[94mBash command[0m
+ [2m[37mCreate perm.txt[0m
+
+[37m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m touch perm.txt
+[37m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m
+ Do you want to proceed?
+ [94m❯[39m [2m[37m1. [0m[94mYes[39m
+   [2m[37m2. [0mYes, and always allow access to [1m/HOME/.cache/sxh-colours-tmp/L/t-dark-ansi-true/cc/ws/proj[0m
+      from this project
+   [2m[37m3. [0mYes, and switch to auto mode[2m[37m · auto mode handles these prompts for you[0m
+   [2m[37m4. [0mNo
+
+ [2m[37mtab to amend · esc to cancel[0m

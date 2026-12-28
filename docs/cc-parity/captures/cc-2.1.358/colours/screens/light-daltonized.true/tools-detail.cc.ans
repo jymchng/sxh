@@ -1,0 +1,46 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;95;95;95mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;95;95;95mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;95;95;95m~/ws/proj[39m
+
+
+[38;2;95;95;95m[48;2;232;232;232m❯ [38;2;0;0;0mkbash[39m
+
+[49m                                                                           [38;2;95;95;95m04:53 PM[39m [38;2;95;95;95mclaude-opus-5-6[39m
+[38;2;0;0;0m●[39m I will run it.
+
+[38;2;0;25;128m●[39m [1mBash[0m(echo hello; ls)
+[38;2;95;95;95m  ⎿  [39mhello
+     a.txt
+     m.go
+
+                                                                           [38;2;95;95;95m04:53 PM[39m [38;2;95;95;95mclaude-opus-5-6[39m
+[38;2;0;0;0m●[39m All done.
+
+[38;2;95;95;95m✻[39m [38;2;95;95;95mCrunched for 1s · done 4:53 PM[39m
+
+[38;2;95;95;95m[48;2;232;232;232m❯ [38;2;0;0;0mkfail[39m
+
+[38;2;133;0;0m[49m●[39m [1mBash[0m(cat missing-file.txt)
+[38;2;95;95;95m  ⎿  [38;2;133;0;0mError: Exit code 1[39m
+     [38;2;133;0;0mcat: missing-file.txt: No such file or directory[39m
+
+                                                                           [38;2;95;95;95m04:53 PM[39m [38;2;95;95;95mclaude-opus-5-6[39m
+[38;2;0;0;0m●[39m All done.
+
+[38;2;95;95;95m✻[39m [38;2;95;95;95mCooked for 0s · done 4:53 PM[39m
+
+[38;2;95;95;95m[48;2;232;232;232m❯ [38;2;0;0;0mkread[39m
+
+[38;2;0;25;128m[49m●[39m [1mRead[0m(/HOME/.cache/sxh-colours-tmp/L/t-light-daltonized-true/cc/ws/proj/a.txt)
+[38;2;95;95;95m  ⎿  [39mRead [1m3[0m lines
+
+                                                                           [38;2;95;95;95m04:53 PM[39m [38;2;95;95;95mclaude-opus-5-6[39m
+[38;2;0;0;0m●[39m All done.
+
+[38;2;95;95;95m✻[39m [38;2;95;95;95mCooked for 0s · done 4:53 PM[39m
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;2;95;95;95mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m                          [38;2;95;95;95mverbose

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mkf-cs=[39m
+
+[38;5;231m[49m●[39m [94musing[39m System;
+  [94musing[39m System.Collections.Generic;
+
+  [94mnamespace[39m App.Services
+  {
+      [32m/// <summary>User lookups.</summary>[39m
+      [94mpublic[39m [94msealed[39m [94mclass[39m UserService : IUserService
+      {
+          [94mprivate[39m [94mreadonly[39m Dictionary<[36mint[39m, [36mstring[39m> _users = [94mnew[39m();
+          [94mpublic[39m [36mint[39m Count => _users.Count;
+
+          [94mpublic[39m [94masync[39m Task<[36mstring[39m?> FindAsync([36mint[39m id, [36mbool[39m strict = [94mtrue[39m)
+          {
+              [94mif[39m (id < [32m0[39m) [94mthrow[39m [94mnew[39m ArgumentException([31m$"bad id [39m{id}");
+              [94mawait[39m Task.Delay([32m10[39m);
+              [94mforeach[39m ([94mvar[39m kv [94min[39m _users)
+              {
+                  Console.WriteLine(kv.Value + [31m"x"[39m + [32m3.5f[39m);
+              }
+              [94mreturn[39m _users.TryGetValue(id, [94mout[39m [94mvar[39m name) ? name : [94mnull[39m;
+          }
+      }
+  }
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 5:17 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;147m⏵⏵ accept edits on[38;5;248m (shift+tab to cycle)[39m

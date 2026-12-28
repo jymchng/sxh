@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-html=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.html)
+[38;5;248m  ⎿  [39mWrote [1m20[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.html[0m
+     [2m  1 [0m[38;5;246m<!DOCTYPE [38;5;204mhtml[38;5;246m>[39m
+     [2m  2 [0m<html [38;5;148mlang[39m=[38;5;186m"en"[39m>
+     [2m  3 [0m<head>
+     [2m  4 [0m  <meta [38;5;148mcharset[39m=[38;5;186m"utf-8"[39m>
+     [2m  5 [0m  <title>Sample page</title>
+     [2m  6 [0m  <link [38;5;148mrel[39m=[38;5;186m"stylesheet"[39m [38;5;148mhref[39m=[38;5;186m"style.css"[39m>
+     [2m  7 [0m  <style>
+     [2m  8 [0m    body { margin: 0; color: #333; }
+     [2m  9 [0m  </style>
+     [2m 10 [0m</head>
+     [2m 11 [0m<body [38;5;148mclass[39m=[38;5;186m"home"[39m [38;5;148mdata-page[39m=[38;5;186m"1"[39m>
+     [2m 12 [0m  [38;5;246m<!-- main content -->[39m
+     [2m 13 [0m  <h1 [38;5;148mid[39m=[38;5;186m"title"[39m>Hello [38;5;141m&amp;[39m welcome</h1>
+     [2m 14 [0m  <a [38;5;148mhref[39m=[38;5;186m"https://example.com/x?y=1"[39m [38;5;148mtarget[39m=[38;5;186m"_blank"[39m>A link</a>
+     [2m 15 [0m  <button [38;5;148mtype[39m=[38;5;186m"submit"[39m [38;5;148mdisabled[39m>Send</button>
+     [2m 16 [0m  <script>
+     [2m 17 [0m    document.getElementById("title").textContent = "Hi " + 42;
+     [2m 18 [0m  </script>
+     [2m 19 [0m</body>
+     [2m 20 [0m</html>
+
+                                                                                     [38;5;248m05:20 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mWorked for 0s · done 5:20 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkf-js=[39m
+
+[38;5;16m[49m●[39m [32m// Fetch a user by id[39m
+  [34mimport[39m { api } [34mfrom[39m [31m"./api.js"[39m;
+
+  [34mconst[39m MAX_RETRIES = [32m3[39m;
+
+  [34mexport[39m [34masync[39m [34mfunction[39m [33mgetUser[39m(id, options = {}) {
+    [34mconst[39m url = [31m`/users/[39m${id}?full=${options.full ?? [34mfalse[31m}[39m`;
+    [34mfor[39m ([34mlet[39m i = [32m0[39m; i < MAX_RETRIES; i++) {
+      [34mtry[39m {
+        [34mconst[39m res = [34mawait[39m api.[33mget[39m(url);
+        [34mif[39m (res.status === [32m200[39m) [34mreturn[39m res.data;
+      } [34mcatch[39m (err) {
+        console.[33merror[39m([31m"retry"[39m, i, err.message);
+      }
+    }
+    [34mreturn[39m [34mnull[39m;
+  }
+
+  [34mclass[39m [34mCache[39m [34mextends[39m [34mMap[39m {
+    [34mstatic[39m #instance = [34mnew[39m [34mCache[39m();
+    [34mget[39m [33msize[39m() { [34mreturn[39m super.size; }
+  }
+
+[38;5;240m✻[39m [38;5;240mCrunched for 0s · done 5:22 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                          [38;5;240m◐ medium · /effort[39m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;129m⏵⏵ accept edits on[38;5;240m (shift+tab to cycle) · ← for agents[39m

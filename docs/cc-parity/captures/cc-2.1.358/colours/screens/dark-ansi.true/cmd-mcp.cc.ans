@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.358[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.6 · API Usage Billing[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+
+[37m[100m❯[39m [97m/model[39m [49m
+[2m[37m  ⎿  [0mKept model as [94mOpus 5.6 (default)[39m
+
+[37m[100m❯[39m [97m/context[39m [49m
+[2m[37m  ⎿  [0;1mContext usage[0m
+     [37m⛁ ⛁ ⛁ ⛁ ⛁ [93m⛀ [95m⛁ [2m[37m⛶ ⛶ ⛶ [0m  Opus 5.6
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [2m[37mclaude-opus-5-6[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [2m[37m26.6k/400k tokens (7%)[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [2m[37mEstimated tokens by category[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [37m⛁[39m System prompt: [2m[37m12.1k (3%)[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [37m⛁[39m System tools: [2m[37m9.5k (2%)[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [93m⛁[39m Skills: [2m[37m2.1k (0.5%)[0m
+     [2m[37m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [0m  [95m⛁[39m Messages: [2m[37m2.9k (0.7%)[0m
+     [2m[37m⛶ ⛶ [0m[37m⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ [39m  [2m[37m⛶[0m Free space: [2m[37m340.4k (85%)[0m
+                           [37m⛝[39m [2m[37mAutocompact buffer: 33k (8%)[0m
+
+     [1mAuto-compact window:[0m  auto (400k tokens)
+
+     [2m[37m13 skills[0m
+     [2m[37m/context all to expand[0m
+
+[37m[100m❯[39m [97m/memory[39m [49m
+[2m[37m  ⎿  [0mClosed memory
+
+[37m[100m❯[39m [97m/mcp[39m
+[2m[37m[49m  ⎿  [0mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's
+     server, run [94mclaude mcp reset-project-choices[39m, then restart. For config problems, run [94mclaude [39m
+     [94mdoctor[39m. To add one, run [94mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+
+
+
+
+
+
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [37m⏸ manual mode on[2m · ? for shortcuts[0m

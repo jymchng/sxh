@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkf-php=[39m
+
+[38;5;16m[49m●[39m [90m<?php[39m
+  [34mdeclare[39m(strict_types=[32m1[39m);
+
+  [34mnamespace[39m [34mApp[39m\[34mService[39m;
+
+  [34muse[39m App\Model\User;
+
+  [34mfinal[39m [34mclass [39mUserService
+  {
+      [34mprivate[39m [34mconst[39m MAX = [32m100[39m;
+
+      [34mpublic[39m [34mfunction[33m [39m__construct([34mprivate[33m [34marray[33m [39m$users = []) {}
+
+      [32m/** Find a user. */[39m
+      [34mpublic[39m [34mfunction[33m [39mfind([34mint[33m [39m$id): ?User
+  [33m    [39m{
+          [34mif[39m ($id < [32m0[39m || $id > [36mself[39m::MAX) {
+              [34mthrow[39m [34mnew[39m [34m\InvalidArgumentException[39m([31m"bad id: [39m{$id}");
+          }
+          [34mforeach[39m ($this->users [34mas[39m $key => $user) {
+              [34mecho[39m $user->name . [31m'x'[39m, PHP_EOL;
+          }
+          [34mreturn[39m $this->users[$id] ?? [34mnull[39m; [32m// may be null[39m
+      }
+  }
+
+[38;5;240m✻[39m [38;5;240mCrunched for 0s · done 5:28 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;129m⏵⏵ accept edits on[38;5;240m (shift+tab to cycle)[39m

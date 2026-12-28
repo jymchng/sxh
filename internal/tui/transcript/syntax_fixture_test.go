@@ -93,7 +93,7 @@ func lettersOf(row []span, f func(span) byte) string {
 	for _, s := range row {
 		l := f(s)
 		for _, r := range s.text {
-			if r == ' ' {
+			if r == ' ' || r == '\t' {
 				b.WriteByte(' ')
 			} else {
 				b.WriteByte(l)

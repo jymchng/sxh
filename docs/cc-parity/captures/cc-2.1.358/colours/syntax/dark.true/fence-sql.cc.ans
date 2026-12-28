@@ -1,0 +1,60 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+
+[38;2;168;168;168m[48;2;50;50;50m❯ [38;2;255;255;255mkf-sql=[39m
+
+[38;2;255;255;255m[49m●[39m [32m-- Orders per customer[39m
+  [94mCREATE TABLE[39m IF [94mNOT[39m [94mEXISTS[39m orders (
+      id          [2m[36mBIGINT[0m [94mPRIMARY KEY[39m,
+      customer_id [2m[36mINTEGER[0m [94mNOT NULL[39m [94mREFERENCES[39m customers(id),
+      total       [2m[36mNUMERIC[0m([32m10[39m, [32m2[39m) [94mDEFAULT[39m [32m0.00[39m,
+      created_at  [2m[36mTIMESTAMP[0m [94mDEFAULT[39m [36mCURRENT_TIMESTAMP[39m
+  );
+
+  [94mSELECT[39m c.name, [36mCOUNT[39m(o.id) [94mAS[39m orders, [36mSUM[39m(o.total) [94mAS[39m spent
+  [94mFROM[39m customers [94mAS[39m c
+  [94mLEFT[39m [94mJOIN[39m orders o [94mON[39m o.customer_id = c.id
+  [94mWHERE[39m o.created_at >= [31m'2026-01-01'[39m [94mAND[39m c.active = [94mTRUE[39m
+  [94mGROUP[39m [94mBY[39m c.name
+  [94mHAVING[39m [36mSUM[39m(o.total) > [32m100[39m
+  [94mORDER[39m [94mBY[39m spent [94mDESC[39m
+  LIMIT [32m10[39m;
+
+  [94mUPDATE[39m orders [94mSET[39m total = total * [32m1.1[39m [94mWHERE[39m id [94mIN[39m ([32m1[39m, [32m2[39m, [32m3[39m);
+  [32m/* done */[39m
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mWorked for 0s · done 6:53 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;175;135;255m⏵⏵ accept edits on[38;2;168;168;168m (shift+tab to cycle)[39m

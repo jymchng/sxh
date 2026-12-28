@@ -85,3 +85,21 @@ func TestDiffTrueColor(t *testing.T) {
 		t.Errorf("256-colour added row changed: %q", row)
 	}
 }
+
+// A quote's bar is dim in the text's colour (Claude Code 2.1.358, live:
+// `\x1b[2m▎`), and the closing parenthesis of a Go function's parameters
+// is the function's colour after a type in the list.
+func TestQuoteBarAndGoFunction(t *testing.T) {
+	th := theme.Default()
+	var raw []string
+	for _, r := range renderMarkdown("> a quoted line\n\n```go\nfunc add(a, b int) int {\n```\n", 60, th, term.Unicode, mdOpts{}) {
+		raw = append(raw, r.render(theme.Spec{}))
+	}
+	out := strings.Join(raw, "\n")
+	if !strings.Contains(out, "\x1b[2m▎\x1b[m") {
+		t.Errorf("the quote's bar is not dim in the text's colour: %q", out)
+	}
+	if !strings.Contains(out, "\x1b[2;36mint\x1b[m\x1b[33m)\x1b[m") {
+		t.Errorf("the parameter list does not end in the function's colour: %q", out)
+	}
+}
