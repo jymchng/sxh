@@ -82,6 +82,7 @@ Methods, events, tools and capability strings of the extensions area
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
 | `disabled_skills` | `commands.list` `disabled`: the skills `skillOverrides` turns off, each with its `aliases`; typed as `/name` the client answers Claude Code's 'Skill "<name>" is disabled via skillOverrides. …' and starts no turn |
+| `init_order` | What a print run's `init` needs to list as Claude Code does: `mcp.list` `order` per server (the scopes user, project, local, `--mcp-config`, each as its file is written; the list itself stays by name), `commands.list` `undescribed` on a skill whose frontmatter gives no description, and `output_style.list` `current_asked` |
 | `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
 | `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
