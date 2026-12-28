@@ -92,15 +92,20 @@ type CloseMsg struct {
 	// Done marks a dialog that closed with an outcome (blocked calls
 	// approved in /permissions): no dismissal text is shown for it.
 	Done bool
-	// Typed is a key the dialog gave back: once the dialog is closed it
-	// goes to the prompt as if typed there (Claude Code 2.1.349's rewind
-	// menu on typed text, D349-14).
-	Typed *tea.KeyPressMsg
 }
 
-// CloseTyped closes dialog id and gives the typed key to the prompt.
-func CloseTyped(id string, key tea.KeyPressMsg) tea.Cmd {
-	return func() tea.Msg { return CloseMsg{ID: id, Typed: &key} }
+// TypedCloser is a dialog that typed text closes; the text goes to the
+// prompt (Claude Code 2.1.349's rewind menu, D349-14). The app closes it
+// and handles the key in one step: a key handed back in a message of its
+// own could be overtaken by the next one, and a burst of text reached
+// the prompt with its letters in another order.
+type TypedCloser interface {
+	ClosesOnTyping() bool
+}
+
+// TypedText reports a key that types text.
+func TypedText(msg tea.KeyPressMsg) bool {
+	return msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) == 0
 }
 
 // Close returns a command producing CloseMsg.

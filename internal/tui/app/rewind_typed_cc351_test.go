@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/dialogs/rewind"
 )
 
@@ -25,5 +27,23 @@ func TestRewindMenuTypedTextGoesToPrompt(t *testing.T) {
 	}
 	if got := f.m.comp.Value(); got != "jk" {
 		t.Fatalf("composer %q", got)
+	}
+}
+
+// A burst of text over the open menu arrives in its order: the menu is
+// closed and the key handled in the same step, with no command to wait
+// for (Bubble Tea runs commands side by side, and "/config" once reached
+// the prompt as "/cgnoif", OWN-122).
+func TestRewindMenuKeepsTheOrderOfABurst(t *testing.T) {
+	f := rewindFixture(t)
+	f.command("/rewind")
+	if f.topID() != rewind.ID {
+		t.Fatalf("top %q", f.topID())
+	}
+	for _, r := range "/config" {
+		f.m.Update(tea.KeyPressMsg{Code: r, Text: string(r)}) // the commands have not run yet
+	}
+	if got := f.m.comp.Value(); got != "/config" || f.topID() != "" {
+		t.Fatalf("composer %q, top %q", got, f.topID())
 	}
 }
