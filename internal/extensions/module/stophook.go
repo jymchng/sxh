@@ -156,10 +156,27 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 	}
 	n := prior + 1
 	ctx = context.WithoutCancel(ctx)
-	if m.stopCapReached(ctx, sessionID, turnID, n) {
+	blocks, errs := stopFeedback(res)
+	if limit := stopHookCap(); limit > 0 && n > limit {
+		// The last feedback, for the clients that show it before the
+		// notice (Claude Code writes both).
+		last := make([]string, len(blocks))
+		for i, b := range blocks {
+			last[i] = hookfeedback.Plain(b)
+		}
+		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
+			"turn_id": turnID, "blocks": n, "message": goals.StopOverriddenText(n), "feedback": last,
+		})
 		return
 	}
-	blocks, errs := stopFeedback(res)
+	// For the clients that follow the continuation (`sxh -p` writes
+	// Claude Code's "Stop hook feedback" message and goes on with the
+	// next turn): durable, so that it comes before the turn's end.
+	plain := make([]string, len(blocks))
+	for i, b := range blocks {
+		plain[i] = hookfeedback.Plain(b)
+	}
+	_ = m.app.Events().Durable(ctx, sessionID, EventHookStopContinues, map[string]any{"turn_id": turnID, "blocks": n, "feedback": plain})
 	go func() {
 		_, err := m.app.EnqueueInput(ctx, sessionID, strings.Join(blocks, ""), application.SourceSystem, stopMeta(n, turnID, blocks, errs))
 		if err != nil {

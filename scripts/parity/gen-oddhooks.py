@@ -25,6 +25,7 @@ V = []
 def var(n, settings, **k): V.append(dict({"name": n, "settings": settings}, **k))
 var("payloads", {"hooks": {e: [{"hooks": [cmd(rec)]}] for e in EVENTS if e not in ("WorktreeCreate", "WorktreeRemove")}})
 var("env", ev("PreToolUse", "env | grep -iE '^(CLAUDE|SXH)' | sed 's/=.*//' | sort -u > \"$HOME/hook-env.txt\"; pwd >> \"$HOME/hook-env.txt\"", "Read"))
+var("env-values", ev("PreToolUse", "env | grep -E '^CLAUDE_CODE_(CHILD_NOTES_DIR|MESSAGING_SOCKET|MESSAGING_TOKEN|PERSONS_COREDUMP_FILTER|STARTER_READS_FOLDER_SETTINGS|CHILD_SESSION|SESSION_ATTENDED)=' | sort > \"$HOME/hook-env-values.txt\"; ls -la \"$CLAUDE_CODE_CHILD_NOTES_DIR\" \"$CLAUDE_CODE_MESSAGING_SOCKET\" >> \"$HOME/hook-env-values.txt\" 2>&1; env | grep -c MESSAGING >> \"$HOME/hook-env-values.txt\"", "Read"))
 var("pre-exit2", ev("PreToolUse", "echo blocked by hook >&2; exit 2", "Bash"))
 var("pre-exit2-silent", ev("PreToolUse", "exit 2", "Bash"))
 var("pre-exit1", ev("PreToolUse", "echo out; echo warn >&2; exit 1", "Bash"))

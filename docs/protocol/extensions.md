@@ -44,7 +44,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
 | `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
-| `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
+| `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_continues {turn_id, blocks, feedback}` (durable, before the blocked turn's end: the next turn is the continuation) and `hook.stop_overridden`; `hook.executed` has `stopped` (the hook answered `continue: false`) and `system_message` |
 | `channel_permission_relay` | the daemon has the channel permission relay: with `daemon.mcp.channelPermissionRelay` set to `true` (off by default, owner decision OWN-042), a channel server that declares `claude/channel/permission` is sent the session's permission prompts and may answer them (see [Channel permission relay](#channel-permission-relay)) |
 | `hook_terminal_sequence` | a hook's `terminalSequence` is passed on in the ephemeral `hook.terminal_sequence` event |
 | `hook_failure_kinds` | `hook.executed` carries `failed` and `invalid_json` (print mode warns on stderr when a managed hook could not run, timed out or answered invalid JSON) |

@@ -358,7 +358,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool),
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -402,6 +402,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	} else {
 		code = r.run(ctx, prompt, sigs)
 	}
+	sessionEnd(link, caps, sid, os.Stderr)
 	if code != exitTerminated {
 		r.tellUnsaved(ctx)
 	}
@@ -422,6 +423,9 @@ type headlessRun struct {
 	format string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
+	// budgetWarned: stderr said that --max-budget-usd cannot count the
+	// calls of a model without a price (once a run).
+	budgetWarned *bool
 	// unsavedTold: stderr said that the transcript cannot be written
 	// (once a run, whatever its turns)
 	unsavedTold *bool
@@ -657,6 +661,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		return "error_max_budget_usd", "Error: Exceeded USD budget (" + amount + ")", "Reached maximum budget ($" + amount + ")"
 	}
 	if e.Type == "subagent.completed" && r.maxBudget > 0 {
+		r.warnUnpricedBudget(ctx, before)
 		if usd, ok := r.runCost(ctx, before); ok && usd >= r.maxBudget {
 			return budget()
 		}
@@ -681,6 +686,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 	*calls++
 	*cost += u.CostMicroUSD / 1e6
 	if r.maxBudget > 0 {
+		r.warnUnpricedBudget(ctx, before)
 		spent := *cost
 		if usd, ok := r.runCost(ctx, before); ok && usd > spent {
 			spent = usd
@@ -932,7 +938,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				r.sdkEvent(e, turn.ID)
 				gf.event(e)
-				if gf.condition != "" && !wait.active {
+				if gf.follows() && !wait.active {
 					// A continuation of the goal /goal set becomes the
 					// run's turn (Claude Code's Stop hook feedback), before
 					// its first event is written.
@@ -951,6 +957,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 								r.limitText(msg)
 								finish(sub, nil, reason)
 								return exitError
+							}
+							if fb := gf.stop[turn.ID]; fb != nil && next.Metadata["stop_hook_after_turn"] == turn.ID {
+								delete(gf.stop, turn.ID)
+								r.ccStopFeedback(fb)
 							}
 							turn = *next
 							r.sdk.setTurn(turn.ID)
@@ -1131,7 +1141,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if compacting {
 				return r.compactDone(ctx, s, t, compactArgs, start, before)
 			}
-			if t.Status == state.TurnCompleted && gf.waiting(s) {
+			if t.Status == state.TurnCompleted && (gf.waiting(s) || gf.stopWaiting(turn.ID)) {
 				// The goal's evaluation decides: a continuation becomes
 				// the run's turn (above); a met or ended goal ends the
 				// run with this turn.
@@ -1918,3 +1928,71 @@ func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent stri
 
 // limitStop is the result of a run that a limit stopped.
 type limitStop struct{ sub, msg, reason string }
+
+// warnUnpricedBudget says once, on stderr, that --max-budget-usd cannot
+// be enforced when a call of the run (the main loop's, a subagent's or
+// a fallback model's) has no configured price: sxh ships no prices
+// (owner decision), so such calls cost $0 to the limit, which would
+// then do nothing without a word. stdout is not touched.
+func (r headlessRun) warnUnpricedBudget(ctx context.Context, before *client.SessionUsage) {
+	if r.budgetWarned == nil || *r.budgetWarned || r.errw == nil {
+		return
+	}
+	after := r.usageSnap(ctx)
+	if after == nil {
+		return
+	}
+	if msg := unpricedBudgetWarning(after, before); msg != "" {
+		*r.budgetWarned = true
+		fmt.Fprintln(r.errw, msg)
+	}
+}
+
+// unpricedBudgetWarning is that line ("" when every call since before
+// was priced).
+func unpricedBudgetWarning(after, before *client.SessionUsage) string {
+	was := map[string]int64{}
+	if before != nil {
+		for _, m := range before.ByModel {
+			was[m.Provider+"/"+m.Model] = m.UnpricedRequests
+		}
+	}
+	var names []string
+	provider := "<name>"
+	for _, m := range after.ByModel {
+		if m.UnpricedRequests > was[m.Provider+"/"+m.Model] {
+			names = append(names, m.Model)
+			if m.Provider != "" {
+				provider = m.Provider
+			}
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	sort.Strings(names)
+	return "Warning: --max-budget-usd cannot be enforced: no price is configured for " + strings.Join(names, ", ") +
+		", so its calls count as $0 and the limit may never be reached. Set the price in the settings (providers." + provider +
+		".models[].pricing, or the managed modelPricing)."
+}
+
+// sessionEnd tells the daemon that the run's process ends: the
+// session's SessionEnd hooks run (reason "other") when no client stays
+// attached, and the line of each one that failed goes to stderr, as
+// Claude Code 2.1.358 writes it (live, parity run oddhooks/end-exit2).
+func sessionEnd(link daemonlink.Link, caps daemonlink.Capabilities, sid string, errw io.Writer) {
+	if !caps.Features["session_detach_end_hooks"] {
+		return
+	}
+	var res struct {
+		Errors []string `json:"session_end_errors"`
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
+	defer cancel()
+	if link.Call(ctx, "session.detach", map[string]any{"session_id": sid, "reason": "other", "session_end": true}, &res) != nil {
+		return
+	}
+	for _, line := range res.Errors {
+		fmt.Fprintln(errw, line)
+	}
+}

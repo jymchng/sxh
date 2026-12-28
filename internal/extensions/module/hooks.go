@@ -50,6 +50,10 @@ const (
 	// turn more times in a row than the cap allows; the block was
 	// overridden. Payload: {turn_id, blocks, message}.
 	EventHookStopOverridden = "hook.stop_overridden"
+	// EventHookStopContinues (durable): Stop hooks blocked the end of a
+	// turn and the session goes on with their feedback as its next
+	// input. Payload: {turn_id, blocks, feedback: [text]}.
+	EventHookStopContinues = "hook.stop_continues"
 	// EventHookTerminalSequence (ephemeral): a hook's JSON output asked
 	// for a terminal escape sequence (terminalSequence: a window title,
 	// a desktop notification, a bell). Payload: {sequence, event,
@@ -98,6 +102,14 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	}
 	if o.Message != "" {
 		payload["message"] = o.Message
+	}
+	// continue: false and systemMessage, for `sxh -p`'s terminal_reason
+	// and its "<hook> says:" line.
+	if o.Stopped {
+		payload["stopped"] = true
+	}
+	if o.SystemMessage != "" {
+		payload["system_message"] = clipText(o.SystemMessage, maxEventOutput)
 	}
 	// failed (could not run) and invalid_json (stdout looked like JSON
 	// and was not): `sxh -p` warns on stderr when a managed hook fails
@@ -423,6 +435,14 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 			return nil, ctx.Err()
 		}
 	}
+	for _, o := range res.Outcomes {
+		if o.Stopped && !res.Blocked {
+			// continue: false: the call runs, the turn ends after it
+			// (postToolUse marks its result).
+			call.HookStop = nonEmpty(o.StopReason, "Execution stopped by PreToolUse hook")
+			break
+		}
+	}
 	return m.applyPreToolUse(ctx, call, res)
 }
 
@@ -432,6 +452,13 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, result *tools.Result) {
 	addHookNotes(result, call.HookNotes) // the PreToolUse hooks' context
 	call.HookNotes = nil
+	if call.HookStop != "" && !result.NotRun {
+		if result.Data == nil {
+			result.Data = map[string]any{}
+		}
+		result.Data[agent.DataHookStopped] = call.HookStop
+		call.HookStop = ""
+	}
 	// A call that never ran (refused, denied, or blocked by a
 	// PreToolUse hook) has neither hook, as in Claude Code.
 	if result.NotRun || result.Data != nil && result.Data["blocked_by"] == "hook" {
@@ -624,6 +651,7 @@ func (m *Module) turnStartHooks(ctx context.Context, t application.TurnStart) (a
 	m.mu.Lock()
 	first := !m.started[t.SessionID]
 	m.started[t.SessionID] = true
+	delete(m.ended, t.SessionID) // the session runs again
 	startRun := m.startRuns[t.SessionID]
 	m.mu.Unlock()
 	if startRun != nil {
@@ -662,7 +690,10 @@ func (m *Module) turnStartHooks(ctx context.Context, t application.TurnStart) (a
 			// stays with it (subagentStartNotice).
 			m.setSubagentStartContext(t.SessionID, hookTexts(hooks.SubagentStart, "", res))
 		}
-	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
+	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, m.sessionStartSource(ctx, t))) > 0:
+		// The matcher is the source ("startup", "resume", …): a hook
+		// with one ran for no session before OWN-122 (live 2.1.358,
+		// parity run oddhooks/start-matcher).
 		// The current turn may not be stored yet (a fresh submit is
 		// inserted after the hooks ran), so look for any other turn.
 		source := m.sessionStartSource(ctx, t)
@@ -1097,6 +1128,13 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	delete(m.instrSeen, env.SessionID)
 	delete(m.instrCompacted, env.SessionID)
 	m.mu.Unlock()
+	m.mu.Lock()
+	ended := m.ended[env.SessionID]
+	delete(m.ended, env.SessionID)
+	m.mu.Unlock()
+	if ended {
+		return // its client's exit ran them (clientExit)
+	}
 	// The archived session no longer joins the workspace's sessions, but
 	// its settings still decide which hooks run.
 	snap := m.withSessionSettings(ctx, sess.ID, m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false))
@@ -1105,6 +1143,49 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	}
 	m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "SessionEnd hooks cannot block"},
 		hooks.SessionEnd, reason, snap.workspace, hooks.Payload{SessionID: env.SessionID, Reason: reason})
+}
+
+// clientExit runs a root session's SessionEnd hooks when the client
+// that ran it leaves for good (session.detach {reason, session_end}):
+// Claude Code runs them when its process ends, "other" after a -p run
+// (2.1.358, live, parity runs oddhooks/payloads and end-exit2). The
+// session stays; archiving it later does not run them again unless a
+// turn ran in between. It returns Claude Code's stderr line for each
+// hook that failed.
+func (m *Module) clientExit(ctx context.Context, sessionID, reason string) []string {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil || sess.Kind == session.KindSubagent || sess.Status.Terminal() {
+		return nil
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.SessionEnd, reason)) == 0 {
+		return nil
+	}
+	m.mu.Lock()
+	if m.ended == nil {
+		m.ended = map[string]bool{}
+	}
+	m.ended[sessionID] = true
+	m.mu.Unlock()
+	res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "SessionEnd hooks cannot block"},
+		hooks.SessionEnd, reason, snap.workspace, hooks.Payload{SessionID: sessionID, Reason: reason})
+	return sessionEndErrors(res)
+}
+
+// sessionEndErrors are the lines of the SessionEnd hooks that failed.
+func sessionEndErrors(res hooks.Result) []string {
+	var lines []string
+	for _, o := range res.Outcomes {
+		if !o.Blocked && !o.Failed && o.ExitCode == 0 {
+			continue
+		}
+		msg := o.Stderr
+		if msg == "" {
+			msg = o.Message
+		}
+		lines = append(lines, "SessionEnd hook ["+o.Hook.Label()+"] failed: "+msg)
+	}
+	return lines
 }
 
 // memoryType maps an instruction scope to Claude Code's memory_type.

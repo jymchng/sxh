@@ -39,6 +39,9 @@ func init() {
 	// when it leaves; no transcript, not in session.list.
 	RegisterFeatures("session_no_persistence")
 	RegisterFeatures("session_detach_reason", "detach_on_disconnect")
+	// session.detach {reason, session_end: true}: the SessionEnd hooks
+	// run when no client stays attached; {session_end_errors}.
+	RegisterFeatures("session_detach_end_hooks")
 	RegisterFeatures("session_attach_load_mods")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).
@@ -415,6 +418,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				SessionID string `json:"session_id"`
 				ClientID  string `json:"client_id"`
 				Reason    string `json:"reason"`
+				// SessionEnd: the client's process ends; the session's
+				// SessionEnd hooks run (feature session_detach_end_hooks).
+				SessionEnd bool `json:"session_end"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -430,10 +436,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
+			out := map[string]any{"detached": ok}
 			if p.Reason != "" {
 				app.ModsClientExit(ctx, p.SessionID, p.Reason)
+				if p.SessionEnd {
+					if errs := app.SessionEndHooks(ctx, p.SessionID, p.Reason); len(errs) > 0 {
+						out["session_end_errors"] = errs
+					}
+				}
 			}
-			return map[string]any{"detached": ok}, nil
+			return out, nil
 		}},
 
 		// --- turns ---

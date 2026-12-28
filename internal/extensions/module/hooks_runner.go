@@ -34,6 +34,7 @@ func (m *Module) wireRunner(s *application.Services) {
 	r := m.runner
 	r.Enrich = m.enrichPayload
 	s.SetHookScriptLister(m.HookScriptPaths)
+	s.SetSessionEndRunner(m.clientExit)
 	r.If = func(rule string, p hooks.Payload) bool {
 		def, _ := s.ToolDefinition(p.ToolName)
 		return permissions.HookIfMatches(rule, def, p.ToolName, p.ToolInput, p.Cwd)

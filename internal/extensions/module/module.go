@@ -202,6 +202,9 @@ type Module struct {
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
+	// ended marks sessions whose SessionEnd hooks ran when their client
+	// left (clientExit), until a turn runs in them again.
+	ended map[string]bool
 	// instrSeen holds, per session, the instruction files already
 	// reported to InstructionsLoaded hooks; instrCompacted marks sessions
 	// whose next load follows a compaction.

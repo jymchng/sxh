@@ -634,6 +634,13 @@ commit stamp counts as a development build and never updates itself
 - **The budget limit of a headless tree** (`max_budget_usd`) is applied by
   the daemon, which stops the background agents; Claude Code does it in
   the print loop.
+- **`--max-budget-usd` needs a configured price** (owner decision,
+  2026-12-28, OWN-122). Claude Code prices its models from a built-in
+  list; sxh ships no prices, so a model without
+  `providers.<name>.models[].pricing` (or the managed `modelPricing`)
+  costs $0 to the limit. A `-p` run then says once on stderr
+  `Warning: --max-budget-usd cannot be enforced: no price is configured
+  for <model>, …`; stdout is unchanged.
 - **The agents view's notification title** is "sxh".
 - **`/plan` writes a plan for review in the terminal** (owner decision
   OWN-044). Claude Code 2.1.346 opens such plans in a sidebar of its

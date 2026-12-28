@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -27,5 +28,19 @@ func TestHookIfMatchesOnePartOfACommand(t *testing.T) {
 	in, _ := json.Marshal(map[string]string{"command": "echo two"})
 	if HookIfMatches("Read", def, "Bash", in, t.TempDir()) {
 		t.Error("a rule of another tool matched")
+	}
+}
+
+// OWN-122: a PreToolUse hook's "ask" that nobody can answer (print
+// mode) refuses with the hook's reason alone, as Claude Code 2.1.358
+// (live, parity run oddhooks/pre-ask: content "sure?").
+func TestPrintModeHookAskRefusalIsTheHooksReason(t *testing.T) {
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, Rules: mustParse(t, "Bash", Allow)})
+	req := newReq(map[string]string{configEntrypoint: entrypointPrint})
+	req.Resource = "echo one"
+	ctx := tools.WithHookDecision(context.Background(), &tools.HookDecision{Decision: "ask", Reason: "sure?", Hook: "PreToolUse:Bash", Source: "settings"})
+	ok, reason, err := svc.Check(ctx, req)
+	if err != nil || ok || reason != tools.Bare("sure?") {
+		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
 }

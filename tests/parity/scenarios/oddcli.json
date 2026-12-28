@@ -7,7 +7,9 @@
   ],
   "timeout": 60,
   "files": {
-    "notes.txt": "alpha\n"
+    "notes.txt": "alpha\n",
+    "other.txt": "beta\n",
+    "sub/in.txt": "x\n"
   },
   "script": {
     "rules": [
@@ -655,6 +657,174 @@
       ]
     },
     {
+      "name": "model-odd0",
+      "args": [
+        "--model",
+        "claude-foo",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd1",
+      "args": [
+        "--model",
+        "gpt-4",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd2",
+      "args": [
+        "--model",
+        "claude-opus-9-9",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd3",
+      "args": [
+        "--model",
+        "claude-3-5-sonnet-20241022",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd4",
+      "args": [
+        "--model",
+        "my-opus-proxy",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd5",
+      "args": [
+        "--model",
+        "sonnet",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd6",
+      "args": [
+        "--model",
+        "claude-sonnet-5",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd7",
+      "args": [
+        "--model",
+        "anthropic/claude-opus-5-6",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd8",
+      "args": [
+        "--model",
+        "claude-opus-5-6[1m]",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd9",
+      "args": [
+        "--model",
+        "CLAUDE-OPUS-5-6",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd10",
+      "args": [
+        "--model",
+        "haiku-like",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-odd11",
+      "args": [
+        "--model",
+        "us.anthropic.claude-opus-5-6-v1:0",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "allowed-bad2",
+      "args": [
+        "--allowedTools",
+        "Bash(echo hi) x",
+        "Read",
+        "--disallowedTools",
+        "Edit(",
+        "Bash (ls)"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "settings-bad2",
+      "args": [
+        "--settings",
+        "{\"permissions\":{\"allow\":\"Bash\"},\"model\":3,\"env\":{\"A\":1}}"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
       "name": "fallback-same",
       "args": [
         "--model",
@@ -961,6 +1131,28 @@
         "Bash"
       ],
       "prompt": "parity oddcli: read @notes.txt",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-two",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli: read @notes.txt and @other.txt",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-dir",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli: list @sub and read @notes.txt",
       "modes": [
         "stream-json"
       ]

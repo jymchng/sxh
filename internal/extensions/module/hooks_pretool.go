@@ -82,10 +82,11 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 
 // blockedEnd is stderrEnd of the hook that blocked the call.
 func blockedEnd(res hooks.Result) string {
+	end := ""
 	for _, o := range res.Outcomes {
 		if o.Blocked {
-			return stderrEnd(o)
+			end = stderrEnd(o) // the last one, as res.Reason
 		}
 	}
-	return ""
+	return end
 }

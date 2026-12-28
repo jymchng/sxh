@@ -406,10 +406,16 @@ func (s *Services) checkInline(ctx context.Context, text string) error {
 		return fmt.Errorf("settings must be a JSON object (a client resolves a file path itself)")
 	}
 	f := settings.Parse(settings.ScopeFlag, settings.FlagPath, []byte(text))
+	// Every problem, one a line: a client lists them (`sxh --settings`
+	// prints Claude Code's "These settings did not load" lines).
+	var problems []string
 	for _, d := range f.Diagnostics {
 		if d.Severity == settings.SeverityError {
-			return fmt.Errorf("settings: %s", d.String())
+			problems = append(problems, "settings: "+d.String())
 		}
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "\n"))
 	}
 	if mode, _ := f.Values[settings.KeyDefaultMode].(string); mode == string(permissions.ModeBypass) {
 		caller, _ := CallerFrom(ctx)

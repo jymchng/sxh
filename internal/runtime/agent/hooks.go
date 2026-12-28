@@ -216,6 +216,9 @@ type ToolCallInfo struct {
 	// HookNotes is the additionalContext of the PreToolUse hooks, for
 	// the model after the call's result.
 	HookNotes []string
+	// HookStop is the stop reason of a PreToolUse hook that answered
+	// continue: false: the call runs and the turn ends after it.
+	HookStop string
 	// EndTurn, set by a BeforeToolCall hook with its result, ends the
 	// turn after this call without another model request (a PreToolUse
 	// hook's "defer" in print mode).

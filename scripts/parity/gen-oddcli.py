@@ -67,6 +67,10 @@ var("session-id-ok", ["--session-id", "11111111-2222-4333-8444-555555555555"] + 
 var("fork-alone", ["--fork-session"] + A, T)
 var("model-empty", ["--model", ""] + A, J)
 var("model-unknown", ["--model", "no-such-model"] + A, J)
+for i, m in enumerate(["claude-foo", "gpt-4", "claude-opus-9-9", "claude-3-5-sonnet-20241022", "my-opus-proxy", "sonnet", "claude-sonnet-5", "anthropic/claude-opus-5-6", "claude-opus-5-6[1m]", "CLAUDE-OPUS-5-6", "haiku-like", "us.anthropic.claude-opus-5-6-v1:0"]):
+    var("model-odd%d" % i, ["--model", m] + A, T)
+var("allowed-bad2", ["--allowedTools", "Bash(echo hi) x", "Read", "--disallowedTools", "Edit(", "Bash (ls)"], T)
+var("settings-bad2", ["--settings", "{\"permissions\":{\"allow\":\"Bash\"},\"model\":3,\"env\":{\"A\":1}}"], T)
 var("fallback-same", ["--model", "claude-opus-5-6", "--fallback-model", "claude-opus-5-6"], T)
 var("fallback-alias-same", ["--model", "opus", "--fallback-model", "opus"], T)
 var("setting-sources-bogus", ["--setting-sources", "bogus"], T)
@@ -97,9 +101,11 @@ var("empty-prompt", [], T, prompt=" ")
 var("slash-unknown", [], J, prompt="/nosuchcommand x")
 var("at-missing", A, T, prompt="parity oddcli: read @nope.txt")
 var("at-file", A, SJ, prompt="parity oddcli: read @notes.txt")
+var("at-two", A, SJ, prompt="parity oddcli: read @notes.txt and @other.txt")
+var("at-dir", A, SJ, prompt="parity oddcli: list @sub and read @notes.txt")
 var("bang", A, T, prompt="!echo hi")
 var("hash", A, T, prompt="# remember parity oddcli")
 s = {"name": name, "description": "Print mode with unusual flags and values: exit codes, error texts and results.",
      "prompt": "parity oddcli: go", "modes": ["text"], "timeout": 60,
-     "files": {"notes.txt": "alpha\n"}, "script": {"rules": rules}, "variants": V}
+     "files": {"notes.txt": "alpha\n", "other.txt": "beta\n", "sub/in.txt": "x\n"}, "script": {"rules": rules}, "variants": V}
 json.dump(s, open(out + "/oddcli.json", "w"), indent=2); open(out + "/oddcli.json", "a").write("\n")

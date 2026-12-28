@@ -20,6 +20,17 @@ func Reminder(text string) string {
 	return "<system-reminder>\n" + feedbackPreamble + "\n" + text + "\n</system-reminder>"
 }
 
+// Plain is the text Reminder wrapped ("Stop hook feedback:\n…"), for
+// the clients that show it; block as it is when it is not a Reminder.
+func Plain(block string) string {
+	const head, tail = "<system-reminder>\n" + feedbackPreamble + "\n", "\n</system-reminder>"
+	b := strings.TrimSuffix(block, "\n")
+	if strings.HasPrefix(b, head) && strings.HasSuffix(b, tail) {
+		return b[len(head) : len(b)-len(tail)]
+	}
+	return block
+}
+
 // DefaultStopBlockCap is Claude Code's default number of consecutive
 // blocked stops honoured (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP).
 const DefaultStopBlockCap = 8

@@ -1089,6 +1089,7 @@ func (f *launchFlags) needs() map[string]string {
 // exit code; 0 = go on).
 func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, stderr io.Writer) int {
 	f := &o.launchFlags
+	f.betas = allowedBetas(f.betas, stderr)
 	for flag, feature := range f.needs() {
 		if !caps.Gate(daemonlink.Gate(feature)) {
 			fmt.Fprintf(stderr, "sxh: %s needs a newer sxh-daemon (feature %s): restart it with `sxh daemon restart`\n", flag, feature)
@@ -1151,6 +1152,25 @@ func launchConfigRole(o *options, changes map[string]any) daemonlink.Role {
 		role = daemonlink.RoleApprover
 	}
 	return role
+}
+
+// supportedBetas are the --betas values Claude Code lets through
+// (2.1.337 bundle: Cv, used by ctl; 2.1.358 live, parity run
+// oddcli/betas: the only one is the 1M context window's).
+var supportedBetas = []string{"context-1m-2025-08-07"}
+
+// allowedBetas is betas without the values Claude Code does not send,
+// each with its warning.
+func allowedBetas(betas []string, stderr io.Writer) []string {
+	var kept []string
+	for _, b := range betas {
+		if contains(supportedBetas, b) {
+			kept = append(kept, b)
+			continue
+		}
+		fmt.Fprintf(stderr, "Warning: Beta header '%s' is not allowed. Only the following betas are supported: %s\n", b, strings.Join(supportedBetas, ", "))
+	}
+	return kept
 }
 
 // withDetail is an error's text with the reason sxh-daemon gave for a

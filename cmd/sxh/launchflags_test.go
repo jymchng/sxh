@@ -710,3 +710,41 @@ func TestProactivityFlag(t *testing.T) {
 		t.Fatalf("proactive with levels off: mode %q", o.permMode)
 	}
 }
+
+// OWN-122: --betas lets through the betas Claude Code supports and
+// warns of the others (2.1.358, live, parity run oddcli/betas); a
+// --settings value that does not validate and a rule of --allowedTools
+// that is not one are warnings (oddcli/settings-bad-type, allowed-bad).
+func TestLaunchWarnings358(t *testing.T) {
+	var errw bytes.Buffer
+	if got := allowedBetas([]string{"foo-2025-01-01", "context-1m-2025-08-07"}, &errw); len(got) != 1 || got[0] != "context-1m-2025-08-07" {
+		t.Errorf("betas kept: %v", got)
+	}
+	if want := "Warning: Beta header 'foo-2025-01-01' is not allowed. Only the following betas are supported: context-1m-2025-08-07\n"; errw.String() != want {
+		t.Errorf("betas warning: %q", errw.String())
+	}
+	errw.Reset()
+	refused := &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params",
+		Data: "settings: session settings (--settings): permissions.allow: Expected array, but received string\nsettings: session settings (--settings): model: Expected string, but received number"}
+	if !invalidSettings(refused) {
+		t.Fatal("a refusal of the settings")
+	}
+	settingsNotLoaded(&errw, `{"permissions":{"allow":"Bash"},"model":3}`, refused)
+	want := "These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:\n" +
+		"  --settings (inline JSON) (permissions.allow): Expected array, but received string\n" +
+		"  --settings (inline JSON) (model): Expected string, but received number\n" +
+		"Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\n"
+	if errw.String() != want {
+		t.Errorf("settings lines:\n%s", errw.String())
+	}
+	errw.Reset()
+	rule, ok := badCLIRule(&daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: `cli_permission_rules: "Bash(echo": unbalanced`})
+	f := launchFlags{allowedTools: []string{"Read", "Bash(echo"}}
+	if !ok || rule != "Bash(echo" || !f.dropCLIRule(rule, &errw) || len(f.allowedTools) != 1 || f.dropCLIRule(rule, &errw) {
+		t.Fatalf("rule %q %v, left %v", rule, ok, f.allowedTools)
+	}
+	if !strings.HasPrefix(errw.String(), `--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). Check for a missing ")"`) ||
+		!strings.HasSuffix(errw.String(), "move the whole rule to permissions.allow in settings this session reads.\n") {
+		t.Errorf("rule warning: %q", errw.String())
+	}
+}

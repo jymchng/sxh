@@ -153,6 +153,13 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.APIError = nil // absent (captures cc-2.1.354/print/structured-exhausted.txt)
 	}
 	res.Terminal = terminalReasons[res.Subtype]
+	if r.cc != nil && r.cc.hookStopped != "" && res.Subtype == "success" {
+		res.Terminal = r.cc.hookStopped // a hook's continue: false
+	}
+	if r.cc != nil && r.cc.hookDeferred != nil && res.Subtype == "success" {
+		deferred := "tool_deferred"
+		res.Deferred, res.StopReason, res.Terminal, res.APIError = r.cc.hookDeferred, &deferred, deferred, nil
+	}
 	if res.Subtype == "error_interrupted" {
 		// Claude Code 2.1.339's interrupted print run (captured with
 		// SIGINT): error_during_execution, aborted_streaming, and its
@@ -175,6 +182,11 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	if !res.IsError {
 		text := replyText(s, turnID)
+		if r.cc != nil && r.cc.stopOverridden {
+			// The run ended on the Stop hooks' last feedback, not on an
+			// answer (Claude Code 2.1.358, live, oddhooks/stop-forever).
+			text = ""
+		}
 		if res.StructuredOutput != nil {
 			text = string(res.StructuredOutput) // Claude Code: the structured output as text
 		}

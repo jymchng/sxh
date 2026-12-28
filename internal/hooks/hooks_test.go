@@ -332,3 +332,17 @@ func TestPreToolUseDecisionPrecedence(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: a PreToolUse hook's continue: false does not refuse the call
+// (Claude Code 2.1.358 runs it and ends the turn after it; live, parity
+// run oddhooks/pre-continue-false); other events keep the block.
+func TestPreToolUseContinueFalseDoesNotBlock(t *testing.T) {
+	pre := run(t, Hook{Event: PreToolUse, Command: `echo '{"continue":false,"stopReason":"halt here"}'`}, Payload{ToolName: "Bash"})
+	if !pre.Stopped || pre.StopReason != "halt here" || pre.Blocked {
+		t.Fatalf("PreToolUse: %+v", pre)
+	}
+	ups := run(t, Hook{Event: UserPromptSubmit, Command: `echo '{"continue":false,"stopReason":"halt"}'`}, Payload{})
+	if !ups.Stopped || !ups.Blocked {
+		t.Fatalf("UserPromptSubmit: %+v", ups)
+	}
+}

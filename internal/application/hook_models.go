@@ -308,6 +308,35 @@ func (s *Services) SetHookScriptLister(f func(ctx context.Context, sessionID str
 	hookScriptListers.Store(s, f)
 }
 
+// sessionEndRunners holds, per Services, the function that runs a
+// session's SessionEnd hooks when its client leaves for good (set by
+// the extensions module).
+var sessionEndRunners sync.Map // *Services -> func(context.Context, string, string) []string
+
+// SetSessionEndRunner registers the function behind SessionEndHooks.
+func (s *Services) SetSessionEndRunner(f func(ctx context.Context, sessionID, reason string) []string) {
+	if f == nil {
+		sessionEndRunners.Delete(s)
+		return
+	}
+	sessionEndRunners.Store(s, f)
+}
+
+// SessionEndHooks runs a session's SessionEnd hooks for a client that
+// leaves for good (session.detach {reason, session_end}) when no client
+// stays attached, as Claude Code runs them when its process ends. It
+// returns one line for each hook that failed ("SessionEnd hook
+// [<command>] failed: <stderr>"), which the client prints.
+func (s *Services) SessionEndHooks(ctx context.Context, sessionID, reason string) []string {
+	if atts, err := s.SessionAttachments(ctx, sessionID); err != nil || len(atts) > 0 {
+		return nil
+	}
+	if f, ok := sessionEndRunners.Load(s); ok {
+		return f.(func(context.Context, string, string) []string)(ctx, sessionID, reason)
+	}
+	return nil
+}
+
 // HookScriptPaths lists the script files (absolute paths) that the
 // PreToolUse and PermissionRequest command hooks in force for a session
 // run. Claude Code 2.1.346's auto mode checks the model's edits to

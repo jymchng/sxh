@@ -406,6 +406,24 @@
       }
     },
     {
+      "name": "env-values",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "env | grep -E '^CLAUDE_CODE_(CHILD_NOTES_DIR|MESSAGING_SOCKET|MESSAGING_TOKEN|PERSONS_COREDUMP_FILTER|STARTER_READS_FOLDER_SETTINGS|CHILD_SESSION|SESSION_ATTENDED)=' | sort > \"$HOME/hook-env-values.txt\"; ls -la \"$CLAUDE_CODE_CHILD_NOTES_DIR\" \"$CLAUDE_CODE_MESSAGING_SOCKET\" >> \"$HOME/hook-env-values.txt\" 2>&1; env | grep -c MESSAGING >> \"$HOME/hook-env-values.txt\""
+                }
+              ],
+              "matcher": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "pre-exit2",
       "settings": {
         "hooks": {

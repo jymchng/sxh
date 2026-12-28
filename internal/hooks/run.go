@@ -20,6 +20,9 @@ type Outcome struct {
 	// onFailure "block" hook.
 	Blocked  bool
 	TimedOut bool
+	// BadDecision: a PreToolUse permissionDecision that is not one of
+	// allow, deny, ask, defer (the call went on unchecked).
+	BadDecision bool
 	// Failed: the hook could not start, timed out, was cancelled, or (for
 	// http) answered with an error status.
 	Failed   bool
@@ -105,7 +108,7 @@ func (o Outcome) NoVerdict() bool {
 	if o.Hook.Event != PreToolUse || o.Blocked || o.Async {
 		return false
 	}
-	return o.TimedOut || o.NonBlockingError() &&
+	return o.TimedOut || o.BadDecision || o.NonBlockingError() &&
 		(o.Failed || o.Invalid || o.Hook.TypeOf() != config.HookCommand || o.ExitCode == 126 || o.ExitCode == 127)
 }
 
@@ -549,6 +552,12 @@ func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 		if sp.PermissionDecisionReason != "" {
 			reason = sp.PermissionDecisionReason
 		}
+		if _, known := decisionRank[d]; !known && h.Event == PreToolUse {
+			// Not one of allow, deny, ask, defer: the hook gave no
+			// usable answer and the call goes on unchecked (Claude Code
+			// 2.1.358, live, parity run oddhooks/pre-bogus-decision).
+			out.Decision, out.BadDecision = "", true
+		}
 	}
 	if dd := sp.Decision; dd != nil && h.Event == PermissionRequest {
 		out.Decision = strings.ToLower(dd.Behavior)
@@ -585,9 +594,15 @@ func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 	out.SystemMessage = r.capText(p, "systemMessage", doc.SystemMessage)
 	if doc.Continue != nil && !*doc.Continue {
 		out.Stopped, out.StopReason = true, clip(doc.StopReason)
-		out.Decision = "block"
-		if reason == "" {
-			reason = doc.StopReason
+		// A PreToolUse hook's continue: false does not refuse the call:
+		// Claude Code 2.1.358 runs it and ends the turn after it (live,
+		// parity run oddhooks/pre-continue-false: the tool's result,
+		// then terminal_reason "hook_stopped").
+		if h.Event != PreToolUse {
+			out.Decision = "block"
+			if reason == "" {
+				reason = doc.StopReason
+			}
 		}
 	}
 	out.AdditionalContext = r.capText(p, "additionalContext", doc.AdditionalContext)
@@ -800,7 +815,9 @@ func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subje
 		if len(o.UpdatedInput) > 0 {
 			res.UpdatedInput = o.UpdatedInput
 		}
-		if o.Blocked && !res.Blocked {
+		if o.Blocked {
+			// The last hook that blocked is the one named (Claude Code
+			// 2.1.358, live, parity run oddhooks/two-hooks).
 			res.Blocked = true
 			res.Reason = BlockReason(event, subject, *o)
 		}

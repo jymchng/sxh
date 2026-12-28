@@ -1,12 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // OWN-122: tool_result_meta of a failed call, as Claude Code 2.1.358
@@ -95,5 +101,104 @@ func TestPrintLaunchOptions358(t *testing.T) {
 	}
 	if got := unknownAgentFlag(ctx, link, "s", "Explore") + unknownAgentFlag(ctx, link, "s", ""); got != "" {
 		t.Errorf("--agent Explore: %q", got)
+	}
+}
+
+// OWN-122: --max-budget-usd with a model that has no price says so on
+// stderr, once.
+func TestUnpricedBudgetWarning(t *testing.T) {
+	usage := func(unpriced int64) *client.SessionUsage {
+		return &client.SessionUsage{ByModel: []client.ModelUsage{
+			{Provider: "anthropic", Model: "claude-opus-5-6", UsageTotals: client.UsageTotals{Requests: 3, UnpricedRequests: unpriced}},
+			{Provider: "anthropic", Model: "priced-model", UsageTotals: client.UsageTotals{Requests: 2, Priced: true}},
+		}}
+	}
+	want := "Warning: --max-budget-usd cannot be enforced: no price is configured for claude-opus-5-6, so its calls count as $0 and the limit may never be reached. Set the price in the settings (providers.anthropic.models[].pricing, or the managed modelPricing)."
+	if got := unpricedBudgetWarning(usage(3), usage(2)); got != want {
+		t.Errorf("warning: %q", got)
+	}
+	if got := unpricedBudgetWarning(usage(2), usage(2)) + unpricedBudgetWarning(usage(0), nil); got != "" {
+		t.Errorf("warning without a new unpriced call: %q", got)
+	}
+	link := daemonlink.NewFake()
+	link.CallFn = func(method string, _, result any) error {
+		if method != "session.usage" {
+			return nil
+		}
+		b, _ := json.Marshal(usage(1))
+		return json.Unmarshal(b, result)
+	}
+	var errw bytes.Buffer
+	r := headlessRun{maxBudget: 1, link: link, errw: &errw, budgetWarned: new(bool)}
+	calls, cost := 0, 0.0
+	for i := 0; i < 2; i++ {
+		r.limitHit(context.Background(), usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil)
+	}
+	if got := errw.String(); got != want+"\n" {
+		t.Errorf("stderr: %q", got)
+	}
+}
+
+// OWN-122: the stream lines of hooks as Claude Code 2.1.358 writes them
+// (live, parity scenario oddhooks): what a hook says, a run a hook
+// ended, Stop hooks that fail, block and are overridden.
+func TestHookStreamLines358(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{out: &out, errw: io.Discard, sid: "s", format: formatStreamJSON, cc: newCCOut("s")}
+	hook := func(payload string) state.Event {
+		return state.Event{Envelope: events.Envelope{Type: "hook.executed", Payload: []byte(payload)}}
+	}
+	lines := func() []map[string]any {
+		var got []map[string]any
+		for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+			var m map[string]any
+			if json.Unmarshal([]byte(l), &m) == nil {
+				got = append(got, m)
+			}
+		}
+		out.Reset()
+		return got
+	}
+	r.ccHook(hook(`{"event":"PreToolUse","tool":"Bash","system_message":"a system message"}`))
+	if got := lines(); len(got) != 1 || got[0]["subtype"] != "informational" || got[0]["content"] != "PreToolUse:Bash says: a system message" || got[0]["level"] != "notice" {
+		t.Errorf("systemMessage: %v", got)
+	}
+	r.ccHook(hook(`{"event":"PreToolUse","tool":"Bash","stopped":true}`))
+	if r.cc.hookStopped != "hook_stopped" {
+		t.Errorf("PreToolUse continue false: %q", r.cc.hookStopped)
+	}
+	r.ccHook(hook(`{"event":"Stop","stopped":true}`))
+	if r.cc.hookStopped != "stop_hook_prevented" {
+		t.Errorf("Stop continue false: %q", r.cc.hookStopped)
+	}
+	lines()
+	// A Stop hook that fails without blocking: the notification, once.
+	r.ccHook(hook(`{"event":"Stop","exit_code":1,"stderr":"stop warn"}`))
+	r.ccHook(hook(`{"event":"Stop","exit_code":1,"stderr":"stop warn"}`))
+	if got := lines(); len(got) != 1 || got[0]["subtype"] != "notification" || got[0]["key"] != "stop-hook-error" || got[0]["text"] != "stop hook problem · ctrl+o to see" || got[0]["priority"] != "immediate" {
+		t.Errorf("Stop hook exit 1: %v", got)
+	}
+	// Blocking Stop hooks: their feedback as a synthetic user message.
+	r.cc.stopProblem = false
+	r.ccStopFeedback([]string{"Stop hook feedback:\n[echo again >&2; exit 2]: again\n"})
+	got := lines()
+	if len(got) != 2 || got[0]["type"] != "user" || got[0]["isSynthetic"] != true || got[1]["key"] != "stop-hook-error" {
+		t.Fatalf("feedback: %v", got)
+	}
+	if fb, _ := got[0]["hook_feedback"].(map[string]any); fb["event"] != "Stop" || fb["text_at"] != 20.0 {
+		t.Errorf("hook_feedback: %v", got[0])
+	}
+	// The continuation is the run's next turn.
+	var gf goalFollow
+	gf.event(state.Event{Envelope: events.Envelope{Type: "hook.stop_continues", Payload: []byte(`{"turn_id":"t1","blocks":1,"feedback":["Stop hook feedback:\nx"]}`)}})
+	if !gf.follows() || !gf.stopWaiting("t1") || gf.stopWaiting("t2") {
+		t.Errorf("follow: %+v", gf)
+	}
+	// Overridden: the last feedback, the two notices, an empty result.
+	over := state.Event{Envelope: events.Envelope{Type: "hook.stop_overridden", Payload: []byte(`{"turn_id":"t9","blocks":9,"message":"A hook blocked","feedback":["Stop hook feedback:\nx"]}`)}}
+	turns := r.cc.goalTurns
+	r.ccStopOverridden(over)
+	if got := lines(); len(got) != 3 || got[0]["type"] != "user" || got[1]["subtype"] != "informational" || got[2]["key"] != "stop-hook-block-cap" || !r.cc.stopOverridden || r.cc.goalTurns != turns+1 {
+		t.Errorf("overridden: %v", got)
 	}
 }
