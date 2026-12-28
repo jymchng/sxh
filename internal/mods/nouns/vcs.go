@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 )
 
 // $.vcs: version control, whichever system keeps the folder. Each member
@@ -371,6 +372,9 @@ func gitRelease(ctx context.Context, e host.Value, owner string) host.Value {
 		}
 	}
 	main := filepath.Dir(filepath.Dir(filepath.Dir(path)))
+	if err := wtlock.Release(ctx, main, path); err != nil {
+		return jsrt.NewObject("kept", err.Error())
+	}
 	if _, err := git(ctx, main, "worktree", "remove", "--force", path); err != nil {
 		return jsrt.NewObject("kept", "git worktree remove failed: "+err.Error())
 	}

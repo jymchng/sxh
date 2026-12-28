@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 	"os/exec"
 	"strings"
 	"time"
@@ -154,23 +155,31 @@ func (g *Git) WorktreeRemove(ctx context.Context, path string) error {
 	if MountedInside(path) {
 		return ErrWorktreeMount
 	}
+	// git refuses a locked worktree. sxh's own lock (a session's, also
+	// one whose process is gone) is released; another one stays and
+	// the removal fails with its reason. Callers have checked for
+	// uncommitted and unmerged work before this.
+	if err := wtlock.Release(ctx, g.root, path); err != nil {
+		return err
+	}
 	_, err := g.run(ctx, "worktree", "remove", "--force", path)
 	return err
 }
 
-// WorktreeLock locks the worktree at path with reason, so that
-// `git worktree prune` and `remove` leave it alone while a session
-// works in it; WorktreeUnlock undoes it. Both are quiet about a
-// worktree that is already so.
+// WorktreeLock locks the worktree at path for a session, with reason,
+// so that `git worktree prune` leaves it alone while the session works
+// in it. A lock sxh made earlier is replaced (a session that left
+// without unlocking, a daemon that is gone), so the reason names the
+// holder of now; a lock sxh did not make is left and returned as a
+// *wtlock.Foreign error.
 func (g *Git) WorktreeLock(ctx context.Context, path, reason string) error {
-	_, err := g.run(ctx, "worktree", "lock", "--reason", reason, path)
-	return err
+	return wtlock.Take(ctx, g.root, path, reason)
 }
 
-// WorktreeUnlock: see WorktreeLock.
+// WorktreeUnlock releases sxh's lock of the worktree at path, whichever
+// process it names; a foreign lock stays (*wtlock.Foreign).
 func (g *Git) WorktreeUnlock(ctx context.Context, path string) error {
-	_, err := g.run(ctx, "worktree", "unlock", path)
-	return err
+	return wtlock.Release(ctx, g.root, path)
 }
 
 // SessionLockReason is the reason of the lock a session puts on the
@@ -180,7 +189,7 @@ func (g *Git) WorktreeUnlock(ctx context.Context, path string) error {
 // process that holds it with its start time (which clock Claude Code's
 // number is on was not seen; here Unix seconds).
 func SessionLockReason(name string, pid int, start time.Time) string {
-	return fmt.Sprintf("sxh session %s (pid %d start %d)", name, pid, start.Unix())
+	return wtlock.Reason(name, pid, start.Unix())
 }
 
 // WorktreeList lists linked worktrees (porcelain v1 rows).

@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -549,6 +550,12 @@ func removeWorktree(repo, path, short, discard, force string) error {
 	}
 	if repo == "" {
 		repo = path
+	}
+	// The lock of the session that worked here is released (git refuses
+	// a locked worktree, also with --force); a lock sxh did not make
+	// stays, and nothing is deleted.
+	if err := wtlock.Release(context.Background(), repo, path); err != nil {
+		return plainf("%s: %v", short, err)
 	}
 	args := []string{"worktree", "remove"}
 	if discard == token || force == short {

@@ -61,7 +61,9 @@ func agentToolNames(raw string) (names []string, all bool) {
 		// The list is stored joined by commas, which also stand inside
 		// `Agent(a, b)`: only what is before the parenthesis names a tool.
 		inside := depth > 0
-		depth += strings.Count(e, "(") - strings.Count(e, ")")
+		if depth += strings.Count(e, "(") - strings.Count(e, ")"); depth < 0 {
+			depth = 0 // a stray ")" opens nothing
+		}
 		if inside {
 			continue
 		}
@@ -74,6 +76,32 @@ func agentToolNames(raw string) (names []string, all bool) {
 		}
 	}
 	return names, false
+}
+
+// agentAllowSet is the allow set of a limited tool list: never nil (a nil
+// set means "no limit"), empty when the list names nothing.
+func agentAllowSet(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, n := range names {
+		set[n] = true
+	}
+	return set
+}
+
+// agentToolLimit is the tool allow-list of a subagent whose definition
+// has one: limited is true for every list that is not empty and does
+// not hold "*", also when no tool name can be read from it (`(x)`) or
+// none of its names is a tool. Such a list gives no tool; it never
+// gives every tool.
+func agentToolLimit(raw string) (names []string, limited bool) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, false
+	}
+	names, all := agentToolNames(raw)
+	if all {
+		return nil, false
+	}
+	return names, true
 }
 
 // ConfigAgentTools is the session config key holding a subagent's tool
@@ -1194,8 +1222,8 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		}
 		return set
 	}
-	if names, all := agentToolNames(sess.Config[ConfigAgentTools]); !all && len(names) > 0 {
-		f.allow, f.order = toSet(strings.Join(names, ",")), toolOrder(names)
+	if names, limited := agentToolLimit(sess.Config[ConfigAgentTools]); limited {
+		f.allow, f.order = agentAllowSet(names), toolOrder(names)
 	}
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)

@@ -86,6 +86,6 @@ func agentLeavesOut(cfg map[string]string, name string) bool {
 	if toolNameSet(cfg[ConfigAgentDisallowedTools])[name] {
 		return true
 	}
-	names, all := agentToolNames(cfg[ConfigAgentTools])
-	return !all && len(names) > 0 && !slices.Contains(names, name)
+	names, limited := agentToolLimit(cfg[ConfigAgentTools])
+	return limited && !slices.Contains(names, name)
 }

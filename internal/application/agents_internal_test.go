@@ -198,3 +198,44 @@ func TestReportAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// A tool list that is not empty and not "*" always limits the subagent:
+// one from which no name can be read, one with unbalanced parentheses
+// and one of unknown tools give no tool they do not name, never every
+// tool.
+func TestAgentToolListNeverFailsOpen(t *testing.T) {
+	for _, c := range []struct {
+		raw     string
+		names   string
+		limited bool
+	}{
+		{"(x)", "", true},
+		{"(a, b)", "", true},
+		{" , ", "", true},
+		{")", ")", true},
+		{"Read(a,Bash,Write", "Read", true}, // never closed: the rest is inside
+		{"Read),Edit", "Read) Edit", true},  // a stray ")" opens nothing
+		{"NoSuchTool,AlsoNot", "NoSuchTool AlsoNot", true},
+		{"Read", "Read", true},
+		{"", "", false},
+		{"  ", "", false},
+		{"*", "", false},
+	} {
+		names, limited := agentToolLimit(c.raw)
+		if limited != c.limited || strings.Join(names, " ") != c.names {
+			t.Errorf("%q: %q limited=%v, want %q limited=%v", c.raw, names, limited, c.names, c.limited)
+		}
+		cfg := map[string]string{ConfigAgentTools: c.raw}
+		for _, tool := range []string{"Bash", "Write", "Agent"} {
+			if got := agentLeavesOut(cfg, tool); got != c.limited {
+				t.Errorf("%q: agentLeavesOut(%s) = %v, want %v", c.raw, tool, got, c.limited)
+			}
+		}
+		if limited {
+			set := agentAllowSet(names)
+			if set == nil || set["Bash"] || set["Write"] || set["Agent"] {
+				t.Errorf("%q: allow set %v must be a set without Bash, Write and Agent", c.raw, set)
+			}
+		}
+	}
+}
