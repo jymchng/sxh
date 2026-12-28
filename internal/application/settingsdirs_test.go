@@ -75,3 +75,20 @@ func TestBudgetLine(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: a TodoWrite call is a use of the list only where TodoWrite
+// is the session's tool; with the task tools it is refused and the
+// reminder's count goes on (Claude Code 2.1.358, live, parity run
+// oddtools).
+func TestRefusedTodoWriteIsNoUseOfTheTaskList(t *testing.T) {
+	kinds := []byte{kindTodoWrite, kindOther, kindResponse, kindOther, kindResponse, kindOther, kindResponse, kindOther}
+	if use, _ := countReminder(kinds, false); use != 4 {
+		t.Errorf("task tools: %d responses since the last use, want 4", use)
+	}
+	if use, _ := countReminder(kinds, true); use != 3 {
+		t.Errorf("TodoWrite: %d responses since the last use, want 3", use)
+	}
+	if reminderKind("tool_call", "TodoWrite") != kindTodoWrite || reminderKind("tool_call", "TaskUpdate") != kindUse {
+		t.Error("kinds of the calls")
+	}
+}

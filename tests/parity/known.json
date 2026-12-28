@@ -859,10 +859,10 @@
  {
   "id": "c-stub-without-thinking",
   "class": "c",
-  "run": "^oddcli2/model-soon\\.",
+  "run": "^oddcli2/model-(soon|opus4)\\.",
   "field": "^body\\.(thinking|context_management)$",
   "title": "A budget-thinking model whose stubbed answer holds no thinking",
-  "note": "claude-opus-4-5 thinks with a budget, and the API wants a tool-calling answer replayed with its thinking blocks. The stub's answers hold none, so sxh leaves thinking off for the request that continues them (internal/providers/anthropic applyEffort) where Claude Code sends it on; a real answer of the model carries thinking and both send the same.",
+  "note": "claude-opus-4-5 and claude-opus-4 think with a budget, and the API wants a tool-calling answer replayed with its thinking blocks. The stub's answers hold none, so sxh leaves thinking off for the request that continues them (internal/providers/anthropic applyEffort) where Claude Code sends it on; a real answer of the model carries thinking and both send the same.",
   "location": "internal/providers/anthropic"
  },
  {
@@ -901,5 +901,14 @@
   "title": "A MarkChapter call with bad input: Claude Code draws \"Invalid tool parameters\"",
   "note": "Neither program draws a row for a MarkChapter call that worked. For one without its title Claude Code draws \"⎿  Invalid tool parameters\" under the text before it; sxh's hidden tools draw nothing. Terminal area, reported.",
   "location": "internal/tui/transcript"
+ },
+ {
+  "id": "a-skipped-rule-lines",
+  "class": "a",
+  "run": "^oddcli2/deny-malformed",
+  "field": "^stderr$",
+  "title": "Malformed rules of a settings file: Claude Code lists the entries it skipped",
+  "note": "For permissions.deny [\"bash(ls)\", \"Bash(\", \"NoSuch\"] and allow [\"read\"] Claude Code prints the unknown-tool line for NoSuch, then \"These settings entries were skipped; the rest of each source is in effect:\" with one line a rule (\"<file> (permissions.allow): Invalid permission rule \\\"read\\\" was skipped: Tool names must start with uppercase. Use \\\"Read\\\"\", \"… \\\"bash(ls)\\\" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)\", \"… \\\"Bash(\\\" was skipped: Malformed Tool(content) rule. …\") and \"Fix each problem listed, then start Claude Code again. …\". sxh prints the unknown-tool line for bash(ls) and NoSuch and says nothing of the others. Open: which rules sxh-daemon keeps is decided where the settings files are read (settings area); found in the third round of the requests area and reported.",
+  "location": "internal/settings, cmd/sxh/profile.go"
  }
 ]
