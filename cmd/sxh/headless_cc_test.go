@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -525,14 +526,16 @@ func TestResultToolCalls351(t *testing.T) {
 	if c.toolCallCounts() != nil {
 		t.Fatal("tool_calls without a refusal")
 	}
-	for _, x := range []struct{ id, name string }{{"a", "Bash"}, {"b", "Bash"}, {"c", "Read"}, {"d", "Bash"}} {
-		c.calls[x.id] = ccCall{name: x.name}
+	// A Bash call counts by its command (OWN-122, live 2.1.358,
+	// oddkinds): "e" only reads, refused or not.
+	for _, x := range []struct{ id, name, cmd string }{{"a", "Bash", "rm x"}, {"b", "Bash", "echo $HOME"}, {"c", "Read", ""}, {"d", "Bash", "touch f"}, {"e", "Bash", "ls /etc"}} {
+		c.calls[x.id] = ccCall{name: x.name, input: json.RawMessage(`{"command":` + strconv.Quote(x.cmd) + `}`)}
 		c.mainCalls = append(c.mainCalls, x.id)
 	}
-	c.denied["a"], c.denied["d"] = true, true
-	c.denials = []ccDenial{{ToolUseID: "a"}, {ToolUseID: "d"}}
+	c.denied["a"], c.denied["d"], c.denied["e"] = true, true, true
+	c.denials = []ccDenial{{ToolUseID: "a"}, {ToolUseID: "d"}, {ToolUseID: "e"}}
 	b, _ := json.Marshal(c.toolCallCounts())
-	if want := `{"refused":{"read_only":0,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
+	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
 	}
 }

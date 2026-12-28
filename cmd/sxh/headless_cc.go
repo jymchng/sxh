@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+
+	"github.com/sxh-io/sxh/internal/permissions"
 	"strings"
 	"time"
 
@@ -355,6 +357,20 @@ var readOnlyTools = map[string]bool{
 	"ListMcpResourcesTool": true, "ReadMcpResourceTool": true, "NotebookRead": true,
 }
 
+// readOnlyBash reports a Bash call whose command only reads: Claude
+// Code 2.1.358 counts it as read_only, run or refused (live, parity
+// scenario oddkinds: `ls /etc` refused for its path is read_only,
+// `echo $HOME` that ran is may_change).
+func readOnlyBash(call ccCall) bool {
+	if call.name != "Bash" {
+		return false
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	return json.Unmarshal(call.input, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+}
+
 // toolCallCounts is the result's tool_calls: nil when no call was refused.
 func (c *ccOut) toolCallCounts() *ccToolCalls {
 	if c == nil || len(c.denials) == 0 {
@@ -366,7 +382,7 @@ func (c *ccOut) toolCallCounts() *ccToolCalls {
 		if c.denied[id] {
 			k = &tc.Refused
 		}
-		if readOnlyTools[c.calls[id].name] {
+		if call := c.calls[id]; readOnlyTools[call.name] || readOnlyBash(call) {
 			k.ReadOnly++
 		} else {
 			k.MayChange++
