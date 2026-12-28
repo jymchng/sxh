@@ -7944,5 +7944,47 @@
     "notes": "The summary is written without the kept round, /compact keeps the last round, files are named in notes and not attached again, the second summary request, the record of /compact in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md, \"Second round, automation\"); OWN-122",
     "status": "done",
     "tests": "internal/history: TestSecondSummaryRequestAsClaudeCode358, TestFileNotesBesideTheSummary, TestL3CompactionRoundTrip"
+  },
+  "PERM-46": {
+    "impl": "internal/permissions/grantoptions.go (shellGrantOption, compoundGrantOption), internal/tui/dialogs/permission.go (labelBolds)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Third round (2026-12-28)\"); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestBashSecondAnswerAsClaudeCode; internal/tui/dialogs: TestLabelBolds"
+  },
+  "PERM-47": {
+    "impl": "internal/permissions/rules.go (partsAllowed)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Third round (2026-12-28)\"); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestCompoundCommandUnderSeveralRules"
+  },
+  "REND-30": {
+    "impl": "internal/tui/state/decoded.go (ToolResultInfo.Blocks), internal/tui/transcript/tool.go (imageBlocks), spans.go (wrapRangesFill)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/state: TestMCPImageResultShown; internal/tui/transcript: TestMCPImageResultDetailed, TestWrapFillsWithALongWord"
+  },
+  "REND-31": {
+    "impl": "internal/tui/app/interaction_items.go (planCallRows), internal/tui/transcript/items.go (ErrorResultRows, bareCall), model.go (gapBeforeOf)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestExitPlanModeOutsidePlanMode"
+  },
+  "REND-32": {
+    "impl": "internal/tui/transcript/goalrun.go (wakeRunStart)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestSummaryAfterAWakeUpCountsTheWait"
+  },
+  "CMD-133": {
+    "impl": "internal/history/context_count.go (countKey, toolShares, sinceLastResponse), context_categories.go (calledTools, mcpInstructionBlocks)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
+    "status": "done",
+    "tests": "internal/history: TestContextCalledMCPToolIsLoaded, TestContextToolShares, TestContextInstructionBlocksAndTail, TestContextCountedAfterAResponseFollowsItsUsage"
+  },
+  "CMD-134": {
+    "impl": "internal/tui/app/cmd_status.go (statusExtra.sourcesRead), host.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatusSettingSourcesRowWithNone"
   }
 }

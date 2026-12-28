@@ -1,0 +1,74 @@
+Claude Code 2.1.358 against the local stub, 150 columns. Home path replaced by ~.
+
+1. An MCP tool whose result is a text and an image, detailed view (ctrl+o)
+
+❯ zmcppic
+
+● labsrv - picture (MCP)
+  ⎿  a picture
+  ⎿  [Image]
+  ⎿  [Image: source: ~/.cache/sxh-tui-tmp/L/m/cc/.claude/projects/-root--cache-sxh-tui-tmp-L-m-cc-ws-proj/ee0beb4f-91d6-4538-8779-9ca20c17825
+     5/tool-results/mcp-labsrv-blob-1798491425713-fbs3fw.png]
+
+2. ExitPlanMode called in manual mode, alone and after a text; a tool that does not exist
+
+❯ zplan
+  ⎿  Error: You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first. If your plan was already approved, continue with
+     implementation.
+
+● Done.
+
+✻ Crunched for 0s · done 8:52 PM
+
+❯ ztxtplan
+
+● Here is the plan.
+  ⎿  Error: You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first. If your plan was already approved, continue with
+     implementation.
+
+● Done.
+
+✻ Churned for 0s · done 8:52 PM
+
+❯ znotool
+  ⎿  Error: No such tool available: NoSuchThing
+
+● Done.
+
+✻ Crunched for 0s · done 8:52 PM
+
+3. A background agent and the row after its wake-up turn. The agent ran
+   6 s. In the second run the first turn ran a 5 s shell command before
+   it started the agent.
+
+❯ zbgagent
+
+● Agent(Look around)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Done.
+
+✻ Waiting for 1 background agent to finish
+
+● Agent "Look around" finished · 6s
+
+● Done.
+
+✻ Churned for 7s · done 8:40 PM
+
+❯ zbg2
+
+  Ran 1 shell command
+
+● Agent(Look around)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Done.
+
+✻ Waiting for 1 background agent to finish
+
+● Agent "Look around" finished · 6s
+
+● Done.
+
+✻ Brewed for 13s · done 8:57 PM

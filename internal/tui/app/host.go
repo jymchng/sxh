@@ -122,7 +122,9 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 		rows = append(rows, [2]string{"IDE", m.g.Cross + " " + kit.Clean(e)})
 	}
 	rows = append(rows, statusExtraRows(x)...)
-	if len(x.sources) > 0 {
+	if len(x.sources) > 0 || x.sourcesRead {
+		// Claude Code 2.1.358 (live): the row stays, with nothing after
+		// "Setting sources:", when no settings file is loaded.
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
 	rows = append(rows, permissionRulesRow(x)...)

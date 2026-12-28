@@ -160,6 +160,12 @@ func TestLabelBolds(t *testing.T) {
 		"Yes, allow reading from /etc during this session":                             {"/etc"},
 		"Yes, and always allow access to /tmp for this session (shift+tab)":            {"(shift+tab)", "/tmp"},
 		"Yes, and don't ask again for this tool in this project":                       nil,
+		// The answers of a compound command that names a folder
+		// (Claude Code 2.1.358, live).
+		"Yes, and allow access to /etc and exit 3 commands":                               {"/etc", "exit 3"},
+		"Yes, and allow /etc and /usr/lib access and make test * commands":                {"/etc", "/usr/lib", "make test *"},
+		"Yes, and allow /etc access and cat /nonexistent-file-x and make test * commands": {"/etc", "cat /nonexistent-file-x", "make test *"},
+		"Yes, and always allow access to /w/p and /etc from this project":                 {"/w/p", "/etc"},
 		"Yes": nil,
 	} {
 		if got := labelBolds(label); strings.Join(got, "|") != strings.Join(want, "|") {

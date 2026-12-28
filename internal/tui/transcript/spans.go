@@ -118,6 +118,18 @@ func wrapSpans(spans []span, w0, w int) []sline {
 	})
 }
 
+// wrapSpansFill is wrapSpans with wrapRangesFill's rule for a word longer
+// than a line.
+func wrapSpansFill(spans []span, w0, w int) []sline {
+	return cutSpans(spans, func(p string, first bool) [][2]int {
+		f := w
+		if first {
+			f = w0
+		}
+		return wrapRangesFill(p, f, w, true)
+	})
+}
+
 // hardWrapSpans cuts spans into lines of at most w cells at grapheme
 // boundaries (code, diffs, tool output): no word breaking, spaces kept.
 func hardWrapSpans(spans []span, w int) []sline {
@@ -187,7 +199,14 @@ func sliceSpans(spans []span, starts []int, a, b int) sline {
 // longer than a line is hard-broken at grapheme boundaries, and text with
 // wide (CJK) characters may break between characters to fill a line. The
 // line after an exactly full one holds a cell less (see below).
-func wrapRanges(s string, w0, w int) [][2]int {
+func wrapRanges(s string, w0, w int) [][2]int { return wrapRangesFill(s, w0, w, false) }
+
+// wrapRangesFill is wrapRanges; with fill, a word longer than a line
+// starts in the room left on the current line unless starting on the
+// next line saves a line (Claude Code 2.1.358, live: `[Image: source:
+// <long path>]` keeps the path's start on the first row; the rule of its
+// wrapping for a word that must be cut anyway).
+func wrapRangesFill(s string, w0, w int, fill bool) [][2]int {
 	w0, w = max(w0, 1), max(w, 1)
 	var out [][2]int
 	limit := w0
@@ -213,14 +232,17 @@ func wrapRanges(s string, w0, w int) [][2]int {
 		if word == "" { // trailing spaces
 			break
 		}
-		if ww := term.Width(word); has && cw+nsp+ww <= limit {
+		ww := term.Width(word)
+		if has && cw+nsp+ww <= limit {
 			end, cw = wEnd, cw+nsp+ww
 			continue
 		}
 		ws := spEnd // where the part of the word still to place starts
 		switch {
 		case has:
-			if room := limit - cw - nsp; room > 0 && hasWide(word) {
+			room := limit - cw - nsp
+			fits := fill && room > 0 && ww > w && 1+(ww-room-1)/w <= (ww-1)/w
+			if room > 0 && (fits || hasWide(word)) {
 				if cut := len(ansi.Truncate(word, room, "")); cut > 0 {
 					end, ws = spEnd+cut, spEnd+cut
 				}
