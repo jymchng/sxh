@@ -1,0 +1,406 @@
+{
+  "name": "oddcli2",
+  "description": "Print mode with more unusual flags and values (second round).",
+  "prompt": "parity oddcli2: go",
+  "modes": [
+    "text"
+  ],
+  "timeout": 60,
+  "files": {
+    "notes.txt": "alpha\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "tool",
+        "match": {
+          "prompt": "parity oddcli2",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Working."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddcli2",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"answer\": 42}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "out-bogus",
+      "args": [
+        "--output-format",
+        "bogus"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "in-bogus",
+      "args": [
+        "--input-format",
+        "bogus"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "in-stream-text",
+      "args": [
+        "--input-format",
+        "stream-json"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "in-text",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--input-format",
+        "text"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "prompt-tool-bogus",
+      "args": [
+        "--permission-prompt-tool",
+        "nosuch"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "prompt-tool-stdio",
+      "args": [
+        "--permission-prompt-tool",
+        "stdio"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "thinking-1000",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-thinking-tokens",
+        "1000"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "thinking-abc",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-thinking-tokens",
+        "abc"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "thinking-0",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-thinking-tokens",
+        "0"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "append-ok",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--append-system-prompt",
+        "Extra line."
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "sysprompt-file-ok",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--system-prompt-file",
+        "{{ws}}/notes.txt"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "fallback-other",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--fallback-model",
+        "sonnet"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "session-id-resume",
+      "args": [
+        "--session-id",
+        "11111111-2222-4333-8444-555555555555",
+        "--resume",
+        "11111111-2222-4333-8444-555555555555"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "session-id-continue",
+      "args": [
+        "--session-id",
+        "11111111-2222-4333-8444-555555555555",
+        "--continue"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "continue-fork",
+      "args": [
+        "--continue",
+        "--fork-session"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "replay-json",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--replay-user-messages"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "hook-events-json",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--include-hook-events"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "schema-stream",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--json-schema",
+        "{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"number\"}},\"required\":[\"answer\"]}"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "effort-max",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--effort",
+        "max"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "effort-low",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--effort",
+        "low"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "effort-upper",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--effort",
+        "HIGH"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "strict-alone",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--strict-mcp-config"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "no-slash",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--disable-slash-commands"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "tools-case",
+      "args": [
+        "--tools",
+        "bash",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "allowed-comma-space",
+      "args": [
+        "--allowedTools",
+        "Bash(echo hi), Read"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "allowed-twice",
+      "args": [
+        "--allowedTools",
+        "Read",
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "mode-auto",
+      "args": [
+        "--permission-mode",
+        "auto"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "mode-upper",
+      "args": [
+        "--permission-mode",
+        "AcceptEdits"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "max-turns-twice",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-turns",
+        "5",
+        "--max-turns",
+        "1"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "budget-neg",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-budget-usd",
+        "-1"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "print-long",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--print"
+      ],
+      "modes": [
+        "text"
+      ]
+    }
+  ]
+}

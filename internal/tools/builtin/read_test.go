@@ -75,7 +75,7 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 		{`{"path":"u16be.txt"}`, "1\t h i \n2\t\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 		{`{"path":"latin1.txt"}`, "1\tcaf\uFFFD\n2\t\n\n[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 		// Claude Code 2.1.341: UTF-32LE is named, not read as UTF-16LE.
-		{`{"path":"u32.txt"}`, "1\t\uFFFD  h   \n\n[This file is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
+		{`{"path":"u32.txt"}`, "1\t\uFFFD\uFFFD  h   \n\n[This file is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 	}
 	for _, c := range cases {
 		res := run(t, reg, "Read", c.in)

@@ -52,6 +52,9 @@ type Options struct {
 	// HeaderHelper supplies headers added to every request (a provider's
 	// customHeadersHelper; providers.HTTPOptions.HeaderHelper).
 	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error)
+	// BearerHelper is the provider's apiKeyHelper
+	// (providers.HTTPOptions.BearerHelper).
+	BearerHelper func(ctx context.Context, refresh bool) (string, error)
 }
 
 // Adapter is the Anthropic provider.
@@ -124,7 +127,7 @@ func New(opts Options) *Adapter {
 	if version == "" {
 		version = "2023-06-01"
 	}
-	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv, HeaderHelper: opts.HeaderHelper}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv, HeaderHelper: opts.HeaderHelper, BearerHelper: opts.BearerHelper}
 	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, version: version, model: opts.Model, http: hc, think: newThinkingCache(4096), header: opts.Header.Clone()}
 }
 

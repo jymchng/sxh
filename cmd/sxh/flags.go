@@ -69,7 +69,7 @@ var effortWarnings io.Writer = os.Stderr
 // warning printed as the option is read, and the session keeps its
 // default effort.
 func effortArg(v string) error {
-	if !contains(effortLevels, v) {
+	if !contains(effortLevels, effortLevel(v)) {
 		fmt.Fprintf(effortWarnings, "Warning: Unknown --effort value '%s' — ignoring it and using the default effort. Valid values: %s.\n", v, strings.Join(effortLevels, ", "))
 	}
 	return nil
@@ -396,3 +396,9 @@ func refuseNoService(p *cmdline.Parsed, stderr interface{ Write([]byte) (int, er
 	}
 	return false
 }
+
+// effortLevel is an --effort value as the session takes it: Claude Code
+// 2.1.358 reads the level in any case (`--effort HIGH` sends
+// output_config.effort "high" and warns of nothing; live, parity run
+// oddcli2/effort-upper).
+func effortLevel(v string) string { return strings.ToLower(v) }

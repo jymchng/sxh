@@ -499,7 +499,7 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 	}
 	if raw, ok := top[KeySandbox]; ok {
 		if err := applySandboxSettings(cfg, raw); err != nil {
-			return err
+			return fmt.Errorf("%w. %s", err, sandboxUnreadable)
 		}
 	}
 	var order []string
