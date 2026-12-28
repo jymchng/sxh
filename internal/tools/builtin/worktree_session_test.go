@@ -72,10 +72,10 @@ func TestWorktreeToolsInput(t *testing.T) {
 		}
 		return res
 	}
-	if r := run(ToolEnterWorktree, `{"name":"a","path":"/x"}`); !r.IsError || r.Output != "Provide at most one of `name` or `path`, not both." {
+	if r := run(ToolEnterWorktree, `{"name":"a","path":"/x"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Provide at most one of `name` or `path`, not both.\"\n  }\n]" {
 		t.Fatalf("both: %+v", r)
 	}
-	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || !strings.Contains(r.Output, "Invalid worktree name") {
+	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": \"Invalid worktree name \\\"a b\\\": each \\\"/\\\"-separated segment must be non-empty and contain only letters, digits, dots, underscores, and dashes\",\n    \"path\": [\n      \"name\"\n    ]\n  }\n]" {
 		t.Fatalf("bad name: %+v", r)
 	}
 	if r := run(ToolExitWorktree, `{"action":"drop"}`); !r.IsError || r.Output != `action must be "keep" or "remove"` {

@@ -75,6 +75,15 @@ var toldRules = []struct {
 	{regexp.MustCompile(`\bAGENTS\.md`), "CLAUDE.md"},                 // /init (owner decision)
 	{regexp.MustCompile(`\ban (new )?CLAUDE\.md`), "a ${1}CLAUDE.md"}, // the same
 	{regexp.MustCompile(`\ba(n)? <product>`), "a <product>"},
+	// Scheduled jobs (auto-cron, auto-monitor): ids, times, and where a
+	// job is kept (owner decision: the daemon keeps sxh's jobs).
+	{regexp.MustCompile(`\b(job|task|Cancelled job) [0-9a-f]{8}\b`), "$1 <job>"},
+	{regexp.MustCompile(`(?m)^(result text |error text )?[0-9a-f]{8} — `), "$1<job> — "},
+	{regexp.MustCompile(`("id":")[0-9a-f]{8}"`), `$1<job>"`},
+	{regexp.MustCompile(`([Nn]ext run:? )[A-Z][a-z]{2} \d+ \d+:\d+[ap]m`), "$1<when>"},
+	{regexp.MustCompile(`Session-only \([^)]*\)`), "Session-only (<where>)"},
+	{regexp.MustCompile(`Persisted (to \.claude/scheduled_tasks\.json|by \S+ \(survives restarts\))`), "Persisted"},
+	{regexp.MustCompile(`(scheduled for )\d\d:\d\d:\d\d \(in \d+s\)`), "$1<time> (in <n>s)"},
 }
 
 // summaryTools opens every request that no tool may follow.

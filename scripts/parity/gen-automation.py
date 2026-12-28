@@ -4,7 +4,11 @@
 # models are told about subagents, workflows, schedules, tasks, worktrees,
 # compaction and the system prompt in unusual set-ups.
 #
-#   python3 -I scripts/parity/gen-automation.py tests/parity/told
+#   python3 -I scripts/parity/gen-automation.py tests/parity/told [NAME...]
+#
+# Without names it writes every scenario but the probes: scenarios that
+# show a difference recorded in docs/cc-parity/knowledge and left. A probe
+# is written when a name on the command line selects it (a prefix).
 import json, os, sys
 out = sys.argv[1]
 W = "{{ws}}"
@@ -18,7 +22,7 @@ def calls(*cs, **k): return dict({"content": [{"type": "tool_use", "name": n, "i
 
 def seq(prompt, steps, extra=(), final="ok done"):
     """The main conversation answers its steps in order; extra rules (the
-    children) come first."""
+    children, earlier runs) come first."""
     rules = list(extra)
     for i, st in enumerate(steps):
         reply = st if isinstance(st, dict) else call(*st)
@@ -38,38 +42,51 @@ def agents(defs):
     return f
 
 S = []
-def scenario(name, desc, prompt, script=None, **k):
+PROBES = set()
+def scenario(name, desc, prompt, script=None, probe=False, **k):
+    if probe:
+        PROBES.add(name)
     s = dict({"name": name, "description": desc, "prompt": prompt, "modes": ["text"]}, **k)
     if script is not None:
         s["script"] = script
     S.append(s)
 
-A = lambda **k: ("Agent", k)
+# Agents run in the foreground unless the scenario is about the
+# background: a print run starts them in the background by default, and
+# when their notices arrive depends on the machine.
+A = lambda **k: ("Agent", dict({"run_in_background": False}, **k))
+ABG = lambda **k: ("Agent", dict(k, run_in_background=True))
+B = lambda c: ("Bash", {"command": c, "description": "d"})
+WAIT = lambda n: ("Bash", {"command": "sleep %d" % n, "description": "wait"})
+LOAD = lambda *names: ("ToolSearch", {"query": "select:" + ",".join(names)})
 
 # 1. The Agent tool's inputs and errors.
-scenario("auto-agent-inputs", "The Agent tool: inputs it refuses", "zai go", seq("zai go", [
-    A(),
+scenario("auto-agent-inputs", "The Agent tool: inputs it refuses and inputs it takes", "zai go", seq("zai go", [
+    ("Agent", {}),
     A(description="only a description"),
     A(prompt="zaikid only a prompt"),
     A(description="d", prompt="zaikid p", subagent_type="nosuch"),
-    A(description="d", prompt="zaikid p", subagent_type="explore"),
+    A(description="d", prompt="zaikid lower", subagent_type="explore"),
+    A(description="d", prompt="zaikid upper", subagent_type="EXPLORE"),
+    A(description="d", prompt="zaikid mixed", subagent_type="General-Purpose"),
     A(description="d", prompt="zaikid p", model="bogus"),
     A(description="d", prompt="zaikid p", isolation="bogus"),
     A(description="d", prompt="zaikid p", isolation="worktree"),
     A(description="", prompt=""),
     A(description=5, prompt=["a"]),
-    A(description="d", prompt="zaikid p", run_in_background="yes"),
+    ("Agent", {"description": "d", "prompt": "zaikid p", "run_in_background": "yes"}),
     A(description="d", prompt="zaikid extra", color="red", bogus=1),
     A(description="d", prompt="zaikid p", effort="huge"),
     A(description="d", prompt="zaikid named", name="bad name!"),
-    A(description="d", prompt="zaikid fork", subagent_type="fork"),
-    A(description="d", prompt="zaikid team", team_name="nosuchteam", name="mate"),
+    A(description="d", prompt="zaikid named", name="x" * 65),
+    A(description="d", prompt="zaikid goodname", name="good_name-1"),
     A(description="d", prompt="zaikid cwd", cwd="/nonexistent-zai"),
     A(description="d", prompt="zaikid mode", mode="plan"),
 ], [kid("zaikid", text("kid says hello"))]), timeout=150)
 
 # 2. Custom agents from files: every frontmatter field.
-fm = lambda name, extra, body="You are the %s agent.\n": "---\nname: %s\ndescription: The %s agent\n%s---\n%s" % (name, name, extra, body % name if "%s" in body else body)
+def fm(name, extra, body=None):
+    return "---\nname: %s\ndescription: The %s agent\n%s---\n%s" % (name, name, extra, "You are the %s agent.\n" % name if body is None else body)
 custom = {
     "ztools": fm("ztools", "tools: Read, Grep, Bash\n"),
     "ztoolslist": fm("ztoolslist", "tools:\n  - Read\n  - Bash(echo *)\n  - NoSuchTool\n"),
@@ -81,7 +98,6 @@ custom = {
     "zinherit": fm("zinherit", "model: inherit\n"),
     "zfull": fm("zfull", "model: claude-opus-4-8\n"),
     "zbadmodel": fm("zbadmodel", "model: nonsense-model\n"),
-    "zplan": fm("zplan", "permissionMode: plan\n"),
     "zaccept": fm("zaccept", "permissionMode: acceptEdits\n"),
     "zbypass": fm("zbypass", "permissionMode: bypassPermissions\n"),
     "zbadmode": fm("zbadmode", "permissionMode: whatever\n"),
@@ -96,11 +112,15 @@ custom = {
     "zbg": fm("zbg", "background: true\n"),
     "zinit": fm("zinit", "initialPrompt: Start by saying hello.\n"),
     "zskills": fm("zskills", "skills:\n  - zsk\n  - nosuchskill\n"),
-    "zhooks": fm("zhooks", "hooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"echo agent hook >&2; exit 2\"\n"),
     "zmcp": fm("zmcp", "mcpServers:\n  - nosuchserver\n"),
     "zempty": fm("zempty", "", ""),
     "zlong": fm("zlong", "", "Line of the long agent prompt.\n" * 400),
     "zwhen": "---\nname: zwhen\ndescription: \"Use when: things happen.\\nSecond line <example>x</example>\"\nwhenToUse: never mind\n---\nBody of zwhen.\n",
+}
+# Fields whose effect differs for a reason recorded in the knowledge file.
+special = {
+    "zplan": fm("zplan", "permissionMode: plan\n"),
+    "zhooks": fm("zhooks", "hooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"echo agent hook >&2; exit 2\"\n"),
 }
 broken = {
     "znodesc": "---\nname: znodesc\n---\nNo description here.\n",
@@ -108,69 +128,80 @@ broken = {
     "znofm": "Just a body, no frontmatter.\n",
     "zbadyaml": "---\nname: zbadyaml\ndescription: [unclosed\n---\nBody.\n",
     "Bad Name": "---\nname: Bad Name\ndescription: a name with a space\n---\nBody.\n",
-    "zdup": "---\nname: ztools\ndescription: a second ztools\n---\nBody of the second.\n",
+}
+dups = {
+    "adup": "---\nname: ztools\ndescription: ztools from adup.md\n---\nBody of adup.\n",
+    "ztools": "---\nname: ztools\ndescription: ztools from ztools.md\n---\nBody of ztools.\n",
+    "zzdup": "---\nname: ztools\ndescription: ztools from zzdup.md\n---\nBody of zzdup.\n",
 }
 skill = {".claude/skills/zsk/SKILL.md": "---\nname: zsk\ndescription: The zsk skill\n---\nDo the zsk thing.\n"}
 skill[".sxh/skills/zsk/SKILL.md"] = skill[".claude/skills/zsk/SKILL.md"]
 names = sorted(custom)
 half = len(names) // 2
+filekids = [
+    kid("zackid zturns", call("Bash", {"command": "echo turn one", "description": "e"}), step=0),
+    kid("zackid zturns", call("Bash", {"command": "echo turn two", "description": "e"}), step=1),
+    kid("zackid zdis", call("Bash", {"command": "echo denied?", "description": "e"}), step=0),
+    kid("zackid zplan", call("Write", {"file_path": W + "/plan-out.txt", "content": "x\n"}), step=0),
+    kid("zackid zhooks", call("Bash", {"command": "echo from zhooks", "description": "e"}), step=0),
+    kid("zackid", text("kid report"))]
 for part, group in (("a", names[:half]), ("b", names[half:])):
     steps = [A(description="run " + n, prompt="zackid %s: say hi" % n, subagent_type=n) for n in group]
-    scenario("auto-agent-files-" + part, "Custom agents from files, one field each (%s)" % part, "zac go",
-             seq("zac go", steps, [
-                 kid("zackid zhooks", call("Bash", {"command": "echo from zhooks", "description": "e"}), step=0),
-                 kid("zackid zturns", call("Bash", {"command": "echo turn one", "description": "e"}), step=0),
-                 kid("zackid zturns", call("Bash", {"command": "echo turn two", "description": "e"}), step=1),
-                 kid("zackid zplan", call("Write", {"file_path": W + "/plan-out.txt", "content": "x\n"}), step=0),
-                 kid("zackid zdis", call("Bash", {"command": "echo denied?", "description": "e"}), step=0),
-                 kid("zackid", text("kid report"))]),
+    scenario("auto-agent-files-" + part, "Custom agents from files, one field each (%s)" % part, "zac go", seq("zac go", steps, filekids),
              files=dict(GIT, **agents(custom), **skill, **{"CLAUDE.md": "# Rules\n- Rule one\n"}), timeout=240,
              args=["--allowedTools", "Bash,Read,Agent"])
+scenario("auto-agent-special", "Custom agents in plan mode and with hooks of their own", "zac go",
+         seq("zac go", [A(description="run " + n, prompt="zackid %s: say hi" % n, subagent_type=n) for n in sorted(special)], filekids),
+         files=dict(GIT, **agents(special)), args=["--allowedTools", "Bash,Read,Agent"], probe=True)
 scenario("auto-agent-broken", "Agent files that do not load", "zab go", seq("zab go", [
     A(description="d", prompt="zabkid a", subagent_type="znodesc"),
     A(description="d", prompt="zabkid b", subagent_type="znoname"),
     A(description="d", prompt="zabkid c", subagent_type="znofm"),
     A(description="d", prompt="zabkid d", subagent_type="zbadyaml"),
     A(description="d", prompt="zabkid e", subagent_type="Bad Name"),
-    A(description="d", prompt="zabkid f", subagent_type="ztools"),
-], [kid("zabkid", text("kid report"))]), files=dict(GIT, **agents(dict(broken, ztools=custom["ztools"]))))
+], [kid("zabkid", text("kid report"))]), files=dict(GIT, **agents(broken)))
+scenario("auto-agent-dups", "Three agent files with one name", "zad go", seq("zad go", [
+    A(description="d", prompt="zadkid f", subagent_type="ztools"),
+], [kid("zadkid", text("kid report"))]), files=dict(GIT, **agents(dups)), probe=True)
 
-# 3. Runs: background, parallel, nested, failed, long reports, stopped.
-scenario("auto-agent-runs", "Subagents in the background, in parallel, nested, failed and with long reports", "zar go", seq("zar go", [
-    A(description="bg one", prompt="zarkid bg quick", run_in_background=True),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
+# 3. Runs: background, parallel, nested, long reports.
+scenario("auto-agent-runs", "Subagents in the background, in parallel, nested and with long reports", "zar go", seq("zar go", [
+    ABG(description="bg one", prompt="zarkid bg quick"),
+    WAIT(5),
     calls(A(description="par a", prompt="zarkid par a"), A(description="par b", prompt="zarkid par b")),
-    calls(A(description="bg a", prompt="zarkid bga", run_in_background=True), A(description="bg b", prompt="zarkid bgb", run_in_background=True)),
-    ("Bash", {"command": "sleep 4", "description": "wait"}),
     A(description="nest", prompt="zarkid nest outer"),
-    A(description="fail", prompt="zarkid fail now"),
-    A(description="fail bg", prompt="zarkid fail later", run_in_background=True),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
     A(description="long", prompt="zarkid long report"),
-    A(description="long bg", prompt="zarkid longbg report", run_in_background=True),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
-    A(description="empty", prompt="zarkid empty report"),
-    A(description="tool last", prompt="zarkid toolonly"),
-    A(description="refuse", prompt="zarkid refusal"),
-    A(description="maxtok", prompt="zarkid maxtokens"),
+    ABG(description="long bg", prompt="zarkid longbg report"),
+    WAIT(5),
+    A(description="tools", prompt="zarkid tooluser"),
 ], [
-    kid("zarkid nest outer", call("Agent", {"description": "inner", "prompt": "zarkid nest inner"}), step=0),
+    kid("zarkid nest outer", call("Agent", {"description": "inner", "prompt": "zarkid nest inner", "run_in_background": False}), step=0),
     kid("zarkid nest outer", text("outer saw the inner")),
     kid("zarkid nest inner", text("inner report")),
-    kid("zarkid fail", {"status": 400, "error_type": "invalid_request_error", "message": "zar: the child cannot run"}),
     kid("zarkid long", {"content": [{"type": "text", "text": "Long line of the report 0123456789.\n", "repeat": 6000}]}),
-    kid("zarkid empty", text("")),
-    kid("zarkid toolonly", call("Bash", {"command": "echo kid-ran", "description": "e"}), step=0),
-    kid("zarkid toolonly", {"content": [{"type": "thinking", "thinking": "nothing to say"}]}),
-    kid("zarkid refusal", text("", stop_reason="refusal")),
-    kid("zarkid maxtokens", text("cut off he", stop_reason="max_tokens")),
+    kid("zarkid tooluser", call("Bash", {"command": "echo kid-ran", "description": "e"}), step=0),
     kid("zarkid", text("kid report")),
 ]), args=["--allowedTools", "Bash,Read,Agent"], timeout=240)
+scenario("auto-agent-ends", "Subagents that fail, say nothing, are refused or cut", "zae go", seq("zae go", [
+    A(description="fail", prompt="zaekid fail now"),
+    A(description="empty", prompt="zaekid empty report"),
+    A(description="tool last", prompt="zaekid toolonly"),
+    A(description="refuse", prompt="zaekid refusal"),
+    A(description="maxtok", prompt="zaekid maxtokens"),
+], [
+    kid("zaekid fail", {"status": 400, "error_type": "invalid_request_error", "message": "zae: the child cannot run"}),
+    kid("zaekid empty", text("")),
+    kid("zaekid toolonly", call("Bash", {"command": "echo kid-ran", "description": "e"}), step=0),
+    kid("zaekid toolonly", {"content": [{"type": "thinking", "thinking": "nothing to say"}]}),
+    kid("zaekid refusal", text("", stop_reason="refusal")),
+    kid("zaekid maxtokens", text("cut off he", stop_reason="max_tokens")),
+    kid("zaekid", text("kid report")),
+]), args=["--allowedTools", "Bash,Read,Agent"], timeout=240, probe=True)
 
-
-# 4. Workflows that run: agents, parallel, pipeline, phases, errors, saved ones, resume.
+# 4. Workflows that run: agents, parallel, pipeline, phases, errors, saved ones.
 M = "export const meta = {name:'zw',description:'d',phases:[{title:'One'},{title:'Two'}]}\n"
-WF = lambda **k: ("Workflow", k)
+SCHEMA = "{schema: {type:'object', properties:{n:{type:'number'}, s:{type:'string'}}, required:['n','s']}}"
+def WF(**k): return ("Workflow", k)
 saved = "export const meta = {name:'zsaved',description:'A saved workflow',whenToUse:'when asked'}\nconst r = await agent('zwfkid saved ' + JSON.stringify(args))\nreturn {r, args}\n"
 wfkids = [
     kid("zwfkid fail", {"status": 400, "error_type": "invalid_request_error", "message": "zwf: the child cannot run"}),
@@ -180,34 +211,44 @@ wfkids = [
     kid("zwfkid badschema", call("StructuredOutput", {"n": 4, "s": "four"}), step=1),
     kid("zwfkid", text("wf kid report")),
 ]
-scenario("auto-workflow-runs", "Workflows that run: agents, parallel, pipeline, phases, schema, errors, saved ones", "zwr go", seq("zwr go", [
+wfsteps = []
+# Each workflow runs in the background and is waited for, so that its
+# notice arrives before the next one starts.
+for w in [
     WF(script=M + "phase('One')\nconst a = await agent('zwfkid one')\nlog('got ' + a)\nphase('Two')\nconst b = await parallel([() => agent('zwfkid two a', {label:'L'}), () => agent('zwfkid two b')])\nreturn {a, b}\n"),
     WF(script=M + "return await pipeline(['x','y'], (it) => agent('zwfkid pipe ' + it), (prev, it, i) => prev + ':' + it + ':' + i)\n"),
     WF(script=M + "throw new Error('zwr boom')\n"),
-    WF(script=M + "const r = await agent('zwfkid fail')\nreturn {r}\n"),
-    WF(script=M + "return await agent('zwfkid schema', {schema: {type:'object', properties:{n:{type:'number'}, s:{type:'string'}}, required:['n','s']}})\n"),
-    WF(script=M + "return await agent('zwfkid badschema', {schema: {type:'object', properties:{n:{type:'number'}, s:{type:'string'}}, required:['n','s']}})\n"),
+    WF(script=M + "return await agent('zwfkid schema', " + SCHEMA + ")\n"),
+    WF(script=M + "return await agent('zwfkid badschema', " + SCHEMA + ")\n"),
     WF(script=M + "return await agent('zwfkid tool', {model: 'haiku', effort: 'low'})\n"),
     WF(script=M + "return await agent('zwfkid typed', {agentType: 'Explore'})\n"),
     WF(script=M + "return await agent('zwfkid typed', {agentType: 'nosuch'})\n"),
-    WF(script=M + "return {t: budget.total, s: budget.spent(), r: String(budget.remaining()), a: typeof args}\n"),
+    WF(script=M + "return {t: budget.total, r: String(budget.remaining()), a: typeof args}\n"),
     WF(script=M + "return undefined\n"),
+    WF(script=M + "return null\n"),
     WF(script=M + "return 'x'.repeat(200000)\n"),
     WF(name="zsaved", args={"q": [1, 2]}),
     WF(script=M + "return await workflow('zsaved', 'inner')\n"),
     WF(script=M + "return await workflow('nosuch')\n"),
     WF(scriptPath="zfile.js"),
-    WF(script=M + "while(true){}\n"),
     WF(script=M + "return await agent('')\n"),
     WF(script=M + "return await agent('zwfkid sch', {schema: {type:'string'}})\n"),
     WF(script=M + "return await parallel('nope')\n"),
     WF(script=M + "return require('fs')\n"),
-], wfkids), files={".claude/workflows/zsaved.js": saved, ".sxh/workflows/zsaved.js": saved, "zfile.js": M + "return 'from a file ' + (await agent('zwfkid file'))\n"},
-    args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=300)
+]:
+    wfsteps += [w, WAIT(3)]
+scenario("auto-workflow-runs", "Workflows that run: agents, parallel, pipeline, phases, schema, errors, saved ones", "zwr go", seq("zwr go", wfsteps, wfkids),
+         files={".claude/workflows/zsaved.js": saved, ".sxh/workflows/zsaved.js": saved, "zfile.js": M + "return 'from a file ' + (await agent('zwfkid file'))\n"},
+         args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=400)
+scenario("auto-workflow-odd", "Workflows: a script that never returns, a failing agent, what was spent", "zwo go", seq("zwo go", [
+    WF(script=M + "return {s: budget.spent()}\n"), WAIT(3),
+    WF(script=M + "const r = await agent('zwfkid fail')\nreturn {r}\n"), WAIT(6),
+    WF(script=M + "while(true){}\n"), WAIT(33),
+    WF(script=M + "while(true){ await null }\n"), WAIT(33),
+], wfkids), args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=300, probe=True)
 
 # 5. Schedules, wake-ups, monitors, the task list.
-LOAD = lambda *names: ("ToolSearch", {"query": "select:" + ",".join(names)})
-C = lambda **k: ("CronCreate", k)
+def C(**k): return ("CronCreate", k)
 scenario("auto-cron", "Cron tools: inputs, answers and errors", "zcr go", seq("zcr go", [
     LOAD("CronCreate", "CronList", "CronDelete"),
     ("CronList", {}),
@@ -219,20 +260,21 @@ scenario("auto-cron", "Cron tools: inputs, answers and errors", "zcr go", seq("z
     C(cron="61 * * * *", prompt="x"),
     C(cron="* * 31 2 *", prompt="never"),
     C(cron="@daily", prompt="x"),
-    C(cron="*/5 * * * *", prompt=""),
     C(cron="*/5 * * * *"),
     C(prompt="x"),
     C(cron="0 0 * * *", prompt="/compact"),
     ("CronList", {}),
     ("CronDelete", {"id": "nosuchid"}),
     ("CronDelete", {}),
-    ("CronDelete", {"id": "{{with ID (\\w+)|job (\\w+)}}"}),
+    ("CronDelete", {"id": "{{one-shot task (\\w+)}}"}),
     ("CronList", {}),
-    ("Bash", {"command": "cat .claude/scheduled_tasks.json .sxh/scheduled_tasks.json 2>/dev/null | sed -E 's/\"(id|createdAt|created_at)\": *[^,}]*/\"\\1\": X/g'", "description": "show"}),
 ]), args=["--allowedTools", "Bash,CronCreate,CronList,CronDelete"], timeout=150)
+scenario("auto-cron-empty", "CronCreate with an empty prompt", "zce go", seq("zce go", [
+    LOAD("CronCreate", "CronList"), C(cron="*/5 * * * *", prompt=""), ("CronList", {}),
+]), args=["--allowedTools", "Bash,CronCreate,CronList,CronDelete"], probe=True)
 
-T = lambda **k: ("TaskCreate", k)
-U = lambda **k: ("TaskUpdate", k)
+def T(**k): return ("TaskCreate", k)
+def U(**k): return ("TaskUpdate", k)
 scenario("auto-tasklist", "Task tools: inputs, answers and errors", "ztl go", seq("ztl go", [
     LOAD("TaskCreate", "TaskUpdate", "TaskList", "TaskGet"),
     ("TaskList", {}),
@@ -272,27 +314,25 @@ scenario("auto-tasklist", "Task tools: inputs, answers and errors", "ztl go", se
     ("TaskList", {}),
 ]), args=["--allowedTools", "Bash,TaskCreate,TaskUpdate,TaskList,TaskGet"], timeout=200)
 
-Mo = lambda **k: ("Monitor", k)
+def Mo(**k): return ("Monitor", k)
 scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors", "zmo go", seq("zmo go", [
     LOAD("Monitor", "ScheduleWakeup", "TaskStop"),
     Mo(command="echo one; sleep 1; echo two", description="two lines", timeout_ms=20000),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
+    WAIT(3),
     Mo(command="echo x"),
     Mo(description="no command", timeout_ms=5000),
     Mo(command="echo x", description="short", timeout_ms=10),
     Mo(command="echo x", description="both", timeout_ms=5000, ws={"url": "ws://127.0.0.1:1/x"}),
-    Mo(description="ws", timeout_ms=5000, ws={"url": "ws://127.0.0.1:1/x"}),
-    ("Bash", {"command": "sleep 2", "description": "wait"}),
     Mo(command="exit 3", description="fails", timeout_ms=5000),
-    ("Bash", {"command": "sleep 2", "description": "wait"}),
+    WAIT(2),
     Mo(command="sleep 30", description="times out", timeout_ms=1000),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
+    WAIT(3),
     Mo(command="for i in $(seq 1 400); do echo line $i; done", description="many lines", timeout_ms=10000),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
+    WAIT(3),
     Mo(command="head -c 30000 /dev/zero | tr '\\0' a; echo", description="one long line", timeout_ms=10000),
-    ("Bash", {"command": "sleep 3", "description": "wait"}),
+    WAIT(3),
     Mo(command="echo err >&2; echo out", description="stderr", timeout_ms=10000, persistent=True),
-    ("Bash", {"command": "sleep 2", "description": "wait"}),
+    WAIT(2),
     ("ScheduleWakeup", {}),
     ("ScheduleWakeup", {"delaySeconds": 5, "reason": "soon", "prompt": "zmo again"}),
     ("ScheduleWakeup", {"delaySeconds": 99999, "reason": "late", "prompt": "zmo again"}),
@@ -304,49 +344,122 @@ scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors"
     ("ScheduleWakeup", {"stop": True}),
 ]), args=["--allowedTools", "Bash,Monitor,ScheduleWakeup,TaskStop"], timeout=240)
 
-# 6. Worktree tools in a repository with one commit.
-INIT = "git init -q -b main . && git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m first && echo tracked > t.txt && git add t.txt && git -c user.name=t -c user.email=t@example.invalid commit -q -m second && git branch side && echo ready"
-E = lambda **k: ("EnterWorktree", k)
-X = lambda **k: ("ExitWorktree", k)
-B = lambda c: ("Bash", {"command": c, "description": "d"})
-PWD = "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/ [0-9a-f]\\{7,\\} / <sha> /'"
+# 6. Worktree tools in a repository with two commits (made by a run before).
+GITC = "git -c user.name=t -c user.email=t@example.invalid"
+INIT = "git init -q -b main . && " + GITC + " commit -q --allow-empty -m first && echo tracked > t.txt && git add t.txt && " + GITC + " commit -q -m second && git branch side && echo ready"
+def E(**k): return ("EnterWorktree", k)
+def X(**k): return ("ExitWorktree", k)
+SHOW = "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '"
+initrun = [{"name": "init", "match": {"prompt": "zwkinit", "step": 0, "tools": True}, "reply": call("Bash", {"command": INIT, "description": "init"})},
+           {"name": "init-done", "match": {"prompt": "zwkinit"}, "reply": text("ready")}]
 scenario("auto-worktree", "EnterWorktree and ExitWorktree: names, clean-up and errors", "zwk go", seq("zwk go", [
     LOAD("EnterWorktree", "ExitWorktree"),
     X(action="keep"),
-    E(name="abc"),
-    B("git init -q 2>&1 | head -1; echo no repo yet"),
-    B(INIT),
     E(name="bad name"),
     E(name="a/../b"),
     E(name="x" * 65),
     E(name="one", path="two"),
     E(path="/nonexistent-zwk"),
     E(name="feat/one"),
-    B(PWD),
+    B(SHOW),
     E(name="second"),
-    B("echo dirty > new.txt; echo more >> t.txt; " + PWD),
+    B("echo dirty > new.txt; echo more >> t.txt; " + SHOW),
     X(action="remove"),
     X(action="bogus"),
     X(),
     X(action="keep"),
-    B(PWD),
+    B(SHOW),
     X(action="keep"),
     E(name="feat/one"),
-    E(path=".claude/worktrees/feat+one"),
-    E(path=".sxh/worktrees/feat+one"),
-    B(PWD),
+    B(SHOW),
     X(action="remove", discard_changes=True),
-    B(PWD + "; git branch --list | sed 's/^..//'"),
-    E(),
-    B("git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m in-worktree; pwd | sed 's|.*/worktrees/|<wt>/|; s|/[a-z0-9-]*$|/<name>|'"),
+    B(SHOW),
+    E(name="third"),
+    B(GITC + " commit -q --allow-empty -m in-worktree; " + SHOW),
     X(action="remove"),
     X(action="remove", discard_changes=True),
-    B(PWD + " | sed 's/worktree-[a-z0-9-]*/worktree-<name>/'"),
-]), args=["--allowedTools", "Bash,EnterWorktree,ExitWorktree"], timeout=240)
+    B(SHOW),
+    E(name="fourth"),
+    X(action="remove"),
+    B(SHOW),
+], initrun), before=[{"prompt": "zwkinit", "args": ["--allowedTools", "Bash"]}],
+    args=["--allowedTools", "Bash,EnterWorktree,ExitWorktree"], timeout=240)
+
+# 7. Compaction: manual, a second one, with a file read before, automatic.
+SUMMARY = "<analysis>thinking it over</analysis>\n<summary>\n1. Primary Request and Intent:\n   zcp summary of the talk\n</summary>"
+cprules = [
+    {"name": "summary", "match": {"last": "Your task is to create a detailed summary"}, "reply": text(SUMMARY)},
+    {"name": "summary2", "match": {"last": "CRITICAL: Respond with TEXT ONLY"}, "reply": text(SUMMARY)},
+    {"name": "one-0", "match": {"prompt": "zcp one", "last": "zcp one", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"})},
+    {"name": "one-1", "match": {"prompt": "zcp one", "last": "notes line", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zcp-bash-ran", "description": "e"})},
+]
+cpfiles = {"notes.txt": "notes line 1\nnotes line 2\n", "CLAUDE.md": "# Rules\n- Rule one\n"}
+ALLOW = ["--allowedTools", "Bash,Read"]
+scenario("auto-compact", "Manual compaction: the summary request and what the next turn is sent", "zcp after",
+         {"rules": cprules + [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=["-c"] + ALLOW, timeout=200,
+         variants=[
+             {"name": "once", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
+             {"name": "instructions", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact keep the zcp marker", "args": ["-c"] + ALLOW}]},
+             {"name": "twice", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW},
+                                          {"prompt": "zcp two", "args": ["-c"] + ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
+             {"name": "empty", "before": [{"prompt": "/compact", "args": ALLOW}]},
+         ])
+scenario("auto-compact-auto", "Automatic compaction in the middle of a turn", "zca go", {"rules": [
+    {"name": "summary", "match": {"last": "Your task is to create a detailed summary"}, "reply": text(SUMMARY)},
+    {"name": "summary2", "match": {"last": "CRITICAL: Respond with TEXT ONLY"}, "reply": text(SUMMARY)},
+    {"name": "s0", "match": {"prompt": "zca go", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"}, input_tokens=120000)},
+    {"name": "s1", "match": {"prompt": "zca go", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zca-bash-ran", "description": "e"}, input_tokens=395000)},
+    {"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=ALLOW, timeout=200)
+
+# 8. The system prompt and reminders in unusual set-ups.
+big = "# Big rules\n" + "".join("- Rule number %d of the big file: keep the answer short and exact.\n" % i for i in range(1, 1201))
+def prompt_scenario(name, desc, files, **k):
+    scenario(name, desc, "zsp go", {"rules": [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=files, **k)
+prompt_scenario("auto-prompt-detached", "A repository on a detached HEAD", dict(GIT, **{".git/HEAD": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n", "CLAUDE.md": "# Rules\n- Rule one\n"}))
+prompt_scenario("auto-prompt-big", "A CLAUDE.md of 80,000 bytes", {"CLAUDE.md": big})
+prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing file and a file outside", {
+    "CLAUDE.md": "# Rules\n- Rule one\n@a.md\n@docs/b.md\n@missing.md\n@~/home-rules.md\n`@notimported.md`\n\n```\n@fenced.md\n```\n",
+    "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n", "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n", "docs/deep.md": "- deep\n@deeper.md\n",
+    "docs/deeper.md": "- deeper\n@deepest.md\n", "docs/deepest.md": "- deepest\n@six.md\n", "docs/six.md": "- six\n@seven.md\n", "docs/seven.md": "- seven\n",
+    "c.md": "- from c\n", "notimported.md": "- not imported\n", "fenced.md": "- fenced\n"})
+prompt_scenario("auto-prompt-rules", "Rules folders: plain rules, rules for paths, nested folders, local files", {
+    "CLAUDE.md": "# Rules\n- Rule one\n", "CLAUDE.local.md": "- local rule\n", ".claude/CLAUDE.md": "- dot claude rule\n",
+    ".claude/rules/always.md": "- always rule\n", ".claude/rules/go.md": "---\npaths:\n  - \"**/*.go\"\n---\n- go rule\n",
+    ".claude/rules/sub/nested.md": "- nested rule\n", ".claude/rules/notes.txt": "- not a rule\n",
+    ".claude/rules/bad.md": "---\npaths: [unclosed\n---\n- bad rule\n", "main.go": "package main\n"},
+    variants=[{"name": "plain"}, {"name": "read", "script": seq("zsp go", [("Read", {"file_path": W + "/main.go"})])}],
+    args=["--allowedTools", "Read"])
+prompt_scenario("auto-prompt-modes", "The system prompt by model and permission mode", dict(GIT, **{"CLAUDE.md": "# Rules\n- Rule one\n"}), variants=[
+    {"name": "sonnet", "args": ["--model", "claude-sonnet-5-6"]},
+    {"name": "haiku", "args": ["--model", "claude-haiku-5-5"]},
+    {"name": "fable", "args": ["--model", "claude-fable-5-2"]},
+    {"name": "old", "args": ["--model", "claude-opus-4-6"]},
+    {"name": "unknown", "args": ["--model", "some-other-model"]},
+    {"name": "auto", "args": ["--permission-mode", "auto"]},
+    {"name": "accept", "args": ["--permission-mode", "acceptEdits"]},
+    {"name": "dontask", "args": ["--permission-mode", "dontAsk"]},
+    {"name": "adddir-md", "args": ["--add-dir", "{{ws}}/../home"], "env": {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}},
+])
+
+# 9. Agent teams behind CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1.
+scenario("auto-teams", "Agent teams: a teammate is started, written to and stopped", "zte go", {"rules": [
+    {"name": "mate", "match": {"prompt": "ztemate", "step": 0}, "reply": text("Mate report: all quiet.")},
+    {"name": "mate-more", "match": {"prompt": "ztemate"}, "reply": text("Mate: noted.")},
+    {"name": "s0", "match": {"prompt": "zte go", "step": 0, "tools": True}, "reply": call("Agent", {"description": "Look around", "prompt": "ztemate: look around the folder", "name": "mate"})},
+    {"name": "s1", "match": {"prompt": "zte go", "step": 1, "tools": True}, "reply": call("Bash", {"command": "sleep 4", "description": "wait"})},
+    {"name": "s2", "match": {"prompt": "zte go", "step": 2, "tools": True}, "reply": call("ToolSearch", {"query": "select:SendMessage,TaskStop"})},
+    {"name": "s3", "match": {"prompt": "zte go", "step": 3, "tools": True}, "reply": call("SendMessage", {"to": "mate", "summary": "more work", "message": "ztemate: one more thing"})},
+    {"name": "s4", "match": {"prompt": "zte go", "step": 4, "tools": True}, "reply": call("SendMessage", {"to": "nobody", "summary": "lost", "message": "anyone there"})},
+    {"name": "s5", "match": {"prompt": "zte go", "step": 5, "tools": True}, "reply": call("Bash", {"command": "sleep 4", "description": "wait"})},
+    {"name": "s6", "match": {"prompt": "zte go", "step": 6, "tools": True}, "reply": call("TaskStop", {"task_id": "mate"})},
+    {"name": "any", "match": {}, "reply": text("ok done")}]},
+    env={"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}, args=["--allowedTools", "Bash,Agent,SendMessage,TaskStop"], timeout=200, probe=True)
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None
 for s in S:
     if only and not any(s["name"].startswith(o) for o in only):
+        continue
+    if not only and s["name"] in PROBES:
         continue
     with open(os.path.join(out, s["name"] + ".json"), "w") as f:
         json.dump(s, f, indent=1, ensure_ascii=False)

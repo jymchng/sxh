@@ -170,7 +170,7 @@ func TestMonitorCapsLinesAndShowsCount(t *testing.T) {
 	mon := h.monitor(MonitorSpec{Command: `i=0; while [ $i -lt 12 ]; do echo "row $i"; i=$((i+1)); done; echo 0123456789012345678901234567890; sleep 30`})
 	eventually(t, "the batch", func() bool { return len(h.delivered()) == 1 })
 	in := h.delivered()[0].input
-	if !strings.Contains(in, "<event>row 0\nrow 1\nrow 2\nrow 3\nrow 4\n[+8 lines not shown") || strings.Contains(in, "row 5") {
+	if !strings.Contains(in, "<event>row 0\nrow 1\nrow 2\nrow 3\nrow 4\n...(truncated)</event>") || strings.Contains(in, "row 5") {
 		t.Fatalf("capped input:\n%s", in)
 	}
 	if !strings.Contains(in, mon.ProcessID) {
@@ -192,7 +192,7 @@ func TestMonitorLongLineIsTruncated(t *testing.T) {
 	h := newHarness(t, func(c *Config) { c.MonitorMaxLineBytes = 10 })
 	h.monitor(MonitorSpec{Command: `echo abcdefghijklmnopqrstuvwxyz`})
 	eventually(t, "the input", func() bool { return len(h.delivered()) >= 1 })
-	if in := h.delivered()[0].input; !strings.Contains(in, "abcdefghij… [line truncated]") || strings.Contains(in, "klm") {
+	if in := h.delivered()[0].input; !strings.Contains(in, "abcdefghij...(truncated)") || strings.Contains(in, "klm") {
 		t.Fatalf("input:\n%s", in)
 	}
 }
@@ -456,5 +456,24 @@ func TestMonitorActiveUntilItsLastNotice(t *testing.T) {
 	h.waitMonitor(mon.ID, MonitorEnded)
 	if got := <-states; got != MonitorActive {
 		t.Fatalf("the monitor was %q before its notice was queued", got)
+	}
+}
+
+// Claude Code 2.1.358 (live, tests/parity/told/auto-monitor): an event
+// is cut at 3,000 characters, a line at 500.
+func TestMonitorEventCutAsClaudeCode(t *testing.T) {
+	var lines []string
+	for i := 1; i <= 400; i++ {
+		lines = append(lines, fmt.Sprintf("line %d", i))
+	}
+	text := eventText(Monitor{}, lines, 0, "")
+	if len(text) != 3015 || !strings.HasSuffix(text, "line 345\nlin\n...(truncated)") {
+		t.Fatalf("%d bytes, ends %q", len(text), text[len(text)-40:])
+	}
+	if got := eventText(Monitor{}, []string{"a", "b"}, 0, ""); got != "a\nb" {
+		t.Fatalf("short event: %q", got)
+	}
+	if c := (Config{}).withDefaults(); c.MonitorMaxLineBytes != 500 {
+		t.Fatalf("line cap %d", c.MonitorMaxLineBytes)
 	}
 }

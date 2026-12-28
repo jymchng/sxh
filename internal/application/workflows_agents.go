@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workflow"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -161,6 +163,20 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	}
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	schema := len(req.Schema) > 0
+	if schema {
+		if why := workflowSchemaProblem(req.Schema); why != "" {
+			return workflow.AgentOutcome{Err: errors.New(why), ErrName: "TelemetrySafeError"}
+		}
+	}
+	// An agent() without a prompt is sent "(no content)" and has no
+	// label of its own (Claude Code 2.1.358, live,
+	// tests/parity/told/auto-workflow-runs: agent('') completes).
+	if strings.TrimSpace(req.Prompt) == "" {
+		req.Prompt = builtin.EmptyPrompt
+	}
+	if strings.TrimSpace(req.Label) == "" {
+		req.Label = workflow.SubagentType
+	}
 	def := agents.Definition{Name: workflow.SubagentType, SystemPrompt: workflow.SubagentPrompt,
 		DisallowedTools: slices.Clone(workflow.SubagentDisallowedTools), Source: agents.SourceBuiltin}
 	if schema {
@@ -382,4 +398,18 @@ func (m *AgentsModule) waitWorkflowAgent(ctx context.Context, childID, turnID st
 		case <-poll.C:
 		}
 	}
+}
+
+// workflowSchemaProblem is Claude Code 2.1.358's refusal of an agent()
+// schema the API would reject, before the subagent starts (live,
+// tests/parity/told/auto-workflow-runs: {type: 'string'}); "" for a
+// schema whose root is an object.
+func workflowSchemaProblem(schema json.RawMessage) string {
+	var root struct {
+		Type any `json:"type"`
+	}
+	if json.Unmarshal(schema, &root) == nil && root.Type == "object" {
+		return ""
+	}
+	return "agent({schema}) received an unusable JSON Schema — the API only accepts an object-rooted tool input schema, so every request would be rejected: the root schema must declare type: 'object' (the API rejects any other root type for a tool input schema); wrap arrays or primitives in an object property. The subagent was not started — fix the schema and call agent() again."
 }

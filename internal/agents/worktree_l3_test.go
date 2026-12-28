@@ -233,7 +233,7 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"Provide at most one of `name` or `path`, not both.",
-		`Invalid worktree name "bad/../x": must not contain "." or ".." path segments`,
+		`Invalid worktree name \"bad/../x\": must not contain \".\" or \"..\" path segments`, // a validation issue (2.1.358)
 		"is not a registered worktree of " + root,
 		"Cannot enter worktree: " + link + " is not under " + filepath.Dir(link) + ". Switching from this session is limited to worktrees managed by sxh (created under .sxh-worktrees/ of this repository).",
 		"Cannot enter worktree: " + other + "2 is not under " + filepath.Dir(link) + ".",

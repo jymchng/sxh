@@ -539,7 +539,12 @@ func (m *workflowsModule) resumeBlocked(runID string) string {
 
 // named lists a session's named workflows.
 func (m *workflowsModule) named(ctx context.Context, sessionID, ws string) []workflow.Named {
-	trusted := m.s.Agents() != nil && m.s.Agents().trusted(ctx, ws)
+	// A print run reads its folder as trusted for the run, as for the
+	// project's agents (SessionDefinitions): Claude Code 2.1.358 -p runs
+	// a workflow of .claude/workflows by name (live,
+	// tests/parity/told/auto-workflow-runs).
+	runTrusted, ignored := m.s.RunTrust(ctx, sessionID)
+	trusted := !ignored && (runTrusted || m.s.Agents() != nil && m.s.Agents().trusted(ctx, ws))
 	snap := m.s.sessionSettings(ctx, sessionID, ws)
 	builtins := true
 	if snap != nil {
@@ -873,12 +878,10 @@ func workflowNotification(run *wfRun, res workflow.Result, status string) string
 		}
 	}
 	if status == WorkflowCompleted {
-		text := "undefined"
+		// A script that returns undefined has no <result> (Claude Code
+		// 2.1.358, live, tests/parity/told/auto-workflow-runs).
 		if len(res.Value) > 0 {
-			text = string(res.Value)
-		}
-		if len(res.Value) > 0 || true {
-			e := esc(text)
+			e := esc(string(res.Value))
 			if r := []rune(e); len(r) > workflowResultCap {
 				kept := string(r[:workflowResultCap])
 				rest := len(r) - workflowResultCap

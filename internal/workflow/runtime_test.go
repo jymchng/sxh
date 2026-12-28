@@ -192,8 +192,26 @@ func TestDeterminismShims(t *testing.T) {
 
 func TestSyncTimeout(t *testing.T) {
 	res := runScript(t, head+"while (true) {}", &fakeSpawner{}, Options{SyncTimeout: 200 * time.Millisecond})
-	if res.Error != "Error: Script execution timed out after 200ms without yielding" {
+	if res.Error != "Error: Script execution timed out after 200ms" {
 		t.Fatalf("error %q", res.Error)
+	}
+}
+
+// Stack lines as Claude Code 2.1.358 writes them (live,
+// tests/parity/told/auto-workflow-runs).
+func TestErrorStackAsClaudeCode(t *testing.T) {
+	res := runScript(t, head+"throw new Error('zwr boom')\n", &fakeSpawner{}, Options{})
+	if want := "Error: zwr boom\n    at <anonymous> (workflow.js:2:7)\n    at workflow.js:4:1271\n    at runInContext (native)"; res.Error != want {
+		t.Fatalf("thrown in the script:\n%q\nwant\n%q", res.Error, want)
+	}
+	res = runScript(t, head+"function f() { throw new TypeError('inner') }\nf()\n", &fakeSpawner{}, Options{})
+	if !strings.HasPrefix(res.Error, "TypeError: inner\n    at f (workflow.js:2:") || !strings.HasSuffix(res.Error, "\n    at runInContext (native)") || strings.Contains(res.Error, "\tat ") {
+		t.Fatalf("thrown in a function: %q", res.Error)
+	}
+	// The harness's own errors carry no stack.
+	res = runScript(t, head+"return await parallel('nope')\n", &fakeSpawner{}, Options{})
+	if res.Error != "TypeError: parallel() expects an array of functions" {
+		t.Fatalf("raised by the harness: %q", res.Error)
 	}
 }
 

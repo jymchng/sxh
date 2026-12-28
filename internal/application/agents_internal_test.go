@@ -100,3 +100,18 @@ func TestLaunchNamesTodoTool(t *testing.T) {
 		}
 	}
 }
+
+// agent({schema}) with a root that is no object is refused before the
+// subagent starts (Claude Code 2.1.358, live).
+func TestWorkflowSchemaProblem(t *testing.T) {
+	if why := workflowSchemaProblem([]byte(`{"type":"object","properties":{"n":{"type":"number"}}}`)); why != "" {
+		t.Errorf("object root: %s", why)
+	}
+	for _, s := range []string{`{"type":"string"}`, `{"type":"array","items":{}}`, `{}`, `{"type":["object","null"]}`} {
+		why := workflowSchemaProblem([]byte(s))
+		if !strings.HasPrefix(why, "agent({schema}) received an unusable JSON Schema — the API only accepts an object-rooted tool input schema") ||
+			!strings.HasSuffix(why, "The subagent was not started — fix the schema and call agent() again.") {
+			t.Errorf("%s: %q", s, why)
+		}
+	}
+}

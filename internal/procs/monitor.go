@@ -348,7 +348,7 @@ func (rt *monitorRT) onLine(line string) {
 	rt.rec.LineCount++
 	if len(rt.pending) < cfg.MonitorMaxLines {
 		if len(line) > cfg.MonitorMaxLineBytes {
-			line = strings.ToValidUTF8(line[:cfg.MonitorMaxLineBytes], "") + "… [line truncated]"
+			line = strings.ToValidUTF8(line[:cfg.MonitorMaxLineBytes], "") + monitorCut
 		}
 		rt.pending = append(rt.pending, strings.ReplaceAll(strings.ToValidUTF8(line, "�"), "\x00", " "))
 	} else {
@@ -436,16 +436,25 @@ func (rt *monitorRT) flush() {
 	rt.deliver(rec, lines, dropped, nil)
 }
 
-// eventText is the text of a batch of lines: the lines, then a note of
-// those beyond the per-event cap.
-func eventText(rec Monitor, lines []string, dropped int, logPath string) string {
+// monitorCut ends a line or an event that was cut, and MonitorEventMax
+// is how much of an event's text is kept: Claude Code 2.1.358 cuts a line
+// at 500 characters ("...(truncated)") and an event at 3,000 (a line
+// break, then the same words), with no count of what was left out
+// (live, tests/parity/told/auto-monitor: 400 lines in one burst arrive
+// as 3,015 characters, a line of 30,000 as 514).
+const (
+	monitorCut      = "...(truncated)"
+	MonitorEventMax = 3000
+)
+
+// eventText is the text of a batch of lines, cut at MonitorEventMax.
+func eventText(_ Monitor, lines []string, dropped int, _ string) string {
 	text := strings.Join(lines, "\n")
-	if dropped > 0 {
-		where := "the output file of task " + rec.ProcessID
-		if logPath != "" {
-			where = logPath + " (read it with Read)"
+	if len(text) > MonitorEventMax || dropped > 0 {
+		if len(text) > MonitorEventMax {
+			text = strings.ToValidUTF8(text[:MonitorEventMax], "")
 		}
-		text += fmt.Sprintf("\n[+%d lines not shown; the full output is in %s]", dropped, where)
+		text += "\n" + monitorCut
 	}
 	return text
 }
