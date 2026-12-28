@@ -50,6 +50,11 @@ var toldRules = []struct {
 	re   *regexp.Regexp
 	with string
 }{
+	// A saved Agent result's size counts the agent's id twice, and the
+	// ids differ in length; the lock of a session's worktree names the
+	// program and its process.
+	{regexp.MustCompile(`Output too large \([0-9.]+KB\)(\. Full output saved to: \S*\.json\n)`), "Output too large (<size>)$1"},
+	{regexp.MustCompile(`\b(claude|sxh) session (\S+) \(pid N start N\)`), "<product> session $2 (pid N start N)"},
 	{regexp.MustCompile(`/tmp/(claude|<product>)-\d+/\S*?/tasks/|(<home>|/tmp/\w+)/\S*?procs/`), "<tasks>/"},
 	{regexp.MustCompile(`<home>/\S*?/subagents/agent-`), "<tasks>/"},
 	{regexp.MustCompile(`/tmp/(claude|<product>)-\d+/bundled-skills/[0-9a-z.-]+/<hex>`), "<skills>"},
@@ -64,6 +69,10 @@ var toldRules = []struct {
 	{regexp.MustCompile(`("ref\\?":\\?")[0-9a-f]{6}`), "${1}<ref>"},
 	{regexp.MustCompile(` \[[0-9a-f]{6}\]`), " [<ref>]"},
 	{regexp.MustCompile(`\bw[a-z0-9]{8}\b(\.output)?`), "<id>"}, // a workflow
+	// Owner decisions (docs/differences-from-cc.md): where a session's
+	// worktrees are (the rule above has made "worktrees" an id), and no question when a session ends in one.
+	{regexp.MustCompile(`<ws>/\.<product>[/-]<id>/`), "<ws>/<worktrees>/"},
+	{regexp.MustCompile(`Use ExitWorktree to leave mid-session, or exit the session to be prompted\.`), "Use ExitWorktree to leave mid-session."},
 	{regexp.MustCompile(`\bwf_[0-9a-f]{8}-[0-9a-f]{3}\b`), "<wf>"},
 	{regexp.MustCompile("`claude "), "`<product> "},
 	{regexp.MustCompile(`: \d+ (Killed|Terminated) +`), ": <pid> $1 "},

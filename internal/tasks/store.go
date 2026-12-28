@@ -320,6 +320,12 @@ func (s *Store) Block(listID, from, to string) (bool, error) {
 		unlock()
 		return false, nil
 	}
+	if from == to {
+		// A task set to block itself has both lists (Claude Code 2.1.358,
+		// live, tests/parity/told/auto-tasklist: "Blocked by: #2" and
+		// "Blocks: #2"); two copies would write one list over the other.
+		b = a
+	}
 	var err error
 	if !contains(a.Blocks, to) {
 		a.Blocks = append(a.Blocks, to)

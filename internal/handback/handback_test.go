@@ -82,3 +82,12 @@ func TestSectionHash(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 keeps the report's last line break and indents the
+// empty line after it (live, captures/cc-2.1.358/automation).
+func TestReportKeepsLastLineBreak(t *testing.T) {
+	got := Result{Framed: true, Report: "one\ntwo\n", Trailer: "agentId: a1"}.Text()
+	if want := Frame + "\n  one\n  two\n  \nagentId: a1"; got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}

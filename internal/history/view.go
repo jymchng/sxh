@@ -74,6 +74,11 @@ type Compaction struct {
 	// modified first: the next request attaches some of them again
 	// (Claude Code's post-compact file restoration).
 	RestoreFiles []string `json:"restore_files,omitempty"`
+	// NoteFiles are the files the session had read or changed, the most
+	// recent first: since Claude Code 2.1.358 the model is told of each
+	// in a note beside the summary and their contents are not attached
+	// again (FileNote). A compaction with NoteFiles has no RestoreFiles.
+	NoteFiles []string `json:"note_files,omitempty"`
 	// TranscriptPath is the session's transcript file when the
 	// compaction was made (~/.sxh/projects/<project>/<session>.jsonl,
 	// the home store's mirror): the summary message points to it, as
@@ -302,10 +307,29 @@ func MapCompaction(it conversation.Item) ([]providers.Message, bool) {
 	if err != nil || strings.TrimSpace(c.Summary) == "" {
 		return nil, false
 	}
-	return []providers.Message{{
-		Role:   providers.RoleUser,
-		Blocks: []providers.ContentBlock{providers.TextBlock{Text: SummaryText(c)}},
-	}}, true
+	blocks := []providers.ContentBlock{providers.TextBlock{Text: SummaryText(c)}}
+	var notes []providers.ContentBlock
+	for _, f := range c.NoteFiles {
+		notes = append(notes, providers.TextBlock{Text: "<system-reminder>\n" + FileNote(f) + "\n</system-reminder>"})
+	}
+	if c.Automatic {
+		// Live, tests/parity/told/auto-compact-auto: the notes, then
+		// the summary.
+		blocks = append(notes, blocks...)
+	} else {
+		// After a /compact Claude Code has them after the messages it
+		// kept; here they follow the summary.
+		blocks = append(blocks, notes...)
+	}
+	return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
+}
+
+// FileNote is what Claude Code 2.1.358 says, after a compaction, of a
+// file the session had read or changed (live, captures/cc-2.1.358/
+// automation: a file read, one edited and one written, each of a few
+// bytes, get this note and none of them its contents).
+func FileNote(path string) string {
+	return `Note: the file "` + path + `" was read or changed before this conversation was summarized. Its contents are not included here; use the Read tool if you need them.`
 }
 
 // SummaryTokens estimates the tokens the compaction summaries occupy in a

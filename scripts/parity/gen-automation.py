@@ -182,6 +182,16 @@ scenario("auto-agent-runs", "Subagents in the background, in parallel, nested an
     kid("zarkid tooluser", call("Bash", {"command": "echo kid-ran", "description": "e"}), step=0),
     kid("zarkid", text("kid report")),
 ]), args=["--allowedTools", "Bash,Read,Agent"], timeout=240)
+scenario("auto-agent-size", "Where a long report is saved to a file", "zas go", seq("zas go", [
+    A(description="n1280", prompt="zaskid n1280 report"),
+    A(description="n1295", prompt="zaskid n1295 report"),
+    A(description="n1300", prompt="zaskid n1300 report"),
+    A(description="n1400", prompt="zaskid n1400 report"),
+    A(description="n2600", prompt="zaskid n2600 report"),
+    A(description="n2700", prompt="zaskid n2700 report"),
+    A(description="n2800", prompt="zaskid n2800 report"),
+], [kid("zaskid n%d" % n, {"content": [{"type": "text", "text": "Long line of the report 0123456789.\n", "repeat": n}]}) for n in (1280, 1295, 1300, 1400, 2600, 2700, 2800)]),
+    args=["--allowedTools", "Bash,Read,Agent"], timeout=240, probe=True)
 scenario("auto-agent-ends", "Subagents that fail, say nothing, are refused or cut", "zae go", seq("zae go", [
     A(description="fail", prompt="zaekid fail now"),
     A(description="empty", prompt="zaekid empty report"),
@@ -345,7 +355,7 @@ scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors"
 ]), args=["--allowedTools", "Bash,Monitor,ScheduleWakeup,TaskStop"], timeout=240)
 
 # 6. Worktree tools in a repository with two commits (made by a run before).
-GITC = "git -c user.name=t -c user.email=t@example.invalid"
+GITC = "GIT_AUTHOR_DATE=2026-01-02T03:04:05Z GIT_COMMITTER_DATE=2026-01-02T03:04:05Z git -c user.name=t -c user.email=t@example.invalid"
 INIT = "git init -q -b main . && " + GITC + " commit -q --allow-empty -m first && echo tracked > t.txt && git add t.txt && " + GITC + " commit -q -m second && git branch side && echo ready"
 def E(**k): return ("EnterWorktree", k)
 def X(**k): return ("ExitWorktree", k)
@@ -359,9 +369,9 @@ scenario("auto-worktree", "EnterWorktree and ExitWorktree: names, clean-up and e
     E(name="a/../b"),
     E(name="x" * 65),
     E(name="one", path="two"),
-    E(path="/nonexistent-zwk"),
     E(name="feat/one"),
     B(SHOW),
+    B("sed 's/[0-9][0-9]*/N/g' \"$(git rev-parse --git-dir)/locked\""),
     E(name="second"),
     B("echo dirty > new.txt; echo more >> t.txt; " + SHOW),
     X(action="remove"),
@@ -393,7 +403,15 @@ cprules = [
     {"name": "one-0", "match": {"prompt": "zcp one", "last": "zcp one", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"})},
     {"name": "one-1", "match": {"prompt": "zcp one", "last": "notes line", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zcp-bash-ran", "description": "e"})},
 ]
-cpfiles = {"notes.txt": "notes line 1\nnotes line 2\n", "CLAUDE.md": "# Rules\n- Rule one\n"}
+cprules += [
+    {"name": "ed-0", "match": {"prompt": "zcp edits", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"})},
+    {"name": "ed-1", "match": {"prompt": "zcp edits", "step": 1, "tools": True}, "reply": call("Edit", {"file_path": W + "/notes.txt", "old_string": "line 1", "new_string": "line one"})},
+    {"name": "ed-2", "match": {"prompt": "zcp edits", "step": 2, "tools": True}, "reply": call("Write", {"file_path": W + "/made.txt", "content": "made here\n"})},
+    {"name": "ed-3", "match": {"prompt": "zcp edits", "step": 3, "tools": True}, "reply": call("Read", {"file_path": W + "/other.txt"})},
+    {"name": "ed-4", "match": {"prompt": "zcp edits", "step": 4, "tools": True}, "reply": call("Bash", {"command": "echo zcp-bash-ran", "description": "e"})},
+]
+ALLOWW = ["--allowedTools", "Bash,Read,Edit,Write"]
+cpfiles = {"other.txt": "other line\n", "notes.txt": "notes line 1\nnotes line 2\n", "CLAUDE.md": "# Rules\n- Rule one\n"}
 ALLOW = ["--allowedTools", "Bash,Read"]
 scenario("auto-compact", "Manual compaction: the summary request and what the next turn is sent", "zcp after",
          {"rules": cprules + [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=["-c"] + ALLOW, timeout=200,
@@ -403,6 +421,8 @@ scenario("auto-compact", "Manual compaction: the summary request and what the ne
              {"name": "twice", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW},
                                           {"prompt": "zcp two", "args": ["-c"] + ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
              {"name": "empty", "before": [{"prompt": "/compact", "args": ALLOW}]},
+             {"name": "short", "before": [{"prompt": "zcp short", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
+             {"name": "edits", "before": [{"prompt": "zcp edits", "args": ALLOWW}, {"prompt": "/compact", "args": ["-c"] + ALLOWW}], "args": ["-c"] + ALLOWW},
          ])
 scenario("auto-compact-auto", "Automatic compaction in the middle of a turn", "zca go", {"rules": [
     {"name": "summary", "match": {"last": "Your task is to create a detailed summary"}, "reply": text(SUMMARY)},

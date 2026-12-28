@@ -7848,5 +7848,29 @@
     "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
     "status": "done",
     "tests": "internal/mcp/mcpcli: TestLoginLogout; internal/mcp: TestSignInWebPage"
+  },
+  "AGENT-40": {
+    "impl": "internal/application/agents.go, agents_result.go, agents_unavailable.go, agents_isolation.go; internal/tools/builtin/task.go; internal/agents/discover.go, tree.go; internal/handback",
+    "notes": "Agent tool inputs (type matched without case, empty texts, name pattern), agent files (tools \"*\", rules in parentheses, disallowed tools), a long result saved to a file, a long notice cut, the report's last line break. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Second round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/application: TestAgentToolNames, TestAgentLeavesOut, TestLongAgentResultIsSaved, TestLongNoticeIsCut; internal/tools/builtin: TestAgentEmptyTextsAndName; internal/agents: TestTypesNotice, TestLongReportIsNotCut; internal/handback: TestReportKeepsLastLineBreak; tests/parity: TestTold/auto-agent-*"
+  },
+  "WF-16": {
+    "impl": "internal/application/workflows.go, workflows_agents.go, structured.go; internal/workflow/runtime.go",
+    "notes": "Workflow notices name the tools their agents used, schema error paths, an unusable schema, the timeout text and the stack, saved workflows in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Second round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/application: TestWorkflowSchemaProblem, TestSchemaErrorPaths; internal/workflow: TestErrorStackAsClaudeCode, TestSyncTimeout; tests/parity: TestTold/auto-workflow-runs"
+  },
+  "BG-37": {
+    "impl": "internal/procs/monitor.go; internal/tools/builtin/cron.go, tasklist.go, worktree_session.go; internal/tasks/store.go; internal/application/worktree_session.go, tasklist.go, notices.go; internal/workspace/git.go",
+    "notes": "Monitor event and line cuts, CronList order, task tool texts, worktree names with a slash, the lock of a session's worktree, the repository said once per directory. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Second round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/procs: TestMonitorEventCutAsClaudeCode; internal/tools/builtin: TestCronListDurableFirst, TestTaskTools, TestTaskCreateBlankSubject; internal/tasks: TestBlockItself; internal/workspace: TestWorktreeLockReason; internal/application: TestAnnouncedRepo, TestLaunchNamesTodoTool; tests/parity: TestTold/auto-monitor, auto-cron, auto-tasklist, auto-worktree"
+  },
+  "COMPACT-26": {
+    "impl": "internal/history/strategy.go, compact.go, view.go, restore.go, summarize.go; internal/tools/builtin/filestate.go; cmd/sxh/printcmds.go; internal/application/local_command.go",
+    "notes": "The summary is written without the kept round, /compact keeps the last round, files are named in notes and not attached again, the second summary request, the record of /compact in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md, \"Second round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/history: TestSecondSummaryRequestAsClaudeCode358, TestFileNotesBesideTheSummary, TestManualCompactionKeepsLastRound"
   }
 }

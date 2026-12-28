@@ -481,11 +481,13 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Meta           metaList `json:"meta"`
 				IdempotencyKey string   `json:"idempotency_key"`
 				Notice         string   `json:"notice"`
+				Plain          bool     `json:"plain"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
+				Plain:     p.Plain,
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
 				Display: p.Display, Meta: []string(p.Meta), IdempotencyKey: p.IdempotencyKey, Notice: p.Notice,
 			})

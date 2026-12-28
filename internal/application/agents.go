@@ -1671,6 +1671,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	name := req.Description
+	if strings.TrimSpace(name) == "" {
+		// An Agent call may have an empty description (Claude Code
+		// 2.1.358, live): the session is named after its agent type.
+		name = def.Name
+	}
 	if req.Name != "" {
 		name = req.Name
 		meta[MetaAgentName] = req.Name

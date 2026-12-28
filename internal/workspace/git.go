@@ -158,6 +158,31 @@ func (g *Git) WorktreeRemove(ctx context.Context, path string) error {
 	return err
 }
 
+// WorktreeLock locks the worktree at path with reason, so that
+// `git worktree prune` and `remove` leave it alone while a session
+// works in it; WorktreeUnlock undoes it. Both are quiet about a
+// worktree that is already so.
+func (g *Git) WorktreeLock(ctx context.Context, path, reason string) error {
+	_, err := g.run(ctx, "worktree", "lock", "--reason", reason, path)
+	return err
+}
+
+// WorktreeUnlock: see WorktreeLock.
+func (g *Git) WorktreeUnlock(ctx context.Context, path string) error {
+	_, err := g.run(ctx, "worktree", "unlock", path)
+	return err
+}
+
+// SessionLockReason is the reason of the lock a session puts on the
+// worktree it made or resumed by name, in Claude Code 2.1.358's form
+// (live, tests/parity/told/auto-worktree: "claude session feat/one
+// (pid 123 start 456)"): the program, the name as given, and the
+// process that holds it with its start time (which clock Claude Code's
+// number is on was not seen; here Unix seconds).
+func SessionLockReason(name string, pid int, start time.Time) string {
+	return fmt.Sprintf("sxh session %s (pid %d start %d)", name, pid, start.Unix())
+}
+
 // WorktreeList lists linked worktrees (porcelain v1 rows).
 func (g *Git) WorktreeList(ctx context.Context) ([]WorktreeInfo, error) {
 	out, err := g.run(ctx, "worktree", "list", "--porcelain")

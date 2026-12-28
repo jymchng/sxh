@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -762,7 +764,7 @@ func (m *workflowsModule) finish(run *wfRun, res workflow.Result) {
 	}
 	sid := run.SessionID
 	go func() {
-		if _, err := m.s.deliverNotice(context.Background(), sid, notice, SourceSubagent, map[string]string{
+		if _, err := m.s.deliverNoticeBlocks(context.Background(), sid, m.noticeBlocks(sid, run.TaskID, notice), SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "workflow_task_id": run.TaskID, "status": status,
 		}); err != nil {
 			m.s.log.Warn("workflows: completion notice not delivered", "session", sid, "task", run.TaskID, "err", err)
@@ -1432,4 +1434,37 @@ func (m *workflowsModule) loadSnapshots(ctx context.Context, sessionID string) {
 		}
 		m.mu.Unlock()
 	}
+}
+
+// noticeBlocks are the text blocks of a workflow's notice: ahead of it,
+// the tools its agents used that the session has not been told of, as
+// for a background subagent (AgentsModule.noticeBlocks). Claude Code
+// 2.1.358 names StructuredOutput so ahead of the notice of the first
+// workflow whose agent answered a schema (live,
+// tests/parity/told/auto-workflow-runs).
+func (m *workflowsModule) noticeBlocks(sessionID, taskID, notice string) []string {
+	am := m.s.Agents()
+	if am == nil {
+		return []string{notice}
+	}
+	ctx := context.Background()
+	kids, err := am.descendants(ctx, sessionID)
+	if err != nil {
+		return []string{notice}
+	}
+	var used []string
+	for _, k := range kids {
+		if k.Metadata[MetaWorkflowTaskID] != taskID {
+			continue
+		}
+		for _, t := range am.toolsUnnamed(ctx, sessionID, k.ID, time.Time{}) {
+			if !slices.Contains(used, t) {
+				used = append(used, t)
+			}
+		}
+	}
+	if len(used) == 0 {
+		return []string{notice}
+	}
+	return []string{toolsNotice(used), agent.TaskNotificationText(notice)}
 }

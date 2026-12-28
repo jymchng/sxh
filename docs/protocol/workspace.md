@@ -850,7 +850,11 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, display?, meta?, notice?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, meta?, notice?, plain?, idempotency_key?}`.
+`plain: true` marks the record of a run without a terminal (print mode):
+the model reads its output without terminal styling (`/compact`'s
+`Compacted (ctrl+o to see full summary)` is dim in a terminal session's
+record and plain in a print run's, as in Claude Code 2.1.358).
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
