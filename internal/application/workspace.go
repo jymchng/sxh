@@ -1777,9 +1777,12 @@ func (s *Services) activeOutputStyle(ctx context.Context, sessionID string) (out
 
 // OutputStyleList describes the styles available to a session.
 type OutputStyleList struct {
-	Styles   []outputstyles.Style
-	Current  string
-	Missing  bool // the configured style no longer exists
+	Styles  []outputstyles.Style
+	Current string
+	Missing bool // the configured style no longer exists
+	// Asked is the current style's name as the session or the settings
+	// wrote it; "" when neither names one.
+	Asked    string
 	Problems []outputstyles.Problem
 }
 
@@ -1798,7 +1801,7 @@ func (s *Services) OutputStyles(ctx context.Context, sessionID string) (OutputSt
 		cur, find = s.settingsDefault(sess, ConfigOutputStyle), outputstyles.Configured
 	}
 	if cur != "" {
-		out.Current = cur
+		out.Current, out.Asked = cur, cur
 		out.Missing = true
 		if st, ok := find(s.styleDirs(ctx, sess), cur); ok {
 			out.Current, out.Missing = st.Name, false

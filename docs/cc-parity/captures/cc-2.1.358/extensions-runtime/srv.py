@@ -105,6 +105,8 @@ def call(name, args, req):
 def handle(req):
     m = req.get("method"); p = req.get("params") or {}
     if m == "initialize":
+        if os.environ.get("SRV_INIT_SLEEP"):
+            time.sleep(float(os.environ["SRV_INIT_SLEEP"]))
         caps = {"tools": {"listChanged": True}, "resources": {"listChanged": True}, "prompts": {"listChanged": True}, "logging": {}}
         if MODE == "toolsonly":
             caps = {"tools": {}}

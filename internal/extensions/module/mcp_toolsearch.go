@@ -798,6 +798,14 @@ func namesFromHistory(items []conversation.Item) []string {
 type toolSearchTool struct {
 	m     *Module
 	tools []*mcpTool
+
+	// The turn's view and the names of its tools, for the tools a
+	// server adds during the turn (LateTools, mcp.go).
+	snap           *snapshot
+	nonInteractive bool
+	mu             sync.Mutex
+	seen           map[string]bool
+	late           []tools.Tool
 }
 
 func (t *toolSearchTool) Definition() tools.Definition {

@@ -141,7 +141,7 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
 			ArgumentHint: s.ArgumentHint, Scope: scope, Source: s.Source, Path: s.Path,
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
-			MenuDescription: s.MenuDescription,
+			MenuDescription: s.MenuDescription, Undescribed: s.NoDescription,
 		}}, s.Path)
 	}
 	for i := range snap.commands {
@@ -243,7 +243,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 			// cc-2.1.358/extensions-runtime, case mc4: `-p
 			// '/mcp__srv__greet Bob'` runs the prompt in a new process).
 			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeoutOf(snap.key)+time.Second, printListWait))
-			m.connectAll(wctx, snap)
+			m.connectForTurn(wctx, snap, true)
 			cancel()
 		} else {
 			m.kick(snap)
@@ -847,7 +847,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	info := dto.MCPServerInfo{
 		Name: e.cfg.Name, Scope: e.cfg.Scope, Source: e.cfg.Source, Plugin: e.cfg.Plugin,
 		Transport: e.cfg.Transport(), Summary: e.cfg.Summary(), Status: e.gate,
-		Enabled: e.enabled, Approval: e.approval,
+		Enabled: e.enabled, Approval: e.approval, Order: serverOrder(e.cfg),
 		Tools: []dto.MCPToolInfo{}, Prompts: []dto.MCPPromptInfo{}, Resources: []dto.MCPResourceInfo{},
 	}
 	if e.gate != "" {
@@ -900,6 +900,26 @@ func resourceInfo(server string, r mcp.Resource) dto.MCPResourceInfo {
 		Server: server, URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description,
 		MimeType: r.MimeType, Mention: "@" + server + ":" + r.URI,
 	}
+}
+
+// serverOrder is a server's place in the order Claude Code 2.1.358
+// lists the servers in (`init`'s mcp_servers, live, capture
+// cc-2.1.358/extensions-runtime, case in1): the user's, the project's,
+// the local ones, then those of --mcp-config, each as its file is
+// written. The other scopes were not seen: they follow.
+func serverOrder(c mcp.ServerConfig) int {
+	rank := 4
+	switch c.Scope {
+	case mcp.ScopeUser:
+		rank = 0
+	case mcp.ScopeProject:
+		rank = 1
+	case mcp.ScopeLocal:
+		rank = 2
+	case mcp.ScopeDynamic:
+		rank = 3
+	}
+	return rank*100000 + min(c.Seq, 99999)
 }
 
 // MCPList implements mcp.list.

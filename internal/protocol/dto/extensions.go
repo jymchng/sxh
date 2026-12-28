@@ -57,6 +57,9 @@ type CommandInfo struct {
 	// list or menu (a user or project skill or command in bare mode, as
 	// Claude Code's --bare: "Skills still resolve via /skill-name").
 	Unlisted bool `json:"unlisted,omitempty"`
+	// Undescribed: a skill whose frontmatter gives no description
+	// (Description is its body's first line).
+	Undescribed bool `json:"undescribed,omitempty"`
 }
 
 // CommandsListResult is the result of commands.list.
@@ -383,6 +386,10 @@ type MCPResourceInfo struct {
 // MCPServerInfo is one MCP server of a session's workspace.
 type MCPServerInfo struct {
 	Name string `json:"name"`
+	// Order is the server's place in Claude Code's order of the list
+	// (the scopes user, project, local, dynamic, each as its file is
+	// written; the other scopes after them). The list itself is by name.
+	Order int `json:"order"`
 	// Scope is "user", "project", "local", "managed" or "plugin".
 	Scope     string `json:"scope"`
 	Source    string `json:"source"`

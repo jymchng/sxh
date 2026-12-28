@@ -183,27 +183,43 @@ func TestWaitForMcpServersNotOfferedWithToolSearch(t *testing.T) {
 	}
 }
 
-// TestPrintModeWaitsForServers (09-settings, Claude Code 2.1.346,
-// probed): a print-mode session holds its turn until each server has
-// connected or failed, whatever MCP_CONNECT_TIMEOUT_MS says; the first
-// request carries the late server's tools.
+// A print-mode session (mcp_non_interactive) waits for each of its
+// --mcp-config servers until it has connected or failed, as Claude Code
+// 2.1.346 does (probed). The servers of the configuration files get the
+// bounded wait only: one that has not answered is not in the first
+// request, and the turn runs (2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, cases in3 and in4).
 func TestPrintModeWaitsForServers(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, envOpts{configure: func(c *config.Config) {
-		c.MCP.Servers = map[string]config.MCPServer{"late": modernServerConfig("slowstart")}
-		c.MCP.ConnectWait = config.Duration(50 * time.Millisecond)
-		allowMCP(c)
-	}})
-	sid := e.session(e.c, "admin")
-	if err := e.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
-	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
-		t.Fatalf("turn = %+v", tr)
-	}
-	if names := toolNames(e.d.Fake().Requests()[0]); !contains(names, "mcp__late__echo") || contains(names, "WaitForMcpServers") {
-		t.Fatalf("first tools = %v", names)
+	for _, dynamic := range []bool{true, false} {
+		e := newEnv(t, envOpts{configure: func(c *config.Config) {
+			if !dynamic {
+				c.MCP.Servers = map[string]config.MCPServer{"late": modernServerConfig("slowstart")}
+			}
+			c.MCP.ConnectWait = config.Duration(50 * time.Millisecond)
+			allowMCP(c)
+		}})
+		sid := e.session(e.c, "admin")
+		conf := map[string]any{"session_id": sid, "mcp_non_interactive": "true"}
+		if dynamic {
+			sv := modernServerConfig("slowstart")
+			doc, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"late": map[string]any{"command": sv.Command, "args": sv.Args, "env": sv.Env}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			conf["mcp_config"] = string(doc)
+		}
+		if err := e.c.Do(context.Background(), "session.configure", conf, nil); err != nil {
+			t.Fatal(err)
+		}
+		e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
+		if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+			t.Fatalf("turn = %+v", tr)
+		}
+		names := toolNames(e.d.Fake().Requests()[0])
+		if got := contains(names, "mcp__late__echo"); got != dynamic {
+			t.Fatalf("dynamic %v: first tools = %v", dynamic, names)
+		}
 	}
 }
 

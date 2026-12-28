@@ -42,6 +42,11 @@ The scratch folder is scrubbed to `/home/user/tmp/parity-ext-area1`.
 | md1 | a hooks module of a `--plugin-dir` plugin: `prompt.submit`, `classic.PreToolUse` deny, `plugin validate`, a module that does not parse |
 | md2 | `plugin validate` text and `--json` of modules without hooks, with a string left open, in TypeScript; where the load failure is printed |
 | mc8 | `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` set for single runs of one folder: the count of MCP tools in the last request of each run (0: deferred, 17: sent) |
+| mc10 | a tool added with `tools/list_changed` under a call, called in the same turn, with tool search on and off |
+| in1 | `init` with skills and commands of the user, the project and a plugin, servers of every scope (one that never answers), and `outputStyle` in four spellings |
+| in2 | when `init` comes with `--mcp-config` servers that answer `initialize` late or never, with and without `MCP_TIMEOUT=2000` |
+| in3 | when `init` comes and what it says of servers of the configuration files that answer `initialize` late or never (seconds are rounded; the machine was loaded) |
+| in4 | servers that answer `initialize` after 0 to 3 s: which are `connected` in `init`, by default, with `MCP_CONNECTION_NONBLOCKING=false`, with `MCP_CONNECT_TIMEOUT_MS=10000` |
 
 Not seen: the terminal screens of these (`/skills`, `/plugin`, `/mcp`), live
 reload while a session runs, servers that need a sign-in.

@@ -126,6 +126,29 @@ type Registry struct {
 	mu      sync.RWMutex
 	tools   map[string]Tool
 	aliases map[string]Alias
+	sources []Source
+}
+
+// Source is a registered tool that also brings the tools that appear
+// while the registry is in use: an MCP server that adds a tool with
+// tools/list_changed under a call of the turn (Claude Code 2.1.358 runs
+// a call of such a tool in the same turn). Get and List give its
+// LateTools after the registered ones; a registered name is never
+// replaced. LateTools is called often and must be cheap.
+type Source interface {
+	LateTools() []Tool
+}
+
+// late finds a tool of the sources by name. The caller holds r.mu.
+func (r *Registry) late(name string) (Tool, bool) {
+	for _, s := range r.sources {
+		for _, t := range s.LateTools() {
+			if t.Definition().Name == name {
+				return t, true
+			}
+		}
+	}
+	return nil, false
 }
 
 // Alias is another name a tool answers to: Claude Code's name of an sxh
@@ -194,6 +217,9 @@ func (r *Registry) Register(t Tool) error {
 		return fmt.Errorf("%w: %s", ErrDuplicate, def.Name)
 	}
 	r.tools[def.Name] = t
+	if s, ok := t.(Source); ok {
+		r.sources = append(r.sources, s)
+	}
 	return nil
 }
 
@@ -217,6 +243,9 @@ func (r *Registry) Get(name string) (Tool, error) {
 		}
 	}
 	if !ok {
+		t, ok = r.late(name)
+	}
+	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
 	return t, nil
@@ -229,6 +258,16 @@ func (r *Registry) List() []Definition {
 	out := make([]Definition, 0, len(r.tools))
 	for _, t := range r.tools {
 		out = append(out, t.Definition())
+	}
+	seen := map[string]bool{}
+	for _, s := range r.sources {
+		for _, t := range s.LateTools() {
+			d := t.Definition()
+			if _, ok := r.tools[d.Name]; !ok && !seen[d.Name] {
+				seen[d.Name] = true
+				out = append(out, d)
+			}
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

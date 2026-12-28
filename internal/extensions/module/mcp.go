@@ -205,15 +205,47 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 		out = append(out, &waitMCPTool{m: m, snap: snap})
 	}
 	seen := map[string]bool{}
-	var mcpTools []*mcpTool
+	nonInteractive := info.Config[ConfigMCPNonInteractive] == "true"
+	mcpTools, auth := m.mcpToolsOf(snap, seen, nonInteractive, true)
+	out = append(out, auth...)
+	for _, mt := range mcpTools {
+		out = append(out, mt)
+	}
+	// Claude Code's resource tools, while a connected server declares
+	// resources.
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status == mcp.StatusConnected && st.Server.HasResources {
+			out = append(out, m.resourceTools(snap.key)...)
+			break
+		}
+	}
+	// McpEvents and ReadNotifications (Claude Code 2.1.346), while a
+	// connected server offers events (feature mcp_events).
+	if len(m.eventServers(snap.key)) > 0 {
+		out = append(out, m.eventTools(snap.key)...)
+	}
+	// ToolSearch is offered per model call by filterDeferred (while a
+	// built-in or MCP tool is deferred); TaskStop stops MCP tasks
+	// (stopTask).
+	out = append(out, &toolSearchTool{m: m, tools: mcpTools, snap: snap, seen: seen, nonInteractive: nonInteractive})
+	// McpTaskCheck (Claude Code 2.1.347, deferred; left out of -p by
+	// the session's tool filter, application.toolMcpTaskCheck).
+	out = append(out, &mcpTaskCheckTool{m: m})
+	return out, nil
+}
+
+// mcpToolsOf lists the model's tools of the connected servers of a view
+// that seen does not hold yet (it gains their names), and, withAuth, the
+// sign-in tools of the servers waiting for one.
+func (m *Module) mcpToolsOf(snap *snapshot, seen map[string]bool, nonInteractive, withAuth bool) (mcpTools []*mcpTool, auth []tools.Tool) {
 	for _, st := range m.pool.States(snap.key) {
 		if st.Status == mcp.StatusNeedsAuth {
 			// A server waiting for a sign-in offers its sign-in tools
 			// (Claude Code's auth stubs), except in print mode, where
 			// Claude Code does not offer them (2.1.352 to 2.1.354, live:
 			// captures cc-2.1.354/mcp-signin).
-			if e, ok := snap.server(st.Name); ok && e.gate == "" && info.Config[ConfigMCPNonInteractive] != "true" {
-				out = append(out, m.authTools(snap.key, e.cfg)...)
+			if e, ok := snap.server(st.Name); ok && e.gate == "" && !nonInteractive && withAuth {
+				auth = append(auth, m.authTools(snap.key, e.cfg)...)
 			}
 			continue
 		}
@@ -241,30 +273,28 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			seen[name] = true
 			mt := &mcpTool{m: m, workspace: snap.key, server: st.Name, tool: t, name: name}
 			mcpTools = append(mcpTools, mt)
-			out = append(out, mt)
 		}
 	}
-	// Claude Code's resource tools, while a connected server declares
-	// resources.
-	for _, st := range m.pool.States(snap.key) {
-		if st.Status == mcp.StatusConnected && st.Server.HasResources {
-			out = append(out, m.resourceTools(snap.key)...)
-			break
-		}
+	return mcpTools, auth
+}
+
+// LateTools implements tools.Source: the tools a server of the turn's
+// view added after the turn's tools were listed
+// (notifications/tools/list_changed under a call). Claude Code 2.1.358
+// runs a call of such a tool in the same turn (live, capture
+// cc-2.1.358/extensions-runtime, cases mc1 T_GROW and mc3 T_LATE).
+func (t *toolSearchTool) LateTools() []tools.Tool {
+	if t.snap == nil {
+		return nil
 	}
-	// McpEvents and ReadNotifications (Claude Code 2.1.346), while a
-	// connected server offers events (feature mcp_events).
-	if len(m.eventServers(snap.key)) > 0 {
-		out = append(out, m.eventTools(snap.key)...)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	// The turn's own tools stay as they were listed: seen holds them.
+	more, _ := t.m.mcpToolsOf(t.snap, t.seen, t.nonInteractive, false)
+	for _, mt := range more {
+		t.late = append(t.late, mt)
 	}
-	// ToolSearch is offered per model call by filterDeferred (while a
-	// built-in or MCP tool is deferred); TaskStop stops MCP tasks
-	// (stopTask).
-	out = append(out, &toolSearchTool{m: m, tools: mcpTools})
-	// McpTaskCheck (Claude Code 2.1.347, deferred; left out of -p by
-	// the session's tool filter, application.toolMcpTaskCheck).
-	out = append(out, &mcpTaskCheckTool{m: m})
-	return out, nil
+	return t.late
 }
 
 // mcpTool exposes one MCP server tool as an sxh tool.

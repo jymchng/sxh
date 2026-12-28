@@ -479,10 +479,14 @@ type OutputStyleProblem struct {
 
 // OutputStyles is the result of output_style.list.
 type OutputStyles struct {
-	Styles         []OutputStyle        `json:"styles"`
-	Current        string               `json:"current"`
-	CurrentMissing bool                 `json:"current_missing,omitempty"`
-	Problems       []OutputStyleProblem `json:"problems"`
+	Styles         []OutputStyle `json:"styles"`
+	Current        string        `json:"current"`
+	CurrentMissing bool          `json:"current_missing,omitempty"`
+	// CurrentAsked is the current style's name as the session or the
+	// settings file wrote it ("terse" for the style "Terse"); empty
+	// when neither names one.
+	CurrentAsked string               `json:"current_asked,omitempty"`
+	Problems     []OutputStyleProblem `json:"problems"`
 }
 
 // OutputStyleList lists the styles available to the session.
