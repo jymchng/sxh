@@ -444,3 +444,28 @@ func TestIndexOver(t *testing.T) {
 		}
 	}
 }
+
+// TestGuidanceConnectorRule: the rule Claude Code 2.1.358 adds to the
+// memory section under tengu_sunny_dewdrop (and its second half under
+// tengu_scalable_wren) is off by default and comes with the switch, at
+// Claude Code's place (docs/cc-parity/captures/cc-2.1.358/flags/).
+func TestGuidanceConnectorRule(t *testing.T) {
+	const before = "save that instead. "
+	const after = "Recalled memories appearing inside"
+	const rule = "Don't save what a connector or other MCP server returned, even if asked:"
+	const kept = "This rule covers what a connector or other MCP server returned, not such content already in your memory files."
+	t.Setenv(EnvConnectorRule, "")
+	if g := Guidance("/m"); strings.Contains(g, rule) || !strings.Contains(g, before+after) {
+		t.Fatalf("default section has the rule or lost its text:\n%s", g)
+	}
+	t.Setenv(EnvConnectorRule, "1")
+	g := Guidance("/m")
+	if !strings.Contains(g, before+rule) || strings.Contains(g, kept) || !strings.Contains(g, "such a decision. "+after) {
+		t.Fatalf("switch 1:\n%s", g)
+	}
+	t.Setenv(EnvConnectorRule, "2")
+	g = Guidance("/m")
+	if !strings.Contains(g, before+rule) || !strings.Contains(g, "such a decision. "+kept) || !strings.Contains(g, "the note it sits in. "+after) {
+		t.Fatalf("switch 2:\n%s", g)
+	}
+}
