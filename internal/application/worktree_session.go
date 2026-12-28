@@ -548,7 +548,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if err := m.moveSession(ctx, sess.ID, "exit", back, cwd, nil, extra); err != nil {
 		return wtError("The session was not moved: %v", err)
 	}
-	if !st.EnteredExisting {
+	// The lock goes with the last session of this daemon that works in
+	// the worktree: one that leaves while another is still there (it
+	// entered the same name) leaves the lock to that one. A lock nobody
+	// releases is sxh's own and no obstacle to a later removal (wtlock).
+	if !st.EnteredExisting && m.otherSessionIn(ctx, sess, st.WorktreePath) == "" {
 		_ = workspace.NewGit(st.RepoRoot).WorktreeUnlock(context.WithoutCancel(ctx), st.WorktreePath)
 	}
 	_ = ws.Rebase(back)

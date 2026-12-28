@@ -446,6 +446,10 @@ def prompt_scenario(name, desc, files, **k):
     scenario(name, desc, "zsp go", {"rules": [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=files, **k)
 prompt_scenario("auto-prompt-detached", "A repository on a detached HEAD", dict(GIT, **{".git/HEAD": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n", "CLAUDE.md": "# Rules\n- Rule one\n"}))
 prompt_scenario("auto-prompt-big", "A CLAUDE.md of 80,000 bytes", {"CLAUDE.md": big}, probe=True)
+def bigfile(n): return "# Big rules\n" + "".join("- Rule number %d of the big file: keep the answer short and exact.\n" % i for i in range(1, n + 1))
+# Larger files, to find where Claude Code stops: about 300 KB, 1.2 MB, 5 MB and 30 MB.
+for _n, _lines in (("300k", 4400), ("1m", 17000), ("5m", 70000), ("30m", 400000)):
+    prompt_scenario("auto-prompt-huge-" + _n, "A CLAUDE.md of %d lines" % _lines, {"CLAUDE.md": bigfile(_lines)}, probe=True, timeout=200)
 prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing file and a file outside", {
     "CLAUDE.md": "# Rules\n- Rule one\n@a.md\n@docs/b.md\n@missing.md\n@~/home-rules.md\n`@notimported.md`\n\n```\n@fenced.md\n```\n",
     "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n", "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n", "docs/deep.md": "- deep\n@deeper.md\n",
