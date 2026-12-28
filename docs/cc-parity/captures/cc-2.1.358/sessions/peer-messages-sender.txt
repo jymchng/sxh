@@ -1,0 +1,52 @@
+❯ tell bob hello
+  ⎿  “greeting” → sent to bob — another Claude session on this machine
+
+● done.
+
+✻ Sautéed for 1s · done 4:06 PM
+
+❯ nosum bob
+  ⎿  “a message without a summary” → sent to bob — another Claude session on this machine
+
+● done.
+
+✻ Brewed for 1s · done 4:10 PM
+
+❯ watch bob
+  ⎿  You will be told here when bob is next idle. (another Claude session on this machine)
+
+● done.
+
+✻ Worked for 0s · done 4:10 PM
+
+∷ bob is idle — finished a turn at 16:10 · «done.»
+
+● done.
+
+✻ Worked for 1s · done 4:10 PM
+
+(bob ended with /exit)
+
+❯ /list-agents
+  ⎿  This session: alice [f083c2] (the name other sessions use to message it)
+     No subagents, teammates or other Claude sessions — no other session is running on this machine right now; peer
+     messaging itself is available.
+
+❯ again bob
+  ⎿  Not sent — no agent named 'bob' is reachable.
+
+● done.
+
+(a new bob started with -n bob, busy; esc in bob after the subscription)
+
+❯ watch bob
+  ⎿  You will be told here when bob is next idle. (another Claude session on this machine)
+     Note: messaging a new session for the first time under a previously used name (was it restarted?)
+
+● done.
+
+✻ Crunched for 0s · done 4:24 PM
+
+∷ bob is idle — finished a turn at 16:24
+
+● done.

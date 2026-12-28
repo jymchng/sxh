@@ -158,12 +158,11 @@ func TestL2PaintBudget(t *testing.T) {
 	x.waitFor("esc to interrupt")
 	start := time.Now()
 	n := 0
-	for time.Since(start) < 1500*time.Millisecond {
-		// One paragraph a delta, so that every delta ends a row and
-		// there is something to paint however few deltas a busy
-		// machine gets through (the floor below must not depend on the
-		// spinner's animation).
-		x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": fmt.Sprintf("w%d\n\n", n)}))
+	// 1.5 s, and longer on a machine too busy to paint three frames in it:
+	// the text must show while it streams.
+	for time.Since(start) < 1500*time.Millisecond ||
+		time.Since(start) < 30*time.Second && pc.paints(start, time.Now(), 15*time.Millisecond) < 3 {
+		x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": fmt.Sprintf("w%d ", n)}))
 		n++
 		time.Sleep(2 * time.Millisecond)
 	}

@@ -866,9 +866,12 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 		}()
 		return
 	}
-	if turn != "" {
-		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
-	}
+	// The answer is written before the turn is stopped: the turn's end
+	// is reported by the event stream, on another goroutine, and its
+	// lines (the taken message's cancelled, the result) come after the
+	// answer in Claude Code (captures cc-2.1.351/sdkctl sdk3-foldint).
+	// Answering after turn.cancel returned let them come first when
+	// the machine was busy.
 	resp := map[string]any{"still_queued": orEmpty(still)}
 	if cancelQueued {
 		resp["cancelled"] = orEmpty(cancelled)
@@ -876,6 +879,9 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	c.success(id, resp)
 	for _, u := range cancelled {
 		c.lifecycle(u, "cancelled")
+	}
+	if turn != "" {
+		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
 	}
 }
 
