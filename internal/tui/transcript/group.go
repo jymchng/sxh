@@ -832,13 +832,16 @@ func groupElapsed(gs groupState, o Options) string {
 }
 
 // shellMeta is a running shell command's " (4s · 12 lines)" after its
-// hint, from two seconds on (lines: of the live tail).
+// hint, from three seconds on (lines: of the live tail). Claude Code
+// 2.1.358 (live, sampled every 0.2 s): the row has no "(2s)"; "(3s)"
+// comes with the hint to move the command to the background, while the
+// group's own " · 2s" shows from two seconds.
 func shellMeta(v *toolView, o Options) string {
 	if v == nil || v.ts == nil || v.ts.StartedAt.IsZero() || o.Motion == anim.MotionOff {
 		return ""
 	}
 	d := o.Now.Sub(v.ts.StartedAt)
-	if d < 2*time.Second {
+	if d < BackgroundHintAfter {
 		return ""
 	}
 	meta := anim.FormatElapsed(d)
