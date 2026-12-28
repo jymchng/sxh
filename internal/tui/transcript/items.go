@@ -1423,7 +1423,7 @@ func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline 
 			// Lines break at words (Claude Code 2.1.358, live: a
 			// command's output and an error text); a word longer
 			// than the row is cut.
-			out = append(out, wrapSpans([]span{{text: l, sp: sp}}, avail, avail)...)
+			out = append(out, wrapSpansFill([]span{{text: l, sp: sp}}, avail, avail)...)
 		} else {
 			out = append(out, truncSpans(sline{{text: l, sp: sp}}, avail, c.O.Glyphs.Ellipsis))
 		}

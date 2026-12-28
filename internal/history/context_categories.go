@@ -144,6 +144,48 @@ func listingNames(text string) []string {
 	return out
 }
 
+// calledTools are the names of the tools the conversation called.
+func calledTools(msgs []providers.Message) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range msgs {
+		for _, blk := range m.Blocks {
+			if u, ok := blk.(providers.ToolUseBlock); ok {
+				out[u.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// mcpInstructionBlocks are the "## <server>\n<instructions>" blocks of
+// the conversation's MCP instruction notices, joined as the notice joins
+// them ("" when there are none).
+func mcpInstructionBlocks(items []conversation.Item) string {
+	var blocks []string
+	for _, it := range items {
+		if it.Type != conversation.APISystem {
+			continue
+		}
+		var c struct {
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(it.Content, &c) != nil || c.Kind != noticeKindMCPInstructions {
+			continue
+		}
+		i := strings.Index(c.Text, "\n\n## ")
+		if i < 0 {
+			continue
+		}
+		text := c.Text[i+2:]
+		if j := strings.Index(text, "\n\nThe following MCP servers have disconnected"); j >= 0 {
+			text = text[:j]
+		}
+		blocks = append(blocks, text)
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
 // categorize is the split itself; custom are the agent definitions that
 // are not built in, by name.
 func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string]agents.Definition,
@@ -162,12 +204,22 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 	for _, d := range p.Tools {
 		loaded[d.Name] = true
 	}
+	called := calledTools(p.Messages)
 	for _, d := range deferred {
 		if loaded[d.Name] {
 			continue
 		}
 		n := EstimateTools([]providers.ToolDef{{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema}})
 		if strings.HasPrefix(d.Name, mcpToolPrefix) {
+			if called[d.Name] {
+				// Claude Code 2.1.358 (live): an MCP tool the
+				// conversation called is listed under "Loaded" with its
+				// tokens and counted in "MCP tools", the others stay
+				// "Available".
+				b.MCPTools += n
+				*mcpTools = append(*mcpTools, ContextTool{Name: d.Name, Server: mcpServerOfTool(d.Name), Tokens: n, Loaded: true})
+				continue
+			}
 			b.MCPToolsDeferred += n
 			*mcpTools = append(*mcpTools, ContextTool{Name: d.Name, Server: mcpServerOfTool(d.Name), Tokens: n})
 		} else {

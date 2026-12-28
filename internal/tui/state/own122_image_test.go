@@ -2,6 +2,7 @@ package state
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,9 @@ func TestMCPImageResultShown(t *testing.T) {
 		}
 		if got := decodeResult(raw); got.Shown != c.want || got.Output != c.content["output"] {
 			t.Errorf("%s: shown %q (output %q), want %q", name, got.Shown, got.Output, c.want)
+		}
+		if got := decodeResult(raw); (got.Blocks != nil) != (c.want != c.content["output"]) || (got.Blocks != nil && strings.Join(got.Blocks, "\n") != c.want) {
+			t.Errorf("%s: blocks %q", name, got.Blocks)
 		}
 	}
 }
