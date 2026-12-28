@@ -214,6 +214,11 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	switch env.Type {
 	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
+		// A fork's history is copied after its session.created: its
+		// state is that of the last copied turn, not "no prompt yet"
+		// (OWN-122: a branch left behind read `answer question` under
+		// Needs input, and counted as an agent in the footer).
+		event.SessionForked,
 		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted,
 		// inFlight: background subagents and live schedules.
 		event.SubagentStarted, event.SubagentCompleted, "schedule.created", "schedule.deleted", "schedule.ended",

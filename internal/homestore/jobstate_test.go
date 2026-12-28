@@ -310,3 +310,26 @@ func TestJobStateOfASessionThatFailedBeforeStart(t *testing.T) {
 	}
 	e.jobIs(t, "failed before start", map[string]string{"state": "failed", "tempo": "idle", "detail": detail, "intent": "hello"})
 }
+
+// OWN-122: a fork's history is copied after its session.created, so its
+// first state.json said "no prompt yet" (blocked) and nothing wrote it
+// again: a branch left behind with /branch sat under Needs input as
+// `answer question`, `sxh agents --json` called it waiting for input,
+// and the footer of other sessions counted it as an agent. Its state is
+// that of the last turn it was given: done.
+func TestJobStateOfAForkIsItsLastCopiedTurn(t *testing.T) {
+	e := setup(t, nil)
+	e.status(t)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"OK."}})
+	e.turn(t, "hello one")
+	e.jobIs(t, "the source", map[string]string{"state": "done", "tempo": "idle"})
+
+	fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	src := e.sid
+	e.sid = fork.ID
+	defer func() { e.sid = src }()
+	e.jobIs(t, "a fork nothing ran in", map[string]string{"state": "done", "tempo": "idle"})
+}
