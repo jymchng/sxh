@@ -33,6 +33,7 @@ The scratch folder is scrubbed to `/home/user/tmp/parity-ext-area1`.
 | sk1 | user and project skills and commands: frontmatter, arguments, name clashes, nested folders, a skill the model cannot call, one the user cannot, broken frontmatter, `!` and `@` in a skill |
 | sk2 | the `init` line's lists, names that differ from the folder, folders with capitals or a space, the Skill tool's answers, a plugin from `--plugin-dir` (skill, command, agent, MCP server) |
 | sk3 | which frontmatter names are shown beside the folder's, the order of commands, a command called twice by the model |
+| sk4 | permission rules on a skill with two names (folder `dp`, frontmatter `deploy-prod`): deny, ask and allow rules in every form, called by either name and typed; two skills where one's frontmatter name is the other's folder; `disable-model-invocation`; `skillOverrides` under either name. Each run's rule is in the `[…]` of its `$` line; `sk4.results.txt` has the Skill tool's answers in the order of the runs |
 | mc1 | a stdio and an HTTP server: results of every kind, errors, a server that ends under a call, a list change, elicitation, progress, resources, prompts as commands |
 | mc2 | servers that fail, hang or are slow to start, a call past `MCP_TOOL_TIMEOUT`, `.mcp.json` in `-p`, `mcp list` and `mcp get` of them, tools that are not loaded |
 | mc3 | a tool called without its schema loaded, with a wrong input, with strings for numbers; a server that ends under such a call; a tool added by a list change |

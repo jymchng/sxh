@@ -209,6 +209,10 @@ type Query struct {
 	MCPSkill *tools.MCPSkill
 	// SkillAsks names the skill of a Skill call that asks (skill.go).
 	SkillAsks string
+	// SkillNames are every name of the skill a Skill call loads and
+	// SkillCanonical its folder's name (skill_names.go).
+	SkillNames     []string
+	SkillCanonical string
 	// Effects are the tool's declared effect classes (EffectClass*).
 	Effects []string
 	Mode    Mode
@@ -440,6 +444,9 @@ func ruleMatches(r PolicyRule, q Query) bool {
 	}
 	if r.ResourcePattern == "" || (r.ResourcePattern == "*" && r.Match == "") {
 		return true
+	}
+	if q.Tool == SkillTool && r.Match == "" && q.MCPSkill == nil {
+		return matchSkillRule(r, q)
 	}
 	switch r.Match {
 	case MatchParam:

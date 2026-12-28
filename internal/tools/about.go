@@ -30,6 +30,18 @@ type About struct {
 	// for: one with allowed-tools, hooks or the like (feature
 	// skill_prompts). Description is the skill's.
 	Skill string `json:"skill,omitempty"`
+	// SkillNames are the names of the skill a Skill call loads, however
+	// the call named it: its folder's name (SkillCanonical) and its
+	// frontmatter name. A deny or ask rule on any of them covers the
+	// call; an allow rule counts on the canonical name or the name the
+	// call gave (permissions, skill_names.go). Not part of a prompt.
+	SkillNames     []string `json:"-"`
+	SkillCanonical string   `json:"-"`
+}
+
+// ForPrompt reports whether a says anything a prompt shows.
+func (a *About) ForPrompt() bool {
+	return a != nil && (a.Name != "" || a.Description != "" || a.DefaultNo || a.MCPSkill != nil || a.Skill != "")
 }
 
 // MCPSkill is what a permission prompt says about a skill an MCP server

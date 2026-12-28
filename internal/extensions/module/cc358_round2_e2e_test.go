@@ -287,3 +287,50 @@ func TestMCPCallTimeLimit(t *testing.T) {
 		t.Fatalf("the call ran %s", time.Since(start))
 	}
 }
+
+// TestSkillDenyRuleCoversBothNames: a deny rule on a skill's frontmatter
+// name stops a call by its folder's name, and a rule on the folder's
+// name a call by the frontmatter name (Claude Code 2.1.358, live,
+// capture cc-2.1.358/extensions-runtime, case sk4). Another skill runs.
+func TestSkillDenyRuleCoversBothNames(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/dp/SKILL.md":   "---\nname: deploy-prod\ndescription: Deploys\n---\nDP-BODY\n",
+		"~/skills/rel/SKILL.md":  "---\nname: release-it\ndescription: Releases\n---\nREL-BODY\n",
+		"~/skills/free/SKILL.md": "---\nname: free-name\ndescription: Free\n---\nFREE-BODY\n",
+	}, func(c *config.Config) {
+		c.Permissions.Rules = append(c.Permissions.Rules,
+			config.RuleConfig{Tools: []string{"Skill"}, Resources: []string{"deploy-prod"}, Effect: "deny"},
+			config.RuleConfig{Tools: []string{"Skill"}, Resources: []string{"rel"}, Effect: "deny"})
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "calls", Match: "^calls$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{skillCall("d1", "dp", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("d2", "deploy-prod", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("d3", "/dp", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("r1", "rel", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("r2", "release-it", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("f1", "free", "")}},
+		{ToolCalls: []fake.ToolCall{skillCall("f2", "free-name", "")}},
+		{Text: []string{"done"}},
+	}}}})
+	if tr := e.run(e.c, sid, "calls"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().RequestsFor("calls")
+	last := reqs[len(reqs)-1]
+	res := toolResults(last)
+	for _, id := range []string{"d1", "d2", "d3", "r1", "r2"} {
+		if strings.Contains(res[id], "Launching skill") || res[id] == "" {
+			t.Errorf("%s ran under a deny rule on the skill's other name: %q", id, res[id])
+		}
+	}
+	for id, want := range map[string]string{"f1": "Launching skill: free", "f2": "Launching skill: free-name"} {
+		if res[id] != want {
+			t.Errorf("%s: %q, want %q", id, res[id], want)
+		}
+	}
+	if text := reqText(last); strings.Contains(text, "DP-BODY") || strings.Contains(text, "REL-BODY") {
+		t.Error("a denied skill's text reached the model")
+	}
+}

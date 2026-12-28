@@ -218,8 +218,6 @@ func toolListPromptOf(args []string) (value, flag string) {
 	return value, flag
 }
 
-// noInputError is Claude Code's refusal of a print-mode run without a
-// prompt: no input at all, or input of nothing but white space.
 // modStderrLine is the line of a module's row that a print run puts on
 // stderr (the daemon marks it; Claude Code 2.1.358, live, capture
 // cc-2.1.358/extensions-runtime, case md2: "<plugin>: hooks module did
@@ -239,6 +237,8 @@ func modStderrLine(e state.Event) string {
 	return c.Text
 }
 
+// noInputError is Claude Code's refusal of a print-mode run without a
+// prompt: no input at all, or input of nothing but white space.
 func noInputError(prompt string) string {
 	if prompt != "" {
 		return "Error: Input contained only whitespace. Provide a prompt with text through stdin or as a prompt argument when using --print"

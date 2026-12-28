@@ -1547,3 +1547,11 @@ are:
 - the line of a hooks module that did not load is printed where the
   daemon reports it, which is before the answer as in Claude Code, but
   only for a plugin from `--plugin-dir` or the dev-mods folder.
+- skill rules and a skill's two names (folder and frontmatter `name`):
+  an ask rule on either name covers a Skill call by either name, and a
+  `skillOverrides` entry under the frontmatter name applies as one under
+  the folder's name does. Claude Code 2.1.358 runs the skill under an
+  ask rule in `-p` and reads `skillOverrides` by the folder's name only.
+  sxh keeps the stricter reading, so rules and overrides written before
+  the folder named the skill keep their hold. Deny and allow rules are
+  read as Claude Code reads them (knowledge/07, "A skill's two names").

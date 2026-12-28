@@ -105,7 +105,7 @@ func askMessage(q Query, v Verdict) string {
 	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {
 		return MCPSkillNeedsApproval(q.MCPSkill)
 	}
-	if q.SkillAsks != "" && v.Reason == skillReason(q.SkillAsks) {
+	if q.SkillAsks != "" && v.Reason == skillReason(skillCalled(q)) {
 		return skillNoPrompt(q)
 	}
 	if q.Tool == "Workflow" && genericReason(v.Reason) {

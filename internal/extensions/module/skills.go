@@ -548,12 +548,11 @@ func userOnly(snap *snapshot, name string) bool {
 	return false
 }
 
-// Load implements builtin.SkillLoader: the skill tool of a session.
-func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
-	if l.snap == nil {
-		return builtin.LoadedSkill{}, false
-	}
-	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+// find is the skill, or plugin command, the model may load under name:
+// the loader's snapshot first, then the session's of now. The call's
+// permission check (MCPSkillAbout) and its load find the same one.
+func (l *skillLoader) find(ctx context.Context, name string) (sk extensions.Skill, isCommand, ok bool) {
+	sk, isCommand, ok = l.m.loadable(l.sessionID, l.snap, name)
 	if !ok && l.sessionID != "" {
 		// A skill that joined the session since this loader was made (a
 		// nested folder's, after a file under it was touched).
@@ -574,6 +573,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			}
 		}
 	}
+	return sk, isCommand, ok
+}
+
+// Load implements builtin.SkillLoader: the skill tool of a session.
+func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
+	if l.snap == nil {
+		return builtin.LoadedSkill{}, false
+	}
+	sk, isCommand, ok := l.find(ctx, name)
 	if !ok {
 		if userOnly(l.snap, name) {
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(userOnlySkill, name, name)}, true
