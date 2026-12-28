@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -147,7 +148,7 @@ func plural(n int64, one, many string) string {
 //	Total duration (wall): 1m 12s
 //	Total code changes:    12 lines added, 3 lines removed
 //	Usage by model:
-//	         gpt-6-luna:  1.2k input, 300 output, 0 cache read, 0 cache write ($0.0092)
+//	gpt-6-luna:<tab>1.2k input, 300 output, 0 cache read, 0 cache write ($0.0092)
 //	Prompt cache (main):   2 requests · 40% of input tokens from cache
 //
 // sxh says what it cannot price: unpriced calls add Claude Code's
@@ -207,7 +208,7 @@ func SessionBlock(u Usage) []string {
 }
 
 // modelBlock is Claude Code's "Usage by model:" lines (n6s), one per
-// model, the name right-aligned to 21 columns.
+// model: "<model>:\t<tokens> (<cost>)".
 func modelBlock(rows []ModelUsage) []string {
 	type agg struct {
 		t      state.UsageTotals
@@ -253,11 +254,11 @@ func modelBlock(rows []ModelUsage) []string {
 			// SESS-27: the configured price multiplier.
 			c += fmt.Sprintf(", configured rates ×%g", *a.mult)
 		}
-		label := name + ":"
-		if n := 21 - len([]rune(label)); n > 0 {
-			label = strings.Repeat(" ", n) + label
-		}
-		out = append(out, label+"  "+tokens(a.t)+" ("+c+")")
+		// Claude Code 2.1.358 (live, OWN-122): the model is a label at
+		// the margin like the rows above it ("claude-opus-5-6:  200
+		// input, …"). The tab ends the label (a model id may hold a
+		// colon); Styled puts the value in the value column.
+		out = append(out, name+":\t"+tokens(a.t)+" ("+c+")")
 	}
 	return out
 }
@@ -396,24 +397,52 @@ const SpendLimit = "Spend limit · Shown once your gateway reports one"
 // colon and the padding before the value.
 var sessionLabel = regexp.MustCompile(`^([A-Z][^:]{0,40}:)( +)(.*)$`)
 
+// labelled splits a Session block row into its label ("Estimated
+// cost:") and value; ok is false for a row without a label.
+func labelled(l string) (label, value string, ok bool) {
+	if a, b, found := strings.Cut(l, "\t"); found {
+		return a, b, true
+	}
+	if m := sessionLabel.FindStringSubmatch(l); m != nil {
+		return m[1], m[3], true
+	}
+	return "", "", false
+}
+
 // Styled draws the Session block rows as Claude Code 2.1.341 (live): the
 // label bold, the value in the default colour at the column two cells
 // after the longest label; other rows unchanged.
-func Styled(lines []string) []string {
+func Styled(lines []string) []string { return StyledWrapped(lines, 0) }
+
+// StyledWrapped is Styled for a pane w cells wide (0: no wrapping): a
+// value too long for its row goes on under the value column, as Claude
+// Code 2.1.358 draws "Prompt cache (main):" (live, OWN-122).
+func StyledWrapped(lines []string, w int) []string {
 	col := 0
 	for _, l := range lines {
-		if m := sessionLabel.FindStringSubmatch(l); m != nil {
-			col = max(col, len([]rune(m[1]))+2)
+		if label, _, ok := labelled(l); ok {
+			col = max(col, len([]rune(label))+2)
 		}
 	}
 	out := make([]string, 0, len(lines))
 	for _, l := range lines {
-		m := sessionLabel.FindStringSubmatch(l)
-		if m == nil {
+		label, value, ok := labelled(l)
+		if !ok {
 			out = append(out, l)
 			continue
 		}
-		out = append(out, theme.Spec{Bold: true}.Render(m[1])+strings.Repeat(" ", col-len([]rune(m[1])))+m[3])
+		head := theme.Spec{Bold: true}.Render(label) + strings.Repeat(" ", col-len([]rune(label)))
+		if w-col < 20 || term.Width(value) <= w-col {
+			out = append(out, strings.TrimRight(head+value, " "))
+			continue
+		}
+		for i, part := range term.WrapWords(value, w-col) {
+			if i == 0 {
+				out = append(out, head+part)
+			} else {
+				out = append(out, strings.Repeat(" ", col)+part)
+			}
+		}
 	}
 	return out
 }

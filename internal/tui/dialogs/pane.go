@@ -24,12 +24,19 @@ type Frame struct {
 	// full-width `▔` row in the default text colour (/tasks,
 	// /permissions, /theme, /hooks, the rewind list).
 	Prompt bool
+	// Upper draws the `▔` row in the RuleTok colour: the trust question
+	// of /cd and /add-dir (Claude Code 2.1.358, live: `▔` in the warning
+	// colour; the start-up trust question keeps `─`).
+	Upper bool
 }
 
 // rule is the frame's top row.
 func (f Frame) rule(env Env, w int) string {
 	if !f.Prompt && (f.RuleTok == theme.Rule || f.RuleTok == theme.RuleDashed) {
 		return layout.Rule(w, env.Glyphs.UpperRule)
+	}
+	if f.Upper {
+		return env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.UpperRule))
 	}
 	return env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.Rule))
 }

@@ -112,7 +112,9 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 		rows = append(rows, [2]string{"Proxy", kit.Clean(p)})
 	}
 	rows = append(rows, [2]string{"", ""})
-	if name := m.currentModelLabel(); name != "" {
+	if name := x.model; name != "" {
+		rows = append(rows, [2]string{"Model", kit.Clean(name)})
+	} else if name := m.currentModelLabel(); name != "" {
 		rows = append(rows, [2]string{"Model", kit.Clean(name)})
 	}
 	rows = append(rows, statusExtraRows(x)...)

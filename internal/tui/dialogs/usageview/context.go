@@ -558,7 +558,11 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 		if len(c.Skills) > 0 && c.Breakdown["skills"] > 0 {
 			section("Skills", "/skills")
 			groups := map[string][]string{}
-			for _, k := range c.Skills {
+			// Largest first (Claude Code 2.1.358, live: dataviz ~480,
+			// claude-api ~400, code-review ~360, … init ~20).
+			skills := append([]ContextSkill(nil), c.Skills...)
+			sort.SliceStable(skills, func(i, j int) bool { return skills[i].Tokens > skills[j].Tokens })
+			for _, k := range skills {
 				l := sourceLabel(k.Source)
 				groups[l] = append(groups[l], valued(k.Name, approxTokens(k.Tokens)))
 			}

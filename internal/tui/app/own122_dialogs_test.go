@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -68,24 +69,63 @@ func TestEffortOfFamilyRowModel(t *testing.T) {
 // switch and, under it, that the model is not recognized; nothing is
 // added to the warning row.
 func TestModelSwitchToUnknownModelSaysSoInTheRecord(t *testing.T) {
-	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
-		familyModels(l)
-		l.Respond("session.configure", map[string]any{})
-	}), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
 	levels := []string{"low", "medium", "high", "xhigh", "max"}
-	f.link.Respond("model.list", map[string]any{
-		"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-6"},
-		"models": []map[string]any{{"provider": "anthropic", "model": "opus", "display": "Opus", "resolved": "claude-opus-5-6", "source": "alias",
-			"supports_effort": true, "effort_levels": levels, "aliases": []string{"opus"}, "default": true}},
-		"effort_levels": levels,
-		"session":       map[string]any{"provider": "anthropic", "model": "nonsense", "assumed_context_window": 1000000},
-	})
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("model.list", func(any) (any, error) {
+			ses := map[string]any{"provider": "anthropic", "model": "claude-opus-5-6"}
+			if len(l.CallsTo("session.configure")) > 0 {
+				ses = map[string]any{"provider": "anthropic", "model": "nonsense", "assumed_context_window": 1000000}
+			}
+			return map[string]any{
+				"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-6"},
+				"models": []map[string]any{{"provider": "anthropic", "model": "opus", "display": "Opus", "resolved": "claude-opus-5-6", "source": "alias",
+					"supports_effort": true, "effort_levels": levels, "aliases": []string{"opus"}, "default": true}},
+				"effort_levels": levels,
+				"session":       ses,
+			}, nil
+		})
+	}), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
 	before := len(f.m.o.Warnings)
 	f.command("/model nonsense")
+	f.command("/status") // reads model.list again
+	f.key("esc")
 	wantRecord(t, f, "model", "nonsense", "Set model to `nonsense` and saved as your default for new sessions\n"+
 		`sxh doesn't recognize the model "nonsense", so it assumes a context window of 1m tokens. Update sxh, or see `+
 		"https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.", "", false)
 	if len(f.m.o.Warnings) != before {
 		t.Fatalf("warning row: %q", f.m.o.Warnings)
 	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): the Model row of /status is
+// "Default (claude-opus-5-6)" without a model setting, "sonnet
+// (claude-sonnet-5-6)" for an alias, and the id for a model set by id.
+func TestStatusModelRow(t *testing.T) {
+	for _, c := range []struct {
+		model, configured string
+		set               bool
+		want              string
+	}{
+		{"claude-opus-5-6", "", false, "Default (claude-opus-5-6)"},
+		{"claude-sonnet-5-6", "sonnet", true, "sonnet (claude-sonnet-5-6)"},
+		{"claude-opus-5-6", "opus[1m]", true, "opus[1m] (claude-opus-5-6)"},
+		{"claude-sonnet-4-6", "", true, "claude-sonnet-4-6"},
+		{"nonsense", "", true, "nonsense"},
+	} {
+		var l modelList
+		b, _ := json.Marshal(map[string]any{
+			"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-6"},
+			"session": map[string]any{"provider": "anthropic", "model": c.model, "configured": c.configured},
+		})
+		if err := json.Unmarshal(b, &l); err != nil {
+			t.Fatal(err)
+		}
+		if got := statusModelRow(l, c.set); got != c.want {
+			t.Errorf("%s/%s: %q, want %q", c.model, c.configured, got, c.want)
+		}
+	}
+	// The row is on the Status tab.
+	f := cfgFixture(t, nil, withRecords(familyModels), append([]string{"model_switch"}, recFeatures...)...)
+	f.command("/status")
+	f.mustContain("Model:", "claude-opus-5-6")
 }
