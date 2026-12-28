@@ -1,0 +1,101 @@
+Settings precedence and odd files, live. Each scope file sets env P_ALL=<scope>, P_<SCOPE>=1 and model claude-<scope>-model;
+the scripted Bash call echoes the variables. Columns: exit code, model of the requests, echo, stderr.
+
+user-only                    claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+user-only                    sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+
+user+project                 claude 2.1.358  exit 0  model claude-project-model  ALL=project U=1 P=1 L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-project-model","query_source":"sdk"}
+user+project                 sxh             exit 0  model claude-project-model  ALL=project U=1 P=1 L= F= M=
+
+user+project+local           claude 2.1.358  exit 0  model claude-local-model  ALL=local U=1 P=1 L=1 F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-local-model","query_source":"sdk"}
+user+project+local           sxh             exit 0  model claude-local-model  ALL=local U=1 P=1 L=1 F= M=
+
+user+project+local+flag      claude 2.1.358  exit 0  model claude-flag-model  ALL=flag U=1 P=1 L=1 F=1 M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-flag-model","query_source":"sdk"}
+user+project+local+flag      sxh             exit 0  model claude-flag-model  ALL=flag U=1 P=1 L=1 F=1 M=
+
+flag-inline                  claude 2.1.358  exit 0  model claude-flag-model  ALL=flag U=1 P= L=1 F=1 M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-flag-model","query_source":"sdk"}
+flag-inline                  sxh             exit 0  model claude-flag-model  ALL=flag U=1 P= L=1 F=1 M=
+
+all+managed-dir              claude 2.1.358  exit 0  model claude-flag-model  ALL=flag U=1 P=1 L=1 F=1 M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-flag-model","query_source":"sdk"}
+all+managed-dir              sxh             exit 0  model claude-managed-model  ALL=managed U=1 P=1 L=1 F=1 M=1
+
+all+managed-file             claude 2.1.358  exit 0  model claude-flag-model  ALL=flag U=1 P=1 L=1 F=1 M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-flag-model","query_source":"sdk"}
+all+managed-file             sxh             exit 0  model claude-managed-model  ALL=managed U=1 P=1 L=1 F=1 M=1
+
+trusted-project+local        claude 2.1.358  exit 0  model claude-local-model  ALL=local U=1 P=1 L=1 F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-local-model","query_source":"sdk"}
+trusted-project+local        sxh             exit 0  model claude-local-model  ALL=local U=1 P=1 L=1 F= M=
+
+model-flag-over-settings     claude 2.1.358  exit 0  model claude-cli-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-cli-model","query_source":"sdk"}
+model-flag-over-settings     sxh             exit 0  model claude-cli-model  ALL=user U=1 P= L= F= M=
+
+env-over-settings            claude 2.1.358  exit 0  model claude-project-model  ALL=project U=1 P=1 L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-project-model","query_source":"sdk"}
+env-over-settings            sxh             exit 0  model claude-project-model  ALL=project U=1 P=1 L= F= M=
+
+user-wrong-type-model        claude 2.1.358  exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+user-wrong-type-model        sxh             exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+
+user-wrong-type-env          claude 2.1.358  exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+user-wrong-type-env          sxh             exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+
+user-wrong-type-env-value    claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+user-wrong-type-env-value    sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+
+user-bad-enum                claude 2.1.358  exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+user-bad-enum                sxh             exit 0  model claude-opus-5-6  ALL= U= P= L= F= M=
+
+user-lenient-bad             claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+user-lenient-bad             sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+
+user-unknown-key             claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+user-unknown-key             sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+
+user-bad-json                claude 2.1.358  exit 0  model claude-project-model  ALL=project U= P=1 L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-project-model","query_source":"sdk"}
+user-bad-json                sxh             exit 1  model -  (no call)
+      stderr: sxh: sxh-daemon exited during start-up
+      stderr: See <HOME>/.sxh/daemon.log
+
+user-array                   claude 2.1.358  exit 0  model claude-project-model  ALL=project U= P=1 L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-project-model","query_source":"sdk"}
+user-array                   sxh             exit 1  model -  (no call)
+      stderr: sxh: sxh-daemon exited during start-up
+      stderr: See <HOME>/.sxh/daemon.log
+
+project-wrong-type           claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+project-wrong-type           sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+
+flag-wrong-type              claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+flag-wrong-type              sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+      stderr:   <scratch>/flag.json (:1:2): cleanupPeriodDays: Expected number, but received string
+      stderr: Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+flag-missing-file            claude 2.1.358  exit 1  model -  (no call)
+      stderr: Error: Settings file not found: <scratch>/nope.json
+flag-missing-file            sxh             exit 1  model -  (no call)
+      stderr: Error: Settings file not found: <scratch>/nope.json
+
+flag-bad-inline              claude 2.1.358  exit 1  model -  (no call)
+      stderr: Error: Settings file not found: <scratch>/ws/{"env":
+flag-bad-inline              sxh             exit 1  model -  (no call)
+      stderr: Error: Settings file not found: <scratch>/ws/{"env":
+
+user-bad-rule                claude 2.1.358  exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+      stderr: [claude-code:unrecognized_model] {"model":"claude-user-model","query_source":"sdk"}
+user-bad-rule                sxh             exit 0  model claude-user-model  ALL=user U=1 P= L= F= M=
+

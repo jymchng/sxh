@@ -6,13 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
-	"github.com/sxh-io/sxh/internal/config"
-	"github.com/sxh-io/sxh/internal/runtimedir"
-	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // `sxh auto-mode` inspects or resets the auto mode configuration, as
@@ -38,14 +34,11 @@ type autoModeRulesJSON struct {
 // user's settings and the model are the daemon's, and the client reaches
 // them over the protocol only (ARCH-01).
 var autoModeCall = func(ctx context.Context, method string, params, out any) error {
-	cfg, err := config.LoadRuntime("", nil)
+	// Claude Code answers from its own process, so no daemon has to
+	// run beforehand: sxh starts one when none answers.
+	c, err := connectStarting(ctx)
 	if err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	runtimedir.ForClient(cfg)
-	c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
-	if err != nil {
-		return fmt.Errorf("connect: %w (is the daemon running? `sxh daemon start`)", err)
+		return err
 	}
 	defer c.Close()
 	return c.Do(ctx, method, params, out)
@@ -107,7 +100,11 @@ func autoModeTree(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer
 					err := autoModeCall(ctx, "permission.auto_mode.critique", map[string]any{"model": p.String("model")}, &out)
 					switch {
 					case err != nil:
-						fmt.Fprintf(stdout, "\nCouldn't analyze rules: %v\n", err)
+						// Claude Code: a blank line on stdout, the
+						// failure on stderr, status 1.
+						fmt.Fprintln(stdout)
+						fmt.Fprintf(stderr, "Couldn't analyze rules: %v\n", err)
+						return 1
 					case !out.Custom:
 						fmt.Fprint(stdout, autoModeNoCustom)
 					default:
@@ -221,8 +218,9 @@ func autoModeReset(ctx context.Context, yes bool, stdin io.Reader, stdout, stder
 		fmt.Fprint(stdout, "Reset auto mode configuration to defaults? [y/N] ")
 		line, _ := bufio.NewReader(stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-			fmt.Fprintln(stdout, "Aborted.")
-			return 0
+			// Claude Code: on stderr, status 1.
+			fmt.Fprintln(stderr, "Aborted.")
+			return 1
 		}
 	}
 	if err := autoModeCall(ctx, "permission.auto_mode.reset", map[string]any{"apply": true}, &view); err != nil {
