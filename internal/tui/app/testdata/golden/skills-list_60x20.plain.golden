@@ -11,9 +11,9 @@
 
   ⌕ Search skills…
 
-    ✔ toolkit:deploy-check  plugin · < 20 tokens
-  ❯ ✔ release-notes         project · ~20 tokens
-    ✔ pdf-tools             user · < 20 tokens
+    ✔ toolkit:deploy-check   locked by plugin · < 20 tokens
+  ❯ ✔ release-notes          project · ~20 tokens
+    ✔ pdf-tools              user · < 20 tokens
 
   Plugin skills are managed via /plugin
 

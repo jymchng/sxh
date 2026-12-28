@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/user/tmp/ext2/rt/tui1/w
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  bad
+  MCP server
+
+  Status:           ✘ failed
+  Issue:            CONNECTION_CLOSED: Connection closed
+  Log:              ~/.cache/claude-cli-nodejs/-home-user-tmp-ext2-rt-tui1-w/mcp-logs-bad/2026-12-28T23-36-51-31
+                    4Z.jsonl
+  Command:          python3 /home/user/tmp/ext2/srv/srv.py
+  Config location:  /home/user/tmp/ext2/rt/tui1/h/.claude/.claude.json [project:
+                    /home/user/tmp/ext2/rt/tui1/w]
+
+  ❯ Reconnect
+    Disable in this project
+    Back
+
+  ↑/↓ to navigate · enter to select · esc to go back

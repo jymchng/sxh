@@ -671,7 +671,7 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			context = "fork"
 		}
 		res.Skills = append(res.Skills, dto.SkillInfo{
-			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse, Compatibility: s.Compatibility,
+			Name: s.Name, DisplayName: s.DisplayName, Description: s.Description, WhenToUse: s.WhenToUse, Compatibility: s.Compatibility,
 			ArgumentHint: s.ArgumentHint, AllowedTools: s.AllowedTools, Model: s.Model,
 			Effort: s.Effort, Context: context, Agent: s.Agent, Paths: s.Paths, Active: m.skillOffered(sessionID, s),
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
@@ -861,6 +861,14 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	}
 	info.Status = string(st.Status)
 	info.Error = st.Error
+	if st.Status == mcp.StatusFailed && e.cfg.Transport() == "stdio" {
+		// Claude Code's /mcp says "CONNECTION_CLOSED: Connection
+		// closed" for a server whose process ended (2.1.358, live); its
+		// other codes were not seen there and keep sxh's text.
+		if code, text := stdioFailure(e.cfg.Command, st.Error); code == "CONNECTION_CLOSED" {
+			info.Issue = code + ": " + text
+		}
+	}
 	info.ToolsError = st.ToolsError
 	for _, l := range st.LeftOut {
 		info.ToolsLeftOut = append(info.ToolsLeftOut, dto.MCPLeftOutTool{Name: l.Name, Reason: l.Reason})

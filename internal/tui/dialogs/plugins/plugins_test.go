@@ -137,7 +137,9 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 	// Marketplaces.
 	d.Tabs.Index = tabMarkets
 	d.HandleAction(env, keymap.SelectPrev, "up")
-	has("+ Add marketplace", "git-mkt", "3 available · updated 2h ago", "/m/gitmkt/.claude-plugin/marketplace.json")
+	// Claude Code 2.1.358 (live, captures cc-2.1.358/extensions-tui):
+	// the installed count, and the location right under the name.
+	has("+ Add marketplace", "git-mkt", "3 available · 1 installed · updated 2h ago\n      /m/gitmkt/.claude-plugin/marketplace.json")
 	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
 	if _, ok := cmd().(AddMarketplace); !ok {
 		t.Fatalf("add intent %#v", cmd())

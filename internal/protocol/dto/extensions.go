@@ -190,7 +190,11 @@ type SkillRun struct {
 
 // SkillInfo is one skill.
 type SkillInfo struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// DisplayName is the frontmatter's name when it differs from the
+	// folder's (Name): /plugin's Installed tab lists the skill by it,
+	// /skills by Name (Claude Code 2.1.358, live).
+	DisplayName string `json:"display_name,omitempty"`
 	Description string `json:"description"`
 	WhenToUse   string `json:"when_to_use,omitempty"`
 	// Compatibility is the frontmatter's "compatibility" (what the skill
@@ -390,6 +394,10 @@ type MCPServerInfo struct {
 	// (the scopes user, project, local, dynamic, each as its file is
 	// written; the other scopes after them). The list itself is by name.
 	Order int `json:"order"`
+	// Issue is Claude Code's wording of Error where it has one
+	// ("CONNECTION_CLOSED: Connection closed" for a stdio server whose
+	// process ended); the /mcp view shows it in place of Error.
+	Issue string `json:"issue,omitempty"`
 	// Scope is "user", "project", "local", "managed" or "plugin".
 	Scope     string `json:"scope"`
 	Source    string `json:"source"`

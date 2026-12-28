@@ -310,3 +310,17 @@ func TestInstalledLayoutAsCaptured(t *testing.T) {
 		t.Fatalf("the states right under State:\n%s", s)
 	}
 }
+
+// Claude Code 2.1.358 (live, captures cc-2.1.358/extensions-tui): a
+// plugin's server is listed by its own name, whatever form the daemon's
+// name of it has.
+func TestServerLabelOfAPluginServer(t *testing.T) {
+	for name, want := range map[string]string{"plugin_alpha_asrv": "asrv", "plugin:alpha:asrv": "asrv", "asrv": "asrv"} {
+		if got := serverLabel(mcpdlg.Server{Name: name, Plugin: "alpha"}); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	if got := serverLabel(mcpdlg.Server{Name: "plugin_alpha_asrv"}); got != "plugin_alpha_asrv" {
+		t.Errorf("a server of no plugin: %q", got)
+	}
+}

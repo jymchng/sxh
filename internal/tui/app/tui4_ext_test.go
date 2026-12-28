@@ -91,7 +91,7 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 	f.mustContain("MCP servers", "4 servers",
 		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools",
 		"User MCPs (config:mcp.servers)", "✘ github", "◯ notes",
-		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started",
+		"Plugin MCPs (/plugin to manage)", "plugin:toolkit:db", "not started",
 		"Pending approval (restart sxh and approve when asked)", "db · ◯ from this project's .mcp.json", "1 problem",
 		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
 		"↑/↓ to navigate · enter to view · esc to close")
@@ -568,14 +568,14 @@ func TestSkillsListCycleSortSearchAndSave(t *testing.T) {
 	if f.topID() != "skills" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Skills", "3 skills", "⌕ Search skills…", "❯ ✔ toolkit:deploy-check", "plugin · < 20 tokens",
+	f.mustContain("Skills", "3 skills", "⌕ Search skills…", "❯ ✔ toolkit:deploy-check", "locked by plugin · < 20 tokens",
 		"✔ release-notes", "project · ~20 tokens", "✔ pdf-tools", "user · < 20 tokens",
-		"Plugin skills are managed via /plugin", "space to change · / to search · t to sort · esc to close")
+		"Plugin skills are managed via /plugin", "↑/↓ to navigate · space to change · / to search · t to sort · esc to close")
 	if s := f.screen(); strings.Contains(s, "Commands") || strings.Contains(s, "if all were loaded") {
 		t.Fatalf("Commands tab or summary:\n%s", s)
 	}
 	f.key("space") // a plugin's skill follows the plugin
-	f.mustContain("❯ ✔ toolkit:deploy-check  plugin · < 20 tokens")
+	f.mustContain("❯ ✔ toolkit:deploy-check   locked by plugin · < 20 tokens")
 	f.key("t")
 	f.mustContain("3 skills · sorted by tokens", "❯ ✔ release-notes")
 	f.key("space")

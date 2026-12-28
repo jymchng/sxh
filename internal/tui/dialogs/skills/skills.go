@@ -28,6 +28,7 @@ const ID = "skills"
 // Skill is the protocol's SkillInfo.
 type Skill struct {
 	Name            string `json:"name"`
+	DisplayName     string `json:"display_name"`
 	Description     string `json:"description"`
 	WhenToUse       string `json:"when_to_use"`
 	ArgumentHint    string `json:"argument_hint"`
@@ -131,8 +132,11 @@ func New(data Data) *Dialog {
 		Rows:     d.rows,
 		Notes:    d.notes,
 		Hint:     d.hint,
-		Watch:    kit.ExtRevKey,
-		Changed:  func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
+		// Claude Code 2.1.358 (live): the details three cells after the
+		// longest name ("✔ alpha:sk1   locked by plugin · …").
+		DetailGap: 3,
+		Watch:     kit.ExtRevKey,
+		Changed:   func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
 	d.sync()
 	return d
@@ -306,10 +310,14 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 		if v == "off" {
 			g, tok = env.Glyphs.RadioOff, theme.Subtle
 		}
-		meta := nonEmpty(word(v), Source(s), TokenText(ListingTokens(s))+" tokens")
-		if env.HasGate("skill_usage") {
-			meta = append(meta, UsageText(s.UsageCount, s.LastUsedAt, env.Now))
+		// Claude Code 2.1.358 (live, captures cc-2.1.358/extensions-tui):
+		// "locked by plugin · < 20 tokens" for a plugin's skill, and no
+		// usage here (never used, or used once): /plugin shows it.
+		src := Source(s)
+		if locked(s) {
+			src = "locked by " + src
 		}
+		meta := nonEmpty(word(v), src, TokenText(ListingTokens(s))+" tokens")
 		out = append(out, kit.Row{Key: "s:" + s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: strings.Join(meta, " · ")})
 	}
 	return out
@@ -363,7 +371,7 @@ func (d *Dialog) hint(w int, detail bool) string {
 	if len(d.list()) == 0 {
 		return "/ to search · esc to close"
 	}
-	return "space to change · / to search · t to sort · esc to close"
+	return "↑/↓ to navigate · space to change · / to search · t to sort · esc to close"
 }
 
 func (d *Dialog) focused(env dialogs.Env) (Skill, bool) {

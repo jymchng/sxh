@@ -98,6 +98,9 @@ type Server struct {
 	// LogPath is the server's JSONL log (feature mcp_log), shown as
 	// the Log line beside an Issue.
 	LogPath string `json:"log_path"`
+	// Issue is Claude Code's wording of Error, when it has one
+	// ("CONNECTION_CLOSED: Connection closed").
+	Issue string `json:"issue"`
 	// Auth is the OAuth state of a remote server (none, needs_auth,
 	// signing_in, authenticated); AuthURL the sign-in page.
 	Auth      string `json:"auth"`
@@ -208,6 +211,16 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 		return g.Cross, theme.Subtle
 	}
 	return g.RadioOff, theme.Subtle
+}
+
+// displayName is a server's name in the list: a plugin's server is
+// "plugin:<plugin>:<server>" (Claude Code 2.1.358, live, captures
+// cc-2.1.358/extensions-tui).
+func displayName(s Server) string {
+	if own, ok := strings.CutPrefix(s.Name, "plugin_"+s.Plugin+"_"); ok && s.Plugin != "" {
+		return "plugin:" + s.Plugin + ":" + own
+	}
+	return s.Name
 }
 
 // meta is the dim text after a server's name in the list.
@@ -468,6 +481,16 @@ func (d *Dialog) unapprovedRows(env dialogs.Env, state, heading, do string) []ki
 
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	var out []kit.Row
+	// Claude Code 2.1.358 (live): the details stand in one column over
+	// all groups, three cells after the longest name that has one
+	// ("✔ srv    17 tools" over "✔ usrv   17 tools"); a name without a
+	// detail does not widen it.
+	nameW := 0
+	for _, s := range d.list.Servers {
+		if s.Unapproved() == "" && meta(s) != "" {
+			nameW = max(nameW, term.Width(kit.Clean(displayName(s))))
+		}
+	}
 	for _, g := range groupOrder {
 		var group []Server
 		for _, s := range d.list.Servers {
@@ -490,7 +513,11 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 		out = append(out, head)
 		for _, s := range group {
 			gl, tok := glyph(env, s)
-			out = append(out, kit.Row{Key: s.Name, Glyph: gl, Tok: tok, Text: kit.Clean(s.Name), Detail: meta(s)})
+			text, detail := kit.Clean(displayName(s)), meta(s)
+			if detail != "" {
+				text += strings.Repeat(" ", max(nameW-term.Width(text), 0))
+			}
+			out = append(out, kit.Row{Key: s.Name, Glyph: gl, Tok: tok, Text: text, Detail: detail})
 		}
 	}
 	out = append(out, d.unapprovedRows(env, "pending", pendingHeading, pendingDo)...)
@@ -536,10 +563,16 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		rows = append(rows, [2]string{"Issue", kit.Clean(s.ToolsError)})
 	}
 	if (s.Status == "failed" || s.Status == "needs_auth") && s.Error != "" {
-		rows = append(rows, [2]string{"Issue", kit.FirstLine(s.Error)})
+		issue := kit.FirstLine(s.Error)
+		if s.Issue != "" {
+			issue = kit.Clean(s.Issue)
+		}
+		rows = append(rows, [2]string{"Issue", issue})
 		if s.LogPath != "" {
 			home, _ := os.UserHomeDir()
-			rows = append(rows, [2]string{"Log", term.ElidePath(term.HomeRel(kit.Clean(s.LogPath), home), max(w-22, 10))})
+			// Claude Code 2.1.358 (live, 80 and 120 columns): the
+			// whole path, wrapped under its value column.
+			rows = append(rows, [2]string{"Log", term.HomeRel(kit.Clean(s.LogPath), home)})
 		}
 	}
 	if s.remote() && s.Status != "needs_auth" || s.Auth == "authenticated" {
@@ -565,7 +598,7 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		// Command row, and this in place of a file.
 		rows = append(rows, [2]string{"Config location", "Dynamically configured"})
 	} else if s.Source != "" {
-		rows = append(rows, [2]string{"Config location", term.ElidePath(kit.Clean(s.Source), max(w-22, 10))})
+		rows = append(rows, [2]string{"Config location", kit.Clean(s.Source)}) // whole, wrapped (2.1.358, live)
 	}
 	if s.Status == "connected" {
 		var caps []string

@@ -1068,6 +1068,24 @@ func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, ann
 		strings.Join(names, "\n"), strings.Join(names, ","), nil
 }
 
+// stdioFailure is Claude Code's code and text for a stdio server that
+// did not connect, from sxh's error (the text of CONNECT_TIMEOUT is the
+// caller's: it names the limit).
+func stdioFailure(command, errText string) (code, text string) {
+	code, text = "CONNECTION_CLOSED", "Connection closed"
+	switch low := strings.ToLower(errText); {
+	case strings.Contains(low, "executable file not found"):
+		code, text = "ENOENT", `ENOENT: Executable not found in $PATH: "`+command+`"`
+	case strings.Contains(low, "no such file or directory"):
+		code, text = "ENOENT", "ENOENT: no such file or directory, posix_spawn '"+command+"'"
+	case strings.Contains(low, "permission denied"):
+		code, text = "EACCES", "EACCES: permission denied, posix_spawn '"+command+"'"
+	case strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timed out"):
+		code, text = "CONNECT_TIMEOUT", ""
+	}
+	return code, text
+}
+
 // failedServersNote is what Claude Code 2.1.358 adds to a search that
 // found nothing while servers that are started as commands failed to
 // connect (live, capture cc-2.1.358/extensions-runtime, cases mc2 and
@@ -1090,16 +1108,9 @@ func (m *Module) failedServersNote(ctx context.Context) string {
 		if !ok || st.Status != mcp.StatusFailed {
 			continue
 		}
-		code, text := "CONNECTION_CLOSED", "Connection closed"
-		switch low := strings.ToLower(st.Error); {
-		case strings.Contains(low, "executable file not found"):
-			code, text = "ENOENT", `ENOENT: Executable not found in $PATH: "`+e.cfg.Command+`"`
-		case strings.Contains(low, "no such file or directory"):
-			code, text = "ENOENT", "ENOENT: no such file or directory, posix_spawn '"+e.cfg.Command+"'"
-		case strings.Contains(low, "permission denied"):
-			code, text = "EACCES", "EACCES: permission denied, posix_spawn '"+e.cfg.Command+"'"
-		case strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timed out"):
-			code, text = "CONNECT_TIMEOUT", fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeoutOf(snap.key).Milliseconds())
+		code, text := stdioFailure(e.cfg.Command, st.Error)
+		if code == "CONNECT_TIMEOUT" {
+			text = fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeoutOf(snap.key).Milliseconds())
 		}
 		failed = append(failed, e.cfg.Name+" ("+code+"): "+jsString(text))
 	}

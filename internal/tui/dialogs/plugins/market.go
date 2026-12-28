@@ -129,7 +129,8 @@ func (d *Dialog) discoverRows() []kit.Row {
 			}
 			out = append(out, kit.Row{Key: discoverPrefix + o.ID, Text: box + " " + kit.Clean(o.Name), Detail: kit.Clean(m.Name)})
 			if o.Description != "" {
-				out = append(out, kit.Row{Text: "      " + kit.Clean(o.Description)})
+				// Right under its plugin (Claude Code 2.1.358, live).
+				out = append(out, kit.Row{Tight: true, Text: "      " + kit.Clean(o.Description)})
 			}
 		}
 	}
@@ -160,13 +161,24 @@ func (d *Dialog) marketRows(env dialogs.Env) []kit.Row {
 			g, tok, detail = "⚠", theme.Warning, "not loaded"
 		} else {
 			detail = itoa(len(m.Plugins)) + " available"
+			// Claude Code 2.1.358 (live): "5 available · 1 installed ·
+			// updated 1m ago".
+			installed := 0
+			for _, o := range m.Plugins {
+				if o.Installed {
+					installed++
+				}
+			}
+			if installed > 0 {
+				detail += " · " + itoa(installed) + " installed"
+			}
 			if ago := updatedAgo(m.LastUpdated, env.Now); ago != "" {
 				detail += " · updated " + ago
 			}
 		}
 		out = append(out, kit.Row{Key: marketPrefix + m.Name, Glyph: g, Tok: tok, Text: kit.Clean(m.Name), Detail: detail})
 		if loc := marketLocation(m); loc != "" {
-			out = append(out, kit.Row{Text: "  " + kit.Clean(loc)})
+			out = append(out, kit.Row{Tight: true, Text: "    " + kit.Clean(loc)}) // under the name, as Claude Code 2.1.358
 		}
 	}
 	return out
