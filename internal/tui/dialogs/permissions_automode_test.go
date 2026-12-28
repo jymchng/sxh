@@ -24,6 +24,7 @@ func autoDialog(t *testing.T, sections map[string]AutoModeSection) (*Permissions
 	for i := 0; i < 3; i++ { // Allow → Ask → Deny → Auto mode
 		act(t, e, d, key("right"))
 	}
+	act(t, e, d, key("down")) // from the tab header into the list
 	return d, e
 }
 

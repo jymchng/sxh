@@ -1,0 +1,40 @@
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:                    2.1.358
+  Session name:               /rename to add a name
+  Session ID:                 c059819e-3e78-4be3-b1d3-978f3a1ddeaf
+  Session kind:               interactive
+  Peer address:               uds:/tmp/cc-socks-1001/2417239.sock
+  cwd:                        /home/xxxxxxxxx/.cache/sxh-own122-dialogs/r-cc/ws/proj
+  Auth token:                 none
+  API key:                    ANTHROPIC_API_KEY
+  Anthropic base URL:         http://127.0.0.1:41153
+  Proxy:                      http://127.0.0.1:9
+
+  Model:                      Default (claude-opus-5-6)
+  Setting sources:
+  Managed settings (remote):  not fetched — not available with a custom ANTHROPIC_BASE_URL
+  Organization policy:        not fetched with a custom ANTHROPIC_BASE_URL
+  Auto mode server:           Enabled
+  Features:                   some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as
+                              /advisor, /artifact-diagramming, /design, /design-sync, /import, /skill-doctor:
+                              https://code.claude.com/docs/en/env-vars
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+

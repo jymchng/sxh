@@ -161,7 +161,10 @@ func (m *Model) modelCompletions() []commands.Completion {
 			v = mi.Provider + "/" + v // the same id at two providers
 		}
 		desc := modelpick.Describe(mi)
-		if mi.Source == "picker" && mi.Description != "" {
+		// A family row reads as in the picker: "Opus 5.6 · For complex
+		// work and everyday tasks" (Claude Code 2.1.358, live, OWN-122;
+		// its price is not shown, an owner decision).
+		if (mi.Source == "picker" || mi.Source == state.SourceAlias) && mi.Description != "" {
 			desc = kit.Clean(mi.Description)
 		}
 		out = append(out, commands.Completion{Value: v, Description: desc})

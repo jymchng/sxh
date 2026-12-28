@@ -138,6 +138,10 @@ func TestAddDirAsksForTrust(t *testing.T) {
 	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-add-dir-*):
 	// the folder's settings are not named (they do not apply to an added
 	// directory), and the guide follows the paragraph after a blank line.
+	// Claude Code 2.1.358: the rule over it is `▔` (OWN-122).
+	if scr := f.screen(); !strings.Contains(scr, strings.Repeat("▔", 20)+"\n   Adding a new directory:") {
+		t.Fatalf("the rule over the question:\n%s", scr)
+	}
 	f.mustContain("Adding a new directory:", "/opt/lib", "This directory is part of the repository at /opt.",
 		"Your answer holds for this session.", "everything below it.\n\n   Learn more: https://code.claude.com/docs/en/permissions\n\n   ❯ No, leave it out", "Yes, add it")
 	for _, no := range []string{"1. No", "pre-approves", "configures hooks", "These will apply", "Trusting it loads"} {

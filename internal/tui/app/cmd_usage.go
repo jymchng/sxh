@@ -295,7 +295,7 @@ func (t *usageTab) render(env dialogs.Env, w int) []string {
 	case t.asked && t.u == nil && t.err == nil:
 		out = append(out, "  "+kit.Dim(env, "Loading usage…"))
 	default:
-		for _, l := range usageview.Styled(t.block()) {
+		for _, l := range usageview.StyledWrapped(t.block(), w-4) {
 			out = append(out, kit.Para(env, l, w, 2, theme.Text)...)
 		}
 		if t.err != nil {

@@ -112,8 +112,14 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 		rows = append(rows, [2]string{"Proxy", kit.Clean(p)})
 	}
 	rows = append(rows, [2]string{"", ""})
-	if name := m.currentModelLabel(); name != "" {
+	if name := x.model; name != "" {
 		rows = append(rows, [2]string{"Model", kit.Clean(name)})
+	} else if name := m.currentModelLabel(); name != "" {
+		rows = append(rows, [2]string{"Model", kit.Clean(name)})
+	}
+	if e := ideStateOf(m).installError; e != "" {
+		// Claude Code 2.1.358 (live): "IDE:  ✘ Couldn't install the …".
+		rows = append(rows, [2]string{"IDE", m.g.Cross + " " + kit.Clean(e)})
 	}
 	rows = append(rows, statusExtraRows(x)...)
 	if len(x.sources) > 0 {

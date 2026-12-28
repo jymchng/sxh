@@ -184,7 +184,9 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 		// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-cd-*,
 		// cc-add-dir-*): the rule and heading in the warning colour, a
 		// blank line, the bold path.
-		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, RuleTok: theme.Warning, Indent: 1,
+		// 2.1.358 (live, OWN-122): the rule is `▔`, as on the other
+		// slash-command dialogs.
+		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, RuleTok: theme.Warning, UpperRule: true, Indent: 1,
 		// The path in full, as Claude Code shows it (also the home folder).
 		Subtitle: []string{"", "  " + dialogs.TitleSpec.Render(term.Sanitize(kit.Clean(t.dir), term.Inline))},
 		Wrapped: func(env dialogs.Env, w int) []string {

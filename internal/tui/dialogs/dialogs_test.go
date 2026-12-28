@@ -353,7 +353,7 @@ func TestHelpAndShortcuts(t *testing.T) {
 	for _, w := range []int{40, 60, 120} {
 		rows := Shortcuts{}.View(e, w, 20)
 		checkWidth(t, rows, w)
-		if len(rows) == 0 || !strings.Contains(plain(rows), "? ") && !strings.Contains(plain(rows), "/ for commands") {
+		if len(rows) == 0 || !strings.Contains(plain(rows), "? ") && !strings.Contains(plain(rows), "/ for") {
 			t.Fatalf("shortcuts at %d:\n%s", w, plain(rows))
 		}
 	}

@@ -54,7 +54,8 @@ func TestFastCommandThisSessionOnly(t *testing.T) {
 func TestFastPanel(t *testing.T) {
 	f := newTUI4Fixture(t, scriptFast, "fast_mode")
 	f.command("/fast")
-	if v := f.screen(); !strings.Contains(v, "Fast mode") || !strings.Contains(v, "High-speed mode for") || !strings.Contains(v, "OFF") {
+	if v := f.screen(); !strings.Contains(v, "Fast mode") || !strings.Contains(v, "High-speed mode for") || !strings.Contains(v, "OFF") ||
+		!strings.Contains(v, "Draws from usage credits") { // Claude Code 2.1.358, live (OWN-122)
 		t.Fatalf("panel:\n%s", v)
 	}
 	f.key("tab")

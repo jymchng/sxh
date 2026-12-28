@@ -1,0 +1,24 @@
+
+     Usage: /output-style <style>
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:                    2.1.358
+  Session name:               /rename to add a name
+  Session ID:                 9b76bc3a-1248-4cbc-9fc1-24db804d8a1e
+  Session kind:               interactive
+  Peer address:               uds:/tmp/cc-socks-1001/2560988.sock
+  cwd:                        /home/xxxxxxxxx/.cache/sxh-own122-dialogs/r-cc/w
+                              s/proj
+  Auth token:                 none
+  API key:                    ANTHROPIC_API_KEY
+  Anthropic base URL:         http://127.0.0.1:32855
+  Proxy:                      http://127.0.0.1:9
+
+  Model:                      Default (claude-opus-5-6)
+  Setting sources:
+  Managed settings (remote):  not fetched — not available with a custom
+                              ANTHROPIC_BASE_URL
+  Organization policy:        not fetched with a custom ANTHROPIC_BASE_URL
+  Auto mode server:           Enabled
+  Features:                   some aren't available while                      ↓

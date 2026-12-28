@@ -312,12 +312,27 @@ func withoutDormant(list []skillsdlg.Skill, raw json.RawMessage) []skillsdlg.Ski
 // (Claude Code's skill list: prompt commands from disk, not MCP prompts).
 func skillNames(d skillsdlg.Data) map[string]bool {
 	out := map[string]bool{}
+	// Claude Code 2.1.358 (live, OWN-122) counts what the model can
+	// invoke: 13 of the bundled skills, one more for a project skill and
+	// one for a custom command, none for a skill with
+	// disable-model-invocation. A daemon that does not say (no skill is
+	// model-invocable) keeps the old count.
+	says := false
 	for _, s := range d.Skills.Skills {
-		out[s.Name] = true
+		says = says || s.ModelInvocable
+	}
+	for _, s := range d.Skills.Skills {
+		if s.ModelInvocable || !says {
+			out[s.Name] = true
+		}
 	}
 	if d.Commands != nil {
 		for _, c := range d.Commands.Commands {
-			if c.Kind != "mcp_prompt" {
+			switch {
+			case c.Kind == "mcp_prompt":
+			case says && (c.Kind != "command" || c.Source == "workflow"):
+				// A skill is in the skills list; a workflow is not a skill.
+			default:
 				out[c.Name] = true
 			}
 		}
@@ -402,11 +417,29 @@ func (m *Model) reloadPlugins(args string) tea.Cmd {
 		if err != nil {
 			return m.recordFailed("reload-plugins", args, "extensions.reload", err)
 		}
-		text := reloadPluginsText(r, m.gate(gateReloadPluginCounts))
-		if r.Held && r.Warning != "" {
-			text += "\n" + kit.Clean(r.Warning)
+		done := func(m *Model) tea.Cmd {
+			text := reloadPluginsText(r, m.gate(gateReloadPluginCounts))
+			if r.Held && r.Warning != "" {
+				text += "\n" + kit.Clean(r.Warning)
+			}
+			return m.record("reload-plugins", args, text, recUser, noticeFallback(text))
 		}
-		return m.record("reload-plugins", args, text, recUser, noticeFallback(text))
+		// "N agents" are all the session's agent types, the built-in ones
+		// and the user's too, not only the plugins' (Claude Code 2.1.358,
+		// live, OWN-122: "6 agents" with no plugin, 7 after adding
+		// .claude/agents/reviewer.md).
+		if !m.gate(string(daemonlink.GateAgentDefinitions)) {
+			return done(m)
+		}
+		type defs struct {
+			Definitions []json.RawMessage `json:"definitions"`
+		}
+		return call(m, "agent.definitions.list", map[string]any{"session_id": m.sid()}, func(m *Model, d defs, err error) tea.Cmd {
+			if err == nil {
+				r.Counts.Agents = len(d.Definitions)
+			}
+			return done(m)
+		})
 	})
 }
 

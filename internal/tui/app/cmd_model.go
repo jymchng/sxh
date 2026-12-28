@@ -380,6 +380,9 @@ type modelPickState struct {
 	// sessionOnly: the session's model was picked for this session only
 	// (Claude Code's mainLoopModelForSession); a saved pick clears it.
 	sessionOnly bool
+	// told are the models whose "isn't recognized" note went into the
+	// record of the /model that switched to them: no warning row then.
+	told map[string]bool
 }
 
 type pickFrom uint8
@@ -580,6 +583,20 @@ type effortTarget struct {
 	env, envLevel string
 }
 
+// resolvedModel is the family row of models that stands for the model
+// id name (its Resolved), on provider when one is given.
+func resolvedModel(models []state.ModelInfo, provider, name string) (state.ModelInfo, bool) {
+	if name == "" {
+		return state.ModelInfo{}, false
+	}
+	for _, m := range models {
+		if m.Resolved == name && (provider == "" || m.Provider == provider) {
+			return m, true
+		}
+	}
+	return state.ModelInfo{}, false
+}
+
 // effortModel resolves the session's model and its effort levels.
 func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd {
 	resolve := func(m *Model, l *modelList, levels []string) tea.Cmd {
@@ -598,6 +615,20 @@ func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd
 		}
 		if info, ok := state.FindModel(models, p, name); ok {
 			t.known, t.info, t.name, t.id = true, info, displayName(info), info.Model
+			if len(info.EffortLevels) > 0 {
+				t.levels = info.EffortLevels
+			}
+		} else if info, ok := resolvedModel(models, p, name); ok {
+			// The session's model is the one a family row stands for
+			// (the list has "opus", the session claude-opus-5-6): its
+			// levels and default are the row's. Claude Code 2.1.358,
+			// live: /effort opens on medium for Opus 5.6 and "/effort
+			// current" says "Effort level: auto (currently medium)".
+			t.known, t.info = true, info
+			t.info.Model = name
+			if cm, ok := ccprompt.LookupClaudeModel(name); ok {
+				t.name = cm.Name
+			}
 			if len(info.EffortLevels) > 0 {
 				t.levels = info.EffortLevels
 			}
@@ -937,7 +968,28 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
 		// as your default for new sessions").
 		m.showMidTurn(text)
-		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
+		// A model nobody lists: Claude Code 2.1.358 says so in the
+		// record, not on the warning row (live, OWN-122).
+		st := feature[modelPickState](m, "modelpick")
+		if st.told == nil {
+			st.told = map[string]bool{}
+		}
+		st.told[name] = true
+		done := func(m *Model, note string) tea.Cmd {
+			if note != "" {
+				rec += "\n" + note
+			}
+			return m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second))
+		}
+		after := call(m, "model.list", map[string]any{"session_id": m.sid()}, func(m *Model, l2 modelList, err error) tea.Cmd {
+			if err != nil || l2.Session == nil || l2.Session.Model == "" {
+				return done(m, "")
+			}
+			st.told[l2.Session.Model] = true
+			_, long := unknownModelTexts(l2, l2.Session.Provider, l2.Session.Model)
+			return done(m, long)
+		})
+		return tea.Batch(m.setPrefs(save...), after)
 	}, func(m *Model, err error) tea.Cmd {
 		text := modelNotChanged(err)
 		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
@@ -1455,6 +1507,33 @@ func codeSpan(name string) string { return "`" + name + "`" }
 // warning row, once: the model is used as given, without a known context
 // window. A list still being fetched or that failed says nothing.
 func (m *Model) warnUnknownModel(l modelList, provider, model string) {
+	if feature[modelPickState](m, "modelpick").told[model] {
+		return
+	}
+	w, _ := unknownModelTexts(l, provider, model)
+	if w == "" {
+		return
+	}
+	for _, x := range m.o.Warnings {
+		if x == w {
+			return
+		}
+	}
+	m.o.Warnings = append(m.o.Warnings, w)
+}
+
+// UnknownModelDocs is where Claude Code sends the user to set the window
+// of a model it does not know.
+const UnknownModelDocs = "https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id"
+
+// unknownModelTexts are the two texts for a session model its
+// provider's list does not name ("" when it is known, or the list is
+// not there to tell): the warning row's, and the sentence Claude Code
+// 2.1.358 adds to the record of the /model that switched to it (live:
+// `Claude Code doesn't recognize the model "nonsense", so it assumes a
+// context window of 1m tokens. Update Claude Code, or see <docs> to set
+// the window.`; the bundle has `". Did you mean "` for a near miss).
+func unknownModelTexts(l modelList, provider, model string) (row, sentence string) {
 	if model == "" {
 		return
 	}
@@ -1506,8 +1585,11 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	// context assumed to be 1m tokens · update Claude Code, or see the
 	// docs`. An older sxh-daemon does not say what it assumes.
 	w := `Model "` + model + `" isn't recognized · context window unknown · update sxh, or see the docs`
+	long := `sxh doesn't recognize the model "` + model + `". Update sxh, or see ` + UnknownModelDocs + ` to set the window.`
 	if l.Session != nil && l.Session.AssumedContextWindow > 0 {
-		w = `Model "` + model + `" isn't recognized · context assumed to be ` + ccTokens(l.Session.AssumedContextWindow) + ` tokens · update sxh, or see the docs`
+		n := ccTokens(l.Session.AssumedContextWindow)
+		w = `Model "` + model + `" isn't recognized · context assumed to be ` + n + ` tokens · update sxh, or see the docs`
+		long = `sxh doesn't recognize the model "` + model + `", so it assumes a context window of ` + n + ` tokens. Update sxh, or see ` + UnknownModelDocs + ` to set the window.`
 	}
 	// A mistyped name: the closest listed model (Claude Code's docs:
 	// `⚠ Model "<model>" isn't recognized · did you mean "<suggestion>"?`).
@@ -1521,13 +1603,9 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	}
 	if best != "" {
 		w = `Model "` + model + `" isn't recognized · did you mean "` + best + `"?`
+		long = `sxh doesn't recognize the model "` + model + `". Did you mean "` + best + `"?`
 	}
-	for _, x := range m.o.Warnings {
-		if x == w {
-			return
-		}
-	}
-	m.o.Warnings = append(m.o.Warnings, w)
+	return w, long
 }
 
 // modelCodeSpan is a backticked run of a /model record.

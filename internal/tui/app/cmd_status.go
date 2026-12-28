@@ -14,6 +14,7 @@ import (
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -67,6 +68,27 @@ type statusExtra struct {
 	// session did not apply (commands.list permission_rules).
 	rulesOnly bool
 	ignored   []string
+	// model is the Model row (statusModelRow; "" = the model's label).
+	model string
+}
+
+// statusModelRow is Claude Code's Model row of /status (2.1.358, live,
+// OWN-122): "Default (claude-opus-5-6)" without a model setting,
+// "sonnet (claude-sonnet-5-6)" and "opus[1m] (claude-opus-5-6)" for a
+// setting that stands for another id, and the id alone otherwise
+// ("claude-sonnet-4-6", "nonsense").
+func statusModelRow(l modelList, configured bool) string {
+	if l.Session == nil || l.Session.Model == "" {
+		return ""
+	}
+	id := l.Session.Model
+	switch {
+	case l.Session.Configured != "" && l.Session.Configured != id:
+		return l.Session.Configured + " (" + id + ")"
+	case !configured && id == l.Default.Model && (l.Session.Provider == l.Default.Provider || l.Default.Provider == ""):
+		return "Default (" + id + ")"
+	}
+	return id
 }
 
 // FeatureManagedRulesStatus: commands.list answers permission_rules.
@@ -188,6 +210,7 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 				p = l.Session.Provider
 			}
 			x.provider = p
+			x.model = statusModelRow(l, m.s.Info().Config["model"] != "" || m.prefs.String(prefs.Model) != "")
 			for _, pr := range l.Providers {
 				if pr.Name == p {
 					x.baseURL, x.baseLabel = baseURLRow(pr.Name, pr.Kind, pr.BaseURL)

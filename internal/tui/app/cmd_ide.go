@@ -130,6 +130,8 @@ type ideState struct {
 	running       []ide.Running
 	installing    string
 	installWaited bool
+	// installError is the last failed install's text, /status's IDE row.
+	installError string
 }
 
 func ideStateOf(m *Model) *ideState { return feature[ideState](m, "ide.state") }
@@ -304,9 +306,14 @@ func (m *Model) ideSetUpIn(e ide.Running) tea.Cmd {
 			waited := st.installWaited
 			st.installing, st.installWaited = "", false
 			text := "Didn't install the sxh extension in " + name + ".\n" + yourself
+			st.installError = ""
 			switch {
 			case err != nil:
 				text = "Couldn't install the sxh extension in " + name + ":\n" + err.Error() + "\n" + yourself
+				// Claude Code 2.1.358 (live, OWN-122): the notifications
+				// row says so, and /status has it in an IDE row.
+				st.installError = "Couldn't install the sxh extension in " + name + ": " + err.Error() + "\n" + yourself
+				m.toasts.Show("couldn't install IDE extension · /status for details", m.now, 8*time.Second)
 			case res.Installed && res.PreviouslyInstalled:
 				text = "The sxh extension is installed in " + name + ". Reload the " + name + " window (Developer: Reload Window), then run /ide again."
 			case res.Installed:

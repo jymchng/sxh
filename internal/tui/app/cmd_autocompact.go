@@ -425,6 +425,14 @@ func acModelKey(s *state.Session, fallback string) string {
 	if id == "" {
 		id = fallback
 	}
+	// A family alias is saved under the model it stands for: Claude Code
+	// 2.1.358 writes modelSettings.claude-sonnet-5-6.autoCompactWindow
+	// for a session on "sonnet" (live, OWN-122).
+	if p, _ := state.EffectiveModel(s); id != "" {
+		if info, ok := state.FindModel(state.ModelCatalog(s), p, id); ok && info.Resolved != "" {
+			id = info.Resolved
+		}
+	}
 	id = strings.ToLower(strings.TrimSpace(id))
 	if i := strings.LastIndexByte(id, '/'); i >= 0 {
 		id = id[i+1:]

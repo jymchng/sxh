@@ -1,6 +1,7 @@
 package dialogs
 
 import (
+	"math"
 	"sort"
 	"strings"
 
@@ -444,10 +445,25 @@ func shortcutColumns(env Env, w int) []string {
 	for _, e := range cols[0] {
 		firstW = max(firstW, min(term.Width(e)+2, shortcutsFirstMaxW))
 	}
-	if w < 2+firstW+shortcutsSecondW+shortcutsThirdW {
-		return nil
-	}
 	widths := [3]int{firstW, shortcutsSecondW, w - 2 - firstW - shortcutsSecondW}
+	// Narrower than the three columns and a two-cell margin on each
+	// side: Claude Code 2.1.358 keeps the columns and shrinks them in
+	// proportion (live at 60 to 88 columns, OWN-122: 22/31/23 at 80,
+	// 19/27/20 at 70, 16/23/17 at 60). The third column counts as wide
+	// as its longest entry; a column's edge is rounded on the screen.
+	thirdW := 0
+	for _, e := range cols[2] {
+		thirdW = max(thirdW, term.Width(e))
+	}
+	if total, avail := firstW+shortcutsSecondW+thirdW, w-4; avail < total {
+		if avail < 30 || total == 0 {
+			return nil
+		}
+		keep := float64(avail) / float64(total)
+		edge := func(cells int) int { return int(math.Floor(2 + float64(cells)*keep + 0.5)) }
+		e1, e2 := edge(firstW), edge(firstW+shortcutsSecondW)
+		widths = [3]int{e1 - 2, e2 - e1, w - 2 - e2 + 2}
+	}
 	var cells [3][]string
 	n := 0
 	for c := range cols {

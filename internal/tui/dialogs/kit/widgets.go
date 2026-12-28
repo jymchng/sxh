@@ -260,6 +260,8 @@ type Menu struct {
 	// HeadingTok and RuleTok colour the title and the top rule (zero:
 	// Accent and Rule); Claude Code's warning dialogs use Warning.
 	HeadingTok, RuleTok theme.Token
+	// UpperRule draws a coloured top rule as `▔` (dialogs.Frame.Upper).
+	UpperRule bool
 	// Indent shifts the whole pane right by that many columns (Claude
 	// Code's trust prompts sit three columns in, one more than other
 	// dialogs).
@@ -391,7 +393,7 @@ func (d *Menu) View(env dialogs.Env, w, h int) []string {
 			d.Sel.Room, d.Sel.ArrowMarks = max(len(d.Sel.Options)-over, 1), true
 		}
 	}
-	return dialogs.Frame{RuleTok: rule, Margin: 2 + max(d.Indent, 0), Hint: d.hint()}.Render(env, d.indented(env, w), w, h)
+	return dialogs.Frame{RuleTok: rule, Upper: d.UpperRule, Margin: 2 + max(d.Indent, 0), Hint: d.hint()}.Render(env, d.indented(env, w), w, h)
 }
 
 // Notice is a non-modal result panel above the composer: `  ⎿  <text>`

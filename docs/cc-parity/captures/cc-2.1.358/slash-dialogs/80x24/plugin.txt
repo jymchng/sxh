@@ -1,0 +1,24 @@
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and
+       prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping
+       preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase
+       patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for
+       hands-on practice
+
+     Usage: /output-style <style>
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  ⚠ Couldn't load marketplace 'anthropic-plugin-directory': Anthropic
+    Directory is unavailable: it could not be reached; check your network
+    connection.
+
+  No plugins to show until the Anthropic Directory loads.
+
+  ←/→ to switch · esc to close

@@ -309,7 +309,7 @@ func (m *Model) openFastPanel() tea.Cmd {
 	was := on
 	return m.Push(&kit.Menu{
 		PaneID: id, Heading: title,
-		Subtitle:  []string{"  " + kit.Dim(m.env(), "High-speed mode for "+model+". Billed at a higher rate. Separate rate limits apply.")},
+		Subtitle:  []string{"  " + kit.Dim(m.env(), "High-speed mode for "+model+". Draws from usage credits at a higher rate. Separate rate limits apply.")},
 		Footer:    []string{"  " + kit.Dim(m.env(), "https://code.claude.com/docs/en/fast-mode")},
 		Sel:       sel,
 		Keys:      func(msg tea.KeyPressMsg) (bool, tea.Cmd) { return toggle(msg.String()), nil },

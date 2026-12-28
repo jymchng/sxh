@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Sonnet 5.6 with high effort · API Usage Billing
+ ▝▝   ▝▝   /home/xxxxxxxxx/.cache/sxh-own122-dialogs/r-cc/ws/proj
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Extra rules for auto mode. Rules are plain sentences; new rules are saved to your user settings.
+
+  ⌕ type to search
+
+  ❯ Add a new rule…
+    Soft allow          ✔ Built-in rules · 16 · on
+    Soft deny           ✔ Built-in rules · 72 · on
+    Hard deny           ✔ Built-in rules · 1 · on
+    Environment         Built-in default document · enter to edit
+                        Organization: None configured
+                        Primary use of Claude Code: software development
+                        Cloud provider(s): None configured
+                        Repository visibility: assume private unless the remote host and repo name indicate othe…
+                        Internal sharing / snippet hosting: None configured — treat public paste/gist services a…
+                        … +16 lines
+
+  ↓ to navigate · ←/→ to switch · / to search · esc to close

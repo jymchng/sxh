@@ -258,14 +258,20 @@ func Install(ctx context.Context, key string) (InstallResult, error) {
 	}
 	res := RunCommand(ctx, command, "--force", "--install-extension", ExtensionID)
 	if res.Code != 0 {
-		return InstallResult{}, errors.New(installFailure(command, res))
+		return InstallResult{}, errors.New(installFailure(command, res, "--force", "--install-extension", ExtensionID))
 	}
 	ver, _ := ExtensionVersion(ctx, command)
 	return InstallResult{Installed: true, Version: ver}, nil
 }
 
 // installFailure is Claude Code's Te.
-func installFailure(command string, res CommandResult) string {
+func installFailure(command string, res CommandResult, args ...string) string {
+	if errors.Is(res.Err, exec.ErrNotFound) {
+		// No such command (Claude Code 2.1.358, live, OWN-122, with no
+		// `code` on PATH): its process library's two lines.
+		return "Command failed with ENOENT: " + strings.Join(append([]string{command}, args...), " ") +
+			"\nExecutable not found in $PATH: \"" + command + "\""
+	}
 	msg := fmt.Sprintf("The %s command exited with status %d", command, res.Code)
 	if res.Code < 0 {
 		msg = "The " + command + " command couldn't be run or didn't finish"

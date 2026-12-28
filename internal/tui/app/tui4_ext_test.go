@@ -299,7 +299,7 @@ func TestMCPEmptyListExplained(t *testing.T) {
 	if f.topID() == "mcp" {
 		t.Fatal("panel opened with no server")
 	}
-	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
+	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices`, then restart. For config problems, run `sxh doctor`. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
 	for _, tc := range []struct {
 		state obj
 		want  string
@@ -675,20 +675,21 @@ func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
 	if p.SessionID != "ses-1" {
 		t.Fatalf("params %+v", p)
 	}
-	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 5 skills available (none added or removed).", "", false)
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 4 skills available (none added or removed).", "", false) // pdf-tools is not model-invocable
 
 	// One skill removed, two added.
 	f.link.Handle("extensions.reload", func(any) (any, error) {
-		f.link.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "release-notes"}, {"name": "new-one"}, {"name": "new-two"}}})
+		f.link.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "release-notes", "model_invocable": true},
+			{"name": "new-one", "model_invocable": true}, {"name": "new-two", "model_invocable": true}}})
 		return obj{"trusted": true, "counts": obj{"skills": 3}}, nil
 	})
 	f.command("/reload-skills")
-	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (2 added, 1 removed).", "", false)
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 5 skills available (2 added, 1 removed).", "", false)
 
 	// --bare: Claude Code's safe-mode suffix.
 	f.link.Respond("extensions.reload", obj{"trusted": true, "off": true})
 	f.command("/reload-skills")
-	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (none added or removed; custom skills are disabled in safe mode).", "", false)
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 5 skills available (none added or removed; custom skills are disabled in safe mode).", "", false)
 
 	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptSkills(l)

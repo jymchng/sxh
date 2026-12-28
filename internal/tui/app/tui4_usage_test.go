@@ -139,9 +139,11 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	}
 	f.mustContain("Session", "Estimated cost:         $0.0092", "Total duration (API):   4s",
 		"Total duration (wall):  9s", "Total code changes:     12 lines added, 3 lines removed",
-		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
+		// 2.1.358 (OWN-122): the model at the margin, a long value
+		// carried on under the value column.
+		"Usage by model:", "  gpt-6-luna:             1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
 		"Prompt cache (main):    3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
-		"definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
+		"                          definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
 		"Spend limit · Shown once your gateway reports one")
 	var p struct {
 		IncludeChildren bool `json:"include_children"`
@@ -412,8 +414,10 @@ func TestStatusUsageTab(t *testing.T) {
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
 	f.mustContain("Session", "Estimated cost:         $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		// Wrapped as Claude Code 2.1.341 (capture midturn-commands/cost-open).
-		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the\n", "API")
+		// Wrapped as Claude Code 2.1.358 (live, OWN-122): the value goes
+		// on under its column.
+		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the\n"+
+			"                          API\n")
 }
 
 func compactionItem(automatic bool) *state.Item {
@@ -459,7 +463,7 @@ func TestUsageShowsPriceMultiplier(t *testing.T) {
 				"priced": true, "requests": 1, "cost_basis": "configured", "multiplier": 0.8}}})
 	}, "usage")
 	f.command("/usage")
-	f.mustContain("m1:  1k input", "($0.0008, configured rates ×0.8)", "at your organization's configured rates")
+	f.mustContain("m1:                     1k input", "($0.0008, configured rates ×0.8)", "at your organization's configured rates")
 }
 
 // TestContextCategoriesAsClaudeCode (CMD-13): /context shows Claude
