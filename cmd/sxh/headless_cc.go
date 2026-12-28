@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+
+	"github.com/sxh-io/sxh/internal/permissions"
 	"strings"
 	"time"
 
@@ -81,6 +83,9 @@ type ccOut struct {
 	// promptTool: how the --permission-prompt-tool answered a call
 	// ("allow", "deny", or "invalid" for an answer it could not read).
 	promptTool map[string]string
+	// hookN counts the hooks written, so that each has its own hook_id
+	// (the events that announce them are not all numbered).
+	hookN int
 	// mainCalls: the ids of the main session's tool calls, in order
 	// (the result's tool_calls).
 	mainCalls []string
@@ -324,6 +329,9 @@ type ccPendingDenial struct{ tool, reason, hookAsk string }
 type ccCall struct {
 	name  string
 	input json.RawMessage
+	// missing: the call named a tool the session does not have (its
+	// result is "No such tool available").
+	missing bool
 }
 
 // ccToolCalls is Claude Code 2.1.351's tool_calls of a result, written
@@ -352,6 +360,20 @@ var readOnlyTools = map[string]bool{
 	"ListMcpResourcesTool": true, "ReadMcpResourceTool": true, "NotebookRead": true,
 }
 
+// readOnlyBash reports a Bash call whose command only reads: Claude
+// Code 2.1.358 counts it as read_only, run or refused (live, parity
+// scenario oddkinds: `ls /etc` refused for its path is read_only,
+// `echo $HOME` that ran is may_change).
+func readOnlyBash(call ccCall) bool {
+	if call.name != "Bash" {
+		return false
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	return json.Unmarshal(call.input, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+}
+
 // toolCallCounts is the result's tool_calls: nil when no call was refused.
 func (c *ccOut) toolCallCounts() *ccToolCalls {
 	if c == nil || len(c.denials) == 0 {
@@ -363,7 +385,11 @@ func (c *ccOut) toolCallCounts() *ccToolCalls {
 		if c.denied[id] {
 			k = &tc.Refused
 		}
-		if readOnlyTools[c.calls[id].name] {
+		// A call of a tool the session does not have counts as
+		// may_change, whatever the tool (Claude Code 2.1.358, live,
+		// oddsettings/deny-read and flag-wins: a denied Read, and
+		// `ls` with Bash denied).
+		if call := c.calls[id]; !call.missing && (readOnlyTools[call.name] || readOnlyBash(call)) {
 			k.ReadOnly++
 		} else {
 			k.MayChange++
@@ -782,7 +808,11 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	if r.socket != "" {
 		msg["messaging_socket_path"] = r.socket
 	}
-	msg["written_at"] = ccTime(time.Now())
+	// The init of --output-format json --verbose (one array at the end)
+	// has no written_at (Claude Code 2.1.358, live, oddcli/verbose-json).
+	if r.format != formatJSON {
+		msg["written_at"] = ccTime(time.Now())
+	}
 }
 
 // apiKeySource is Claude Code's apiKeySource for the session's
@@ -1378,9 +1408,10 @@ func (r headlessRun) ccHook(e state.Event) {
 		// hook_started was written when the hook began (hook.progress).
 		delete(r.cc.hooksOpen, key)
 	} else {
-		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
+		r.cc.hookN++
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), fmt.Sprint(r.cc.hookN), p.Event, p.Command)
 		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+			"uuid": ccUUID(id, "started"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 	}
 	outcome := "success"
 	switch {
@@ -1395,7 +1426,7 @@ func (r headlessRun) ccHook(e state.Event) {
 	}
 	r.emit(map[string]any{"type": "system", "subtype": "hook_response", "hook_id": id, "hook_name": name, "hook_event": p.Event,
 		"output": p.Stdout + stderr, "stdout": p.Stdout, "stderr": stderr, "exit_code": p.ExitCode, "outcome": outcome,
-		"uuid": ccUUID(id, "response"), "session_id": r.sid})
+		"uuid": ccUUID(id, "response"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 }
 
 // ccHookProgress follows a hook while it runs (with
@@ -1426,13 +1457,14 @@ func (r headlessRun) ccHookProgress(e state.Event) {
 	key := hookKey(p.Event, p.TurnID, p.Tool)
 	id, open := r.cc.hooksOpen[key]
 	if !open {
-		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.TurnID, p.Tool)
+		r.cc.hookN++
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), fmt.Sprint(r.cc.hookN), p.Event, p.TurnID, p.Tool)
 		if r.cc.hooksOpen == nil {
 			r.cc.hooksOpen = map[string]string{}
 		}
 		r.cc.hooksOpen[key] = id
 		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+			"uuid": ccUUID(id, "started"), "session_id": r.sid, "written_at": ccTime(time.Now())})
 	}
 	// No hook_progress: Claude Code's carries what the hook has written
 	// so far, and it writes none for a hook that has written nothing
@@ -1797,6 +1829,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if isErr && noSuchTool(out) {
+			call.missing = true
+			c.calls[id] = call
+		}
 		if (call.name == "Agent" || call.name == "Task") && !isErr {
 			// The Agent result is a list of text blocks, as the model is
 			// sent it (Claude Code 2.1.351, parity harness
@@ -3247,3 +3283,9 @@ func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
 
 // turnLimitNote is the note of a subagent that stopped at its maxTurns.
 var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-turn limit before finishing\.`)
+
+// noSuchTool reports the result of a call that named a tool the
+// session does not have.
+func noSuchTool(out string) bool {
+	return strings.HasPrefix(strings.TrimPrefix(out, "<tool_use_error>"), "Error: No such tool available: ")
+}

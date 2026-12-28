@@ -1,0 +1,40 @@
+
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ❯ prompt number 6                                                                                                    ↑
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 7
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 8
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 9
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 10
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 11
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+
+  ❯ prompt number 12
+
+                                                                                             03:14 PM claude-opus-5-6
+  ● OK.
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    18m ago · 32 messages · main
+    enter to resume · esc to go back

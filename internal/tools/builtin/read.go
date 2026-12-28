@@ -383,6 +383,7 @@ func (r *reader) record(data []byte, offset, limit int, partial bool) {
 		})
 		r.recorded = true
 		recordReadAs(cc.SessionID, r.statePath, data, offset, limit, partial, true)
+		noteVia(cc.SessionID, r.statePath, r.abs)
 	}
 }
 
@@ -710,7 +711,7 @@ func readLines(src io.Reader, start, limit int, maxSelected int64) (textFile, er
 		if n >= start && (end < 0 || n < end) {
 			text = strings.TrimSuffix(text, "\r")
 			if !utf8.ValidString(text) {
-				text = strings.ToValidUTF8(text, "�")
+				text = lossyUTF8(text)
 			}
 			add := int64(len(text))
 			if len(tf.lines) > 0 {

@@ -54,6 +54,11 @@ type Env struct {
 	// Hyperlinks: OSC 8 links are emitted (a link's text is shown
 	// either way).
 	Hyperlinks bool
+	// Rows is the screen's height (0 = not known).
+	Rows int
+	// ShiftEnter: the terminal sends Shift+Enter by itself, so the
+	// shortcuts name it for a new line (see newlineHint).
+	ShiftEnter bool
 }
 
 // HasGate is a nil-safe Gate call.

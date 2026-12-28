@@ -290,15 +290,15 @@
   "sxh_only": "^-( /)? ?init: Initialize a new AGENTS\\.md file with codebase documentation$"
  },
  {
-   "id": "b-attribution-legacy-newline",
-   "class": "b",
-   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
-   "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
-   "title": "The last reminder of the older models' first message ends with a newline (owner decision, see b-attribution)",
-   "note": "The reminder right before the prompt ends with a line break: Claude Code's attribution reminder, and as sxh adds none, its date reminder.",
-   "location": "internal/providers/noteorder.go",
-   "cc": "^<system-reminder>\\nToday's date is ",
-   "sxh_only": "^$"
+  "id": "b-attribution-legacy-newline",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+  "title": "The last reminder of the older models' first message ends with a newline (owner decision, see b-attribution)",
+  "note": "The reminder right before the prompt ends with a line break: Claude Code's attribution reminder, and as sxh adds none, its date reminder.",
+  "location": "internal/providers/noteorder.go",
+  "cc": "^<system-reminder>\\nToday's date is ",
+  "sxh_only": "^$"
  },
  {
   "id": "b-attribution-heal-shift",
@@ -374,7 +374,7 @@
   "field": "^body\\.tools\\[(EnterWorktree|ExitWorktree|SendMessage)\\]\\.(description|input_schema\\.properties\\.(action|discard_changes|notify_when_idle|to)\\.description)$",
   "class": "b",
   "title": "EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)",
-  "note": "sxh's worktrees live in .sxh-worktrees/ of the repository and nothing is asked at exit; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
+  "note": "sxh's worktrees live in .sxh-worktrees/ of the repository and nothing is asked at exit; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions or their delivery notices (idle notices match since 2026-12-28). docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
  },
  {
   "id": "a-sdk-tool-text",
@@ -581,12 +581,76 @@
   "note": "Claude Code calls api.anthropic.com/api/claude_code/settings and /api/claude_code/policy_limits (remote managed settings) with the API key even with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; without it also /api/eval/sdk-… (feature flags), /api/claude_cli/bootstrap, /api/directory/server-urls, /api/claude_code_penguin_mode, /api/claude_code/organizations/metrics_enabled and /api/event_logging/v2/batch. Owner decision: nothing but the model API goes to Anthropic."
  },
  {
+  "id": "a-unknown-model-print",
+  "class": "a",
+  "run": "^((oddcli|oddsettings)/model-|model/pinned)",
+  "field": "^stderr$",
+  "title": "-p: no warning for a model sxh does not know when the provider has no model list",
+  "note": "Claude Code 2.1.358 prints `Claude Code doesn't recognize the model \"X\", so it assumes a context window of 1m tokens. …` and `[claude-code:unrecognized_model] {\"model\":\"X\",\"query_source\":\"sdk\"}` from its built-in list (json output: the second line only), and `⚠ Claude 3.5 Sonnet was retired on October 28, 2025. Consider switching to a newer model.` for a retired one. sxh has both lines (cmd/sxh/headless_cc.go warnUnknownModel) but stays silent while the provider's list is not complete (no configured or discovered models: model.list authoritative=false, internal/usage), as in these runs; it has no retirement notice under -p. Found in the second round (the daemon entry hid it); the model list is outside the headless area: reported, not changed.",
+  "location": "internal/usage (model.list authoritative), cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "c-resume-usage-name",
+  "class": "c",
+  "run": "^oddcli/resume-bogus",
+  "field": "^stderr$",
+  "title": "The usage line names the program (`claude -p --resume`, `sxh -p --resume`)",
+  "note": "Same text; the normalizer replaces sxh's name by <product> and leaves Claude Code's lower-case command name.",
+  "location": "tests/parity/normalize.go"
+ },
+ {
+  "id": "b-sandbox-unreadable",
+  "class": "b",
+  "run": "^oddsettings/sandbox-bad",
+  "field": "^(exit_code|stderr|stdout)$",
+  "title": "A sandbox setting that cannot be read: sxh does not start, and says why",
+  "note": "Claude Code 2.1.358 drops `\"sandbox\": {\"enabled\": \"x\"}` and runs. sxh refuses to start (a dropped sandbox setting would run commands outside the sandbox the file asks for: a safety property, kept) and prints the reason (cmd/sxh/startfailure.go, internal/config/sandboxsettings.go; TestStartFailureNamesTheDaemonsReason, TestSandboxSettingThatCannotBeReadSaysWhy).",
+  "location": "internal/config/sandboxsettings.go"
+ },
+ {
+  "id": "b-plan-autocheck",
+  "class": "b",
+  "run": "^oddsettings/mode-plan",
+  "field": "^stderr$",
+  "title": "Plan mode under -p: sxh asks its own auto mode check",
+  "note": "Claude Code decides without a request that the session cannot be checked (\"Auto mode can't check actions in this session. Its safety check runs on the server…\"); sxh's check is a model request of its own (PERM-10, PERM-25), which the stub does not answer.",
+  "location": "internal/permissions, cmd/sxh/headless_cc.go uncheckedError"
+ },
+ {
+  "id": "b-stricter-bash",
+  "class": "b",
+  "run": "^oddkinds/(comment|empty|here-string|heredoc|unterminated)",
+  "field": "tool_calls\\.",
+  "title": "An empty command, a comment alone, a here-string, a here-document and an open quote: Claude Code runs them without a rule, sxh asks",
+  "note": "sxh is stricter (its shell parser does not read a here-string; an empty command names nothing a rule could match): recorded in docs/cc-parity/knowledge/15-headless-and-sdk.md, left (TestReadOnlyShellKind).",
+  "location": "internal/permissions/shell.go"
+ },
+ {
+  "id": "b-budget-price",
+  "class": "b",
+  "run": "^oddcli/budget-tiny",
+  "field": "^(exit_code|stderr)$",
+  "title": "--max-budget-usd needs a configured price",
+  "note": "Owner decision (differences-from-cc.md, \"--max-budget-usd needs a configured price\"): sxh warns that the budget cannot be enforced and runs; Claude Code prices the model and stops with exit code 1.",
+  "location": "cmd/sxh"
+ },
+ {
+  "id": "b-claude-folder-write",
+  "class": "b",
+  "run": "^oddedit2\\.",
+  "field": "tool_calls\\.",
+  "title": "A Write to .claude/settings.json runs in sxh",
+  "note": "Owner decision TOOL-74: .sxh plays the part of .claude; .claude itself is not a protected folder in sxh, so the call is not refused.",
+  "location": "internal/permissions"
+ },
+ {
   "id": "b-daemon",
   "field": "^stderr$",
   "class": "b",
   "title": "sxh-daemon notices on stderr",
+  "cc": "^$",
   "sxh": "^Starting <product>-daemon…(\\nError in hook callback .*)?(\\n<product>: \\d+ (agents?|process(es)?)( and \\d+ agents?)? keeps? running.*)?$",
-  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail).",
+  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail). Only when Claude Code wrote nothing: beside a text both print the comparer drops the line (withoutDaemonStart), and any other text of Claude Code is a difference of its own (second round, 2026-12-28: this entry hid the unknown-model warnings of oddcli/model-odd*).",
   "location": "cmd/sxh"
  },
  {

@@ -89,19 +89,16 @@ func (m *Model) Search(q string) int {
 	return len(m.search.matches)
 }
 
-// placeSearch moves to the first match at or after the top of the view.
+// placeSearch moves to the last match, wherever the view stands (Claude
+// Code 2.1.358, live: a search of 12 matches opens on "12 of 12" from
+// the end, from the top and from three pages up; n then wraps to the
+// first). sxh took the first match at or after the top of the view.
 func (m *Model) placeSearch() {
 	m.search.place = false
 	if len(m.search.matches) == 0 {
 		return
 	}
-	top := m.viewTop()
-	for i, mt := range m.search.matches {
-		if !(pos{mt.i, mt.off}).before(top) {
-			m.search.cur = i
-			break
-		}
-	}
+	m.search.cur = len(m.search.matches) - 1
 	m.showMatch()
 }
 

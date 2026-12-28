@@ -356,3 +356,37 @@ func TestDispatchFailedRestores(t *testing.T) {
 		t.Fatalf("ctrl+y: %q", h.Input())
 	}
 }
+
+// A slash command typed as a reply that is not one of the view's own
+// is the session's (Claude Code 2.1.358 types the reply into the
+// session, live 2026-12-28): it is sent as a "command" reply and the
+// row reads it. Without the daemon's feature the view refuses it.
+func TestPeekReplySlashCommandGoesToTheSession(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CanCommand: true, CameFrom: "a"})
+	h.SetOverview(entries(), "", t0, false)
+	key(h, e, "space")
+	h.SetPeek(PeekData{SessionID: "a"})
+	typeIn(h, e, "/effort low")
+	m, ok := key(h, e, "enter").(ReplyIntent)
+	if !ok || m.Mode != "command" || m.Text != "/effort low" || m.SessionID != "a" {
+		t.Fatalf("enter: %#v", m)
+	}
+	if h.Reply() != "" {
+		t.Fatalf("reply kept: %q", h.Reply())
+	}
+	if out := plain(h.View(e, 100, 24)); !strings.Contains(out, "/effort low") || strings.Contains(out, "unknown hub command") {
+		t.Fatalf("the row does not read the command:\n%s", out)
+	}
+	old := New(Options{CanSubmit: true, CameFrom: "a"})
+	old.SetOverview(entries(), "", t0, false)
+	key(old, e, "space")
+	old.SetPeek(PeekData{SessionID: "a"})
+	typeIn(old, e, "/effort low")
+	if m := key(old, e, "enter"); m != nil {
+		t.Fatalf("without hub_commands: %#v", m)
+	}
+	if out := plain(old.View(e, 100, 24)); !strings.Contains(out, "unknown hub command /effort") {
+		t.Fatalf("no refusal:\n%s", out)
+	}
+}

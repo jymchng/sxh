@@ -1,3 +1,4 @@
+ calc.py
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  1  def div(a, b):
  2      return a / b
@@ -8,7 +9,6 @@
  7 +        raise ZeroDivisionError("mod by zero")
  8 +    return a % b
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
-
  Do you want to make this edit to calc.py?
  ❯ 1. Yes
    2. Yes, and switch to accept edits (auto-approve file
@@ -16,5 +16,5 @@
       (shift+tab)
    3. Yes, allow all edits during this session
    4. No
- ↑ 3 more lines
+ ↑ 2 more lines
  tab to amend · esc to cancel

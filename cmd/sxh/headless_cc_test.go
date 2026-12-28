@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -525,15 +526,29 @@ func TestResultToolCalls351(t *testing.T) {
 	if c.toolCallCounts() != nil {
 		t.Fatal("tool_calls without a refusal")
 	}
-	for _, x := range []struct{ id, name string }{{"a", "Bash"}, {"b", "Bash"}, {"c", "Read"}, {"d", "Bash"}} {
-		c.calls[x.id] = ccCall{name: x.name}
+	// A Bash call counts by its command (OWN-122, live 2.1.358,
+	// oddkinds): "e" only reads, refused or not.
+	for _, x := range []struct{ id, name, cmd string }{{"a", "Bash", "rm x"}, {"b", "Bash", "echo $HOME"}, {"c", "Read", ""}, {"d", "Bash", "touch f"}, {"e", "Bash", "ls /etc"}} {
+		c.calls[x.id] = ccCall{name: x.name, input: json.RawMessage(`{"command":` + strconv.Quote(x.cmd) + `}`)}
 		c.mainCalls = append(c.mainCalls, x.id)
 	}
-	c.denied["a"], c.denied["d"] = true, true
-	c.denials = []ccDenial{{ToolUseID: "a"}, {ToolUseID: "d"}}
+	c.denied["a"], c.denied["d"], c.denied["e"] = true, true, true
+	c.denials = []ccDenial{{ToolUseID: "a"}, {ToolUseID: "d"}, {ToolUseID: "e"}}
 	b, _ := json.Marshal(c.toolCallCounts())
-	if want := `{"refused":{"read_only":0,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
+	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
+	}
+	// A call of a tool the session does not have may change (live,
+	// oddsettings/deny-read: Read under a deny rule).
+	if !noSuchTool("<tool_use_error>Error: No such tool available: Read. Read is disabled for this session.</tool_use_error>") || noSuchTool("1\talpha") {
+		t.Fatal("noSuchTool")
+	}
+	call := c.calls["c"]
+	call.missing = true
+	c.calls["c"] = call
+	b, _ = json.Marshal(c.toolCallCounts())
+	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":0,"sent":0,"may_change":2}}`; string(b) != want {
+		t.Fatalf("tool_calls with a missing tool = %s, want %s", b, want)
 	}
 }
 
@@ -611,6 +626,18 @@ func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 	if msg["served_by_anthropic"] != true || msg["analytics_disabled"] != true {
 		t.Errorf("served_by_anthropic/analytics_disabled: %v", msg)
 	}
+	// written_at: in the stream, not in the array of json --verbose
+	// (OWN-122, live 2.1.358, oddcli/verbose-json).
+	if _, ok := msg["written_at"]; !ok {
+		t.Error("stream-json init without written_at")
+	}
+	r.format = formatJSON
+	arr := map[string]any{}
+	r.initPlaces(context.Background(), arr, ws)
+	if _, ok := arr["written_at"]; ok {
+		t.Error("json --verbose init with written_at")
+	}
+	r.format = formatStreamJSON
 	// The SDK protocol's capabilities sxh honours (headless_sdk.go).
 	if c, _ := msg["capabilities"].([]string); strings.Join(c, ",") != strings.Join(sdkCapabilities, ",") || !containsString(c, "interrupt_receipt_v1") {
 		t.Errorf("capabilities = %#v, want %v", msg["capabilities"], sdkCapabilities)

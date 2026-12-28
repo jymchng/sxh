@@ -1,0 +1,32 @@
+› Message from @alice: hello from alice (ctrl+o to expand)
+
+● got the message
+
+✻ Crunched for 8s · done 4:06 PM
+
+› Message from @alice: a message without a summary (ctrl+o to expand)
+
+● done.
+
+✻ Worked for 0s · done 4:10 PM
+
+∷ A process claiming the address uds:/tmp/cc-socks/162997.sock asked to be told when this session is next idle —
+  it will get one automated status notice; a one-line status detail is included only if that address is
+  registered to the same process in the session registry (a same-user process can register itself).
+
+(ctrl+o, the detailed view)
+
+@ alice❯
+  hello from alice
+
+                                                                                               04:06 PM claude-opus-5-6
+● got the message
+
+✻ Crunched for 8s · done 4:06 PM
+
+@ alice❯
+  a message without a summary
+  second line of it
+
+                                                                                               04:10 PM claude-opus-5-6
+● done.

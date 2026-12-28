@@ -59,7 +59,7 @@ func Compare(cc, sx *Shape) []Diff {
 	c.where = "output"
 	if cc.ExitCode != nil || sx.ExitCode != nil {
 		c.walk("exit_code", jsonValue(cc.ExitCode), jsonValue(sx.ExitCode))
-		c.walk("stderr", cc.Stderr, sx.Stderr)
+		c.walk("stderr", cc.Stderr, withoutDaemonStart(cc.Stderr, sx.Stderr))
 		c.stdout(cc.Stdout, sx.Stdout)
 	}
 	c.where = "screen"
@@ -660,4 +660,26 @@ func Classify(ds []Diff, known []*Known) []Diff {
 		}
 	}
 	return ds
+}
+
+// daemonStartLine is what sxh writes to stderr when it starts its
+// daemon for the run (Claude Code has none to start).
+const daemonStartLine = "Starting <product>-daemon…"
+
+// withoutDaemonStart is sxh's stderr without daemonStartLine when that
+// makes it Claude Code's stderr: a warning both print is then not
+// reported as a difference because of that line. Any other text stays
+// whole, for tests/parity/known.json to classify.
+func withoutDaemonStart(cc, sx string) string {
+	lines := strings.Split(sx, "\n")
+	kept := lines[:0:0]
+	for _, l := range lines {
+		if l != daemonStartLine {
+			kept = append(kept, l)
+		}
+	}
+	if cc != "" && strings.Join(kept, "\n") == cc {
+		return cc
+	}
+	return sx
 }

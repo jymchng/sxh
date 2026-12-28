@@ -152,7 +152,18 @@ func (d *Dialog) view() TabView {
 	return d.tabs[d.hdr.Index].View
 }
 
-func (d *Dialog) ID() string                   { return ID }
+func (d *Dialog) ID() string { return ID }
+
+// AgainWord: with the focus in the search field ("esc to go back") or
+// text in it ("esc to clear"), Claude Code 2.1.358 reads "ctrl+c again
+// to close" and the second press closes Settings (live).
+func (d *Dialog) AgainWord() (string, bool) {
+	if v, ok := d.view().(*Settings); ok && v.sub == nil && v.focus == inSearch {
+		return "close", true
+	}
+	return "", false
+}
+
 func (d *Dialog) Placement() dialogs.Placement { return dialogs.Pane }
 func (d *Dialog) Modal() bool                  { return true }
 func (d *Dialog) Contexts() []keymap.Context   { return []keymap.Context{Context} }
@@ -889,6 +900,9 @@ func (s *Settings) Height(env dialogs.Env, w int) int {
 	for i, r := range fl {
 		h += len(s.rowLines(env, r, i == s.cur, s.focus == inList, w, nw))
 	}
+	if s.focusNote() != "" {
+		h += 2
+	}
 	return h
 }
 
@@ -945,7 +959,8 @@ func fieldW(rows []Setting, w int) int {
 // field wraps inside it (the continuation indented 2 more) and the
 // value stays on the first line, cut with … at the modal's edge; in a
 // narrow window the name is on its own lines and the value under it,
-// indented 6, nothing cut. A fixed setting's note is its last line.
+// indented 6, nothing cut. A fixed setting's note is not drawn here
+// (see focusNote).
 func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w, nw int) []string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
@@ -957,7 +972,7 @@ func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w,
 	}
 	tok := theme.Text
 	switch {
-	case r.Locked != "":
+	case r.Locked != "" || r.Note != "":
 		tok = theme.Subtle
 	case cursor && focused:
 		tok = theme.Suggestion
@@ -973,7 +988,7 @@ func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w,
 	value := func(room int) string {
 		v := kit.Clean(r.Shown())
 		if r.Note != "" {
-			// A fixed value is dim; the label keeps its colour.
+			// A fixed value is dim, as its name is.
 			return th.Render(theme.Subtle, term.Truncate(v, room))
 		}
 		switch {
@@ -1018,10 +1033,24 @@ func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w,
 			out = append(out, "      "+paint(l))
 		}
 	}
-	if r.Note != "" {
-		out = append(out, "    "+kit.Dim(env, term.Truncate(kit.Clean(r.Note), max(w-4, 1))))
-	}
 	return out
+}
+
+// focusNote is the note of the focused setting, "" when it has none or
+// the list has no focus. Claude Code 2.1.358 (live, OWN-122, Opus 5.6):
+// `Thinking can't be turned off for Opus 5.6` is not a row under
+// Thinking mode: it stands above the key row, an empty row before and
+// after it, only while that setting is focused; the setting's name and
+// value are dim. sxh drew it under the setting all the time.
+func (s *Settings) focusNote() string {
+	if s.sub != nil || s.focus != inList {
+		return ""
+	}
+	r, ok := s.focused()
+	if !ok {
+		return ""
+	}
+	return kit.Clean(r.Note)
 }
 
 func (s *Settings) subLines(env dialogs.Env, w int) []string {
@@ -1128,6 +1157,17 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 	if room <= 0 {
 		return out[:max(min(h, len(out)), 0)]
 	}
+	if note := s.focusNote(); note != "" && room > 3 {
+		// Two rows of the list go to the focused setting's note.
+		list := s.listLines(env, fl, w, room-2)
+		return append(append(out, list...), "", "  "+kit.Dim(env, term.Truncate(note, max(w-2, 1))))
+	}
+	return append(out, s.listLines(env, fl, w, room)...)
+}
+
+// listLines are the settings in room rows.
+func (s *Settings) listLines(env dialogs.Env, fl []Setting, w, room int) []string {
+	var out []string
 	if len(fl) == 0 {
 		// Claude Code 2.1.346 (live): `No settings match "acw"` at the
 		// list's margin, the query cut with … to the width less 7.

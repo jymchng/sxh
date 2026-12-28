@@ -275,6 +275,15 @@ func init() {
 				st.clearedHeld[m.s.ID()] = old
 			}
 			if r.opts.clear {
+				// /rewind's first row offers the session that was left.
+				if st := feature[rewindPrevious](m, "rewind.previous"); old != "" {
+					if st.of == nil {
+						st.of = map[string]string{}
+					}
+					st.of[m.s.ID()] = old
+				}
+			}
+			if r.opts.clear {
 				// Claude Code records /clear in the new session: "❯ /clear"
 				// heads it, and the model reads the command (2.1.341).
 				// Its SessionStart hooks run first, at once (source

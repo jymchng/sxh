@@ -382,7 +382,7 @@ func TestNotifyWhenIdle(t *testing.T) {
 			calls(sendTool("n1", map[string]any{"to": "bee", "text": "job-123", "notify_when_idle": true})), text("delegated"),
 		}},
 		{Name: "b", Match: "job-123", Steps: []fake.ScriptStep{text("job finished fine")}},
-		{Name: "a-notice", Match: `is idle \(last turn`, Steps: []fake.ScriptStep{text("good")}},
+		{Name: "a-notice", Match: `Cross-session idle notice`, Steps: []fake.ScriptStep{text("good")}},
 	}})
 	a := h.session("ay", "controller")
 	b := h.session("bee", "controller")
@@ -393,7 +393,7 @@ func TestNotifyWhenIdle(t *testing.T) {
 	h.eventually("a gets the idle notice", func() bool { return len(h.d.Fake().RequestsFor("a-notice")) == 1 })
 	nr := h.req("a-notice", 0)
 	last := nr.Messages[len(nr.Messages)-1].Text()
-	if !strings.Contains(last, "@bee is idle (last turn completed): job finished fine") || !strings.Contains(last, "<cross-session-message from=") {
+	if !strings.Contains(last, `[Cross-session idle notice] "bee", which you asked to be notified about, is idle now — it finished a turn at `) || !strings.Contains(last, "Its harness reports: «job finished fine».") || !strings.Contains(last, "<cross-session-message from=") {
 		t.Fatalf("notice framing %q", last)
 	}
 	// b shows who asked.

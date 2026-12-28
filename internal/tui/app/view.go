@@ -158,7 +158,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 				}
 			}
 		}
-		paneLines := pane.View(env, w, ph)
+		paneLines := m.againRows(pane, pane.View(env, w, ph))
 		bottom = append(bottom, paneLines...)
 		if warning != "" {
 			bottom = append(bottom, warning)
@@ -495,7 +495,7 @@ func (m *Model) StatusCtx() statusline.Ctx { return m.statusCtx() }
 // implements Cursor places the terminal cursor.
 func (m *Model) screenView(d dialogs.Dialog, w, h int) ([]string, *[2]int) {
 	env := m.env()
-	lines := layout.Fit(d.View(env, w, h), w, h)
+	lines := layout.Fit(m.againRows(d, d.View(env, w, h)), w, h)
 	if c, ok := d.(interface {
 		Cursor(env dialogs.Env, w, h int) (x, y int, ok bool)
 	}); ok {
@@ -560,7 +560,38 @@ func (m *Model) paneLive(w int) []string {
 	for len(live) > 0 && live[len(live)-1] == "" {
 		live = live[:len(live)-1]
 	}
+	if len(live) == 0 && m.requestPaneOnTop() {
+		// A request of the turn (a permission prompt, a question) keeps
+		// one empty row above its rule (Claude Code 2.1.358, live: Bash
+		// and Write prompts and AskUserQuestion over a conversation
+		// longer than the screen; /model there has none).
+		live = []string{""}
+	}
 	return live
+}
+
+// requestPaneOnTop reports that the top pane is a request of the
+// session waiting for the user (not a dialog opened over one).
+func (m *Model) requestPaneOnTop() bool {
+	if m.s == nil || m.paneRequestWaiting() {
+		return false
+	}
+	d := m.dlg.Top()
+	if d == nil || d.Placement() != dialogs.Pane {
+		return false
+	}
+	id := d.ID()
+	for _, a := range m.s.PendingApprovals() {
+		if dialogs.PermissionID(a.ID) == id {
+			return true
+		}
+	}
+	for _, in := range state.PendingInteractions(m.s) {
+		if dialogs.QuestionID(in.ID) == id {
+			return true
+		}
+	}
+	return false
 }
 
 // paneRequestWaiting reports a pane (a permission request, a question)

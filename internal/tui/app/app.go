@@ -53,6 +53,9 @@ type WorktreeInfo struct {
 
 // Options configure the root model.
 type Options struct {
+	// ModeFromFlag: the launch named the permission mode
+	// (--permission-mode), so the session's mode is not the default.
+	ModeFromFlag bool
 	// SafeMode: a safe-mode session (--safe-mode): only a managed
 	// status line shows, and /statusline, /theme and /keybindings say
 	// what is off.
@@ -119,6 +122,10 @@ type Options struct {
 	// agents`, HUB-27): hubs never list it, as Claude Code's agents view
 	// has no session of its own; RemoveHubHolder deletes it at exit.
 	HubHolder string
+	// HubModeGiven: the launch named a permission mode (`sxh agents
+	// --permission-mode plan`). A plain `sxh agents` shows none in its
+	// footer, as Claude Code 2.1.358's (live).
+	HubModeGiven bool
 	// HubOverview is the session.overview the launch asked for before
 	// the screen started (`sxh agents`): the root hub's first rows.
 	HubOverview *HubOverview
@@ -383,7 +390,27 @@ func (m *Model) menuItems() []composer.MenuItem {
 
 // env is the dialog environment.
 func (m *Model) env() dialogs.Env {
-	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks}
+	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks, Rows: m.h, ShiftEnter: m.shiftEnterNative()}
+}
+
+// shiftEnterTerminals send Shift+Enter by themselves, as Claude Code
+// 2.1.358's shortcuts have it (live; Windows Terminal, native for
+// /terminal-setup, keeps the backslash hint).
+var shiftEnterTerminals = map[string]bool{"ghostty": true, "kitty": true, "iTerm.app": true, "WezTerm": true, "WarpTerminal": true}
+
+type shiftEnterUI struct {
+	known, native bool
+}
+
+// shiftEnterNative reports a terminal of shiftEnterTerminals (looked up
+// once).
+func (m *Model) shiftEnterNative() bool {
+	st := feature[shiftEnterUI](m, "shift_enter")
+	if !st.known {
+		st.known = true
+		st.native = shiftEnterTerminals[detectTerminal(func(k string) string { v, _ := m.getenv(k); return v })]
+	}
+	return st.native
 }
 
 // Push opens a dialog.

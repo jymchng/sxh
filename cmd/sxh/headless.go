@@ -158,6 +158,21 @@ func checkPromptTool(ctx context.Context, link daemonlink.Link, sid, name string
 
 // printInput is the prompt of a print-mode run: the prompt argument,
 // and piped stdin (Claude Code: the argument, a newline, then stdin). done is set when stdin cannot be used.
+// sayKeyHelperFailed prints Claude Code's stderr line about an
+// apiKeyHelper that failed (2.1.358, live: "apiKeyHelper failed: exited
+// 3: <its stderr>"; the run goes on with the environment's key), once a
+// run.
+func (r headlessRun) sayKeyHelperFailed(e state.Event) {
+	var p struct {
+		Message string `json:"message"`
+	}
+	if r.keyHelperTold == nil || *r.keyHelperTold || e.Decode(&p) != nil || p.Message == "" {
+		return
+	}
+	*r.keyHelperTold = true
+	fmt.Fprintln(r.errw, "apiKeyHelper failed: "+term.Sanitize(p.Message, term.Inline))
+}
+
 func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code int, done bool) {
 	prompt = strings.Join(o.args, " ")
 	if o.inputFormat != formatStreamJSON && !isatty.IsTerminal(in.Fd()) {
@@ -377,7 +392,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool),
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool), keyHelperTold: new(bool),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -434,12 +449,14 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 }
 
 type headlessRun struct {
-	link   daemonlink.Link
-	caps   daemonlink.Capabilities
-	sid    string
-	out    io.Writer
-	errw   io.Writer
-	format string // text (""), json or stream-json
+	link daemonlink.Link
+	caps daemonlink.Capabilities
+	sid  string
+	out  io.Writer
+	errw io.Writer
+	// keyHelperTold: the apiKeyHelper's failure was printed.
+	keyHelperTold *bool
+	format        string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
 	// budgetWarned: stderr said that --max-budget-usd cannot count the
@@ -1049,6 +1066,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if e.Type == "session.transcript_health" {
 					r.sayUnsaved(e.Payload)
+				}
+				if e.Type == "provider.key_helper_failed" {
+					r.sayKeyHelperFailed(e)
 				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
@@ -1917,7 +1937,7 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 // session; found by the D349-12/D349-24 probes of 2026-12-17).
 func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
 	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession, sessionID: o.sessionID,
 		print:       true, // -c with nothing to continue starts a session; --resume's errors (OWN-122)
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }

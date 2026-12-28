@@ -28,7 +28,7 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 		return backgroundStartFailed(ctx, link, caps, o, workspace, stdout, stderr)
 	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate, untrustedOK: o.ignoreTrust}
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate, untrustedOK: o.ignoreTrust, sessionID: o.sessionID}
 	if sel.resume && sel.id == "" {
 		fmt.Fprintln(stderr, "Error: --bg with --resume needs a session ID: `sxh --bg --resume <session-id> '<task>'`.")
 		return exitError
