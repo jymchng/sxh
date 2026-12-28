@@ -59,3 +59,44 @@ func TestSummaryAfterAWakeUpCountsTheWait(t *testing.T) {
 		t.Fatalf("a typed prompt counts its own turn:\n%s", scr)
 	}
 }
+
+// TestSummaryAfterTwoWakeUps: two background agents that end in two
+// wake-up turns. The first wake-up turn still waits for the other agent
+// and says so; the row after the second counts from the first turn's
+// start (Claude Code 2.1.358, live: agents of 0 s and 9 s, `Waiting for 2
+// background agents to finish`, `Waiting for 1 background agent to
+// finish`, then `Worked for 10s`).
+func TestSummaryAfterTwoWakeUps(t *testing.T) {
+	m, f := finishedTurn(t)
+	for _, id := range []string{"a", "b"} {
+		f.call("T1", "k"+id, "Agent", map[string]any{"description": "Agent " + id, "run_in_background": true})
+		f.durable("subagent.started", map[string]any{"child_session_id": "ch" + id, "call_id": "k" + id, "turn_id": "T1", "description": "Agent " + id, "background": true})
+	}
+	f.tick(time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	wake := func(id string) {
+		f.seq++
+		at := f.at
+		f.apply(state.Event{
+			Envelope: events.Envelope{Type: "turn.started", Sequence: f.seq, Payload: mustJSON(f.t, map[string]any{"turn_id": id})},
+			Turn: &state.Turn{ID: id, SessionID: "S1", Input: "x", Status: state.TurnRunning, StartedAt: &at, CreatedAt: at, UpdatedAt: at,
+				Metadata: map[string]string{"trigger": "task_notification", "source": "subagent"}},
+		})
+		f.assistant(id, "Noted "+id+".")
+		f.tick(time.Second)
+		f.finish(id, state.TurnCompleted, "")
+	}
+	f.tick(2 * time.Second)
+	f.sync(f.durable("subagent.completed", map[string]any{"child_session_id": "cha", "status": "completed"}))
+	wake("T2")
+	f.tick(7 * time.Second)
+	f.sync(f.durable("subagent.completed", map[string]any{"child_session_id": "chb", "status": "completed"}))
+	wake("T3")
+	scr := screenText(m, f.s, 100, 30, opts())
+	if !strings.Contains(scr, "Waiting for 2 background agents to finish") || !strings.Contains(scr, "Waiting for 1 background agent to finish") {
+		t.Fatalf("the two waits:\n%s", scr)
+	}
+	if strings.Count(scr, " · done ") != 1 || !strings.Contains(scr, " for 12s · done ") {
+		t.Fatalf("one time row, 1+2+1+7+1 s:\n%s", scr)
+	}
+}
