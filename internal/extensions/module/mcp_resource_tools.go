@@ -2,8 +2,13 @@ package extmodule
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -207,22 +212,76 @@ func (t *readResourceTool) Execute(ctx context.Context, input json.RawMessage) (
 		if ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
+		// The server's own words (Claude Code 2.1.358, live:
+		// "Resource not found: mem://none").
+		var rpc *mcp.RPCError
+		if errors.As(err, &rpc) && rpc.Message != "" {
+			return tools.Result{Output: rpc.Message, IsError: true}, nil
+		}
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 	type content struct {
-		URI      string `json:"uri"`
-		MimeType string `json:"mimeType,omitempty"`
-		Text     string `json:"text,omitempty"`
-		Blob     string `json:"blob,omitempty"`
+		URI         string `json:"uri"`
+		MimeType    string `json:"mimeType,omitempty"`
+		BlobSavedTo string `json:"blobSavedTo,omitempty"`
+		Text        string `json:"text,omitempty"`
+		Blob        string `json:"blob,omitempty"`
 	}
 	out := struct {
 		Contents []content `json:"contents"`
 	}{Contents: []content{}}
+	dir := ""
+	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" && t.m.app != nil {
+		dir = t.m.app.ToolResultsDir(cc.SessionID)
+	}
 	for _, c := range contents {
+		if c.Blob != "" {
+			// A binary content goes to a file of the session's
+			// tool-results folder and the model gets its path (Claude
+			// Code 2.1.358, live, capture cc-2.1.358/extensions-runtime,
+			// case mc1). Without a folder the content stays as it is.
+			if raw, err := base64.StdEncoding.DecodeString(c.Blob); err == nil {
+				if path := saveMCPResource(raw, c.MimeType, dir); path != "" {
+					out.Contents = append(out.Contents, content{URI: c.URI, MimeType: c.MimeType, BlobSavedTo: path,
+						Text: fmt.Sprintf("[Resource from %s at %s] Binary content (%s, %d bytes) saved to %s", in.Server, c.URI, c.MimeType, len(raw), path)})
+					continue
+				}
+			}
+		}
 		out.Contents = append(out.Contents, content{URI: c.URI, MimeType: c.MimeType, Text: c.Text, Blob: c.Blob})
 	}
 	b, _ := json.Marshal(out)
 	return tools.Result{Output: string(b)}, nil
+}
+
+// saveMCPResource writes a resource's binary content to
+// dir/mcp-resource-<id>.<ext> and returns the path; "" when it cannot.
+// The ending follows the content's type (seen live: png for image/png;
+// the others are the usual ones, "bin" for an unknown type).
+func saveMCPResource(raw []byte, mimeType, dir string) string {
+	if dir == "" {
+		return ""
+	}
+	ext := map[string]string{
+		"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg",
+		"application/pdf": "pdf", "application/json": "json", "application/zip": "zip", "text/plain": "txt",
+		"audio/mpeg": "mp3", "audio/wav": "wav", "video/mp4": "mp4",
+	}[strings.ToLower(strings.TrimSpace(strings.SplitN(mimeType, ";", 2)[0]))]
+	if ext == "" {
+		ext = "bin"
+	}
+	const letters = "abcdefghijklmnopqrstuvwxyz"
+	var rnd [12]byte
+	_, _ = rand.Read(rnd[:])
+	id := make([]byte, len(rnd))
+	for i, b := range rnd {
+		id[i] = letters[int(b)%len(letters)]
+	}
+	path := filepath.Join(dir, "mcp-resource-"+string(id)+"."+ext)
+	if os.MkdirAll(dir, 0o700) != nil || os.WriteFile(path, raw, 0o600) != nil {
+		return ""
+	}
+	return path
 }
 
 // metaRequiresUserInteraction is the _meta key of an MCP tool that
