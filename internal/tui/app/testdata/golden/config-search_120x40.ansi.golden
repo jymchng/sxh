@@ -27,14 +27,14 @@
 
   [38;5;153m⌕[m mo[7m [m
 
-  [38;5;248m❯[m Model                                       gpt-6-luna[38;5;248m ›[m
-    Motion                                      full
-    Mouse                                       off
-    Reduce motion                               off
-    Thinking mode                               on
-    Default permission mode                     Auto (default)
-    Use auto mode during plan                   on
-    Editor mode                                 normal
-    Project instructions · cc-plugin-agents-md  claude-md-or-agents-md[38;5;248m ›[m
+  [38;5;248m❯[m Model                                       [38;5;248mgpt-6-luna ›[m
+    Motion                                      [38;5;248mfull[m
+    Mouse                                       [38;5;248moff[m
+    Reduce motion                               [38;5;248moff[m
+    Thinking mode                               [38;5;248mon[m
+    Default permission mode                     [38;5;248mAuto (default)[m
+    Use auto mode during plan                   [38;5;248mon[m
+    Editor mode                                 [38;5;248mnormal[m
+    Project instructions · cc-plugin-agents-md  [38;5;248mclaude-md-or-agents-md ›[m
 
   [38;5;248m↓ to navigate · ↑ to switch tabs · esc to clear[m
