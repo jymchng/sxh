@@ -40,6 +40,12 @@ var allowedEnv = map[string]bool{
 	"SSH_AUTH_SOCK": true, "DISPLAY": true, "WAYLAND_DISPLAY": true, "XDG_RUNTIME_DIR": true,
 	// Cloud and cluster selection (names, not credentials)
 	"AWS_PROFILE": true, "AWS_REGION": true, "AWS_DEFAULT_REGION": true, "KUBECONFIG": true,
+	// MCP limits and tool search of the run (Claude Code reads them from
+	// the environment of each `claude`): the session's servers and tools
+	// follow the shell `sxh` was started from (extensions module,
+	// mcp_session_env.go). They come from that shell only: a settings
+	// file's "env" is not a launch environment.
+	"MCP_TIMEOUT": true, "MCP_TOOL_TIMEOUT": true, "ENABLE_TOOL_SEARCH": true,
 }
 
 var allowedEnvPrefixes = []string{"LC_"}

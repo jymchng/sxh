@@ -242,7 +242,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 			// will (Claude Code 2.1.358, live, capture
 			// cc-2.1.358/extensions-runtime, case mc4: `-p
 			// '/mcp__srv__greet Bob'` runs the prompt in a new process).
-			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeout()+time.Second, printListWait))
+			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeoutOf(snap.key)+time.Second, printListWait))
 			m.connectAll(wctx, snap)
 			cancel()
 		} else {

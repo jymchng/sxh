@@ -77,3 +77,32 @@ func TestCallTimeoutText(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestPoolLimitsOfAKey: a workspace key with its own bounds (a session
+// whose shell set MCP_TIMEOUT and MCP_TOOL_TIMEOUT) uses them; another
+// key keeps the pool's.
+func TestPoolLimitsOfAKey(t *testing.T) {
+	p := NewPool(PoolOptions{CallTimeout: time.Minute, StartupTimeout: 20 * time.Second})
+	defer p.Close()
+	ws, other := t.TempDir(), t.TempDir()
+	p.SetLimits(ws, 7*time.Second, 1200*time.Millisecond)
+	if got := p.StartupTimeoutOf(ws); got != 7*time.Second {
+		t.Fatalf("startup of the key = %s", got)
+	}
+	if got := p.StartupTimeoutOf(other); got != 20*time.Second {
+		t.Fatalf("startup of another key = %s", got)
+	}
+	cmd, env := mcptest.CommandWith(true, false)
+	p.Register(ws, ServerConfig{Name: "test", Scope: ScopeUser, MCPServer: config.MCPServer{Command: cmd, Env: env}})
+	if got := p.CallTimeoutOf(ws, "test"); got != 1200*time.Millisecond {
+		t.Fatalf("call bound of the key = %s", got)
+	}
+	_, err := p.Call(ctxT(t), CallSpec{Workspace: ws, Server: "test", Tool: "slow", Arguments: json.RawMessage(`{"ms":5000}`)})
+	if err == nil || err.Error() != `MCP server "test" tool "slow" timed out after 1s` {
+		t.Fatalf("err = %v", err)
+	}
+	p.SetLimits(ws, 0, 0)
+	if p.StartupTimeoutOf(ws) != 20*time.Second || p.CallTimeoutOf(ws, "test") != time.Minute {
+		t.Fatal("the key's bounds were not dropped")
+	}
+}

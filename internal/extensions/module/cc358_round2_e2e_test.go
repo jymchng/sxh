@@ -334,3 +334,32 @@ func TestSkillDenyRuleCoversBothNames(t *testing.T) {
 		t.Error("a denied skill's text reached the model")
 	}
 }
+
+// TestMCPLimitsOfTheSessionsShell: MCP_TOOL_TIMEOUT and
+// ENABLE_TOOL_SEARCH of the shell a session was started from (its launch
+// environment) apply to that session, as Claude Code reads them for each
+// run; another session keeps the daemon's.
+func TestMCPLimitsOfTheSessionsShell(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, func(c *config.Config) { c.MCP.ToolSearch = "false" })
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	if _, err := e.c.SessionEnvSet(ctx, sid, map[string]string{"MCP_TOOL_TIMEOUT": "1200", "MCP_TIMEOUT": "9000"}); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__slow", Args: json.RawMessage(`{"ms":6000}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	start := time.Now()
+	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	if got := lastToolResult(reqs[len(reqs)-1]); got != `MCP server "test" tool "slow" timed out after 1s` {
+		t.Fatalf("result = %q", got)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("the call ran %s", time.Since(start))
+	}
+}

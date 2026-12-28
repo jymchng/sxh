@@ -41,6 +41,7 @@ The scratch folder is scrubbed to `/home/user/tmp/parity-ext-area1`.
 | os1 | output styles from files: names, folders, a project's against the user's, broken frontmatter, the built-ins, `--settings` |
 | md1 | a hooks module of a `--plugin-dir` plugin: `prompt.submit`, `classic.PreToolUse` deny, `plugin validate`, a module that does not parse |
 | md2 | `plugin validate` text and `--json` of modules without hooks, with a string left open, in TypeScript; where the load failure is printed |
+| mc8 | `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` set for single runs of one folder: the count of MCP tools in the last request of each run (0: deferred, 17: sent) |
 
 Not seen: the terminal screens of these (`/skills`, `/plugin`, `/mcp`), live
 reload while a session runs, servers that need a sign-in.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/config"
 	"math"
 	"regexp"
 	"slices"
@@ -216,9 +217,10 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrabl
 	if !toolSearchModelSupported(info.Model) {
 		return false
 	}
-	mode, percent, _ := m.cfg.MCP.ToolSearchMode()
+	mc := m.mcpConfigOf(ctx, info.SessionID)
+	mode, percent, _ := mc.ToolSearchMode()
 	declared, known := m.search.declared(info.SessionID)
-	if known && !declared && m.toolSearchUnset() && m.firstPartyProvider(info.ProviderName) {
+	if known && !declared && toolSearchUnset(mc) && m.firstPartyProvider(info.ProviderName) {
 		return false
 	}
 	switch mode {
@@ -245,18 +247,18 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrabl
 // toolSearchOn reports whether tool search is on for a model: the model
 // takes it and the mode is not "off" (ENABLE_TOOL_SEARCH=false). A
 // denied ToolSearch tool is off too: the caller sees no such tool.
-func (m *Module) toolSearchOn(model string) bool {
+func (m *Module) toolSearchOn(ctx context.Context, sessionID, model string) bool {
 	if !toolSearchModelSupported(model) {
 		return false
 	}
-	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	mode, _, _ := m.mcpConfigOf(ctx, sessionID).ToolSearchMode()
 	return mode != "off"
 }
 
 // toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
 // setting chose a tool search mode (Claude Code's Ojt).
-func (m *Module) toolSearchUnset() bool {
-	return strings.TrimSpace(m.cfg.MCP.ToolSearchEnv) == "" && strings.TrimSpace(m.cfg.MCP.ToolSearch) == ""
+func toolSearchUnset(c config.MCP) bool {
+	return strings.TrimSpace(c.ToolSearchEnv) == "" && strings.TrimSpace(c.ToolSearch) == ""
 }
 
 // firstPartyProvider reports whether the provider is the Anthropic API
@@ -317,7 +319,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 			candidates = append(candidates, d)
 		}
 	}
-	if hasSearch && m.toolSearchOn(info.Model) {
+	if hasSearch && m.toolSearchOn(ctx, info.SessionID, info.Model) {
 		// Claude Code offers WaitForMcpServers only when tool search is
 		// off for the model (2.1.346, probed): with it on, a server
 		// that connects late is found through ToolSearch.
@@ -475,7 +477,7 @@ func (m *Module) attachDeferred(_ context.Context, cs *agent.CallState) error {
 	m.search.mu.Unlock()
 	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
 	cs.Request.DeferredTools = defs
-	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	mode, _, _ := m.mcpConfigOf(context.Background(), cs.SessionID).ToolSearchMode()
 	cs.Request.NoToolSearch = mode == "off"
 	return nil
 }
@@ -1089,7 +1091,7 @@ func (m *Module) failedServersNote(ctx context.Context) string {
 		case strings.Contains(low, "permission denied"):
 			code, text = "EACCES", "EACCES: permission denied, posix_spawn '"+e.cfg.Command+"'"
 		case strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timed out"):
-			code, text = "CONNECT_TIMEOUT", fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeout().Milliseconds())
+			code, text = "CONNECT_TIMEOUT", fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeoutOf(snap.key).Milliseconds())
 		}
 		failed = append(failed, e.cfg.Name+" ("+code+"): "+jsString(text))
 	}

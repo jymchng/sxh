@@ -300,7 +300,9 @@ type entry struct {
 // start lazily on first use, reconnect with exponential backoff after a
 // failure, and report every state change through OnChange.
 type Pool struct {
-	opts PoolOptions
+	// limits: workspace key -> [startup, call] bounds (SetLimits).
+	limits sync.Map
+	opts   PoolOptions
 
 	mu      sync.Mutex
 	entries map[poolKey]*entry
@@ -857,8 +859,8 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, mode dialMod
 	p.changed(e)
 
 	began := time.Now()
-	log.debug(fmt.Sprintf("Starting connection with timeout of %dms", p.opts.StartupTimeout.Milliseconds()))
-	startCtx, cancel := context.WithTimeout(ctx, p.opts.StartupTimeout)
+	log.debug(fmt.Sprintf("Starting connection with timeout of %dms", p.StartupTimeoutOf(workspace).Milliseconds()))
+	startCtx, cancel := context.WithTimeout(ctx, p.StartupTimeoutOf(workspace))
 	defer cancel()
 	var auth *authState
 	if cfg.IsHTTP() {
@@ -1435,7 +1437,7 @@ func (p *Pool) callOnce(ctx context.Context, s CallSpec) (res CallResult, c *Cli
 		idle = IdleLimit(cfg)
 	}
 	if timeout <= 0 {
-		timeout = p.opts.CallTimeout
+		timeout = p.callTimeoutFor(s.Workspace)
 	}
 	outer := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -1476,6 +1478,39 @@ func (p *Pool) CallTimeoutOf(workspace, server string) time.Duration {
 // CallTimeout is the configured bound of one call.
 func (p *Pool) CallTimeout() time.Duration { return p.opts.CallTimeout }
 
+// SetLimits gives the servers of one workspace key their own bounds of a
+// connection attempt and of a call (0: the pool's): a session whose
+// shell set MCP_TIMEOUT or MCP_TOOL_TIMEOUT.
+func (p *Pool) SetLimits(workspace string, startup, call time.Duration) {
+	if startup <= 0 && call <= 0 {
+		p.limits.Delete(workspace)
+		return
+	}
+	p.limits.Store(workspace, [2]time.Duration{startup, call})
+}
+
+// StartupTimeoutOf is the bound of one connection attempt of a
+// workspace key's servers.
+func (p *Pool) StartupTimeoutOf(workspace string) time.Duration {
+	if v, ok := p.limits.Load(workspace); ok {
+		if d := v.([2]time.Duration)[0]; d > 0 {
+			return d
+		}
+	}
+	return p.opts.StartupTimeout
+}
+
+// callTimeoutFor is the bound of one call of a workspace key's servers
+// that have no "timeout" of their own.
+func (p *Pool) callTimeoutFor(workspace string) time.Duration {
+	if v, ok := p.limits.Load(workspace); ok {
+		if d := v.([2]time.Duration)[1]; d > 0 {
+			return d
+		}
+	}
+	return p.opts.CallTimeout
+}
+
 // StartupTimeout is the configured bound of one connection attempt
 // (connect, initialize and listing).
 func (p *Pool) StartupTimeout() time.Duration { return p.opts.StartupTimeout }
@@ -1490,7 +1525,7 @@ func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arg
 // entry's "timeout" (milliseconds, at least one second, as in Claude
 // Code).
 func (p *Pool) callTimeoutOf(workspace, server string) time.Duration {
-	timeout := p.opts.CallTimeout
+	timeout := p.callTimeoutFor(workspace)
 	if e := p.entry(workspace, server); e != nil {
 		e.mu.Lock()
 		if ms := e.cfg.TimeoutMS; e.cfg.HasTimeout && ms >= 1000 {
@@ -1546,7 +1581,7 @@ func (p *Pool) onServer(ctx context.Context, workspace, server string, f func(*C
 // call timeout (a call moved to the background runs longer).
 func (p *Pool) CallToolWithin(ctx context.Context, workspace, server, tool string, arguments json.RawMessage, timeout time.Duration) (res CallResult, err error) {
 	if timeout <= 0 {
-		timeout = p.opts.CallTimeout
+		timeout = p.callTimeoutFor(workspace)
 	}
 	err = p.onServer(ctx, workspace, server, func(c *Client) error {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
