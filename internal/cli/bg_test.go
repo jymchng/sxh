@@ -215,6 +215,9 @@ func TestAgentsJSONStatusAndWaitingFor(t *testing.T) {
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingApprovals: 1, Activity: "allow network: example.com"}, "waiting", "sandbox request"},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, ChildrenNeedInput: 1}, "waiting", "worker request"},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true}, "waiting", "input needed"},
+		// A command replied from an agents view waits for a client:
+		// Claude Code's session with the command's panel open.
+		{client.OverviewEntry{Status: "needs_input", PendingCommand: "/effort"}, "waiting", "dialog open"},
 	} {
 		if st, w := jsonStatus(tc.e); st != tc.status || w != tc.waiting {
 			t.Errorf("%+v: got %q %q, want %q %q", tc.e.Status, st, w, tc.status, tc.waiting)

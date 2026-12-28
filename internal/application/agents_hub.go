@@ -158,6 +158,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		AttachedClients: d.connectedClients(s.ID),
 		Model:           s.Config[ConfigModel],
 	}
+	if cmds := session.HubCommands(s.Metadata); len(cmds) > 0 {
+		f.PendingCommand = oneLine(cmds[0], intentMax)
+	}
 	if b, ok := d.latest[s.ID]; ok {
 		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
 		f.TurnErrorCode, f.TurnRetryable = b.ErrorCode, b.Retryable

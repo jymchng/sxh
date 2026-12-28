@@ -254,7 +254,8 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		Effort: m.newSessionEffort(model), Mode: m.s.PermissionMode(),
 		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
 		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
-		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
+		CanCommand: m.gate(gateHubCommands),
+		CanShell:   m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource:   m.gate(string(daemonlink.GateNameSource)),
 		Intent:       m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:     m.gate(string(daemonlink.GateShellTerminal)),
@@ -912,6 +913,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			err = asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
 				var err error
 				switch {
+				case mode == "command":
+					err = queueHubCommand(ctx, link, r.SessionID, r.Text)
+					result = ""
 				case mode == "job":
 					// A reply to a running shell job is its input
 					// (HUB-30), as typed and entered.

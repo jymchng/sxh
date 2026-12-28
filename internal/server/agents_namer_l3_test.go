@@ -276,3 +276,31 @@ func TestOverviewNoticeTurnKeepsTheLastAnswer(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	waitFor(t, "the row reading the notice turn's answer", func() bool { return overviewOf(t, c, sid).Activity == "the job finished" })
 }
+
+// Feature hub_commands: the slash commands in session metadata
+// hub_commands make the session need input, its row reading the oldest,
+// until the metadata is cleared (by the client that runs them).
+func TestOverviewPendingHubCommand(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	var caps struct {
+		Features []string `json:"features"`
+	}
+	if err := c.Do(ctx, "runtime.capabilities", nil, &caps); err != nil || !strings.Contains(strings.Join(caps.Features, " "), "hub_commands") {
+		t.Fatalf("hub_commands not advertised: %v", err)
+	}
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": sid, "metadata": map[string]string{"hub_commands": `["/effort","/model"]`}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e := overviewOf(t, c, sid); e.Status != "needs_input" || e.Activity != "/effort" || e.PendingCommand != "/effort" {
+		t.Fatalf("with commands waiting: status %q activity %q pending %q", e.Status, e.Activity, e.PendingCommand)
+	}
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": sid, "metadata": map[string]string{"hub_commands": ""}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e := overviewOf(t, c, sid); e.Status == "needs_input" || e.PendingCommand != "" {
+		t.Fatalf("after the commands were taken: status %q pending %q", e.Status, e.PendingCommand)
+	}
+}

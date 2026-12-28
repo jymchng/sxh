@@ -64,6 +64,7 @@ const (
 	waitingPermission = "permission prompt"
 	waitingWorker     = "worker request"
 	waitingInput      = "input needed"
+	waitingDialog     = "dialog open"
 	waitingSandbox    = "sandbox request"
 	// sandboxNetworkTool is permissions.SandboxNetworkTool.
 	sandboxNetworkTool = "SandboxNetworkAccess"
@@ -87,6 +88,10 @@ func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 		return "waiting", waitingInput
 	case e.ChildrenNeedInput > 0:
 		return "waiting", waitingWorker
+	case e.Status == "needs_input" && e.PendingCommand != "":
+		// A command replied from an agents view waits for a client, as
+		// Claude Code's session waits with the command's panel open.
+		return "waiting", waitingDialog
 	case e.Status == "needs_input" || e.NeedsInput:
 		return "waiting", waitingInput
 	case e.Status == "running" || e.Status == "queued" || e.Busy:

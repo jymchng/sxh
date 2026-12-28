@@ -154,8 +154,9 @@ type (
 		Command, Args string
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
-	// "queue" (busy, no steering), "submit" (idle) or "shell" (a `!`
-	// reply: the command runs in the session, MSG-18).
+	// "queue" (busy, no steering), "submit" (idle), "shell" (a `!`
+	// reply: the command runs in the session, MSG-18) or "command" (a
+	// slash command of the session, kept until a client opens it).
 	ReplyIntent struct {
 		SessionID, TurnID, Text, Mode string
 		// ShellID names the running shell job a "job" reply is the input
@@ -296,6 +297,9 @@ type Options struct {
 	// CanShell: the daemon runs user shell commands (session.shell), so "!"
 	// starts a shell job.
 	CanShell bool
+	// CanCommand: a slash command typed as a reply is kept for the
+	// session (feature hub_commands) and runs when a client opens it.
+	CanCommand bool
 	// CanWorktree: the daemon isolates a new session in a git worktree
 	// (feature session_background, or session.create_worktree).
 	CanWorktree bool
@@ -2819,6 +2823,15 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	case "fork":
 		return emit(ForkIntent{SessionID: e.SessionID})
+	}
+	if h.o.CanCommand && h.o.CanSubmit {
+		// Any other command is the session's, as in Claude Code 2.1.358
+		// (live): the reply is typed into the session. sxh's commands
+		// run in a client, so it waits for the session to be opened and
+		// the row reads it meanwhile.
+		delete(h.drafts, e.SessionID)
+		e.Activity = text
+		return emit(ReplyIntent{SessionID: e.SessionID, Text: text, Mode: "command"})
 	}
 	h.result = "unknown hub command /" + name + " (use /interrupt, /rename, /archive or /fork)"
 	return nil

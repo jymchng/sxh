@@ -123,6 +123,15 @@ const (
 	// list it while it has no newer turn, and it stays resumable
 	// (session.overview removed).
 	MetaHubRemovedAt = "hub_removed_at"
+	// MetaHubCommands holds the slash commands a user typed as replies
+	// to the session from an agents view (a JSON array of lines, oldest
+	// first; "" when none). Claude Code's background session runs such
+	// a command in its own hidden terminal, where a panel command
+	// leaves it waiting ("dialog open"); sxh's commands run in a
+	// client, so they wait here for the next client that opens the
+	// session, which runs them, and the session needs input meanwhile
+	// (session.overview pending_command).
+	MetaHubCommands = "hub_commands"
 	// NameSourceAuto: the daemon generated the name with the model
 	// (feature session_auto_name), as Claude Code titles a session.
 	NameSourceAuto = "auto"
@@ -281,5 +290,19 @@ func UnmarshalConfig(raw string) map[string]string {
 		return out
 	}
 	_ = json.Unmarshal([]byte(raw), &out)
+	return out
+}
+
+// HubCommands reads MetaHubCommands: the slash commands waiting for a
+// client, oldest first.
+func HubCommands(meta map[string]string) []string {
+	raw := meta[MetaHubCommands]
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	if json.Unmarshal([]byte(raw), &out) != nil {
+		return nil
+	}
 	return out
 }

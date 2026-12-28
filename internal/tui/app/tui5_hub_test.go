@@ -677,3 +677,45 @@ func TestCtrlCTwiceInAMovedSessionShowsItStillRunning(t *testing.T) {
 		t.Fatalf("ctrl+c twice in the agents view did not exit:\n%s", f.screen())
 	}
 }
+
+// Feature hub_commands: a slash command replied from the agents view is
+// kept in the session's metadata, and the client that opens the session
+// takes the commands and runs them as if typed there (Claude Code
+// 2.1.358 types the reply into its background session, where `/effort`
+// or `/model` then runs; live 2026-12-28).
+func TestHubCommandReplyIsKeptAndRunsOnAttach(t *testing.T) {
+	f := hubFixture(t, "hub_commands")
+	f.route(router{
+		"session.get":    okv(map[string]any{"id": "ses-2", "metadata": map[string]string{"hub_commands": `["/status"]`}}),
+		"session.update": okv(map[string]any{"id": "ses-2"}),
+	})
+	f.run(queueCmd(f, "ses-2", "/effort low"), 0)
+	var p struct {
+		SessionID string            `json:"session_id"`
+		Metadata  map[string]string `json:"metadata"`
+	}
+	lastParams(t, f.link, "session.update", &p)
+	if p.SessionID != "ses-2" || p.Metadata["hub_commands"] != `["/status","/effort low"]` {
+		t.Fatalf("kept: %+v", p)
+	}
+	// The client that opens a session holding commands clears them and
+	// runs them.
+	info := f.m.s.Info()
+	info.Metadata = map[string]string{"hub_commands": `["/nosuchcommand-zz"]`}
+	f.m.s.Load(state.Snapshot{Session: info})
+	f.run(f.m.runAttachHooks(), 0)
+	lastParams(t, f.link, "session.update", &p)
+	if p.Metadata["hub_commands"] != "" {
+		t.Fatalf("not cleared: %+v", p)
+	}
+	f.has("Unknown command: /nosuchcommand-zz")
+}
+
+func queueCmd(f *fixture, id, line string) tea.Cmd {
+	return func() tea.Msg {
+		if err := queueHubCommand(f.m.ctx, f.link, id, line); err != nil {
+			f.t.Errorf("queueHubCommand: %v", err)
+		}
+		return nil
+	}
+}
