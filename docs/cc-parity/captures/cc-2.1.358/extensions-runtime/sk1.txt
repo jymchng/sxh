@@ -1,0 +1,69 @@
+$ claude -p 'hi there'
+OK.
+[exit 0]
+$ claude -p '/uskill one two'
+OK.
+[exit 0]
+$ claude -p '/pskill one "two words" three'
+OK.
+[exit 0]
+$ claude -p '/clash'
+OK.
+[exit 0]
+$ claude -p '/nomodel'
+OK.
+[exit 0]
+$ claude -p '/nouser'
+This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "nouser" skill for you.
+[exit 0]
+$ claude -p '/named'
+OK.
+[exit 0]
+$ claude -p '/other-name'
+OK.
+[exit 0]
+$ claude -p '/brokenyaml'
+OK.
+[exit 0]
+$ claude -p '/nofm'
+OK.
+[exit 0]
+$ claude -p '/whenuse'
+OK.
+[exit 0]
+$ claude -p '/inner'
+OK.
+[exit 0]
+$ claude -p '/nested:inner'
+OK.
+[exit 0]
+$ claude -p '/argnames Bob "eat cake" more'
+OK.
+[exit 0]
+$ claude -p '/bang'
+OK.
+[exit 0]
+$ claude -p '/empty'
+OK.
+[exit 0]
+$ claude -p '/pc hello world'
+OK.
+[exit 0]
+$ claude -p '/sub:deep'
+OK.
+[exit 0]
+$ claude -p '/deep'
+OK.
+[exit 0]
+$ claude -p '/sub:more:deeper'
+OK.
+[exit 0]
+$ claude -p '/uc first second'
+OK.
+[exit 0]
+$ claude -p '/noargs extra words'
+OK.
+[exit 0]
+$ claude -p '/nosuchthing'
+OK.
+[exit 0]

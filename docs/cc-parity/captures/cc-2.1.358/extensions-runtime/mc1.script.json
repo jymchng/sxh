@@ -1,0 +1,751 @@
+{
+ "rules": [
+  {
+   "name": "T_ECHO-0",
+   "match": {
+    "prompt": "T_ECHO",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "text": "hello"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ECHO-end",
+   "match": {
+    "prompt": "T_ECHO",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ECHO"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ADD-0",
+   "match": {
+    "prompt": "T_ADD",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": 2,
+       "b": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ADD-end",
+   "match": {
+    "prompt": "T_ADD",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ADD"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_IMAGE-0",
+   "match": {
+    "prompt": "T_IMAGE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__image",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_IMAGE-end",
+   "match": {
+    "prompt": "T_IMAGE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_IMAGE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_FAIL-0",
+   "match": {
+    "prompt": "T_FAIL",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__fail",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_FAIL-end",
+   "match": {
+    "prompt": "T_FAIL",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_FAIL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_BOOM-0",
+   "match": {
+    "prompt": "T_BOOM",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__boom",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_BOOM-end",
+   "match": {
+    "prompt": "T_BOOM",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_BOOM"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LONG-0",
+   "match": {
+    "prompt": "T_LONG",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__long",
+      "input": {
+       "n": 120000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LONG-end",
+   "match": {
+    "prompt": "T_LONG",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_LONG"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_PROGRESS-0",
+   "match": {
+    "prompt": "T_PROGRESS",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__progress",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_PROGRESS-end",
+   "match": {
+    "prompt": "T_PROGRESS",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_PROGRESS"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ASK-0",
+   "match": {
+    "prompt": "T_ASK",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__ask",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ASK-end",
+   "match": {
+    "prompt": "T_ASK",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ASK"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_GROW-0",
+   "match": {
+    "prompt": "T_GROW",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__grow",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_GROW-1",
+   "match": {
+    "prompt": "T_GROW",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__late",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_GROW-end",
+   "match": {
+    "prompt": "T_GROW",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_GROW"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_MIXED-0",
+   "match": {
+    "prompt": "T_MIXED",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__mixed",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_MIXED-end",
+   "match": {
+    "prompt": "T_MIXED",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_MIXED"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_STRUCT-0",
+   "match": {
+    "prompt": "T_STRUCT",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__structured",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_STRUCT-end",
+   "match": {
+    "prompt": "T_STRUCT",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_STRUCT"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_EMPTY-0",
+   "match": {
+    "prompt": "T_EMPTY",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__empty",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_EMPTY-end",
+   "match": {
+    "prompt": "T_EMPTY",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_EMPTY"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ODD-0",
+   "match": {
+    "prompt": "T_ODD",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__odd_name_with_chars",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ODD-end",
+   "match": {
+    "prompt": "T_ODD",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ODD"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_CRASH-0",
+   "match": {
+    "prompt": "T_CRASH",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__crash",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_CRASH-1",
+   "match": {
+    "prompt": "T_CRASH",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "text": "after crash"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_CRASH-end",
+   "match": {
+    "prompt": "T_CRASH",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_CRASH"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_BADARG-0",
+   "match": {
+    "prompt": "T_BADARG",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "wrong": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_BADARG-end",
+   "match": {
+    "prompt": "T_BADARG",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_BADARG"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOTOOL-0",
+   "match": {
+    "prompt": "T_NOTOOL",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__nosuch",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOTOOL-end",
+   "match": {
+    "prompt": "T_NOTOOL",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_NOTOOL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-0",
+   "match": {
+    "prompt": "T_LISTRES",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ListMcpResourcesTool",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-1",
+   "match": {
+    "prompt": "T_LISTRES",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ReadMcpResourceTool",
+      "input": {
+       "server": "srv",
+       "uri": "mem://note"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-2",
+   "match": {
+    "prompt": "T_LISTRES",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ReadMcpResourceTool",
+      "input": {
+       "server": "srv",
+       "uri": "mem://pic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-3",
+   "match": {
+    "prompt": "T_LISTRES",
+    "step": 3,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ReadMcpResourceTool",
+      "input": {
+       "server": "srv",
+       "uri": "mem://none"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-4",
+   "match": {
+    "prompt": "T_LISTRES",
+    "step": 4,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ReadMcpResourceTool",
+      "input": {
+       "server": "nosrv",
+       "uri": "mem://note"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LISTRES-end",
+   "match": {
+    "prompt": "T_LISTRES",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_LISTRES"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_HTTP-0",
+   "match": {
+    "prompt": "T_HTTP",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__web__echo",
+      "input": {
+       "text": "over http"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_HTTP-end",
+   "match": {
+    "prompt": "T_HTTP",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_HTTP"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DESTROY-0",
+   "match": {
+    "prompt": "T_DESTROY",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__destroy",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DESTROY-end",
+   "match": {
+    "prompt": "T_DESTROY",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_DESTROY"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

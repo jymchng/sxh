@@ -1,0 +1,191 @@
+== 1 model=claude-opus-5-6 tools=12 
+[user] hi there
+== 2 model=claude-opus-5-6 tools=12 
+[user] do T_ECHO
+== 3 model=claude-opus-5-6 tools=12 
+[user] do T_ECHO
+[assistant tool_use] mcp__srv__echo {"text": "hello"}
+[user tool_result] [{"text": "echo: hello", "type": "text"}]
+== 4 model=claude-opus-5-6 tools=12 
+[user] do T_ADD
+== 5 model=claude-opus-5-6 tools=12 
+[user] do T_ADD
+[assistant tool_use] mcp__srv__add {"a": 2, "b": 3}
+[user tool_result] [{"text": "5", "type": "text"}]
+== 6 model=claude-opus-5-6 tools=12 
+[user] do T_IMAGE
+== 7 model=claude-opus-5-6 tools=12 
+[user] do T_IMAGE
+[assistant tool_use] mcp__srv__image {}
+[user tool_result] [{"text": "[Image could not be processed: Unable to resize image \u2014 the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy.]", "type": "text"}, {"text": "[Image source: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/67735bea-be1e-47da-83aa-6d769e56e172/tool-results/mcp-srv-blob-1798480343831-5z11tz.png]", "type": "text"}]
+== 8 model=claude-opus-5-6 tools=12 
+[user] do T_FAIL
+== 9 model=claude-opus-5-6 tools=12 
+[user] do T_FAIL
+[assistant tool_use] mcp__srv__fail {}
+[user tool_result error] it failed on purpose
+
+This tool's input schema was not in your prompt when you called it. The input schema is: {"type":"object","properties":{}}
+If your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query "select:mcp__srv__fail" to load the tool, then call it again.
+== 10 model=claude-opus-5-6 tools=12 
+[user] do T_BOOM
+== 11 model=claude-opus-5-6 tools=12 
+[user] do T_BOOM
+[assistant tool_use] mcp__srv__boom {}
+[user tool_result error] boom happened
+== 12 model=claude-opus-5-6 tools=12 
+[user] do T_LONG
+== 13 model=claude-opus-5-6 tools=12 
+[user] do T_LONG
+[assistant tool_use] mcp__srv__long {"n": 120000}
+[user tool_result] Error: result (120,000 characters across 1 line) exceeds maximum allowed tokens. Output has been saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/b755f163-2364-49e5-950a-73e6a828b4cb/tool-results/mcp-srv-long-agmkzitrxydb.txt.
+Format: Plain text
+Search within the file for specific content, and use jq if the content is JSON.
+REQUIREMENTS FOR SUMMARIZATION/ANALYSIS/REVIEW:
+- You MUST read the content from the file at /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/b755f163-2364-49e5-950a-73e6a828b4cb/tool-results/mcp-srv-long-agmkzitrxydb.txt in sequential chunks until 100% of the content has been read.
+- Note: this file's lines are too long for Read's offset/limit chunking. If a shell tool is available, slice by character range (e.g. python read()[A:B], dd, or cut -c) instead.
+- If you receive truncation warnings when reading the file, reduce the chunk size until you have read 100% of the content without truncation.
+- Before producing ANY summary or analysis, you MUST explicitly describe what portion of the content you have read. ***If you did not read the entire content, you MUST explicitly state this.***
+- If after a few attempts you cannot read the file (file not found, lines too long for Read's offset/limit, no shell access), STOP retrying. Summarize what you were able to read, explicitly state which portion you could not read and why, and proceed.
+
+== 14 model=claude-opus-5-6 tools=12 
+[user] do T_PROGRESS
+== 15 model=claude-opus-5-6 tools=12 
+[user] do T_PROGRESS
+[assistant tool_use] mcp__srv__progress {}
+[user tool_result] [{"text": "progress done (token given)", "type": "text"}]
+== 16 model=claude-opus-5-6 tools=12 
+[user] do T_ASK
+== 17 model=claude-opus-5-6 tools=12 
+[user] do T_ASK
+[assistant tool_use] mcp__srv__ask {}
+[user tool_result] [{"text": "elicitation answer: {\"action\": \"cancel\"}", "type": "text"}]
+== 18 model=claude-opus-5-6 tools=12 
+[user] do T_GROW
+== 19 model=claude-opus-5-6 tools=12 
+[user] do T_GROW
+[assistant tool_use] mcp__srv__grow {}
+[user tool_result] [{"text": "grown", "type": "text"}]
+== 20 model=claude-opus-5-6 tools=12 
+[user] do T_GROW
+[assistant tool_use] mcp__srv__grow {}
+[user tool_result] [{"text": "grown", "type": "text"}]
+[assistant tool_use] mcp__srv__late {}
+[user tool_result] [{"text": "late answer", "type": "text"}]
+[system] The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+mcp__srv__late
+== 21 model=claude-opus-5-6 tools=12 
+[user] do T_MIXED
+== 22 model=claude-opus-5-6 tools=12 
+[user] do T_MIXED
+[assistant tool_use] mcp__srv__mixed {}
+[user tool_result] [{"text": "first", "type": "text"}, {"text": "[Image could not be processed: Unable to resize image \u2014 the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy.]", "type": "text"}, {"text": "[Image source: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/7f9c7f02-54d0-4bbb-b36b-78124a32e996/tool-results/mcp-srv-blob-1798480388530-k4ld46.png]", "type": "text"}, {"text": "[Resource from srv at mem://note] embedded text", "type": "text"}, {"text": "[Resource link: linked] mem://linked (A link)", "type": "text"}, {"text": "last", "type": "text"}]
+== 23 model=claude-opus-5-6 tools=12 
+[user] do T_STRUCT
+== 24 model=claude-opus-5-6 tools=12 
+[user] do T_STRUCT
+[assistant tool_use] mcp__srv__structured {}
+[user tool_result] {"n":7}
+== 25 model=claude-opus-5-6 tools=12 
+[user] do T_EMPTY
+== 26 model=claude-opus-5-6 tools=12 
+[user] do T_EMPTY
+[assistant tool_use] mcp__srv__empty {}
+[user tool_result] (mcp__srv__empty completed with no output)
+== 27 model=claude-opus-5-6 tools=12 
+[user] do T_ODD
+== 28 model=claude-opus-5-6 tools=12 
+[user] do T_ODD
+[assistant tool_use] mcp__srv__odd_name_with_chars {}
+[user tool_result] [{"text": "odd ok", "type": "text"}]
+== 29 model=claude-opus-5-6 tools=12 
+[user] do T_CRASH
+== 30 model=claude-opus-5-6 tools=12 
+[user] do T_CRASH
+[assistant tool_use] mcp__srv__crash {}
+[user tool_result error] Connection closed
+== 31 model=claude-opus-5-6 tools=12 
+[user] do T_CRASH
+[assistant tool_use] mcp__srv__crash {}
+[user tool_result error] Connection closed
+[assistant tool_use] mcp__srv__echo {"text": "after crash"}
+[user tool_result] [{"text": "echo: after crash", "type": "text"}]
+== 32 model=claude-opus-5-6 tools=12 
+[user] do T_BADARG
+== 33 model=claude-opus-5-6 tools=12 
+[user] do T_BADARG
+[assistant tool_use] mcp__srv__echo {"wrong": 1}
+[user tool_result] [{"text": "echo: None", "type": "text"}]
+== 34 model=claude-opus-5-6 tools=12 
+[user] do T_NOTOOL
+== 35 model=claude-opus-5-6 tools=12 
+[user] do T_NOTOOL
+[assistant tool_use] mcp__srv__nosuch {}
+[user tool_result error] <tool_use_error>Error: No such tool available: mcp__srv__nosuch</tool_use_error>
+== 36 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+== 37 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+[assistant tool_use] ListMcpResourcesTool {}
+[user tool_result] [{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"srv"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"srv"},{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"web"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"web"}]
+== 38 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+[assistant tool_use] ListMcpResourcesTool {}
+[user tool_result] [{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"srv"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"srv"},{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"web"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"web"}]
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://note"}
+[user tool_result] {"contents":[{"uri":"mem://note","mimeType":"text/plain","text":"the note text"}]}
+== 39 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+[assistant tool_use] ListMcpResourcesTool {}
+[user tool_result] [{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"srv"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"srv"},{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"web"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"web"}]
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://note"}
+[user tool_result] {"contents":[{"uri":"mem://note","mimeType":"text/plain","text":"the note text"}]}
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://pic"}
+[user tool_result] {"contents":[{"uri":"mem://pic","mimeType":"image/png","blobSavedTo":"/home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png","text":"[Resource from srv at mem://pic] Binary content (image/png, 68 bytes) saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png"}]}
+== 40 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+[assistant tool_use] ListMcpResourcesTool {}
+[user tool_result] [{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"srv"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"srv"},{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"web"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"web"}]
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://note"}
+[user tool_result] {"contents":[{"uri":"mem://note","mimeType":"text/plain","text":"the note text"}]}
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://pic"}
+[user tool_result] {"contents":[{"uri":"mem://pic","mimeType":"image/png","blobSavedTo":"/home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png","text":"[Resource from srv at mem://pic] Binary content (image/png, 68 bytes) saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png"}]}
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://none"}
+[user tool_result error] Resource not found: mem://none
+== 41 model=claude-opus-5-6 tools=12 
+[user] do T_LISTRES
+[assistant tool_use] ListMcpResourcesTool {}
+[user tool_result] [{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"srv"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"srv"},{"name":"note","title":"A Note","uri":"mem://note","description":"A text note","mimeType":"text/plain","server":"web"},{"name":"pic","uri":"mem://pic","mimeType":"image/png","server":"web"}]
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://note"}
+[user tool_result] {"contents":[{"uri":"mem://note","mimeType":"text/plain","text":"the note text"}]}
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://pic"}
+[user tool_result] {"contents":[{"uri":"mem://pic","mimeType":"image/png","blobSavedTo":"/home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png","text":"[Resource from srv at mem://pic] Binary content (image/png, 68 bytes) saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png"}]}
+[assistant tool_use] ReadMcpResourceTool {"server": "srv", "uri": "mem://none"}
+[user tool_result error] Resource not found: mem://none
+[assistant tool_use] ReadMcpResourceTool {"server": "nosrv", "uri": "mem://note"}
+[user tool_result error] Server "nosrv" not found. Available servers: srv, web
+[system] The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.
+== 42 model=claude-opus-5-6 tools=12 
+[user] do T_HTTP
+== 43 model=claude-opus-5-6 tools=12 
+[user] do T_HTTP
+[assistant tool_use] mcp__web__echo {"text": "over http"}
+[user tool_result] [{"text": "echo: over http", "type": "text"}]
+== 44 model=claude-opus-5-6 tools=12 
+[user] do T_DESTROY
+== 45 model=claude-opus-5-6 tools=12 
+[user] do T_DESTROY
+[assistant tool_use] mcp__srv__destroy {}
+[user tool_result] [{"text": "destroyed", "type": "text"}]
+== 46 model=claude-opus-5-6 tools=12 
+[user] <command-message>mcp__srv__greet</command-message>
+<command-name>/mcp__srv__greet</command-name>
+<command-args>Bob happy</command-args>
+
+[user] Please greet Bob in a happy mood.
+== 47 model=claude-opus-5-6 tools=12 
+[user] <command-message>mcp__srv__plain</command-message>
+<command-name>/mcp__srv__plain</command-name>
+
+[user] Plain prompt text.
+[user] Assistant part.
