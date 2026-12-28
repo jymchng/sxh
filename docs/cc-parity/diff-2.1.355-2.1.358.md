@@ -131,6 +131,17 @@ Not flags: the spinner's verb, the placeholder example (`Try "fix
 typecheck errors"`), the mascot's pose and `· ← for agents` differ from
 run to run with the same flags.
 
+Checked live on 2026-12-28: sxh with `SXH_HEADER_EFFORT=1` and
+`SXH_HELP_EFFORT_KEYS=1` draws Claude Code's header line and `/help`
+columns; with `SXH_MEMORY_CONNECTOR_RULE=2` its memory paragraph equals
+Claude Code's with both flags; with `SXH_CACHE_PIN_PREVIOUS=1` its
+cache marks in the nine-round run are the ones of
+[cache-pin.txt](captures/cc-2.1.358/flags/cache-pin.txt), request by
+request. `tengu_humble_hammock`, `tengu_joyful_otter`,
+`tengu_eager_garden`, `tengu_velvety_kay`, `tengu_sunny_dewdrop` and
+`tengu_modular_emerson` were each confirmed alone; the others are
+attributed by the group test only.
+
 Why switches and not defaults: Claude Code's binary has these off, the
 parity goldens are recorded offline, and sxh has no flag service (owner
 decision OWN-033 for the gated skills). Each behaviour above is built
