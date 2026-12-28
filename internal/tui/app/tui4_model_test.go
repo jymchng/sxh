@@ -521,14 +521,10 @@ func TestUnknownModelWarning(t *testing.T) {
 	f.mustContain(want)
 	f.command("/model")
 	f.mustContain("gpt-9-nova ✔", "Custom model")
-	n := 0
-	for _, w := range f.m.o.Warnings {
-		if w == want {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Fatalf("warnings %v", f.m.o.Warnings)
+	// The row is the header's (Claude Code 2.1.358 draws it under the
+	// header), not the start-up warning row's, and it is there once.
+	if f.m.o.Header.ModelWarning != want || len(f.m.o.Warnings) != 0 {
+		t.Fatalf("header warning %q, warnings %v", f.m.o.Header.ModelWarning, f.m.o.Warnings)
 	}
 }
 

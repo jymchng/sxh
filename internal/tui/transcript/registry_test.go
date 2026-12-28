@@ -219,7 +219,7 @@ func TestHeaderModelWarning(t *testing.T) {
 		got[at+1] != "  https://code.claude.com/docs/en/model-config" || got[at+2] != "" || !strings.HasPrefix(got[at+3], "▎ Auto mode is now") {
 		t.Fatalf("header:\n%s", strings.Join(got, "\n"))
 	}
-	if got := strip(renderHeader(Header{ModelWarning: "Claude Opus 4.5 retires January 22, 2027 · /model to switch"}, c)); len(got) != 1 || got[0] != "⚠ Claude Opus 4.5 retires January 22, 2027 · /model to switch" {
+	if got := strip(renderHeader(Header{ModelWarning: "Claude Opus 4.5 retires January 22, 2027 · /model to switch"}, c)); len(got) < 2 || got[len(got)-1] != "⚠ Claude Opus 4.5 retires January 22, 2027 · /model to switch" || got[len(got)-2] != "" {
 		t.Fatalf("alone: %q", got)
 	}
 }
