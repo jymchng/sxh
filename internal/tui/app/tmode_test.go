@@ -141,7 +141,8 @@ func TestTranscriptModeNavigationAndSearch(t *testing.T) {
 	scr := f.screen()
 	// Claude Code 2.1.337's search bar: the query, then `<i> of <n> ·
 	// enter to keep · esc to cancel` on the right.
-	if !strings.Contains(scr, "  second ") || !strings.Contains(scr, " of 6 · enter to keep · esc to cancel") {
+	// 2.1.358 (live): `⌕ ` stands before the query.
+	if !strings.Contains(scr, "  ⌕ second ") || !strings.Contains(scr, " of 6 · enter to keep · esc to cancel") {
 		t.Fatalf("search prompt with counter:\n%s", scr)
 	}
 	f.key("enter")
@@ -162,10 +163,13 @@ func TestTranscriptModeNavigationAndSearch(t *testing.T) {
 	if c, _ := f.m.tr.Matches(); c != cur {
 		t.Fatal("N moves back")
 	}
+	// Esc leaves the detailed transcript at once, a kept search or not
+	// (Claude Code 2.1.358, live; sxh cleared the search first).
 	f.key("esc")
-	if f.m.tr.Query() != "" || !f.m.inTranscriptMode() {
-		t.Fatal("esc first clears the search, staying in transcript mode")
+	if f.m.tr.Query() != "" || f.m.inTranscriptMode() {
+		t.Fatal("esc leaves transcript mode and drops the search")
 	}
+	f.key("ctrl+o")
 	f.key("/")
 	f.typeText("zzz")
 	f.key("enter")
@@ -570,6 +574,7 @@ func TestDetailedTranscriptFooter(t *testing.T) {
 		t.Fatalf("searching: %q", got)
 	}
 	f.key("esc")
+	f.key("ctrl+o")
 	// A running turn: the `working` prefix, and no `verbose` badge.
 	f.turnStarted("turn-9", "more")
 	if got := last(); !strings.HasPrefix(got, "  working · Showing detailed transcript · ctrl+o to toggle") || strings.Contains(got, "verbose") {
@@ -632,7 +637,7 @@ func TestTranscriptSearchInSlices(t *testing.T) {
 	if _, total := f.m.tr.Matches(); total != 0 || f.m.tr.Query() != "" {
 		t.Fatalf("the query applied before the index was built (%q, %d matches)", f.m.tr.Query(), total)
 	}
-	if scr := f.screen(); !strings.Contains(scr, "  seco ") || !strings.Contains(scr, "indexing…") {
+	if scr := f.screen(); !strings.Contains(scr, "  ⌕ seco ") || !strings.Contains(scr, "indexing…") {
 		t.Fatalf("the search bar says indexing… while the index is built (Claude Code):\n%s", scr)
 	}
 	drain(f)

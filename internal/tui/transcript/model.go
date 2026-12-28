@@ -401,8 +401,10 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 	m.overlay(rows)
 	if !m.follow {
 		m.stickyHeader(rows)
-		rows[h-1] = m.pill(rows[h-1])
-		m.rows[h-1].pill = true
+		if !m.o.NoJumpPill || m.newMsgs > 0 {
+			rows[h-1] = m.pill(rows[h-1])
+			m.rows[h-1].pill = true
+		}
 	}
 	return rows
 }

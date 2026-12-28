@@ -49,6 +49,13 @@ func reduceTurnStarted(s *Session, e Event) Change {
 		at := e.At()
 		t.StartedAt = &at
 	}
+	if !IsTerminalTurn(t.Status) {
+		at := e.Received
+		if at.IsZero() {
+			at = e.At()
+		}
+		s.noteCallStart(t.ID, at)
+	}
 	t.QueuePos = 0
 	s.touchTurn(t)
 	s.info.CurrentTurnID = t.ID

@@ -80,6 +80,7 @@ type options struct {
 	workspace          string
 	model              string
 	permMode           string // the daemon's name: "default" for --permission-mode manual
+	permModeFlag       bool   // --permission-mode was given
 	skipPerms          bool
 	allowSkip          bool
 	socket             string
@@ -266,6 +267,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	}
 	if p.Has("permission-mode") {
 		o.permMode = p.String("permission-mode")
+		o.permModeFlag = true
 		if o.permMode == "manual" {
 			o.permMode = "default" // the flag's name of the default mode
 		}
@@ -970,7 +972,8 @@ func launch(o *options) int {
 	}
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
-		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
+		ModeFromFlag: o.permModeFlag,
+		Term:         tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,

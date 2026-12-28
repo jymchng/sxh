@@ -322,6 +322,9 @@ func (d *Dialog) heading(g string, first Server) (string, string) {
 	return "Other MCPs", ""
 }
 
+// scopeDynamic is the scope of a server of --mcp-config.
+const scopeDynamic = "dynamic"
+
 // Dialog is the /mcp pane: Claude Code's "MCP servers" list, a server
 // view (Status, Issue, Log, Command or URL, Config location or Plugin,
 // Capabilities, Auth; View tools, sign-in actions, Reconnect, Disable in
@@ -552,11 +555,15 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		if u := kit.Clean(s.Summary); u != "" {
 			rows = append(rows, [2]string{"URL", u})
 		}
-	} else if c := kit.Clean(s.Summary); c != "" {
+	} else if c := kit.Clean(s.Summary); c != "" && s.Scope != scopeDynamic {
 		rows = append(rows, [2]string{"Command", c})
 	}
 	if s.Plugin != "" {
 		rows = append(rows, [2]string{"Plugin", kit.Clean(s.Plugin)})
+	} else if s.Scope == scopeDynamic {
+		// A server of --mcp-config (Claude Code 2.1.358, live): no
+		// Command row, and this in place of a file.
+		rows = append(rows, [2]string{"Config location", "Dynamically configured"})
 	} else if s.Source != "" {
 		rows = append(rows, [2]string{"Config location", term.ElidePath(kit.Clean(s.Source), max(w-22, 10))})
 	}

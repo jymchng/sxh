@@ -1,3 +1,4 @@
+ [38;5;248mcalc.py[m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
 [2m 1  [m[38;5;81mdef[m [38;5;148mdiv[m([38;5;208ma, b[m):
 [2m 2  [m    [38;5;204mreturn[m a / b
@@ -8,7 +9,6 @@
 [38;5;114;48;5;22m 7 +[m[38;5;231;48;5;22m        [m[38;5;218;48;5;22mraise[m[38;5;231;48;5;22m ZeroDivisionError([m[38;5;186;48;5;22m"mod by zero"[m[38;5;231;48;5;22m)[m
 [38;5;114;48;5;22m 8 +[m[38;5;231;48;5;22m    [m[38;5;218;48;5;22mreturn[m[38;5;231;48;5;22m a % b[m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
-
  Do you want to make this edit to [1mcalc.py[m?
  [38;5;153m❯[m [38;5;248m1. [m[38;5;153mYes[m
    [38;5;248m2. [mYes, and switch to accept edits (auto-approve file
@@ -16,5 +16,5 @@
       [1m(shift+tab)[m
    [38;5;248m3. [mYes, allow all edits during this session
    [38;5;248m4. [mNo
- [38;5;248m↑ 3 more lines[m
+ [38;5;248m↑ 2 more lines[m
  [38;5;248mtab to amend · esc to cancel[m

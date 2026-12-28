@@ -123,8 +123,11 @@ type Options struct {
 	Now      time.Time // views are pure: all time comes from here
 	Motion   anim.Motion
 	Detailed bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
-	Header   Header
-	Clock    anim.TimeFormat
+	// NoJumpPill leaves out `Jump to bottom (ctrl+End) ↓` when scrolled
+	// (the detailed transcript: Claude Code 2.1.358, live, shows none).
+	NoJumpPill bool
+	Header     Header
+	Clock      anim.TimeFormat
 	// Timestamps is showMessageTimestamps: a dim arrival time above
 	// each assistant message outside the detailed view.
 	Timestamps bool
@@ -225,6 +228,9 @@ type ToolRenderer struct {
 	// Arg summarises the arguments for the parentheses ("" = no
 	// parentheses). The result is sanitised by the caller.
 	Arg func(args json.RawMessage) string
+	// ArgDetailed, when set, gives the parentheses of the detailed view
+	// (ctrl+o), shown as it is: paths are not made relative.
+	ArgDetailed func(args json.RawMessage) string
 	// Body renders a custom result body (diffs, written files) for a call
 	// whose result succeeded. nil, or a nil return, means the default
 	// output preview.

@@ -1422,7 +1422,7 @@ func errorRows(msg string, c RenderCtx) []sline {
 
 // previewRows shows the first limit lines (all in Detailed mode) at the
 // result width, then "… +N lines (ctrl+o to expand)". Collapsed lines are
-// truncated to one row each; detailed lines wrap.
+// truncated to one row each; detailed lines wrap at words.
 func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline {
 	avail := max(c.W-ResultIndent, 1)
 	shown := lines
@@ -1432,7 +1432,10 @@ func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline 
 	var out []sline
 	for _, l := range shown {
 		if c.O.Detailed {
-			out = append(out, hardWrapSpans([]span{{text: l, sp: sp}}, avail)...)
+			// Lines break at words (Claude Code 2.1.358, live: a
+			// command's output and an error text); a word longer
+			// than the row is cut.
+			out = append(out, wrapSpans([]span{{text: l, sp: sp}}, avail, avail)...)
 		} else {
 			out = append(out, truncSpans(sline{{text: l, sp: sp}}, avail, c.O.Glyphs.Ellipsis))
 		}

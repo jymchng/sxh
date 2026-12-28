@@ -115,6 +115,9 @@ type TrustDecisionMsg struct {
 	Path     string
 	Trusted  bool
 	Continue bool
+	// Cancelled: Esc, not an option (the launch then ends with status
+	// 0, where "No, exit" ends with 1: Claude Code 2.1.358, live).
+	Cancelled bool
 }
 
 // Trust is the workspace trust dialog (capture tui/02 and cc/01,
@@ -165,7 +168,7 @@ func (t *Trust) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		return true, nil
 	case SelectCancel:
 		t.sent = true
-		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Continue: t.info.Continues()})
+		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Continue: t.info.Continues(), Cancelled: true})
 	case SelectChosen:
 		o, _ := t.sel.Current()
 		t.sent = true
