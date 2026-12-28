@@ -451,24 +451,22 @@ func TestDaemonRestartSIGHUPAndFailedRestart(t *testing.T) {
 	if err := syscall.Kill(oldPID, syscall.SIGHUP); err != nil {
 		t.Fatal(err)
 	}
-	// The daemon says when its restart has failed: wait for that line
-	// (a fixed 1.5 s was too short on a busy machine: the successor had
-	// not yet been started, read its configuration and exited), then
-	// check that the old daemon is still there and answers.
+	// The refusal is logged once the successor has exited, however long a
+	// busy machine takes to start it.
 	var raw []byte
-	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if raw, _ = os.ReadFile(d.log); bytes.Contains(raw, []byte("restart failed")) || !alive(oldPID) {
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if raw, _ = os.ReadFile(d.log); bytes.Contains(raw, []byte("restart failed")) {
 			break
 		}
 	}
 	if !alive(oldPID) {
 		t.Fatal("a failed restart stopped the daemon")
 	}
-	if !bytes.Contains(raw, []byte("restart failed")) {
-		t.Fatalf("no restart failure logged:\n%s", raw)
-	}
 	if _, err := c.Health(context.Background()); err != nil {
 		t.Fatalf("the old daemon no longer answers after a failed restart: %v", err)
+	}
+	if !bytes.Contains(raw, []byte("restart failed")) {
+		t.Fatalf("no restart failure logged:\n%s", raw)
 	}
 
 	if err := os.WriteFile(d.cfg, good, 0o600); err != nil {

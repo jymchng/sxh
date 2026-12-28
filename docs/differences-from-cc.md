@@ -1342,7 +1342,8 @@ these differences in what the model is told:
   exit, … the user will be prompted to keep or remove it" is left out;
 - SendMessage reaches the agents and sessions of this daemon (`ses_…` ids,
   `<agent_message from_session="…">`), not Claude Code's other machines,
-  Remote Control and cloud sessions or their delivery and idle notices
+  Remote Control and cloud sessions or their delivery notices; idle
+  notices match since 2026-12-28, a request without a message included
   (parity harness entry `b-w20-worktree-sendmessage`);
 - the older parameter names and the ids `sxh` prints are accepted beside
   Claude Code's;
