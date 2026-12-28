@@ -439,34 +439,40 @@ func (f *launchFlags) dropCLIRule(rule string) bool {
 // (settingsRuleLines): they come first. All of it is for a reader: a -p
 // run with json or stream-json output prints none of these lines (live:
 // the same flags and settings with --output-format json and
-// stream-json leave stderr empty).
+// stream-json leave stderr empty), except, in sxh, the line of the
+// --disallowedTools rules that are not applied.
 //
 // listed says that settings came from the daemon's rule list, which
 // holds the command line's rules too, in Claude Code's order (settings
 // files, then the flags): only a rule the daemon refused is then told
 // from deny (live, parity run oddcli2/deny-settings-cli).
 func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string, listed bool) {
-	if f.nonInteractive && f.outputFormat != "" && f.outputFormat != formatText {
-		f.droppedAllow, f.droppedDeny = nil, nil
-		return
-	}
-	for _, l := range settings {
-		fmt.Fprintln(w, l)
-	}
-	for _, r := range deny {
-		if listed && !slices.Contains(f.droppedDeny, r) {
-			continue
+	// quiet: json or stream-json output. One line is still written
+	// there, unlike Claude Code: the one for --disallowedTools rules
+	// sxh could not read. Such a rule is not applied (dropCLIRule took
+	// it out of the list sent to sxh-daemon), so the user lost a guard
+	// and is told in every output format (docs/differences-from-cc.md).
+	quiet := f.nonInteractive && f.outputFormat != "" && f.outputFormat != formatText
+	if !quiet {
+		for _, l := range settings {
+			fmt.Fprintln(w, l)
 		}
-		if !knownRuleTool(r, f.droppedDeny) {
-			fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
+		for _, r := range deny {
+			if listed && !slices.Contains(f.droppedDeny, r) {
+				continue
+			}
+			if !knownRuleTool(r, f.droppedDeny) {
+				fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
+			}
 		}
 	}
 	for _, l := range []struct {
 		flag, risk, key string
 		dropped         []string
-	}{{"--allowedTools", "this list may allow more or less than you meant", "allow", f.droppedAllow},
-		{"--disallowedTools", "a tool you meant to block may still run", "deny", f.droppedDeny}} {
-		if len(l.dropped) == 0 {
+		guard           bool
+	}{{"--allowedTools", "this list may allow more or less than you meant", "allow", f.droppedAllow, false},
+		{"--disallowedTools", "a tool you meant to block may still run", "deny", f.droppedDeny, true}} {
+		if len(l.dropped) == 0 || quiet && !l.guard {
 			continue
 		}
 		more := ""

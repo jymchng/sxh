@@ -21,6 +21,10 @@ func TestFailedMCPServersNotice(t *testing.T) {
 	if got := failedMCPServerLine("e", "mcp: connection closed: server process exited"); got != `e (CONNECTION_CLOSED): "mcp: connection closed: server process exited"` {
 		t.Errorf("closed %q", got)
 	}
+	// A key in the server's URL does not reach the model.
+	if got := failedMCPServerLine("k", `Post "https://user:pass@mcp.example/mcp?api_key=SECRET": dial tcp: connect: connection refused`); got != `k (ECONNREFUSED): "Post \"https://[REDACTED]@mcp.example/mcp?api_key=[REDACTED]\": dial tcp: connect: connection refused"` {
+		t.Errorf("secrets %q", got)
+	}
 	if got := failedMCPServerLine("h", "dial tcp 127.0.0.1:9: connect: connection refused"); got != `h (ECONNREFUSED): "dial tcp 127.0.0.1:9: connect: connection refused"` {
 		t.Errorf("refused %q", got)
 	}

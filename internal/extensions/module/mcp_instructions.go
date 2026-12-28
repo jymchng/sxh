@@ -165,7 +165,12 @@ func failedMCPServersText(lines []string) string {
 // not exist "x (ENOENT): …", a server that exits at once "e
 // (CONNECTION_CLOSED): …", a URL nothing listens at "h (ECONNREFUSED):
 // …"). The quoted text is sxh's own error, not Node's.
+//
+// The text goes to the model: the secrets of a URL in it (user and
+// password, query values) are redacted, here too although the pool
+// stores its errors redacted.
 func failedMCPServerLine(name, errText string) string {
+	errText = mcp.RedactURLs(errText)
 	code := ""
 	switch {
 	case strings.Contains(errText, "no such file or directory") || strings.Contains(errText, "executable file not found"):

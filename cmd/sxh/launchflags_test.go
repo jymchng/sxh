@@ -764,6 +764,20 @@ func TestLaunchWarnings358(t *testing.T) {
 	if errw.Len() != 0 || quiet.droppedAllow != nil {
 		t.Errorf("json output: %q", errw.String())
 	}
+	// Except for a --disallowedTools rule sxh could not read: it is not
+	// applied, so the lost guard is told in every output format (the
+	// typo hints and the --allowedTools line stay for text output).
+	for _, format := range []string{formatJSON, formatStreamJSON} {
+		errw.Reset()
+		guard := launchFlags{nonInteractive: true, outputFormat: format, droppedAllow: []string{"Bash(echo"}, droppedDeny: []string{"Edit("}}
+		guard.warnCLIRules(&errw, []string{"NoSuch", "Edit("}, fromSettings, false)
+		got := errw.String()
+		if !strings.HasPrefix(got, `--disallowedTools: "Edit(" doesn't look like a complete rule, so a tool you meant to block may still run.`) ||
+			strings.Count(got, "\n") != 1 || strings.Contains(got, "matches no known tool") || strings.Contains(got, "--allowedTools") || guard.droppedDeny != nil {
+			t.Errorf("%s output with a deny rule that is not applied: %q", format, got)
+		}
+	}
+	errw.Reset()
 	f.nonInteractive, f.outputFormat = true, formatText
 	// With the daemon's list at hand the command line's accepted rules
 	// are in it: only the refused ones are told from the flag.

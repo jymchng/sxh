@@ -674,6 +674,16 @@ commit stamp counts as a development build and never updates itself
   printed whatever the output format, because the run is less
   restricted than its caller asked for (cmd/sxh/profile.go
   `guardsSomething`).
+- **A `--disallowedTools` rule that is not applied is told with json
+  output too** (2026-12-28, OWN-122). Claude Code 2.1.358 prints its
+  warnings about `--allowedTools` and `--disallowedTools` under `-p`
+  with text output only. sxh takes a `--disallowedTools` rule it cannot
+  read (`Edit(`) out of the list and does not apply it, so it prints
+  `--disallowedTools: "Edit(" doesn't look like a complete rule, so a
+  tool you meant to block may still run. …` on stderr with json and
+  stream-json output as well. The hints about unknown tool names and
+  the `--allowedTools` line stay for text output (cmd/sxh/profile.go
+  `warnCLIRules`).
 - **A user settings file that is not JSON stops the start** (2026-12-28,
   OWN-122). Claude Code 2.1.358 skips a user `settings.json` that is cut
   off or whose top level is a list and runs with the other files. sxh
