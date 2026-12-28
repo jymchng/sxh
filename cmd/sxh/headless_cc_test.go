@@ -678,21 +678,23 @@ func TestInitPluginDirEntry(t *testing.T) {
 	}
 }
 
-// TestModsNotLoaded: a print run names the plugins whose hooks module
-// did not load, on stderr (Claude Code 2.1.358, live, capture
+// TestModStderrLine: a print run puts on stderr the row of a plugin
+// whose hooks module did not load (Claude Code 2.1.358, live, capture
 // cc-2.1.358/extensions-runtime, case md2).
-func TestModsNotLoaded(t *testing.T) {
-	link := &daemonlink.FakeLink{CallFn: func(method string, _, result any) error {
-		if method != "mods.list" {
-			t.Fatalf("called %s", method)
+func TestModStderrLine(t *testing.T) {
+	item := func(content string) state.Event {
+		return state.Event{Item: &state.Item{Type: "system", Content: json.RawMessage(content)}}
+	}
+	text := "badmod: hooks module did not load: /p/hooks/register.js does not parse: Unexpected token (3:0)"
+	if got := modStderrLine(item(`{"text":"` + text + `","subtype":"mod_notice","plugin":"badmod","stderr":true}`)); got != text {
+		t.Fatalf("line %q", got)
+	}
+	for _, c := range []string{`{"text":"x: y","subtype":"mod_notice"}`, `{"text":"x","subtype":"other","stderr":true}`, `"plain"`} {
+		if got := modStderrLine(item(c)); got != "" {
+			t.Fatalf("%s: line %q", c, got)
 		}
-		return json.Unmarshal([]byte(`{"mods":[{"name":"ok","state":"loaded"},
-			{"name":"badmod","state":"failed","errors":["/p/hooks/register.js does not parse: Unexpected token (3:0)"]},
-			{"name":"held","state":"failed","errors":["hooks module left out by the guard"]}]}`), result)
-	}}
-	var errw strings.Builder
-	modsNotLoaded(context.Background(), link, "ses_1", &errw)
-	if want := "badmod: hooks module did not load: /p/hooks/register.js does not parse: Unexpected token (3:0)\n"; errw.String() != want {
-		t.Fatalf("stderr %q", errw.String())
+	}
+	if got := modStderrLine(state.Event{}); got != "" {
+		t.Fatalf("no item: %q", got)
 	}
 }

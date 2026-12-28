@@ -18,8 +18,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-isatty"
 
-	"github.com/sxh-io/sxh/internal/protocol/dto"
-	"github.com/sxh-io/sxh/internal/protocol/methods"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/linear"
@@ -207,20 +205,23 @@ func toolListPromptOf(args []string) (value, flag string) {
 
 // noInputError is Claude Code's refusal of a print-mode run without a
 // prompt: no input at all, or input of nothing but white space.
-// modsNotLoaded prints a line for each plugin whose hooks module did not
-// load, as Claude Code 2.1.358 does on stderr before the answer (live,
-// capture cc-2.1.358/extensions-runtime, case md2): "<plugin>: hooks
-// module did not load: <reason>".
-func modsNotLoaded(ctx context.Context, link daemonlink.Link, sid string, errw io.Writer) {
-	var list dto.ModsList
-	if link.Call(ctx, methods.ModsList, map[string]any{"session_id": sid}, &list) != nil {
-		return
+// modStderrLine is the line of a module's row that a print run puts on
+// stderr (the daemon marks it; Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case md2: "<plugin>: hooks module did
+// not load: <reason>"), "" for any other event.
+func modStderrLine(e state.Event) string {
+	if e.Item == nil || len(e.Item.Content) == 0 {
+		return ""
 	}
-	for _, m := range list.Mods {
-		if m.State == "failed" && len(m.Errors) > 0 && !strings.Contains(m.Errors[0], "left out by") {
-			fmt.Fprintf(errw, "%s: hooks module did not load: %s\n", m.Name, m.Errors[0])
-		}
+	var c struct {
+		Text    string `json:"text"`
+		Subtype string `json:"subtype"`
+		Stderr  bool   `json:"stderr"`
 	}
+	if json.Unmarshal(e.Item.Content, &c) != nil || c.Subtype != "mod_notice" || !c.Stderr {
+		return ""
+	}
+	return c.Text
 }
 
 func noInputError(prompt string) string {
@@ -355,7 +356,6 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	// Code Mode: -p gets it only after its opt-in was accepted in the
 	// terminal (CODEMODE-01).
 	_, _ = codeModeStart(ctx, link, caps, sid, false, false, nil, os.Stderr)
-	modsNotLoaded(ctx, link, sid, os.Stderr)
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
@@ -1043,6 +1043,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
 						fmt.Fprintln(r.errw, msg)
 					}
+				}
+				if msg := modStderrLine(e); msg != "" {
+					fmt.Fprintln(r.errw, msg)
 				}
 				if e.Type == "session.transcript_health" {
 					r.sayUnsaved(e.Payload)
