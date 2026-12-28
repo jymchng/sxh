@@ -38,8 +38,18 @@ func highlight(code, lang string, th *theme.Theme) [][]span {
 		return plain()
 	}
 	cl := newScopeClassifier(lx.Config().Name)
+	toks := it.Tokens()
+	if cl.js {
+		// highlight.js's JavaScript colours a called function's name;
+		// chroma has no token for it: a name right before "(".
+		for i := 0; i+1 < len(toks); i++ {
+			if toks[i].Type == chroma.NameOther && strings.HasPrefix(toks[i+1].Value, "(") {
+				toks[i].Type = chroma.NameFunction
+			}
+		}
+	}
 	out := make([][]span, 1, len(rawLines))
-	for tok := it(); tok != chroma.EOF; tok = it() {
+	for _, tok := range toks {
 		for _, piece := range cl.token(tok.Type, tok.Value) {
 			sp := scopeSpec(piece.scope, th)
 			parts := strings.Split(piece.text, "\n")

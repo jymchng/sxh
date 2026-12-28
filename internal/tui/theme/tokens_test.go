@@ -12,7 +12,8 @@ import (
 // only background bands to the terminal (the +/- markers and the prompt
 // glyph carry those signals), and use only the 16 named colours.
 func TestEveryTokenInEveryTheme(t *testing.T) {
-	ansiZero := map[Token]bool{Text: true, DiffAddedBg: true, DiffRemovedBg: true, UserMessageBg: true}
+	ansiZero := map[Token]bool{Text: true, DiffAddedBg: true, DiffRemovedBg: true, UserMessageBg: true,
+		DiffAddedWord: true, DiffRemovedWord: true} // no word emphasis on the ANSI themes (Claude Code 2.1.358, live)
 	for _, name := range []string{"dark", "light", "dark-daltonized", "light-daltonized", "ansi16", "light-ansi"} {
 		th, ok := Builtin(name)
 		if !ok {

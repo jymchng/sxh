@@ -79,6 +79,7 @@ type openCache struct {
 	fmark  string
 	fhl    bool   // a language that is highlighted (the worker may have it)
 	flang  string // the fence's language (fhl)
+	fplain bool   // the fence names no language: drawn in inline code's colour
 	fcode  []byte // the complete content lines (fhl)
 	frows  rowBuf // separator and rows of the content lines up to the last non-empty one
 	fempty int    // empty content lines after it
@@ -108,7 +109,7 @@ func parseLive(src string, c RenderCtx) (*mdRenderer, ast.Node) {
 	return parseMarkdown(src, mdWidth(c), c.O.Theme, c.O.Glyphs, liveOpts(c))
 }
 
-func sanitizeProse(s string) string { return term.Sanitize(s, term.Prose) }
+func sanitizeProse(s string) string { return term.Sanitize(s, term.Markdown) }
 
 // lineUnsafe reports a raw line whose sanitising is not line-local (an
 // escape sequence may run across lines, a carriage return becomes a
@@ -339,6 +340,7 @@ func (oc *openCache) startUnit(r *mdRenderer, n ast.Node, ls int, line string, f
 		if f.Info != nil {
 			lang = string(f.Language(r.src))
 		}
+		oc.fplain = strings.TrimSpace(lang) == "" && !c.O.NoSyntax
 		if c.O.NoSyntax {
 			lang = ""
 		}
@@ -374,11 +376,18 @@ func firstLine(s string) string {
 
 // codeLineRows are the rows of one line of a plain code block
 // (mdRenderer.code).
-func codeLineRows(line string, c RenderCtx) []sline {
-	if c.wide != nil {
-		return c.wide.clip([]sline{{{text: line}}}, mdWidth(c), c.O.Glyphs, c.O.Theme)
+func codeLineRows(line string, nolang bool, c RenderCtx) []sline {
+	l := []span{{text: line}}
+	if nolang {
+		l[0].sp = c.O.Theme.Spec(theme.Suggestion)
 	}
-	return hardWrapSpans([]span{{text: line}}, mdWidth(c))
+	if c.wide != nil {
+		return c.wide.clip([]sline{l}, mdWidth(c), c.O.Glyphs, c.O.Theme)
+	}
+	if line == "" {
+		return []sline{{}}
+	}
+	return wrapCode(l, mdWidth(c))
 }
 
 // fenceLine adds a complete content line. Empty lines at the end of a
@@ -394,9 +403,9 @@ func (oc *openCache) fenceLine(sl string, c RenderCtx) {
 	}
 	pre := len(oc.rows.rows)
 	for ; oc.fempty > 0; oc.fempty-- {
-		oc.add(&oc.frows, pre, codeLineRows("", c), c)
+		oc.add(&oc.frows, pre, codeLineRows("", oc.fplain, c), c)
 	}
-	oc.add(&oc.frows, pre, codeLineRows(sl, c), c)
+	oc.add(&oc.frows, pre, codeLineRows(sl, oc.fplain, c), c)
 	oc.fhas = true
 }
 
@@ -483,7 +492,9 @@ func (oc *openCache) setTight(tight bool, c RenderCtx) {
 func (oc *openCache) closeItem(r *mdRenderer, li ast.Node, c RenderCtx) {
 	w := mdWidth(c)
 	mk := oc.marker(len(oc.litems))
+	r.depth = 1 // the items of the outer list: a list inside is at depth 2
 	oc.litems = append(oc.litems, listItemRows{tight: r.listItem(li, mk, w, true), loose: r.listItem(li, mk, w, false)})
+	r.depth = 0
 	if tight := !oc.lloose; tight != oc.ltight {
 		oc.setTight(tight, c) // draws every closed item again
 		return
@@ -578,9 +589,9 @@ func (oc *openCache) render(raw string, c RenderCtx, hold bool) (out []string, o
 		unit = &oc.frows
 		if content {
 			for k := 0; k < oc.fempty; k++ {
-				tail = append(tail, codeLineRows("", c)...)
+				tail = append(tail, codeLineRows("", oc.fplain, c)...)
 			}
-			tail = append(tail, codeLineRows(sp, c)...)
+			tail = append(tail, codeLineRows(sp, oc.fplain, c)...)
 		} else if !oc.fhas {
 			tail = []sline{{}} // an empty code block draws one row
 		}
@@ -605,7 +616,9 @@ func (oc *openCache) render(raw string, c RenderCtx, hold bool) (out []string, o
 			} else if !tight {
 				tail = append(tail, sline{})
 			}
+			r.depth = 1
 			tail = append(tail, r.listItem(li, oc.marker(j), w, tight)...)
+			r.depth = 0
 			j++
 		}
 		for n := l.NextSibling(); n != nil; n = n.NextSibling() {

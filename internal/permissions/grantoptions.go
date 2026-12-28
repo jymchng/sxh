@@ -376,6 +376,11 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 			}
 		}
 		content := shellRuleFor(part)
+		if folder != nil {
+			// Live: the commands themselves, "cp a.txt b.txt and touch
+			// c.txt", not their prefixes.
+			content = part
+		}
 		if seen[content] {
 			continue
 		}

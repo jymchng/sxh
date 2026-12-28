@@ -355,6 +355,7 @@ func (t *Theme) WithNoColor() *Theme {
 	}
 	specs[SelectionBg] = Spec{Reverse: true}
 	specs[SearchCurrent] = Spec{Reverse: true, Bold: true}
+	specs[CodeComment] = Spec{Italic: true} // a comment's cue without its colour
 	specs[DiffAddedWord] = Spec{Underline: true}
 	specs[DiffRemovedWord] = Spec{Underline: true}
 	specs[UserMessageBg] = Spec{}

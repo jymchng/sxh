@@ -1446,6 +1446,25 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		}
 		return sp
 	}
+	if a.Tool == "Read" {
+		// Claude Code 2.1.358 (live): "Read file", "Read(/etc/hostname)"
+		// between the rules, no line for the path above them.
+		var rd struct {
+			FilePath string `json:"file_path"`
+			Path     string `json:"path"`
+		}
+		_ = json.Unmarshal(args, &rd)
+		if rd.FilePath == "" {
+			rd.FilePath = rd.Path
+		}
+		if rd.FilePath == "" {
+			rd.FilePath = a.Resource
+		}
+		if rd.FilePath != "" {
+			sp.subject, sp.noSummary = "Read("+rd.FilePath+")", true
+			return sp
+		}
+	}
 	subj := a.Tool
 	if len(args) > 0 && string(args) != "null" {
 		subj += "(" + compactJSON(args) + ")"

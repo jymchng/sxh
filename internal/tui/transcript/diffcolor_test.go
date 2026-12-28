@@ -189,3 +189,81 @@ func TestWriteOverShowsDiff(t *testing.T) {
 		t.Errorf("the count and the name are not bold:\n%q", raw)
 	}
 }
+
+// Markdown as Claude Code 2.1.358 draws it: a list inside a list is
+// lettered, one inside that has roman numerals; a link without OSC 8
+// support is "text (url)" in the text's own style; a fence without a
+// language has the colour of inline code; a long line of code breaks at
+// a word; a comment is green and upright, a Go function's name plain.
+func TestMarkdownAs358(t *testing.T) {
+	th := theme.Default()
+	render := func(src string, w int) (string, string) {
+		rows := renderMarkdown(src, w, th, term.Unicode, mdOpts{})
+		var plain, raw []string
+		for _, r := range rows {
+			plain = append(plain, strings.TrimRight(r.plain(), " "))
+			raw = append(raw, r.render(theme.Spec{}))
+		}
+		return strings.Join(plain, "\n"), strings.Join(raw, "\n")
+	}
+	plain, _ := render("1. one\n   1. sub one\n   2. sub two\n      1. deep\n      2. deeper\n2. two\n", 60)
+	if want := "1. one\n   a. sub one\n   b. sub two\n      i. deep\n      ii. deeper\n2. two"; plain != want {
+		t.Errorf("nested ordered list:\n%s\nwant:\n%s", plain, want)
+	}
+	plain, raw := render("See [the docs](https://example.com/d) and <https://example.org>.", 80)
+	if plain != "See the docs (https://example.com/d) and https://example.org." {
+		t.Errorf("links: %q", plain)
+	}
+	if strings.Contains(raw, "\x1b[4") || strings.Contains(raw, "94m") {
+		t.Errorf("a link without OSC 8 support is styled: %q", raw)
+	}
+	if !strings.Contains(raw, "\x1b]8;;https://example.com/d\x07https://example.com/d\x1b]8;;\x07") &&
+		!strings.Contains(raw, "\x1b]8;;https://example.com/d\x1b\\https://example.com/d\x1b]8;;\x1b\\") {
+		t.Errorf("the url is not a link: %q", raw)
+	}
+	_, raw = render("```\nplain block\n```\n", 60)
+	if !strings.Contains(raw, "\x1b[38;5;153mplain block") {
+		t.Errorf("a fence with no language: %q", raw)
+	}
+	plain, _ = render("```js\nconst veryLongName = someFunction(argumentOne, argumentTwo, argumentThree);\n```\n", 50)
+	if want := "const veryLongName = someFunction(argumentOne,\nargumentTwo, argumentThree);"; plain != want {
+		t.Errorf("wrapped code:\n%s\nwant:\n%s", plain, want)
+	}
+	_, raw = render("```go\n// note\nfunc main() {\n\tfmt.Println(1)\n}\n```\n", 60)
+	if !strings.Contains(raw, "\x1b[32m// note\x1b[m") || !strings.Contains(raw, "\x1b[94mfunc\x1b[m main() {") || strings.Contains(raw, "\x1b[33m") {
+		t.Errorf("go block: %q", raw)
+	}
+	_, raw = render("```js\nx = someFunction(1)\n```\n", 60)
+	if !strings.Contains(raw, "\x1b[33msomeFunction\x1b[m(") {
+		t.Errorf("js call: %q", raw)
+	}
+	_, raw = render("```json\n{\"a\": 1}\n```\n", 60)
+	if !strings.Contains(raw, "\x1b[36m\"a\"\x1b[m") {
+		t.Errorf("json key: %q", raw)
+	}
+	_, raw = render("```diff\n-old\n+new\n```\n", 60)
+	if !strings.Contains(raw, "\x1b[31m-old") || !strings.Contains(raw, "\x1b[32m+new") {
+		t.Errorf("diff fence: %q", raw)
+	}
+}
+
+// A NotebookEdit that failed reads "Couldn't edit notebook"; the
+// detailed view keeps the error.
+func TestNotebookEditFailure(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "NotebookEdit", map[string]any{"notebook_path": "n.ipynb", "cell_id": "c0", "new_source": "x = 1"})
+	f.result("T1", "c1", "File has not been read yet. Read it first before writing to it.", true)
+	got := bottomText(m, f, 80, 24)
+	if !strings.Contains(got, "  ⎿ \u00a0Couldn't edit notebook") || strings.Contains(got, "File has not been read") {
+		t.Errorf("failed notebook edit:\n%s", got)
+	}
+	o := opts()
+	o.Detailed = true
+	m.Bottom()
+	if d := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(d, "File has not been read yet") {
+		t.Errorf("detailed view:\n%s", d)
+	}
+}

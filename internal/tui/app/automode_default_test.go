@@ -92,6 +92,23 @@ func TestAutoDefaultNudge(t *testing.T) {
 		t.Fatalf("esc: %v", g.link.Calls())
 	}
 
+	// Claude Code 2.1.358 (live): Space keeps the question and says it
+	// waits; a typed character closes it with no answer recorded and is
+	// typed into the prompt.
+	ty := nudgeFixture(t, "default")
+	ty.key("space")
+	if s := ty.screen(); !strings.Contains(s, "Not answered yet · ↑/↓ to choose · esc to decline") {
+		t.Fatalf("space:\n%s", s)
+	}
+	ty.key("j")
+	ty.key("x")
+	if s := ty.screen(); strings.Contains(s, "Make auto mode") || !strings.Contains(s, "❯ jx") {
+		t.Fatalf("typed through:\n%s", s)
+	}
+	if len(ty.link.CallsTo("settings.update")) != 0 || ty.m.prefs.Bool(prefs.SeenAutoDefaultNudge, false) {
+		t.Fatalf("an answer was recorded: %v", ty.link.Calls())
+	}
+
 	h := nudgeFixture(t, "default")
 	h.m.prefs = h.m.prefs.With(prefs.SeenAutoDefaultNudge, true)
 	h.m.dlg.Remove(dialogs.AutoDefaultNudgeID)

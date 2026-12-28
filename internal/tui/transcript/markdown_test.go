@@ -80,7 +80,7 @@ func TestMarkdownCodeBlocks(t *testing.T) {
 		t.Fatalf("code block without fences, indentation kept: %q", strip(out))
 	}
 	if !strings.Contains(out[0], "\x1b[94mdef\x1b[m") || !strings.Contains(out[1], "\x1b[32m1\x1b[m") ||
-		!strings.Contains(out[1], "\x1b[3;90m# one\x1b[m") {
+		!strings.Contains(out[1], "\x1b[32m# one\x1b[m") {
 		t.Errorf("chroma classes should map to the Code tokens: %q", out)
 	}
 	plain := md("```nosuchlang\nx = 1\n```", 80)

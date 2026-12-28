@@ -40,6 +40,7 @@ func NewAutoDefaultNudge(mode string) *SetupChoice {
 		{Label: "No, keep " + autoDefaultKeep(mode), Value: "no"},
 	})
 	d.sel.HideIndexes = true
+	d.typeThrough = true
 	d.answer = func(v string, _ bool) tea.Msg { return AutoDefaultNudgeMsg{Yes: v == "yes"} }
 	return d
 }
