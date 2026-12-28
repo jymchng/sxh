@@ -760,12 +760,20 @@ func TestLaunchWarnings358(t *testing.T) {
 	})
 	// json and stream-json output: no line at all.
 	quiet := launchFlags{nonInteractive: true, outputFormat: formatJSON, droppedAllow: []string{"Bash(echo"}}
-	quiet.warnCLIRules(&errw, []string{"NoSuch"}, fromSettings)
+	quiet.warnCLIRules(&errw, []string{"NoSuch"}, fromSettings, false)
 	if errw.Len() != 0 || quiet.droppedAllow != nil {
 		t.Errorf("json output: %q", errw.String())
 	}
 	f.nonInteractive, f.outputFormat = true, formatText
-	f.warnCLIRules(&errw, deny, fromSettings)
+	// With the daemon's list at hand the command line's accepted rules
+	// are in it: only the refused ones are told from the flag.
+	listed := launchFlags{nonInteractive: true, outputFormat: formatText, droppedDeny: []string{"Edit("}}
+	listed.warnCLIRules(&errw, []string{"NoSuch", "Edit("}, []string{"Permission deny rule \"NoSuch\" matches no known tool — check for typos."}, true)
+	if got := errw.String(); strings.Count(got, `"NoSuch" matches no known tool`) != 1 || !strings.Contains(got, `Permission deny rule "Edit(" matches`) {
+		t.Errorf("listed rules: %q", got)
+	}
+	errw.Reset()
+	f.warnCLIRules(&errw, deny, fromSettings, false)
 	const tail = ` A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.`
 	want = "Permission deny rule \"LS\" matches no known tool — check for typos.\n" +
 		"Permission ask rule \"Zed\" matches no known tool — check for typos.\n" +

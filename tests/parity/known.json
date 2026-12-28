@@ -11,7 +11,7 @@
  {
   "id": "b-attribution-shift",
   "class": "b",
-  "run": "^(errors/invalid\\.text|model/switch\\.tui|sdk353/failed\\.sdk)$",
+  "run": "^(errors/invalid\\.text|model/switch\\.tui|sdk353/failed\\.sdk|oddcli/model-odd3\\.text|oddcli2/model-(claude3|opus4|soon|retired)\\.(text|json))$",
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.cache_control|content\\(len\\)|content\\[[2-8]\\]\\.text)$",
   "title": "Block positions shifted by Claude Code's attribution reminder (owner decision, see b-attribution)",
   "note": "Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh; the comparer then pairs neighbouring blocks (content(len), text). Same cause as b-attribution.",
@@ -629,8 +629,8 @@
  {
   "id": "b-budget-price",
   "class": "b",
-  "run": "^oddcli/budget-tiny",
-  "field": "^(exit_code|stderr)$",
+  "run": "^(oddcli/budget-tiny|oddcli2/budget-big)",
+  "field": "^(exit_code|stderr|requests count\\[.*\\])$",
   "title": "--max-budget-usd needs a configured price",
   "note": "Owner decision (differences-from-cc.md, \"--max-budget-usd needs a configured price\"): sxh warns that the budget cannot be enforced and runs; Claude Code prices the model and stops with exit code 1.",
   "location": "cmd/sxh"
@@ -836,5 +836,70 @@
   "title": "The paths of the sandbox section",
   "note": "The \"## Bash command sandbox\" section lists each program's own protected and hidden paths (Claude Code's under ~/.claude, sxh's under ~/.sxh and its daemon's state); the words around the lists are the same (internal/ccprompt TestSandboxSection compares them with the captures). The /init line is the owner decision of b-init-agents-md (AGENTS.md), in the same text.",
   "location": "internal/application/sandbox_prompt.go"
+ },
+ {
+  "id": "b-budget-line",
+  "class": "b",
+  "run": "^(oddcli/budget-tiny|oddcli2/budget-big)",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
+  "cc": "USD budget: \\$",
+  "title": "The USD budget line is sent only for a model with a configured price",
+  "note": "Claude Code tells the model \"USD budget: $0/$5; $5 remaining\" in the first message's reminders and again after a tool round when the figure changed. sxh sends the same line (internal/application/budget_notice.go, TestBudgetLine) when the session's model has a configured price; the stub's models have none, and a line that promises a limit sxh cannot keep is left out (owner decision, differences-from-cc.md \"--max-budget-usd needs a configured price\").",
+  "location": "internal/application/budget_notice.go"
+ },
+ {
+  "id": "b-provider-model-syntax",
+  "class": "b",
+  "run": "^oddcli/model-odd7",
+  "field": "^body\\.(model|messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?)$",
+  "title": "--model provider/model names a provider in sxh",
+  "note": "Owner decision (differences-from-cc.md §1): anthropic/claude-opus-5-6 is the model claude-opus-5-6 of the provider anthropic. Claude Code sends the whole text as the model id and tells it to the model.",
+  "location": "internal/application (model selection)"
+ },
+ {
+  "id": "c-stub-without-thinking",
+  "class": "c",
+  "run": "^oddcli2/model-soon\\.",
+  "field": "^body\\.(thinking|context_management)$",
+  "title": "A budget-thinking model whose stubbed answer holds no thinking",
+  "note": "claude-opus-4-5 thinks with a budget, and the API wants a tool-calling answer replayed with its thinking blocks. The stub's answers hold none, so sxh leaves thinking off for the request that continues them (internal/providers/anthropic applyEffort) where Claude Code sends it on; a real answer of the model carries thinking and both send the same.",
+  "location": "internal/providers/anthropic"
+ },
+ {
+  "id": "b-mcp-error-text",
+  "class": "b",
+  "run": "^(oddcli/mcp-dead|oddcli2/mcp-dead-exit)",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
+  "cc": "\\((ENOENT|CONNECTION_CLOSED)\\): \"",
+  "title": "The quoted error of a failed MCP server is the runtime's own",
+  "note": "Same notice, same code in brackets (internal/extensions/module failedMCPServersNotice, TestFailedMCPServersNotice). The quoted text is what the operating system or the runtime said: Node's in Claude Code (\"ENOENT: no such file or directory, posix_spawn 'stdio'\", \"Connection closed\"), Go's in sxh (\"mcp: start /nonexistent/server: fork/exec …: no such file or directory\", \"mcp: connection closed: server process exited: exit status 1\").",
+  "location": "internal/extensions/module/mcp_instructions.go"
+ },
+ {
+  "id": "a-mcp-reconnect-notice",
+  "class": "a",
+  "run": "^oddcli2/mcp-dead-http",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
+  "title": "A failed remote MCP server: Claude Code says a call or a search connects to it again",
+  "note": "For a server reached over HTTP Claude Code's notice reads \"… are unavailable for now; calling one of a server's tools by name (mcp__<server>__<tool>), or a ToolSearch query that contains the server's name, connects to it again, with waits between tries, so try that instead of reaching the server another way\" and ends \"…; for a server that can be connected to again, do so only after that fails.\" sxh has no connect-on-call for a failed server (it retries by itself with a backoff), so it sends the notice of a server that stays failed. Open, MCP area: found in the third round of the requests area and reported.",
+  "location": "internal/mcp, internal/extensions/module"
+ },
+ {
+  "id": "a-model-start-screen",
+  "class": "a",
+  "run": "^oddcli2/model-(retired|soon|remap|unknown-claude)-tui",
+  "field": "^screen",
+  "title": "Start screen with an old or unknown model: mode, effort mark, second notice",
+  "note": "The warning row under the header is the same since the third round (transcript.Header.ModelWarning, TestHeaderModelWarning, TestModelNoticeRow). Still different, terminal and auto-mode areas, reported: Claude Code starts Haiku 3.5 and Opus 4.5 in manual mode without the auto-mode notice (sxh: auto mode), shows no effort mark for Haiku 3.5, shows the mark of the model that really runs for a replaced model (Opus 4.1: medium; sxh: high), adds a second notice above the prompt for a retired model (\"⚠ Claude 3.5 Haiku was retired on February 19, 2026. Consider switching to a newer model.\"), and ends the unknown-model row with its documentation address where sxh says \"the docs\".",
+  "location": "internal/tui/app"
+ },
+ {
+  "id": "a-chapter-invalid-row",
+  "class": "a",
+  "run": "^oddcli2/chapters-tui",
+  "field": "^screen",
+  "title": "A MarkChapter call with bad input: Claude Code draws \"Invalid tool parameters\"",
+  "note": "Neither program draws a row for a MarkChapter call that worked. For one without its title Claude Code draws \"⎿  Invalid tool parameters\" under the text before it; sxh's hidden tools draw nothing. Terminal area, reported.",
+  "location": "internal/tui/transcript"
  }
 ]

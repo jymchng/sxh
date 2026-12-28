@@ -936,6 +936,25 @@
       ]
     },
     {
+      "name": "deny-malformed",
+      "args": [],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "bash(ls)",
+            "Bash(",
+            "NoSuch"
+          ],
+          "allow": [
+            "read"
+          ]
+        }
+      },
+      "modes": [
+        "text"
+      ]
+    },
+    {
       "name": "model-retired-tui",
       "args": [
         "--model",

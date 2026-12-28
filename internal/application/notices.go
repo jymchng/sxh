@@ -108,7 +108,20 @@ func (m *workspaceModule) modelNotice(ctx context.Context, info agent.TurnInfo, 
 	if m.envSwitch(ctx, info.SessionID, envDisableEnvironmentInfo) {
 		return "", announced, nil
 	}
-	return modelNotice(ctx, info, announced)
+	text, state, err := modelNotice(ctx, info, announced)
+	if text != "" && err == nil && m.s.repos != nil {
+		// A Claude id typed in another case is called in lower case and
+		// told as typed (Claude Code 2.1.358, live, parity run
+		// oddcli/model-odd9: --model CLAUDE-OPUS-5-6 sends
+		// claude-opus-5-6 and says "The exact model ID is
+		// CLAUDE-OPUS-5-6").
+		if sess, serr := m.s.SessionGet(ctx, info.SessionID); serr == nil {
+			if _, typed := m.s.ModelSelection(sess); typed != info.Model && strings.EqualFold(strings.TrimSpace(typed), info.Model) {
+				text = ccprompt.ModelNotice(strings.TrimSpace(typed))
+			}
+		}
+	}
+	return text, state, err
 }
 
 // dateNotice is the date notice, unless the date is off.

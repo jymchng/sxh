@@ -134,3 +134,19 @@ func TestCatalogLegacyRemap(t *testing.T) {
 		t.Errorf("with the switch: %q %v", info.ID, known)
 	}
 }
+
+// OWN-122: claude-opus-4 and claude-sonnet-4, bare or dated, are the 4.0
+// models: a thinking budget, no adaptive thinking (Claude Code 2.1.358,
+// live, parity run oddcli2/model-opus4).
+func TestGuessCapabilitiesOfBareAndDatedFour(t *testing.T) {
+	for id, want := range map[string]string{
+		"claude-opus-4": ThinkingBudget, "claude-opus-4-20250514": ThinkingBudget, "claude-sonnet-4": ThinkingBudget,
+		"claude-sonnet-4-20250514": ThinkingBudget, "claude-opus-4-0": ThinkingBudget, "claude-opus-4-1-20250805": ThinkingBudget,
+		"claude-opus-4-6": ThinkingAdaptive, "claude-sonnet-4-6": ThinkingAdaptive, "claude-opus-5-6-20261001": ThinkingAdaptive,
+		"claude-3-5-haiku-20241022": ThinkingNone,
+	} {
+		if _, _, mode := GuessCapabilities("anthropic", id); mode != want {
+			t.Errorf("%s: %s, want %s", id, mode, want)
+		}
+	}
+}

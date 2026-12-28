@@ -117,6 +117,7 @@ func TestModelNotice(t *testing.T) {
 		"claude-opus-5-6[1m]":        "You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.",
 		"claude-opus-4":              "You are powered by the model named Opus 4. The exact model ID is claude-opus-4. Assistant knowledge cutoff is January 2025.",
 		"claude-3-haiku-20240307":    "You are powered by the model claude-3-haiku-20240307.",
+		"CLAUDE-OPUS-5-6":            "You are powered by the model named Opus 5.6. The exact model ID is CLAUDE-OPUS-5-6. Assistant knowledge cutoff is October 2026.",
 		// Live 2.1.351 (parity model/opus-4-6-1m): the 1M tag is named.
 		"claude-opus-4-6[1m]": "You are powered by the model named Opus 4.6 (1M context). The exact model ID is claude-opus-4-6[1m]. Assistant knowledge cutoff is May 2025.",
 	} {

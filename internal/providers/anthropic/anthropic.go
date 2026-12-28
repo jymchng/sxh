@@ -546,6 +546,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// thinking, forgotten if the endpoint refuses it.
 	var replayed []string
 	toolNames := providers.ToolNames(msgs)
+	apart := map[int]bool{} // the wire messages nothing joins
 	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
 		if replayThinking && m.Role == providers.RoleAssistant {
@@ -635,7 +636,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if len(am.Content) == 0 {
 			continue
 		}
-		if n := len(body.Messages); am.Role == "user" && n > 0 && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
+		if n := len(body.Messages); am.Role == "user" && n > 0 && !apart[n-1] && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
 			// Input taken at a tool round (a prompt or a command sent
 			// mid-turn, a hook's context) joins the user message of
 			// the tool results, as Claude Code sends it.
@@ -663,6 +664,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			prev.Content = append(prev.Content, am.Content...)
 			continue
+		}
+		if m.Apart && am.Role == "user" {
+			// The first reminder of a prompt's mentions stays a message
+			// of its own (providers.Message.Apart).
+			apart[len(body.Messages)] = true
 		}
 		body.Messages = append(body.Messages, am)
 	}

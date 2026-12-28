@@ -831,7 +831,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" && h.ModelWarning == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -868,6 +868,18 @@ func renderHeader(h Header, c RenderCtx) []string {
 		var sl []sline
 		for _, l := range term.WrapIndent(text, c.W, "", "  ") {
 			sl = append(sl, sline{tokSpan(th, tok, l)})
+		}
+		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.ModelWarning != "" {
+		// The colour was not captured: the warning colour, as the
+		// other ⚠ rows.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		var sl []sline
+		for _, l := range term.WrapIndent("⚠ "+term.Sanitize(h.ModelWarning, term.Inline), c.W, "", "  ") {
+			sl = append(sl, sline{tokSpan(th, theme.Warning, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
 	}

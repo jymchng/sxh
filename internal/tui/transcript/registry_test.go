@@ -198,3 +198,28 @@ func TestHeaderEffort(t *testing.T) {
 		t.Fatalf("effort without a model:\n%s", got)
 	}
 }
+
+// OWN-122: the warning about the session's model is a row under the
+// header, behind the warning sign, wrapped with a two-space indent, an
+// empty row above it and above the notice that follows (Claude Code
+// 2.1.358, live, parity runs oddcli2/model-unknown-claude-tui and
+// model-remap-tui).
+func TestHeaderModelWarning(t *testing.T) {
+	c := RenderCtx{W: 120, O: opts().withDefaults()}
+	h := Header{Version: "v0.1.0", Model: "claude-opus-5-7", Provider: "API Usage Billing", Cwd: "~/ws", AutoModeNotice: true,
+		ModelWarning: `Model "claude-opus-5-7" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see https://code.claude.com/docs/en/model-config`}
+	got := strip(renderHeader(h, c))
+	at := -1
+	for i, l := range got {
+		if strings.HasPrefix(l, "⚠ Model ") {
+			at = i
+		}
+	}
+	if at < 1 || got[at-1] != "" || got[at] != `⚠ Model "claude-opus-5-7" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see` ||
+		got[at+1] != "  https://code.claude.com/docs/en/model-config" || got[at+2] != "" || !strings.HasPrefix(got[at+3], "▎ Auto mode is now") {
+		t.Fatalf("header:\n%s", strings.Join(got, "\n"))
+	}
+	if got := strip(renderHeader(Header{ModelWarning: "Claude Opus 4.5 retires January 22, 2027 · /model to switch"}, c)); len(got) != 1 || got[0] != "⚠ Claude Opus 4.5 retires January 22, 2027 · /model to switch" {
+		t.Fatalf("alone: %q", got)
+	}
+}

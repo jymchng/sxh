@@ -89,6 +89,14 @@ type Header struct {
 	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
 	// the header (shown once per install; AutoModeNoticeLines).
 	AutoModeNotice bool
+	// ModelWarning is the warning about the session's model (Claude
+	// Code 2.1.358, live, parity runs oddcli2/model-*-tui): a row under
+	// the header, above the other notices, behind the warning sign,
+	// wrapped with a two-space hanging indent:
+	//
+	//	⚠ Claude 3.5 Haiku retired February 19, 2026 · /model to switch
+	//	⚠ Model "x" isn't recognized · context assumed to be 1m tokens · …
+	ModelWarning string
 }
 
 // The auto-mode notice (Claude Code 2.1.339's "auto-mode-default"

@@ -487,7 +487,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			// prompt, a reminder followed by text ending in a newline.
 			if len(pre) > 0 && !joinNext {
 				if _, ok := pre[0].(providers.TextBlock); ok {
-					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
+					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1], Apart: true})
 					pre = pre[1:]
 				}
 			}

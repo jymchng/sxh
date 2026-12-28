@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,7 +171,7 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 	s := m.s
 	root := s.rootSession(ctx, sess)
 	lookup := s.sessionLookup(ctx, sess)
-	on := s.cfg.Tools.TodoToolOn()
+	on := s.cfg.Tools.TodoToolOn() || namesTodoTool(root.Config)
 	if !on && root.Metadata[metaBackground] != "" {
 		on = true
 	}
@@ -189,6 +190,33 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 		return todoToolsWrite
 	}
 	return todoToolsTasks
+}
+
+// namesTodoTool reports a session configuration whose tools list
+// (--tools) or command-line allow rules (--allowedTools) name one of the
+// todo tools: Claude Code's todoToolsOptIn (2.1.358, live, parity run
+// oddtools: --allowedTools …,TodoWrite offers TaskCreate, TaskGet,
+// TaskList and TaskUpdate to claude-opus-5-6, which does not get them
+// otherwise).
+func namesTodoTool(cfg map[string]string) bool {
+	todo := map[string]bool{"TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true}
+	if raw := strings.TrimSpace(cfg[ConfigTools]); raw != "" && raw != "default" && raw != ToolsNone {
+		for name := range toolNameSet(raw) {
+			if todo[name] {
+				return true
+			}
+		}
+	}
+	var l cliRuleLists
+	if raw := cfg[ConfigCLIPermissionRules]; raw != "" && json.Unmarshal([]byte(raw), &l) == nil {
+		for _, r := range l.Allow {
+			name, _, _ := strings.Cut(strings.TrimSpace(r), "(")
+			if todo[strings.TrimSpace(name)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // metaBackground is the session metadata key `sxh --bg` sets (cli

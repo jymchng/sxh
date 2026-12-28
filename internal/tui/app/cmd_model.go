@@ -386,6 +386,9 @@ type modelPickState struct {
 	// told are the models whose "isn't recognized" note went into the
 	// record of the /model that switched to them: no warning row then.
 	told map[string]bool
+	// warning is the warning about the session's model that the header
+	// shows (transcript.Header.ModelWarning).
+	warning string
 }
 
 type pickFrom uint8
@@ -1510,16 +1513,23 @@ func codeSpan(name string) string { return "`" + name + "`" }
 // warning row, once: the model is used as given, without a known context
 // window. A list still being fetched or that failed says nothing.
 func (m *Model) warnUnknownModel(l modelList, provider, model string) {
-	if feature[modelPickState](m, "modelpick").told[model] {
+	w := ""
+	if !feature[modelPickState](m, "modelpick").told[model] {
+		if w, _ = unknownModelTexts(l, provider, model); w == "" {
+			w = modelNoticeRow(l, provider, model, time.Now())
+		}
+	}
+	if !m.o.Header.IsZero() {
+		// Under the header, as Claude Code 2.1.358 draws it; it follows
+		// the session's model.
+		feature[modelPickState](m, "modelpick").warning = w
+		m.syncHeader()
 		return
 	}
-	w, _ := unknownModelTexts(l, provider, model)
-	if w == "" {
-		w = modelNoticeRow(l, provider, model, time.Now())
-	}
 	if w == "" {
 		return
 	}
+	// No header (embedded use): the start-up warning row.
 	for _, x := range m.o.Warnings {
 		if x == w {
 			return

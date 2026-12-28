@@ -15,8 +15,14 @@ func TestFailedMCPServersNotice(t *testing.T) {
 	if line != `x (ENOENT): "fork/exec /nonexistent/server: no such file or directory"` {
 		t.Errorf("line %q", line)
 	}
-	if got := failedMCPServerLine("y", "connection closed"); got != `y: "connection closed"` {
+	if got := failedMCPServerLine("y", "handshake timed out"); got != `y: "handshake timed out"` {
 		t.Errorf("line without a code %q", got)
+	}
+	if got := failedMCPServerLine("e", "mcp: connection closed: server process exited"); got != `e (CONNECTION_CLOSED): "mcp: connection closed: server process exited"` {
+		t.Errorf("closed %q", got)
+	}
+	if got := failedMCPServerLine("h", "dial tcp 127.0.0.1:9: connect: connection refused"); got != `h (ECONNREFUSED): "dial tcp 127.0.0.1:9: connect: connection refused"` {
+		t.Errorf("refused %q", got)
 	}
 	text := failedMCPServersText([]string{line})
 	if !strings.HasPrefix(text, "The following MCP servers are configured but failed to connect — their tools (typically named mcp__<server>__*) are unavailable for this session:\nx (ENOENT): ") ||

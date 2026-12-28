@@ -142,6 +142,11 @@ const (
 type Message struct {
 	Role   Role
 	Blocks []ContentBlock
+	// Apart keeps a user message from joining the user message after
+	// it on the wire: the first reminder of a prompt's "@" mentions,
+	// which Claude Code 2.1.358 sends as a message of its own (live,
+	// parity runs oddcli/at-file, oddcli2/at-two, at-dir, at-file-tui).
+	Apart bool
 	// StopReason is set on completed assistant messages (see the Stop*
 	// constants); empty when the provider did not report one.
 	StopReason string

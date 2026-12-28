@@ -161,12 +161,19 @@ func failedMCPServersText(lines []string) string {
 }
 
 // failedMCPServerLine is a server's line of the notice. Claude Code
-// gives the error's code where it has one (a command that does not
-// exist: "x (ENOENT): …").
+// gives the error's code where it has one (live: a command that does
+// not exist "x (ENOENT): …", a server that exits at once "e
+// (CONNECTION_CLOSED): …", a URL nothing listens at "h (ECONNREFUSED):
+// …"). The quoted text is sxh's own error, not Node's.
 func failedMCPServerLine(name, errText string) string {
 	code := ""
-	if strings.Contains(errText, "no such file or directory") || strings.Contains(errText, "executable file not found") {
+	switch {
+	case strings.Contains(errText, "no such file or directory") || strings.Contains(errText, "executable file not found"):
 		code = " (ENOENT)"
+	case strings.Contains(errText, "connection refused"):
+		code = " (ECONNREFUSED)"
+	case strings.Contains(errText, "connection closed"):
+		code = " (CONNECTION_CLOSED)"
 	}
 	return name + code + ": " + jsString(errText)
 }

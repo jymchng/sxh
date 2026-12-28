@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -193,7 +194,8 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	o.launchFlags.cliRules = caps.Features["cli_permission_rules"]
 	denyGiven := append([]string(nil), o.launchFlags.disallowedTools...)
 	defer func() {
-		o.launchFlags.warnCLIRules(stderr, denyGiven, o.launchFlags.settingsRuleLines(ctx, link, sid))
+		lines, listed := o.launchFlags.settingsRuleLines(ctx, link, sid)
+		o.launchFlags.warnCLIRules(stderr, denyGiven, lines, listed)
 	}()
 	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
@@ -438,7 +440,12 @@ func (f *launchFlags) dropCLIRule(rule string) bool {
 // run with json or stream-json output prints none of these lines (live:
 // the same flags and settings with --output-format json and
 // stream-json leave stderr empty).
-func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string) {
+//
+// listed says that settings came from the daemon's rule list, which
+// holds the command line's rules too, in Claude Code's order (settings
+// files, then the flags): only a rule the daemon refused is then told
+// from deny (live, parity run oddcli2/deny-settings-cli).
+func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string, listed bool) {
 	if f.nonInteractive && f.outputFormat != "" && f.outputFormat != formatText {
 		f.droppedAllow, f.droppedDeny = nil, nil
 		return
@@ -447,6 +454,9 @@ func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string
 		fmt.Fprintln(w, l)
 	}
 	for _, r := range deny {
+		if listed && !slices.Contains(f.droppedDeny, r) {
+			continue
+		}
 		if !knownRuleTool(r, f.droppedDeny) {
 			fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
 		}
@@ -553,17 +563,17 @@ const maxSettingsFile = 2 << 20
 // allow rule draws none (live, -p with text output: user settings with
 // deny NoSuch, LS, ask Zed, allow Nope). Only a -p run with text output
 // prints them.
-func (f *launchFlags) settingsRuleLines(ctx context.Context, link daemonlink.Link, sid string) []string {
+func (f *launchFlags) settingsRuleLines(ctx context.Context, link daemonlink.Link, sid string) (lines []string, listed bool) {
 	if !f.nonInteractive || (f.outputFormat != "" && f.outputFormat != formatText) || link == nil {
-		return nil
+		return nil, false
 	}
 	var l struct {
 		Rules []settingsRule `json:"rules"`
 	}
 	if link.Call(ctx, "permission.rules.list", map[string]any{"session_id": sid}, &l) != nil {
-		return nil
+		return nil, false
 	}
-	return unknownToolLines(l.Rules)
+	return unknownToolLines(l.Rules), true
 }
 
 // settingsRule is a rule of permission.rules.list: for a settings rule,
