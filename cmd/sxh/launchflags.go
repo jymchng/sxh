@@ -58,7 +58,7 @@ type launchFlags struct {
 	sessionID string // --session-id <uuid>
 	noPersist bool
 
-	maxTurns  int // 0 = no limit
+	maxTurns  float64 // 0 = no limit; as given (1.5, -1)
 	maxBudget float64
 
 	includePartial bool
@@ -409,7 +409,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.noPersist = p.Has("no-session-persistence")
 	if p.Has("max-turns") {
 		n, _ := strconv.ParseFloat(strings.TrimSpace(p.String("max-turns")), 64)
-		f.maxTurns = int(n)
+		f.maxTurns = n
 	}
 	if p.Has("max-budget-usd") {
 		f.maxBudget, _ = strconv.ParseFloat(strings.TrimSpace(p.String("max-budget-usd")), 64)
@@ -499,7 +499,8 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		}
 	}
 	if p.Has("debug") || p.Has("debug-file") || p.Has("debug-to-stderr") {
-		f.debug = &debugLog{filter: parseDebugFilter(p.String("debug")), path: p.String("debug-file"), stderr: p.Has("debug-to-stderr")}
+		f.debug = &debugLog{filter: parseDebugFilter(p.String("debug")), path: p.String("debug-file"), stderr: p.Has("debug-to-stderr"),
+			quiet: p.Has("print")}
 	}
 	return nil
 }
@@ -530,10 +531,27 @@ func agentsFlag(value string, print bool) (string, error) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	var problems []string
 	for _, name := range names {
 		if k := jsonKind(obj[name]); k != "object" {
 			return invalid(name + ": Invalid input: expected object, received " + k)
 		}
+		// description and prompt are required strings (Claude Code
+		// 2.1.358, live, parity run oddcli/agents-bad).
+		var def map[string]json.RawMessage
+		_ = json.Unmarshal(obj[name], &def)
+		for _, field := range []string{"description", "prompt"} {
+			k := "undefined"
+			if raw, ok := def[field]; ok {
+				k = jsonKind(raw)
+			}
+			if k != "string" {
+				problems = append(problems, name+"."+field+": Invalid input: expected string, received "+k)
+			}
+		}
+	}
+	if len(problems) > 0 {
+		return invalid(strings.Join(problems, "\n"))
 	}
 	return value, nil
 }
@@ -544,6 +562,13 @@ func promptOrFile(p *cmdline.Parsed, name, label string) (text string, set bool,
 	file := name + "-file"
 	switch {
 	case p.Has(name) && p.Has(file):
+		// The file is looked for first (Claude Code 2.1.358, live,
+		// parity run oddcli/append-both).
+		if path, aerr := filepath.Abs(p.String(file)); aerr == nil {
+			if _, serr := os.Stat(path); os.IsNotExist(serr) {
+				return "", false, usagef("Error: %s file not found: %s", label, path)
+			}
+		}
 		return "", false, usagef("Error: Cannot use both --%s and --%s. Please use only one.", name, file)
 	case p.Has(name):
 		return p.String(name), true, nil
@@ -1064,6 +1089,7 @@ func (f *launchFlags) needs() map[string]string {
 // exit code; 0 = go on).
 func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, stderr io.Writer) int {
 	f := &o.launchFlags
+	f.betas = allowedBetas(f.betas, stderr)
 	for flag, feature := range f.needs() {
 		if !caps.Gate(daemonlink.Gate(feature)) {
 			fmt.Fprintf(stderr, "sxh: %s needs a newer sxh-daemon (feature %s): restart it with `sxh daemon restart`\n", flag, feature)
@@ -1126,6 +1152,25 @@ func launchConfigRole(o *options, changes map[string]any) daemonlink.Role {
 		role = daemonlink.RoleApprover
 	}
 	return role
+}
+
+// supportedBetas are the --betas values Claude Code lets through
+// (2.1.337 bundle: Cv, used by ctl; 2.1.358 live, parity run
+// oddcli/betas: the only one is the 1M context window's).
+var supportedBetas = []string{"context-1m-2025-08-07"}
+
+// allowedBetas is betas without the values Claude Code does not send,
+// each with its warning.
+func allowedBetas(betas []string, stderr io.Writer) []string {
+	var kept []string
+	for _, b := range betas {
+		if contains(supportedBetas, b) {
+			kept = append(kept, b)
+			continue
+		}
+		fmt.Fprintf(stderr, "Warning: Beta header '%s' is not allowed. Only the following betas are supported: %s\n", b, strings.Join(supportedBetas, ", "))
+	}
+	return kept
 }
 
 // withDetail is an error's text with the reason sxh-daemon gave for a

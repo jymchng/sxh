@@ -349,3 +349,52 @@ func TestConfigChangeVetoesExternalEdit(t *testing.T) {
 	}
 	waitFor(t, "the accepted edit", func() bool { return style() == "Explanatory" })
 }
+
+// OWN-122: a PreToolUse hook's continue: false does not refuse the
+// call: it runs, and the turn ends after it (Claude Code 2.1.358, live,
+// parity run oddhooks/pre-continue-false). Two blocking hooks: the last
+// one is the one named (oddhooks/two-hooks). A permissionDecision that
+// is no decision: the call goes on and the event says no_verdict
+// (oddhooks/pre-bogus-decision).
+func TestPreToolUseHookAnswers358(t *testing.T) {
+	t.Parallel()
+	ranf := filepath.Join(t.TempDir(), "ran")
+	e := newEnv(t, envOpts{
+		files: map[string]string{"notes.txt": "NOTES", "other.txt": "OTHER", "third.txt": "THIRD-CONTENT"},
+		configure: func(c *config.Config) {
+			c.Hooks.PreToolUse = hookList(
+				config.HookSpec{Command: `case "$(cat)" in *notes.txt*) echo '{"continue":false,"stopReason":"enough","systemMessage":"a system message"}';; *other.txt*) echo first >&2; exit 2;; *third.txt*) echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"bogus"}}';; esac`},
+				config.HookSpec{Command: `case "$(cat)" in *other.txt*) echo second >&2; exit 2;; esac`},
+			)
+			c.Hooks.PostToolUse = hookList(config.HookSpec{Command: `case "$(cat)" in *notes.txt*) echo ran > '` + ranf + `';; esac`})
+		},
+	})
+	sid := e.session(e.c, "admin")
+	read := func(id, name string) fake.ToolCallStep {
+		return fake.ToolCallStep{CallID: id, Tool: "Read", Args: json.RawMessage(`{"file_path":"` + e.path(name) + `"}`)}
+	}
+	e.d.Fake().SetSteps(read("p1", "other.txt"), read("p2", "third.txt"), read("p3", "notes.txt"), fake.TextStep{Chunks: []string{"never"}})
+	if tr := e.run(e.c, sid, "read"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().Requests()
+	if len(reqs) != 3 {
+		t.Fatalf("the turn went on after continue: false: %d requests", len(reqs))
+	}
+	if txt := reqText(reqs[1]); !strings.Contains(txt, "PreToolUse:Read hook error: [") || !strings.Contains(txt, "]: second") || strings.Contains(txt, "]: first") {
+		t.Errorf("two blocking hooks: %s", txt)
+	}
+	if txt := reqText(reqs[2]); !strings.Contains(txt, "THIRD-CONTENT") {
+		t.Errorf("a call with an unknown permissionDecision must run: %s", txt)
+	}
+	var stopped, said, unchecked bool
+	for _, ev := range e.events(sid, "hook.executed") {
+		stopped = stopped || ev["stopped"] == true
+		said = said || ev["system_message"] == "a system message"
+		unchecked = unchecked || ev["no_verdict"] == true
+	}
+	b, _ := os.ReadFile(ranf)
+	if !stopped || !said || !unchecked || string(b) != "ran\n" {
+		t.Errorf("stopped %v, system_message %v, no_verdict %v, the stopped call ran %q", stopped, said, unchecked, b)
+	}
+}

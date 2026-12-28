@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/jsjson"
 	"io"
 	"os"
 	"strings"
@@ -49,7 +50,7 @@ func loadNotebook(p string) (raw []byte, nb any, cells []*jsonObject, msg string
 	}
 	nb, err = parseOrderedJSON([]byte(strings.TrimPrefix(string(raw), "\ufeff")))
 	if err != nil {
-		return raw, nil, nil, "Notebook file is not valid JSON (it may be truncated, corrupted, or still being written): " + err.Error()
+		return raw, nil, nil, "Notebook file is not valid JSON (it may be truncated, corrupted, or still being written): " + notebookJSONError(raw, err)
 	}
 	cells, ok := notebookCells(nb)
 	if !ok {
@@ -185,4 +186,14 @@ func cellsJSON(cells []renderedCell) []byte {
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(out)
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+}
+
+// notebookJSONError words a notebook's JSON syntax error as Claude
+// Code's runtime does (live 2.1.358: "JSON Parse error: Expected '}'",
+// "JSON Parse error: Unexpected EOF" for an empty file).
+func notebookJSONError(raw []byte, err error) string {
+	if msg := jsjson.ParseError(strings.TrimPrefix(string(raw), "\ufeff")); msg != "" {
+		return msg
+	}
+	return err.Error()
 }

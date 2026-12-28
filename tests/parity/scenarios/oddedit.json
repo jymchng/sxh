@@ -1,0 +1,1316 @@
+{
+  "name": "oddedit",
+  "description": "Edit and Write on unusual files and arguments.",
+  "prompt": "parity oddedit: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read,Edit,Write,Grep,Glob,NotebookEdit,WebFetch,WebSearch,Agent,Skill,TodoWrite"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; printf 'no newline' > nonl.txt; printf 'secret\\n' > locked.txt; chmod 000 locked.txt; printf '\\xff\\xfeh\\0i\\0\\n\\0' > utf16.txt; printf 'tab\\there\\r\\nmixed\\nend\\r\\n' > mixed.txt; : > empty.txt; echo ok"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/crlf.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/crlf.txt",
+                "old_string": "two",
+                "new_string": "TWO\nextra"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c crlf.txt | head -5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/crlf.txt",
+                "old_string": "one\ntwo",
+                "new_string": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/crlf.txt",
+                "old_string": "one\r\nTWO",
+                "new_string": "uno\r\ndos"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c crlf.txt | head -5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/latin1.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/latin1.txt",
+                "old_string": "second",
+                "new_string": "deuxi\u00e8me"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c latin1.txt | head -5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/bom.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/bom.txt",
+                "old_string": "bom line",
+                "new_string": "BOM LINE"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c bom.txt | head -3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/utf16.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/utf16.txt",
+                "old_string": "hi",
+                "new_string": "ho"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c utf16.txt | head -3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/link.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/link.txt",
+                "old_string": "alpha",
+                "new_string": "ALPHA"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls -l link.txt notes.txt | awk '{print $1, $NF}'; cat notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/link.txt",
+                "content": "rewritten through link\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls -l link.txt notes.txt | awk '{print $1, $NF}'; cat notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/dangling",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/sub",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/deep/er/new.txt",
+                "content": "made\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat deep/er/new.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/nonl.txt",
+                "content": "replaced without read"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/locked.txt",
+                "content": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/locked.txt",
+                "old_string": "secret",
+                "new_string": "s"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "",
+                "new_string": "prepended"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/brandnew.txt",
+                "old_string": "",
+                "new_string": "created by edit\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat brandnew.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/empty.txt",
+                "old_string": "",
+                "new_string": "filled\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat empty.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/missing.txt",
+                "old_string": "a",
+                "new_string": "b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "ALPHA line",
+                "new_string": "ALPHA line"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "line",
+                "new_string": "LINE"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "line",
+                "new_string": "LINE",
+                "replace_all": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "line",
+                "new_string": "LINE",
+                "replace_all": "true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "nomatch",
+                "new_string": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/sub",
+                "old_string": "a",
+                "new_string": "b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/nonl.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/nonl.txt",
+                "old_string": "replaced without read",
+                "new_string": "kept\n\n\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c nonl.txt | tail -3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/mixed.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/mixed.txt",
+                "old_string": "tab\there",
+                "new_string": "tab  here"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c mixed.txt | head -4"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s46-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/crlf2.txt",
+                "content": "a\r\nb\r\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s47-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 47,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c crlf2.txt | head -2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s48-Read",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 48,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/crlf2.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s49-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 49,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/crlf2.txt",
+                "content": "c\nd\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s50-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 50,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c crlf2.txt | head -2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s51-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 51,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/trail.txt",
+                "content": "x   \ny\t\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s52-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 52,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/trail.txt",
+                "old_string": "x   \ny",
+                "new_string": "x\ny"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s53-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 53,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "od -c trail.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s54-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 54,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "a"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s55-Edit",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 55,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "notes.txt",
+                "old_string": "third",
+                "new_string": "3rd"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s56-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 56,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/x.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s57-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 57,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "content": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s58-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 58,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/x.txt",
+                "content": 5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s59-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 59,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/x.txt",
+                "content": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s60-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 60,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls -l x.txt | awk '{print $5}'"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s61-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 61,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/sp ace.txt",
+                "content": "over\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s62-Write",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 62,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/unicode-\u00e9.txt",
+                "content": "\u00fcn\u00ef\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s63-Bash",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 63,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat 'sp ace.txt' unicode-\u00e9.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddedit",
+          "step": 64,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "files": {
+    "notes.txt": "alpha line\nsecond line\nthird line\n",
+    "crlf.txt": "one\r\ntwo\r\nthree\r\n",
+    "sub/inner.txt": "inner one\ninner two\n",
+    "sp ace.txt": "spaced\n",
+    "unicode-\u00e9.txt": "h\u00e9llo w\u00f6rld \u2713\n\u65e5\u672c\u8a9e\n"
+  }
+}

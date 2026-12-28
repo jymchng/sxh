@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -45,6 +47,7 @@ func decodeWrite(input json.RawMessage) (writeArgs, error) {
 	if a.FilePath != "" {
 		a.Path = a.FilePath
 	}
+	a.Content = stripTrailingBlanks(a.Path, a.Content) // textfile.go
 	return a, err
 }
 
@@ -125,10 +128,15 @@ func SetMemoryFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID,
 func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown string) string {
 	st, err := os.Stat(loc.Real)
 	if err != nil {
+		if errors.Is(err, syscall.ENAMETOOLONG) {
+			// Live 2.1.358 (parity run oddedit2), in tags.
+			msg, _ := nodeFileError(syscall.ENAMETOOLONG, "stat", loc.Abs)
+			return "Error calling tool (Write): " + msg
+		}
 		return ""
 	}
 	if st.IsDir() {
-		return fmt.Sprintf("%s is a directory, not a file. To create a file inside it, include the file name in path.", shown)
+		return fmt.Sprintf("%s is a directory, not a file. To create a file inside it, include the file name in file_path.", shown)
 	}
 	cc, _ := tools.CallFrom(ctx)
 	if cc.SessionID == "" {
@@ -188,7 +196,24 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		if existed && filepath.Ext(loc.Real) == ".json" {
 			before, _ = os.ReadFile(loc.Real)
 		}
-		err = t.ws.WriteFileAt(loc.Real, a.Path, []byte(a.Content))
+		data := []byte(a.Content)
+		if existed {
+			// Claude Code reads the file it replaces: one it cannot
+			// read, or that is not UTF-8 text, is left alone; a
+			// byte-order mark and UTF-16LE are kept (textfile.go).
+			raw, rerr := os.ReadFile(loc.Real)
+			if rerr != nil {
+				if msg, ok := nodeFileError(rerr, "open", loc.Abs); ok {
+					return tools.Result{Output: msg, IsError: true}, nil
+				}
+			} else if kind := notTextKind(raw); kind != "" && len(raw) > 0 {
+				return tools.Result{Output: notTextRefusal(kind), IsError: true}, nil
+			} else {
+				_, enc := decodeTextFile(raw)
+				data = enc.encode(a.Content)
+			}
+		}
+		err = writeFileLikeClaudeCode(t.ws, loc, a.Path, data)
 	}
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
@@ -276,6 +301,7 @@ func decodeEdit(input json.RawMessage) (editArgs, error) {
 	if a.FilePath != "" {
 		a.Path = a.FilePath
 	}
+	a.NewString = stripTrailingBlanks(a.Path, a.NewString) // textfile.go
 	return a, err
 }
 
@@ -293,6 +319,10 @@ type editPlan struct {
 	current bool
 	// unseen: the session has not seen the file (unseenEditNote).
 	unseen bool
+	// raw is the file's text as stored (content has "\r\n" read as
+	// "\n"), enc how it is stored (textfile.go).
+	raw string
+	enc textFileEnc
 }
 
 // Validate implements tools.Validator: Claude Code's Edit checks its input
@@ -330,13 +360,23 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 		return p, ""
 	}
 	if st.IsDir() {
-		return p, fmt.Sprintf("%s is a directory, not a file.", a.Path)
+		// Claude Code 2.1.358 (live): its read of the folder fails.
+		return p, "Error calling tool (Edit): EISDIR: illegal operation on a directory, read"
 	}
 	data, err := t.ws.ReadFileAt(loc.Real, a.Path, 0)
 	if err != nil {
+		if msg, ok := nodeFileError(err, "open", loc.Abs); ok {
+			// Live 2.1.358, a file without read permission.
+			return p, "Error calling tool (Edit): " + msg
+		}
 		return p, err.Error()
 	}
-	p.exists, p.content = true, string(data)
+	if kind := notTextKind(data); kind != "" && len(data) > 0 {
+		// Not UTF-8 text: nothing is written (textfile.go).
+		return p, notTextRefusal(kind)
+	}
+	p.raw, p.enc = decodeTextFile(data)
+	p.exists, p.content = true, strings.ReplaceAll(p.raw, "\r\n", "\n")
 	if a.OldString == "" {
 		if strings.TrimSpace(p.content) != "" {
 			return p, errEditFileExists
@@ -349,6 +389,11 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 	p.old, p.repl = a.OldString, a.NewString
 	if actual := findActualString(p.content, a.OldString); actual != "" && actual != a.OldString {
 		p.old, p.repl = actual, adaptNewString(a.OldString, actual, a.NewString)
+	}
+	if p.repl == "" && !strings.HasSuffix(p.old, "\n") && strings.Contains(p.content, p.old+"\n") {
+		// Claude Code: removing text that ends a line removes the line's
+		// end with it (live 2.1.358, parity run oddedit2).
+		p.old += "\n"
 	}
 	p.n = strings.Count(p.content, p.old)
 	applies := p.n == 1 || (p.n > 1 && a.ReplaceAll)
@@ -417,7 +462,11 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 			updated = strings.ReplaceAll(p.content, p.old, p.repl)
 		}
 	}
-	if err := t.ws.WriteFileAt(loc.Real, a.Path, []byte(updated)); err != nil {
+	stored := updated
+	if p.exists {
+		stored = restoreLineEndings(p.raw, p.content, updated)
+	}
+	if err := writeFileLikeClaudeCode(t.ws, loc, a.Path, p.enc.encode(stored)); err != nil {
 		return fail(err.Error())
 	}
 	cc, _ := tools.CallFrom(ctx)
@@ -518,4 +567,29 @@ func (t *editFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope 
 
 func (t *searchText) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
 	return pathScope(t.ws, in, "path", false)
+}
+
+// writeFileLikeClaudeCode writes data at loc as the workspace does (a
+// new file published over the old one) and, where the folder does not
+// let a file be made, in place as Claude Code 2.1.358 does (live,
+// parity run oddedit2: a file of a read-only folder is edited; a new
+// file there fails with Node's EACCES on the temporary file's name).
+func writeFileLikeClaudeCode(ws *workspace.Workspace, loc workspace.Location, shown string, data []byte) error {
+	err := ws.WriteFileAt(loc.Real, shown, data)
+	if err == nil || !errors.Is(err, syscall.EACCES) {
+		return err
+	}
+	if st, serr := os.Stat(loc.Real); serr == nil && st.Mode().IsRegular() {
+		if f, oerr := os.OpenFile(loc.Real, os.O_WRONLY|os.O_TRUNC, 0); oerr == nil {
+			_, werr := f.Write(data)
+			if cerr := f.Close(); werr == nil {
+				werr = cerr
+			}
+			return werr
+		}
+	}
+	if msg, ok := nodeFileError(syscall.EACCES, "open", fmt.Sprintf("%s.tmp.%d.%012x", loc.Abs, os.Getpid(), time.Now().UnixNano()&0xffffffffffff)); ok {
+		return errors.New(msg)
+	}
+	return err
 }

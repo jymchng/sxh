@@ -1,0 +1,158 @@
+exit cc=0 sxh=0; results cc=46 sxh=46
+=== 0 Bash {"command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; pri SAME
+ok
+=== 1 Read {"file_path": "<ws>/crlf.txt"} SAME
+1	one
+2	two
+3	three
+4	
+=== 2 Read {"file_path": "<ws>/latin1.txt"} SAME
+1	caf� au lait
+2	second
+3	
+
+[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.
+=== 3 Read {"file_path": "<ws>/bom.txt"} SAME
+1	bom line
+2	next
+3	
+=== 4 Read {"file_path": "<ws>/nul.txt"} SAME
+1	a b
+2	line
+3	
+
+[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]
+=== 5 Read {"file_path": "<ws>/link.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 6 Read {"file_path": "<ws>/dangling"} SAME
+ERR File does not exist. Note: your current working directory is <ws>.
+=== 7 Read {"file_path": "<ws>/linkdir"} SAME
+ERR EISDIR: illegal operation on a directory, read '<ws>/linkdir'
+=== 8 Read {"file_path": "<ws>/linkdir/inner.txt"} SAME
+1	inner one
+2	inner two
+3	
+=== 9 Read {"file_path": "<ws>/long.txt"} SAME
+1	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+=== 10 Read {"file_path": "<ws>/nonl.txt"} SAME
+1	no newline
+=== 11 Read {"file_path": "<ws>/locked.txt"} SAME
+ERR EACCES: permission denied, open '<ws>/locked.txt'
+=== 12 Read {"file_path": "<ws>/utf16.txt"} SAME
+1	hi
+2	
+=== 13 Read {"file_path": "<ws>/mixed.txt"} SAME
+1	tab	here
+2	mixed
+3	end
+4	
+=== 14 Read {"file_path": "<ws>/sp ace.txt"} SAME
+1	spaced
+2	
+=== 15 Read {"file_path": "<ws>/unicode-é.txt"} SAME
+1	héllo wörld ✓
+2	日本語
+3	
+=== 16 Read {"file_path": "/dev/zero"} SAME
+ERR <tool_use_error>Cannot read '/dev/zero': this path names a device or process file that this tool does not read.</tool_use_error>
+=== 17 Read {"file_path": "/dev/null"} SAME
+<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>
+=== 18 Read {"file_path": "/proc/self/status", "limit": 2} SAME
+ERR <tool_use_error>Cannot read '/proc/self/status': this path names a device or process file that this tool does not read.</tool_use_error>
+=== 19 Read {"file_path": "<ws>/notes.txt", "offset": 0} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 20 Read {"file_path": "<ws>/notes.txt", "limit": 0} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 21 Read {"file_path": "<ws>/notes.txt", "offset": 2, "limit": 1} SAME
+2	second line
+=== 22 Read {"file_path": "<ws>/notes.txt", "offset": -1} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 23 Read {"file_path": "<ws>/notes.txt", "offset": 2} SAME
+2	second line
+3	third line
+4	
+=== 24 Read {"file_path": "<ws>/notes.txt", "offset": 1.5} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+The parameter `offset` type is expected as `int` but provided as `number`</tool_use_error>
+=== 25 Read {"file_path": "<ws>/notes.txt", "limit": 99999999} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 26 Read {"file_path": "<ws>/notes.txt", "pages": "1-2"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 27 Read {"file_path": "<ws>/notes.txt", "offset": 3} SAME
+3	third line
+4	
+=== 28 Read {"file_path": "<ws>/notes.txt", "offset": 4} SAME
+4	
+=== 29 Read {"file_path": "<ws>/notes.txt", "offset": 100} SAME
+<system-reminder>Warning: the file exists but is shorter than the provided offset (100). The file has 4 lines.</system-reminder>
+=== 30 Read {"file_path": "notes.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 31 Read {"file_path": "~/nothing.txt"} SAME
+ERR File does not exist. Note: your current working directory is <ws>.
+=== 32 Read {"file_path": ""} SAME
+ERR EISDIR: illegal operation on a directory, read '<ws>'
+=== 33 Read {} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+The required parameter `file_path` is missing</tool_use_error>
+=== 34 Read {"file_path": "<ws>/notes.txt", "bogus": 1} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+An unexpected parameter `bogus` was provided</tool_use_error>
+=== 35 Read {"file_path": 5} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+The parameter `file_path` type is expected as `string` but provided as `number`</tool_use_error>
+=== 36 Read {"file_path": "<ws>/notes.txt", "limit": "abc"} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+The parameter `limit` type is expected as `number` but provided as `string`</tool_use_error>
+=== 37 Read {"file_path": "<ws>/notes.txt", "offset": null} SAME
+ERR <tool_use_error>InputValidationError: Read failed due to the following issue:
+The parameter `offset` type is expected as `number` but provided as `null`</tool_use_error>
+=== 38 Read {"file_path": "<ws>/NOTES.TXT"} SAME
+ERR File does not exist. Note: your current working directory is <ws>.
+=== 39 Read {"file_path": "<ws>/note.txt"} SAME
+ERR File does not exist. Note: your current working directory is <ws>.
+=== 40 Read {"file_path": "<ws>/sub"} SAME
+ERR EISDIR: illegal operation on a directory, read '<ws>/sub'
+=== 41 Read {"file_path": "<ws>/sub/"} SAME
+ERR EISDIR: illegal operation on a directory, read '<ws>/sub//'
+=== 42 Read {"file_path": "<ws>/notes.txt/"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 43 Read {"file_path": "<ws>/./notes.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 44 Read {"file_path": "<ws>/sub/../notes.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 45 Read {"file_path": "<ws>//notes.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+differences: 0

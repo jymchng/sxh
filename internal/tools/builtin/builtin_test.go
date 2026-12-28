@@ -108,8 +108,10 @@ func TestShellTool(t *testing.T) {
 	if !res.IsError || res.Data["exit_code"] != 7 {
 		t.Fatalf("nonzero exit: %+v", res)
 	}
-	if _, err := regGet(reg, "Bash").Execute(context.Background(), json.RawMessage(`{"command":""}`)); err == nil {
-		t.Fatal("empty command must fail validation")
+	// Claude Code 2.1.358 (live, OWN-122): an empty command runs and
+	// prints nothing.
+	if res := run(t, reg, "Bash", `{"command":""}`); res.IsError || res.Output != "(Bash completed with no output)" {
+		t.Fatalf("empty command: %+v", res)
 	}
 }
 

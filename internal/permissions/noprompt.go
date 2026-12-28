@@ -69,9 +69,21 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 	}
 	bv := v
 	bv.Effect = Deny
-	s.recordBlockedWith(ctx, req, q, bv, map[string]any{"deny_instead_of_prompting": true})
+	extra := map[string]any{"deny_instead_of_prompting": true}
+	hookAsk := ""
+	if d := tools.HookDecisionFrom(ctx); q.PrintMode && d != nil && d.Decision == "ask" && d.Reason != "" && v.Reason == HookAskReason(d, autoSubject(q)) {
+		// A PreToolUse hook asked and nobody can answer: Claude Code's
+		// print mode refuses with the hook's reason alone (2.1.358,
+		// live, parity run oddhooks/pre-ask).
+		hookAsk = d.Reason
+		extra["hook_ask"] = d.Reason
+	}
+	s.recordBlockedWith(ctx, req, q, bv, extra)
 	if s.refusedInARow(req.SessionID) >= MaxRefusedStreak && s.stopTurn != nil && req.TurnID != "" {
 		s.stopTurn(req.SessionID, req.TurnID)
+	}
+	if hookAsk != "" {
+		return false, tools.Bare(hookAsk)
 	}
 	if q.PrintMode {
 		// Claude Code's print mode (-p) tells the model the reason alone

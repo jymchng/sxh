@@ -56,6 +56,16 @@ func TestStopHookBlockContinues(t *testing.T) {
 	if blocked := e.events(sid, "hook.executed"); len(blocked) == 0 || blocked[0]["blocked"] != true {
 		t.Fatalf("hook.executed = %v", blocked)
 	}
+	// OWN-122: the feedback as Claude Code's stream shows it, for the
+	// clients that follow the continuation.
+	cont := e.events(sid, "hook.stop_continues")
+	if len(cont) != 1 {
+		t.Fatalf("hook.stop_continues = %v", cont)
+	}
+	fb, _ := cont[0]["feedback"].([]any)
+	if len(fb) != 1 || !strings.HasPrefix(fmt.Sprint(fb[0]), "Stop hook feedback:\n[") || !strings.HasSuffix(fmt.Sprint(fb[0]), "]: run the tests first\n") || cont[0]["turn_id"] == "" {
+		t.Fatalf("feedback = %q", cont)
+	}
 }
 
 // TestStopHookBlockCap: a Stop hook that always blocks is overridden
@@ -78,6 +88,12 @@ func TestStopHookBlockCap(t *testing.T) {
 	msg, _ := over[0]["message"].(string)
 	if !strings.HasPrefix(msg, "A hook blocked the turn from ending 3 consecutive times") || !strings.Contains(msg, "stop_hook_active") {
 		t.Fatalf("message = %q", msg)
+	}
+	if fb, _ := over[0]["feedback"].([]any); len(fb) != 1 || !strings.HasPrefix(fmt.Sprint(fb[0]), "Stop hook feedback:\n[") {
+		t.Fatalf("the last feedback: %v", over[0])
+	}
+	if n := len(e.events(sid, "hook.stop_continues")); n != 2 {
+		t.Fatalf("hook.stop_continues = %d", n)
 	}
 	// The user turn and 2 continuations; nothing after the override.
 	waitFor(t, "three turns", func() bool { return len(e.events(sid, "turn.completed")) == 3 })

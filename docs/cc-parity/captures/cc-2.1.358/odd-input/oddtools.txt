@@ -1,0 +1,226 @@
+exit cc=0 sxh=0; results cc=55 sxh=55
+=== 0 Frobnicate {"x": 1} SAME
+ERR <tool_use_error>Error: No such tool available: Frobnicate</tool_use_error>
+=== 1 read {"file_path": "<ws>/notes.txt"} SAME
+ERR <tool_use_error>Error: No such tool available: read. Tool names are case-sensitive: call Read instead.</tool_use_error>
+=== 2 bash {"command": "echo hi"} SAME
+ERR <tool_use_error>Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.</tool_use_error>
+=== 3 TodoWrite {"todos": [{"content": "a", "status": "bogus", "activeForm": "A"}]} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 4 TodoWrite {"todos": "x"} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 5 TodoWrite {} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 6 TodoWrite {"todos": []} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 7 TodoWrite {"todos": [{"content": "", "status": "pending", "activeForm": ""}]} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 8 TodoWrite {"todos": [{"content": "a", "status": "in_progress", "activeForm": "A"}, {"content": "b", "status": "in_progress", "activeForm": "B"}]} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 9 TodoWrite {"todos": [{"content": "a", "status": "completed"}]} SAME
+ERR <tool_use_error>Error: No such tool available: TodoWrite. TodoWrite is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 10 NotebookEdit {"notebook_path": "<ws>/notes.txt", "new_source": "x"} SAME
+ERR <tool_use_error>File must be a Jupyter notebook (.ipynb file). For editing other file types, use the FileEdit tool.</tool_use_error>
+=== 11 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "x"} SAME
+ERR <tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
+=== 12 Read {"file_path": "<ws>/nb.ipynb"} SAME
+<cell id="c1">print(1)</cell id="c1">
+=== 13 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "x", "cell_id": "nope"} SAME
+ERR <tool_use_error>Cell with ID "nope" not found in notebook.</tool_use_error>
+=== 14 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "print(2)", "cell_id": "c1", "edit_mode": "bogus"} SAME
+ERR <tool_use_error>InputValidationError: [
+  {
+    "code": "invalid_value",
+    "values": [
+      "replace",
+      "insert",
+      "delete"
+    ],
+    "path": [
+      "edit_mode"
+    ],
+    "message": "Invalid option: expected one of \"replace\"|\"insert\"|\"delete\""
+  }
+]
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without th
+=== 15 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "print(2)", "cell_id": "cell-0"} SAME
+Updated cell cell-0 with print(2)
+=== 16 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "print(2)", "cell_id": "c1"} SAME
+Updated cell c1 with print(2)
+=== 17 Bash {"command": "cat nb.ipynb"} SAME
+{
+ "cells": [
+  {
+   "cell_type": "code",
+   "id": "c1",
+   "metadata": {},
+   "source": "print(2)",
+   "outputs": [],
+   "execution_count": null
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+=== 18 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "# md", "edit_mode": "insert", "cell_type": "markdown"} DIFF
+--cc : Inserted cell 515f3e9d with # md
+--sxh: Inserted cell cf81bfa7 with # md
+=== 19 NotebookEdit {"notebook_path": "<ws>/nb.ipynb", "new_source": "", "cell_id": "c1", "edit_mode": "delete"} SAME
+Deleted cell c1
+=== 20 Bash {"command": "cat nb.ipynb"} DIFF
+--cc : {
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "515f3e9d",
+   "source": "# md",
+   "metadata": {}
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+--sxh: {
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "cf81bfa7",
+   "source": "# md",
+   "metadata": {}
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+=== 21 Read {"file_path": "<ws>/bad.ipynb"} SAME
+ERR Notebook file is not valid JSON (it may be truncated, corrupted, or still being written): JSON Parse error: Expected '}'
+=== 22 NotebookEdit {"notebook_path": "<ws>/bad.ipynb", "new_source": "x", "cell_id": "c1"} SAME
+ERR <tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
+=== 23 Read {"file_path": "<ws>/empty.ipynb"} SAME
+ERR Notebook file is not valid JSON (it may be truncated, corrupted, or still being written): JSON Parse error: Unexpected EOF
+=== 24 Read {"file_path": "<ws>/nocells.ipynb"} SAME
+ERR Notebook file is not a valid Jupyter notebook (top-level "cells" must be an array of cell objects, each with a string or string-array "source").
+=== 25 WebFetch {"url": "not a url", "prompt": "x"} SAME
+ERR <tool_use_error>InputValidationError: [
+  {
+    "code": "invalid_format",
+    "format": "url",
+    "path": [
+      "url"
+    ],
+    "message": "Invalid URL"
+  }
+]
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-s
+=== 26 WebFetch {"url": "ftp://example.com/x", "prompt": "x"} DIFF
+--cc : ERR Unable to verify if domain example.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+--sxh: ERR Invalid URL
+=== 27 WebFetch {"url": "http://127.0.0.1:9/x", "prompt": "x"} SAME
+ERR Unable to verify if domain 127.0.0.1 is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+=== 28 WebFetch {"url": "https://example.com"} SAME
+ERR <tool_use_error>InputValidationError: WebFetch failed due to the following issue:
+The required parameter `prompt` is missing
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool
+=== 29 WebFetch {"prompt": "x"} SAME
+ERR <tool_use_error>InputValidationError: WebFetch failed due to the following issue:
+The required parameter `url` is missing
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool fi
+=== 30 WebFetch {"url": "file:///etc/hostname", "prompt": "x"} DIFF
+--cc : ERR Invalid URL
+--sxh: ERR <tool_use_error>Error: Invalid URL "file:///etc/hostname". The URL provided could not be parsed.</tool_use_error>
+=== 31 WebSearch {"query": ""} SAME
+ERR <tool_use_error>InputValidationError: [
+  {
+    "origin": "string",
+    "code": "too_small",
+    "minimum": 2,
+    "inclusive": true,
+    "path": [
+      "query"
+    ],
+    "message": "Too small: expected string to have >=2 characters"
+  }
+]
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed
+=== 32 WebSearch {"query": "a"} SAME
+ERR <tool_use_error>InputValidationError: [
+  {
+    "origin": "string",
+    "code": "too_small",
+    "minimum": 2,
+    "inclusive": true,
+    "path": [
+      "query"
+    ],
+    "message": "Too small: expected string to have >=2 characters"
+  }
+]
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed
+=== 33 WebSearch {} SAME
+ERR <tool_use_error>InputValidationError: WebSearch failed due to the following issue:
+The required parameter `query` is missing
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool
+=== 34 Agent {"prompt": "x"} SAME
+ERR <tool_use_error>InputValidationError: Agent failed due to the following issue:
+The required parameter `description` is missing</tool_use_error>
+=== 35 Agent {"description": "d", "prompt": "x", "subagent_type": "nope"} SAME
+ERR Agent type 'nope' not found. Available agents: claude, Explore, general-purpose, Plan, statusline-setup
+=== 36 Agent {"description": "d"} SAME
+ERR <tool_use_error>InputValidationError: Agent failed due to the following issue:
+The required parameter `prompt` is missing</tool_use_error>
+=== 37 TaskStop {"task_id": "nope"} SAME
+ERR <tool_use_error>No task found with ID: nope</tool_use_error>
+=== 38 TaskStop {} SAME
+ERR <tool_use_error>Missing required parameter: task_id</tool_use_error>
+=== 39 TaskOutput {"task_id": "nope"} SAME
+ERR <tool_use_error>Error: No such tool available: TaskOutput</tool_use_error>
+=== 40 KillShell {"shell_id": "x"} SAME
+ERR <tool_use_error>No task found with ID: x</tool_use_error>
+=== 41 BashOutput {"bash_id": "x"} SAME
+ERR <tool_use_error>Error: No such tool available: BashOutput</tool_use_error>
+=== 42 Skill {"skill": "nope"} SAME
+ERR <tool_use_error>Unknown skill: nope</tool_use_error>
+=== 43 Skill {} SAME
+ERR <tool_use_error>InputValidationError: Skill failed due to the following issue:
+The required parameter `skill` is missing</tool_use_error>
+=== 44 ToolSearch {"query": ""} SAME
+No matching deferred tools found
+=== 45 ToolSearch {"query": "select:Nope"} SAME
+No matching deferred tools found
+=== 46 ToolSearch {} SAME
+ERR <tool_use_error>InputValidationError: ToolSearch failed due to the following issue:
+The required parameter `query` is missing</tool_use_error>
+=== 47 ExitPlanMode {"plan": "p"} SAME
+ERR <tool_use_error>Error: No such tool available: ExitPlanMode. ExitPlanMode is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 48 EnterPlanMode {} SAME
+ERR <tool_use_error>Error: No such tool available: EnterPlanMode. EnterPlanMode is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 49 AskUserQuestion {"questions": []} SAME
+ERR <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 50 AskUserQuestion {} SAME
+ERR <tool_use_error>Error: No such tool available: AskUserQuestion. AskUserQuestion is disabled for this session, in subagents as well as here.</tool_use_error>
+=== 51 SendMessage {"to": "nobody", "message": "hi"} SAME
+{"success":false,"message":"No agent named 'nobody' is reachable.\nUse ListAgents to see everyone you can message."}
+=== 52 SendMessage {} DIFF
+--cc : ERR <tool_use_error>InputValidationError: SendMessage failed due to the following issue:
+The required parameter `to` is missing
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool first: call ToolSearch with query "select:SendMessage", then retry this call. For reference, this tool's input schema is: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"to":{"description":"Recipient: a name from ListAgents (append its \" [ref]\" only when a listing or an error shows one), a teammate name, \"main\", or a background agent's agentId","type":"string","allOf":[{"pattern":"^[^\\n\\r]*$"},{"pattern":"^[\\s\\S]{0,300}$"}]},"summary":{"description":"A 5-10 word label for your own transcript row (not transmitted — the recipient previews the first line of `message`). Truncated to 200 characters rather than rejected.","type":"string","maxLength":200},"message":{"default":"","description":"Plain text message content. The recipient's human sees only the FIRST LINE as a one-line preview until they expand it, so make the first line a clear, self-contained sentence saying what this is about — not a greeting, preamble, or bare @-mention.","type":"string"},"notify_when_idle":{"description":"Ask a session ON THIS MACHINE to send you ONE notice w
+--sxh: ERR <tool_use_error>InputValidationError: SendMessage failed due to the following issue:
+The required parameter `to` is missing
+
+This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. Load the tool first: call ToolSearch with query "select:SendMessage", then retry this call. For reference, this tool's input schema is: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"to":{"description":"Recipient: a name from ListAgents (append its \" [ref]\" only when a listing or an error shows one), a teammate name, \"main\", or a background agent's agentId","type":"string","allOf":[{"pattern":"^[^\\n\\r]*$"},{"pattern":"^[\\s\\S]{0,300}$"}]},"summary":{"description":"A 5-10 word label for your own transcript row (not transmitted — the recipient previews the first line of `message`). Truncated to 200 characters rather than rejected.","type":"string","maxLength":200},"message":{"default":"","description":"Plain text message content. The recipient's human sees only the FIRST LINE as a one-line preview until they expand it, so make the first line a clear, self-contained sentence saying what this is about — not a greeting, preamble, or bare @-mention.","type":"string"},"notify_when_idle":{"description":"Ask a session ON THIS MACHINE to send you ONE notice w
+=== 53 LS {"path": "<ws>"} SAME
+ERR <tool_use_error>Error: No such tool available: LS</tool_use_error>
+=== 54 MultiEdit {"file_path": "<ws>/notes.txt", "edits": []} SAME
+ERR <tool_use_error>Error: No such tool available: MultiEdit</tool_use_error>
+differences: 5

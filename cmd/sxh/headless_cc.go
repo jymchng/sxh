@@ -148,6 +148,17 @@ type ccOut struct {
 	// Code's num_turns is one more (each result is a loop turn, parallel
 	// calls included).
 	toolResults int64
+	// hookDeferred is the call a PreToolUse hook deferred (the result's
+	// deferred_tool_use).
+	hookDeferred map[string]any
+	// stopProblem: the stop-hook-error notification was written.
+	stopProblem bool
+	// hookStopped is the terminal_reason of a run a hook ended with
+	// continue: false ("hook_stopped", or "stop_hook_prevented" for a
+	// Stop hook); stopOverridden: the Stop hooks blocked too often and
+	// the run ended on their feedback (an empty result).
+	hookStopped    string
+	stopOverridden bool
 	// goalTurns counts the continuations of the goal the run set (/goal):
 	// each is one more of Claude Code's num_turns.
 	goalTurns int64
@@ -308,7 +319,7 @@ func (st ccSubagentStats) snapshot() *ccSubagentStats {
 // hookKey names the hooks of one event of a turn (and tool).
 func hookKey(event, turnID, tool string) string { return event + "\x00" + turnID + "\x00" + tool }
 
-type ccPendingDenial struct{ tool, reason string }
+type ccPendingDenial struct{ tool, reason, hookAsk string }
 
 type ccCall struct {
 	name  string
@@ -479,6 +490,7 @@ func ccTime(t time.Time) string {
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
+	c.stopProblem, c.hookStopped, c.stopOverridden, c.hookDeferred = false, "", false, nil
 	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
@@ -1037,6 +1049,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Tool       string `json:"tool"`
 			Reason     string `json:"reason"`
 			Message    string `json:"message"`
+			HookAsk    string `json:"hook_ask"`
 			Classifier *struct {
 				Unavailable bool   `json:"unavailable"`
 				Model       string `json:"model"`
@@ -1049,6 +1062,10 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			p.Message = p.Reason
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Message, e)
+		if pd, ok := r.cc.pendingDenied[p.CallID]; ok && p.HookAsk != "" {
+			pd.hookAsk, pd.reason = p.HookAsk, p.HookAsk
+			r.cc.pendingDenied[p.CallID] = pd
+		}
 		if c := p.Classifier; c != nil && c.Unavailable && r.cc != nil {
 			// Auto mode gave no verdict (docs/protocol/permissions.md:
 			// classifier {unavailable: true}); without a model the
@@ -1095,6 +1112,19 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
 			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
 			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
+	case "agent.progress":
+		// A PreToolUse hook deferred a call: the run ends with it
+		// (Claude Code 2.1.358, live, parity run oddhooks/pre-defer).
+		var p struct {
+			TurnID string `json:"turn_id"`
+			Phase  string `json:"phase"`
+			Tool   string `json:"tool"`
+			CallID string `json:"call_id"`
+		}
+		if e.Decode(&p) != nil || p.Phase != "hook_deferred" || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
 	case "session.compacting":
 		// A compaction made because the request was refused as too
 		// long that failed: Claude Code's two status messages
@@ -1270,9 +1300,33 @@ func (r headlessRun) ccHook(e state.Event) {
 		Hook     string `json:"hook"`
 		// NoVerdict: the hook did not check the call, which went on.
 		NoVerdict bool `json:"no_verdict"`
+		// Stopped: continue: false; SystemMessage: systemMessage.
+		Stopped       bool   `json:"stopped"`
+		SystemMessage string `json:"system_message"`
 	}
 	if e.Decode(&p) != nil || p.Event == "" {
 		return
+	}
+	// Claude Code 2.1.358 (live, parity scenario oddhooks): what a hook
+	// says, a run it ended, a Stop hook that failed.
+	if p.SystemMessage != "" {
+		who := p.Event
+		if p.Tool != "" {
+			who += ":" + p.Tool
+		}
+		r.emit(map[string]any{"type": "system", "subtype": "informational", "content": who + " says: " + p.SystemMessage, "level": "notice",
+			"uuid": ccUUID(r.sid, "hook-says", fmt.Sprint(e.Sequence)), "session_id": r.sid, "written_at": ccTime(time.Now())})
+	}
+	if p.Stopped {
+		switch p.Event {
+		case "Stop":
+			r.cc.hookStopped = "stop_hook_prevented"
+		case "PreToolUse", "PostToolUse", "PostToolBatch":
+			r.cc.hookStopped = "hook_stopped"
+		}
+	}
+	if p.Event == "Stop" && !p.Stopped && !p.Blocked && (p.ExitCode != 0 || p.TimedOut) {
+		r.ccStopHookProblem() // a blocking one: with its feedback (ccStopFeedback)
 	}
 	if key := p.Matcher + "\x00" + p.Hook; p.NoVerdict && !r.cc.noVerdict[key] {
 		// Once per hook of the session (Claude Code 2.1.354).
@@ -1328,8 +1382,7 @@ func (r headlessRun) ccHook(e state.Event) {
 
 // ccHookProgress follows a hook while it runs (with
 // --include-hook-events, or for SessionStart and Setup): the first
-// hook.progress of a hook writes its hook_started, every one a
-// hook_progress with the hook's status text as output; the hook's
+// hook.progress of a hook writes its hook_started; the hook's
 // hook.executed then writes hook_response with the same hook_id.
 func (r headlessRun) ccHookProgress(e state.Event) {
 	var p struct {
@@ -1363,8 +1416,10 @@ func (r headlessRun) ccHookProgress(e state.Event) {
 		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
 			"uuid": ccUUID(id, "started"), "session_id": r.sid})
 	}
-	r.emit(map[string]any{"type": "system", "subtype": "hook_progress", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-		"stdout": "", "stderr": "", "output": p.Status, "uuid": ccUUID(id, fmt.Sprint(e.Sequence), fmt.Sprint(p.Elapsed)), "session_id": r.sid})
+	// No hook_progress: Claude Code's carries what the hook has written
+	// so far, and it writes none for a hook that has written nothing
+	// (2.1.358, live, parity runs oddhooks/payloads and start-matcher);
+	// the daemon's hook.progress has the status text only.
 }
 
 // ccDenied records a call nobody allowed (a denied or expired prompt, a
@@ -1436,12 +1491,33 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	if message == "" {
 		message = p.reason
 	}
+	if hookErrorLead(message) != "" {
+		// Claude Code 2.1.358 (live, parity runs oddhooks/pre-deny,
+		// pre-exit2): a call a PreToolUse hook refused has no
+		// permission_denied line; its tool_result_meta names the hook.
+		return
+	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
 		line["decision_reason_type"] = t
 	}
+	if p.hookAsk != "" {
+		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
+		// oddhooks/pre-ask).
+		line["decision_reason_type"], line["decision_reason"] = "hook", p.hookAsk
+	}
 	r.emit(line)
+}
+
+// hookErrorLead is the "<Event>:<Tool> hook error: " start of a
+// refusal a hook made, "" for any other text.
+func hookErrorLead(message string) string {
+	i := strings.Index(message, " hook error: ")
+	if i <= 0 || strings.ContainsAny(message[:i], " \n") || !strings.Contains(message[:i], ":") {
+		return ""
+	}
+	return message[:i+len(" hook error: ")]
 }
 
 // ccDeniedReasonType is the decision_reason_type of a permission_denied
@@ -1483,6 +1559,88 @@ func ccReadReason(mode string, content json.RawMessage) string {
 // permissions.DontAskDenied).
 func dontAskRefusal(message string) bool {
 	return strings.HasPrefix(message, "Permission to use ") && strings.Contains(message, " is running in don't ask mode. IMPORTANT: ")
+}
+
+// ccErrorMeta adds what Claude Code 2.1.358's tool_result_meta says of
+// a call that failed (live, parity runs oddread, oddedit, oddsearch and
+// oddtools):
+//   - input_invalid and the remedy advice_to_claude for an input the
+//     schema refuses (a tool whose schema was not loaded: the remedy
+//     alone; Grep's own list of issues: input_invalid alone);
+//   - file_refusal, the reason a file tool gave up, with the number of
+//     matches for a repeated old_string;
+//   - permission_decision for a call that was allowed, ran and failed
+//     (a refusal made before the permission check has none).
+func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMessage) {
+	text := toolUseErrorText(out)
+	validation := strings.HasPrefix(out, "<tool_use_error>")
+	refusal := func(reason string) map[string]any {
+		r := map[string]any{"reason": reason}
+		meta["file_refusal"] = r
+		return r
+	}
+	switch {
+	case strings.HasPrefix(text, "InputValidationError: "):
+		if !strings.Contains(text, "This tool's schema was not sent to the API") {
+			meta["input_invalid"] = true
+		}
+		if !strings.HasPrefix(text, "InputValidationError: [") {
+			meta["remedy"] = map[string]any{"kind": "advice_to_claude"}
+		}
+		return
+	case meta["call_ended"] != nil:
+		return
+	}
+	switch name {
+	case "Edit":
+		switch {
+		case strings.HasPrefix(text, "String to replace not found in file."):
+			refusal("text_not_found")
+		case strings.HasPrefix(text, "File does not exist."):
+			refusal("file_not_found")
+		case strings.HasPrefix(text, "No changes to make:"):
+			refusal("no_change")
+		case strings.HasPrefix(text, "Found ") && strings.Contains(text, " matches of the string to replace"):
+			r := refusal("text_repeated")
+			if n, err := strconv.Atoi(strings.Fields(text)[1]); err == nil {
+				r["matches"] = n
+			}
+		case strings.HasPrefix(text, "File has not been read yet."):
+			refusal("not_read")
+		}
+	case "Write", "NotebookEdit":
+		if strings.HasPrefix(text, "File has not been read yet.") {
+			refusal("not_read")
+		}
+	case "Read":
+		switch {
+		case strings.HasPrefix(text, "File does not exist."):
+			refusal("file_not_found")
+		case strings.HasPrefix(text, "EISDIR: "):
+			refusal("is_folder")
+		}
+	case "Grep":
+		if strings.HasPrefix(text, "Path does not exist: ") {
+			refusal("path_not_found")
+		}
+	case "Glob":
+		if strings.HasPrefix(text, "Directory does not exist: ") {
+			refusal("folder_not_found")
+		}
+	}
+	if validation || meta["permission_decision"] != nil {
+		return
+	}
+	// An error without the tags comes from the tool's run, after the
+	// permission check let it through.
+	decision := ccAcceptDecision(mode, content)
+	if readOnlyTool(name) {
+		decision["reason_type"] = ccReadReason(mode, content)
+	}
+	if name == "ToolSearch" || name == "SendMessage" {
+		delete(decision, "reason_type")
+	}
+	meta["permission_decision"] = decision
 }
 
 // ccAcceptDecision is the permission_decision of a Bash call that ran:
@@ -1655,6 +1813,19 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				meta["refused_by"] = "dont_ask"
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
 			}
+			if lead := hookErrorLead(out); lead != "" {
+				// Refused by a hook (live 2.1.358, oddhooks/pre-deny).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["refused_by"] = "hook"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "hook", "reason_type": "hook",
+					"hook_framing": map[string]any{"lead": lead}}
+			}
+			if strings.HasPrefix(out, "Refusing to write ") {
+				// A write through a symbolic link, refused by the
+				// permission check itself (live 2.1.358, oddedit).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "other"}
+			}
 			switch c.promptTool[id] {
 			case "deny":
 				meta["non_execution_kind"] = "permission-rule"
@@ -1678,6 +1849,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					meta["permission_decision"] = d
 				}
 			}
+			ccErrorMeta(meta, call.name, out, c.mode, it.Content)
 		default:
 			if call.name == "Bash" || call.name == "Workflow" {
 				block["is_error"] = false // Claude Code marks these results
@@ -1703,8 +1875,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" {
-				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode
+			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" {
+				// Allowed by the tool itself, no rule or mode (ToolSearch
+				// and SendMessage: live 2.1.358, parity run oddtools).
+				delete(decision, "reason_type")
 			}
 			if c.promptTool[id] == "allow" {
 				// Allowed by the --permission-prompt-tool: Claude Code
@@ -1712,6 +1886,14 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
 			}
 			meta["permission_decision"] = decision
+			if call.name == "Write" {
+				// Claude Code 2.1.358 (live, parity run oddedit): whether
+				// the Write made the file or replaced it.
+				meta["write_kind"] = "update"
+				if strings.HasPrefix(out, "File created successfully") {
+					meta["write_kind"] = "create"
+				}
+			}
 		}
 		if call.name == "Bash" && !c.denied[id] && strings.HasSuffix(strings.TrimRight(out, "\n"), "</sandbox_violations>") {
 			// Claude Code 2.1.351 (live): a result that carries the
@@ -1863,17 +2045,19 @@ type ccResult struct {
 	// APIError is api_error_status: the HTTP status of a provider
 	// failure, null for a model turn, absent for a local command (as
 	// Claude Code 2.1.339 writes it).
-	APIError      json.RawMessage         `json:"api_error_status,omitempty"`
-	DurationMS    int64                   `json:"duration_ms"`
-	DurationAPIMS int64                   `json:"duration_api_ms"`
-	NumTurns      int64                   `json:"num_turns"`
-	Result        *string                 `json:"result,omitempty"`
-	StopReason    *string                 `json:"stop_reason"`
-	SessionID     string                  `json:"session_id"`
-	TotalCostUSD  *float64                `json:"total_cost_usd,omitempty"`
-	Usage         headlessUsage           `json:"usage"`
-	ModelUsage    map[string]ccModelUsage `json:"modelUsage"`
-	Denials       []ccDenial              `json:"permission_denials"`
+	APIError      json.RawMessage `json:"api_error_status,omitempty"`
+	DurationMS    int64           `json:"duration_ms"`
+	DurationAPIMS int64           `json:"duration_api_ms"`
+	NumTurns      int64           `json:"num_turns"`
+	Result        *string         `json:"result,omitempty"`
+	StopReason    *string         `json:"stop_reason"`
+	// Deferred is the call a PreToolUse hook deferred.
+	Deferred     map[string]any          `json:"deferred_tool_use,omitempty"`
+	SessionID    string                  `json:"session_id"`
+	TotalCostUSD *float64                `json:"total_cost_usd,omitempty"`
+	Usage        headlessUsage           `json:"usage"`
+	ModelUsage   map[string]ccModelUsage `json:"modelUsage"`
+	Denials      []ccDenial              `json:"permission_denials"`
 	// ToolCalls counts the run's tool calls, refused or not, when one
 	// was refused (Claude Code 2.1.351).
 	ToolCalls *ccToolCalls `json:"tool_calls,omitempty"`

@@ -1,0 +1,645 @@
+{
+  "name": "oddbg",
+  "description": "Bash with background jobs under the allow rule Bash.",
+  "prompt": "parity oddbg: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.2 & echo started"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a & echo b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a & wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & wait $!"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a; echo b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a && echo b &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "(sleep 0.1 &)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "{ sleep 0.1 & }"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a &> /dev/null"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a 2>&1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo 'a & b'"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a \\& b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "true & true & true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "nohup sleep 0.1 &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & disown"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 >/dev/null 2>&1 &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a |& cat"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & echo $!"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "bash -c 'sleep 0.1 &'"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 &\necho next"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a & echo b",
+                "run_in_background": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "if true; then sleep 0.1 & fi"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "for i in 1 2; do echo $i & done; wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo $(sleep 0.1 & echo x)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & jobs"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & kill %1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat notes.txt & cat notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls & pwd"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a & echo b & wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Bash",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0.1 & sleep 0.1; echo end"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddbg",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "files": {
+    "notes.txt": "alpha\n"
+  }
+}

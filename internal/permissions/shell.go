@@ -37,6 +37,8 @@ type shellParse struct {
 	Redirects []string
 	// Inputs lists the files of input redirections (< file).
 	Inputs []string
+	// Background: a command of the line is a background job ("&").
+	Background bool
 	// Brace: an unquoted brace expansion makes the command opaque: ","
 	// ({a,b}) or ".." ({1..3}).
 	Brace string
@@ -57,7 +59,12 @@ func isDigits(s string) bool {
 }
 
 // parseShell tokenizes cmd. See shellParse.
-func parseShell(cmd string) shellParse {
+func parseShell(cmd string) shellParse { return parseShellJobs(cmd, false) }
+
+// parseShellJobs is parseShell; with jobsPlain a background job's "&"
+// ends its command as ";" does and is only noted (Background), so that
+// the commands around it can be judged.
+func parseShellJobs(cmd string, jobsPlain bool) shellParse {
 	var (
 		p       shellParse
 		argv    []string
@@ -232,7 +239,10 @@ func parseShell(cmd string) shellParse {
 				break
 			}
 			// background job
-			hard, strict = true, true
+			p.Background = true
+			if !jobsPlain {
+				hard, strict = true, true
+			}
 			endSegment()
 		case '>':
 			// A digits-only word glued to the operator is a descriptor.

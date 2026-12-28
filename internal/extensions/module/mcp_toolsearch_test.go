@@ -254,3 +254,12 @@ var wantSearches = map[string]string{
 	"list":                   "CronList EnterWorktree SendMessage WebSearch",
 	"process":                "Monitor CronCreate SendMessage",
 }
+
+// OWN-122: an empty query matches nothing and is no error (Claude Code
+// 2.1.358, live, parity run oddtools).
+func TestToolSearchEmptyQuery(t *testing.T) {
+	res, err := (&toolSearchTool{}).Execute(context.Background(), json.RawMessage(`{"query":""}`))
+	if err != nil || res.IsError || res.Output != "No matching deferred tools found" {
+		t.Fatalf("empty query: %q (error result %v, %v)", res.Output, res.IsError, err)
+	}
+}

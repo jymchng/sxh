@@ -1,0 +1,1508 @@
+{
+  "name": "oddsearch",
+  "description": "Grep and Glob on unusual patterns and arguments.",
+  "prompt": "parity oddsearch: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read,Edit,Write,Grep,Glob,NotebookEdit,WebFetch,WebSearch,Agent,Skill,TodoWrite"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; printf 'no newline' > nonl.txt; printf 'secret\\n' > locked.txt; chmod 000 locked.txt; printf '\\xff\\xfeh\\0i\\0\\n\\0' > utf16.txt; printf 'tab\\there\\r\\nmixed\\nend\\r\\n' > mixed.txt; : > empty.txt; echo ok"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "("
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "path": "{{ws}}/nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "path": "sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "type": "bogus"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "type": "go"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "bogus"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "glob": "*.{go,md}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "glob": "!*.go"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "glob": "sub/**"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "-i": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "-i": "true",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "Alpha\\(\\)",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha\\nalpha",
+                "multiline": true,
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content",
+                "-n": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content",
+                "-A": 1,
+                "-B": 1,
+                "-C": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content",
+                "head_limit": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content",
+                "head_limit": 2,
+                "offset": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "head_limit": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "head_limit": -1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "offset": 100
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "x{5000}",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "xxxx",
+                "output_mode": "content",
+                "path": "{{ws}}/long.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "(?<=a)lpha",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "\\bline\\b",
+                "output_mode": "content",
+                "path": "{{ws}}/crlf.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "caf",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "a",
+                "output_mode": "content",
+                "path": "{{ws}}/nul.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "h",
+                "output_mode": "content",
+                "path": "{{ws}}/utf16.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "secret"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "path": "{{ws}}/link.txt",
+                "output_mode": "content"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "inner",
+                "path": "{{ws}}/linkdir"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "-v"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "--files"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "output_mode": "content",
+                "-o": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "[[:alpha:]]+ line",
+                "output_mode": "content",
+                "path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": 5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "bogus": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-Grep",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha",
+                "path": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "**/*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s46-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.{go,md}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s47-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 47,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s48-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 48,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "sub/*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s49-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 49,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "**"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s50-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 50,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s51-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 51,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "{{ws}}/sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s52-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 52,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s53-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 53,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "{{ws}}/nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s54-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 54,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s55-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 55,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "{{ws}}/sub/*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s56-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 56,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "we[ird].txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s57-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 57,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "we\\[ird\\].txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s58-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 58,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.TXT"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s59-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 59,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "[a-b].*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s60-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 60,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "../*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s61-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 61,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": ".*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s62-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 62,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "**/.hidden/*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s63-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 63,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "node_modules/**"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s64-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 64,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "ignored.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s65-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 65,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "link*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s66-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 66,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "linkdir/*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s67-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 67,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "!*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s68-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 68,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "{a,b}.*"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s69-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 69,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "["
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s70-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 70,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s71-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 71,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": 5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s72-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 72,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s73-Glob",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 73,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "undefined"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddsearch",
+          "step": 74,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "files": {
+    "notes.txt": "alpha line\nsecond line\nthird line\n",
+    "crlf.txt": "one\r\ntwo\r\nthree\r\n",
+    "sub/inner.txt": "inner one\ninner two\n",
+    "sp ace.txt": "spaced\n",
+    "unicode-\u00e9.txt": "h\u00e9llo w\u00f6rld \u2713\n\u65e5\u672c\u8a9e\n",
+    "a.go": "package a\n\nfunc Alpha() {}\n// alpha\n",
+    "b.md": "# Alpha\nalpha beta\n",
+    ".hidden/h.txt": "alpha hidden\n",
+    "node_modules/m/x.js": "alpha mod\n",
+    ".gitignore": "ignored.txt\n",
+    "ignored.txt": "alpha ignored\n",
+    "sub/deep/z.txt": "zeta alpha\n",
+    "we[ird].txt": "alpha bracket\n",
+    "UP.TXT": "ALPHA upper\n"
+  }
+}

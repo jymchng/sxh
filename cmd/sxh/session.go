@@ -475,6 +475,10 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		}
 		if err != nil {
 			o.debug.logf("session", "--effort %s: %v", o.effort, err)
+		}
+		if err != nil && contains(effortLevels, o.effort) {
+			// An unknown level was warned of as the option was read
+			// (effortArg): once, as Claude Code does.
 			fmt.Fprintf(os.Stderr, "Warning: Unknown --effort value '%s' — ignoring it and using the default effort. Valid values: %s.\n", o.effort, strings.Join(effortLevels, ", "))
 		}
 	}
@@ -525,6 +529,13 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 			p = abs
 		}
 		if err := link.Call(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": p}, nil); err != nil {
+			if o.print {
+				// Claude Code -p says nothing of a folder it cannot add
+				// (2.1.358, live, parity runs oddcli/add-dir-missing
+				// and add-dir-file).
+				o.debug.logf("session", "--add-dir %s: %v", d, err)
+				continue
+			}
 			fmt.Fprintf(os.Stderr, "sxh: warning: --add-dir %s: %v\n", d, err)
 		}
 	}

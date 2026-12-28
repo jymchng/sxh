@@ -202,7 +202,12 @@ func notTextRefusal(kind string) string {
 	if kind == "utf16le_odd_length" {
 		return fmt.Sprintf("File %s. Saving it would drop its last byte, so nothing was written. Fix its length with a shell command, or ask the user, then Read it again.", notTexts[kind])
 	}
-	return fmt.Sprintf("File %s. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the user whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then Write it.", notTexts[kind])
+	// Claude Code 2.1.358's text (live, parity run oddedit2).
+	damaged := ""
+	if kind == "not_utf8" {
+		damaged = "; for damaged UTF-8, a command that works on bytes, such as LC_ALL=C sed"
+	}
+	return fmt.Sprintf("File %s. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding%s) and keeps its other bytes, or ask the user whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then Write it.", notTexts[kind], damaged)
 }
 
 // errCellAttachments is Claude Code's refusal to turn a cell with

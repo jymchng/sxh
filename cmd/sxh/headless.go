@@ -302,6 +302,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		return exitError
 	}
 	if err != nil {
+		if msg := err.Error(); strings.HasPrefix(msg, "No conversation found") || strings.HasPrefix(msg, "Error: ") {
+			fmt.Fprintln(os.Stderr, msg) // Claude Code's own lines
+			return code
+		}
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
@@ -325,6 +329,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
+	}
+	if msg := unknownAgentFlag(ctx, link, sid, o.agent); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
 	}
 	// Code Mode: -p gets it only after its opt-in was accepted in the
 	// terminal (CODEMODE-01).
@@ -350,7 +358,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool),
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -394,6 +402,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	} else {
 		code = r.run(ctx, prompt, sigs)
 	}
+	sessionEnd(link, caps, sid, os.Stderr)
 	if code != exitTerminated {
 		r.tellUnsaved(ctx)
 	}
@@ -414,6 +423,9 @@ type headlessRun struct {
 	format string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
+	// budgetWarned: stderr said that --max-budget-usd cannot count the
+	// calls of a model without a price (once a run).
+	budgetWarned *bool
 	// unsavedTold: stderr said that the transcript cannot be written
 	// (once a run, whatever its turns)
 	unsavedTold *bool
@@ -425,7 +437,7 @@ type headlessRun struct {
 	// 0 = none), the turn's subagents included. denyPrompts denies every
 	// approval the turn asks for (print mode's default) instead of
 	// leaving it to another client (--permission-prompts host).
-	maxTurns    int
+	maxTurns    float64
 	maxBudget   float64
 	denyPrompts bool
 	// partial and hookEvents add stream_event lines and every hook's
@@ -649,10 +661,16 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		return "error_max_budget_usd", "Error: Exceeded USD budget (" + amount + ")", "Reached maximum budget ($" + amount + ")"
 	}
 	if e.Type == "subagent.completed" && r.maxBudget > 0 {
+		r.warnUnpricedBudget(ctx, before)
 		if usd, ok := r.runCost(ctx, before); ok && usd >= r.maxBudget {
 			return budget()
 		}
 		return "", "", ""
+	}
+	if _, own := requestingOf(e, turnID); own && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
+		// The request after the last allowed one: its tool calls ran
+		// and their results are written.
+		return r.maxTurnsHit()
 	}
 	if e.Type != "usage.recorded" {
 		return "", "", ""
@@ -668,6 +686,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 	*calls++
 	*cost += u.CostMicroUSD / 1e6
 	if r.maxBudget > 0 {
+		r.warnUnpricedBudget(ctx, before)
 		spent := *cost
 		if usd, ok := r.runCost(ctx, before); ok && usd > spent {
 			spent = usd
@@ -676,11 +695,21 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 			return budget()
 		}
 	}
-	// Another model call follows a tool use; the limit stops it.
-	if r.maxTurns > 0 && *calls >= r.maxTurns && u.StopReason == "tool_use" {
-		return "error_max_turns", fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns), fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns)
+	// Another model call follows a tool use; the limit stops it. Claude
+	// Code 2.1.358 (live, parity run oddcli/max-turns-1) writes the
+	// calls and their results first: with a daemon that announces its
+	// model requests the run stops at the next one (above).
+	if r.maxTurns != 0 && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
+		return r.maxTurnsHit()
 	}
 	return "", "", ""
+}
+
+// maxTurnsHit is the result of a run stopped by --max-turns. The number
+// is written as it was given (1.5, -1).
+func (r headlessRun) maxTurnsHit() (subtype, msg, reason string) {
+	n := strconv.FormatFloat(r.maxTurns, 'f', -1, 64)
+	return "error_max_turns", "Error: Reached max turns (" + n + ")", "Reached maximum number of turns (" + n + ")"
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
@@ -858,6 +887,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	done := map[string]bool{}
 	results := 0
 	calls, cost := 0, 0.0
+	var limit *limitStop // a limit stopped the run (--max-turns, --max-budget-usd)
 	denied := map[string]bool{}
 	subCalls := map[string]string{}
 	running := map[string]bool{} // forwarded subagents not yet completed
@@ -908,7 +938,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				r.sdkEvent(e, turn.ID)
 				gf.event(e)
-				if gf.condition != "" && !wait.active {
+				if gf.follows() && !wait.active {
 					// A continuation of the goal /goal set becomes the
 					// run's turn (Claude Code's Stop hook feedback), before
 					// its first event is written.
@@ -918,14 +948,19 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 							if r.cc != nil {
 								r.cc.goalTurns++
 							}
-							if r.maxTurns > 0 && calls+1 > r.maxTurns {
+							if r.maxTurns > 0 && float64(calls+1) > r.maxTurns {
 								// Claude Code counts the continuation as a
 								// turn of the run and stops at --max-turns;
 								// the goal stays.
 								_ = r.link.Cancel(context.Background(), r.sid, next.ID)
-								r.limitText(fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns))
-								finish("error_max_turns", nil, fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns))
+								sub, msg, reason := r.maxTurnsHit()
+								r.limitText(msg)
+								finish(sub, nil, reason)
 								return exitError
+							}
+							if fb := gf.stop[turn.ID]; fb != nil && next.Metadata["stop_hook_after_turn"] == turn.ID {
+								delete(gf.stop, turn.ID)
+								r.ccStopFeedback(fb)
 							}
 							turn = *next
 							r.sdk.setTurn(turn.ID)
@@ -1014,12 +1049,23 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						r.forwardSubagent(ctx, s, e, subCalls)
 					}
 				}
-				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
+				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" && limit == nil {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
-					r.limitText(msg)
-					finish(sub, nil, reason)
+					limit = &limitStop{sub: sub, msg: msg, reason: reason}
+				}
+			}
+			if limit != nil {
+				// The results of the calls that ran may still be on their
+				// way (model.requesting is not a stored event and can
+				// arrive before them): the run ends when they are written,
+				// or with the cancelled turn.
+				t := s.Turn(turn.ID)
+				if r.cc == nil || int(r.cc.toolResults) >= len(r.cc.mainCalls) || t == nil || state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted {
+					r.limitText(limit.msg)
+					finish(limit.sub, nil, limit.reason)
 					return exitError
 				}
+				continue
 			}
 			if wait.active {
 				if wait.over(s, done) {
@@ -1095,7 +1141,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if compacting {
 				return r.compactDone(ctx, s, t, compactArgs, start, before)
 			}
-			if t.Status == state.TurnCompleted && gf.waiting(s) {
+			if t.Status == state.TurnCompleted && (gf.waiting(s) || gf.stopWaiting(turn.ID)) {
 				// The goal's evaluation decides: a continuation becomes
 				// the run's turn (above); a met or ended goal ends the
 				// run with this turn.
@@ -1850,5 +1896,103 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
 	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		print:       true, // -c with nothing to continue starts a session; --resume's errors (OWN-122)
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
+}
+
+// unknownAgentFlag is Claude Code 2.1.358's refusal of -p --agent with
+// a name the session has no agent of (live, parity run
+// oddcli/agent-missing; exit 1, nothing is sent). "" when the agent
+// exists, none was asked for, or the daemon cannot list them.
+func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent string) string {
+	if agent == "" {
+		return ""
+	}
+	var defs struct {
+		Definitions []struct {
+			Name string `json:"name"`
+		} `json:"definitions"`
+	}
+	if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &defs) != nil || len(defs.Definitions) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(defs.Definitions))
+	for _, d := range defs.Definitions {
+		if d.Name == agent {
+			return ""
+		}
+		names = append(names, d.Name)
+	}
+	return "--agent '" + agent + "' not found. Available agents: " + strings.Join(names, ", ")
+}
+
+// limitStop is the result of a run that a limit stopped.
+type limitStop struct{ sub, msg, reason string }
+
+// warnUnpricedBudget says once, on stderr, that --max-budget-usd cannot
+// be enforced when a call of the run (the main loop's, a subagent's or
+// a fallback model's) has no configured price: sxh ships no prices
+// (owner decision), so such calls cost $0 to the limit, which would
+// then do nothing without a word. stdout is not touched.
+func (r headlessRun) warnUnpricedBudget(ctx context.Context, before *client.SessionUsage) {
+	if r.budgetWarned == nil || *r.budgetWarned || r.errw == nil {
+		return
+	}
+	after := r.usageSnap(ctx)
+	if after == nil {
+		return
+	}
+	if msg := unpricedBudgetWarning(after, before); msg != "" {
+		*r.budgetWarned = true
+		fmt.Fprintln(r.errw, msg)
+	}
+}
+
+// unpricedBudgetWarning is that line ("" when every call since before
+// was priced).
+func unpricedBudgetWarning(after, before *client.SessionUsage) string {
+	was := map[string]int64{}
+	if before != nil {
+		for _, m := range before.ByModel {
+			was[m.Provider+"/"+m.Model] = m.UnpricedRequests
+		}
+	}
+	var names []string
+	provider := "<name>"
+	for _, m := range after.ByModel {
+		if m.UnpricedRequests > was[m.Provider+"/"+m.Model] {
+			names = append(names, m.Model)
+			if m.Provider != "" {
+				provider = m.Provider
+			}
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	sort.Strings(names)
+	return "Warning: --max-budget-usd cannot be enforced: no price is configured for " + strings.Join(names, ", ") +
+		", so its calls count as $0 and the limit may never be reached. Set the price in the settings (providers." + provider +
+		".models[].pricing, or the managed modelPricing)."
+}
+
+// sessionEnd tells the daemon that the run's process ends: the
+// session's SessionEnd hooks run (reason "other") when no client stays
+// attached, and the line of each one that failed goes to stderr, as
+// Claude Code 2.1.358 writes it (live, parity run oddhooks/end-exit2).
+func sessionEnd(link daemonlink.Link, caps daemonlink.Capabilities, sid string, errw io.Writer) {
+	if !caps.Features["session_detach_end_hooks"] {
+		return
+	}
+	var res struct {
+		Errors []string `json:"session_end_errors"`
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
+	defer cancel()
+	if link.Call(ctx, "session.detach", map[string]any{"session_id": sid, "reason": "other", "session_end": true}, &res) != nil {
+		return
+	}
+	for _, line := range res.Errors {
+		fmt.Fprintln(errw, line)
+	}
 }

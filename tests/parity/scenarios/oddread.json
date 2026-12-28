@@ -1,0 +1,928 @@
+{
+  "name": "oddread",
+  "description": "Read on unusual files and arguments.",
+  "prompt": "parity oddread: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read,Edit,Write,Grep,Glob,NotebookEdit,WebFetch,WebSearch,Agent,Skill,TodoWrite"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; printf 'no newline' > nonl.txt; printf 'secret\\n' > locked.txt; chmod 000 locked.txt; printf '\\xff\\xfeh\\0i\\0\\n\\0' > utf16.txt; printf 'tab\\there\\r\\nmixed\\nend\\r\\n' > mixed.txt; : > empty.txt; echo ok"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/crlf.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/latin1.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/bom.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/nul.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/link.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/dangling"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/linkdir"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/linkdir/inner.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/long.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/nonl.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/locked.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/utf16.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/mixed.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sp ace.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/unicode-\u00e9.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "/dev/zero"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "/dev/null"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "/proc/self/status",
+                "limit": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "limit": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 2,
+                "limit": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": -1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": "2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 1.5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "limit": 99999999
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "pages": "1-2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 3
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 4
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": 100
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "~/nothing.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "bogus": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": 5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "limit": "abc"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "offset": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/NOTES.TXT"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/note.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub/"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt/"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/./notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub/../notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-Read",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}//notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddread",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "files": {
+    "notes.txt": "alpha line\nsecond line\nthird line\n",
+    "crlf.txt": "one\r\ntwo\r\nthree\r\n",
+    "sub/inner.txt": "inner one\ninner two\n",
+    "sp ace.txt": "spaced\n",
+    "unicode-\u00e9.txt": "h\u00e9llo w\u00f6rld \u2713\n\u65e5\u672c\u8a9e\n"
+  }
+}

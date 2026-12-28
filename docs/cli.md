@@ -104,7 +104,7 @@ one argument or `sxh -p "config list"`.
 | `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
 | `--input-format`, `--output-format` | `text`, `json`, `stream-json`: Claude Code's messages (`system`/`init`, `assistant`, `user`, `result`, …), see [Print mode output](#print-mode-output) |
 | `--include-sxh-events` | sxh only. `-p --output-format stream-json`: also print sxh-daemon's own events (`{"type":"event","event":<envelope>}` lines) between Claude Code's messages |
-| `--max-budget-usd <amount>`, `--max-turns <turns>` | `-p`: stop with `Error: Exceeded USD budget (X)` / `Error: Reached max turns (N)` (subtypes `error_max_budget_usd`, `error_max_turns`), status 1 |
+| `--max-budget-usd <amount>`, `--max-turns <turns>` | `-p`: stop with `Error: Exceeded USD budget (X)` / `Error: Reached max turns (N)` (subtypes `error_max_budget_usd`, `error_max_turns`), status 1. sxh ships no prices: when a call of the run (a subagent's or a fallback model's too) has no configured price (`providers.<name>.models[].pricing`, or the managed `modelPricing`), the budget counts it as $0, and sxh says once on stderr `Warning: --max-budget-usd cannot be enforced: no price is configured for <model>, …` |
 | `--mcp-config <configs...>`, `--strict-mcp-config` | JSON strings or files, merged in order, with Claude Code's errors (`MCP config file not found: <path>`, `MCP config is not a valid JSON`, `mcpServers: Invalid input: expected record, received ...`); sent as session config `mcp_config` and `strict_mcp_config` |
 | `--model <model>` | `provider/model`, `provider/`, an alias or a model id, resolved by sxh-daemon |
 | `-n`, `--name <name>` | session name |

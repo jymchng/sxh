@@ -196,6 +196,37 @@ func TestPrintLimits(t *testing.T) {
 	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" || reason != "Reached maximum number of turns (2)" {
 		t.Fatalf("max turns: %q %q %q", sub, msg, reason)
 	}
+	// OWN-122: with a daemon that announces its model requests, the
+	// calls of the last allowed response run and the run stops at the
+	// next request (Claude Code 2.1.358 writes them and their results);
+	// the number is written as given.
+	requesting := func(turn string) state.Event {
+		return state.Event{Envelope: events.Envelope{Type: "model.requesting", Payload: []byte(`{"turn_id":"` + turn + `","iteration":2}`)}}
+	}
+	r = headlessRun{maxTurns: 1.5, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
+	calls = 0
+	if sub, _, _ := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); sub != "" {
+		t.Fatal("stopped at the first request")
+	}
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
+		t.Fatal("stopped below the limit")
+	}
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
+		t.Fatal("stopped before the tool calls ran")
+	}
+	if sub, _, _ := r.limitHit(ctx, requesting("other"), "t1", &calls, &cost, nil); sub != "" {
+		t.Fatal("another turn's request counted")
+	}
+	if sub, msg, reason := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (1.5)" || reason != "Reached maximum number of turns (1.5)" {
+		t.Fatalf("max turns at the next request: %q %q %q", sub, msg, reason)
+	}
+	r = headlessRun{maxTurns: -1, link: link, caps: r.caps}
+	calls = 0
+	r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil)
+	if _, msg, _ := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); msg != "Error: Reached max turns (-1)" {
+		t.Fatalf("negative max turns: %q", msg)
+	}
+	r = headlessRun{maxTurns: 2, link: link}
 	calls = 0
 	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "end_turn", 0), "t1", &calls, &cost, nil); sub != "" {
 		t.Fatal("a final answer is not stopped")
@@ -677,5 +708,43 @@ func TestProactivityFlag(t *testing.T) {
 	o = parse("--proactivity", "proactive")
 	if o.sessionConfig(0)["proactivity_level"] != nil || o.permMode != "" || len(launchNotices(o)) != 0 {
 		t.Fatalf("proactive with levels off: mode %q", o.permMode)
+	}
+}
+
+// OWN-122: --betas lets through the betas Claude Code supports and
+// warns of the others (2.1.358, live, parity run oddcli/betas); a
+// --settings value that does not validate and a rule of --allowedTools
+// that is not one are warnings (oddcli/settings-bad-type, allowed-bad).
+func TestLaunchWarnings358(t *testing.T) {
+	var errw bytes.Buffer
+	if got := allowedBetas([]string{"foo-2025-01-01", "context-1m-2025-08-07"}, &errw); len(got) != 1 || got[0] != "context-1m-2025-08-07" {
+		t.Errorf("betas kept: %v", got)
+	}
+	if want := "Warning: Beta header 'foo-2025-01-01' is not allowed. Only the following betas are supported: context-1m-2025-08-07\n"; errw.String() != want {
+		t.Errorf("betas warning: %q", errw.String())
+	}
+	errw.Reset()
+	refused := &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params",
+		Data: "settings: session settings (--settings): permissions.allow: Expected array, but received string\nsettings: session settings (--settings): model: Expected string, but received number"}
+	if !invalidSettings(refused) {
+		t.Fatal("a refusal of the settings")
+	}
+	settingsNotLoaded(&errw, `{"permissions":{"allow":"Bash"},"model":3}`, refused)
+	want := "These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:\n" +
+		"  --settings (inline JSON) (permissions.allow): Expected array, but received string\n" +
+		"  --settings (inline JSON) (model): Expected string, but received number\n" +
+		"Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\n"
+	if errw.String() != want {
+		t.Errorf("settings lines:\n%s", errw.String())
+	}
+	errw.Reset()
+	rule, ok := badCLIRule(&daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: `cli_permission_rules: "Bash(echo": unbalanced`})
+	f := launchFlags{allowedTools: []string{"Read", "Bash(echo"}}
+	if !ok || rule != "Bash(echo" || !f.dropCLIRule(rule, &errw) || len(f.allowedTools) != 1 || f.dropCLIRule(rule, &errw) {
+		t.Fatalf("rule %q %v, left %v", rule, ok, f.allowedTools)
+	}
+	if !strings.HasPrefix(errw.String(), `--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). Check for a missing ")"`) ||
+		!strings.HasSuffix(errw.String(), "move the whole rule to permissions.allow in settings this session reads.\n") {
+		t.Errorf("rule warning: %q", errw.String())
 	}
 }

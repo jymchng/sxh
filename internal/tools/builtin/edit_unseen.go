@@ -29,7 +29,13 @@ func unseenEditNote(content, old, repl string, all bool) string {
 	if all {
 		n = -1
 	}
-	now := split(strings.Replace(content, old, repl, n))
+	after := strings.Replace(content, old, repl, n)
+	if after == "" {
+		// Nothing is left to show (Claude Code 2.1.358, live, parity
+		// run oddedit2 step 72: an edit that empties the file).
+		return ""
+	}
+	now := split(after)
 	shown := make([]bool, len(now)) // the lines to list
 	wrote := make([]bool, len(now)) // the lines that are the model's alone
 	mark := func(set []bool, from, to int) {

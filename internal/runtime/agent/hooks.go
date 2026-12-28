@@ -216,6 +216,9 @@ type ToolCallInfo struct {
 	// HookNotes is the additionalContext of the PreToolUse hooks, for
 	// the model after the call's result.
 	HookNotes []string
+	// HookStop is the stop reason of a PreToolUse hook that answered
+	// continue: false: the call runs and the turn ends after it.
+	HookStop string
 	// EndTurn, set by a BeforeToolCall hook with its result, ends the
 	// turn after this call without another model request (a PreToolUse
 	// hook's "defer" in print mode).
@@ -771,6 +774,26 @@ func UnavailableToolText(name string) string {
 		text += ". Grep is not available in this session — search file contents with `grep` via the Bash tool instead."
 	}
 	return "<tool_use_error>" + text + "</tool_use_error>"
+}
+
+// withCaseHint adds Claude Code's hint to the plain "No such tool"
+// error when the name is an offered tool's in another case (2.1.358,
+// live: `read` gets "Error: No such tool available: read. Tool names
+// are case-sensitive: call Read instead.").
+func withCaseHint(text, name string, allowed map[string]tools.Definition) string {
+	if text != UnavailableToolText(name) || !strings.HasSuffix(text, name+"</tool_use_error>") {
+		return text
+	}
+	match := ""
+	for offered := range allowed {
+		if strings.EqualFold(offered, name) && (match == "" || offered < match) {
+			match = offered
+		}
+	}
+	if match == "" {
+		return text
+	}
+	return strings.TrimSuffix(text, "</tool_use_error>") + ". Tool names are case-sensitive: call " + match + " instead.</tool_use_error>"
 }
 
 // lateTool is the definition of a filtered-out tool that runs after all.

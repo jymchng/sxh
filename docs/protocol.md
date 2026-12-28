@@ -402,7 +402,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   `load_mods` (feature `session_attach_load_mods`): the client runs the
   session, so its mods load now, in the background, as Claude Code's load
   when it starts (an observer's is ignored)
-- `session.detach {session_id, client_id?, reason?}` → `{detached}`.
+- `session.detach {session_id, client_id?, reason?, session_end?}` → `{detached, session_end_errors?}`.
+  With `session_end: true` and a `reason` (feature
+  `session_detach_end_hooks`) the session's SessionEnd hooks run with
+  that reason when no client stays attached, as when Claude Code's
+  process ends; `session_end_errors` has one line for each hook that
+  failed (`SessionEnd hook [<command>] failed: <stderr>`), which a `-p`
+  client prints on stderr. Archiving the session later does not run
+  them again unless a turn ran in between.
   `reason` (feature `session_detach_reason`), `prompt_input_exit` or
   `other`, says the client leaves the session for good (an interactive
   exit, the end of a headless run): when no client stays attached, the

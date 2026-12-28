@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -221,13 +222,22 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	}
 	if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
-		if err != nil && o.settings != "" && invalidSettings(err) {
-			// A --settings object that fails validation is ignored whole,
-			// without a message, as Claude Code ignores it; the settings
-			// that stand for other options still apply.
-			o.debug.logf("settings", "--settings ignored: %v", err)
-			own := o.settingsFlags
-			own.settings = ""
+		own := o.settingsFlags
+		for tries := 0; err != nil && tries < 64; tries++ {
+			// What Claude Code 2.1.358 warns about and goes on without
+			// (live, parity runs oddcli/settings-bad-type, allowed-bad):
+			// a --settings object that fails validation is ignored
+			// whole (the settings that stand for other options still
+			// apply), and so is a rule of --allowedTools or
+			// --disallowedTools that is not one.
+			if rule, ok := badCLIRule(err); ok && o.launchFlags.dropCLIRule(rule, stderr) {
+			} else if own.settings != "" && invalidSettings(err) {
+				o.debug.logf("settings", "--settings ignored: %v", withDetail(err))
+				settingsNotLoaded(stderr, own.settings, err)
+				own.settings = ""
+			} else {
+				break
+			}
 			if changes, err = own.changesWith(&o.launchFlags, newSession, os.Getenv); err == nil && len(changes) > 0 {
 				_, err = link.Configure(ctx, sid, changes)
 			}
@@ -249,7 +259,87 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 // invalidSettings reports sxh-daemon's refusal of session settings that
 // do not validate (application.checkInline).
 func invalidSettings(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "settings: ") || strings.Contains(err.Error(), "settings must be a JSON object"))
+	if err == nil {
+		return false
+	}
+	text := withDetail(err)
+	return strings.Contains(text, "settings: ") || strings.Contains(text, "settings must be a JSON object")
+}
+
+// flagSettingsFile is the name sxh-daemon gives the --settings object
+// in its problems (settings.FlagPath).
+const flagSettingsFile = "session settings (--settings)"
+
+// settingsNotLoaded writes Claude Code's lines about a --settings value
+// that did not validate (2.1.358, live, parity run
+// oddcli/settings-bad-type).
+func settingsNotLoaded(w io.Writer, value string, err error) {
+	source := "--settings (inline JSON)"
+	if t := strings.TrimSpace(value); !strings.HasPrefix(t, "{") {
+		source = t
+		if abs, aerr := filepath.Abs(t); aerr == nil {
+			source = abs
+		}
+	}
+	var problems []string
+	for _, line := range strings.Split(withDetail(err), "\n") {
+		i := strings.Index(line, "settings: "+flagSettingsFile)
+		if i < 0 {
+			continue
+		}
+		rest := strings.TrimPrefix(line[i+len("settings: "+flagSettingsFile):], ": ")
+		if key, msg, ok := strings.Cut(rest, ": "); ok && !strings.ContainsAny(key, " ") {
+			problems = append(problems, "  "+source+" ("+key+"): "+msg)
+		} else {
+			problems = append(problems, "  "+source+": "+strings.TrimLeft(rest, ":0123456789 "))
+		}
+	}
+	if len(problems) == 0 {
+		return // not a problem of the settings' values (their size, …)
+	}
+	fmt.Fprintln(w, "These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:")
+	for _, p := range problems {
+		fmt.Fprintln(w, p)
+	}
+	fmt.Fprintln(w, "Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.")
+}
+
+// badCLIRule is the rule sxh-daemon refused in cli_permission_rules.
+func badCLIRule(err error) (string, bool) {
+	const lead = "cli_permission_rules: "
+	text := withDetail(err)
+	i := strings.Index(text, lead+`"`)
+	if i < 0 {
+		return "", false
+	}
+	q, qerr := strconv.QuotedPrefix(text[i+len(lead):])
+	if qerr != nil {
+		return "", false
+	}
+	rule, uerr := strconv.Unquote(q)
+	return rule, uerr == nil
+}
+
+// dropCLIRule takes a rule that is not one out of --allowedTools or
+// --disallowedTools with Claude Code's warning (2.1.358, live, parity
+// run oddcli/allowed-bad); false when neither list has it.
+func (f *launchFlags) dropCLIRule(rule string, w io.Writer) bool {
+	for _, l := range []struct {
+		flag string
+		list *[]string
+	}{{"--allowedTools", &f.allowedTools}, {"--disallowedTools", &f.disallowedTools}} {
+		for i, r := range *l.list {
+			if r != rule {
+				continue
+			}
+			*l.list = append(append([]string(nil), (*l.list)[:i]...), (*l.list)[i+1:]...)
+			fmt.Fprintf(w, "%s: %q doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). "+
+				"Check for a missing \")\", a space before \"(\", or text after \")\". If a \")\" belongs inside your rule, the list may have split there and the quoted text is only part of it: "+
+				"move the whole rule to permissions.allow in settings this session reads.\n", l.flag, rule)
+			return true
+		}
+	}
+	return false
 }
 
 // discardSession removes the empty session the launcher just created

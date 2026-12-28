@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -20,6 +21,10 @@ func checkJSONSchemaFlag(text string) error {
 	}
 	if err := json.Unmarshal([]byte(text), &v); err != nil {
 		return fmt.Errorf("Error: --json-schema is not valid JSON: %v", err)
+	}
+	if _, ok := v.([]any); ok {
+		// Claude Code 2.1.358 (live, parity run oddcli/schema-not-object).
+		return errors.New("Error: --json-schema must be a JSON object")
 	}
 	if reasons := schemaProblems(v, "data"); len(reasons) > 0 {
 		return fmt.Errorf("Error: --json-schema is not a valid JSON Schema: %s", strings.Join(reasons, ", "))

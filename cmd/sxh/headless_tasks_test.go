@@ -120,7 +120,7 @@ func TestStreamJSONSubagentRetry(t *testing.T) {
 }
 
 // HEAD-04: SessionStart hooks are streamed before init without
-// --include-hook-events (hook_started, hook_progress, hook_response
+// --include-hook-events (hook_started, hook_response
 // with one hook_id for started and response); other hooks only with it;
 // a retried model request is system/api_retry.
 func TestStreamJSONHookAndRetryMessages(t *testing.T) {
@@ -141,19 +141,18 @@ func TestStreamJSONHookAndRetryMessages(t *testing.T) {
 			r.ccEvent(s, e, "")
 		}
 		lines := ndjson(t, out.String())
-		want := "system/hook_started system/hook_progress system/hook_response system/init system/api_retry"
+		// No hook_progress for a hook that wrote nothing while it ran
+		// (OWN-122, live 2.1.358, oddhooks/payloads).
+		want := "system/hook_started system/hook_response system/init system/api_retry"
 		if include {
-			want = "system/hook_started system/hook_progress system/hook_response system/init system/hook_started system/hook_progress system/hook_response system/api_retry"
+			want = "system/hook_started system/hook_response system/init system/hook_started system/hook_response system/api_retry"
 		}
 		if got := kinds(lines); got != want {
 			t.Fatalf("include=%v: %s\n%s", include, got, out.String())
 		}
-		started, resp := lines[0], lines[2]
+		started, resp := lines[0], lines[1]
 		if started["hook_id"] != resp["hook_id"] || resp["hook_name"] != "SessionStart:startup" || resp["outcome"] != "success" || resp["stdout"] != "hi\n" {
 			t.Errorf("SessionStart lines: %v %v", started, resp)
-		}
-		if lines[1]["output"] != "running SessionStart hooks" || lines[1]["hook_event"] != "SessionStart" || lines[1]["hook_id"] != started["hook_id"] {
-			t.Errorf("hook_progress: %v", lines[1])
 		}
 		retry := lines[len(lines)-1]
 		if retry["attempt"] != float64(1) || retry["max_retries"] != float64(10) || retry["retry_delay_ms"] != float64(500) ||
@@ -161,7 +160,7 @@ func TestStreamJSONHookAndRetryMessages(t *testing.T) {
 			t.Errorf("api_retry: %v", retry)
 		}
 		if include {
-			if r := lines[6]; r["hook_name"] != "PreToolUse:Bash" || r["outcome"] != "error" || r["exit_code"] != float64(2) {
+			if r := lines[4]; r["hook_name"] != "PreToolUse:Bash" || r["outcome"] != "error" || r["exit_code"] != float64(2) {
 				t.Errorf("PreToolUse response: %v", r)
 			}
 		}

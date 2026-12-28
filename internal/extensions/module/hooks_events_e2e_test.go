@@ -284,13 +284,24 @@ func TestLifecycleHooks(t *testing.T) {
 		t.Fatal("a ConfigChange hook with matcher user_settings ran for a local settings change")
 	}
 
-	// --- session end ---
-	if err := e.c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+	// --- session end: the client's process ends (OWN-122), then the
+	// session is archived; the hooks run once ---
+	if err := e.c.Do(ctx, "session.detach", map[string]any{"session_id": sid, "reason": "other", "session_end": true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	se := log.wait("SessionEnd", 1)
 	if se[0]["hook_event_name"] != "SessionEnd" || se[0]["reason"] != "other" || se[0]["session_id"] != sid {
 		t.Fatalf("SessionEnd payload = %v", se)
+	}
+	if _, err := e.c.SessionAttach(ctx, sid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := len(log.read("SessionEnd")); n != 1 {
+		t.Fatalf("SessionEnd ran %d times", n)
 	}
 	if log.read("SessionEnd-clear") != nil {
 		t.Fatal("a SessionEnd hook with matcher clear ran for reason other")

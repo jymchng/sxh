@@ -663,6 +663,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			floor = link.text
 		}
 	}
+	// A background job among commands that only read (background.go).
+	job := ""
+	if floor == "" {
+		job = backgroundFloor(q)
+		floor = job
+	}
 	v := Verdict{Risk: riskOf(q, floor), Floor: floor}
 	set := func(e Effect, src Source, id, reason string) Verdict {
 		v.Effect, v.Source, v.RuleID, v.Reason = e, src, id, reason
@@ -752,7 +758,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if e == Allow && floor != "" {
 			// A critical removal "cannot be auto-allowed by permission
 			// rules" (Claude Code 2.1.348): no rule lifts it.
-			if r := exactAllow(); r != nil && link.text == "" && criticalFloor(q) == "" {
+			if r := exactAllow(); r != nil && link.text == "" && job == "" && criticalFloor(q) == "" {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor

@@ -1,0 +1,216 @@
+exit cc=0 sxh=0; results cc=64 sxh=64
+=== 0 Bash {"command": "printf 'caf\\xe9 au lait\\nsecond\\n' > latin1.txt; printf '\\xef\\xbb\\xbfbom line\\nnext\\n' > bom.txt; printf 'a\\0b\\nline\\n' > nul.txt; ln -s notes.txt link.txt; ln -s /nonexistent/x dangling; ln -s sub linkdir; head -c 5000 /dev/zero | tr '\\0' x > long.txt; echo >> long.txt; pri SAME
+ok
+=== 1 Read {"file_path": "<ws>/crlf.txt"} SAME
+1	one
+2	two
+3	three
+4	
+=== 2 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "two", "new_string": "TWO\nextra"} SAME
+The file <ws>/crlf.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 3 Bash {"command": "od -c crlf.txt | head -5"} DIFF
+--cc : 0000000   o   n   e  \r  \n   T   W   O  \r  \n   e   x   t   r   a  \r
+0000020  \n   t   h   r   e   e  \r  \n
+0000030
+--sxh: 0000000   o   n   e  \r  \n   T   W   O  \n   e   x   t   r   a  \r  \n
+0000020   t   h   r   e   e  \r  \n
+0000027
+=== 4 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "one\ntwo", "new_string": "x"} SAME
+ERR <tool_use_error>String to replace not found in file.
+String: one
+two</tool_use_error>
+=== 5 Edit {"replace_all": false, "file_path": "<ws>/crlf.txt", "old_string": "one\r\nTWO", "new_string": "uno\r\ndos"} DIFF
+--cc : ERR <tool_use_error>String to replace not found in file.
+String: one
+TWO</tool_use_error>
+--sxh: The file <ws>/crlf.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 6 Bash {"command": "od -c crlf.txt | head -5"} DIFF
+--cc : 0000000   o   n   e  \r  \n   T   W   O  \r  \n   e   x   t   r   a  \r
+0000020  \n   t   h   r   e   e  \r  \n
+0000030
+--sxh: 0000000   u   n   o  \r  \n   d   o   s  \n   e   x   t   r   a  \r  \n
+0000020   t   h   r   e   e  \r  \n
+0000027
+=== 7 Read {"file_path": "<ws>/latin1.txt"} SAME
+1	caf� au lait
+2	second
+3	
+
+[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.
+=== 8 Edit {"replace_all": false, "file_path": "<ws>/latin1.txt", "old_string": "second", "new_string": "deuxième"} DIFF
+--cc : ERR <tool_use_error>File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding; for damaged UTF-8, a command that works on bytes, such as LC_ALL=C sed) and keeps its other bytes, or ask the user whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then Write it.</tool_use_error>
+--sxh: The file <ws>/latin1.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 9 Bash {"command": "od -c latin1.txt | head -5"} DIFF
+--cc : 0000000   c   a   f 351       a   u       l   a   i   t  \n   s   e   c
+0000020   o   n   d  \n
+0000024
+--sxh: 0000000   c   a   f 351       a   u       l   a   i   t  \n   d   e   u
+0000020   x   i 303 250   m   e  \n
+0000027
+=== 10 Read {"file_path": "<ws>/bom.txt"} SAME
+1	bom line
+2	next
+3	
+=== 11 Edit {"replace_all": false, "file_path": "<ws>/bom.txt", "old_string": "bom line", "new_string": "BOM LINE"} SAME
+The file <ws>/bom.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 12 Bash {"command": "od -c bom.txt | head -3"} SAME
+0000000 357 273 277   B   O   M       L   I   N   E  \n   n   e   x   t
+0000020  \n
+0000021
+=== 13 Read {"file_path": "<ws>/utf16.txt"} SAME
+1	hi
+2	
+=== 14 Edit {"replace_all": false, "file_path": "<ws>/utf16.txt", "old_string": "hi", "new_string": "ho"} DIFF
+--cc : The file <ws>/utf16.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+--sxh: ERR <tool_use_error>String to replace not found in file.
+String: hi</tool_use_error>
+=== 15 Bash {"command": "od -c utf16.txt | head -3"} DIFF
+--cc : 0000000 377 376   h  \0   o  \0  \n  \0
+0000010
+--sxh: 0000000 377 376   h  \0   i  \0  \n  \0
+0000010
+=== 16 Read {"file_path": "<ws>/link.txt"} SAME
+1	alpha line
+2	second line
+3	third line
+4	
+=== 17 Edit {"replace_all": false, "file_path": "<ws>/link.txt", "old_string": "alpha", "new_string": "ALPHA"} SAME
+ERR Refusing to write <ws>/link.txt: it is a symbolic link. Write to the link's target path instead: <ws>/notes.txt.
+=== 18 Bash {"command": "ls -l link.txt notes.txt | awk '{print $1, $NF}'; cat notes.txt"} SAME
+lrwxrwxrwx notes.txt
+-rw------- notes.txt
+alpha line
+second line
+third line
+=== 19 Write {"file_path": "<ws>/link.txt", "content": "rewritten through link\n"} SAME
+ERR Refusing to write <ws>/link.txt: it is a symbolic link. Write to the link's target path instead: <ws>/notes.txt.
+=== 20 Bash {"command": "ls -l link.txt notes.txt | awk '{print $1, $NF}'; cat notes.txt"} SAME
+lrwxrwxrwx notes.txt
+-rw------- notes.txt
+alpha line
+second line
+third line
+=== 21 Write {"file_path": "<ws>/dangling", "content": "x\n"} SAME
+ERR Refusing to write <ws>/dangling: it is a symbolic link. Write to the link's target path instead: /nonexistent/x.
+=== 22 Write {"file_path": "<ws>/sub", "content": "x\n"} SAME
+ERR <tool_use_error><ws>/sub is a directory, not a file. To create a file inside it, include the file name in file_path.</tool_use_error>
+=== 23 Write {"file_path": "<ws>/deep/er/new.txt", "content": "made\n"} SAME
+File created successfully at: <ws>/deep/er/new.txt (file state is current in your context — no need to Read it back)
+=== 24 Bash {"command": "cat deep/er/new.txt"} SAME
+made
+=== 25 Write {"file_path": "<ws>/nonl.txt", "content": "replaced without read"} SAME
+The file <ws>/nonl.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 26 Write {"file_path": "<ws>/locked.txt", "content": "x"} DIFF
+--cc : ERR EACCES: permission denied, open '<ws>/locked.txt'
+--sxh: The file <ws>/locked.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 27 Edit {"replace_all": false, "file_path": "<ws>/locked.txt", "old_string": "secret", "new_string": "s"} SAME
+ERR <tool_use_error>Error calling tool (Edit): EACCES: permission denied, open '<ws>/locked.txt'</tool_use_error>
+=== 28 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "", "new_string": "prepended"} SAME
+ERR <tool_use_error>Cannot create new file - file already exists.</tool_use_error>
+=== 29 Edit {"replace_all": false, "file_path": "<ws>/brandnew.txt", "old_string": "", "new_string": "created by edit\n"} SAME
+The file <ws>/brandnew.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 30 Bash {"command": "cat brandnew.txt"} SAME
+created by edit
+=== 31 Edit {"replace_all": false, "file_path": "<ws>/empty.txt", "old_string": "", "new_string": "filled\n"} SAME
+The file <ws>/empty.txt has been updated successfully.
+=== 32 Bash {"command": "cat empty.txt"} SAME
+filled
+=== 33 Edit {"replace_all": false, "file_path": "<ws>/missing.txt", "old_string": "a", "new_string": "b"} SAME
+ERR <tool_use_error>File does not exist. Note: your current working directory is <ws>.</tool_use_error>
+=== 34 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "ALPHA line", "new_string": "ALPHA line"} SAME
+ERR <tool_use_error>No changes to make: old_string and new_string are exactly the same.</tool_use_error>
+=== 35 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "line", "new_string": "LINE"} SAME
+ERR <tool_use_error>Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.
+String: line</tool_use_error>
+=== 36 Edit {"replace_all": true, "file_path": "<ws>/notes.txt", "old_string": "line", "new_string": "LINE"} DIFF
+--cc : The file <ws>/notes.txt has been updated. All occurrences were successfully replaced.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+1	alpha LINE
+2	second LINE
+3	third LINE
+--sxh: The file <ws>/notes.txt has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)
+=== 37 Edit {"replace_all": true, "file_path": "<ws>/notes.txt", "old_string": "line", "new_string": "LINE"} SAME
+ERR <tool_use_error>String to replace not found in file.
+String: line</tool_use_error>
+=== 38 Edit {"replace_all": false, "file_path": "<ws>/notes.txt", "old_string": "nomatch", "new_string": "x"} SAME
+ERR <tool_use_error>String to replace not found in file.
+String: nomatch</tool_use_error>
+=== 39 Edit {"replace_all": false, "file_path": "<ws>/sub", "old_string": "a", "new_string": "b"} SAME
+ERR <tool_use_error>Error calling tool (Edit): EISDIR: illegal operation on a directory, read</tool_use_error>
+=== 40 Read {"file_path": "<ws>/nonl.txt"} SAME
+1	replaced without read
+=== 41 Edit {"replace_all": false, "file_path": "<ws>/nonl.txt", "old_string": "replaced without read", "new_string": "kept\n\n\n"} SAME
+The file <ws>/nonl.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 42 Bash {"command": "od -c nonl.txt | tail -3"} SAME
+0000000   k   e   p   t  \n  \n  \n
+0000007
+=== 43 Read {"file_path": "<ws>/mixed.txt"} SAME
+1	tab	here
+2	mixed
+3	end
+4	
+=== 44 Edit {"replace_all": false, "file_path": "<ws>/mixed.txt", "old_string": "tab\there", "new_string": "tab  here"} SAME
+The file <ws>/mixed.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 45 Bash {"command": "od -c mixed.txt | head -4"} SAME
+0000000   t   a   b           h   e   r   e  \r  \n   m   i   x   e   d
+0000020  \n   e   n   d  \r  \n
+0000026
+=== 46 Write {"file_path": "<ws>/crlf2.txt", "content": "a\r\nb\r\n"} SAME
+File created successfully at: <ws>/crlf2.txt (file state is current in your context — no need to Read it back)
+=== 47 Bash {"command": "od -c crlf2.txt | head -2"} SAME
+0000000   a  \r  \n   b  \r  \n
+0000006
+=== 48 Read {"file_path": "<ws>/crlf2.txt"} SAME
+1	a
+2	b
+3	
+=== 49 Write {"file_path": "<ws>/crlf2.txt", "content": "c\nd\n"} SAME
+The file <ws>/crlf2.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 50 Bash {"command": "od -c crlf2.txt | head -2"} SAME
+0000000   c  \n   d  \n
+0000004
+=== 51 Write {"file_path": "<ws>/trail.txt", "content": "x\ny\n"} SAME
+File created successfully at: <ws>/trail.txt (file state is current in your context — no need to Read it back)
+=== 52 Edit {"replace_all": false, "file_path": "<ws>/trail.txt", "old_string": "x   \ny", "new_string": "x\ny"} DIFF
+--cc : ERR <tool_use_error>String to replace not found in file.
+String: x   
+y</tool_use_error>
+--sxh: The file <ws>/trail.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 53 Bash {"command": "od -c trail.txt"} DIFF
+--cc : 0000000   x  \n   y  \n
+0000004
+--sxh: 0000000   x  \n   y  \t  \n
+0000005
+=== 54 Edit {"file_path": "<ws>/notes.txt", "old_string": "a"} SAME
+ERR <tool_use_error>InputValidationError: Edit failed due to the following issue:
+The required parameter `new_string` is missing</tool_use_error>
+=== 55 Edit {"replace_all": false, "file_path": "notes.txt", "old_string": "third", "new_string": "3rd"} DIFF
+--cc : The file notes.txt has been updated successfully.
+
+You may not have seen this part of the file. Its first lines and the lines around your edit:
+1	alpha LINE
+2	second LINE
+3	3rd LINE
+--sxh: The file notes.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 56 Write {"file_path": "<ws>/x.txt"} SAME
+ERR <tool_use_error>InputValidationError: Write failed due to the following issue:
+The required parameter `content` is missing</tool_use_error>
+=== 57 Write {"content": "x"} SAME
+ERR <tool_use_error>InputValidationError: Write failed due to the following issue:
+The required parameter `file_path` is missing</tool_use_error>
+=== 58 Write {"file_path": "<ws>/x.txt", "content": 5} SAME
+ERR <tool_use_error>InputValidationError: Write failed due to the following issue:
+The parameter `content` type is expected as `string` but provided as `number`</tool_use_error>
+=== 59 Write {"file_path": "<ws>/x.txt", "content": ""} SAME
+File created successfully at: <ws>/x.txt (file state is current in your context — no need to Read it back)
+=== 60 Bash {"command": "ls -l x.txt | awk '{print $5}'"} SAME
+0
+=== 61 Write {"file_path": "<ws>/sp ace.txt", "content": "over\n"} SAME
+The file <ws>/sp ace.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 62 Write {"file_path": "<ws>/unicode-é.txt", "content": "ünï\n"} SAME
+The file <ws>/unicode-é.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+=== 63 Bash {"command": "cat 'sp ace.txt' unicode-é.txt"} SAME
+over
+ünï
+differences: 12
