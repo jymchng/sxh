@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -354,7 +355,9 @@ func TypesNotice(defs []Definition) string {
 
 // typeLine is an agent's line of the listing.
 func typeLine(d Definition) string {
-	desc := strings.Join(strings.Fields(d.Description), " ")
+	// The description as written, its line breaks kept (2.1.358, live,
+	// told/auto-agent-files: a quoted "…\nSecond line").
+	desc := strings.TrimSpace(d.Description)
 	// Claude Code 2.1.341 (live): a definition that names no tools reads
 	// "All tools" (a file's, a plugin's registered type), a built-in one
 	// "*" (its tools: ["*"]).
@@ -362,9 +365,17 @@ func typeLine(d Definition) string {
 	if d.Source == SourceBuiltin {
 		tools = "*"
 	}
+	// 2.1.358 (live, told/auto-agent-files): `tools: "*"` reads "All
+	// tools", and a tool the definition also disallows is not listed
+	// (tools Read, Bash, Write with disallowedTools Bash: "Read, Write").
+	listed := slices.DeleteFunc(slices.Clone(d.Tools), func(t string) bool {
+		name, _ := ToolEntry(t)
+		return slices.Contains(d.DisallowedTools, name)
+	})
+	star := slices.Contains(d.Tools, "*")
 	switch {
-	case len(d.Tools) > 0:
-		tools = strings.Join(d.Tools, ", ")
+	case len(listed) > 0 && !star:
+		tools = strings.Join(listed, ", ")
 	case len(d.DisallowedTools) > 0:
 		tools = "All tools except " + strings.Join(d.DisallowedTools, ", ")
 	}

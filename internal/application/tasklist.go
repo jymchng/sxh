@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,6 +173,14 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 	lookup := s.sessionLookup(ctx, sess)
 	on := s.cfg.Tools.TodoToolOn()
 	if !on && root.Metadata[metaBackground] != "" {
+		on = true
+	}
+	if !on && launchNamesTodoTool(root.Config) {
+		// The launch's --tools list or one of its --allowedTools rules
+		// names a task list tool: Claude Code 2.1.358 then offers them
+		// (deferred) to a model it does not offer them to by default
+		// (live, tests/parity/told/auto-tasklist), as it does for Glob
+		// and Grep (search_optin.go).
 		on = true
 	}
 	if !on {
@@ -647,4 +656,30 @@ func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, a
 		return "", announced, nil
 	}
 	return text, info.TurnID + "#" + strconv.Itoa(info.Iteration), nil
+}
+
+// launchNamesTodoTool reports a session configuration whose tools list
+// (--tools) or command-line allow rules (--allowedTools) name TodoWrite
+// or a task list tool.
+func launchNamesTodoTool(cfg map[string]string) bool {
+	names := []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
+	if raw := strings.TrimSpace(cfg[ConfigTools]); raw != "" && raw != "default" && raw != ToolsNone {
+		set := toolNameSet(raw)
+		for _, n := range names {
+			if set[n] {
+				return true
+			}
+		}
+	}
+	var l cliRuleLists
+	if raw := cfg[ConfigCLIPermissionRules]; raw == "" || json.Unmarshal([]byte(raw), &l) != nil {
+		return false
+	}
+	for _, r := range l.Allow {
+		name, _, _ := strings.Cut(strings.TrimSpace(r), "(")
+		if slices.Contains(names, strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
 }

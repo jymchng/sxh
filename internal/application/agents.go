@@ -52,6 +52,30 @@ import (
 // AgentsModuleName is the name of the subagents/messaging/hub module.
 const AgentsModuleName = "agents"
 
+// agentToolNames reads a subagent's `tools` list as Claude Code 2.1.358
+// does (live, told/auto-agent-files): `Bash(echo *)` grants Bash, and a
+// list that holds "*" grants every tool (all).
+func agentToolNames(raw string) (names []string, all bool) {
+	depth := 0
+	for _, e := range splitIDs(raw) {
+		// The list is stored joined by commas, which also stand inside
+		// `Agent(a, b)`: only what is before the parenthesis names a tool.
+		inside := depth > 0
+		depth += strings.Count(e, "(") - strings.Count(e, ")")
+		if inside {
+			continue
+		}
+		name, _, _ := strings.Cut(e, "(")
+		if name = strings.TrimSpace(name); name == "*" {
+			return nil, true
+		}
+		if name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, false
+}
+
 // ConfigAgentTools is the session config key holding a subagent's tool
 // allow-list (comma-separated), written from its agent definition at
 // spawn. It has no validator, so clients cannot change it.
@@ -1170,8 +1194,8 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		}
 		return set
 	}
-	if raw := sess.Config[ConfigAgentTools]; raw != "" {
-		f.allow, f.order = toSet(raw), toolOrder(splitIDs(raw))
+	if names, all := agentToolNames(sess.Config[ConfigAgentTools]); !all && len(names) > 0 {
+		f.allow, f.order = toSet(strings.Join(names, ",")), toolOrder(names)
 	}
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
@@ -1210,6 +1234,12 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		for n := range toolNameSet(raw) {
 			f.deny[n] = true
 		}
+	}
+	if f.deny["Bash"] {
+		// Without Bash there is no Monitor either: an agent with
+		// `disallowedTools: Bash` is not offered it (Claude Code 2.1.358,
+		// live, told/auto-agent-files), as with --disallowedTools Bash.
+		f.deny["Monitor"] = true
 	}
 	if sess.Kind == session.KindSubagent && m.s.ForkOfMainConversation(ctx, sess) {
 		// A fork sends its parent's tools, all of them (Claude Code
@@ -1401,8 +1431,18 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 		typ = agents.GeneralPurpose
 	}
+	// Claude Code 2.1.358 finds a type whatever its case: "explore"
+	// runs Explore (live, told/auto-agent-inputs).
+	if _, ok := set.Get(typ); !ok && typ != agents.Fork {
+		for _, n := range set.Names() {
+			if strings.EqualFold(n, typ) {
+				typ = n
+				break
+			}
+		}
+	}
 	if !typeAllowed(allowed, typ) {
-		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
+		return taskError("Agent type '%s' not found. Available agents: %s", req.SubagentType, available())
 	}
 	fork := typ == agents.Fork
 	var def agents.Definition
