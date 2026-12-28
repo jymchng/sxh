@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -921,7 +920,7 @@ func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 	from := nonEmpty(m.FromLabel, m.FromSession)
 	text := strings.TrimSpace(term.Sanitize(m.Text, term.Prose))
 	lines := strings.Split(text, "\n")
-	if line, ok := messaging.IdleNoticeLine(strings.TrimSpace(m.Text)); ok {
+	if line, ok := idleNoticeLine(strings.TrimSpace(m.Text)); ok {
 		return harnessNoticeRows(line, c)
 	}
 	if m.Relation == relationOther {
@@ -971,13 +970,16 @@ const itemMessageNotice = "message_notice"
 // address … asked to be told when this session is next idle — …` in the
 // session asked about).
 func renderMessageNotice(it *state.Item, c transcript.RenderCtx) []string {
-	var n messaging.NoticeContent
+	var n struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	}
 	if json.Unmarshal(it.Content, &n) != nil || strings.TrimSpace(n.Text) == "" {
 		return nil
 	}
 	text := term.Sanitize(strings.TrimSpace(n.Text), term.Inline)
 	switch n.Kind {
-	case messaging.NoticeIdleAsked, messaging.NoticeIdleSent:
+	case "idle_notice_asked", "idle_notice_sent": // messaging.NoticeIdleAsked, NoticeIdleSent
 		return harnessNoticeRows(text, c)
 	}
 	var out []string
@@ -985,6 +987,25 @@ func renderMessageNotice(it *state.Item, c transcript.RenderCtx) []string {
 		out = append(out, "  "+c.O.Theme.Render(theme.Subtle, w))
 	}
 	return out
+}
+
+// idleNoticeRE reads the daemon's idle notice (messaging.IdleNoticeText,
+// Claude Code's wording); the TUI does not link the daemon's packages,
+// so the pattern is kept here (TestRowsIdleNotices holds both ends).
+var idleNoticeRE = regexp.MustCompile(`^\[Cross-session idle notice\] "(.+)", which you asked to be notified about, is idle now \x{2014} it finished a turn at (\d\d:\d\d)\.(?: Its harness reports: \x{ab}(.*)\x{bb}\.)? This is an automated notice`)
+
+// idleNoticeLine is the user's row for an idle notice: `<name> is idle —
+// finished a turn at 16:10 · «done.»` (Claude Code 2.1.358, live).
+func idleNoticeLine(text string) (string, bool) {
+	m := idleNoticeRE.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	line := m[1] + " is idle \u2014 finished a turn at " + m[2]
+	if m[3] != "" {
+		line += " \u00b7 \u00ab" + m[3] + "\u00bb"
+	}
+	return line, true
 }
 
 // harnessNoticeRows is `∷ <text>`, dim italics, wrapped two columns in.

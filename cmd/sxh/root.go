@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +251,12 @@ func agentsCommand() *cmdline.Command {
 		},
 		Run: func(p *cmdline.Parsed) int {
 			if p.Has("json") {
+				// The sessions are in the store when no daemon runs
+				// (a reboot, a stopped daemon): Claude Code 2.1.358
+				// lists its background sessions then too (live).
+				if o, err := optionsOf(p.WithParent(), io.Discard); err == nil {
+					startDaemonForStore(o)
+				}
 				return cli.AgentsJSON(os.Stdout, p.Has("all"), p.String("cwd"))
 			}
 			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) && p.String("permission-mode") != "default" {
@@ -313,6 +321,21 @@ func attachCommand() *cmdline.Command {
 			return launch(o)
 		}),
 	}
+}
+
+// startDaemonForStore starts sxh-daemon for `sxh agents --json` when
+// none answers and the data directory holds a store: its sessions are
+// listed, where the list was empty before. A home that never ran sxh
+// starts nothing and lists nothing.
+func startDaemonForStore(o *options) {
+	_, dataDir, _ := daemonPaths(config.ResolvePath(o.config), o.socket)
+	if dataDir == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "sxh.db")); err != nil {
+		return
+	}
+	startDaemonForAttach(o)
 }
 
 // ensureDaemon is daemonlink.EnsureDaemon (a test replaces it).
