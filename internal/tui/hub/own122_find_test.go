@@ -196,3 +196,32 @@ func TestMovedSessionAgeStartsAtTheMove(t *testing.T) {
 		t.Fatalf("ages: %q and %q, want 16s and 10m\n%s", moved, other, out)
 	}
 }
+
+// Claude Code 2.1.358 (live): the session the view was first opened from
+// stays under Needs input after another session was opened from the view
+// and left again, its age counting from its move. sxh listed it under
+// Completed then. A session that did something since is listed by its
+// own state.
+func TestEarlierMovedSessionStillAwaits(t *testing.T) {
+	moved := t0.Add(-4 * time.Minute)
+	h, e := newHub(Options{CameFrom: "b", Attached: "b", MovedEarlier: map[string]time.Time{"a": moved, "c": moved}})
+	h.SetOverview([]Entry{
+		{SessionID: "a", Name: "hello", Status: StatusIdle, TurnID: "t", Activity: "OK.", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0.Add(-9 * time.Minute)},
+		{SessionID: "b", Name: "second", Status: StatusIdle, TurnID: "t2", Activity: "OK.", CreatedAt: t0.Add(-3 * time.Minute), LastActivityAt: t0.Add(-3 * time.Minute), AttachedClients: 1},
+		{SessionID: "c", Name: "went on", Status: StatusIdle, TurnID: "t3", Activity: "more", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0.Add(-time.Minute)},
+	}, "", t0, false)
+	out := plain(h.View(e, 100, 30))
+	needs, done := strings.Index(out, "Needs input"), strings.Index(out, "Completed")
+	row := strings.Index(out, "hello")
+	if needs < 0 || row < needs || (done >= 0 && row > done) {
+		t.Fatalf("the earlier moved session is not under Needs input:\n%s", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "hello") && !strings.HasSuffix(strings.TrimSpace(l), " 4m") {
+			t.Fatalf("its age does not count from the move: %q", l)
+		}
+	}
+	if other := strings.Index(out, "went on"); done < 0 || other < done {
+		t.Fatalf("a session that went on since its move is not under Completed:\n%s", out)
+	}
+}

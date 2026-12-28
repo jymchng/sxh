@@ -65,6 +65,10 @@ type hubState struct {
 	// movedAt is when this client first opened the agents view from
 	// each session (hub.Options.MovedAt).
 	movedAt map[string]time.Time
+	// viewMode is the permission mode of the agents view: that of the
+	// session it was first opened from (not of one opened from it).
+	viewMode    string
+	viewModeSet bool
 	// held: the agents view opened in this client (or it started in
 	// one): Claude Code's session is then held by its background
 	// service, and the /btw pane shows `← for agents` and takes ← to
@@ -259,6 +263,16 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		// always shown.
 		mode = ""
 	}
+	// The view keeps its mode: the one of the session it was first
+	// opened from. Claude Code 2.1.358 (live): after a session in auto
+	// mode was opened from a view in manual mode and left again with ←,
+	// a task typed in the view still starts in manual mode. sxh took
+	// the mode of the session just left, so the task started in auto.
+	if vs := hubUI(m); !root && vs.viaHub[m.s.ID()] && vs.viewModeSet {
+		mode = vs.viewMode
+	} else {
+		vs.viewMode, vs.viewModeSet = mode, true
+	}
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
@@ -294,6 +308,14 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 			st.movedAt[m.s.ID()] = m.now
 		}
 		o.MovedAt = st.movedAt[m.s.ID()]
+	}
+	if len(st.movedAt) > 0 {
+		o.MovedEarlier = map[string]time.Time{}
+		for id, at := range st.movedAt {
+			if id != m.s.ID() {
+				o.MovedEarlier[id] = at
+			}
+		}
 	}
 	h := hub.New(o)
 	// The rows this client knows are on the hub's first frame, as

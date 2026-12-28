@@ -336,6 +336,12 @@ type Options struct {
 	// (2.1.358, live: `hello  OK.  16s` beside tasks started later, and
 	// `createdAt` of its job file is the time of ←).
 	MovedAt time.Time
+	// MovedEarlier are the other sessions this client moved to the
+	// background, with the time of each move. Claude Code 2.1.358
+	// (live): after another session was opened from the view and left
+	// again, the first one is still listed under Needs input, its age
+	// counting from its move; sxh listed it under Completed.
+	MovedEarlier map[string]time.Time
 	// StillRunning: the hub was opened by Ctrl+C twice in a session
 	// that had moved to the background: Claude Code 2.1.358 does not
 	// leave then, it shows the agents view with `session still running
@@ -793,6 +799,11 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
 		e.working = h.o.Working && !fallback
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
+		if at, ok := h.o.MovedEarlier[e.SessionID]; ok && e.SessionID != h.o.CameFrom && !e.fresh && e.Status == StatusIdle &&
+			e.TurnID != "" && e.AttachedClients == 0 && !lastActive(&e).After(at.Add(movedSlack)) {
+			// Nothing happened in it since: it still waits for its user.
+			e.awaiting = true
+		}
 		if shellRunning(&e) {
 			// When the hub saw the job's output change (spinning): a
 			// job seen for the first time counts from its own times.
@@ -4214,8 +4225,8 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 		title = renameField(th, g, []rune(h.ren.Value()), h.ren.Cursor(), titleW)
 	}
 	age := rowAge(e, grp, now)
-	if r.kind == rowSession && h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && h.o.MovedAt.After(e.CreatedAt) && !now.Before(h.o.MovedAt) && ageTicks(e, grp) {
-		age = FormatAge(now.Sub(h.o.MovedAt))
+	if at := h.movedAt(e.SessionID); r.kind == rowSession && at.After(e.CreatedAt) && !now.Before(at) && ageTicks(e, grp) {
+		age = FormatAge(now.Sub(at))
 	}
 	// Right part: chips, children, workspace, cost, age.
 	var right []string
@@ -4536,6 +4547,22 @@ func rowAge(e *Entry, grp Group, now time.Time) string {
 		end = lastActive(e)
 	}
 	return FormatAge(end.Sub(e.CreatedAt))
+}
+
+// movedSlack is how long after its move a session's last record may be
+// dated for the session to count as untouched since.
+const movedSlack = 2 * time.Second
+
+// movedAt is when this client moved the session to the background (zero:
+// it did not).
+func (h *Hub) movedAt(id string) time.Time {
+	if h.o.Moved && !h.o.Root && id == h.o.CameFrom {
+		return h.o.MovedAt
+	}
+	if e := h.entries[id]; e != nil && e.awaiting {
+		return h.o.MovedEarlier[id]
+	}
+	return time.Time{}
 }
 
 // ageTicks reports a row whose age still counts (rowAge): one under

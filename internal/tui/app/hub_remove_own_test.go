@@ -156,3 +156,35 @@ func TestOpeningAnUnwatchedSessionShowsItsRecap(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live): the agents view keeps its permission mode.
+// After a session in auto mode was opened from a view in manual mode and
+// left again, a task typed in the view still starts in manual mode. sxh
+// took the mode of the session just left: the task started looser than
+// the view.
+func TestHubKeepsItsModeAcrossOpenedSessions(t *testing.T) {
+	f := hubFixture(t)
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "default"}, "by": "test"}))
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		snap := state.Snapshot{Session: state.SessionInfo{ID: id, Name: "docs sweep", Status: "ACTIVE",
+			Config: map[string]string{"permission_mode": "auto"}}, Cursor: 9}
+		return snap, nil
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	if got := f.hub().Options().Mode; got != "default" {
+		t.Fatalf("the view's mode at first: %q", got)
+	}
+	f.selectRow("ses-3")
+	f.key("enter")
+	f.advance(0)
+	if f.m.s.ID() != "ses-3" || f.m.s.PermissionMode() != "auto" {
+		t.Fatalf("opened %s in %q", f.m.s.ID(), f.m.s.PermissionMode())
+	}
+	f.m.openHub(false)
+	f.advance(0)
+	if got := f.hub().Options().Mode; got != "default" {
+		t.Fatalf("the view's mode after a visit to a session in auto mode: %q, want default", got)
+	}
+}
