@@ -130,6 +130,7 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	if r, err := m.s.WorkspaceRoots(ctx, info.SessionID); err == nil {
 		roots = r.Roots
 	}
+	roots = withSettingsDirs(roots, m.s.settingsDirs(info.SessionID, info.WorkspacePath))
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
 	cwd := info.WorkspacePath
@@ -422,4 +423,28 @@ func dateNotice(_ context.Context, _ agent.TurnInfo, announced string) (string, 
 		return "Today's date is " + date + ".", date, nil
 	}
 	return "The date has changed. Today's date is now " + date + ". No need to announce the new date — the user's own clock shows it.", date, nil
+}
+
+// settingsDirs are permissions.additionalDirectories of the session's
+// settings, as absolute paths (nil without the settings module).
+func (s *Services) settingsDirs(sessionID, workspacePath string) []string {
+	if m := s.settingsMod(); m != nil && sessionID != "" && workspacePath != "" {
+		return m.dirs(sessionID, workspacePath)
+	}
+	return nil
+}
+
+// withSettingsDirs is roots with the directories of the settings'
+// permissions.additionalDirectories that exist and are not listed yet:
+// Claude Code 2.1.358 names them under "Additional working directories"
+// as it names those of --add-dir (live, parity run oddsettings/add-dirs:
+// ["/tmp", "/nonexistent/x"] lists /tmp alone).
+func withSettingsDirs(roots, dirs []string) []string {
+	for _, d := range dirs {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() || slices.Contains(roots, d) {
+			continue
+		}
+		roots = append(roots[:len(roots):len(roots)], d)
+	}
+	return roots
 }

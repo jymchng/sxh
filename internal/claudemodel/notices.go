@@ -60,6 +60,17 @@ var retirements = map[string]struct {
 
 func day(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 
+// Retirement reports the name Claude Code gives a model it knows as
+// retired or soon to be, and the day (ok false for any other model, and
+// for one LegacyRemap replaces).
+func Retirement(model string) (name string, on time.Time, ok bool) {
+	if _, remapped := LegacyRemap(model); remapped {
+		return "", time.Time{}, false
+	}
+	r, ok := retirements[noticeID(model)]
+	return r.name, r.day, ok
+}
+
 // RetirementNotice is Claude Code's line for a model that is retired
 // or will be ("" for any other): `⚠ Claude 3.5 Sonnet was retired on
 // October 28, 2025. Consider switching to a newer model.`, and

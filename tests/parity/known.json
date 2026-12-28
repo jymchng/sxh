@@ -581,13 +581,14 @@
   "note": "Claude Code calls api.anthropic.com/api/claude_code/settings and /api/claude_code/policy_limits (remote managed settings) with the API key even with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; without it also /api/eval/sdk-… (feature flags), /api/claude_cli/bootstrap, /api/directory/server-urls, /api/claude_code_penguin_mode, /api/claude_code/organizations/metrics_enabled and /api/event_logging/v2/batch. Owner decision: nothing but the model API goes to Anthropic."
  },
  {
-  "id": "a-unknown-model-print",
-  "class": "a",
-  "run": "^((oddcli|oddsettings)/model-|model/pinned)",
+  "id": "b-unknown-model-docs",
+  "class": "b",
   "field": "^stderr$",
-  "title": "-p: no warning for a model sxh does not know when the provider has no model list",
-  "note": "Claude Code 2.1.358 prints `Claude Code doesn't recognize the model \"X\", so it assumes a context window of 1m tokens. …` and `[claude-code:unrecognized_model] {\"model\":\"X\",\"query_source\":\"sdk\"}` from its built-in list (json output: the second line only), and `⚠ Claude 3.5 Sonnet was retired on October 28, 2025. Consider switching to a newer model.` for a retired one. sxh has both lines (cmd/sxh/headless_cc.go warnUnknownModel) but stays silent while the provider's list is not complete (no configured or discovered models: model.list authoritative=false, internal/usage), as in these runs; it has no retirement notice under -p. Found in the second round (the daemon entry hid it); the model list is outside the headless area: reported, not changed.",
-  "location": "internal/usage (model.list authoritative), cmd/sxh/headless_cc.go"
+  "cc": "doesn't recognize the model \"[^\"]*\", so it assumes a context window of \\S+ tokens\\. Update <product>, or see https://code\\.",
+  "sxh": "doesn't recognize the model \"[^\"]*\", so it assumes a context window of \\S+ tokens\\. Update <product>, or see https://github\\.com/",
+  "title": "The unknown-model line links sxh's own documentation",
+  "note": "Same sentence and signal line since the third round (cmd/sxh/headless_cc.go warnUnknownModel: Claude Code's own list of Claude model ids on a provider that speaks the Anthropic API; TestUnknownModelLine). The link is to sxh's configuration docs, where a model's window is set (differences-from-cc.md §3, names and places).",
+  "location": "cmd/sxh/headless_cc.go modelWindowDocs"
  },
  {
   "id": "c-resume-usage-name",

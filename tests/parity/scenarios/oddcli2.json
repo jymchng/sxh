@@ -502,6 +502,125 @@
       ]
     },
     {
+      "name": "deny-settings",
+      "args": [],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "NoSuch",
+            "LS",
+            "Read(x)"
+          ],
+          "ask": [
+            "Zed"
+          ],
+          "allow": [
+            "Nope",
+            "Bash"
+          ]
+        }
+      },
+      "modes": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "deny-settings-cli",
+      "args": [
+        "--disallowedTools",
+        "NoSuch",
+        "Other"
+      ],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "NoSuch",
+            "LS",
+            "Read(x)"
+          ],
+          "ask": [
+            "Zed"
+          ],
+          "allow": [
+            "Nope",
+            "Bash"
+          ]
+        }
+      },
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "deny-flag-settings",
+      "args": [
+        "--settings",
+        "{\"permissions\": {\"deny\": [\"NoSuch2\"]}}"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "disallowed-unknown-json",
+      "args": [
+        "--disallowedTools",
+        "NoSuch",
+        "Bash(echo"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "budget-big",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-budget-usd",
+        "5"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "mcp-dead-http",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--mcp-config",
+        "{\"mcpServers\": {\"h\": {\"type\": \"http\", \"url\": \"http://127.0.0.1:9/mcp\"}}}"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "mcp-dead-exit",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--mcp-config",
+        "{\"mcpServers\": {\"e\": {\"command\": \"false\"}}}"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "verbose-text",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--verbose"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
       "name": "model-retired-tui",
       "args": [
         "--model",

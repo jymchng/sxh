@@ -315,6 +315,14 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 			}
 		}
 	}
+	if low := strings.ToLower(strings.TrimSpace(model)); low != model && s.Type == "anthropic" &&
+		!claudemodel.IsAlias(model) && claudemodel.Recognized(low) {
+		// A Claude model id in another case is the id (Claude Code
+		// 2.1.358, live, parity run oddcli/model-odd9: --model
+		// CLAUDE-OPUS-5-6 sends claude-opus-5-6). A name it does not
+		// recognize is sent as typed.
+		return c.Resolve(ctx, provider, low)
+	}
 	if id, ok := c.claudeAlias(ctx, s, ms, model, false); ok {
 		for _, m := range ms {
 			if m.ID == id {

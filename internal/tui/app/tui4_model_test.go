@@ -868,3 +868,32 @@ func TestUnknownModelNeedsAListOrAnAnthropicProvider(t *testing.T) {
 		t.Error("a complete list: no warning")
 	}
 }
+
+// OWN-122: the start-up warning of a retired, soon retired or replaced
+// Claude model (Claude Code 2.1.358, live, oddcli2/model-*-tui), on a
+// provider that speaks the Anthropic API only.
+func TestModelNoticeRow(t *testing.T) {
+	var l modelList
+	raw := `{"providers":[{"name":"anthropic","type":"anthropic"},{"name":"gw","type":"openai"}],"session":{"provider":"anthropic","model":"claude-3-5-haiku-20241022"}}`
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for m, want := range map[string]string{
+		"claude-3-5-haiku-20241022": "Claude 3.5 Haiku retired February 19, 2026 · /model to switch",
+		"claude-opus-4-5":           "Claude Opus 4.5 retires January 22, 2027 · /model to switch",
+		"claude-opus-5-6":           "",
+		"gpt-4":                     "",
+	} {
+		if got := modelNoticeRow(l, "anthropic", m, now); got != want {
+			t.Errorf("%s: %q", m, got)
+		}
+	}
+	if got := modelNoticeRow(l, "gw", "claude-3-5-haiku-20241022", now); got != "" {
+		t.Errorf("another kind of provider: %q", got)
+	}
+	l.Session.Configured = "claude-opus-4-1"
+	if got := modelNoticeRow(l, "anthropic", "claude-opus-5-6", now); got != "Claude Opus 4.1 now runs as the latest Opus · /model to change" {
+		t.Errorf("replaced: %q", got)
+	}
+}

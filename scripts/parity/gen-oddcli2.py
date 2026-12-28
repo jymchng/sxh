@@ -57,6 +57,18 @@ var("model-claude3", A + ["--model", "claude-3-haiku-20240307"], T)
 var("model-unknown-stream", A + ["--model", "gpt-4"], SJ)
 var("model-unknown-claude", A + ["--model", "claude-opus-5-7"], T + J)
 var("model-dated", A + ["--model", "claude-opus-5-6-20261001"], T)
+# Rules of unknown tools in the settings (third round).
+DENY = {"permissions": {"deny": ["NoSuch", "LS", "Read(x)"], "ask": ["Zed"], "allow": ["Nope", "Bash"]}}
+var("deny-settings", [], T + J, settings=DENY)
+var("deny-settings-cli", ["--disallowedTools", "NoSuch", "Other"], T, settings=DENY)
+var("deny-flag-settings", ["--settings", json.dumps({"permissions": {"deny": ["NoSuch2"]}})], T)
+var("disallowed-unknown-json", ["--disallowedTools", "NoSuch", "Bash(echo"], J)
+# Third round: the budget line over several requests, MCP servers that
+# fail in other ways, --verbose with text output.
+var("budget-big", A + ["--max-budget-usd", "5"], J)
+var("mcp-dead-http", A + ["--mcp-config", json.dumps({"mcpServers": {"h": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}})], SJ)
+var("mcp-dead-exit", A + ["--mcp-config", json.dumps({"mcpServers": {"e": {"command": "false"}}})], SJ)
+var("verbose-text", A + ["--verbose"], T)
 START = [{"preset": "start"}, {"settle": 2000}, {"capture": "start"}]
 for n, m in (("retired", "claude-3-5-haiku-20241022"), ("soon", "claude-opus-4-5"), ("remap", "claude-opus-4-1"), ("unknown-claude", "claude-opus-5-7")):
     var("model-" + n + "-tui", ["--model", m], ["tui"], tui=START)

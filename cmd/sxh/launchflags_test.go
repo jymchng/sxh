@@ -750,9 +750,26 @@ func TestLaunchWarnings358(t *testing.T) {
 			t.Fatalf("%q was not dropped", r)
 		}
 	}
-	f.warnCLIRules(&errw, deny)
+	// The rules of the settings files come first: deny, then ask; an
+	// allow rule, a known tool and a rule of another source draw none
+	// (third round, live: user settings under -p with text output).
+	fromSettings := unknownToolLines([]settingsRule{
+		{Source: "settings", Effect: "ask", Rule: "Zed"}, {Source: "settings", Effect: "allow", Rule: "Nope"},
+		{Source: "settings", Effect: "deny", Rule: "LS"}, {Source: "settings", Effect: "deny", Rule: "Read"},
+		{Source: "settings", Effect: "deny", Rule: "mcp__x"}, {Source: "session", Effect: "deny", Rule: "Other"},
+	})
+	// json and stream-json output: no line at all.
+	quiet := launchFlags{nonInteractive: true, outputFormat: formatJSON, droppedAllow: []string{"Bash(echo"}}
+	quiet.warnCLIRules(&errw, []string{"NoSuch"}, fromSettings)
+	if errw.Len() != 0 || quiet.droppedAllow != nil {
+		t.Errorf("json output: %q", errw.String())
+	}
+	f.nonInteractive, f.outputFormat = true, formatText
+	f.warnCLIRules(&errw, deny, fromSettings)
 	const tail = ` A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.`
-	want = "Permission deny rule \"Edit(\" matches no known tool — check for typos.\n" +
+	want = "Permission deny rule \"LS\" matches no known tool — check for typos.\n" +
+		"Permission ask rule \"Zed\" matches no known tool — check for typos.\n" +
+		"Permission deny rule \"Edit(\" matches no known tool — check for typos.\n" +
 		"Permission deny rule \"(ls)\" matches no known tool — check for typos.\n" +
 		"Permission deny rule \"NoSuch\" matches no known tool — check for typos.\n" +
 		`--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant.` + tail + "allow in settings this session reads. This list has 1 more like it.\n" +
@@ -778,5 +795,25 @@ func TestEffortLevelInAnyCase(t *testing.T) {
 	_ = effortArg("huge")
 	if !strings.Contains(buf.String(), "Unknown --effort value 'huge'") {
 		t.Fatalf("huge: %q", buf.String())
+	}
+}
+
+// OWN-122: the thinking display follows the output: "updates" where the
+// output prints the messages (stream-json, and json with --verbose:
+// Claude Code 2.1.358, live, parity run oddcli/verbose-json).
+func TestThinkingDisplayOfVerboseJSON(t *testing.T) {
+	for args, want := range map[string]any{
+		"-p --output-format json --verbose hi":        "updates",
+		"-p --output-format stream-json --verbose hi": "updates",
+		"-p --output-format json hi":                  nil,
+		"-p --verbose hi":                             nil,
+	} {
+		o, err := parseFlags(strings.Fields(args), io.Discard)
+		if err != nil {
+			t.Fatalf("%s: %v", args, err)
+		}
+		if got := o.sessionConfig(0)["thinking_display"]; got != want {
+			t.Errorf("%s: thinking_display %v, want %v", args, got, want)
+		}
 	}
 }

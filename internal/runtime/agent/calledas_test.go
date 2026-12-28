@@ -48,3 +48,16 @@ func TestCallByAnOlderNameGoesBackAsCalled(t *testing.T) {
 		t.Fatalf("history: %v", seen)
 	}
 }
+
+// OWN-122: an empty system prompt given in place of the default one
+// (--system-prompt "") leaves the identity line alone (Claude Code
+// 2.1.358, live, parity run oddcli/sysprompt-empty).
+func TestEmptyReplacementPromptIsTheIdentityAlone(t *testing.T) {
+	if !replacesPrompt(ModelSettings{SystemReplace: true}) || replacesPrompt(ModelSettings{System: "x"}) {
+		t.Fatal("replacesPrompt")
+	}
+	system, _, blocks := systemPrompt(promptSpec{identity: "You are a Claude agent.", replace: true}, nil)
+	if system != "You are a Claude agent." || len(blocks) != 1 {
+		t.Fatalf("system %q, %d blocks", system, len(blocks))
+	}
+}

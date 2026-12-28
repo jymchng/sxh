@@ -773,7 +773,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		f.scopeBeta = !a.betaRefused.Load()
 		f.contextManagement = facts.contextManagement && !a.contextRefused.Load() && !heal.noContext
-		f.toolSearch = undoDefer != nil
+		// The beta goes with the ToolSearch tool itself: a tool list
+		// without it (--tools Bash,Read) still marks the placeholder as
+		// deferred, without the beta (Claude Code 2.1.358, live, parity
+		// run oddcli/tools-list).
+		f.toolSearch = undoDefer != nil && offersToolSearch(body.Tools)
 		f.effort = body.OutputConfig != nil && body.OutputConfig.Effort != ""
 		f.thinkingDisplayed = body.Thinking != nil && body.Thinking.Display != ""
 		f.updates = body.Thinking != nil && body.Thinking.Display == "updates"

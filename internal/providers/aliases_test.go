@@ -118,6 +118,11 @@ func TestCatalogLegacyRemap(t *testing.T) {
 		{"claude", "claude-opus-4-5", "claude-opus-4-5", false},
 		{"listed", "claude-opus-4-1", "claude-opus-4-1", true},
 		{"gw", "claude-opus-4-1", "claude-opus-4-1", false},
+		// A Claude id in another case (oddcli/model-odd9).
+		{"claude", "CLAUDE-OPUS-5-6", "claude-opus-5-6", true},
+		{"claude", "Claude-Haiku-4-5", "claude-haiku-4-5", false},
+		{"claude", "My-Proxy", "My-Proxy", false},
+		{"gw", "CLAUDE-OPUS-5-6", "CLAUDE-OPUS-5-6", false},
 	} {
 		info, known, _ := c.Resolve(ctx, tc.prov, tc.name)
 		if info.ID != tc.want || known != tc.known {

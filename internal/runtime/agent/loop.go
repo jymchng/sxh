@@ -1627,6 +1627,13 @@ type assembly struct {
 	dynamic []string
 }
 
+// replacesPrompt reports settings whose System stands in place of the
+// default prompt. An empty one does too: `--system-prompt ""` leaves
+// the identity line alone (Claude Code 2.1.358, live, parity run
+// oddcli/sysprompt-empty: one system block, "You are a Claude agent,
+// built on Anthropic's Claude Agent SDK.").
+func replacesPrompt(settings ModelSettings) bool { return settings.SystemReplace }
+
 func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
 	hooks := l.cfg.Hooks
 	var defs []tools.Definition
@@ -1640,7 +1647,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		asm.allowed[d.Name] = d
 		names = append(names, d.Name)
 	}
-	replace := settings.SystemReplace && settings.System != ""
+	replace := replacesPrompt(settings)
 	var dyn *dynamicCollector
 	sctx := ctx
 	// A bare prompt has no section to move out.

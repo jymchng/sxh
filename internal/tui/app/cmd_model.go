@@ -1515,6 +1515,9 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	}
 	w, _ := unknownModelTexts(l, provider, model)
 	if w == "" {
+		w = modelNoticeRow(l, provider, model, time.Now())
+	}
+	if w == "" {
 		return
 	}
 	for _, x := range m.o.Warnings {
@@ -1641,4 +1644,37 @@ func init() {
 // guessed from its name.
 func effortDeclared(info state.ModelInfo) bool {
 	return info.Source == "config" || info.Source == "picker"
+}
+
+// modelNoticeRow is Claude Code 2.1.358's start-up warning for a Claude
+// model that is retired, soon to be, or replaced by the latest Opus
+// (live, parity runs oddcli2/model-retired-tui, model-soon-tui and
+// model-remap-tui): `Claude 3.5 Haiku retired February 19, 2026 ·
+// /model to switch`, `Claude Opus 4.5 retires January 22, 2027 · /model
+// to switch`, `Claude Opus 4.1 now runs as the latest Opus · /model to
+// change`. "" for any other model, and on a provider that does not
+// speak the Anthropic API.
+func modelNoticeRow(l modelList, provider, model string, now time.Time) string {
+	if !l.anthropicProvider(provider) {
+		return ""
+	}
+	asked := model
+	if l.Session != nil && l.Session.Configured != "" {
+		asked = l.Session.Configured
+	}
+	if _, ok := claudemodel.LegacyRemap(asked); ok {
+		if asked == model {
+			return "" // kept: the provider lists it, or the switch is set
+		}
+		return "Claude " + ccprompt.ModelName(asked) + " now runs as the latest Opus · /model to change"
+	}
+	name, on, ok := claudemodel.Retirement(asked)
+	if !ok {
+		return ""
+	}
+	verb := "retired"
+	if now.Before(on) {
+		verb = "retires"
+	}
+	return name + " " + verb + " " + on.Format("January 2, 2006") + " · /model to switch"
 }
