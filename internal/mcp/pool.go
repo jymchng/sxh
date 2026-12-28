@@ -615,6 +615,44 @@ func (p *Pool) Client(ctx context.Context, workspace, name string) (*Client, err
 	return c, err
 }
 
+// AfterCall brings a server's state up to date once a call of the
+// model's is over, within wait: a server whose connection ended under
+// the call is connected again (a stdio server that exited is started
+// again), and the lists a list_changed notification asked for are in.
+// The model's next request then sees what Claude Code's sees (2.1.358,
+// live, capture cc-2.1.358/extensions-runtime, cases mc1 and mc3: the
+// call after a server's exit works, and so does the call of a tool the
+// server added under the call before).
+func (p *Pool) AfterCall(ctx context.Context, workspace, name string, callErr error, wait time.Duration) {
+	e := p.entry(workspace, name)
+	if e == nil || wait <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	if callErr != nil && errors.Is(callErr, ErrClosed) {
+		_, _ = p.callClient(ctx, workspace, name)
+	}
+	for {
+		e.mu.Lock()
+		pending := false
+		for method, seq := range e.relistSeq {
+			if e.client != nil && e.relistDone[method] < seq {
+				pending = true
+			}
+		}
+		e.mu.Unlock()
+		if !pending {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
 // callClient is Client for a call the model or the user made: a server
 // whose working connection was lost is connected again at once, as
 // Claude Code does; one that cannot be reached keeps its backoff.
@@ -1269,6 +1307,12 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 			resources, err = c.ListResources(ctx)
 		}
 		if err != nil {
+			// Asked and not answered: nothing waits for this list.
+			e.mu.Lock()
+			if e.relistDone != nil && e.relistDone[method] < seq {
+				e.relistDone[method] = seq
+			}
+			e.mu.Unlock()
 			return
 		}
 		e.mu.Lock()
@@ -1393,10 +1437,40 @@ func (p *Pool) callOnce(ctx context.Context, s CallSpec) (res CallResult, c *Cli
 	if timeout <= 0 {
 		timeout = p.opts.CallTimeout
 	}
+	outer := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	r, err := c.CallToolWith(ctx, s.Tool, s.Arguments, CallOptions{ToolUseID: s.ToolUseID, Idle: idle, Server: s.Server})
+	if err != nil && outer.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && errors.Is(err, context.DeadlineExceeded) {
+		err = &CallTimeoutError{Server: s.Server, Tool: s.Tool, After: timeout}
+	}
 	return r, c, p.checkAuth(s.Workspace, s.Server, c, err)
+}
+
+// CallTimeoutError ends a call that ran past its time limit
+// (MCP_TOOL_TIMEOUT or the server's "timeout"). Its text is Claude
+// Code's (2.1.358, live, capture cc-2.1.358/extensions-runtime, case
+// mc4: "timed out after 1s" for a limit of 1500 ms).
+type CallTimeoutError struct {
+	Server, Tool string
+	After        time.Duration
+}
+
+func (e *CallTimeoutError) Error() string {
+	secs := int(e.After / time.Second)
+	after := fmt.Sprintf("%ds", secs)
+	if secs >= 60 {
+		after = fmt.Sprintf("%dm %ds", secs/60, secs%60)
+	}
+	return fmt.Sprintf(`MCP server "%s" tool "%s" timed out after %s`, e.Server, e.Tool, after)
+}
+
+// Unwrap keeps the error a deadline's for the callers that ask.
+func (e *CallTimeoutError) Unwrap() error { return context.DeadlineExceeded }
+
+// CallTimeoutOf is the time limit of one call of a server.
+func (p *Pool) CallTimeoutOf(workspace, server string) time.Duration {
+	return p.callTimeoutOf(workspace, server)
 }
 
 // CallTimeout is the configured bound of one call.

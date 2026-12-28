@@ -154,11 +154,14 @@ func (m *Market) resolveDeps(ctx context.Context, root, dir, scope string, insta
 				queue = append(queue, item{did, m.readFrom(did, in)})
 				continue
 			}
-			if noDependencyInstall() {
+			e, man, mk, k, err := m.find(did)
+			// Claude Code 2.1.358 (live): a dependency of a local
+			// marketplace (a folder or a file) is installed with
+			// non-essential traffic off; nothing is fetched for it.
+			if noDependencyInstall() && (err != nil || k.Source.Source != SourceDirectory && k.Source.Source != SourceFile) {
 				unresolved = append(unresolved, did)
 				continue
 			}
-			e, man, mk, k, err := m.find(did)
 			if err != nil {
 				return fail(fmt.Errorf("Dependency %q (required by %s) not found. Is the %q marketplace added? Add the dependency's marketplace, then re-run install.", did, cur.id, dmk))
 			}
@@ -297,8 +300,14 @@ func (m *Market) dependents(id string) []string {
 		return nil
 	}
 	var out []string
+	states := m.DependencyStates()
 	for _, p := range list {
 		if p.ID == id {
+			continue
+		}
+		// A plugin that does not load for its dependencies holds nothing
+		// (Claude Code 2.1.358, live).
+		if len(m.DependencyErrors(p, states)) > 0 {
 			continue
 		}
 		_, mk := SplitID(p.ID)
@@ -310,6 +319,46 @@ func (m *Market) dependents(id string) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// installedOutOfRange is the failure for a direct dependency of the
+// plugin in dir that was installed before, at a version its range
+// leaves out.
+func (m *Market) installedOutOfRange(id, dir, scope string, before map[string]Install) error {
+	_, mk := SplitID(id)
+	for _, d := range DepsOf(dir) {
+		in, was := before[d.ID(mk)]
+		if !was || d.Version == "" {
+			continue
+		}
+		r, err := plugins.ParseRange(d.Version)
+		if err != nil {
+			continue
+		}
+		if v, err := plugins.ParseVersion(in.Version); err != nil || !r.Match(v) {
+			return &Failure{Text: fmt.Sprintf("Dependency %q is installed at %s, which does not satisfy: %s. To look for a version in range, run `sxh plugin update %s`", d.ID(mk), in.Version, d.Version, d.ID(mk))}
+		}
+	}
+	return nil
+}
+
+// NeededBy names the enabled plugins that declare the installed plugin
+// spec as a dependency, without their marketplaces.
+func (m *Market) NeededBy(spec string) []string {
+	installed, err := m.Installed()
+	if err != nil {
+		return nil
+	}
+	id, ok := resolveInstalled(installed, spec)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, d := range m.dependents(id) {
+		n, _ := SplitID(d)
+		out = append(out, n)
+	}
 	return out
 }
 
@@ -417,5 +466,11 @@ func (m *Market) DependencyErrors(p Listed, states map[string]plugins.DepState) 
 	if !p.Enabled {
 		return nil
 	}
-	return plugins.CheckDependencies(p.ID, p.Marketplace, DepsOf(p.ReadFrom), states)
+	// Claude Code 2.1.358 (live) reports the first dependency that is
+	// not met, and no more.
+	errs := plugins.CheckDependencies(p.ID, p.Marketplace, DepsOf(p.ReadFrom), states)
+	if len(errs) > 1 {
+		errs = errs[:1]
+	}
+	return errs
 }

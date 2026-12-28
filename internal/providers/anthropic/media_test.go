@@ -94,3 +94,32 @@ func TestToolResultPartsOfTextOnly(t *testing.T) {
 		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
 	}
 }
+
+// An MCP tool's result that worked is sent as its text blocks, one for
+// each of the server's; a failed one and another tool's stay a string
+// (Claude Code 2.1.358, live, capture cc-2.1.358/extensions-runtime,
+// case mc1).
+func TestMCPResultTextBlocks(t *testing.T) {
+	var got map[string]any
+	srv := serveSSE(t, okSSE, &got)
+	call := func(id, name string) providers.ContentBlock {
+		return providers.ToolUseBlock{CallID: id, Name: name, Input: json.RawMessage(`{}`)}
+	}
+	two := []providers.ResultPart{{Type: "text", Text: "first"}, {Type: "text", Text: "last"}}
+	runStream(t, srv, providers.Request{Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "go"}}},
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{call("c1", "mcp__srv__mixed"), call("c2", "mcp__srv__fail"), call("c3", "Other")}},
+		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
+			providers.ToolResultBlock{CallID: "c1", Content: "first\nlast", Parts: two},
+			providers.ToolResultBlock{CallID: "c2", Content: "first\nlast", Parts: two, IsError: true},
+			providers.ToolResultBlock{CallID: "c3", Content: "first\nlast", Parts: two},
+		}},
+	}})
+	raw, _ := json.Marshal(got["messages"].([]any)[2].(map[string]any)["content"])
+	want := `[{"content":[{"text":"first","type":"text"},{"text":"last","type":"text"}],"tool_use_id":"c1","type":"tool_result"},` +
+		`{"content":"first\nlast","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
+		`{"content":"first\nlast","tool_use_id":"c3","type":"tool_result"}]`
+	if string(raw) != want {
+		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
+	}
+}

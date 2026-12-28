@@ -124,6 +124,16 @@ func skillListingNames(text string) []string {
 	return out
 }
 
+// listedAs splits a listing entry "<name> (<display name>)" into the
+// skill's name and the name it is shown under (the name itself when the
+// entry has no display name).
+func listedAs(entry string) (name, shown string) {
+	if folder, rest, ok := strings.Cut(entry, " ("); ok && strings.HasSuffix(rest, ")") {
+		return folder, strings.TrimSuffix(rest, ")")
+	}
+	return entry, entry
+}
+
 // unknownCommandAttachment opens the prompt's user message with the
 // unknown command note (Claude Code 2.1.351: the note, then the prompt,
 // in one message; the note's block ends without a newline).
@@ -142,8 +152,11 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 	}
 	var named []string
 	for _, n := range skillListingNames(s.SkillListing(ctx, sess.ID, sess.Config[ConfigProvider], sess.Config[ConfigModel])) {
+		// "- <name> (<display name>): …": the note names the skill by
+		// its display name (Claude Code 2.1.358, live).
+		n, shown := listedAs(n)
 		if avail[n] {
-			named = append(named, n)
+			named = append(named, shown)
 		}
 	}
 	more := len(avail) - len(named)

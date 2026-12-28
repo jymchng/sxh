@@ -1,6 +1,7 @@
 package extmodule
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -385,10 +386,13 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 		// under the call, and the idle limit's explanation.
 		var rpc *mcp.RPCError
 		var idle *mcp.IdleTimeoutError
+		var late *mcp.CallTimeoutError
 		out := fmt.Sprintf("MCP server %s: %v", server, err)
 		switch {
 		case errors.As(err, &idle):
 			out = idle.Error()
+		case errors.As(err, &late):
+			out = late.Error()
 		case errors.Is(err, mcp.ErrNotConnected):
 			// Claude Code 2.1.354 (captured, captures/cc-2.1.354/
 			// mcp-hook-reconnect), as are the next two.
@@ -407,13 +411,26 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 				out = s
 			}
 		}
+		// Not the tool's own failure: the server or the connection
+		// answered (notLoadedFailed).
+		data["call_failed"] = true
 		return tools.Result{Output: out, IsError: true, Data: data}
 	}
-	out := mcp.ContentText(res.Content)
+	out := mcp.ResultTexts(server, res.Content)
 	if out == "" && len(res.StructuredContent) > 0 {
+		// Without spaces, whatever the server's own (Claude Code
+		// 2.1.358, live: {"n":7} for {"n": 7}).
 		out = string(res.StructuredContent)
+		var compact bytes.Buffer
+		if json.Compact(&compact, res.StructuredContent) == nil {
+			out = compact.String()
+		}
 	}
-	return tools.Result{Output: out, IsError: res.IsError, Data: data, Parts: imageParts(res.Content)}
+	result := tools.Result{Output: out, IsError: res.IsError, Data: data}
+	if !res.IsError {
+		result.Parts = contentParts(server, res.Content)
+	}
+	return result
 }
 
 // limited applies the MCP output limit (mcp_output.go) to a call's
@@ -458,6 +475,7 @@ type callOutcome struct {
 func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	m := t.m
 	cc, _ := tools.CallFrom(ctx)
+	input = coerceMCPInput(t.tool.InputSchema, input)
 	m.noteServerUsed(ctx, cc.SessionID, t.workspace, t.server)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
 	delay := m.backgroundDelayFor(ctx, cc.SessionID)
@@ -484,8 +502,23 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	if delay <= 0 {
 		timer.Stop() // no auto-background: only a message sent now moves it
 	}
+	// In the foreground the call has its time limit (MCP_TOOL_TIMEOUT or
+	// the server's "timeout"), as Claude Code's has; moved to the
+	// background it runs on.
+	limit := m.pool.CallTimeoutOf(t.workspace, t.server)
+	overdue := time.NewTimer(max(limit, time.Second))
+	defer overdue.Stop()
 	for {
 		select {
+		case <-overdue.C:
+			// A form that waits for a person holds the limit too.
+			if m.calls.held(ref) {
+				overdue.Reset(elicitHoldRetry)
+				continue
+			}
+			cancel()
+			go func() { <-done; m.calls.end(ref) }()
+			return t.limited(cc, callResult(t.server, t.tool.Name, mcp.CallResult{}, &mcp.CallTimeoutError{Server: t.server, Tool: t.tool.Name, After: limit})), nil
 		case <-ref.move:
 			if m.calls.held(ref) {
 				continue

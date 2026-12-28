@@ -1,0 +1,188 @@
+$ claude mcp add-json  {"command":"x"}
+Added stdio MCP server  to local config
+[exit 0]
+$ claude mcp add-json claude-in-chrome {"command":"x"}
+Cannot add MCP server "claude-in-chrome": this name is reserved.
+[exit 1]
+$ claude mcp add computer-use /bin/true
+Cannot add MCP server "computer-use": this name is reserved.
+[exit 1]
+$ claude mcp add sdk /bin/true
+Added stdio MCP server sdk with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add Claude-In-Chrome /bin/true
+Added stdio MCP server Claude-In-Chrome with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add claude_in_chrome /bin/true
+Added stdio MCP server claude_in_chrome with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -s user claude-in-chrome /bin/true
+Cannot add MCP server "claude-in-chrome": this name is reserved.
+[exit 1]
+$ claude mcp add -t http claude-in-chrome http://127.0.0.1:9/
+Cannot add MCP server "claude-in-chrome": this name is reserved.
+[exit 1]
+$ claude mcp add-json sd {"type":"sdk"}
+Invalid configuration: name: expected string, received undefined
+[exit 1]
+$ claude mcp add-json sd2 {"type":"claudeai-proxy","url":"http://127.0.0.1:9/","id":"x"}
+Cannot add MCP server "sd2": type "claudeai-proxy" is used only by claude.ai connectors — connect the service at claude.ai/customize/connectors, or add it with type "http"
+[exit 1]
+$ claude mcp add-json sd3 {"type":"sse-ide","url":"http://127.0.0.1:9/","ideName":"x"}
+Cannot add MCP server "sd3": type "sse-ide" servers are registered by the host application at runtime, not stored in configuration
+[exit 1]
+$ claude mcp add-json sd4 {"type":"ws-ide","url":"ws://127.0.0.1:9/","ideName":"x"}
+Cannot add MCP server "sd4": type "ws-ide" servers are registered by the host application at runtime, not stored in configuration
+[exit 1]
+$ claude mcp add-json b1 {"type":"http","url":"notaurl"}
+Added http MCP server b1 to local config
+[exit 0]
+$ claude mcp get b1
+b1:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: 'url' is not a valid URL. Update the server's config and reconnect.
+  Type: http
+  URL: notaurl
+
+To remove this server, run: claude mcp remove b1 -s local
+[exit 0]
+=== "x"
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] Invalid input: expected object, received string
+
+=== 5
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] Invalid input: expected object, received number
+
+=== null
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] MCP config is not a valid JSON
+
+=== {"mcpServers":[]}
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] mcpServers: Invalid input: expected record, received array
+
+=== {"mcpServers":"x"}
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] mcpServers: Invalid input: expected record, received string
+
+=== {}
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] mcpServers: Invalid input: expected record, received undefined
+
+=== {"servers":{}}
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] mcpServers: Missing "mcpServers" — found "servers" instead. Claude Code reads MCP servers from the "mcpServers" key.
+
+=== 
+=== {"mcpServers":{"a":5}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": (root): expected object, received number
+
+=== {"mcpServers":{"a":{}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": command: expected string, received undefined
+
+=== {"mcpServers":{"a":{"command":5}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": command: expected string, received number
+
+=== {"mcpServers":{"a":{"type":"http"}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": url: expected string, received undefined
+
+=== {"mcpServers":{"a":{"type":"zzz","command":"x"}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — unknown MCP server type "zzz" for server "a"
+
+=== {"mcpServers":{"a":{"command":"x","args":"s"}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": args: expected array, received string
+
+=== {"mcpServers":{"a":{"command":"x","env":{"K":5}}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": env.K: expected string, received number
+
+=== {"mcpServers":{"a":{"type":"http","url":"http://x/","headers":{"h":1}}}}
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Warning] [a] mcpServers.a: Skipped — invalid MCP server config for "a": headers.h: expected string, received number
+

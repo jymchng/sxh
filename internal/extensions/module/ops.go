@@ -235,7 +235,19 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		return res, nil
 	}
 	if m.mayDrive(ctx, sessionID) {
-		m.kick(snap)
+		if headless, _, _ := m.headlessOf(ctx, sessionID); headless {
+			// A print run looks its "/name" up once, at its start: the
+			// prompts of the servers are commands only once the servers
+			// are connected, so the list waits for them as the turn
+			// will (Claude Code 2.1.358, live, capture
+			// cc-2.1.358/extensions-runtime, case mc4: `-p
+			// '/mcp__srv__greet Bob'` runs the prompt in a new process).
+			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeout()+time.Second, printListWait))
+			m.connectAll(wctx, snap)
+			cancel()
+		} else {
+			m.kick(snap)
+		}
 	}
 	list, probs := m.invocables(snap)
 	for _, e := range list {
@@ -353,6 +365,19 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 	}
 	for i := range list {
 		if e == nil && slices.Contains(list[i].info.Aliases, name) {
+			e = &list[i]
+		}
+	}
+	// The clients send a typed name in lower case (tui/commands.Parse):
+	// a skill whose folder has capitals is found by it. Claude Code
+	// 2.1.358 runs /UPPER and calls /upper unknown (live); sxh runs both.
+	for i := range list {
+		if e == nil && strings.EqualFold(list[i].info.Name, name) {
+			e = &list[i]
+		}
+	}
+	for i := range list {
+		if e == nil && slices.ContainsFunc(list[i].info.Aliases, func(a string) bool { return strings.EqualFold(a, name) }) {
 			e = &list[i]
 		}
 	}
@@ -476,6 +501,18 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Prompt = extensions.SkillPromptForSession(ctx, sessionID, *e.skill, arguments, out.Prompt) // mods: skill.prompt
 	default:
 		args, err := promptArguments(e.prompt, arguments)
+		var missing *missingPromptArgument
+		if errors.As(err, &missing) {
+			// Claude Code 2.1.358 (live, capture
+			// cc-2.1.358/extensions-runtime, cases mc1 and mc4):
+			// "Error: Missing required argument: who. Usage:
+			// /mcp__srv__greet who mood".
+			usage := "/" + e.info.Name
+			for _, a := range e.prompt.Arguments {
+				usage += " " + a.Name
+			}
+			return dto.CommandRender{}, invalid("Error: Missing required argument: %s. Usage: %s", missing.name, usage)
+		}
 		if err != nil {
 			return dto.CommandRender{}, err
 		}
@@ -538,6 +575,10 @@ func (m *Module) noteCommandUsed(ctx context.Context, sessionID string, snap *sn
 	}
 }
 
+// printListWait bounds what commands.list waits for a print run's
+// servers: under the time a client gives the call.
+const printListWait = 10 * time.Second
+
 // renderError maps a failed shell expansion onto an RPC error.
 func renderError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
@@ -558,13 +599,23 @@ func promptArguments(p mcp.Prompt, arguments string) (map[string]string, error) 
 		case i < len(words):
 			out[a.Name] = words[i]
 		case a.Required:
-			return nil, invalid("missing required argument %q of %s", a.Name, p.Name)
+			return nil, &missingPromptArgument{name: a.Name, prompt: p}
 		}
 	}
 	if len(p.Arguments) == 0 && len(words) > 0 {
 		return nil, invalid("prompt %s takes no arguments", p.Name)
 	}
 	return out, nil
+}
+
+// missingPromptArgument is a prompt run without an argument it needs.
+type missingPromptArgument struct {
+	name   string
+	prompt mcp.Prompt
+}
+
+func (e *missingPromptArgument) Error() string {
+	return fmt.Sprintf("missing required argument %q of %s", e.name, e.prompt.Name)
 }
 
 // promptText flattens a rendered MCP prompt into one user prompt.

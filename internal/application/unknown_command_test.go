@@ -36,6 +36,17 @@ func TestUnknownCommandNote(t *testing.T) {
 	if got := skillListingNames("intro\n- dataviz: charts\n  more\n- init: Initialize\n- dataviz: again"); len(got) != 2 || got[0] != "dataviz" || got[1] != "init" {
 		t.Errorf("listing names = %q", got)
 	}
+	// A skill listed with its display name is named by it (Claude Code
+	// 2.1.358, live).
+	got := skillListingNames("- named (other-name): x\n- d03 (a:b): y\n- plain: z")
+	if len(got) != 3 {
+		t.Fatalf("listing names = %q", got)
+	}
+	for i, want := range [][2]string{{"named", "other-name"}, {"d03", "a:b"}, {"plain", "plain"}} {
+		if name, shown := listedAs(got[i]); name != want[0] || shown != want[1] {
+			t.Errorf("listedAs(%q) = %q, %q", got[i], name, shown)
+		}
+	}
 }
 
 // text_provenance after a local command record: the authors app and

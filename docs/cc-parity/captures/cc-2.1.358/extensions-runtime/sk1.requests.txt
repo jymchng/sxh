@@ -1,0 +1,163 @@
+== 1 model=claude-opus-5-6 tools=12 
+[user] hi there
+== 2 model=claude-opus-5-6 tools=12 
+[user] <command-message>uskill</command-message>
+<command-name>/uskill</command-name>
+<command-args>one two</command-args>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/h/.claude/skills/uskill
+
+User skill body one two.
+
+== 3 model=claude-opus-5-6 tools=12 
+[user] <command-message>pskill</command-message>
+<command-name>/pskill</command-name>
+<command-args>one "two words" three</command-args>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/pskill
+
+Project skill: all=one "two words" three first=two words second=three idx=one dir=/home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/pskill sess=60ed7cec-f053-48f3-9dd4-6ef2ca7195e2
+
+== 4 model=claude-opus-5-6 tools=12 
+[user] <command-message>clash</command-message>
+<command-name>/clash</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/h/.claude/skills/clash
+
+USER CLASH
+
+== 5 model=claude-opus-5-6 tools=12 
+[user] <command-message>nomodel</command-message>
+<command-name>/nomodel</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/nomodel
+
+NOMODEL BODY
+
+== 6 model=claude-opus-5-6 tools=12 
+[user] <command-message>named</command-message>
+<command-name>/named</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/named
+
+NAMED BODY
+
+== 7 model=claude-opus-5-6 tools=12 
+[user] <command-message>named</command-message>
+<command-name>/named</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/named
+
+NAMED BODY
+
+== 8 model=claude-opus-5-6 tools=12 
+[user] <command-message>brokenyaml</command-message>
+<command-name>/brokenyaml</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/brokenyaml
+
+BROKEN YAML BODY
+
+== 9 model=claude-opus-5-6 tools=12 
+[user] <command-message>nofm</command-message>
+<command-name>/nofm</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/nofm
+
+No frontmatter at all.
+Second line.
+
+== 10 model=claude-haiku-5-5 tools=12 
+[user] <command-message>whenuse</command-message>
+<command-name>/whenuse</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/whenuse
+
+WHEN BODY
+
+== 11 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+The user's message starts with the slash command /inner, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /clash, /uskill, /argnames, /bang, /brokenyaml, /clash, /other-name, /nofm, /pskill, /whenuse, /clash, /noargs, /pc, /sub:deep, /sub:more:deeper, /uc, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 29 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+[user] /inner
+== 12 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+The user's message starts with the slash command /nested:inner, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /clash, /uskill, /argnames, /bang, /brokenyaml, /clash, /other-name, /nofm, /pskill, /whenuse, /clash, /noargs, /pc, /sub:deep, /sub:more:deeper, /uc, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 29 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+[user] /nested:inner
+== 13 model=claude-opus-5-6 tools=12 
+[user] <command-message>argnames</command-message>
+<command-name>/argnames</command-name>
+<command-args>Bob "eat cake" more</command-args>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/argnames
+
+Hello Bob you eat cake. Rest: Bob "eat cake" more
+
+== 14 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+Called the Read tool with the following input: {"file_path":"/home/user/tmp/parity-ext-area1/rt/sk1/w/note.txt"}
+</system-reminder>
+[user] <system-reminder>
+Result of calling the Read tool:
+1	note content
+2	
+</system-reminder>
+[user] <command-message>bang</command-message>
+<command-name>/bang</command-name>
+
+[user] Base directory for this skill: /home/user/tmp/parity-ext-area1/rt/sk1/w/.claude/skills/bang
+
+Out: from-bang
+File: @note.txt
+
+== 15 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+The user's message starts with the slash command /empty, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /clash, /uskill, /argnames, /bang, /brokenyaml, /clash, /other-name, /nofm, /pskill, /whenuse, /clash, /noargs, /pc, /sub:deep, /sub:more:deeper, /uc, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 29 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+[user] /empty
+== 16 model=claude-opus-5-6 tools=12 
+[user] <command-message>pc</command-message>
+<command-name>/pc</command-name>
+<command-args>hello world</command-args>
+
+[user] Project command got: hello world
+
+== 17 model=claude-opus-5-6 tools=12 
+[user] <command-message>sub:deep</command-message>
+<command-name>/sub:deep</command-name>
+
+[user] DEEP COMMAND
+
+== 18 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+The user's message starts with the slash command /deep, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /clash, /uskill, /argnames, /bang, /brokenyaml, /clash, /other-name, /nofm, /pskill, /whenuse, /clash, /noargs, /pc, /sub:deep, /sub:more:deeper, /uc, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 29 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+[user] /deep
+== 19 model=claude-opus-5-6 tools=12 
+[user] <command-message>sub:more:deeper</command-message>
+<command-name>/sub:more:deeper</command-name>
+
+[user] DEEPER COMMAND no frontmatter
+
+== 20 model=claude-opus-5-6 tools=12 
+[user] <command-message>uc</command-message>
+<command-name>/uc</command-name>
+<command-args>first second</command-args>
+
+[user] User command body second
+
+== 21 model=claude-opus-5-6 tools=12 
+[user] <command-message>noargs</command-message>
+<command-name>/noargs</command-name>
+<command-args>extra words</command-args>
+
+[user] No placeholder here.
+
+
+ARGUMENTS: extra words
+== 22 model=claude-opus-5-6 tools=12 
+[user] <system-reminder>
+The user's message starts with the slash command /nosuchthing, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /clash, /uskill, /argnames, /bang, /brokenyaml, /clash, /other-name, /nofm, /pskill, /whenuse, /clash, /noargs, /pc, /sub:deep, /sub:more:deeper, /uc, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 29 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+[user] /nosuchthing

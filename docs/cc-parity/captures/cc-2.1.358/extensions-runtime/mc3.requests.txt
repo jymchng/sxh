@@ -1,0 +1,100 @@
+== 1 model=claude-opus-5-6 tools=12 
+[user] do T_ND1
+== 2 model=claude-opus-5-6 tools=12 
+[user] do T_ND1
+[assistant tool_use] mcp__srv__echo {"wrong": 1}
+[user tool_result] [{"text": "echo: None", "type": "text"}]
+== 3 model=claude-opus-5-6 tools=12 
+[user] do T_ND2
+== 4 model=claude-opus-5-6 tools=12 
+[user] do T_ND2
+[assistant tool_use] mcp__srv__boom {}
+[user tool_result error] boom happened
+== 5 model=claude-opus-5-6 tools=12 
+[user] do T_ND3
+== 6 model=claude-opus-5-6 tools=12 
+[user] do T_ND3
+[assistant tool_use] mcp__srv__add {"a": 1, "b": 2}
+[user tool_result] [{"text": "3", "type": "text"}]
+== 7 model=claude-opus-5-6 tools=12 
+[user] do T_ND3
+[assistant tool_use] mcp__srv__add {"a": 1, "b": 2}
+[user tool_result] [{"text": "3", "type": "text"}]
+[assistant tool_use] mcp__srv__add {"a": "x", "b": 2}
+[user tool_result error] can only concatenate str (not "int") to str
+== 8 model=claude-opus-5-6 tools=12 
+[user] do T_ND4
+== 9 model=claude-opus-5-6 tools=12 
+[user] do T_ND4
+[assistant tool_use] mcp__srv__crash {}
+[user tool_result error] Connection closed
+== 10 model=claude-opus-5-6 tools=12 
+[user] do T_ND4
+[assistant tool_use] mcp__srv__crash {}
+[user tool_result error] Connection closed
+[assistant tool_use] mcp__srv__fail {}
+[user tool_result error] it failed on purpose
+
+This tool's input schema was not in your prompt when you called it. The input schema is: {"type":"object","properties":{}}
+If your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query "select:mcp__srv__fail" to load the tool, then call it again.
+== 11 model=claude-opus-5-6 tools=12 
+[user] do T_ND4
+[assistant tool_use] mcp__srv__crash {}
+[user tool_result error] Connection closed
+[assistant tool_use] mcp__srv__fail {}
+[user tool_result error] it failed on purpose
+
+This tool's input schema was not in your prompt when you called it. The input schema is: {"type":"object","properties":{}}
+If your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query "select:mcp__srv__fail" to load the tool, then call it again.
+[assistant tool_use] mcp__srv__fail {}
+[user tool_result error] it failed on purpose
+== 12 model=claude-opus-5-6 tools=12 
+[user] do T_LATE
+== 13 model=claude-opus-5-6 tools=12 
+[user] do T_LATE
+[assistant tool_use] mcp__srv__grow {}
+[user tool_result] [{"text": "grown", "type": "text"}]
+== 14 model=claude-opus-5-6 tools=12 
+[user] do T_LATE
+[assistant tool_use] mcp__srv__grow {}
+[user tool_result] [{"text": "grown", "type": "text"}]
+[assistant tool_use] mcp__srv__late {}
+[user tool_result] [{"text": "late answer", "type": "text"}]
+[system] The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+mcp__srv__late
+== 15 model=claude-opus-5-6 tools=12 
+[user] do T_LATE
+[assistant tool_use] mcp__srv__grow {}
+[user tool_result] [{"text": "grown", "type": "text"}]
+[assistant tool_use] mcp__srv__late {}
+[user tool_result] [{"text": "late answer", "type": "text"}]
+[system] The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:
+mcp__srv__late
+[assistant tool_use] mcp__srv__echo {"text": "after grow"}
+[user tool_result] [{"text": "echo: after grow", "type": "text"}]
+== 16 model=claude-opus-5-6 tools=12 
+[user] do T_NOAPP
+== 17 model=claude-opus-5-6 tools=12 
+[user] do T_NOAPP
+[assistant tool_use] mcp__srv__echo {"text": "needs approval"}
+[user tool_result error] Claude requested permissions to use mcp__srv__echo, but you haven't granted it yet.
+== 18 model=claude-opus-5-6 tools=40 
+[user] do T_OFF
+== 19 model=claude-opus-5-6 tools=40 
+[user] do T_OFF
+[assistant tool_use] mcp__srv__add {"a": 1, "b": 2}
+[user tool_result] [{"text": "3", "type": "text"}]
+== 20 model=claude-opus-5-6 tools=40 
+[user] do T_OFF
+[assistant tool_use] mcp__srv__add {"a": 1, "b": 2}
+[user tool_result] [{"text": "3", "type": "text"}]
+[assistant tool_use] mcp__srv__boom {}
+[user tool_result error] boom happened
+== 21 model=claude-opus-5-6 tools=12 
+[user] do T_SLOW
+== 22 model=claude-opus-5-6 tools=12 
+[user] do T_SLOW
+[assistant tool_use] mcp__srv__slow {"seconds": 4}
+[user tool_result error] MCP server "srv" tool "slow" timed out after 1s
+== 23 model=claude-opus-5-6 tools=12 
+[user] hi hang

@@ -1,0 +1,186 @@
+$ [deny Skill(deploy-prod)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(deploy-prod)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(deploy-prod)] -p '/dp'
+ok
+[exit 0]
+$ [deny Skill(deploy-prod)] -p '/deploy-prod'
+ok
+[exit 0]
+$ [ask Skill(deploy-prod)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [ask Skill(deploy-prod)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(dp)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(dp)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(dp)] -p '/dp'
+ok
+[exit 0]
+$ [deny Skill(dp)] -p '/deploy-prod'
+ok
+[exit 0]
+$ [ask Skill(dp)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [ask Skill(dp)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(deploy-prod *)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(deploy-prod *)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(deploy-prod:*)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(deploy-prod:*)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(skill:deploy-prod)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(skill:deploy-prod)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(/deploy-prod)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(/deploy-prod)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(dp *)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(dp *)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(dp:*)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(dp:*)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [deny Skill(skill:dp)] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [deny Skill(skill:dp)] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [none] -p 'do T_TL'
+finished T_TL
+[exit 0]
+$ [none] -p 'do T_TOOLED'
+finished T_TOOLED
+[exit 0]
+$ [none] -p 'do T_A'
+finished T_A
+[exit 0]
+$ [none] -p 'do T_B'
+finished T_B
+[exit 0]
+$ [none] -p 'do T_UO'
+finished T_UO
+[exit 0]
+$ [none] -p 'do T_USERONLY'
+finished T_USERONLY
+[exit 0]
+$ [none] -p '/uo'
+ok
+[exit 0]
+$ [none] -p '/user-only'
+ok
+[exit 0]
+$ [none] -p '/tl'
+ok
+[exit 0]
+$ [none] -p '/tooled'
+ok
+[exit 0]
+$ [allow Skill(tooled)] -p 'do T_TL'
+finished T_TL
+[exit 0]
+$ [allow Skill(tooled)] -p 'do T_TOOLED'
+finished T_TOOLED
+[exit 0]
+$ [allow Skill(tl)] -p 'do T_TL'
+finished T_TL
+[exit 0]
+$ [allow Skill(tl)] -p 'do T_TOOLED'
+finished T_TOOLED
+[exit 0]
+$ [allow Skill(b)] -p 'do T_A'
+finished T_A
+[exit 0]
+$ [allow Skill(b)] -p 'do T_B'
+finished T_B
+[exit 0]
+$ [allow Skill(a)] -p 'do T_A'
+finished T_A
+[exit 0]
+$ [allow Skill(a)] -p 'do T_B'
+finished T_B
+[exit 0]
+$ [deny Skill(b)] -p 'do T_A'
+finished T_A
+[exit 0]
+$ [deny Skill(b)] -p 'do T_B'
+finished T_B
+[exit 0]
+$ [deny Skill(a)] -p 'do T_A'
+finished T_A
+[exit 0]
+$ [deny Skill(a)] -p 'do T_B'
+finished T_B
+[exit 0]
+$ [override deploy-prod off] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override deploy-prod off] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override deploy-prod off] -p '/dp'
+ok
+[exit 0]
+$ [override deploy-prod off] -p '/deploy-prod'
+ok
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p '/dp'
+ok
+[exit 0]
+$ [override dp off] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override dp off] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override dp off] -p '/dp'
+Skill "dp" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [override dp off] -p '/deploy-prod'
+Skill "dp" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [override dp user-invocable-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override dp user-invocable-only] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override dp user-invocable-only] -p '/dp'
+ok
+[exit 0]

@@ -113,9 +113,18 @@ type ccFile struct {
 	Errors      []plugins.Finding `json:"errors"`
 	Warnings    []plugins.Finding `json:"warnings"`
 	Notes       []string          `json:"notes"`
-	GatingHooks []string          `json:"gatingHooks"`
+	GatingHooks []ccGatingHook    `json:"gatingHooks"`
 	Wasm        []string          `json:"wasm"`
 	Modules     []string          `json:"modules"`
+}
+
+// ccGatingHook is a gating hook of a hooks module (Claude Code 2.1.358,
+// live, capture cc-2.1.358/extensions-runtime, case md2).
+type ccGatingHook struct {
+	Module   string `json:"module"`
+	Pattern  string `json:"pattern"`
+	Hook     string `json:"hook"`
+	HasCatch bool   `json:"hasCatch"`
 }
 
 // ccDirectory is the "directory" member of Claude Code's --json report.
@@ -146,7 +155,7 @@ type ccValidation struct {
 
 func toCCFile(f plugins.FileReport) ccFile {
 	c := ccFile{File: f.File, Type: f.Type, Errors: f.Errors, Warnings: f.Warnings, Notes: f.Notes,
-		GatingHooks: []string{}, Wasm: []string{}, Modules: []string{}}
+		GatingHooks: []ccGatingHook{}, Wasm: []string{}, Modules: []string{}}
 	if c.Errors == nil {
 		c.Errors = []plugins.Finding{}
 	}
@@ -158,6 +167,13 @@ func toCCFile(f plugins.FileReport) ccFile {
 	}
 	if f.Type == "hooks" {
 		c.Modules = nil // Claude Code prints null here
+	}
+	if m := f.Module; m != nil && m.Uses != nil {
+		for _, h := range m.Uses.Hooks {
+			if h.IsGate {
+				c.GatingHooks = append(c.GatingHooks, ccGatingHook{Module: m.Module, Pattern: h.Pattern, Hook: h.Pattern + h.Matcher, HasCatch: h.HasCatch})
+			}
+		}
 	}
 	return c
 }
@@ -353,13 +369,6 @@ func writeValidationAs(w io.Writer, r plugins.Report, profile, session bool) {
 		if len(c.Notes) > 0 {
 			fmt.Fprintln(w)
 		}
-	}
-	if r.Module != nil && len(r.Module.Notes) > 0 {
-		fmt.Fprintf(w, "Validating hooks: %s\n\n", r.Module.HooksFile)
-		for _, n := range r.Module.Notes {
-			fmt.Fprintf(w, "  ❯ %s\n", n)
-		}
-		fmt.Fprintln(w)
 	}
 	for _, sec := range []struct {
 		head  string

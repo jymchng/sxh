@@ -1,0 +1,391 @@
+{
+ "rules": [
+  {
+   "name": "T_ND1-0",
+   "match": {
+    "prompt": "T_ND1",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "wrong": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND1-end",
+   "match": {
+    "prompt": "T_ND1",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ND1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND2-0",
+   "match": {
+    "prompt": "T_ND2",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__boom",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND2-end",
+   "match": {
+    "prompt": "T_ND2",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ND2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND3-0",
+   "match": {
+    "prompt": "T_ND3",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": "1",
+       "b": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND3-1",
+   "match": {
+    "prompt": "T_ND3",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": "x",
+       "b": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND3-end",
+   "match": {
+    "prompt": "T_ND3",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ND3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND4-0",
+   "match": {
+    "prompt": "T_ND4",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__crash",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND4-1",
+   "match": {
+    "prompt": "T_ND4",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__fail",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND4-2",
+   "match": {
+    "prompt": "T_ND4",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__fail",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ND4-end",
+   "match": {
+    "prompt": "T_ND4",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ND4"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOAPP-0",
+   "match": {
+    "prompt": "T_NOAPP",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "text": "needs approval"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_NOAPP-end",
+   "match": {
+    "prompt": "T_NOAPP",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_NOAPP"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_OFF-0",
+   "match": {
+    "prompt": "T_OFF",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": "1",
+       "b": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_OFF-1",
+   "match": {
+    "prompt": "T_OFF",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__boom",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_OFF-end",
+   "match": {
+    "prompt": "T_OFF",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_OFF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-0",
+   "match": {
+    "prompt": "T_SLOW",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__slow",
+      "input": {
+       "seconds": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-end",
+   "match": {
+    "prompt": "T_SLOW",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SLOW"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LATE-0",
+   "match": {
+    "prompt": "T_LATE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__grow",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LATE-1",
+   "match": {
+    "prompt": "T_LATE",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__late",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LATE-2",
+   "match": {
+    "prompt": "T_LATE",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "text": "after grow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LATE-end",
+   "match": {
+    "prompt": "T_LATE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_LATE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}
