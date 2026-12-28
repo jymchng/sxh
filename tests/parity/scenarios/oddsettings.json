@@ -1,0 +1,610 @@
+{
+  "name": "oddsettings",
+  "description": "User settings: valid, invalid and odd values of permissions, env, model and other keys; what is refused, warned of and applied.",
+  "prompt": "parity oddsettings: go",
+  "modes": [
+    "json"
+  ],
+  "timeout": 60,
+  "files": {
+    "notes.txt": "alpha\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddsettings",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo ${FOO:-unset} one"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Read",
+        "match": {
+          "prompt": "parity oddsettings",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Write",
+        "match": {
+          "prompt": "parity oddsettings",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/new.txt",
+                "content": "n\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Bash",
+        "match": {
+          "prompt": "parity oddsettings",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls /tmp >/dev/null && echo listed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Edit",
+        "match": {
+          "prompt": "parity oddsettings",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddsettings",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "empty",
+      "settings": {}
+    },
+    {
+      "name": "env",
+      "settings": {
+        "env": {
+          "FOO": "bar"
+        }
+      }
+    },
+    {
+      "name": "env-number",
+      "settings": {
+        "env": {
+          "FOO": 1
+        }
+      }
+    },
+    {
+      "name": "env-list",
+      "settings": {
+        "env": [
+          "FOO=bar"
+        ]
+      }
+    },
+    {
+      "name": "env-null",
+      "settings": {
+        "env": null
+      }
+    },
+    {
+      "name": "allow-bash",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-rule",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash(echo *)",
+            "Read"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-colon",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash(echo:*)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-lower",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-string",
+      "settings": {
+        "permissions": {
+          "allow": "Bash"
+        }
+      }
+    },
+    {
+      "name": "allow-badrule",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash(echo",
+            "Read"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-unknown-tool",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "NoSuchTool",
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "allow-empty-rule",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "",
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "deny-read",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash",
+            "Read"
+          ],
+          "deny": [
+            "Read"
+          ]
+        }
+      }
+    },
+    {
+      "name": "deny-path",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash",
+            "Read",
+            "Write",
+            "Edit"
+          ],
+          "deny": [
+            "Read(./notes.txt)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ask-bash",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ],
+          "ask": [
+            "Bash(echo *)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "edit-rule",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Edit(*.txt)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "mode-accept",
+      "settings": {
+        "permissions": {
+          "defaultMode": "acceptEdits"
+        }
+      }
+    },
+    {
+      "name": "mode-plan",
+      "settings": {
+        "permissions": {
+          "defaultMode": "plan"
+        }
+      }
+    },
+    {
+      "name": "mode-dontask",
+      "settings": {
+        "permissions": {
+          "defaultMode": "dontAsk",
+          "allow": [
+            "Bash(echo *)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "mode-bogus",
+      "settings": {
+        "permissions": {
+          "defaultMode": "bogus"
+        }
+      }
+    },
+    {
+      "name": "mode-number",
+      "settings": {
+        "permissions": {
+          "defaultMode": 3
+        }
+      }
+    },
+    {
+      "name": "perm-unknown-key",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ],
+          "nope": true
+        }
+      }
+    },
+    {
+      "name": "perm-list",
+      "settings": {
+        "permissions": [
+          "Bash"
+        ]
+      }
+    },
+    {
+      "name": "add-dirs",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ],
+          "additionalDirectories": [
+            "/tmp",
+            "/nonexistent/x"
+          ]
+        }
+      }
+    },
+    {
+      "name": "add-dirs-string",
+      "settings": {
+        "permissions": {
+          "additionalDirectories": "/tmp"
+        }
+      }
+    },
+    {
+      "name": "unknown-key",
+      "settings": {
+        "noSuchSetting": true,
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "schema-key",
+      "settings": {
+        "$schema": "https://json.schemastore.org/claude-code-settings.json",
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "name": "model",
+      "settings": {
+        "model": "claude-sonnet-5"
+      }
+    },
+    {
+      "name": "model-unknown",
+      "settings": {
+        "model": "no-such-model"
+      }
+    },
+    {
+      "name": "model-number",
+      "settings": {
+        "model": 5
+      }
+    },
+    {
+      "name": "cleanup-string",
+      "settings": {
+        "cleanupPeriodDays": "x"
+      }
+    },
+    {
+      "name": "cleanup-negative",
+      "settings": {
+        "cleanupPeriodDays": -1
+      }
+    },
+    {
+      "name": "output-style-unknown",
+      "settings": {
+        "outputStyle": "nope"
+      }
+    },
+    {
+      "name": "coauthor-false",
+      "settings": {
+        "includeCoAuthoredBy": false
+      }
+    },
+    {
+      "name": "thinking-string",
+      "settings": {
+        "alwaysThinkingEnabled": "yes"
+      }
+    },
+    {
+      "name": "effort-bogus",
+      "settings": {
+        "effortLevel": "bogus"
+      }
+    },
+    {
+      "name": "effort-high",
+      "settings": {
+        "effortLevel": "high"
+      }
+    },
+    {
+      "name": "language",
+      "settings": {
+        "language": "french"
+      }
+    },
+    {
+      "name": "disable-hooks-string",
+      "settings": {
+        "disableAllHooks": "yes"
+      }
+    },
+    {
+      "name": "sandbox-bad",
+      "settings": {
+        "sandbox": {
+          "enabled": "x"
+        }
+      }
+    },
+    {
+      "name": "statusline-bad",
+      "settings": {
+        "statusLine": "echo x"
+      }
+    },
+    {
+      "name": "apikeyhelper",
+      "settings": {
+        "apiKeyHelper": "echo sk-ant-api03-helper-key"
+      }
+    },
+    {
+      "name": "apikeyhelper-fails",
+      "settings": {
+        "apiKeyHelper": "exit 3"
+      }
+    },
+    {
+      "name": "plugins-list",
+      "settings": {
+        "enabledPlugins": [
+          "a@b"
+        ]
+      }
+    },
+    {
+      "name": "mcp-enable",
+      "settings": {
+        "enableAllProjectMcpServers": true,
+        "enabledMcpjsonServers": [
+          "x"
+        ],
+        "disabledMcpjsonServers": "y"
+      }
+    },
+    {
+      "name": "hooks-null",
+      "settings": {
+        "hooks": null
+      }
+    },
+    {
+      "name": "flag-wins",
+      "settings": {
+        "permissions": {
+          "deny": [
+            "Bash"
+          ]
+        }
+      },
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ]
+    },
+    {
+      "name": "flag-settings-merge",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Read"
+          ]
+        }
+      },
+      "args": [
+        "--settings",
+        "{\"permissions\": {\"allow\": [\"Bash\"]}}"
+      ]
+    },
+    {
+      "name": "flag-settings-deny",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      },
+      "args": [
+        "--settings",
+        "{\"permissions\": {\"deny\": [\"Bash\"]}}"
+      ]
+    },
+    {
+      "name": "sources-none",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      },
+      "args": [
+        "--setting-sources",
+        ""
+      ]
+    },
+    {
+      "name": "sources-project",
+      "settings": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ]
+        }
+      },
+      "args": [
+        "--setting-sources",
+        "project"
+      ]
+    },
+    {
+      "name": "env-flag-settings",
+      "settings": {
+        "env": {
+          "FOO": "user"
+        }
+      },
+      "args": [
+        "--settings",
+        "{\"env\": {\"FOO\": \"flag\"}, \"permissions\": {\"allow\": [\"Bash\"]}}"
+      ]
+    }
+  ]
+}

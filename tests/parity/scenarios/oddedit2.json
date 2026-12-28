@@ -1790,10 +1790,29 @@
         }
       },
       {
-        "name": "final",
+        "name": "s90-Bash",
         "match": {
           "prompt": "parity oddedit2",
           "step": 90,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "chmod 755 rodir; echo restored"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddedit2",
+          "step": 91,
           "tools": true
         },
         "reply": {

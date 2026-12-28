@@ -108,6 +108,7 @@ scen("oddedit2", "Edit and Write: line endings, encodings, permissions, whitespa
     ("Write", {"file_path": "rel.txt", "content": "relative\n"}), B("cat rel.txt"), ("Write", {"file_path": "~/home.txt", "content": "h\n"}), B("ls ~ | head; ls"),
     ("Write", {"file_path": W + "/a/b/../c.txt", "content": "c\n"}), B("find a"),
     Wr("x" * 300 + ".txt", "long name\n"),
+    B("chmod 755 rodir; echo restored"),  # so that the next run can remove the workspace
 ], files=files)
 
 scen("oddbash", "Bash on unusual commands and arguments.", [
