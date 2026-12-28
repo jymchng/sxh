@@ -12,9 +12,9 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // PickOptions configure the standalone session picker of `sxh -r`
@@ -126,16 +126,14 @@ func (pm *pickModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			pm.p.Renamed(msg.id, msg.name)
 		}
 	case resume.PreviewReq:
-		link, ctx, g := pm.o.Link, pm.ctx, pm.o.Term.Glyphs
+		link, ctx := pm.o.Link, pm.ctx
+		o := transcript.Options{Theme: pm.o.Theme, Glyphs: pm.o.Term.Glyphs, Now: pm.o.Clock.Now(), Home: pm.o.Term.Home}
 		return pm, func() tea.Msg {
-			var r struct {
-				Items []state.Item `json:"items"`
-			}
-			err := link.Call(ctx, "conversation.list", map[string]any{"session_id": msg.ID, "limit": 500}, &r)
-			return pickPreview{id: msg.ID, lines: resume.PreviewText(r.Items, g, 6), err: err}
+			pane, err := previewPane(ctx, link, msg.ID, o)
+			return pickPreview{id: msg.ID, pane: pane, err: err}
 		}
 	case pickPreview:
-		pm.p.SetPreview(msg.id, msg.lines, msg.err)
+		pm.p.SetPane(msg.id, msg.pane, msg.err)
 	}
 	return pm, nil
 }
@@ -146,9 +144,9 @@ type pickRenamed struct {
 }
 
 type pickPreview struct {
-	id    string
-	lines []string
-	err   error
+	id   string
+	pane *resume.Pane
+	err  error
 }
 
 // Render draws the picker over the whole screen (pure).

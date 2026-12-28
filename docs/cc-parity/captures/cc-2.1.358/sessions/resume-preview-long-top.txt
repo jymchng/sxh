@@ -1,0 +1,40 @@
+
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   ▐▛███▛█   Claude Code v2.1.358
+  ▝▜██████▀  Opus 5.6 with medium effort · API Usage Billing
+   ▝▝   ▝▝   /uuuu/.cache/sxh-sessions-tmp/runs/a/cc/ws
+
+  ───────────────────────────────────────── ctrl+e to hide 10 previous messages
+  ──────────────────────────────────────────
+
+  ❯ hello one
+
+                                                                                             02:53 PM claude-opus-5-6
+  ● OK.
+
+  ✻ Baked for 0s · done 2:53 PM
+
+  ❯ hello two
+
+                                                                                             02:53 PM claude-opus-5-6
+  ● OK.
+
+  ✻ Churned for 0s · done 2:53 PM
+
+  ❯ /resume
+    ⎿  Resume cancelled
+
+  ❯ /effort medium
+    ⎿  Set effort level to medium (saved as your default for new sessions): Balanced approach with standard
+       implementation and testing
+
+  ❯ hello five
+
+                                                                                             02:58 PM claude-opus-5-6
+  ● OK.
+
+  ✻ Baked for 0s · done 2:58 PM
+
+  ❯ prompt number 1
+                                                                                                                       ↓

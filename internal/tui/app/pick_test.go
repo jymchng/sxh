@@ -84,6 +84,10 @@ func TestStandalonePickerChooses(t *testing.T) {
 	if s := strings.Join(d.pm.Render(), "\n"); !strings.Contains(s, "fix the flaky test") {
 		t.Fatalf("no preview:\n%s", s)
 	}
+	if s := term.StripANSI(strings.Join(d.pm.Render(), "\n")); !strings.Contains(s, "enter to resume · esc to go back") || strings.Contains(s, "Resume session") {
+		t.Fatalf("the preview is not a pane of its own:\n%s", s)
+	}
+	d.send(keyMsg("esc")) // back to the list
 	d.send(keyMsg("ctrl+r"))
 	d.send(keyMsg("x"))
 	d.send(keyMsg("enter"))
