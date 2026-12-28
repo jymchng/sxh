@@ -612,7 +612,7 @@ func launch(o *options) int {
 	}
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
-		created: &app.WorktreeInfo{}}
+		created: &app.WorktreeInfo{}, sessionID: o.sessionID}
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.

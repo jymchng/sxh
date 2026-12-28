@@ -17,6 +17,7 @@ Capability strings (`runtime.capabilities.features`):
 | `context_messages` | `session.context` splits the conversation by kind (`message_breakdown`) and reports the listing of the commands the model can run (`slash_commands`): Claude Code 2.1.351's get_context_usage `messageBreakdown` and `slashCommands` |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
+| `session_fork_untitled` | `session.fork {untitled: true}`: without `name`, the fork keeps the source's name and name source instead of taking a `<first prompt> (Branch)` title (`--fork-session`, as Claude Code, which writes no custom title there). The fork never copies the source's `cli_session_id` and `hub_commands` metadata |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
 | `fork_subagents` | `session.fork` copies the finished subagents of the copied turns under the fork (session metadata `forked_from_agent`); `SendMessage` from the fork to an earlier agent's id reaches the fork's copy |
 | `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
@@ -511,7 +512,7 @@ invalid value is ignored.
 
 ### `session.fork`
 
-Params: `{session_id, at_turn_id? | at_item_id?, position?: "after"|"before", name?, briefing?}`
+Params: `{session_id, at_turn_id? | at_item_id?, position?: "after"|"before", name?, briefing?, untitled?}`
 Role: **controller** on the source (and a controller-level connection).
 Result: the new `Session` (`kind: "fork"`, `parent_session_id`,
 `forked_from_turn_id`).

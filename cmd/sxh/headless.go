@@ -1895,7 +1895,7 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 // session; found by the D349-12/D349-24 probes of 2026-12-17).
 func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
 	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession, sessionID: o.sessionID,
 		print:       true, // -c with nothing to continue starts a session; --resume's errors (OWN-122)
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }
