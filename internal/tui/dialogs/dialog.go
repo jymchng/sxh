@@ -56,6 +56,9 @@ type Env struct {
 	Hyperlinks bool
 	// Rows is the screen's height (0 = not known).
 	Rows int
+	// ShiftEnter: the terminal sends Shift+Enter by itself, so the
+	// shortcuts name it for a new line (see newlineHint).
+	ShiftEnter bool
 }
 
 // HasGate is a nil-safe Gate call.

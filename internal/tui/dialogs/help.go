@@ -32,6 +32,7 @@ func ShortcutEntries(env Env) []string {
 	}
 	var out []string
 	for _, h := range env.Keys.Hints(nil) {
+		h = newlineHint(env, h)
 		if h.Feature != "" && !env.HasGate(h.Feature) {
 			if strings.HasPrefix(h.Feature, "tui:") {
 				continue // a state of this client (a pane open), not a daemon feature
@@ -417,6 +418,19 @@ func HelpUsage(name, argHint, description string, aliases []string, builtin bool
 	return strings.Join(out, "\n")
 }
 
+// newlineHint names Shift+Enter for a new line in a terminal that sends
+// it by itself. Claude Code 2.1.358 (live, OWN-122): `shift+enter to add
+// a line` with TERM=xterm-ghostty, TERM=xterm-kitty and TERM_PROGRAM
+// iTerm.app, WezTerm and WarpTerminal; `backslash (\) then enter to add
+// a line` with xterm-256color, tmux, alacritty, Apple_Terminal, vscode
+// and WT_SESSION.
+func newlineHint(env Env, h keymap.Hint) keymap.Hint {
+	if env.ShiftEnter && h.Keys == keymap.BackslashNewlineKeys {
+		h.Keys = "shift+enter"
+	}
+	return h
+}
+
 // Claude Code's `?` panel has three columns: the first as wide as its
 // entries plus two cells, the second 35 cells, the third the rest;
 // an entry wider than its column wraps in it (2.1.339 at 160 columns:
@@ -438,6 +452,7 @@ func shortcutColumns(env Env, w int) []string {
 	}
 	var cols [3][]string
 	for _, h := range env.Keys.Hints(func(f string) bool { return f == "" || env.HasGate(f) }) {
+		h = newlineHint(env, h)
 		c := keymap.HintColumn(h.Order) - 1
 		cols[c] = append(cols[c], h.Keys+" "+h.Text)
 	}

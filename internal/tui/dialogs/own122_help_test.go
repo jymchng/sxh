@@ -52,3 +52,21 @@ func TestAskTabLeavesOutTheShippedRules(t *testing.T) {
 		t.Fatalf("Ask tab:\n%s", got)
 	}
 }
+
+// Claude Code 2.1.358, live (OWN-122): in a terminal that sends
+// Shift+Enter by itself (Ghostty, Kitty, iTerm2, WezTerm, Warp) the
+// shortcuts say `shift+enter to add a line`; elsewhere `backslash (\)
+// then enter to add a line`. sxh always said the second.
+func TestShortcutsNameShiftEnterInANativeTerminal(t *testing.T) {
+	e := env(state.New())
+	if got := plain(Shortcuts{}.View(e, 120, 30)); !strings.Contains(got, `backslash (\) then enter to add a`) || strings.Contains(got, "shift+enter") {
+		t.Errorf("another terminal:\n%s", got)
+	}
+	e.ShiftEnter = true
+	if got := plain(Shortcuts{}.View(e, 120, 30)); !strings.Contains(got, "  shift+enter to add a line  ") || strings.Contains(got, "backslash") {
+		t.Errorf("a terminal with Shift+Enter:\n%s", got)
+	}
+	if got := strings.Join(ShortcutEntries(e), "\n"); !strings.Contains(got, "shift+enter to add a line") || strings.Contains(got, "backslash") {
+		t.Errorf("/help's list:\n%s", got)
+	}
+}

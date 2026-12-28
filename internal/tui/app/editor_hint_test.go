@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Claude Code 2.1.358, live (OWN-122): a draft that gets its second
@@ -59,5 +60,32 @@ func TestEditorNoticeOfAMultiLineDraft(t *testing.T) {
 	f.paste("pasted one\npasted two")
 	if !strings.Contains(f.screen(), notice) {
 		t.Fatalf("no notice after a paste of two lines:\n%s", f.screen())
+	}
+}
+
+// The terminals whose shortcuts name Shift+Enter (Claude Code 2.1.358,
+// live, OWN-122; see dialogs' TestShortcutsNameShiftEnterInANativeTerminal).
+func TestShiftEnterNativeTerminals(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"TERM": "xterm-ghostty", "TERM_PROGRAM": "ghostty"}, true},
+		{map[string]string{"TERM": "xterm-kitty"}, true},
+		{map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "iTerm.app"}, true},
+		{map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, true},
+		{map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WarpTerminal"}, true},
+		{map[string]string{"TERM": "xterm-256color"}, false},
+		{map[string]string{"TERM": "xterm-256color", "WT_SESSION": "abc"}, false},
+		{map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "vscode"}, false},
+		{map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "Apple_Terminal"}, false},
+		{map[string]string{"TERM": "alacritty"}, false},
+	} {
+		f := newFixture(t, daemonlink.RoleApprover)
+		f.m.o.Term.Env = term.MapEnv(c.env)
+		*feature[shiftEnterUI](f.m, "shift_enter") = shiftEnterUI{}
+		if got := f.m.env().ShiftEnter; got != c.want {
+			t.Errorf("%v: ShiftEnter = %v, want %v", c.env, got, c.want)
+		}
 	}
 }

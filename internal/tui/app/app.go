@@ -383,7 +383,27 @@ func (m *Model) menuItems() []composer.MenuItem {
 
 // env is the dialog environment.
 func (m *Model) env() dialogs.Env {
-	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks, Rows: m.h}
+	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat, Hyperlinks: m.o.Term.Hyperlinks, Rows: m.h, ShiftEnter: m.shiftEnterNative()}
+}
+
+// shiftEnterTerminals send Shift+Enter by themselves, as Claude Code
+// 2.1.358's shortcuts have it (live; Windows Terminal, native for
+// /terminal-setup, keeps the backslash hint).
+var shiftEnterTerminals = map[string]bool{"ghostty": true, "kitty": true, "iTerm.app": true, "WezTerm": true, "WarpTerminal": true}
+
+type shiftEnterUI struct {
+	known, native bool
+}
+
+// shiftEnterNative reports a terminal of shiftEnterTerminals (looked up
+// once).
+func (m *Model) shiftEnterNative() bool {
+	st := feature[shiftEnterUI](m, "shift_enter")
+	if !st.known {
+		st.known = true
+		st.native = shiftEnterTerminals[detectTerminal(func(k string) string { v, _ := m.getenv(k); return v })]
+	}
+	return st.native
 }
 
 // Push opens a dialog.
