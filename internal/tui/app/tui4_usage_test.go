@@ -616,3 +616,22 @@ func TestStatusKeyRows(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: /status names the settings files with an entry that was
+// skipped, as Claude Code 2.1.358 does (live: "⚠ Found invalid entries
+// in: <user file>, <project file>." with a malformed rule in each).
+func TestStatusNamesFilesWithSkippedEntries(t *testing.T) {
+	r := statusSettings{ValidationErrors: []settingsProblem{
+		{File: "/h/.sxh/settings.json", Path: "permissions.allow", Severity: "warning"},
+		{File: "/h/.sxh/settings.json", Path: "permissions.deny", Severity: "warning"},
+		{File: "/w/.sxh/settings.local.json", Path: "model", Severity: "fatal"},
+		{File: "/w/.sxh/settings.json", Path: "permissions.ask", Severity: "warning"},
+	}}
+	got := statusDiagnostics(&statusExtra{invalidEntries: r.skippedEntryFiles()}, "/h")
+	if len(got) != 1 || got[0] != "Found invalid entries in: /h/.sxh/settings.json, /w/.sxh/settings.json." {
+		t.Fatalf("diagnostics %q", got)
+	}
+	if got := statusDiagnostics(&statusExtra{}, "/h"); len(got) != 0 {
+		t.Fatalf("no skipped entry: %q", got)
+	}
+}

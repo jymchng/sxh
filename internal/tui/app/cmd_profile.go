@@ -177,6 +177,22 @@ type settingsScope struct {
 type statusSettings struct {
 	Profile string          `json:"profile"`
 	Scopes  []settingsScope `json:"scopes"`
+	// ValidationErrors: the entries and files that were skipped.
+	ValidationErrors []settingsProblem `json:"validation_errors"`
+}
+
+// skippedEntryFiles are the settings files with an entry that was
+// skipped (a malformed permission rule), in the order of the list.
+func (p statusSettings) skippedEntryFiles() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range p.ValidationErrors {
+		if e.Severity == "warning" && e.File != "" && !seen[e.File] {
+			seen[e.File] = true
+			out = append(out, e.File)
+		}
+	}
+	return out
 }
 
 // missingProfile is the /status Profile row: set only when the active

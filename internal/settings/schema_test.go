@@ -54,6 +54,12 @@ func TestValidationAsClaudeCode(t *testing.T) {
 		{`{"permissions": {"defaultMode": "yolo"}}`, true, `Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"`},
 		{`{"permissions": {"allow": ["Bash(ls", "Read"]}}`, false, `Invalid permission rule "Bash(ls" was skipped: Malformed Tool(content) rule.`},
 		{`{"permissions": {"defaultMode": "manual"}}`, false, ""},
+		// OWN-122, live 2.1.358: a tool name in lower case.
+		{`{"permissions": {"deny": ["read", "Read"]}}`, false, `Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"`},
+		{`{"permissions": {"ask": ["webFetch"]}}`, false, `Invalid permission rule "webFetch" was skipped: Tool names must start with uppercase. Use "WebFetch"`},
+		{`{"permissions": {"deny": ["bash(ls)"]}}`, false, `Invalid permission rule "bash(ls)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)`},
+		{`{"permissions": {"deny": ["x"]}}`, false, `Invalid permission rule "x" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)`},
+		{`{"permissions": {"deny": ["mcp__x", "1Tool", "_T", "Bash(ls *)"]}}`, false, ""},
 	}
 	for _, c := range cases {
 		f := Parse(ScopeUser, "/u/settings.json", []byte(c.doc))

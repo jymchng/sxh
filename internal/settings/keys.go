@@ -579,6 +579,36 @@ func TopLevelKeys() []string {
 	return out
 }
 
+// ruleToolNames are tool names Claude Code 2.1.358 suggests for a rule
+// written in lower case (live: glob, read, webFetch, write and grep
+// drew `Use "Glob"` and so on; x drew the general hint).
+var ruleToolNames = func() map[string]bool {
+	m := map[string]bool{}
+	for _, n := range strings.Fields(`Bash Read Task Agent KillShell TodoWrite Glob Grep BashOutput TaskOutput TaskStop Monitor
+		Workflow ToolSearch SendMessage ExitPlanMode EnterPlanMode AskUserQuestion TaskCreate TaskList TaskGet TaskUpdate
+		ListAgents CronCreate CronDelete CronList ScheduleWakeup EnterWorktree ExitWorktree NotebookEdit
+		WebFetch WebSearch Edit Write LSP Skill`) {
+		m[n] = true
+	}
+	return m
+}()
+
+// lowerCaseToolProblem is Claude Code 2.1.358's refusal of a rule whose
+// tool name starts with a lower-case letter, an MCP name apart (live,
+// -p with text output: deny read, edit(x), webFetch, x, bash(ls),
+// grep(a b), ask write and allow glob were skipped with these words;
+// mcp__x, 1Tool and _T were not).
+func lowerCaseToolProblem(text string) string {
+	t := strings.TrimSpace(text)
+	if t == "" || t[0] < 'a' || t[0] > 'z' || strings.HasPrefix(t, "mcp__") {
+		return ""
+	}
+	if up := strings.ToUpper(t[:1]) + t[1:]; ruleToolNames[up] {
+		return `Tool names must start with uppercase. Use "` + up + `"`
+	}
+	return "Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)"
+}
+
 // ruleProblem says why a permission rule cannot be used ("" when it
 // can), with Claude Code's wording for the malformed forms.
 func ruleProblem(text, effect string) string {
@@ -597,6 +627,9 @@ func ruleProblem(text, effect string) string {
 		}
 	} else if strings.ContainsRune(text, ')') {
 		return `Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal`
+	}
+	if why := lowerCaseToolProblem(text); why != "" {
+		return why
 	}
 	eff := permissions.Allow
 	switch effect {

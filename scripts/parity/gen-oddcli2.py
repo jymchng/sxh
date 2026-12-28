@@ -85,6 +85,10 @@ var("at-dir", A, SJ, prompt=P + ": list @sub")
 var("at-file-tui", A, ["tui"], prompt=P + ": read @notes.txt",
     tui=[{"preset": "start"}, {"type": P + ": read @notes.txt "}, {"settle": 800}, {"key": "Enter"}, {"wait": "answer", "timeout": 60}, {"settle": 1500}, {"capture": "read"}])
 var("deny-malformed", [], T, settings={"permissions": {"deny": ["bash(ls)", "Bash(", "NoSuch"], "allow": ["read"]}})
+# The same with json output (Claude Code is silent; sxh names the deny
+# and ask rules it skipped), and from --settings.
+var("deny-malformed-json", [], J, settings={"permissions": {"deny": ["bash(ls)", "Bash(", "NoSuch"], "allow": ["read"]}})
+var("deny-malformed-flag", ["--settings", json.dumps({"permissions": {"deny": ["read"], "ask": ["Edit("]}})], T)
 START = [{"preset": "start"}, {"settle": 2000}, {"capture": "start"}]
 for n, m in (("retired", "claude-3-5-haiku-20241022"), ("soon", "claude-opus-4-5"), ("remap", "claude-opus-4-1"), ("unknown-claude", "claude-opus-5-7")):
     var("model-" + n + "-tui", ["--model", m], ["tui"], tui=START)
