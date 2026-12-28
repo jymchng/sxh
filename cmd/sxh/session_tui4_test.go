@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -266,5 +267,20 @@ func TestSelectSessionSkipsHubHolders(t *testing.T) {
 		if s.ID == "ses-hold" {
 			t.Fatal("the holder is listed")
 		}
+	}
+}
+
+// OWN-122: `claude --continue` without a conversation prints `No
+// conversation found to continue` (live 2.1.358, status 1); sxh printed
+// `sxh: No conversation found to continue`.
+func TestNothingToContinueIsPrintedAsClaudeCodeDoes(t *testing.T) {
+	if got := selectErrorText(errNothingToContinue); got != "No conversation found to continue" {
+		t.Fatalf("got %q", got)
+	}
+	if got := selectErrorText(fmt.Errorf("resume: %w", errNothingToContinue)); got != "resume: No conversation found to continue" {
+		t.Fatalf("wrapped: %q", got)
+	}
+	if got := selectErrorText(errors.New("no session matches x")); got != "sxh: no session matches x" {
+		t.Fatalf("other errors lost the prefix: %q", got)
 	}
 }

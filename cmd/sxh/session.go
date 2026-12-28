@@ -65,6 +65,18 @@ const MetaSessionUUID = "cli_session_id"
 // errNothingToContinue is -c without a session in the workspace.
 var errNothingToContinue = errors.New("No conversation found to continue")
 
+// selectErrorText is the line the launch prints for a session that
+// could not be chosen. Claude Code's own messages stand as they are
+// (`claude --continue` in a folder without a conversation prints `No
+// conversation found to continue`, live 2.1.358); sxh's get its name
+// in front.
+func selectErrorText(err error) string {
+	if errors.Is(err, errNothingToContinue) {
+		return err.Error()
+	}
+	return "sxh: " + err.Error()
+}
+
 // errCancelled ends the launch without a session (the picker was left).
 var errCancelled = errors.New("no session chosen")
 

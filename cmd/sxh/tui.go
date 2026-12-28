@@ -729,7 +729,7 @@ func launch(o *options) int {
 		return code // the picker was left: 1, as Claude Code, no message
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh:", err)
+		fmt.Fprintln(os.Stderr, selectErrorText(err))
 		return code
 	}
 	// The settings first: --managed-settings and --settings can
