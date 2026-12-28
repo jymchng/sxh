@@ -279,3 +279,33 @@ func recordStartup(onboarded bool) {
 		_, _ = l.RecordStartup(version.String(), time.Now(), onboarded)
 	}
 }
+
+// recordPrintStartup is recordStartup for a -p run. Claude Code 2.1.358
+// does not count such a run and does not mark the first-run steps as
+// done (live: numStartups stays, a fresh ~/.claude.json gets
+// firstStartTime, firstStartVersion and migrationVersion but no
+// numStartups and no hasCompletedOnboarding), so the first interactive
+// start after it still shows them. The file is written only when one of
+// those three is missing.
+func recordPrintStartup() {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return
+	}
+	l := sxhhome.Default()
+	if !l.Valid() {
+		return
+	}
+	if g, err := l.ReadGlobal(); err == nil && g.FirstStartTime != "" && g.MigrationVersion != 0 {
+		return
+	}
+	_ = l.UpdateGlobal(func(g *sxhhome.Global) error {
+		if g.FirstStartTime == "" {
+			g.FirstStartTime = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+			g.FirstStartVersion = version.String()
+		}
+		if g.MigrationVersion == 0 {
+			g.MigrationVersion = sxhhome.CurrentMigrationVersion
+		}
+		return nil
+	})
+}

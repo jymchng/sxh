@@ -522,7 +522,7 @@ func launch(o *options) int {
 		// -p: the start-up count is written off the critical path, and
 		// joined before the run ends (PERF-BOOT-07).
 		recorded := make(chan struct{})
-		go func() { defer close(recorded); recordStartup(setup == "") }()
+		go func() { defer close(recorded); recordPrintStartup() }()
 		defer func() { <-recorded }()
 	} else {
 		recordStartup(setup == "")
