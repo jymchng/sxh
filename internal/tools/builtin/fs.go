@@ -593,7 +593,8 @@ func writeFileLikeClaudeCode(ws *workspace.Workspace, loc workspace.Location, sh
 		return err
 	}
 	if st, serr := os.Stat(loc.Real); serr == nil && st.Mode().IsRegular() {
-		if f, oerr := os.OpenFile(loc.Real, os.O_WRONLY|os.O_TRUNC, 0); oerr == nil {
+		// loc.Real is resolved: a link there now was put there since.
+		if f, oerr := os.OpenFile(loc.Real, os.O_WRONLY|os.O_TRUNC|syscall.O_NOFOLLOW, 0); oerr == nil {
 			_, werr := f.Write(data)
 			if cerr := f.Close(); werr == nil {
 				werr = cerr

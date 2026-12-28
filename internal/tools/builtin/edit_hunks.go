@@ -191,10 +191,15 @@ func (t *writeFile) Preview(_ context.Context, input json.RawMessage) map[string
 		return nil
 	}
 	data, err := t.ws.ReadFileAt(loc.Real, a.Path, 0)
-	if err != nil || len(data) == 0 || !utf8.Valid(data) || string(data) == a.Content {
+	if err != nil || len(data) == 0 || notTextKind(data) != "" {
 		return nil
 	}
-	hunks := editHunks(string(data), string(data), a.Content, false)
+	// The text without its byte-order mark, as Execute compares it.
+	before, _ := decodeTextFile(data)
+	if before == "" || !utf8.ValidString(before) || before == a.Content {
+		return nil
+	}
+	hunks := editHunks(before, before, a.Content, false)
 	if hunks == nil {
 		return nil
 	}

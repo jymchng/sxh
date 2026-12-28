@@ -170,3 +170,30 @@ func TestWritePreviewOfExistingFile(t *testing.T) {
 		t.Fatalf("a new file has a preview: %v", got)
 	}
 }
+
+// The hunks of a Write over a file with a byte-order mark, in the
+// prompt and in the result, are those of its text: the mark is kept in
+// the file and is no change.
+func TestWriteHunksWithoutByteOrderMark(t *testing.T) {
+	const in = `{"path":"m.txt","content":"one\n2\n"}`
+	for name, raw := range map[string]string{
+		"utf8":    "\xef\xbb\xbfone\ntwo\n",
+		"utf16le": "\xff\xfeo\x00n\x00e\x00\n\x00t\x00w\x00o\x00\n\x00",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ws, reg := testWorkspace(t)
+			if err := os.WriteFile(filepath.Join(ws.Root(), "m.txt"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			preview := regGet(reg, "Write").(tools.Previewer).Preview(context.Background(), json.RawMessage(in))
+			res := run(t, reg, "Write", in)
+			for where, data := range map[string]map[string]any{"preview": preview, "result": res.Data} {
+				edit, _ := data["edit"].(map[string]any)
+				hunks, _ := edit["hunks"].([]map[string]any)
+				if len(hunks) != 1 || !reflect.DeepEqual(hunks[0]["old_lines"], []string{"one", "two"}) {
+					t.Fatalf("%s = %v", where, data)
+				}
+			}
+		})
+	}
+}
