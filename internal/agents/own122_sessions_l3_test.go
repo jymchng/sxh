@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -145,4 +146,56 @@ func TestBackgroundJobReadsStartingUntilItReports(t *testing.T) {
 	}
 	h.d.Fake().Release("g-plain")
 	h.waitTurn(plain, third, "COMPLETED")
+}
+
+// OWN-122, Claude Code 2.1.358 (live): the label of a background job is
+// refused when another job that is not over has it: a second `--bg` job
+// whose label came out as the name of the first, which had answered and
+// was idle, was asked three times and kept its prompt as its name. sxh
+// counted only the sessions in a turn, so both read the same name.
+func TestJobLabelOfAnIdleJobIsTaken(t *testing.T) {
+	on := true
+	h := start(t, func(c *config.Config) {
+		c.Agents.JobStateDetail = &on
+		c.Agents.AutoName = &on
+	})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "cls", MatchSystem: "HANDED OVER", Then: "repeat_last", Steps: []fake.ScriptStep{
+			text(`{"state":"working","detail":"waiting on the deploy","tempo":"idle"}`)}},
+		{Name: "label", Match: "2-4 word lowercase label", Then: "repeat_last", Steps: []fake.ScriptStep{text("deploy watch")}},
+		{Name: "job", Match: "^watch the (first|second) deploy$", Then: "repeat_last", Steps: []fake.ScriptStep{text("The deploy is rolling; I will check back.")}},
+	}})
+	job := func(prompt string) string {
+		sid := h.session(prompt, "controller")
+		if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": sid, "name": prompt, "metadata": map[string]string{"background": "1", "name_source": ""}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		h.waitTurn(sid, h.submit(sid, prompt), "COMPLETED")
+		return sid
+	}
+	first := job("watch the first deploy")
+	h.eventually("the first job's label", func() bool { return h.entryOf(first).Name == "deploy watch" })
+	h.waitEntry(first, "working", "waiting on the deploy")
+	labels := func() int {
+		n := 0
+		for _, r := range h.d.Fake().RequestsFor("label") {
+			if strings.Contains(r.Messages[len(r.Messages)-1].Text(), `User: "watch the second deploy"`) {
+				n++
+			}
+		}
+		return n
+	}
+	second := job("watch the second deploy")
+	h.eventually("the second job to be asked again, told what is taken", func() bool { return labels() >= 3 })
+	h.waitEntry(second, "working", "waiting on the deploy")
+	if e := h.entryOf(second); e.Name != "watch the second deploy" {
+		t.Fatalf("the second job took the first one's name: %q", e.Name)
+	}
+	reqs := h.d.Fake().RequestsFor("label")
+	if last := reqs[len(reqs)-1].Messages; !strings.Contains(last[len(last)-1].Text(), "Avoid these (already taken): deploy watch") {
+		t.Fatalf("the last label request does not name what is taken: %q", last[len(last)-1].Text())
+	}
 }

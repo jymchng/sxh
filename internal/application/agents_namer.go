@@ -315,25 +315,51 @@ func jsonStringField(raw, field string) string {
 	return b.String()
 }
 
-// takenNames are the real names of the other sessions that are at work
-// (Claude Code: the names of the jobs that are not over).
+// takenNames are the real names of the other sessions whose job is not
+// over (Claude Code: the names of the jobs that are not over): a session
+// in a turn, and one whose last turn ended with work still open (job
+// state working or blocked; Claude Code 2.1.358, live: a second `--bg`
+// job whose label came out as the name of an idle first one was asked
+// three times and kept its prompt). sxh counted the sessions in a turn
+// only, so two jobs could read the same name.
 func (m *AgentsModule) takenNames(ctx context.Context, self string) ([]string, error) {
-	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT name FROM sessions WHERE id <> ? AND name <> '' AND status <> 'ARCHIVED'
-		AND COALESCE(current_turn_id, '') <> '' AND COALESCE(json_extract(metadata,'$.name_source'),'') IN ('user', 'auto')
-		ORDER BY updated_at DESC LIMIT 50`, self)
+	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT s.id, s.name, COALESCE(s.current_turn_id, ''),
+		COALESCE((SELECT t.id FROM turns t WHERE t.session_id = s.id ORDER BY t.created_at DESC, t.id DESC LIMIT 1), '')
+		FROM sessions s WHERE s.id <> ? AND s.name <> '' AND s.status <> 'ARCHIVED'
+		AND COALESCE(json_extract(s.metadata,'$.name_source'),'') IN ('user', 'auto')
+		ORDER BY s.updated_at DESC LIMIT 50`, self)
 	if err != nil {
 		return nil, fmt.Errorf("taken names: %w", err)
 	}
-	defer rows.Close()
-	var out []string
+	type cand struct{ id, name, current, last string }
+	var cands []cand
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var c cand
+		if err := rows.Scan(&c.id, &c.name, &c.current, &c.last); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		out = append(out, name)
+		cands = append(cands, c)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	states := m.s.jobStateSource()
+	var out []string
+	for _, c := range cands {
+		if c.current == "" {
+			if states == nil || c.last == "" {
+				continue
+			}
+			j, ok := states(ctx, c.id, c.last)
+			if !ok || j.State == "done" || j.State == "failed" || j.State == "stopped" {
+				continue
+			}
+		}
+		out = append(out, c.name)
+	}
+	return out, nil
 }
 
 // namerComplete makes the namer's request: one user message, no system

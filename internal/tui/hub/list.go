@@ -185,12 +185,13 @@ func (h *Hub) sections() []section {
 		})
 		for _, k := range keys {
 			rows := by[k]
+			// Claude Code 2.1.358 (live): a directory's sessions in
+			// the order they were started, whatever their state.
 			sort.SliceStable(rows, func(i, j int) bool {
-				gi, gj := h.placeOf(rows[i]), h.placeOf(rows[j])
-				if gi != gj {
-					return gi < gj
+				if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+					return rows[i].CreatedAt.Before(rows[j].CreatedAt)
 				}
-				return rowLess(gi, rows[i], rows[j])
+				return rows[i].SessionID < rows[j].SessionID
 			})
 			key := "ws:" + k
 			out = append(out, section{key: key, label: nonEmpty(k, "(no workspace)"), rows: h.ordered(key, rows)})

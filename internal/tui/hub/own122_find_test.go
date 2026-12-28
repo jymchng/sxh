@@ -3,6 +3,7 @@ package hub
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // OWN-122, Claude Code 2.1.358 (live, `claude agents` beside `sxh
@@ -90,5 +91,42 @@ func TestFooterResumeOnStoppedAndFailedRows(t *testing.T) {
 	typeIn(h, e, "halted")
 	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "\n  enter to resume · esc to clear") {
 		t.Fatalf("finding a stopped row:\n%s", out)
+	}
+}
+
+// Claude Code 2.1.358 (live, Ctrl+S in `claude agents`): the directory
+// view has no state headers, so each row names its state before its
+// text, and a directory's sessions are listed in the order they were
+// started. sxh drew the bare text, grouped by state.
+func TestDirectoryViewNamesEachRowsState(t *testing.T) {
+	h, e := newHub(Options{})
+	at := func(m int) time.Time { return t0.Add(time.Duration(m-60) * time.Minute) }
+	list := []Entry{
+		{SessionID: "1", Name: "halted", Status: StatusStopped, Activity: "stopped", CreatedAt: at(1)},
+		{SessionID: "2", Name: "broke", Status: StatusFailed, Activity: "starting…", CreatedAt: at(2)},
+		{SessionID: "3", Name: "busy", Status: StatusRunning, TurnID: "t3", Activity: "slowjob reply", CreatedAt: at(3)},
+		{SessionID: "4", Name: "asks", Status: StatusNeedsInput, NeedsInput: true, PendingApprovals: 1, TurnID: "t4", Activity: "approve Bash: touch f.txt", CreatedAt: at(4)},
+		{SessionID: "5", Name: "finished", Status: StatusIdle, Activity: "all finished", CreatedAt: at(5), LastActivityAt: at(6)},
+	}
+	for i := range list {
+		list[i].WorkspacePath = "/ws/a"
+	}
+	h.SetOverview(list, "", t0, false)
+	kx(h, e, "ctrl+s")
+	out := plain(h.View(e, 120, 30))
+	want := []string{"halted", "Stopped · stopped", "broke", "Failed · starting…", "busy", "Working · slowjob reply",
+		"asks", "Needs input · approve Bash: touch f.txt", "finished", "Done · all finished"}
+	pos := 0
+	for _, w := range want {
+		i := strings.Index(out[pos:], w)
+		if i < 0 {
+			t.Fatalf("%q is missing or out of order:\n%s", w, out)
+		}
+		pos += i + len(w)
+	}
+	// The state view keeps the bare text.
+	kx(h, e, "ctrl+s")
+	if out := plain(h.View(e, 120, 30)); strings.Contains(out, "Working · ") || strings.Contains(out, "Done · ") || !strings.Contains(out, "slowjob reply") {
+		t.Fatalf("state view:\n%s", out)
 	}
 }

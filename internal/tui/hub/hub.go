@@ -4238,6 +4238,17 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	left := marker + indent + th.Render(tok, glyph) + " " + title + "  "
 	avail := w - term.Width(left) - term.Width(rightS) - 2
 	act := h.activityOf(e, grp, r.key, now)
+	if word := stateWord(e, grp, now); word != "" && r.kind == rowSession && h.prefs.GroupBy == GroupByWorkspace {
+		// The directory view has no state headers: each row says its
+		// state (Claude Code 2.1.358, live: `Working · starting…`,
+		// `Idle · OK.`, `Needs input · approve Bash: touch f.txt`,
+		// `Done · all finished`, `Stopped · stopped`, `Failed · …`).
+		if act == "" {
+			act = word
+		} else {
+			act = word + " " + g.Sep + " " + act
+		}
+	}
 	actTok := theme.Subtle
 	if arm := h.armText(env, r, now); arm != "" {
 		act, actTok = arm, theme.Error
@@ -4709,6 +4720,29 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		b.WriteString(th.Render(theme.Subtle, rest))
 	}
 	return "  " + b.String()
+}
+
+// stateWord is the state a row names in the directory view, in Claude
+// Code's words: a job that waits for its user, one in a turn, one that
+// answered and has more to do (under Working, its glyph steady), one
+// that is done, stopped or failed. "" for a state Claude Code has no
+// word for (a turn the user interrupted).
+func stateWord(e *Entry, grp Group, now time.Time) string {
+	switch {
+	case grp == GroupNeedsYou:
+		return "Needs input"
+	case e.Status == StatusFailed:
+		return "Failed"
+	case stopped(e):
+		return "Stopped"
+	case e.Status == StatusInterrupted:
+		return ""
+	case grp == GroupRunning && (e.Status == StatusRunning || e.Status == StatusQueued || spinning(e, now)):
+		return "Working"
+	case grp == GroupRunning:
+		return "Idle"
+	}
+	return "Done"
 }
 
 // resumable reports a row whose work ended without finishing: stopped
