@@ -2416,9 +2416,23 @@ func assistantMessage(text string, uses []providers.ToolUseBlock) providers.Mess
 		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: text})
 	}
 	for _, u := range uses {
-		msg.Blocks = append(msg.Blocks, u)
+		msg.Blocks = append(msg.Blocks, asCalled(u))
 	}
 	return msg
+}
+
+// asCalled is a tool use as the model made it: by the older name it
+// used, with the input it gave (Claude Code 2.1.358 sends KillShell
+// back as KillShell; live, parity run oddtools).
+func asCalled(u providers.ToolUseBlock) providers.ToolUseBlock {
+	if u.CalledAs == "" {
+		return u
+	}
+	out := providers.ToolUseBlock{CallID: u.CallID, Name: u.CalledAs, Input: u.Input}
+	if len(u.CalledInput) > 0 {
+		out.Input = u.CalledInput
+	}
+	return out
 }
 
 // concurrencySafe reports whether a call may run beside the
@@ -2443,6 +2457,7 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]
 	for i, use := range uses {
 		name, input := l.executor.Registry().Resolve(use.Name, use.Input)
 		if name != use.Name {
+			uses[i].CalledAs, uses[i].CalledInput = use.Name, use.Input
 			uses[i].Name, uses[i].Input = name, input
 		}
 		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
@@ -2471,9 +2486,17 @@ func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock,
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(map[string]any{
-		"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID,
-	}, msg), msg)))
+	content := map[string]any{"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID}
+	if use.CalledAs != "" {
+		// The call as the model made it (an older name of the tool):
+		// what the conversation sent back shows, as Claude Code 2.1.358
+		// keeps KillShell in its history (live, parity run oddtools).
+		content["called_as"] = use.CalledAs
+		if len(use.CalledInput) > 0 {
+			content["called_arguments"] = use.CalledInput
+		}
+	}
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(content, msg), msg)))
 }
 
 // assistantItem builds an assistant_message item with the provider's

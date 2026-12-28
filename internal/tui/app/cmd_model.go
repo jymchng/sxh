@@ -55,7 +55,10 @@ type modelList struct {
 		DefaultModel string `json:"default_model"`
 		Kind         string `json:"type"`
 		BaseURL      string `json:"base_url"`
-		Discovery    *struct {
+		// Authoritative: the provider's list is complete (configured
+		// or discovered models); nil from a daemon that does not say.
+		Authoritative *bool `json:"authoritative"`
+		Discovery     *struct {
 			State string `json:"state"`
 			Error string `json:"error"`
 		} `json:"discovery"`
@@ -1545,11 +1548,22 @@ func unknownModelTexts(l modelList, provider, model string) (row, sentence strin
 	if info, ok := l.claudeAliasModel(model); ok && (info.Provider == provider || provider == "") {
 		return // one of Claude Code's aliases on a provider that serves them
 	}
-	if _, known := ccprompt.LookupClaudeModel(model); known && l.anthropicProvider(provider) {
+	if _, known := ccprompt.LookupClaudeModel(model); (known || claudemodel.Recognized(model)) && l.anthropicProvider(provider) {
 		// One of Claude Code's own models, which it knows without the
 		// provider's list (2.1.351, harness model/id-tui: no warning for
-		// --model claude-sonnet-4-6).
+		// --model claude-sonnet-4-6; 2.1.358, -p: claude-3-haiku-20240307
+		// is recognized too).
 		return
+	}
+	for _, pr := range l.Providers {
+		// A list that is not complete cannot call a model unknown: only
+		// a provider that speaks the Anthropic API is then asked Claude
+		// Code's own list (above). A provider of another kind serves
+		// models of its own, so a name outside its incomplete list is
+		// normal (OWN-122).
+		if pr.Name == provider && pr.Authoritative != nil && !*pr.Authoritative && pr.Kind != "anthropic" {
+			return
+		}
 	}
 	listed := false
 	for _, mi := range l.Models {

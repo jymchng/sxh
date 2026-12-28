@@ -48,6 +48,18 @@ var("mode-upper", ["--permission-mode", "AcceptEdits"], T)
 var("max-turns-twice", A + ["--max-turns", "5", "--max-turns", "1"], J)
 var("budget-neg", A + ["--max-budget-usd", "-1"], T)
 var("print-long", A + ["--print"], T)
+# Model notices (third round): retired, soon retired, remapped, unknown.
+var("model-retired", A + ["--model", "claude-3-5-haiku-20241022"], T + J)
+var("model-soon", A + ["--model", "claude-opus-4-5"], T)
+var("model-remap", A + ["--model", "claude-opus-4-1"], T + J)
+var("model-opus4", A + ["--model", "claude-opus-4"], T)
+var("model-claude3", A + ["--model", "claude-3-haiku-20240307"], T)
+var("model-unknown-stream", A + ["--model", "gpt-4"], SJ)
+var("model-unknown-claude", A + ["--model", "claude-opus-5-7"], T + J)
+var("model-dated", A + ["--model", "claude-opus-5-6-20261001"], T)
+START = [{"preset": "start"}, {"settle": 2000}, {"capture": "start"}]
+for n, m in (("retired", "claude-3-5-haiku-20241022"), ("soon", "claude-opus-4-5"), ("remap", "claude-opus-4-1"), ("unknown-claude", "claude-opus-5-7")):
+    var("model-" + n + "-tui", ["--model", m], ["tui"], tui=START)
 s = {"name": "oddcli2", "description": "Print mode with more unusual flags and values (second round).",
      "prompt": P + ": go", "modes": ["text"], "timeout": 60,
      "files": {"notes.txt": "alpha\n"}, "script": {"rules": rules}, "variants": V}

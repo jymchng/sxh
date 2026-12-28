@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -105,6 +106,40 @@ func TestUnknownModelLine(t *testing.T) {
 	if got := unknownModelLine(ml); got != "" {
 		t.Errorf("incomplete list: %q", got)
 	}
+	// OWN-122: such a provider is asked Claude Code's own list of
+	// Claude model ids (2.1.358, live: --model claude-opus-5-7, gpt-4,
+	// my-opus-proxy and claude-2.1 are answered, with the window
+	// assumed; claude-3-haiku-20240307 and the aliases are not).
+	// (Behind a base URL of its own, as in the live runs: at Anthropic's
+	// own API a near miss is answered "Did you mean".)
+	ml.Providers[0].Type, ml.Providers[0].BaseURL = "anthropic", "http://gateway.test"
+	ml.Session.AssumedContextWindow = 1000000
+	for _, m := range []string{"claude-opus-5-7", "gpt-4", "my-opus-proxy", "claude-2.1", "x-opus[1m]"} {
+		ml.Session.Model = m
+		if got := unknownModelLine(ml); got != `sxh doesn't recognize the model "`+m+`", so it assumes a context window of 1m tokens. Update sxh, or see `+modelWindowDocs+` to set the window.` {
+			t.Errorf("%s on an Anthropic provider without a list: %q", m, got)
+		}
+	}
+	for _, m := range []string{"claude-haiku-4-5", "claude-3-haiku-20240307", "claude-opus-5-6-20261001", "CLAUDE-3-5-SONNET-20241022", "claude-opus-4"} {
+		ml.Session.Model = m
+		if got := unknownModelLine(ml); got != "" {
+			t.Errorf("%s: %q", m, got)
+		}
+	}
+	// A provider of another kind serves models of its own: whatever
+	// the name, no line without a list that could tell.
+	ml.Providers[0].Type = "openai"
+	for _, m := range []string{"gpt-4", "gpt-6-luna", "llama-70b", "claude-opus-5-7"} {
+		ml.Session.Model = m
+		if got := unknownModelLine(ml); got != "" {
+			t.Errorf("%s on an OpenAI-compatible provider without a list: %q", m, got)
+		}
+		if got := modelNotice(ml, time.Now()); got != "" {
+			t.Errorf("%s: notice %q", m, got)
+		}
+	}
+	ml.Providers[0].Type, ml.Providers[0].BaseURL = "anthropic", ""
+	ml.Session.Model, ml.Session.AssumedContextWindow = "claude-haiku-4-5", 0
 	ml.Providers[0].Authoritative = true
 	if got := unknownModelLine(ml); got == "" {
 		t.Error("complete list: no line")
@@ -185,5 +220,41 @@ func TestResumeTranscriptAndFallbackCap(t *testing.T) {
 	o, err := parseFlags([]string{"-p", "hi", "--fallback-model", "a, b,c,d"}, io.Discard)
 	if err != nil || strings.Join(o.fallbackModels, ",") != "a,b,c" {
 		t.Fatalf("fallback %+v %v", o, err)
+	}
+}
+
+// OWN-122: the retirement and remap lines of a text -p run (Claude
+// Code 2.1.358, live; captures/cc-2.1.358/model-notices), on a provider
+// that speaks the Anthropic API only.
+func TestModelNotice(t *testing.T) {
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	ml := client.ModelList{
+		Providers: []client.ModelProvider{{Name: "anthropic", Type: "anthropic"}, {Name: "gw", Type: "openai"}},
+		Session:   &client.SessionModel{Provider: "anthropic", Model: "claude-3-5-haiku-20241022"},
+	}
+	if got := modelNotice(ml, now); got != "⚠ Claude 3.5 Haiku was retired on February 19, 2026. Consider switching to a newer model." {
+		t.Errorf("retired: %q", got)
+	}
+	ml.Session.Model = "claude-opus-4-5"
+	if got := modelNotice(ml, now); got != "⚠ Claude Opus 4.5 will be retired on January 22, 2027. Consider switching to a newer model." {
+		t.Errorf("soon: %q", got)
+	}
+	ml.Session.Model, ml.Session.Configured = "claude-opus-5-6", "claude-opus-4-1"
+	if got := modelNotice(ml, now); got != "⚠ claude-opus-4-1 is automatically remapped to Opus 5.6 (the latest Opus). Set CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1 to keep the requested model." {
+		t.Errorf("remapped: %q", got)
+	}
+	ml.Session.Model, ml.Session.Configured = "claude-opus-4-1", ""
+	if got := modelNotice(ml, now); got != "" {
+		t.Errorf("kept: %q", got)
+	}
+	for _, m := range []string{"claude-opus-5-6", "claude-3-haiku-20240307", "gpt-4"} {
+		ml.Session.Model = m
+		if got := modelNotice(ml, now); got != "" {
+			t.Errorf("%s: %q", m, got)
+		}
+	}
+	ml.Session.Provider, ml.Session.Model = "gw", "claude-3-5-haiku-20241022"
+	if got := modelNotice(ml, now); got != "" {
+		t.Errorf("another kind of provider: %q", got)
 	}
 }

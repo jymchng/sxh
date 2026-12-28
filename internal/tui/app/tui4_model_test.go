@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -830,5 +831,40 @@ func TestModelFallbackRowKeepsItsPlace(t *testing.T) {
 		if strings.HasPrefix(it.ID, "model-fallback-") && it.Seq != 2 {
 			t.Fatalf("the row's seq is %d, want 2 (the seq of the item before it)", it.Seq)
 		}
+	}
+}
+
+// OWN-122: without a complete list, only a provider that speaks the
+// Anthropic API can call a model unknown (from Claude Code's own list
+// of Claude model ids); an OpenAI-compatible provider's other models
+// are normal.
+func TestUnknownModelNeedsAListOrAnAnthropicProvider(t *testing.T) {
+	var l modelList
+	raw := `{"models":[{"provider":"gw","model":"gpt-6-luna"},{"provider":"anthropic","model":"claude-opus-5-6"}],
+		"providers":[{"name":"gw","type":"openai","authoritative":false},{"name":"anthropic","type":"anthropic","authoritative":false}],
+		"session":{"provider":"gw","model":"llama-70b","assumed_context_window":1000000}}`
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"llama-70b", "gpt-4", "claude-opus-5-7"} {
+		if row, long := unknownModelTexts(l, "gw", m); row != "" || long != "" {
+			t.Errorf("%s on an OpenAI-compatible provider without a complete list: %q", m, row)
+		}
+	}
+	for _, m := range []string{"claude-opus-5-7", "gpt-4", "my-opus-proxy"} {
+		if row, _ := unknownModelTexts(l, "anthropic", m); !strings.Contains(row, `Model "`+m+`" isn't recognized`) {
+			t.Errorf("%s on an Anthropic provider: %q", m, row)
+		}
+	}
+	for _, m := range []string{"claude-3-haiku-20240307", "claude-haiku-4-5", "claude-opus-5-6-20261001"} {
+		if row, _ := unknownModelTexts(l, "anthropic", m); row != "" {
+			t.Errorf("%s: %q", m, row)
+		}
+	}
+	// A complete list says so for any kind of provider.
+	yes := true
+	l.Providers[0].Authoritative = &yes
+	if row, _ := unknownModelTexts(l, "gw", "llama-70b"); row == "" {
+		t.Error("a complete list: no warning")
 	}
 }

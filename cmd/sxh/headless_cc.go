@@ -5,6 +5,8 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
@@ -2305,9 +2307,54 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		return
 	}
 	if msg := unknownModelLine(ml); msg != "" {
-		fmt.Fprintln(r.errw, msg)
+		// The sentence is for a reader: json and stream-json output
+		// get the signal line alone (Claude Code 2.1.358, live:
+		// --model gpt-4 in the three formats).
+		if r.format == formatText {
+			fmt.Fprintln(r.errw, msg)
+		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
+		return
 	}
+	if r.format == formatText {
+		if msg := modelNotice(ml, time.Now()); msg != "" {
+			fmt.Fprintln(r.errw, msg)
+		}
+	}
+}
+
+// modelNotice is Claude Code 2.1.358's stderr line of a text -p run
+// for a Claude model that is retired, soon to be, or replaced by the
+// latest Opus ("" otherwise, and on a provider that does not speak the
+// Anthropic API, whose models are its own). Live, one run a model id:
+// docs/cc-parity/captures/cc-2.1.358/model-notices.
+func modelNotice(ml client.ModelList, now time.Time) string {
+	if ml.Session == nil || !anthropicKind(ml) {
+		return ""
+	}
+	asked := ml.Session.Configured
+	if asked == "" {
+		asked = ml.Session.Model
+	}
+	if _, ok := claudemodel.LegacyRemap(asked); ok {
+		if ml.Session.Model == asked {
+			return "" // kept: the provider lists it, or the switch is set
+		}
+		return "⚠ " + asked + " is automatically remapped to " + ccprompt.ModelName(ml.Session.Model) +
+			" (the latest Opus). Set CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1 to keep the requested model."
+	}
+	return claudemodel.RetirementNotice(asked, now)
+}
+
+// anthropicKind reports a session whose provider speaks the Anthropic
+// API.
+func anthropicKind(ml client.ModelList) bool {
+	for _, p := range ml.Providers {
+		if p.Name == ml.Session.Provider {
+			return p.Type == "anthropic"
+		}
+	}
+	return false
 }
 
 // unrecognizedModelSignal is the line Claude Code 2.1.337 (a4e) writes
@@ -2330,7 +2377,7 @@ func unknownModelLine(ml client.ModelList) string {
 	if _, ok := ml.Find(provider, model); ok {
 		return ""
 	}
-	listed := false
+	listed, builtIn := false, false
 	for _, m := range ml.Models {
 		if m.Provider == provider {
 			listed = true
@@ -2344,12 +2391,20 @@ func unknownModelLine(ml client.ModelList) string {
 			return ""
 		}
 		// A list that is not complete (no configured or discovered
-		// models: only the default model) cannot say a model is unknown.
+		// models: only the default model) cannot say a model is
+		// unknown. A provider that speaks the Anthropic API is then
+		// asked Claude Code's own list of Claude model ids (2.1.358,
+		// live: claude-opus-5-7, claude-2.1, gpt-4 and my-opus-proxy are
+		// not recognized, claude-3-haiku-20240307 is). Any other kind of
+		// provider serves models of its own: no line.
 		if !p.Authoritative {
-			return ""
+			if p.Type != "anthropic" || claudemodel.Recognized(model) {
+				return ""
+			}
+			builtIn = true
 		}
 	}
-	if !listed {
+	if !listed && !builtIn {
 		return ""
 	}
 	// Claude Code 2.1.337 (unknown-model notice M, suggestion h): at

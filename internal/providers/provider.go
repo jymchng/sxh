@@ -56,6 +56,12 @@ type ToolUseBlock struct {
 	CallID string
 	Name   string
 	Input  json.RawMessage
+	// CalledAs and CalledInput are the name and input the model used
+	// when it called the tool by an older name (KillShell for
+	// TaskStop): Name and Input are then the tool that runs. The
+	// conversation sent back names the call as the model made it.
+	CalledAs    string
+	CalledInput json.RawMessage
 }
 
 func (ToolUseBlock) BlockType() string { return "tool_use" }
