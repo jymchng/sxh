@@ -190,6 +190,10 @@ func TestTurnResultIsLastText(t *testing.T) {
 	f := fake.New("fake-1",
 		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`), FinalText: "the report"},
 		fake.TextStep{},
+		// Asked again once for a visible answer, also after text was
+		// written earlier in the turn (Claude Code 2.1.358, live:
+		// auto-empty-main after-text).
+		fake.TextStep{},
 	)
 	loop := env.loop(f, DefaultConfig())
 	env.store.addUser(t, "trn_o6", "go")

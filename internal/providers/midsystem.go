@@ -441,8 +441,15 @@ func isNested(b ContentBlock) bool {
 // without the tags (live, yhook and yfiles/bash). The history keeps them
 // as text blocks after the results or a user message of their own. The
 // instruction files of a folder a tool reached stay there (zinst), and a
-// message sent while the model works stays the user's (unwrapMidTurn).
+// message sent while the model works stays the user's (unwrapMidTurn),
+// as does the ask for a visible answer (noVisibleOutputReminder).
 // msgs is not modified.
+// noVisibleOutputReminder starts the ask for a visible answer after an
+// empty reply (agent.NoVisibleOutputText): Claude Code 2.1.358 sends it
+// after tool results as a text block in its tags, to a model that takes
+// system messages too (live, auto-empty-main after-tool and after-text).
+const noVisibleOutputReminder = reminderHead + "[Your previous response had no visible output."
+
 func hoistReminders(msgs []Message) []Message {
 	var out []Message
 	for i, m := range msgs {
@@ -451,7 +458,7 @@ func hoistReminders(msgs []Message) []Message {
 			n := len(m.Blocks)
 			for n > 0 {
 				tb, ok := m.Blocks[n-1].(TextBlock)
-				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) || strings.HasPrefix(tb.Text, reminderHead+"Contents of ") {
+				if !ok || tb.Apart || !strings.HasPrefix(tb.Text, reminderHead) || !strings.HasSuffix(strings.TrimSuffix(tb.Text, "\n"), reminderTail) || strings.HasPrefix(tb.Text, midTurnReminder) || strings.HasPrefix(tb.Text, reminderHead+"Contents of ") || strings.HasPrefix(tb.Text, noVisibleOutputReminder) {
 					break
 				}
 				n--

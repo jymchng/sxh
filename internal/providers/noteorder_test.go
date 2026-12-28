@@ -40,3 +40,20 @@ func TestOrderNotes(t *testing.T) {
 		t.Fatal("input modified")
 	}
 }
+
+// The listings announced again after a compaction in the middle of a
+// turn: the deferred tools stay before the agent types (2.1.358, live,
+// auto-compact-auto).
+func TestOrderNotesKeepsDeferredBeforeAgents(t *testing.T) {
+	msgs := []Message{
+		{Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{CallID: "c1", Content: "out"}}},
+		{Role: RoleSystem, Blocks: []ContentBlock{
+			TextBlock{Text: "The following deferred tools are now available via ToolSearch. Their schemas"},
+			TextBlock{Text: "Available agent types for the Agent tool:\n- x"},
+			TextBlock{Text: "The following skills are available for use with the Skill tool:"},
+		}},
+	}
+	if out := orderNotes(msgs); !reflect.DeepEqual(out, msgs) {
+		t.Fatalf("reordered: %#v", out)
+	}
+}

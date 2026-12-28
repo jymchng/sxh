@@ -71,6 +71,14 @@ func TestHoistReminders(t *testing.T) {
 	if got := hoistReminders(nested); !reflect.DeepEqual(got, nested) {
 		t.Fatalf("a nested instruction file moved: %#v", got)
 	}
+	// The ask for a visible answer after an empty reply stays a text
+	// block behind the results (Claude Code 2.1.358, live:
+	// auto-empty-main after-tool).
+	asked := []Message{call, {Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{CallID: "c1", Content: "out"},
+		TextBlock{Text: r("[Your previous response had no visible output. Please continue and produce a user-visible response.]")}}}}
+	if got := hoistReminders(asked); !reflect.DeepEqual(got, asked) {
+		t.Fatalf("the ask for a visible answer moved: %#v", got)
+	}
 	said := []Message{call, result, {Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: "the user's words"}}}}
 	if got := hoistReminders(said); !reflect.DeepEqual(got, said) {
 		t.Fatalf("a user's message moved: %#v", got)

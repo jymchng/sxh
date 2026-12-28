@@ -674,3 +674,29 @@ func TestExitWorktreeKeepsTheLockForAnotherSession(t *testing.T) {
 		t.Fatal("the last session's exit left the lock")
 	}
 }
+
+// A session told that its directory is no git repository is refused a
+// worktree also after `git init` there: Claude Code 2.1.358 looks once
+// (live, auto-worktree's first run), and what the environment said
+// stands (announcedRepo).
+func TestEnterWorktreeAfterGitInitMidSession(t *testing.T) {
+	h := start(t, allowTools)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "hello", Match: "^hello$", Steps: []fake.ScriptStep{text("hi")}},
+		{Name: "enter", Match: "^enter$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "late"})),
+			text("done"),
+		}},
+	}})
+	sid := h.session("late", "controller")
+	h.waitTurn(sid, h.submit(sid, "hello"), "COMPLETED")
+	gitRepo(t, h.ws)
+	h.waitTurn(sid, h.submit(sid, "enter"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if !strings.Contains(res, "Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured.") {
+		t.Fatalf("EnterWorktree after git init answered:\n%s", res)
+	}
+	if _, err := os.Stat(filepath.Join(realPath(t, h.ws), ".sxh-worktrees", "late")); err == nil {
+		t.Fatal("a worktree was made")
+	}
+}

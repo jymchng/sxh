@@ -312,13 +312,15 @@ func MapCompaction(it conversation.Item) ([]providers.Message, bool) {
 	for _, f := range c.NoteFiles {
 		notes = append(notes, providers.TextBlock{Text: "<system-reminder>\n" + FileNote(f) + "\n</system-reminder>"})
 	}
-	if c.Automatic {
-		// Live, tests/parity/told/auto-compact-auto: the notes, then
-		// the summary.
+	if c.Resumes() {
+		// A compaction in the middle of a turn: the notes, then the
+		// summary (live, auto-compact-auto).
 		blocks = append(notes, blocks...)
 	} else {
-		// After a /compact Claude Code has them after the messages it
-		// kept; here they follow the summary.
+		// A /compact, or one that runs before a prompt: Claude Code has
+		// the notes after the messages it kept. Here they follow the
+		// summary, and the request moves them there
+		// (internal/runtime/agent afterCompaction).
 		blocks = append(blocks, notes...)
 	}
 	return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
