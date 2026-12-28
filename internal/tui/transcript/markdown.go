@@ -172,12 +172,15 @@ func (r *mdRenderer) literal(s string, w int) []sline {
 // code renders a code block without fences: highlighted, hard-wrapped.
 func (r *mdRenderer) code(src, lang string, w int) []sline {
 	src = strings.TrimRight(src, "\n")
-	if src == "" {
-		return []sline{{}}
-	}
-	var out []sline
 	if r.o.noSyntax {
 		lang = ""
+	}
+	var out []sline
+	if label, ok := fenceLabel(lang, r.th); ok {
+		out = append(out, label)
+	}
+	if src == "" {
+		return append(out, sline{})
 	}
 	// Highlighting runs on the background worker (hl.go); until it is
 	// done the block is drawn plain (lang "" costs nothing).
@@ -215,6 +218,21 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 	}
 	return out
 }
+
+// fenceLabel is the row above a code block whose language has no
+// highlighting: the language's name, dim (Claude Code 2.1.358, live:
+// "nosuchlang" above the block's lines).
+func fenceLabel(lang string, th *theme.Theme) (sline, bool) {
+	lang = strings.TrimSpace(lang)
+	if lang == "" || codeLexerKnown(lang) {
+		return nil, false
+	}
+	return sline{tokSpan(th, theme.Subtle, clean(lang))}, true
+}
+
+// bareURL finds the URLs written out in a text; a full stop, a comma or
+// a bracket that ends one belongs to the sentence.
+var bareURL = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
 
 // wrapCode wraps a line of code at spaces, keeping every character: the
 // spaces at a break stay at the end of the row they close.
@@ -387,6 +405,26 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 				ref := txt[m[0]:m[1]]
 				add(ref, sp.Merge(r.th.Spec(theme.Link)), linkTarget("https://github.com/"+txt[m[2]:m[3]]+"/issues/"+txt[m[4]:m[5]]))
 				last = m[1]
+			}
+			txt = txt[last:]
+		}
+		if link == "" {
+			// A URL written out is a link (Claude Code 2.1.358, live):
+			// in the link's style where OSC 8 is known to work, plain
+			// inside OSC 8 where it is not.
+			last := 0
+			for _, m := range bareURL.FindAllStringIndex(txt, -1) {
+				end := m[1]
+				for end > m[0] && strings.ContainsRune(".,;:!?)]}", rune(txt[end-1])) {
+					end--
+				}
+				add(txt[last:m[0]], sp, "")
+				st := sp
+				if r.o.links {
+					st = sp.Merge(r.th.Spec(theme.Link))
+				}
+				add(txt[m[0]:end], st, linkTarget(txt[m[0]:end]))
+				last = end
 			}
 			txt = txt[last:]
 		}

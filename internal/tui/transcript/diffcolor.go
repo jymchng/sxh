@@ -53,6 +53,13 @@ func scopeColors(keyword, storage, green, literal, str, title, params, comment a
 	}
 }
 
+// withScope adds a class's colour to a table (GitHub colours "self" and
+// "this"; Monokai Extended does not).
+func withScope(m map[hlScope]ansi.Color, sc hlScope, c ansi.Color) map[hlScope]ansi.Color {
+	m[sc] = c
+	return m
+}
+
 var (
 	// Monokai Extended: keyword 204, storage 81, built-in, type and
 	// title 148, literal and number 141, string 186, params 208, comment
@@ -68,14 +75,14 @@ var (
 	// and params 25, string 18, title 61, comment 241.
 	diffLight = &diffPalette{
 		fg:     ix(236),
-		scopes: scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)),
+		scopes: withScope(scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)), scVarLang, ix(25)),
 	}
 	// The light daltonized theme's added band takes 24 and 240 where
 	// the others have 25 and 241.
 	diffLightDaltonized = &diffPalette{
 		fg:     ix(236),
 		scopes: diffLight.scopes,
-		added:  scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(61), ix(24), ix(240)),
+		added:  withScope(scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(61), ix(24), ix(240)), scVarLang, ix(24)),
 	}
 	// The text of an ANSI theme's diff is white (black when light).
 	diffANSI      = &diffPalette{fg: ansi.White, scopes: ansiScopes, dimRemoved: true}
@@ -190,7 +197,7 @@ func diffLineAt(th *theme.Theme, kind byte, n, digits int, text string, code []s
 		line = append(line, row...)
 		if changed && pad {
 			if fill := codeW - row.width(); fill > 0 {
-				line = append(line, plainSpan(strings.Repeat(" ", fill)))
+				line = append(line, span{text: strings.Repeat(" ", fill), sp: theme.Spec{FG: pal.fg}})
 			}
 		} else if !changed {
 			line = trimRightSpaces(line)

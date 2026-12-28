@@ -102,7 +102,7 @@ func TestAutoDefaultNudge(t *testing.T) {
 	}
 	ty.key("j")
 	ty.key("x")
-	if s := ty.screen(); strings.Contains(s, "Make auto mode") || !strings.Contains(s, "❯ jx") {
+	if s := ty.screen(); strings.Contains(s, "Make auto mode") || !strings.Contains(s, "❯  jx") {
 		t.Fatalf("typed through:\n%s", s)
 	}
 	if len(ty.link.CallsTo("settings.update")) != 0 || ty.m.prefs.Bool(prefs.SeenAutoDefaultNudge, false) {

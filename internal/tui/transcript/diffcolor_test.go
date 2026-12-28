@@ -210,8 +210,12 @@ func TestMarkdownAs358(t *testing.T) {
 	if want := "1. one\n   a. sub one\n   b. sub two\n      i. deep\n      ii. deeper\n2. two"; plain != want {
 		t.Errorf("nested ordered list:\n%s\nwant:\n%s", plain, want)
 	}
-	plain, raw := render("See [the docs](https://example.com/d) and <https://example.org>.", 80)
-	if plain != "See the docs (https://example.com/d) and https://example.org." {
+	plain, raw := render("See [the docs](https://example.com/d) and <https://example.org>, or https://example.net.", 100)
+	if !strings.Contains(raw, "\x1b]8;;https://example.net\x07https://example.net\x1b]8;;\x07.") &&
+		!strings.Contains(raw, "\x1b]8;;https://example.net\x1b\\https://example.net\x1b]8;;\x1b\\.") {
+		t.Errorf("a URL written out is not a link: %q", raw)
+	}
+	if plain != "See the docs (https://example.com/d) and https://example.org, or https://example.net." {
 		t.Errorf("links: %q", plain)
 	}
 	if strings.Contains(raw, "\x1b[4") || strings.Contains(raw, "94m") {
@@ -265,5 +269,22 @@ func TestNotebookEditFailure(t *testing.T) {
 	m.Bottom()
 	if d := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(d, "File has not been read yet") {
 		t.Errorf("detailed view:\n%s", d)
+	}
+}
+
+// The tabs a line starts with are two columns each in a diff and in a
+// written file's lines.
+func TestDiffLeadingTabs(t *testing.T) {
+	if got := LeadingTabs("\t\tx\ty"); got != "    x\ty" {
+		t.Errorf("LeadingTabs = %q", got)
+	}
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "Write", map[string]any{"path": "n.go", "content": "func f() {\n\treturn\n}\n"})
+	f.result("T1", "c1", "File created successfully at: n.go", false)
+	if got := bottomText(m, f, 80, 24); !strings.Contains(got, "      2   return\n") {
+		t.Errorf("written file:\n%s", got)
 	}
 }

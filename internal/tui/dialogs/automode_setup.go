@@ -308,6 +308,7 @@ type SetupChoice struct {
 	// waiting: Space was pressed on a typeThrough question; the hint
 	// says it is not answered yet.
 	waiting bool
+	spaces  int
 }
 
 // NewSetupExisting asks whether to add to the user's autoMode entries or
@@ -345,7 +346,11 @@ func (d *SetupChoice) Placement() Placement       { return Pane }
 func (d *SetupChoice) Modal() bool                { return true }
 func (d *SetupChoice) Contexts() []keymap.Context { return []keymap.Context{keymap.Select} }
 func (d *SetupChoice) HandleKey(_ Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if cmd, ok := d.typed(msg.Text, msg); ok {
+	text := msg.Text
+	if text == "" && msg.Keystroke() == "space" {
+		text = " "
+	}
+	if cmd, ok := d.typed(text, msg); ok {
 		return true, cmd
 	}
 	return true, nil
@@ -354,13 +359,15 @@ func (d *SetupChoice) HandleKey(_ Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // typed handles a character typed at a typeThrough question as Claude
 // Code 2.1.358 does (live): a letter, a digit or a sign closes it with no
 // answer recorded and is typed into the prompt ("/" opens the command
-// menu); Space keeps it and changes the hint.
+// menu); Space keeps it and changes the hint, and is typed into the
+// prompt with the character that closes the question ("❯  jx").
 func (d *SetupChoice) typed(text string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !d.typeThrough || d.sent {
 		return nil, false
 	}
 	if text == " " || text == "space" {
 		d.waiting = true
+		d.spaces++ // typed into the prompt once the question closes
 		return nil, true
 	}
 	r := []rune(text)
@@ -371,7 +378,11 @@ func (d *SetupChoice) typed(text string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if msg.Text == "" {
 		msg = tea.KeyPressMsg{Code: r[0], Text: text}
 	}
-	return tea.Sequence(Close(d.id, ""), func() tea.Msg { return msg }), true
+	cmds := []tea.Cmd{Close(d.id, "")}
+	for i := 0; i < d.spaces; i++ {
+		cmds = append(cmds, func() tea.Msg { return tea.KeyPressMsg{Code: ' ', Text: " "} })
+	}
+	return tea.Sequence(append(cmds, func() tea.Msg { return msg })...), true
 }
 func (d *SetupChoice) Sync(Env, state.Change) tea.Cmd { return nil }
 func (d *SetupChoice) Height(env Env, w int) int      { return len(d.View(env, w, 1<<20)) }

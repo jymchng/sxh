@@ -195,7 +195,11 @@ func (sp spec) diffRows(hunks []paneHunk) []paneDiffRow {
 func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	var out []string
 	var rows []paneDiffRow
-	if sp.create {
+	// A Write over an existing file is the diff against it (Claude Code
+	// 2.1.358, live: "Overwrite file", the diff one column in, "Do you
+	// want to overwrite a.txt?"); the daemon sends the hunks.
+	over := sp.create && len(hunks) > 0
+	if sp.create && !over {
 		for i, l := range splitKeep(sp.new) {
 			rows = append(rows, paneDiffRow{kind: ' ', n: i + 1, text: l})
 		}
@@ -213,10 +217,10 @@ func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	drawn := make([]transcript.DiffRow, len(rows))
 	for i, r := range rows {
 		kind := r.kind
-		if sp.create {
+		if sp.create && !over {
 			kind = 0
 		}
-		drawn[i] = transcript.DiffRow{Kind: kind, N: r.n, Text: term.Sanitize(r.text, term.ToolOutput)}
+		drawn[i] = transcript.DiffRow{Kind: kind, N: r.n, Text: term.Sanitize(transcript.LeadingTabs(r.text), term.ToolOutput)}
 	}
 	indent := 0
 	if sp.create {

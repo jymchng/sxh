@@ -106,8 +106,10 @@ func lightSpecs() [numTokens]Spec {
 	s[AccentShimmer] = Spec{FG: c(172)}
 	s[Text] = Spec{}
 	s[TextStrong] = Spec{FG: c(235)}
-	s[Subtle] = Spec{FG: c(59)}
-	s[Rule] = Spec{FG: c(247)}
+	// Claude Code 2.1.358 on a 256-colour terminal (live): grey text
+	// 240, the prompt's rules 245.
+	s[Subtle] = Spec{FG: c(240)}
+	s[Rule] = Spec{FG: c(245)}
 	s[RuleDashed] = Spec{FG: c(251)}
 	s[Suggestion] = Spec{FG: c(63)}
 	s[Link] = Spec{FG: c(26), Underline: true}
@@ -117,7 +119,7 @@ func lightSpecs() [numTokens]Spec {
 	s[ModeAuto] = Spec{FG: c(94)}
 	s[ModeAcceptEdits] = Spec{FG: c(93)}
 	s[ModePlan] = Spec{FG: c(23)}
-	s[ModeManual] = Spec{FG: c(59)}
+	s[ModeManual] = Spec{FG: c(240)}
 	s[ShellBorder] = Spec{FG: c(162)}
 	s[DiffAddedBg] = Spec{BG: c(194)}
 	s[DiffAddedMarker] = Spec{FG: c(22)} // Claude Code 2.1.358, live: 22 on 194, 124 on 224

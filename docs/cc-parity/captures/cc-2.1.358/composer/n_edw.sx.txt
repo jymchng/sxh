@@ -1,0 +1,24 @@
+
+❯ kedwide
+
+● Update(wide.txt)
+   - tail tail tail tail tail tail tail tail tail tail tail
+   -tail tail tail tail tail
+ 2 +start word word word word word word word word word word
+   +word word word word word word word word word word word w
+   +ord word word word word word word word word word word wo
+   +rd word word word word word word word CHANGED tail tail
+   +tail tail tail tail tail tail tail tail tail tail tail t
+   +ail tail tail tail tail tail tail tail tail tail tail ta
+   +il tail tail tail tail tail
+ 3  short line after
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to make this edit to wide.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file
+      edits and common file commands) for this session
+      (shift+tab)
+   3. No
+ ↑ 10 more lines
+ tab to amend · esc to cancel

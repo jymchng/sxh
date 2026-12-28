@@ -1,0 +1,40 @@
+
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [39m  [38;5;231msxh v0.1.123[39m
+[38;5;179m ▀▀▄   █   █▀▀▄[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[39m  [38;5;248m/home/xxxxxxxxx/.cache/sxh-own122-composer/runs/p1/cc/ws[39m
+
+
+[38;5;252m[48;5;235m❯ /clear[39m
+
+[38;5;252m❯ kpcomp2[39m
+
+[38;5;248m[49m●[39m [38;5;231mCopying and touching[39m
+  [38;5;248m⎿[39m  [38;5;248m$ cp a.txt b.txt; touch c.txt[39m
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [38;5;231mBash command[39m
+ [38;5;248mCopy and touch[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m cp a.txt b.txt; touch c.txt
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to proceed?
+ [38;5;153m❯[39m [38;5;248m1. [38;5;153mYes[39m
+   [38;5;248m2. [39mYes, and always allow access to /home/xxxxxxxxx/.cache/sxh-own122-composer/runs/p1/cc/ws from
+      this project
+   [38;5;248m3. [39mYes, and switch to auto mode[38;5;248m · auto mode handles these prompts for you[39m
+   [38;5;248m4. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

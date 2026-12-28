@@ -29,7 +29,8 @@ func TestClearKeepsShellAndOneAgentsRow(t *testing.T) {
 	term.WaitGone(backgroundDoneMark)
 	// The shell moves to the new session (process.moved), then counts.
 	s = term.WaitFor("1 shell · " + footerTasksUnfocus)
-	if !s.Contains("/clear") {
+	// Claude Code 2.1.358 draws no "❯ /clear" row (2.1.341 did).
+	if s.Contains("❯ /clear") {
 		t.Fatalf("after /clear:\n%s", s.Framed())
 	}
 	time.Sleep(2 * time.Second)

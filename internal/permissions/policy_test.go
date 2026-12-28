@@ -599,9 +599,11 @@ func TestGrantOptions(t *testing.T) {
 	}
 	// A command that writes: the directory joins the working directories.
 	for cmd, dir := range map[string]string{
-		"touch ../other/n.txt":  "/work/other",
-		"echo hi > ../other/zz": "/work/other",
-		"echo hi > x.txt":       "/work/proj",
+		"touch ../other/n.txt":    "/work/other",
+		"echo hi > ../other/zz":   "/work/other",
+		"echo hi > x.txt":         "/work/proj",
+		"npm test | tee log.txt":  "/work/proj",
+		"touch p.txt | tee l.txt": "/work/proj", // a pipeline: the folder, not its commands (2.1.358, live)
 	} {
 		qo.Resource = cmd
 		opts := GrantOptions(qo)

@@ -64,6 +64,10 @@ func TestClearNamesTheNewSessionSilently(t *testing.T) {
 		t.Fatalf("toast %q records %d", f.toastText(), recordCount(f))
 	}
 	wantRecord(t, f, "clear", "my next task", "", "", false)
+	// Claude Code 2.1.358 (live) draws no row for it.
+	if s := f.screen(); strings.Contains(s, "❯ /clear") {
+		t.Fatalf("a /clear row is drawn:\n%s", s)
+	}
 }
 
 func TestClearCarriesLoopsOver(t *testing.T) {

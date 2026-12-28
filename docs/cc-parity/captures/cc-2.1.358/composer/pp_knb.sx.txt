@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.123
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/xxxxxxxxx/.cache/sxh-own122-composer/runs/p1/cc/ws
+
+
+❯ /clear
+
+❯ knb
+
+● Edit Notebook(n.ipynb@c1)
+  ⎿  Error: File has not been read yet. Read it first before writing to it.
+
+● Done.
+
+✻ VERB for Ns · done TIME
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,0 +1,50 @@
+
+❯ kcode
+
+● Go:
+
+  package main
+
+  import "fmt"
+
+  // main prints
+  func main() {
+          x := 42
+          fmt.Println("hello", x)
+  }
+
+  Python:
+
+  def f(a, b=2):
+      # comment
+      return [a * b for _ in range(3)]
+
+  Shell:
+
+  for f in *.txt; do echo "$f" | wc -c; done
+
+  No language:
+
+  plain block
+
+  JSON:
+
+  {"a": 1, "b": [true, null, "s"]}
+
+  Diff:
+
+  -old line
+  +new line
+   same
+
+  Wide:
+
+  const veryLongVariableName = someFunction(argumentNumberOne, argumentNumberTwo,
+  argumentNumberThree, argumentNumberFour, argumentNumberFive);
+
+✻ VERB for Ns · done TIME
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

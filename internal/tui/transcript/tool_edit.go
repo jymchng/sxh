@@ -118,9 +118,23 @@ func editDiff(hunks []editHunk) (groups []diffGroup, added, removed int) {
 func sanitizeLines(ls []string) []string {
 	out := make([]string, len(ls))
 	for i, l := range ls {
-		out[i] = strings.TrimRight(term.Sanitize(l, term.Prose), "\n")
+		out[i] = strings.TrimRight(term.Sanitize(LeadingTabs(l), term.Prose), "\n")
 	}
 	return out
+}
+
+// LeadingTabs draws the tabs a line of a file starts with as two spaces
+// each, as Claude Code 2.1.358 does in the diff of an Edit and the lines
+// of a Write (live: a Go file's body is two columns in).
+func LeadingTabs(l string) string {
+	n := 0
+	for n < len(l) && l[n] == '\t' {
+		n++
+	}
+	if n == 0 {
+		return l
+	}
+	return strings.Repeat("  ", n) + l[n:]
 }
 
 // contextGroups keeps the changed lines of ops and up to n unchanged lines

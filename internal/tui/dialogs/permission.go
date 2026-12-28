@@ -684,6 +684,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a.OutsideReadsChoice() {
 		sp = describeOutsideRead(a, p.args(env, a))
 	}
+	if sp.create && len(previewHunks(env, a)) > 0 {
+		sp.question = strings.Replace(sp.question, "Do you want to create ", "Do you want to overwrite ", 1)
+	}
 	if sp.path != "" && sp.intent == sp.path && env.Session != nil {
 		sp.intent = fileIntent(sp.path, env.Session.Cwd())
 	}

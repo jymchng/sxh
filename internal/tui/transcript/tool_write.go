@@ -51,7 +51,7 @@ func writeBody(call, result *state.Item, c RenderCtx) []string {
 func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 	_, _, args := toolCall(call)
 	path := term.Sanitize(relToWorkspace(filePathArg(args), c.S.Info().WorkspacePath), term.Inline)
-	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
+	lines := sanitizeLines(splitLines(argString(args, "content")))
 	// "Wrote 3 lines to new.txt": the count and the path in bold.
 	bold := theme.Spec{Bold: true}
 	noun := " lines to "

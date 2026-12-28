@@ -1,0 +1,24 @@
+        -word word word word word word MARK tail tail
+        - tail tail tail tail tail tail tail tail tai
+        -l tail tail tail tail tail tail tail tail ta
+        -il tail tail tail tail tail tail tail tail t
+        -ail tail
+      2 +start word word word word word word word wor
+        +d word word word word word word word word wo
+        +rd word word word word word word word word w
+        +ord word word word word word word word word
+        +word word word word word word CHANGED tail t
+        +ail tail tail tail tail tail tail tail tail
+        +tail tail tail tail tail tail tail tail tail
+        + tail tail tail tail tail tail tail tail tai
+        +l tail tail
+      3  short line after
+
+● Done.
+
+✻ VERB for Ns · done TIME
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

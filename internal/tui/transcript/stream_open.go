@@ -354,6 +354,9 @@ func (oc *openCache) startUnit(r *mdRenderer, n ast.Node, ls int, line string, f
 		if len(oc.rows.rows) > 0 {
 			oc.add(&oc.frows, len(oc.rows.rows), []sline{{}}, c)
 		}
+		if label, ok := fenceLabel(lang, c.O.Theme); ok {
+			oc.add(&oc.frows, len(oc.rows.rows), []sline{label}, c)
+		}
 		return
 	}
 	l := n.(*ast.List)

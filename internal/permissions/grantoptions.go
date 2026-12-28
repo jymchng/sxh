@@ -355,8 +355,8 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		dir := dirOfPath(write.Path)
 		folder = &GrantOption{Scope: ScopeSession, AddDir: dir,
 			Label: "Yes, and always allow access to " + filepath.ToSlash(dir) + " from this project"}
-		if !ok || len(parts) < 2 || !inWorkingDirs(dirs, write.Path) {
-			return folder
+		if !ok || len(parts) < 2 || !inWorkingDirs(dirs, write.Path) || hasPipe(cmd) {
+			return folder // a pipeline keeps the folder answer (live: `touch p.txt | tee log.txt`)
 		}
 	}
 	if !ok {
@@ -429,4 +429,31 @@ func outsideGrantOptions(q Query) []GrantOption {
 		o.Label = thenAcceptEdits + "; " + o.Label
 	}
 	return []GrantOption{o}
+}
+
+// hasPipe reports a "|" outside quotes that is not part of "||".
+func hasPipe(cmd string) bool {
+	quote := byte(0)
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '|':
+			if i+1 < len(cmd) && cmd[i+1] == '|' {
+				i++
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

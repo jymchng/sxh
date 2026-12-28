@@ -1,0 +1,50 @@
+
+[38;5;248m[48;5;236m❯ [38;5;231mkcode[39m
+
+[38;5;231m[49m●[39m Go:
+
+  [94mpackage[39m main
+
+  [94mimport[39m [31m"fmt"[39m
+
+  [32m// main prints[39m
+  [94mfunc[33m [39mmain() {
+          x := [32m42[39m
+          fmt.Println([31m"hello"[39m, x)
+  }
+
+  Python:
+
+  [94mdef[39m [33mf[39m(a, b=[32m2[39m):
+      [32m# comment[39m
+      [94mreturn[39m [a * b [94mfor[39m _ [94min[39m [36mrange[39m([32m3[39m)]
+
+  Shell:
+
+  [94mfor[39m f [94min[39m *.txt; [94mdo[39m [36mecho[39m [31m"[39m$f" | [36mwc[39m -c; [94mdone[39m
+
+  No language:
+
+  [38;5;153mplain block[39m
+
+  JSON:
+
+  {[36m"a"[39m: [32m1[39m, [36m"b"[39m: [[94mtrue[39m, [94mnull[39m, [31m"s"[39m]}
+
+  Diff:
+
+  [31m-old line[39m
+  [32m+new line[39m
+   same
+
+  Wide:
+
+  [94mconst[39m veryLongVariableName = [33msomeFunction[39m(argumentNumberOne, argumentNumberTwo,
+  argumentNumberThree, argumentNumberFour, argumentNumberFive);
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 10:06 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;248m⏸ manual mode on · ? for shortcuts[39m

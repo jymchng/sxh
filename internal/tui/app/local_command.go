@@ -466,17 +466,29 @@ func (m *Model) localCommandLiveRows(w int) []string {
 	}
 	c := transcript.RenderCtx{S: m.s, W: w, O: m.trOptions()}
 	var out []string
-	for i, r := range st.recs {
-		if i > 0 {
+	for _, r := range st.recs {
+		rows := localCommandBlock(r.cmd, c)
+		if len(rows) == 0 {
+			continue
+		}
+		if len(out) > 0 {
 			out = append(out, "")
 		}
-		out = append(out, localCommandBlock(r.cmd, c)...)
+		out = append(out, rows...)
 	}
 	return out
 }
 
 func renderLocalCommand(it *state.Item, c transcript.RenderCtx) []string {
 	return localCommandBlock(localCommandOf(it), c)
+}
+
+// undrawnRecord reports a record with no rows: Claude Code 2.1.358
+// (live) shows the header and nothing else after /clear; 2.1.341 to
+// 2.1.351 drew "❯ /clear". The record stays, for the model.
+func undrawnRecord(lc localCommand) bool {
+	return lc.Command == "clear" && (lc.Stdout == nil || strings.TrimSpace(*lc.Stdout) == "") &&
+		(lc.Stderr == nil || strings.TrimSpace(*lc.Stderr) == "")
 }
 
 // dimRecords says which outputs of a command Claude Code draws dim
@@ -513,6 +525,9 @@ func styleMatches(th *theme.Theme, re *regexp.Regexp, line string) string {
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
 func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
+	if undrawnRecord(lc) {
+		return nil
+	}
 	if lc.Retry != nil {
 		switch {
 		case lc.Retry.Hidden:

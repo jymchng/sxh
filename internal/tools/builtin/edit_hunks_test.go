@@ -153,3 +153,20 @@ func TestWriteOverExistingCarriesHunks(t *testing.T) {
 		t.Fatalf("an unchanged file has hunks: %v", res.Data["edit"])
 	}
 }
+
+// The preview of a Write over a file carries the same hunks, for the
+// prompt's diff; a new file has no preview.
+func TestWritePreviewOfExistingFile(t *testing.T) {
+	_, reg := testWorkspace(t)
+	run(t, reg, "Write", `{"path":"p.txt","content":"one\ntwo\n"}`)
+	pv := regGet(reg, "Write").(tools.Previewer)
+	got := pv.Preview(context.Background(), json.RawMessage(`{"path":"p.txt","content":"one\n2\n"}`))
+	edit, _ := got["edit"].(map[string]any)
+	hunks, _ := edit["hunks"].([]map[string]any)
+	if len(hunks) != 1 || !reflect.DeepEqual(hunks[0]["old_lines"], []string{"one", "two"}) || !reflect.DeepEqual(hunks[0]["new_lines"], []string{"one", "2"}) {
+		t.Fatalf("preview = %v", got)
+	}
+	if got := pv.Preview(context.Background(), json.RawMessage(`{"path":"new.txt","content":"x\n"}`)); got != nil {
+		t.Fatalf("a new file has a preview: %v", got)
+	}
+}

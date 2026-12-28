@@ -42,6 +42,7 @@ const (
 	scName               // name: an HTML tag's name
 	scAddition           // addition: a "+" line of a diff
 	scDeletion           // deletion: a "-" line of a diff
+	scVarLang            // variable.language: self, this
 )
 
 // storageWords are the keywords Claude Code colours as storage in a diff
@@ -103,7 +104,7 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 		}
 		c.wantParams = true // "function (a, b)": a list with no name
 	}
-	if sc != scNone {
+	if sc != scNone && sc != scVarLang {
 		return []scopePiece{{v, sc}} // a type, a string or a number in the list keeps its class
 	}
 	// Walk the text for the parentheses of the parameter list. Go's
@@ -179,7 +180,7 @@ func (c *scopeClassifier) classify(t chroma.TokenType, v string) hlScope {
 	case t == chroma.OperatorWord:
 		return scKeyword
 	case t == chroma.NameBuiltinPseudo:
-		return scNone
+		return scVarLang
 	case t.InSubCategory(chroma.NameBuiltin):
 		return scBuiltin
 	case t == chroma.NameFunctionMagic, t.InSubCategory(chroma.NameFunction):
