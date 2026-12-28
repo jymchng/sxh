@@ -88,3 +88,24 @@ func TestGrepCaseFlagStringIsKept(t *testing.T) {
 		t.Errorf("kept as %s", got)
 	}
 }
+
+// OWN-122: bytes that are not UTF-8 read as a JavaScript TextDecoder
+// reads them (Claude Code 2.1.358, live, oddedit2 step 56: FE FF is two
+// U+FFFD).
+func TestLossyUTF8(t *testing.T) {
+	for in, want := range map[string]string{
+		"\xfe\xff\x00h":        "\ufffd\ufffd\x00h",
+		"caf\xe9 au":           "caf\ufffd au",
+		"a\xe2\x82z":           "a\ufffdz",           // a sequence cut short: one
+		"a\xe2\x82":            "a\ufffd",            // at the end too
+		"\xf0\x9f\x98":         "\ufffd",             // three of four bytes
+		"\x80\x80":             "\ufffd\ufffd",       // continuation bytes alone
+		"\xc0\xaf":             "\ufffd\ufffd",       // an overlong form
+		"\xed\xa0\x80":         "\ufffd\ufffd\ufffd", // a surrogate in UTF-8
+		"ok \u00e9 \U0001F600": "ok \u00e9 \U0001F600",
+	} {
+		if got := lossyUTF8(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
