@@ -103,6 +103,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if m.typeaheadKey(d, msg) {
 			return nil
 		}
+		if c, ok := d.(dialogs.TypedCloser); ok && dialogs.TypedText(msg) && c.ClosesOnTyping() {
+			m.dlg.Remove(d.ID())
+			cmd, _ := m.onDialogClose(d.ID(), "")
+			return tea.Batch(cmd, m.handleKey(msg))
+		}
 		env := m.env()
 		if res.Action != "" {
 			if ok, cmd := d.HandleAction(env, res.Action, res.Key); ok {

@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"fmt"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"strings"
@@ -109,6 +110,36 @@ func TestThoughtSegments(t *testing.T) {
 	o.Detailed = true
 	if scr = screenText(m, f.s, 80, 30, o); strings.Count(scr, "∴ ") != 2 || !strings.Contains(scr, "∴ Now verify.") || strings.Contains(scr, "Thought for") {
 		t.Fatalf("two reasoning segments in the detailed view:\n%s", scr)
+	}
+}
+
+// A quick answer is stored before the thought is drawn (events of one
+// batch): the thought still goes above it, as in Claude Code 2.1.358.
+func TestThoughtOfAQuickAnswerStaysAboveIt(t *testing.T) {
+	for _, tool := range []bool{false, true} {
+		m := New()
+		f := newFx(t).withModel(m)
+		f.at = t0.Add(-20 * time.Second)
+		f.startTurn("T1", "why?")
+		f.m = nil // one batch: nothing is drawn until its end
+		id := fmt.Sprintf("item-%03d", f.n+1)
+		f.live("agent.thinking", map[string]any{"turn_id": "T1", "item_id": id, "delta": "Look at the zero check."})
+		f.tick(time.Second)
+		f.live("message.delta", map[string]any{"turn_id": "T1", "item_id": id, "kind": "text", "delta": "Because b can be zero."})
+		f.assistant("T1", "Because b can be zero.")
+		if tool {
+			f.runTool("T1", "c1", "Write", map[string]any{"file_path": "/w/a.txt", "content": "x"}, "ok\n", false)
+			f.s.Tool("c1").ModelItem = id
+		}
+		f.m = m
+		f.sync(state.Change{Stream: true})
+		o := opts()
+		o.Now = f.at
+		scr := screenText(m, f.s, 80, 20, o)
+		thought, answer := strings.Index(scr, "Thought for 1s"), strings.Index(scr, "Because b can be zero.")
+		if thought < 0 || answer < 0 || thought > answer {
+			t.Fatalf("tool=%v: the thought goes above its answer:\n%s", tool, scr)
+		}
 	}
 }
 

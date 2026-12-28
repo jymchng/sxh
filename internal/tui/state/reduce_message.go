@@ -110,7 +110,7 @@ func reduceMessageDelta(s *Session, e Event) Change {
 		now = e.At()
 	}
 	if p.Kind == "thinking" {
-		appendThinking(st, p.Delta, now)
+		appendThinking(st, p.ItemID, p.Delta, now)
 	} else {
 		if st.Thinking != "" && st.ThinkingEnd.IsZero() {
 			st.ThinkingEnd = now
@@ -125,19 +125,24 @@ func reduceMessageDelta(s *Session, e Event) Change {
 	return Change{Stream: true}
 }
 
-func appendThinking(st *Stream, delta string, now time.Time) {
+func appendThinking(st *Stream, itemID, delta string, now time.Time) {
 	if st.ThinkingStart.IsZero() || !st.ThinkingEnd.IsZero() {
 		st.ThinkingStart = now
 		st.ThinkingEnd = time.Time{}
+		st.ThinkingItem = itemID
+		if itemID != "" && itemID == st.TextItem {
+			st.ThinkingItem = "" // the call's text came first
+		}
 	}
 	st.Thinking += delta
 	st.Phase = "thinking"
 }
 
-// reduceThinking handles agent.thinking {turn_id, delta|text}.
+// reduceThinking handles agent.thinking {turn_id, item_id?, delta|text}.
 func reduceThinking(s *Session, e Event) Change {
 	var p struct {
 		TurnID string `json:"turn_id"`
+		ItemID string `json:"item_id"`
 		Delta  string `json:"delta"`
 		Text   string `json:"text"`
 	}
@@ -150,7 +155,7 @@ func reduceThinking(s *Session, e Event) Change {
 	if now.IsZero() {
 		now = e.At()
 	}
-	appendThinking(st, p.Delta+p.Text, now)
+	appendThinking(st, p.ItemID, p.Delta+p.Text, now)
 	st.LastActivity = now
 	st.Rev = s.nextRev()
 	return Change{Stream: true}

@@ -395,8 +395,13 @@ type Stream struct {
 	Thinking      string    // reasoning text streamed (agent.thinking / kind=thinking)
 	ThinkingStart time.Time // first reasoning delta (local receive time)
 	ThinkingEnd   time.Time // first non-thinking activity after reasoning
-	Phase         string    // "thinking" | "tool_call" | "awaiting_approval" | "" (from agent.progress)
-	Tool          string    // tool named by the latest progress event
+	// ThinkingItem is the item id of the model call the reasoning opens
+	// (agent.thinking item_id): it goes before that call's items, also
+	// when they arrive before the reasoning is drawn. Empty when the call
+	// had text before the reasoning, or for daemons that send no item_id.
+	ThinkingItem string
+	Phase        string // "thinking" | "tool_call" | "awaiting_approval" | "" (from agent.progress)
+	Tool         string // tool named by the latest progress event
 	// Attempt and Limit come with the phase "output_limit_recovery": the
 	// continuation number of a response cut at the output limit.
 	Attempt, Limit int
