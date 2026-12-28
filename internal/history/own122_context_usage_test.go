@@ -1,6 +1,7 @@
 package history_test
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -17,7 +18,9 @@ import (
 // sxh counted the conversation in every case.
 func TestContextCountedAfterAResponseFollowsItsUsage(t *testing.T) {
 	e := setup(t, daemontest.Options{})
+	var counted atomic.Int64
 	e.d.Fake().SetCounter(func(_, text string, _ []providers.ToolDef) (int, error) {
+		counted.Add(1)
 		return 1000 + len(text), nil
 	})
 	type report struct {
@@ -55,6 +58,16 @@ func TestContextCountedAfterAResponseFollowsItsUsage(t *testing.T) {
 	r = read()
 	if r.Breakdown["messages"] != 0 || r.Total != others {
 		t.Fatalf("after a response of 100 input tokens: messages %d, total %d (others %d)", r.Breakdown["messages"], r.Total, others)
+	}
+	// A second /context asks no count again (2.1.358, live: 28 count
+	// requests for the first /context of a session, none for those
+	// after it, another turn between them or not).
+	before := counted.Load()
+	if again := read(); again.Total != r.Total {
+		t.Fatalf("second read: %+v, first %+v", again, r)
+	}
+	if n := counted.Load() - before; n != 0 {
+		t.Fatalf("the second /context asked %d counts", n)
 	}
 	e.compact(t)
 	r = read()

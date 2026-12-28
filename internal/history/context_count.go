@@ -70,6 +70,7 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		tools []providers.ToolDef
 		n     int
 		err   error
+		key   string
 	}
 	var jobs []*job
 	add := func(text string, tools []providers.ToolDef) *job {
@@ -119,8 +120,21 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	if skill != nil {
 		add(countPlaceholder, []providers.ToolDef{*skill})
 	}
+	// Once a response has come (and until the next compaction) the
+	// conversation is not counted: its size follows that response's
+	// usage (below; 2.1.358 sends no count for it then).
+	m.mu.Lock()
+	_, answered := m.calib[sessionID]
+	m.mu.Unlock()
+	var usage int64
+	if answered {
+		usage, _, answered = m.lastRealInput(ctx, sessionID)
+	}
 	conversation := conversationText(p.Messages)
-	messages := add(conversation, nil)
+	var messages *job
+	if !answered {
+		messages = add(conversation, nil)
+	}
 	// The MCP servers' instructions as one text (2.1.358, live: the
 	// message "## labsrv\nUse echo to repeat text.").
 	var instructions *job
@@ -175,22 +189,24 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	sem := make(chan struct{}, countParallel)
 	var wg sync.WaitGroup
 	for _, j := range jobs {
+		// What an earlier /context counted is not asked again: Claude
+		// Code 2.1.358 sends no count request for a second /context,
+		// nor for a third after another turn (live: 28 requests for
+		// the first, none later). Within one /context every count is
+		// asked, two of the same text too (the baseline and an empty
+		// conversation).
+		j.key = countKey(p.Model, j.text, j.tools)
+		if n, ok := m.cachedCount(j.key); ok {
+			j.n = n
+			continue
+		}
 		wg.Add(1)
 		go func(j *job) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			// A count is asked once: Claude Code 2.1.358 sends no
-			// count request for a second /context, nor for a third
-			// after another turn (live: 28 requests for the first,
-			// none later).
-			key := countKey(p.Model, j.text, j.tools)
-			if n, ok := m.cachedCount(key); ok {
-				j.n = n
-				return
-			}
 			if j.n, j.err = rc.CountRequestTokens(ctx, p.Model, j.text, j.tools); j.err == nil {
-				m.storeCount(key, j.n)
+				m.storeCount(j.key, j.n)
 			}
 		}(j)
 	}
@@ -245,7 +261,9 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	if listed := skillsInConversation(p.Items); listed {
 		taken += b.Skills
 	}
-	b.Messages = max(int64(messages.n)-taken, 0)
+	if messages != nil {
+		b.Messages = max(int64(messages.n)-taken, 0)
+	}
 	if listing != nil {
 		b.Messages += int64(listing.n)
 	}
@@ -256,17 +274,12 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	// 2026-12-28: a response with input_tokens 40000 gave "40k/400k"
 	// and "Messages: 16.2k" over 23.8k of prompt, tools and skills;
 	// with the stub's usual 100, no Messages row and 23.8k).
-	m.mu.Lock()
-	_, answered := m.calib[sessionID]
-	m.mu.Unlock()
 	if answered {
-		if n, _, ok := m.lastRealInput(ctx, sessionID); ok {
-			// What came after that response is estimated and added
-			// (live: with the stub's usual 100 a second /context reads
-			// "Messages: 685", the first one's output, and a third
-			// "1.4k"; after the next response the row is gone again).
-			b.Messages = max(n-(b.Total()-b.Messages), 0) + EstimateText(sinceLastResponse(p.Messages))
-		}
+		// What came after that response is estimated and added (live:
+		// with the stub's usual 100 a second /context reads "Messages:
+		// 685", the first one's output, and a third "1.4k"; after the
+		// next response the row is gone again).
+		b.Messages = max(usage-(b.Total()-b.Messages), 0) + EstimateText(sinceLastResponse(p.Messages))
 	}
 	cp := *rep
 	cp.MCPTools = mcpTools

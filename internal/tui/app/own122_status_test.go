@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // TestStatusSettingSourcesRowWithNone: /status keeps the "Setting
@@ -27,5 +28,34 @@ func TestStatusSettingSourcesRowWithNone(t *testing.T) {
 		if strings.Contains(line, "Setting sources:") && strings.TrimSpace(line) != "Setting sources:" {
 			t.Fatalf("the row names a source: %q", line)
 		}
+	}
+}
+
+// TestExitPlanModeOutsidePlanMode: the call has no row of its own; its
+// error hangs right under the prompt, whole, wrapped at words (Claude
+// Code 2.1.358, live at 150 columns: two rows, no "● Plan", no blank row
+// above, nothing cut).
+func TestExitPlanModeOutsidePlanMode(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, tui3Features...)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	start := f.clock.Now()
+	st := f.ev("turn.started", map[string]any{"turn_id": "turn-1"})
+	st.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "q", Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
+	u := f.ev("message.created", map[string]any{"item_id": "u-1", "turn_id": "turn-1", "type": state.ItemUser})
+	u.Item = item("u-1", "turn-1", state.ItemUser, 9, map[string]any{"text": "zplan"})
+	call := f.ev("message.created", map[string]any{"item_id": "it-p", "turn_id": "turn-1", "type": state.ItemToolCall})
+	call.Item = item("it-p", "turn-1", state.ItemToolCall, 10, map[string]any{"call_id": "cp", "name": "ExitPlanMode", "arguments": map[string]any{"plan": "# Plan"}})
+	res := f.ev("message.created", map[string]any{"item_id": "res-p", "turn_id": "turn-1", "type": state.ItemToolResult})
+	res.Item = item("res-p", "turn-1", state.ItemToolResult, 11, map[string]any{"call_id": "cp", "output": map[string]any{
+		"output":   "You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first. If your plan was already approved, continue with implementation.",
+		"is_error": true}})
+	f.emit(st, u, call, res)
+	s := f.screen()
+	want := "❯ zplan\n" +
+		"  ⎿ \u00a0Error: You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first. If your\n" +
+		"     plan was already approved, continue with implementation.\n"
+	if !strings.Contains(s, want) || strings.Contains(s, "● Plan") {
+		t.Fatalf("rows:\n%s", s)
 	}
 }

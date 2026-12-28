@@ -1332,6 +1332,28 @@ func ResultRows(c RenderCtx, rows []string) []string {
 	return fitLines(resultBlock(ls, c), c.W)
 }
 
+// ErrorResultRows is an error text as a result with no call row above
+// it: "  ⎿  Error: <text>" in the error colour, wrapped at words under
+// the result glyph, nothing cut.
+func ErrorResultRows(text string, c RenderCtx) []string {
+	avail := max(c.W-ResultIndent, 1)
+	text = term.Sanitize(strings.TrimSpace(text), term.Inline)
+	if !strings.HasPrefix(text, "Error: ") {
+		text = "Error: " + text
+	}
+	return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
+}
+
+// bareCall reports a tool call whose renderer is Bare and whose rows
+// start with the result glyph.
+func bareCall(it *state.Item, lines []string) bool {
+	if it == nil || it.Type != state.ItemToolCall || len(lines) == 0 {
+		return false
+	}
+	r, ok := toolRenderer(it.CallInfo().Name)
+	return ok && r.Bare && strings.HasPrefix(strings.TrimLeft(term.StripANSI(lines[0]), " "), "⎿")
+}
+
 // interruptedRows is "  ⎿  Interrupted · What should sxh do instead?",
 // or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
 // Fn({isBySendNow}): the queued prompt is the answer). The whole row is
