@@ -37,3 +37,15 @@ func TestStartFailureNamesTheDaemonsReason(t *testing.T) {
 		t.Fatal("a replaced log is read from its start")
 	}
 }
+
+// A failed apiKeyHelper is printed as Claude Code prints it, once a run.
+func TestKeyHelperFailureLine(t *testing.T) {
+	var errw strings.Builder
+	r := headlessRun{errw: &errw, keyHelperTold: new(bool)}
+	e := daemonlink.NewFake().Event("provider.key_helper_failed", map[string]any{"turn_id": "t", "message": "exited 3: oops"})
+	r.sayKeyHelperFailed(e)
+	r.sayKeyHelperFailed(e)
+	if errw.String() != "apiKeyHelper failed: exited 3: oops\n" {
+		t.Fatalf("stderr %q", errw.String())
+	}
+}
