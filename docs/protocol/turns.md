@@ -12,6 +12,7 @@ Capability strings (`runtime.capabilities.features`):
 | `tool_output_stream` | ephemeral `tool.started` / `tool.output`, `tool.output_tail` |
 | `artifacts_read` | `artifact.get` |
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
+| `write_hunks` | `edit` in the `tool.preview` and the result of a `Write` that replaces a file (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
 | `tool_allowed_by_rule` | `allowed_by: "rule"` on the result of a call an allow rule let run |
@@ -489,6 +490,14 @@ share a hunk. A client diffs `old_lines` against `new_lines` to draw the
 edit with file line numbers. `edit` is omitted when the hunks would
 exceed 256 KiB; clients then fall back to the call's `old_string` and
 `new_string`.
+
+A `Write` that replaces an existing file with different text carries
+`edit` too, in its `tool.preview` (the prompt then shows the diff and
+asks "Do you want to overwrite <file>?") and in its result: one hunk from line 1 holding the file's lines before
+and after. A client draws it as the edit it amounts to ("Added 2 lines,
+removed 1 line" and the diff), as Claude Code does. A `Write` that
+created the file, left it unchanged, or whose old and new text exceed
+256 KiB together has no `edit`.
 
 #### Web tool summaries
 

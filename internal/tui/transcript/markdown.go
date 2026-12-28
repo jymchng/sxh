@@ -31,6 +31,8 @@ type mdRenderer struct {
 	src []byte
 	o   mdOpts
 	top int // the width of the whole rendering
+	// depth is the nesting depth of the list being drawn (1: outermost).
+	depth int
 }
 
 // mdOpts are the Markdown rendering switches.
@@ -170,12 +172,15 @@ func (r *mdRenderer) literal(s string, w int) []sline {
 // code renders a code block without fences: highlighted, hard-wrapped.
 func (r *mdRenderer) code(src, lang string, w int) []sline {
 	src = strings.TrimRight(src, "\n")
-	if src == "" {
-		return []sline{{}}
-	}
-	var out []sline
 	if r.o.noSyntax {
 		lang = ""
+	}
+	var out []sline
+	if label, ok := fenceLabel(lang, r.th); ok {
+		out = append(out, label)
+	}
+	if src == "" {
+		return append(out, sline{})
 	}
 	// Highlighting runs on the background worker (hl.go); until it is
 	// done the block is drawn plain (lang "" costs nothing).
@@ -185,6 +190,15 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 	}
 	if !ok {
 		rows = highlight(src, "", r.th)
+		if strings.TrimSpace(lang) == "" && !r.o.noSyntax {
+			// A fence with no language is in the colour of inline
+			// code (Claude Code 2.1.358, live: 153 on the dark theme).
+			for i := range rows {
+				for j := range rows[i] {
+					rows[i][j].sp = r.th.Spec(theme.Suggestion)
+				}
+			}
+		}
 	}
 	if r.o.wide != nil {
 		for _, l := range rows {
@@ -197,7 +211,63 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 			out = append(out, sline{})
 			continue
 		}
-		out = append(out, hardWrapSpans(l, w)...)
+		// A long line breaks at a word, its next rows at the block's
+		// left edge (Claude Code 2.1.358, live); a word wider than
+		// the block is cut.
+		out = append(out, wrapCode(l, w)...)
+	}
+	return out
+}
+
+// fenceLabel is the row above a code block whose language has no
+// highlighting: the language's name, dim (Claude Code 2.1.358, live:
+// "nosuchlang" above the block's lines).
+func fenceLabel(lang string, th *theme.Theme) (sline, bool) {
+	lang = strings.TrimSpace(lang)
+	if lang == "" || codeLexerKnown(lang) {
+		return nil, false
+	}
+	return sline{tokSpan(th, theme.Subtle, clean(lang))}, true
+}
+
+// bareURL finds the URLs written out in a text; a full stop, a comma or
+// a bracket that ends one belongs to the sentence.
+var bareURL = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
+
+// wrapCode wraps a line of code at spaces, keeping every character: the
+// spaces at a break stay at the end of the row they close.
+func wrapCode(l []span, w int) []sline {
+	return cutSpans(l, func(p string, _ bool) [][2]int { return codeRanges(p, w) })
+}
+
+// codeRanges are the byte ranges of the rows of p, w cells wide.
+func codeRanges(p string, w int) [][2]int {
+	if w < 1 || term.Width(p) <= w {
+		return [][2]int{{0, len(p)}}
+	}
+	var out [][2]int
+	start := 0
+	for start < len(p) {
+		rest := p[start:]
+		if term.Width(rest) <= w {
+			out = append(out, [2]int{start, len(p)})
+			break
+		}
+		// The longest prefix that fits, then back to its last space.
+		hard := hardRanges(rest, w)[0][1]
+		cut := hard
+		if i := strings.LastIndexByte(rest[:hard], ' '); i > 0 && strings.TrimSpace(rest[:i]) != "" {
+			cut = i + 1
+		} else if hard < len(rest) && rest[hard] == ' ' {
+			cut = hard
+		}
+		end := start + cut
+		out = append(out, [2]int{start, start + len(strings.TrimRight(rest[:cut], " "))})
+		// The next row starts after the spaces of the break.
+		for end < len(p) && p[end] == ' ' {
+			end++
+		}
+		start = end
 	}
 	return out
 }
@@ -227,11 +297,14 @@ func (r *mdRenderer) quote(n *ast.Blockquote, w int) []sline {
 func (r *mdRenderer) list(n *ast.List, w int) []sline {
 	var out []sline
 	num := n.Start
+	last := n.Start + n.ChildCount() - 1
+	r.depth++
+	defer func() { r.depth-- }()
 	for li := n.FirstChild(); li != nil; li = li.NextSibling() {
 		if len(out) > 0 && !n.IsTight {
 			out = append(out, sline{})
 		}
-		out = append(out, r.listItem(li, listMarker(n.IsOrdered(), num), w, n.IsTight)...)
+		out = append(out, r.listItem(li, orderedMarker(n.IsOrdered(), num, n.Start, last, r.depth), w, n.IsTight)...)
 		num++
 	}
 	return out
@@ -244,6 +317,41 @@ func listMarker(ordered bool, num int) string {
 		return strconv.Itoa(num) + "."
 	}
 	return "-"
+}
+
+// orderedMarker is listMarker at a nesting depth (1: the outer list):
+// Claude Code numbers a list inside a list with letters ("a.", "b."; "aa."
+// after "z.") and one inside that with roman numerals ("i.", "ii."),
+// when the list starts at 1 or more (and, for roman, ends by 3999);
+// deeper lists have numbers again (2.1.358: letters live, the rest in
+// the bundle's marker function).
+func orderedMarker(ordered bool, num, first, last, depth int) string {
+	if !ordered {
+		return "-"
+	}
+	switch {
+	case depth == 2 && first >= 1:
+		s := ""
+		for e := num; e > 0; e /= 26 {
+			e--
+			s = string(rune('a'+e%26)) + s
+		}
+		return s + "."
+	case depth == 3 && first >= 1 && last <= 3999:
+		var b strings.Builder
+		e := num
+		for _, r := range []struct {
+			n int
+			s string
+		}{{1000, "m"}, {900, "cm"}, {500, "d"}, {400, "cd"}, {100, "c"}, {90, "xc"}, {50, "l"}, {40, "xl"}, {10, "x"}, {9, "ix"}, {5, "v"}, {4, "iv"}, {1, "i"}} {
+			for e >= r.n {
+				b.WriteString(r.s)
+				e -= r.n
+			}
+		}
+		return b.String() + "."
+	}
+	return strconv.Itoa(num) + "."
 }
 
 // listItem renders one item of a list (tight or loose) with its marker.
@@ -300,6 +408,26 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 			}
 			txt = txt[last:]
 		}
+		if link == "" {
+			// A URL written out is a link (Claude Code 2.1.358, live):
+			// in the link's style where OSC 8 is known to work, plain
+			// inside OSC 8 where it is not.
+			last := 0
+			for _, m := range bareURL.FindAllStringIndex(txt, -1) {
+				end := m[1]
+				for end > m[0] && strings.ContainsRune(".,;:!?)]}", rune(txt[end-1])) {
+					end--
+				}
+				add(txt[last:m[0]], sp, "")
+				st := sp
+				if r.o.links {
+					st = sp.Merge(r.th.Spec(theme.Link))
+				}
+				add(txt[m[0]:end], st, linkTarget(txt[m[0]:end]))
+				last = end
+			}
+			txt = txt[last:]
+		}
 		add(txt, sp, link)
 		// A line break in the source stays a line break, soft or hard:
 		// Claude Code 2.1.341 (live 2026-12-11) draws an answer's
@@ -323,13 +451,17 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 	case *east.Strikethrough:
 		sp = sp.Merge(theme.Spec{Strikeout: true})
 	case *ast.Link:
+		base := sp
 		sp = sp.Merge(r.th.Spec(theme.Link))
 		target := linkTarget(unescape(n.Destination))
 		if r.o.links {
 			link = target
 			break
 		}
-		// No OSC 8: "text (url)" so the target stays visible.
+		// No OSC 8 support known: "text (url)" in the text's own style,
+		// the url still a link for a terminal that takes it (Claude
+		// Code 2.1.358, live under tmux).
+		sp = base
 		start := len(*out)
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 			r.inline(c, sp, "", out)
@@ -339,7 +471,13 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 			label.WriteString(s.text)
 		}
 		if shown := clean(unescape(n.Destination)); shown != "" && strings.TrimSpace(label.String()) != shown {
-			add(" ("+shown+")", r.th.Spec(theme.Subtle), "")
+			add(" (", sp, "")
+			add(shown, sp, target)
+			add(")", sp, "")
+		} else if shown != "" {
+			for i := start; i < len(*out); i++ {
+				(*out)[i].link = target
+			}
 		}
 		return
 	case *ast.AutoLink:
@@ -349,7 +487,9 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 			target = "mailto:" + url
 		}
 		if !r.o.links {
-			target = ""
+			// Plain, and a link all the same.
+			add(clean(unescape(n.Label(r.src))), sp, linkTarget(target))
+			return
 		}
 		add(clean(unescape(n.Label(r.src))), sp.Merge(r.th.Spec(theme.Link)), linkTarget(target))
 		return
@@ -852,7 +992,7 @@ func squeezeSpans(spans []span) []span {
 // rendered, at w cells of a terminal cols wide (a plan under its
 // `Approved sxh's plan` row).
 func MarkdownLines(src string, w, cols int, o Options) []string {
-	md := renderMarkdown(term.Sanitize(strings.TrimRight(src, "\n "), term.Prose), w, o.Theme, o.Glyphs, mdOpts{links: o.Hyperlinks, noSyntax: o.NoSyntax, prose: o.MaxProseWidth, cols: cols})
+	md := renderMarkdown(term.Sanitize(strings.TrimRight(src, "\n "), term.Markdown), w, o.Theme, o.Glyphs, mdOpts{links: o.Hyperlinks, noSyntax: o.NoSyntax, prose: o.MaxProseWidth, cols: cols})
 	return renderLines(md, theme.Spec{})
 }
 

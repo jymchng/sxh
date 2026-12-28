@@ -51,7 +51,7 @@ type HistoryPrompt struct {
 	Pastes  map[int]string
 }
 
-var pastePlaceholder = regexp.MustCompile(`\[Pasted text #(\d+) \+\d+ lines?\]`)
+var pastePlaceholder = regexp.MustCompile(`\[Pasted text #(\d+)(?: \+\d+ lines?)?\]`)
 
 // PasteHash names a pasted text in paste-cache/.
 func PasteHash(content string) string {

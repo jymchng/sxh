@@ -124,6 +124,9 @@ type Result struct {
 	Submit      *Submission
 	Toast       string
 	ToastFor    time.Duration
+	// ToastFooter: the toast replaces the footer row and stays until the
+	// next key or paste (Claude Code's `paste again to expand`).
+	ToastFooter bool
 }
 
 // Submission is a submitted draft.
@@ -648,10 +651,10 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 	case "ctrl+f", "right":
 		m.breakGroup()
 		m.cur = m.stepRight(bounds, m.cur)
-	case "alt+b", "ctrl+left":
+	case "alt+b", "ctrl+left", "alt+left":
 		m.breakGroup()
 		m.cur = m.wordLeft(bounds, m.cur)
-	case "alt+f", "ctrl+right":
+	case "alt+f", "ctrl+right", "alt+right":
 		m.breakGroup()
 		m.cur = m.wordRight(bounds, m.cur)
 	case "backspace", "ctrl+h", "shift+backspace":
@@ -860,12 +863,12 @@ func (m *Model) HandlePaste(content string) Result {
 		m.pasteN++
 		m.pastes[m.pasteN] = s
 		m.lastPaste = m.pasteN
-		m.insertRunes([]rune(fmt.Sprintf("[Pasted text #%d +%d lines]", m.pasteN, lines)))
+		m.insertRunes([]rune(pastePlaceholder(m.pasteN, s)))
 		toast := "paste again to expand"
 		if note != "" {
 			toast += " · " + note
 		}
-		return Result{Handled: true, Toast: toast, ToastFor: 4 * time.Second}
+		return Result{Handled: true, Toast: toast, ToastFooter: true}
 	}
 	m.insertRunes([]rune(s))
 	if t := strings.TrimSpace(s); utf8.RuneCountInString(t) >= ccprompt.PasteMinChars {
@@ -875,6 +878,17 @@ func (m *Model) HandlePaste(content string) Result {
 		return Result{Handled: true, Toast: note, ToastFor: 3 * time.Second}
 	}
 	return Result{Handled: true}
+}
+
+// pastePlaceholder is Claude Code's chip for a collapsed paste: the
+// number of line breaks in the text follows the id, and nothing when it
+// has none (live 2.1.358: twelve lines read `[Pasted text #1 +11
+// lines]`, one long line `[Pasted text #2]`).
+func pastePlaceholder(n int, text string) string {
+	if nl := strings.Count(text, "\n"); nl > 0 {
+		return fmt.Sprintf("[Pasted text #%d +%d lines]", n, nl)
+	}
+	return fmt.Sprintf("[Pasted text #%d]", n)
 }
 
 // SanitizePaste normalises pasted text: CRLF and CR become LF, escape

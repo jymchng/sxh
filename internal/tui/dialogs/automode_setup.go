@@ -302,6 +302,13 @@ type SetupChoice struct {
 	sel    *Select
 	sent   bool
 	answer func(value string, esc bool) tea.Msg
+	// typeThrough: a typed character closes the question unanswered and
+	// goes to the prompt (the auto mode default question, automode_default.go).
+	typeThrough bool
+	// waiting: Space was pressed on a typeThrough question; the hint
+	// says it is not answered yet.
+	waiting bool
+	spaces  int
 }
 
 // NewSetupExisting asks whether to add to the user's autoMode entries or
@@ -338,14 +345,53 @@ func (d *SetupChoice) ID() string                 { return d.id }
 func (d *SetupChoice) Placement() Placement       { return Pane }
 func (d *SetupChoice) Modal() bool                { return true }
 func (d *SetupChoice) Contexts() []keymap.Context { return []keymap.Context{keymap.Select} }
-func (d *SetupChoice) HandleKey(Env, tea.KeyPressMsg) (bool, tea.Cmd) {
+func (d *SetupChoice) HandleKey(_ Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	text := msg.Text
+	if text == "" && msg.Keystroke() == "space" {
+		text = " "
+	}
+	if cmd, ok := d.typed(text, msg); ok {
+		return true, cmd
+	}
 	return true, nil
+}
+
+// typed handles a character typed at a typeThrough question as Claude
+// Code 2.1.358 does (live): a letter, a digit or a sign closes it with no
+// answer recorded and is typed into the prompt ("/" opens the command
+// menu); Space keeps it and changes the hint, and is typed into the
+// prompt with the character that closes the question ("❯  jx").
+func (d *SetupChoice) typed(text string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !d.typeThrough || d.sent {
+		return nil, false
+	}
+	if text == " " || text == "space" {
+		d.waiting = true
+		d.spaces++ // typed into the prompt once the question closes
+		return nil, true
+	}
+	r := []rune(text)
+	if len(r) != 1 || r[0] < 0x20 || r[0] == 0x7f {
+		return nil, false
+	}
+	d.sent = true
+	if msg.Text == "" {
+		msg = tea.KeyPressMsg{Code: r[0], Text: text}
+	}
+	cmds := []tea.Cmd{Close(d.id, "")}
+	for i := 0; i < d.spaces; i++ {
+		cmds = append(cmds, func() tea.Msg { return tea.KeyPressMsg{Code: ' ', Text: " "} })
+	}
+	return tea.Sequence(append(cmds, func() tea.Msg { return msg })...), true
 }
 func (d *SetupChoice) Sync(Env, state.Change) tea.Cmd { return nil }
 func (d *SetupChoice) Height(env Env, w int) int      { return len(d.View(env, w, 1<<20)) }
 
 // HandleAction implements Dialog.
 func (d *SetupChoice) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if cmd, ok := d.typed(key, tea.KeyPressMsg{}); ok {
+		return true, cmd
+	}
 	if d.sent || (d.sel.HideIndexes && digitKey(key)) {
 		return true, nil
 	}
@@ -375,7 +421,11 @@ func (d *SetupChoice) View(env Env, w, h int) []string {
 	if esc == "" {
 		esc = "esc to cancel"
 	}
-	return setupFrame(env, d.look, d.title, "", body, []string{"enter to confirm", esc}, w, h)
+	hints := []string{"enter to confirm", esc}
+	if d.waiting {
+		hints = []string{"Not answered yet", "↑/↓ to choose", esc}
+	}
+	return setupFrame(env, d.look, d.title, "", body, hints, w, h)
 }
 
 // ---- review ----

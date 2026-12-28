@@ -380,6 +380,15 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 			}
 		}
 	}
+	if v.phase == phaseError && !c.O.Detailed {
+		// A tool with its own words for a failure (Claude Code's
+		// NotebookEdit: "Couldn't edit notebook").
+		if r, ok := toolRenderer(v.name); ok && r.Failed != nil {
+			if body := r.Failed(it, v.result, c); body != nil {
+				return append(out, fitStrings(body, c.W)...)
+			}
+		}
+	}
 	out = append(out, fitLines(toolRows(v, c), c.W)...)
 	return append(out, fitLines(autoAllowedRows(v, c), c.W)...)
 }

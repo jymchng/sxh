@@ -20,7 +20,7 @@ var designPanel = []string{
 	"shift+tab to cycle modes",
 	"ctrl+o to see full transcript",
 	"ctrl+t to toggle tasks",
-	`backslash (\) then enter to add a line`,
+	`\ then enter to add a line`,
 	"ctrl+shift+_ to undo",
 	"ctrl+z to suspend",
 	"alt+p to switch model",

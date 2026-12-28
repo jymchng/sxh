@@ -24,6 +24,9 @@ type span struct {
 	link string    // OSC 8 target ("" = none); already validated
 	raw  bool      // text is pre-rendered (may hold SGR): written as is
 	hit  NetChoice // a choice of the sandbox's question, for the mouse
+	// scope is the syntax class of highlighted code (hlscope.go): a diff
+	// row takes its colour from it instead of sp.
+	scope hlScope
 }
 
 // sline is one output line as spans (no newlines).

@@ -599,10 +599,11 @@ func TestGrantOptions(t *testing.T) {
 	}
 	// A command that writes: the directory joins the working directories.
 	for cmd, dir := range map[string]string{
-		"touch ../other/n.txt":   "/work/other",
-		"echo hi > ../other/zz":  "/work/other",
-		"echo hi > x.txt":        "/work/proj",
-		"npm test | tee log.txt": "/work/proj",
+		"touch ../other/n.txt":    "/work/other",
+		"echo hi > ../other/zz":   "/work/other",
+		"echo hi > x.txt":         "/work/proj",
+		"npm test | tee log.txt":  "/work/proj",
+		"touch p.txt | tee l.txt": "/work/proj", // a pipeline: the folder, not its commands (2.1.358, live)
 	} {
 		qo.Resource = cmd
 		opts := GrantOptions(qo)
@@ -610,6 +611,24 @@ func TestGrantOptions(t *testing.T) {
 			o.Label != "Yes, and always allow access to "+dir+" from this project" {
 			t.Errorf("%q: options %+v", cmd, opts)
 		}
+	}
+	// A compound command whose writes stay in the working directories:
+	// the answer about its commands (Claude Code 2.1.358, live).
+	for cmd, list := range map[string]string{
+		"cp a.txt b.txt; touch c.txt":        "cp a.txt b.txt and touch c.txt",
+		"touch made.txt && mkdir -p sub/dir": "touch made.txt and mkdir -p sub/dir",
+	} {
+		qo.Resource = cmd
+		opts := GrantOptions(qo)
+		if o := find(opts, ScopeLocal); o == nil || len(opts) != 2 || o.AddDir != "" || len(o.SettingsRules) != 2 ||
+			o.Label != "Yes, and don't ask again for "+list+" commands in "+qo.WorkspaceRoot {
+			t.Errorf("%q: options %+v", cmd, opts)
+		}
+	}
+	// One that writes outside keeps the folder answer.
+	qo.Resource = "touch ../other/zz && echo done"
+	if o := find(GrantOptions(qo), ScopeSession); o == nil || o.AddDir != "/work/other" {
+		t.Errorf("compound write outside: %+v", GrantOptions(qo))
 	}
 	// A print-mode session (Claude Code 2.1.351's permission_suggestions,
 	// captures cc-2.1.351/sdkctl probe2): the command itself as a local

@@ -79,6 +79,15 @@ func (c TimeFormat) Format(t time.Time) string {
 	return t.Format("3:04 PM")
 }
 
+// FormatPadded is Format with a two-digit hour ("09:54 AM"), as the
+// detailed transcript stamps a message (Claude Code 2.1.358, live).
+func (c TimeFormat) FormatPadded(t time.Time) string {
+	if c.Pattern != "" || c.UTC || c.H24 {
+		return c.Format(t)
+	}
+	return c.in(t).Format("03:04 PM")
+}
+
 // FormatSeconds is the time with seconds ("03:04:05 PM", "15:04:05",
 // "15:04:05Z") or the pattern.
 func (c TimeFormat) FormatSeconds(t time.Time) string {

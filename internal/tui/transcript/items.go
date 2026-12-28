@@ -500,10 +500,11 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 	return out
 }
 
-// stampRow is the right-aligned "10:31 AM gpt-6-luna" row of the
-// detailed view (Claude Code 2.1.339).
+// stampRow is the right-aligned "09:54 AM gpt-6-luna" row of the
+// detailed view: a two-digit hour, one free column at the right edge
+// (Claude Code 2.1.358, live; captures cc-2.1.358/composer).
 func stampRow(it *state.Item, c RenderCtx) string {
-	stamp := c.O.Clock.Format(it.CreatedAt)
+	stamp := c.O.Clock.FormatPadded(it.CreatedAt)
 	model := ""
 	if c.S != nil {
 		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
@@ -515,8 +516,8 @@ func stampRow(it *state.Item, c RenderCtx) string {
 	if model = term.Sanitize(model, term.Inline); model != "" {
 		stamp += " " + model
 	}
-	stamp = term.Truncate(stamp, c.W)
-	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))
+	stamp = term.Truncate(stamp, max(c.W-1, 1))
+	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, max(c.W-1, 1)))
 }
 
 // bulletMarkdown renders Markdown after a TextStrong bullet.
@@ -527,7 +528,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live, wide: c.wide})
+	return renderMarkdown(term.Sanitize(txt, term.Markdown), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, live: c.live, wide: c.wide})
 }
 
 // bulletLines puts the bullet before the first line (when first) and

@@ -31,6 +31,10 @@ const (
 	// Inline is a single-line label (session name, client id, title):
 	// like Prose, and newlines and tabs become single spaces.
 	Inline
+	// Markdown is Prose for text drawn as Markdown: its tabs expand to
+	// 8-column stops, as the terminal draws the tabs Claude Code leaves
+	// in a code block (2.1.358, live).
+	Markdown
 )
 
 // Sanitize neutralises untrusted text before it reaches layout. The result
@@ -85,7 +89,7 @@ func Sanitize(s string, ctx SanitizeContext) string {
 				continue
 			}
 			stop := 4
-			if ctx == ToolOutput || ctx == Subject {
+			if ctx == ToolOutput || ctx == Subject || ctx == Markdown {
 				stop = 8
 			}
 			n := stop - col%stop

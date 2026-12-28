@@ -30,7 +30,20 @@ const writePreviewLines = 10
 // diffs ("      16 +def mod(a, b):").
 const numberIndent = 6
 
-func writeBody(call, _ *state.Item, c RenderCtx) []string { return writeRows(call, "", c) }
+// writeBody: a Write over an existing file is drawn as the Edit it
+// amounts to, "Added 2 lines, removed 1 line" and the diff (Claude Code
+// 2.1.358, live); the daemon sends the file's lines before and after as
+// the result's edit hunks.
+func writeBody(call, result *state.Item, c RenderCtx) []string {
+	if result != nil {
+		if hunks := parseEditHunks(resultOf(result).Edit); len(hunks) > 0 {
+			groups, added, removed := editDiff(hunks)
+			out := fitLines(resultBlock(wrapSpans(diffSummary(added, removed), c.W-ResultIndent, c.W-ResultIndent), c), c.W)
+			return append(out, diffGroupRows(groups, editLang(call, c), c)...)
+		}
+	}
+	return writeRows(call, "", c)
+}
 
 // writeRows renders a written file ("Wrote N lines to <path>") or, with
 // rejected set, a refused write ("Rejected write to <path>") and the
@@ -38,30 +51,40 @@ func writeBody(call, _ *state.Item, c RenderCtx) []string { return writeRows(cal
 func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 	_, _, args := toolCall(call)
 	path := term.Sanitize(relToWorkspace(filePathArg(args), c.S.Info().WorkspacePath), term.Inline)
-	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
-	head := plainSpan("Wrote " + plural(len(lines), "line") + " to " + path)
+	lines := sanitizeLines(splitLines(argString(args, "content")))
+	// "Wrote 3 lines to new.txt": the count and the path in bold.
+	bold := theme.Spec{Bold: true}
+	noun := " lines to "
+	if len(lines) == 1 {
+		noun = " line to "
+	}
+	head := []span{plainSpan("Wrote "), {text: itoa(len(lines)), sp: bold}, plainSpan(noun), {text: path, sp: bold}}
 	if rejected != "" {
 		// Claude Code's detailed view names the refused file by its
 		// absolute path.
 		if c.O.Detailed && c.O.Workspace != "" && path != "" && !filepath.IsAbs(path) && !strings.HasPrefix(path, "~") {
 			path = filepath.Join(c.O.Workspace, path)
 		}
-		head = tokSpan(c.O.Theme, theme.Subtle, rejected+path)
+		head = []span{tokSpan(c.O.Theme, theme.Subtle, rejected+path)}
 	}
-	out := fitLines(resultBlock(wrapSpans([]span{head}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
+	out := fitLines(resultBlock(wrapSpans(head, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 	shown := lines
 	if !c.O.Detailed && len(shown) > writePreviewLines {
 		shown = shown[:writePreviewLines]
 	}
+	// The lines are highlighted by the file's language, as a diff's
+	// unchanged lines are (off the render path; plain until ready).
+	var hi [][]span
+	if lang := editLang(call, c); lang != "" && len(shown) > 0 {
+		hi, _ = hunkSpans(shown, lang, c.O.Theme)
+	}
 	digits := len(itoa(len(shown)))
-	num := c.O.Theme.Spec(theme.Subtle)
 	for i, l := range shown {
-		prefix := sline{
-			indentSpan(numberIndent),
-			{text: term.PadLeft(itoa(i+1), digits), sp: num},
-			plainSpan(" "),
+		var code []span
+		if i < len(hi) {
+			code = hi[i]
 		}
-		out = append(out, numberedRows(prefix, []span{plainSpan(l)}, theme.Spec{}, c)...)
+		out = append(out, diffLine(0, i+1, digits, l, code, nil, c)...)
 	}
 	if hidden := len(lines) - len(shown); hidden > 0 {
 		out = append(out, fitLines([]sline{moreRow(hidden, c).prefixed(plainSpan(strings.Repeat(" ", ResultIndent)))}, c.W)...)

@@ -263,7 +263,10 @@ func (m *Model) unavailable(what, gate string) tea.Cmd {
 
 // compResult applies a composer Result.
 func (m *Model) compResult(r composer.Result) tea.Cmd {
-	if r.Toast != "" {
+	switch {
+	case r.Toast != "" && r.ToastFooter:
+		m.toasts.ShowFooter(r.Toast, m.now, 0)
+	case r.Toast != "":
 		m.toasts.Show(r.Toast, m.now, r.ToastFor)
 	}
 	if r.PillDeleted {
@@ -293,6 +296,7 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 	if ok, cmd := m.pasteImagePath(text); ok {
 		return cmd // the path of an image file: an [Image #N] chip
 	}
+	m.toasts.KeyPressed() // a paste ends an "until the next key" toast
 	return m.compResult(m.comp.HandlePaste(text))
 }
 
@@ -340,7 +344,7 @@ func (m *Model) ctrlC() tea.Cmd {
 		with = m.stopBackgroundAgents()
 	}
 	m.ctrlCAt = m.now
-	m.toasts.ShowFooter("Press Ctrl-C again to exit", m.now, doublePress)
+	m.toasts.ShowFooter("ctrl+c again to exit", m.now, doublePress)
 	return with
 }
 
@@ -380,7 +384,7 @@ func (m *Model) ctrlD() tea.Cmd {
 		return quit
 	}
 	m.ctrlDAt = m.now
-	m.toasts.ShowFooter("Press Ctrl-D again to exit", m.now, doublePress)
+	m.toasts.ShowFooter("ctrl+d again to exit", m.now, doublePress)
 	return nil
 }
 

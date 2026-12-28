@@ -18,6 +18,11 @@ func init() {
 		Title: "Edit Notebook",
 		Arg:   notebookArg,
 		Body:  notebookBody,
+		// Claude Code 2.1.358 (live): a failed edit reads "Couldn't edit
+		// notebook" in the error colour, without the error's text.
+		Failed: func(_, _ *state.Item, c RenderCtx) []string {
+			return fitLines(resultBlock([]sline{{tokSpan(c.O.Theme, theme.Error, "Couldn't edit notebook")}}, c), c.W)
+		},
 	})
 }
 

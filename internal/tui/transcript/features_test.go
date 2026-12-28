@@ -466,8 +466,10 @@ func TestHyperlinkFallbackAndSyntaxToggle(t *testing.T) {
 	o := opts()
 	o.Hyperlinks = false
 	raw := strings.Join(m.View(f.s, 80, 12, o), "\n")
-	if strings.Contains(raw, "\x1b]8;") || !strings.Contains(ansi.Strip(raw), "the docs (https://example.com/docs)") {
-		t.Fatalf("without OSC 8 a link reads text (url):\n%s", ansi.Strip(raw))
+	// Claude Code 2.1.358 (live under tmux): "text (url)", plain, the
+	// url itself inside OSC 8.
+	if !strings.Contains(raw, "the docs (\x1b]8;;https://example.com/docs") || !strings.Contains(ansi.Strip(raw), "the docs (https://example.com/docs)") {
+		t.Fatalf("without OSC 8 support a link reads text (url):\n%q", raw)
 	}
 	o.Hyperlinks = true
 	raw = strings.Join(m.View(f.s, 80, 12, o), "\n")

@@ -168,12 +168,10 @@ func wordDiff(a, b string) (ra, rb [][2]int) {
 		}
 	}
 	keepA, keepB := make([]bool, n), make([]bool, m)
-	common := 0
 	for i, j := 0, 0; i < n && j < m; {
 		switch {
 		case a[ta[i][0]:ta[i][1]] == b[tb[j][0]:tb[j][1]]:
 			keepA[i], keepB[j] = true, true
-			common += ta[i][1] - ta[i][0]
 			i++
 			j++
 		case dp[i+1][j] >= dp[i][j+1]:
@@ -182,12 +180,29 @@ func wordDiff(a, b string) (ra, rb [][2]int) {
 			j++
 		}
 	}
-	// Mostly rewritten lines are clearer without word emphasis.
-	if common*2 < min(len(strings.TrimSpace(a)), len(strings.TrimSpace(b))) {
+	// Claude Code's rule (2.1.337 bundle, the same live in 2.1.358): no
+	// word emphasis when more than 0.4 of the two lines' characters
+	// changed ("line two" to "line two with more words" has none).
+	changedLen := 0
+	for i, t := range ta {
+		if !keepA[i] {
+			changedLen += utf8.RuneCountInString(a[t[0]:t[1]])
+		}
+	}
+	for j, t := range tb {
+		if !keepB[j] {
+			changedLen += utf8.RuneCountInString(b[t[0]:t[1]])
+		}
+	}
+	if total := utf8.RuneCountInString(a) + utf8.RuneCountInString(b); total > 0 && float64(changedLen)/float64(total) > wordDiffMaxChange {
 		return nil, nil
 	}
 	return changed(ta, keepA), changed(tb, keepB)
 }
+
+// wordDiffMaxChange is the share of changed characters past which a
+// pair of lines gets no word emphasis.
+const wordDiffMaxChange = 0.4
 
 // changed merges the ranges of tokens not kept into contiguous ranges.
 func changed(toks [][2]int, keep []bool) [][2]int {
@@ -213,7 +228,7 @@ func tokens(s string) [][2]int {
 		switch {
 		case r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r):
 			return 1
-		case r == ' ':
+		case unicode.IsSpace(r):
 			return 2
 		}
 		return 0

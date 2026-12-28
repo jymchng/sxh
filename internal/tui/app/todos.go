@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -131,11 +130,9 @@ func init() {
 		}
 		hidden := !todosHidden(m.s)
 		m.s.SetExt(extTodosHidden, hidden)
-		// Claude Code toggles silently; the footer says "ctrl+t to show
-		// tasks".
-		if l := state.Todos(m.s); len(l.Todos) == 0 && !hasTasks(m.s) {
-			m.toasts.Show("No todos yet", m.now, 3*time.Second)
-		}
+		// Claude Code toggles silently, with no list too (2.1.358,
+		// live: Ctrl+T in a new session shows nothing); the footer says
+		// "ctrl+t to show tasks".
 		return nil
 	})
 

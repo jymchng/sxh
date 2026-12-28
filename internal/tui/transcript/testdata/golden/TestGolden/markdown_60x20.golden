@@ -11,8 +11,8 @@
   ---
 
   func mod(a, b int) int {
-      // remainder of a / b
-      return a % b
+          // remainder of a / b
+          return a % b
   }
 
   [image: diagram] and <b>raw html</b> stay literal.

@@ -1,15 +1,15 @@
       3
-      4 +def mod(a, b):
-      5 +    return a % b
-      6 +
-      7 +
+      4 +def mod(a, b):                                                  
+      5 +    return a % b                                                
+      6 +                                                                
+      7 +                                                                
       8  def div(a, b):
       9      if b == 0:
 
 ● Update(README.md)
   ⎿  Added 1 line, removed 1 line
-      1 -# toybox
-      1 +# toybox demo
+      1 -# toybox                                                        
+      1 +# toybox demo                                                   
       2
       3  A tiny sandbox project.
 

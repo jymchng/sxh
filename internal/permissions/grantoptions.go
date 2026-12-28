@@ -343,12 +343,22 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 			}
 		}
 	}
+	parts, ok := splitCommands(cmd)
+	// The folder answer of a command that writes. A compound command
+	// whose writes all stay in the working directories gets the answer
+	// about its commands instead (Claude Code 2.1.358, live: `cp a.txt
+	// b.txt; touch c.txt` offers "Yes, and don't ask again for cp a.txt
+	// b.txt and touch c.txt commands in <cwd>", `mkdir -p sub/dir` alone
+	// "Yes, and always allow access to <cwd>/sub from this project").
+	var folder *GrantOption
 	if write != nil {
 		dir := dirOfPath(write.Path)
-		return &GrantOption{Scope: ScopeSession, AddDir: dir,
+		folder = &GrantOption{Scope: ScopeSession, AddDir: dir,
 			Label: "Yes, and always allow access to " + filepath.ToSlash(dir) + " from this project"}
+		if !ok || len(parts) < 2 || !inWorkingDirs(dirs, write.Path) || hasPipe(cmd) {
+			return folder // a pipeline keeps the folder answer (live: `touch p.txt | tee log.txt`)
+		}
 	}
-	parts, ok := splitCommands(cmd)
 	if !ok {
 		return nil // a variable in the command: nothing to remember
 	}
@@ -366,12 +376,20 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 			}
 		}
 		content := shellRuleFor(part)
+		if folder != nil {
+			// Live: the commands themselves, "cp a.txt b.txt and touch
+			// c.txt", not their prefixes.
+			content = part
+		}
 		if seen[content] {
 			continue
 		}
 		seen[content] = true
 		contents = append(contents, content)
 		rules = append(rules, q.Tool+"("+content+")")
+	}
+	if folder != nil && len(rules) < 2 {
+		return folder
 	}
 	switch len(rules) {
 	case 0:
@@ -411,4 +429,31 @@ func outsideGrantOptions(q Query) []GrantOption {
 		o.Label = thenAcceptEdits + "; " + o.Label
 	}
 	return []GrantOption{o}
+}
+
+// hasPipe reports a "|" outside quotes that is not part of "||".
+func hasPipe(cmd string) bool {
+	quote := byte(0)
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '|':
+			if i+1 < len(cmd) && cmd[i+1] == '|' {
+				i++
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

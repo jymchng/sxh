@@ -3,7 +3,9 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
+	"unicode/utf8"
 )
 
 // Edit hunks: what a client needs to draw an Edit call as a diff
@@ -170,4 +172,31 @@ func (t *editFile) Preview(_ context.Context, input json.RawMessage) map[string]
 		n = strings.Count(string(data), a.OldString)
 	}
 	return map[string]any{"edit": editData(a.Path, hunks, n)}
+}
+
+// Preview implements tools.Previewer for Write: when the call replaces
+// an existing file with other text, the file's lines before and after
+// as one hunk, so that the prompt shows the diff (Claude Code's
+// "Overwrite file"). nil for a new file.
+func (t *writeFile) Preview(_ context.Context, input json.RawMessage) map[string]any {
+	a, err := decodeWrite(input)
+	if err != nil || a.Path == "" {
+		return nil
+	}
+	loc := t.ws.Locate(a.Path)
+	if loc.Real == "" {
+		return nil
+	}
+	if st, err := os.Stat(loc.Real); err != nil || st.IsDir() || st.Size() > maxEditHunkBytes {
+		return nil
+	}
+	data, err := t.ws.ReadFileAt(loc.Real, a.Path, 0)
+	if err != nil || len(data) == 0 || !utf8.Valid(data) || string(data) == a.Content {
+		return nil
+	}
+	hunks := editHunks(string(data), string(data), a.Content, false)
+	if hunks == nil {
+		return nil
+	}
+	return map[string]any{"edit": editData(a.Path, hunks, 1)}
 }

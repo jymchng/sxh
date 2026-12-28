@@ -80,12 +80,13 @@ func TestMarkdownCodeBlocks(t *testing.T) {
 		t.Fatalf("code block without fences, indentation kept: %q", strip(out))
 	}
 	if !strings.Contains(out[0], "\x1b[94mdef\x1b[m") || !strings.Contains(out[1], "\x1b[32m1\x1b[m") ||
-		!strings.Contains(out[1], "\x1b[3;90m# one\x1b[m") {
+		!strings.Contains(out[1], "\x1b[32m# one\x1b[m") {
 		t.Errorf("chroma classes should map to the Code tokens: %q", out)
 	}
+	// An unknown language: its name on a dim row, the code plain.
 	plain := md("```nosuchlang\nx = 1\n```", 80)
-	if plain[0] != "x = 1" {
-		t.Errorf("unknown language falls back to no colour: %q", plain[0])
+	if len(plain) != 2 || plain[0] != "\x1b[38;5;248mnosuchlang\x1b[m" || plain[1] != "x = 1" {
+		t.Errorf("unknown language: %q", plain)
 	}
 	wrapped := strip(md("```\n"+strings.Repeat("x", 25)+"\n```", 10))
 	if len(wrapped) != 3 || wrapped[0] != strings.Repeat("x", 10) || wrapped[2] != "xxxxx" {

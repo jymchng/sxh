@@ -103,7 +103,9 @@ func TestAccent(t *testing.T) {
 func TestDaltonizedAvoidsRedGreen(t *testing.T) {
 	dark, _ := Builtin("dark")
 	dd, _ := Builtin("dark-daltonized")
-	for _, tok := range []Token{Success, Error, DiffAddedBg, DiffRemovedBg, DiffAddedMarker, DiffRemovedMarker} {
+	// The removed band and marker are the dark theme's, as in Claude
+	// Code 2.1.358 (live): only the added side moves to blue.
+	for _, tok := range []Token{Success, Error, DiffAddedBg, DiffAddedMarker} {
 		if dark.Spec(tok) == dd.Spec(tok) {
 			t.Errorf("dark-daltonized %s equals dark", tok)
 		}
@@ -326,8 +328,8 @@ func TestSpecMergeAndStyle(t *testing.T) {
 	}
 	dark := Default()
 	merged := dark.RenderMerged("+ x", DiffAddedBg, DiffAddedMarker)
-	if !strings.Contains(merged, "48;5;22") || !strings.Contains(merged, "38;5;77") {
-		t.Errorf("RenderMerged = %q, want bg 22 and fg 77", merged)
+	if !strings.Contains(merged, "48;5;22") || !strings.Contains(merged, "38;5;114") {
+		t.Errorf("RenderMerged = %q, want bg 22 and fg 114", merged)
 	}
 }
 

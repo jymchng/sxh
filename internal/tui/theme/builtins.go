@@ -41,11 +41,11 @@ func darkSpecs() [numTokens]Spec {
 	s[ModeManual] = Spec{FG: c(248)}
 	s[ShellBorder] = Spec{FG: c(211)}
 	s[DiffAddedBg] = Spec{BG: c(22)}
-	s[DiffAddedMarker] = Spec{FG: c(77)}
+	s[DiffAddedMarker] = Spec{FG: c(114)} // Claude Code 2.1.358, live: 114 on 22, 174 on 52
 	s[DiffAddedWord] = Spec{BG: c(28)}
 	s[DiffRemovedBg] = Spec{BG: c(52)}
-	s[DiffRemovedMarker] = Spec{FG: c(167)}
-	s[DiffRemovedWord] = Spec{BG: c(88)}
+	s[DiffRemovedMarker] = Spec{FG: c(174)}
+	s[DiffRemovedWord] = Spec{BG: c(52)} // the band's own colour in 256 colours
 	s[DiffContext] = Spec{Faint: true}
 	// The user band: Claude Code draws prompts on rgb(55,55,55) (about
 	// 237); sxh uses a softer 236 with light-grey text (owner: "fade the
@@ -106,8 +106,10 @@ func lightSpecs() [numTokens]Spec {
 	s[AccentShimmer] = Spec{FG: c(172)}
 	s[Text] = Spec{}
 	s[TextStrong] = Spec{FG: c(235)}
-	s[Subtle] = Spec{FG: c(59)}
-	s[Rule] = Spec{FG: c(247)}
+	// Claude Code 2.1.358 on a 256-colour terminal (live): grey text
+	// 240, the prompt's rules 245.
+	s[Subtle] = Spec{FG: c(240)}
+	s[Rule] = Spec{FG: c(245)}
 	s[RuleDashed] = Spec{FG: c(251)}
 	s[Suggestion] = Spec{FG: c(63)}
 	s[Link] = Spec{FG: c(26), Underline: true}
@@ -117,14 +119,14 @@ func lightSpecs() [numTokens]Spec {
 	s[ModeAuto] = Spec{FG: c(94)}
 	s[ModeAcceptEdits] = Spec{FG: c(93)}
 	s[ModePlan] = Spec{FG: c(23)}
-	s[ModeManual] = Spec{FG: c(59)}
+	s[ModeManual] = Spec{FG: c(240)}
 	s[ShellBorder] = Spec{FG: c(162)}
 	s[DiffAddedBg] = Spec{BG: c(194)}
-	s[DiffAddedMarker] = Spec{FG: c(28)}
+	s[DiffAddedMarker] = Spec{FG: c(22)} // Claude Code 2.1.358, live: 22 on 194, 124 on 224
 	s[DiffAddedWord] = Spec{BG: c(157)}
 	s[DiffRemovedBg] = Spec{BG: c(224)}
-	s[DiffRemovedMarker] = Spec{FG: c(160)}
-	s[DiffRemovedWord] = Spec{BG: c(217)}
+	s[DiffRemovedMarker] = Spec{FG: c(124)}
+	s[DiffRemovedWord] = Spec{BG: c(224)}
 	s[DiffContext] = Spec{Faint: true}
 	s[UserMessageBg] = Spec{FG: c(237), BG: c(255)}
 	s[BashMessageBg] = Spec{FG: c(237), BG: c(255)}
@@ -162,7 +164,7 @@ func ansiCode(s *[numTokens]Spec) {
 	s[CodeString] = Spec{FG: ansi.Red}
 	s[CodeNumber] = Spec{FG: ansi.Green}
 	s[CodeBuiltin] = Spec{FG: ansi.Cyan}
-	s[CodeComment] = Spec{FG: ansi.BrightBlack, Italic: true}
+	s[CodeComment] = Spec{FG: ansi.Green} // Claude Code: green, upright (2.1.358, live)
 	s[Heading1] = Spec{Bold: true, Italic: true, Underline: true}
 	s[Heading] = Spec{Bold: true}
 	s[Quote] = Spec{Italic: true}
@@ -174,12 +176,12 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 		s[Error] = Spec{FG: c(208)}
 		s[ShellBorder] = Spec{FG: c(208)}
 		s[Stall] = Spec{FG: c(208)}
-		s[DiffAddedBg] = Spec{BG: c(24)}
-		s[DiffAddedMarker] = Spec{FG: c(75)}
-		s[DiffAddedWord] = Spec{BG: c(31)}
-		s[DiffRemovedBg] = Spec{BG: c(94)}
-		s[DiffRemovedMarker] = Spec{FG: c(214)}
-		s[DiffRemovedWord] = Spec{BG: c(130)}
+		s[DiffAddedBg] = Spec{BG: c(17)} // Claude Code 2.1.358, live: 74 on 17, word 24; removed as dark
+		s[DiffAddedMarker] = Spec{FG: c(74)}
+		s[DiffAddedWord] = Spec{BG: c(24)}
+		s[DiffRemovedBg] = Spec{BG: c(52)}
+		s[DiffRemovedMarker] = Spec{FG: c(174)}
+		s[DiffRemovedWord] = Spec{BG: c(52)}
 		// Claude Code's dark-daltonized agent colours: rgb(255,102,102),
 		// rgb(102,178,255), rgb(102,255,102), rgb(255,255,102),
 		// rgb(178,102,255), rgb(255,178,102), rgb(255,153,204),
@@ -206,12 +208,12 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	s[ModePlan] = Spec{FG: c(23)}
 	s[ShellBorder] = Spec{FG: c(19)}
 	s[Stall] = Spec{FG: c(166)}
-	s[DiffAddedBg] = Spec{BG: c(153)}
-	s[DiffAddedMarker] = Spec{FG: c(25)}
-	s[DiffAddedWord] = Spec{BG: c(117)}
-	s[DiffRemovedBg] = Spec{BG: c(223)}
-	s[DiffRemovedMarker] = Spec{FG: c(166)}
-	s[DiffRemovedWord] = Spec{BG: c(216)}
+	s[DiffAddedBg] = Spec{BG: c(195)} // Claude Code 2.1.358, live: 24 on 195, word 153; removed as light
+	s[DiffAddedMarker] = Spec{FG: c(24)}
+	s[DiffAddedWord] = Spec{BG: c(153)}
+	s[DiffRemovedBg] = Spec{BG: c(224)}
+	s[DiffRemovedMarker] = Spec{FG: c(124)}
+	s[DiffRemovedWord] = Spec{BG: c(224)}
 	// Claude Code's light-daltonized agent colours: rgb(204,0,0),
 	// rgb(0,102,204), rgb(0,204,0), rgb(255,204,0), rgb(128,0,128),
 	// rgb(255,128,0), rgb(255,102,178), rgb(0,178,178).
@@ -237,10 +239,10 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[ModePlan] = Spec{FG: ansi.Cyan}
 	s[ModeManual] = Spec{FG: ansi.BrightBlack}
 	s[ShellBorder] = Spec{FG: ansi.Red}
-	s[DiffAddedMarker] = Spec{FG: ansi.Green}
-	s[DiffAddedWord] = Spec{FG: ansi.Green, Bold: true, Underline: true}
-	s[DiffRemovedMarker] = Spec{FG: ansi.Red}
-	s[DiffRemovedWord] = Spec{FG: ansi.Red, Bold: true, Underline: true}
+	s[DiffAddedMarker] = Spec{FG: ansi.BrightGreen} // Claude Code 2.1.358, live: 92 and 91, no band, no word emphasis
+	s[DiffAddedWord] = Spec{}
+	s[DiffRemovedMarker] = Spec{FG: ansi.BrightRed}
+	s[DiffRemovedWord] = Spec{}
 	s[DiffContext] = Spec{Faint: true}
 	// The user band in 16 colours (TERM=xterm, PuTTY, many SSH clients):
 	// bright black is the one grey both dark palettes draw distinct from

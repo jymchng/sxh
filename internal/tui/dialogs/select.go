@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -21,6 +22,9 @@ type Option struct {
 	// Bold is a part of Label drawn bold (Claude Code's "Yes, and switch
 	// to <bold mode name> for this session").
 	Bold string
+	// Bolds are further parts of Label drawn bold: the command, folder or
+	// host a "don't ask again" answer names, and "(shift+tab)".
+	Bolds []string
 }
 
 // Select is a numbered option list (design §2.4: `❯ 1. Yes`). It is a
@@ -281,9 +285,10 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			case focused:
 				tok, plain = theme.Suggestion, false
 			}
-			styled = boldPart(th, !plain, tok, l, o.Bold)
+			bolds := append([]string{o.Bold}, o.Bolds...)
+			styled = boldPart(th, !plain, tok, l, bolds...)
 			if k := detailFrom(li); k >= 0 && k < len(l) {
-				styled = boldPart(th, !plain, tok, l[:k], o.Bold) + th.Render(theme.Subtle, l[k:])
+				styled = boldPart(th, !plain, tok, l[:k], bolds...) + th.Render(theme.Subtle, l[k:])
 			}
 			if placeholder {
 				// The typed part keeps the option's colour; the
@@ -344,9 +349,12 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 }
 
 // boldPart renders l in tok (plain when styled is false) with the first
-// occurrence of bold drawn bold.
-func boldPart(th *theme.Theme, styled bool, tok theme.Token, l, bold string) string {
+// occurrence of each of bolds drawn bold.
+func boldPart(th *theme.Theme, styled bool, tok theme.Token, l string, bolds ...string) string {
 	render := func(t string, b bool) string {
+		if t == "" {
+			return ""
+		}
 		sp := theme.Spec{}
 		if styled {
 			sp = th.Spec(tok)
@@ -356,12 +364,40 @@ func boldPart(th *theme.Theme, styled bool, tok theme.Token, l, bold string) str
 		}
 		return sp.Render(t)
 	}
-	i := -1
-	if bold != "" {
-		i = strings.Index(l, bold)
+	// The bold ranges of l, in order, without overlap.
+	var ranges [][2]int
+	for _, b := range bolds {
+		if b == "" {
+			continue
+		}
+		from := 0
+		for {
+			i := strings.Index(l[from:], b)
+			if i < 0 {
+				break
+			}
+			lo, hi := from+i, from+i+len(b)
+			free := true
+			for _, r := range ranges {
+				if lo < r[1] && r[0] < hi {
+					free = false
+				}
+			}
+			if free {
+				ranges = append(ranges, [2]int{lo, hi})
+				break
+			}
+			from = hi
+		}
 	}
-	if i < 0 {
-		return render(l, false)
+	sort.Slice(ranges, func(i, j int) bool { return ranges[i][0] < ranges[j][0] })
+	var b strings.Builder
+	pos := 0
+	for _, r := range ranges {
+		b.WriteString(render(l[pos:r[0]], false))
+		b.WriteString(render(l[r[0]:r[1]], true))
+		pos = r[1]
 	}
-	return render(l[:i], false) + render(bold, true) + render(l[i+len(bold):], false)
+	b.WriteString(render(l[pos:], false))
+	return b.String()
 }

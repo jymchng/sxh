@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.123
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/xxxxxxxxx/.cache/sxh-own122-composer/runs/w2/cc/ws
+
+
+❯ /clear
+
+❯ hello there
+
+● Done.
+
+✻ VERB for Ns · done TIME
+
+❯ kbslow
+
+  No result recorded for 1 call
+  ⎿  $ sleep 20; echo slept
+  ⎿  Interrupted · What should sxh do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,29 +1,29 @@
 \e[38;5;252;48;5;235m❯ add mod() after mul and create scratch.txt                                                                            \e[m
 
 \e[38;5;114m●\e[m \e[1mUpdate\e[m(calc.py)
-  \e[38;5;248m⎿\e[m  Added 4 lines
-      \e[2m1  \e[m    \e[94mreturn\e[m a * b
-      \e[2m2\e[m
-      \e[2m3\e[m
-      \e[38;5;77;48;5;22m4 +\e[m\e[94;48;5;22mdef\e[m\e[48;5;22m \e[m\e[33;48;5;22mmod\e[m\e[48;5;22m(a, b):\e[m
-      \e[38;5;77;48;5;22m5 +\e[m\e[48;5;22m    \e[m\e[94;48;5;22mreturn\e[m\e[48;5;22m a % b\e[m
-      \e[38;5;77;48;5;22m6 +\e[m
-      \e[38;5;77;48;5;22m7 +\e[m
-      \e[2m8  \e[m\e[94mdef\e[m \e[33mdiv\e[m(a, b):
-      \e[2m9  \e[m    \e[94mif\e[m b == \e[32m0\e[m:
+  \e[38;5;248m⎿\e[m  Added \e[1m4\e[m lines
+     \e[2m 1  \e[m    \e[38;5;204mreturn\e[m a * b
+     \e[2m 2\e[m
+     \e[2m 3\e[m
+     \e[38;5;114;48;5;22m 4 +\e[m\e[38;5;81;48;5;22mdef\e[m\e[38;5;231;48;5;22m \e[m\e[38;5;148;48;5;22mmod\e[m\e[38;5;231;48;5;22m(\e[m\e[38;5;223;48;5;22ma, b\e[m\e[38;5;231;48;5;22m):                                                                                          \e[m
+     \e[38;5;114;48;5;22m 5 +\e[m\e[38;5;231;48;5;22m    \e[m\e[38;5;218;48;5;22mreturn\e[m\e[38;5;231;48;5;22m a % b                                                                                        \e[m
+     \e[38;5;114;48;5;22m 6 +\e[m\e[38;5;231;48;5;22m                                                                                                        \e[m
+     \e[38;5;114;48;5;22m 7 +\e[m\e[38;5;231;48;5;22m                                                                                                        \e[m
+     \e[2m 8  \e[m\e[38;5;81mdef\e[m \e[38;5;148mdiv\e[m(\e[38;5;208ma, b\e[m):
+     \e[2m 9  \e[m    \e[38;5;204mif\e[m b == \e[38;5;141m0\e[m:
 
 \e[38;5;114m●\e[m \e[1mUpdate\e[m(README.md)
-  \e[38;5;248m⎿\e[m  Added 1 line, removed 1 line
-      \e[38;5;167;48;5;52m1 -\e[m\e[48;5;52m# toybox\e[m
-      \e[38;5;77;48;5;22m1 +\e[m\e[48;5;22m# toybox\e[m\e[48;5;28m demo\e[m
-      \e[2m2\e[m
-      \e[2m3  \e[mA tiny sandbox project.
+  \e[38;5;248m⎿\e[m  Added \e[1m1\e[m line, removed \e[1m1\e[m line
+     \e[38;5;174;48;5;52m 1 -\e[m\e[38;5;231;48;5;52m# toybox                                                                                                \e[m
+     \e[38;5;114;48;5;22m 1 +\e[m\e[38;5;231;48;5;22m# toybox\e[m\e[38;5;231;48;5;28m demo\e[m\e[38;5;231;48;5;22m                                                                                           \e[m
+     \e[2m 2\e[m
+     \e[2m 3  \e[mA tiny sandbox project.
 
 \e[38;5;114m●\e[m \e[1mWrite\e[m(scratch.txt)
-  \e[38;5;248m⎿\e[m  Wrote 3 lines to scratch.txt
-      \e[38;5;248m1\e[m Placeholder line one.
-      \e[38;5;248m2\e[m Placeholder line two.
-      \e[38;5;248m3\e[m Placeholder line three.
+  \e[38;5;248m⎿\e[m  Wrote \e[1m3\e[m lines to \e[1mscratch.txt\e[m
+     \e[2m 1 \e[mPlaceholder line one.
+     \e[2m 2 \e[mPlaceholder line two.
+     \e[2m 3 \e[mPlaceholder line three.
 
 \e[38;5;231m●\e[m I added \e[38;5;153mmod(a, b)\e[m after \e[38;5;153mmul\e[m and created scratch.txt.
 

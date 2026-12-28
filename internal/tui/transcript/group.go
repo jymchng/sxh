@@ -698,7 +698,8 @@ func (g groupState) parts() []groupPart {
 		case g.thinking:
 			ps = append(ps, groupPart{verb: "thinking for " + anim.FormatElapsed(g.thought.Truncate(time.Second)), count: -1})
 		case g.thought > 0:
-			ps = append(ps, groupPart{verb: "thought for " + anim.FormatElapsed(max(g.thought, time.Second).Truncate(time.Second)), count: -1})
+			// The time is bold (live 2.1.358: "Thought for" dim, "1s" dim and bold).
+			ps = append(ps, groupPart{verb: "thought for", count: -1, bold: anim.FormatElapsed(max(g.thought, time.Second).Truncate(time.Second))})
 		default:
 			ps = append(ps, groupPart{verb: "thought", count: -1})
 		}

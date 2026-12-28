@@ -8,6 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // The edit/create subject of a permission prompt (captures tui/13, tui/14,
@@ -194,7 +195,11 @@ func (sp spec) diffRows(hunks []paneHunk) []paneDiffRow {
 func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	var out []string
 	var rows []paneDiffRow
-	if sp.create {
+	// A Write over an existing file is the diff against it (Claude Code
+	// 2.1.358, live: "Overwrite file", the diff one column in, "Do you
+	// want to overwrite a.txt?"); the daemon sends the hunks.
+	over := sp.create && len(hunks) > 0
+	if sp.create && !over {
 		for i, l := range splitKeep(sp.new) {
 			rows = append(rows, paneDiffRow{kind: ' ', n: i + 1, text: l})
 		}
@@ -206,6 +211,22 @@ func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 		maxN = max(maxN, r.n)
 	}
 	digits := len(fmt.Sprint(maxN))
+	// The rows as the conversation draws a diff (Claude Code 2.1.358,
+	// live): the same gutter, bands, syntax colours and word emphasis;
+	// a new file's lines one column in, without a marker.
+	drawn := make([]transcript.DiffRow, len(rows))
+	for i, r := range rows {
+		kind := r.kind
+		if sp.create && !over {
+			kind = 0
+		}
+		drawn[i] = transcript.DiffRow{Kind: kind, N: r.n, Text: term.Sanitize(transcript.LeadingTabs(r.text), term.ToolOutput)}
+	}
+	indent := 0
+	if sp.create {
+		indent = 1
+	}
+	lines := transcript.DiffRowLines(th, sp.path, drawn, digits, indent, max1(w-indent))
 	for i, r := range rows {
 		if i == maxPaneDiffRows {
 			out = append(out, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(rows)-maxPaneDiffRows)))
@@ -215,33 +236,7 @@ func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 			out = append(out, " "+th.Render(theme.Subtle, strings.Repeat(" ", max(digits-3, 0))+"..."))
 			continue
 		}
-		var prefix string
-		if sp.create {
-			prefix = fmt.Sprintf("  %*d ", digits, r.n)
-		} else {
-			prefix = fmt.Sprintf(" %*d %c", digits, r.n, r.kind)
-		}
-		text := term.Sanitize(r.text, term.ToolOutput)
-		avail := max1(w - term.Width(prefix))
-		lines := term.Wrap(text, avail)
-		if len(lines) == 0 {
-			lines = []string{""}
-		}
-		for li, l := range lines {
-			p := prefix
-			if li > 0 {
-				p = strings.Repeat(" ", term.Width(prefix))
-			}
-			row := p + l
-			switch r.kind {
-			case '-':
-				out = append(out, th.RenderMerged(term.PadRight(row, w), theme.DiffRemovedBg))
-			case '+':
-				out = append(out, th.RenderMerged(term.PadRight(row, w), theme.DiffAddedBg))
-			default:
-				out = append(out, row)
-			}
-		}
+		out = append(out, lines[i]...)
 	}
 	return out
 }

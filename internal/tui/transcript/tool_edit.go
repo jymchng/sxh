@@ -118,9 +118,23 @@ func editDiff(hunks []editHunk) (groups []diffGroup, added, removed int) {
 func sanitizeLines(ls []string) []string {
 	out := make([]string, len(ls))
 	for i, l := range ls {
-		out[i] = strings.TrimRight(term.Sanitize(l, term.Prose), "\n")
+		out[i] = strings.TrimRight(term.Sanitize(LeadingTabs(l), term.Prose), "\n")
 	}
 	return out
+}
+
+// LeadingTabs draws the tabs a line of a file starts with as two spaces
+// each, as Claude Code 2.1.358 does in the diff of an Edit and the lines
+// of a Write (live: a Go file's body is two columns in).
+func LeadingTabs(l string) string {
+	n := 0
+	for n < len(l) && l[n] == '\t' {
+		n++
+	}
+	if n == 0 {
+		return l
+	}
+	return strings.Repeat("  ", n) + l[n:]
 }
 
 // contextGroups keeps the changed lines of ops and up to n unchanged lines
@@ -159,23 +173,35 @@ func contextGroups(ops []diffOp, n int) [][]diffOp {
 
 func editBody(call, result *state.Item, c RenderCtx) []string {
 	groups, added, removed := editDiff(editHunksFor(call, result, c))
-	var parts []string
+	out := fitLines(resultBlock(wrapSpans(diffSummary(added, removed), c.W-ResultIndent, c.W-ResultIndent), c), c.W)
+	return append(out, diffGroupRows(groups, editLang(call, c), c)...)
+}
+
+// diffSummary is "Added 7 lines, removed 3 lines", the counts in bold
+// (Claude Code 2.1.358, live).
+func diffSummary(added, removed int) []span {
+	bold := theme.Spec{Bold: true}
+	lines := func(n int) string {
+		if n == 1 {
+			return " line"
+		}
+		return " lines"
+	}
+	var out []span
 	if added > 0 {
-		parts = append(parts, "Added "+plural(added, "line"))
+		out = append(out, plainSpan("Added "), span{text: itoa(added), sp: bold}, plainSpan(lines(added)))
 	}
 	if removed > 0 {
-		p := "removed " + plural(removed, "line")
-		if len(parts) == 0 {
-			p = "Removed " + plural(removed, "line")
+		verb := "Removed "
+		if len(out) > 0 {
+			verb = ", removed "
 		}
-		parts = append(parts, p)
+		out = append(out, plainSpan(verb), span{text: itoa(removed), sp: bold}, plainSpan(lines(removed)))
 	}
-	head := strings.Join(parts, ", ")
-	if head == "" {
-		head = "No changes"
+	if len(out) == 0 {
+		return []span{plainSpan("No changes")}
 	}
-	out := fitLines(resultBlock(wrapSpans([]span{plainSpan(head)}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
-	return append(out, diffGroupRows(groups, editLang(call, c), c)...)
+	return out
 }
 
 // editLang is the syntax language of an edit's diff rows: the edited
@@ -273,36 +299,9 @@ func (g diffGroup) lineNumber(op diffOp) int {
 	return g.newStart + op.newN
 }
 
-// diffRows renders one diff line: "      16 +text" on the added or removed
-// band. As in Claude Code 2.1.339 the code of an added or context line
-// is syntax-highlighted by the file's language (code, its highlighted
-// spans; nil: plain) and an added line's changed words stand on the
-// brighter band; a removed line is plain text on its band.
+// diffRows renders one diff line (diffcolor.go).
 func diffRows(op diffOp, n, digits int, code []span, c RenderCtx) []string {
-	th := c.O.Theme
-	var band, mark, word theme.Spec
-	switch op.kind {
-	case '+':
-		band, mark, word = th.Spec(theme.DiffAddedBg), th.Spec(theme.DiffAddedMarker), th.Spec(theme.DiffAddedWord)
-	case '-':
-		band, mark = th.Spec(theme.DiffRemovedBg), th.Spec(theme.DiffRemovedMarker)
-	default:
-		mark = th.Spec(theme.DiffContext)
-	}
-	prefix := sline{
-		indentSpan(numberIndent),
-		{text: term.PadLeft(itoa(n), digits) + " " + string(op.kind), sp: mark},
-	}
-	text := []span{plainSpan(op.text)}
-	if op.kind != '-' {
-		if code != nil {
-			text = code
-		}
-		if op.kind == '+' {
-			text = overlaySpans(text, op.words, word)
-		}
-	}
-	return numberedRows(prefix, text, band, c)
+	return diffLine(op.kind, n, digits, op.text, code, op.words, c)
 }
 
 // diffCodeSpans is one line of code highlighted for a diff row: lang is
@@ -314,9 +313,10 @@ func diffCodeSpans(line, lang string, th *theme.Theme) []span {
 	return lineSpans(line, diffLexerName(lang), th)
 }
 
-// overlaySpans merges sp into the byte ranges of the spans' text (the
-// changed words of an added line keep their syntax colour).
-func overlaySpans(spans []span, ranges [][2]int, sp theme.Spec) []span {
+// overlaySpans merges sp into the byte ranges of the spans' text: the
+// changed words of a line. With replace the range takes sp's colours
+// alone; otherwise it keeps its syntax colour over sp's background.
+func overlaySpans(spans []span, ranges [][2]int, sp theme.Spec, replace bool) []span {
 	if len(ranges) == 0 {
 		return spans
 	}
@@ -334,7 +334,11 @@ func overlaySpans(spans []span, ranges [][2]int, sp theme.Spec) []span {
 			if lo > cur {
 				out = append(out, span{text: s.text[cur-start : lo-start], sp: s.sp, link: s.link})
 			}
-			out = append(out, span{text: s.text[lo-start : hi-start], sp: s.sp.Merge(sp), link: s.link})
+			merged := s.sp.Merge(sp)
+			if replace {
+				merged = sp
+			}
+			out = append(out, span{text: s.text[lo-start : hi-start], sp: merged, link: s.link})
 			cur = hi
 		}
 		if cur < end {

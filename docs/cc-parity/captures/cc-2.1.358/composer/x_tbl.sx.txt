@@ -1,0 +1,30 @@
+  ├──────┼───────┤
+  │ a    │     1 │
+  ├──────┼───────┤
+  │ bb   │    22 │
+  └──────┴───────┘
+
+  Wide table:
+
+  Column one: some fairly long cell content here
+  Column two: another fairly long cell content here
+  Column three: third cell with quite a lot of text in it
+  Column four: fourth cell also long enough to matter
+  Column five: fifth cell is long too, yes
+  Column six: sixth and last cell
+  ────────────────────────────────────────
+  Column one: short
+  Column two: short
+  Column three: short
+  Column four: short
+  Column five: short
+  Column six: short
+
+  After.
+
+✻ VERB for Ns · done TIME
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

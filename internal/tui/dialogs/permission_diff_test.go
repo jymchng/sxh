@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 func diffKinds(rows []paneDiffRow) string {
@@ -125,5 +126,88 @@ func TestPermissionEditPromptUsesPreviewHunks(t *testing.T) {
 	}
 	for _, w := range []int{40, 60, 80} {
 		checkWidth(t, p.View(e, w, 40), w)
+	}
+}
+
+// The prompt of an Edit as Claude Code 2.1.358 draws it (live): the
+// title bold in the dialog's colour, the path grey, the diff rows in the
+// conversation's colours with bands that end at the text, the file name
+// of the question bold.
+func TestPromptDiffAs358(t *testing.T) {
+	s := session(t, "Edit", map[string]any{"path": "a.txt", "old_string": "line two", "new_string": "line two with more words"}, nil)
+	e := env(s)
+	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
+	raw := strings.Join(p.View(e, 80, 40), "\n")
+	for _, want := range []string{
+		"\x1b[1;38;5;153mEdit file\x1b[m",
+		"\x1b[38;5;248ma.txt\x1b[m",
+		"\x1b[38;5;174;48;5;52m 1 -\x1b[m\x1b[38;5;231;48;5;52mline two\x1b[m\n",
+		"\x1b[38;5;114;48;5;22m 1 +\x1b[m\x1b[38;5;231;48;5;22mline two with more words\x1b[m\n",
+		"Do you want to make this edit to \x1b[1ma.txt\x1b[m?",
+	} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("no %q in:\n%q", want, raw)
+		}
+	}
+}
+
+// The values an answer names are bold.
+func TestLabelBolds(t *testing.T) {
+	for label, want := range map[string][]string{
+		"Yes, and don't ask again for cp a.txt b.txt and touch c.txt commands in /w/p": {"cp a.txt b.txt", "touch c.txt", "/w/p"},
+		"Yes, and don't ask again for example.com":                                     {"example.com"},
+		"Yes, and always allow access to /tmp/x from this project":                     {"/tmp/x"},
+		"Yes, allow reading from /etc during this session":                             {"/etc"},
+		"Yes, and always allow access to /tmp for this session (shift+tab)":            {"(shift+tab)", "/tmp"},
+		"Yes, and don't ask again for this tool in this project":                       nil,
+		"Yes": nil,
+	} {
+		if got := labelBolds(label); strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("%q: bold %q, want %q", label, got, want)
+		}
+	}
+	th := theme.Default()
+	got := boldPart(th, false, theme.Text, "for cp a and touch c commands in /w", "cp a", "touch c", "/w")
+	if want := "for \x1b[1mcp a\x1b[m and \x1b[1mtouch c\x1b[m commands in \x1b[1m/w\x1b[m"; got != want {
+		t.Errorf("boldPart = %q, want %q", got, want)
+	}
+}
+
+// A Read's prompt: "Read(/etc/hostname)" between the rules, no path line.
+func TestReadPromptBody(t *testing.T) {
+	s := session(t, "Read", map[string]any{"file_path": "/etc/hostname"}, nil)
+	e := env(s)
+	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
+	got := plain(p.View(e, 80, 40))
+	if !strings.Contains(got, "\n Read(/etc/hostname)\n") || strings.Contains(got, "file_path") {
+		t.Errorf("read prompt:\n%s", got)
+	}
+}
+
+// A Write over an existing file (the daemon's preview carries hunks):
+// the diff one column in and "Do you want to overwrite a.txt?".
+func TestPermissionOverwritePrompt(t *testing.T) {
+	args := map[string]any{"path": "a.txt", "content": "one\n2\n"}
+	raw, _ := json.Marshal(map[string]any{"call_id": "c1", "name": "Write", "arguments": args})
+	s := state.New()
+	s.Load(state.Snapshot{
+		Session: state.SessionInfo{ID: "ses-1"},
+		Items:   []state.Item{{ID: "it-1", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall, Content: raw, Seq: 1}},
+		Turns:   []state.Turn{{ID: "turn-1", Status: state.TurnWaitingForApproval}},
+		Approvals: []state.Approval{{ID: "ap-1", TurnID: "turn-1", Tool: "Write", CallID: "c1", State: state.ApprovalPending,
+			ExpiresAt: now.Add(10 * time.Minute)}},
+	})
+	e := env(s)
+	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
+	if got := plain(p.View(e, 80, 40)); !strings.Contains(got, "  1 one\n  2 2\n") || !strings.Contains(got, "Do you want to create a.txt?") {
+		t.Fatalf("new file prompt:\n%s", got)
+	}
+	payload, _ := json.Marshal(map[string]any{"turn_id": "turn-1", "call_id": "c1", "tool": "Write", "preview": map[string]any{
+		"edit": map[string]any{"path": "a.txt", "replacements": 1, "hunks": []map[string]any{
+			{"old_start": 1, "new_start": 1, "old_lines": []string{"one", "two"}, "new_lines": []string{"one", "2"}}}}}})
+	s.Apply(state.Event{Envelope: events.Envelope{Type: "tool.preview", Payload: payload}})
+	got := plain(p.View(e, 80, 40))
+	if !strings.Contains(got, "  1  one\n  2 -two\n  2 +2\n") || !strings.Contains(got, "Do you want to overwrite a.txt?") {
+		t.Fatalf("overwrite prompt:\n%s", got)
 	}
 }
