@@ -7859,7 +7859,7 @@
     "impl": "internal/application/workflows.go, workflows_agents.go, structured.go; internal/workflow/runtime.go",
     "notes": "Workflow notices name the tools their agents used, schema error paths, an unusable schema, the timeout text and the stack, saved workflows in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Second round, automation\"); OWN-122",
     "status": "done",
-    "tests": "internal/application: TestWorkflowSchemaProblem, TestSchemaErrorPaths; internal/workflow: TestErrorStackAsClaudeCode, TestSyncTimeout; tests/parity: TestTold/auto-workflow-runs"
+    "tests": "internal/application: TestWorkflowSchemaProblem, TestSchemaErrorPaths; internal/workflow: TestErrorStackAsClaudeCode, TestSyncTimeout"
   },
   "BG-37": {
     "impl": "internal/procs/monitor.go; internal/tools/builtin/cron.go, tasklist.go, worktree_session.go; internal/tasks/store.go; internal/application/worktree_session.go, tasklist.go, notices.go; internal/workspace/git.go",

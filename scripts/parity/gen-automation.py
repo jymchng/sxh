@@ -178,6 +178,9 @@ scenario("auto-agent-runs", "Subagents in the background, in parallel, nested an
     kid("zarkid nest outer", call("Agent", {"description": "inner", "prompt": "zarkid nest inner", "run_in_background": False}), step=0),
     kid("zarkid nest outer", text("outer saw the inner")),
     kid("zarkid nest inner", text("inner report")),
+    # The background report stays under the 100,000 characters from which a
+    # notice is cut: where the cut falls depends on the length of the ids.
+    kid("zarkid longbg", {"content": [{"type": "text", "text": "Long line of the report 0123456789.\n", "repeat": 2000}]}),
     kid("zarkid long", {"content": [{"type": "text", "text": "Long line of the report 0123456789.\n", "repeat": 6000}]}),
     kid("zarkid tooluser", call("Bash", {"command": "echo kid-ran", "description": "e"}), step=0),
     kid("zarkid", text("kid report")),
@@ -249,7 +252,7 @@ for w in [
     wfsteps += [w, WAIT(3)]
 scenario("auto-workflow-runs", "Workflows that run: agents, parallel, pipeline, phases, schema, errors, saved ones", "zwr go", seq("zwr go", wfsteps, wfkids),
          files={".claude/workflows/zsaved.js": saved, ".sxh/workflows/zsaved.js": saved, "zfile.js": M + "return 'from a file ' + (await agent('zwfkid file'))\n"},
-         args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=400)
+         args=["--allowedTools", "Bash,Read,Agent,Workflow"], timeout=400, probe=True)
 scenario("auto-workflow-odd", "Workflows: a script that never returns, a failing agent, what was spent", "zwo go", seq("zwo go", [
     WF(script=M + "return {s: budget.spent()}\n"), WAIT(3),
     WF(script=M + "const r = await agent('zwfkid fail')\nreturn {r}\n"), WAIT(6),
