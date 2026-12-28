@@ -47,7 +47,9 @@ func TestMCPResultImages(t *testing.T) {
 	if p := withMCPImages(cut, res.Output, "im", "").Parts; len(p) != 3 || p[0].Text != "cut" || p[1].Type != tools.PartImage {
 		t.Errorf("after the limit: %+v", p)
 	}
-	if p := callResult("im", "pic", mcp.CallResult{Content: []mcp.Content{{Type: "text", Text: "x"}}}, nil).Parts; p != nil {
+	// Text alone is its text blocks (Claude Code 2.1.358, live:
+	// TestCallResult358).
+	if p := callResult("im", "pic", mcp.CallResult{Content: []mcp.Content{{Type: "text", Text: "x"}}}, nil).Parts; len(p) != 1 || p[0].Type != tools.PartText || p[0].Text != "x" {
 		t.Errorf("text only: %+v", p)
 	}
 }

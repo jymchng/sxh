@@ -1,0 +1,50 @@
+mcp__srv__echo {"text": "hello"}  
+    [{"type": "text", "text": "echo: hello"}]
+mcp__srv__add {"a": 2, "b": 3}  
+    [{"type": "text", "text": "5"}]
+mcp__srv__image {}  
+    [{"type": "text", "text": "[Image could not be processed: Unable to resize image — the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy.]"}, {"type": "text", "text": "[Image source: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/67735bea-be1e-47da-83aa-6d769e56e172/tool-results/mcp-srv-blob-1798480343831-5z11tz.png]"}]
+mcp__srv__fail {} |err 
+    "it failed on purpose\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{}}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__srv__fail\" to load the tool, then call it again."
+mcp__srv__boom {} |err 
+    "boom happened"
+mcp__srv__long {"n": 120000}  
+    "Error: result (120,000 characters across 1 line) exceeds maximum allowed tokens. Output has been saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/b755f163-2364-49e5-950a-73e6a828b4cb/tool-results/mcp-srv-long-agmkzitrxydb.txt.\nFormat: Plain text\nSearch within the file for specific content, and use jq if the content is JSON.\nREQUIREMENTS FOR SUMMARIZATION/ANALYSIS/REVIEW:\n- You MUST read the content from the file at /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/b755f163-2364-49e5-950a-73e6a828b4cb/tool-results/mcp-srv-long-agmkzitrxydb.txt in sequential chunks until 100% of the content has been read.\n- Note: this file's lines are too long for Read's offset/limit chunking. If a shell tool is available, slice by character range (e.g. python read()[A:B], dd, or cut -c) instead.\n- If you receive truncation warnings when reading the file, reduce the chunk size until you have read 100% of the content without truncation.\n- Before producing ANY summary or analysis, you MUST explicitly describe what portion of the content you have read. ***If you did not read the entire content, you MUST explicitly state this.***\n- If after a few attempts you cannot read the file (file not found, lines too long for Read's offset/limit, no shell access), STOP retrying. Summarize what you were able to read, explicitly state which portion you could not read and why, and proceed.\n"
+mcp__srv__progress {}  
+    [{"type": "text", "text": "progress done (token given)"}]
+mcp__srv__ask {}  
+    [{"type": "text", "text": "elicitation answer: {\"action\": \"cancel\"}"}]
+mcp__srv__grow {}  
+    [{"type": "text", "text": "grown"}]
+mcp__srv__late {}  
+    [{"type": "text", "text": "late answer"}]
+mcp__srv__mixed {}  
+    [{"type": "text", "text": "first"}, {"type": "text", "text": "[Image could not be processed: Unable to resize image — the file is incomplete, damaged or 0 pixels wide or high. If it is still being written, read it again later. If not, get a new copy.]"}, {"type": "text", "text": "[Image source: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/7f9c7f02-54d0-4bbb-b36b-78124a32e996/tool-results/mcp-srv-blob-1798480388530-k4ld46.png]"}, {"type": "text", "text": "[Resource from srv at mem://note] embedded text"}, {"type": "text", "text": "[Resource link: linked] mem://linked (A link)"}, {"type": "text", "text": "last"}]
+mcp__srv__structured {}  
+    "{\"n\":7}"
+mcp__srv__empty {}  
+    "(mcp__srv__empty completed with no output)"
+mcp__srv__odd_name_with_chars {}  
+    [{"type": "text", "text": "odd ok"}]
+mcp__srv__crash {} |err 
+    "Connection closed"
+mcp__srv__echo {"text": "after crash"}  
+    [{"type": "text", "text": "echo: after crash"}]
+mcp__srv__echo {"wrong": 1}  
+    [{"type": "text", "text": "echo: None"}]
+mcp__srv__nosuch {} |err 
+    "<tool_use_error>Error: No such tool available: mcp__srv__nosuch</tool_use_error>"
+ListMcpResourcesTool {}  
+    "[{\"name\":\"note\",\"title\":\"A Note\",\"uri\":\"mem://note\",\"description\":\"A text note\",\"mimeType\":\"text/plain\",\"server\":\"srv\"},{\"name\":\"pic\",\"uri\":\"mem://pic\",\"mimeType\":\"image/png\",\"server\":\"srv\"},{\"name\":\"note\",\"title\":\"A Note\",\"uri\":\"mem://note\",\"description\":\"A text note\",\"mimeType\":\"text/plain\",\"server\":\"web\"},{\"name\":\"pic\",\"uri\":\"mem://pic\",\"mimeType\":\"image/png\",\"server\":\"web\"}]"
+ReadMcpResourceTool {"server": "srv", "uri": "mem://note"}  
+    "{\"contents\":[{\"uri\":\"mem://note\",\"mimeType\":\"text/plain\",\"text\":\"the note text\"}]}"
+ReadMcpResourceTool {"server": "srv", "uri": "mem://pic"}  
+    "{\"contents\":[{\"uri\":\"mem://pic\",\"mimeType\":\"image/png\",\"blobSavedTo\":\"/home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png\",\"text\":\"[Resource from srv at mem://pic] Binary content (image/png, 68 bytes) saved to /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/projects/-home-user-tmp-parity-ext-area1-rt-mc1-w/034e93fc-db11-468e-a5be-c1e7dd2cfd5b/tool-results/mcp-resource-gmyjghorulcn.png\"}]}"
+ReadMcpResourceTool {"server": "srv", "uri": "mem://none"} |err 
+    "Resource not found: mem://none"
+ReadMcpResourceTool {"server": "nosrv", "uri": "mem://note"} |err 
+    "Server \"nosrv\" not found. Available servers: srv, web"
+mcp__web__echo {"text": "over http"}  
+    [{"type": "text", "text": "echo: over http"}]
+mcp__srv__destroy {}  
+    [{"type": "text", "text": "destroyed"}]

@@ -241,13 +241,31 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 }
 
 func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
-	if sess == nil || !strings.Contains(tr.Input, "@") {
+	return s.mentionReadsIn(ctx, sess, tr, tr.Input)
+}
+
+// commandMentionReads reads what the "@" mentions of a command's
+// expanded prompt name: a skill or command file's own "@path", and one
+// among its arguments (Claude Code 2.1.358, live: capture
+// cc-2.1.358/extensions-runtime, case sk1).
+func (s *Services) commandMentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) map[string]any {
+	r := s.mentionReadsIn(ctx, sess, tr, tr.Metadata[turn.MetaCommandPrompt])
+	if r == nil {
+		return nil
+	}
+	extra := map[string]any{}
+	r.store(extra)
+	return extra
+}
+
+func (s *Services) mentionReadsIn(ctx context.Context, sess *session.Session, tr *turn.Turn, input string) *mentionRead {
+	if sess == nil || !strings.Contains(input, "@") {
 		return nil
 	}
 	if src := tr.Metadata[turn.MetaSource]; src != "" && src != "user" {
 		return nil // a notice, a wake: not typed by the user
 	}
-	names := parseMentions(tr.Input)
+	names := parseMentions(input)
 	if len(names) == 0 {
 		return nil
 	}

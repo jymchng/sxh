@@ -1,0 +1,123 @@
+$ claude -p hi stream-json
+slash_commands ["uskill", "badname", "colon", "emptyfm", "forked", "heading", "listdesc", "multi", "named", "nomodel", "pskill", "unclosed", "UPPER", "zfirst", "pc", "compact", "clear", "goal", "usage", "code-review", "context", "loop", "reload-skills", "deep-research", "dataviz", "update-config", "verify", "debug", "simplify", "batch", "fewer-permission-prompts", "doctor", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring", "agents", "auto-mode-setup", "autocompact", "color", "config", "output-style", "effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec", "reload-plugins", "rename", "security-review", "insights", "recap", "list-agents", "team-onboarding"]
+skills ["uskill", "badname", "colon", "forked", "multi", "named", "nomodel", "pskill", "UPPER", "zfirst", "deep-research", "dataviz", "update-config", "verify", "debug", "code-review", "simplify", "batch", "fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring"]
+agents ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"]
+plugins [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-flag-gate", "path": "builtin", "source": "cc-plugin-flag-gate@builtin"}, {"name": "cc-plugin-flag", "path": "builtin", "source": "cc-plugin-flag@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}]
+tools ["Task", "Bash", "CronCreate", "CronDelete", "CronList", "Edit", "EnterWorktree", "ExitWorktree", "ListAgents", "Monitor", "NotebookEdit", "Read", "ReportFindings", "ScheduleWakeup", "SendMessage", "Skill", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "Workflow", "Write"]
+mcp_servers []
+output_style "default"
+$ claude -p hi stream-json --plugin-dir
+slash_commands ["uskill", "badname", "colon", "emptyfm", "forked", "heading", "listdesc", "multi", "named", "nomodel", "pskill", "unclosed", "UPPER", "zfirst", "pc", "compact", "plug:pcmd", "plug:folder", "plug:psk", "clear", "goal", "usage", "code-review", "context", "loop", "reload-skills", "deep-research", "dataviz", "update-config", "verify", "debug", "simplify", "batch", "fewer-permission-prompts", "doctor", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring", "agents", "auto-mode-setup", "autocompact", "color", "config", "output-style", "effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec", "reload-plugins", "rename", "security-review", "insights", "recap", "list-agents", "team-onboarding"]
+skills ["uskill", "badname", "colon", "forked", "multi", "named", "nomodel", "pskill", "UPPER", "zfirst", "deep-research", "plug:folder", "plug:psk", "dataviz", "update-config", "verify", "debug", "code-review", "simplify", "batch", "fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring"]
+agents ["claude", "Explore", "general-purpose", "Plan", "plug:pagent", "statusline-setup"]
+plugins [{"name": "plug", "path": "/home/user/tmp/parity-ext-area1/rt/sk2/w/plug", "source": "plug@inline", "version": "0.0.1"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-flag-gate", "path": "builtin", "source": "cc-plugin-flag-gate@builtin"}, {"name": "cc-plugin-flag", "path": "builtin", "source": "cc-plugin-flag@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}]
+tools ["Task", "Bash", "CronCreate", "CronDelete", "CronList", "Edit", "EnterWorktree", "ExitWorktree", "ListAgents", "Monitor", "NotebookEdit", "Read", "ReportFindings", "ScheduleWakeup", "SendMessage", "Skill", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "Workflow", "Write", "mcp__plugin_plug_psrv__add", "mcp__plugin_plug_psrv__ask", "mcp__plugin_plug_psrv__boom", "mcp__plugin_plug_psrv__crash", "mcp__plugin_plug_psrv__destroy", "mcp__plugin_plug_psrv__echo", "mcp__plugin_plug_psrv__empty", "mcp__plugin_plug_psrv__fail", "mcp__plugin_plug_psrv__grow", "mcp__plugin_plug_psrv__image", "mcp__plugin_plug_psrv__long", "mcp__plugin_plug_psrv__mixed", "mcp__plugin_plug_psrv__odd_name_with_chars", "mcp__plugin_plug_psrv__progress", "mcp__plugin_plug_psrv__slow", "mcp__plugin_plug_psrv__structured"]
+mcp_servers [{"name": "plugin:plug:psrv", "status": "connected", "source": "plugin"}]
+output_style "default"
+$ claude -p '/pc see @note.txt' 
+ok
+[exit 0]
+$ claude -p '/aaa-display' 
+ok
+[exit 0]
+$ claude -p '/zfirst' 
+ok
+[exit 0]
+$ claude -p '/has space' 
+ok
+[exit 0]
+$ claude -p '/badname' 
+ok
+[exit 0]
+$ claude -p '/a:b' 
+ok
+[exit 0]
+$ claude -p '/colon' 
+ok
+[exit 0]
+$ claude -p '/unclosed' 
+ok
+[exit 0]
+$ claude -p '/multi' 
+ok
+[exit 0]
+$ claude -p '/listdesc' 
+ok
+[exit 0]
+$ claude -p '/emptyfm' 
+ok
+[exit 0]
+$ claude -p '/heading' 
+ok
+[exit 0]
+$ claude -p '/forked go' 
+ok
+[exit 0]
+$ claude -p '/With Space' 
+ok
+[exit 0]
+$ claude -p '/UPPER' 
+ok
+[exit 0]
+$ claude -p '/upper' 
+ok
+[exit 0]
+$ claude -p '/pskill' 
+ok
+[exit 0]
+$ claude -p 'do T_SK_NAMED' 
+finished T_SK_NAMED
+[exit 0]
+$ claude -p 'do T_SK_ARGS' 
+finished T_SK_ARGS
+[exit 0]
+$ claude -p 'do T_SK_NOMODEL' 
+finished T_SK_NOMODEL
+[exit 0]
+$ claude -p 'do T_SK_NOUSER' 
+finished T_SK_NOUSER
+[exit 0]
+$ claude -p 'do T_SK_NONE' 
+finished T_SK_NONE
+[exit 0]
+$ claude -p 'do T_SK_CMD' 
+finished T_SK_CMD
+[exit 0]
+$ claude -p 'do T_SK_TWICE' 
+finished T_SK_TWICE
+[exit 0]
+$ claude -p 'do T_SK_BUILTIN' 
+finished T_SK_BUILTIN
+[exit 0]
+$ claude -p 'do T_SK_EMPTY' 
+finished T_SK_EMPTY
+[exit 0]
+$ claude -p 'do T_SK_FORK' 
+finished T_SK_FORK
+[exit 0]
+$ claude -p 'do T_SK_PLUG' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+finished T_SK_PLUG
+[exit 0]
+$ claude -p '/plug:psk a b' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p '/psk' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p '/plug:pcmd x' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p '/pcmd' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p '/plug:renamed' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p '/plug:folder' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+ok
+[exit 0]
+$ claude -p 'do T_AGENT' --plugin-dir /home/user/tmp/parity-ext-area1/rt/sk2/w/plug
+finished T_AGENT
+
+finished T_AGENT
+[exit 0]

@@ -1,0 +1,62 @@
+$ claude mcp add -t http t1 http://127.0.0.1:9/
+Added HTTP MCP server t1 with URL: http://127.0.0.1:9 to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t http t2 http://127.0.0.1:9/a/
+Added HTTP MCP server t2 with URL: http://127.0.0.1:9/a to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t sse t3 http://127.0.0.1:9/a//
+Added SSE MCP server t3 with URL: http://127.0.0.1:9/a/ to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t http t4 http://127.0.0.1:9/?q=1
+Added HTTP MCP server t4 with URL: http://127.0.0.1:9 to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp get t1
+t1:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+  Type: http
+  URL: http://127.0.0.1:9/
+
+To remove this server, run: claude mcp remove t1 -s local
+[exit 0]
+$ claude mcp add /bin/true
+error: missing required argument 'commandOrUrl'
+[exit 1]
+$ claude mcp add -- n1 /bin/true -x
+Added stdio MCP server n1 with command: /bin/true -x to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add n2 /bin/true -- -x
+Added stdio MCP server n2 with command: /bin/true -x to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add n3 --scope user -- /bin/true
+Added stdio MCP server n3 with command: /bin/true to user config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json
+[exit 0]
+$ claude mcp add -s user n3 /bin/false
+MCP server n3 already exists in user config
+[exit 1]
+$ claude mcp remove n3
+Removed MCP server "n3" from user config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json
+[exit 0]
+$ claude mcp get n3
+No MCP server named "n3". Did you mean "n1"? Run `claude mcp list` to see all.
+[exit 1]
+$ claude mcp list --json
+{"name":"t1","type":"http","displayUrl":"http://127.0.0.1:9/","state":"failed"}
+{"name":"t2","type":"http","displayUrl":"http://127.0.0.1:9/a/","state":"failed"}
+{"name":"t3","type":"sse","displayUrl":"http://127.0.0.1:9/a//","state":"failed"}
+{"name":"t4","type":"http","displayUrl":"http://127.0.0.1:9/?q=1","state":"failed"}
+{"name":"n1","type":"stdio","state":"failed"}
+{"name":"n2","type":"stdio","state":"failed"}
+[exit 0]
+$ claude mcp get n1 --json
+error: unknown option '--json'
+[exit 1]

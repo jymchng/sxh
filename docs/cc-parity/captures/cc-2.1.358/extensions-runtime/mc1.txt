@@ -1,0 +1,89 @@
+$ claude mcp add srv -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc1/w]
+[exit 0]
+$ claude mcp add --transport http web http://127.0.0.1:37589/mcp
+Added HTTP MCP server web with URL: http://127.0.0.1:37589/mcp to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc1/w]
+[exit 0]
+$ claude mcp list
+Checking MCP server health…
+
+srv: python3 /home/user/tmp/parity-ext-area1/srv/srv.py - ✔ Connected
+web: http://127.0.0.1:37589/mcp (HTTP) - ✔ Connected
+[exit 0]
+$ claude -p 'hi there'
+{"type":"system","subtype":"init","cwd":"/home/user/tmp/parity-ext-area1/rt/mc1/w","session_id":"62025c75-3f31-4692-962d-5ba0a85e2162","tools":["Task","Bash","CronCreate","CronDelete","CronList","Edit","EnterWorktree","ExitWorktree","ListAgents","ListMcpResourcesTool","Monitor","NotebookEdit","Read","ReadMcpResourceDirTool","ReadMcpResourceTool","ReportFindings","ScheduleWakeup","SendMessage","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write","mcp__srv__add","mcp__srv__ask","mcp__srv__boom","mcp__srv__crash","mcp__srv__destroy","mcp__srv__echo","mcp__srv__empty","mcp__srv__fail","mcp__srv__grow","mcp__srv__image","mcp__srv__long","mcp__srv__mixed","mcp__srv__odd_name_with_chars","mcp__srv__progress","mcp__srv__slow","mcp__srv__structured","mcp__web__add","mcp__web__ask","mcp__web__boom","mcp__web__crash","mcp__web__destroy","mcp__web__echo","mcp__web__empty","mcp__web__fail","mcp__web__grow","mcp__web__image","mcp__web__long","mcp__web__mixed","mcp__web__odd_name_with_chars","mcp__web__progress","mcp__web__slow","mcp__web__structured"],"mcp_servers":[{"name":"srv","status":"connected","source":"local"},{"name":"web","status":"connected","source":"local"}],"model":"claude-opus-5-6","permissionMode":"default","slash_commands":["compact","clear","goal","usage","code-review","context","loop","reload-skills","deep-research","dataviz","update-config","verify","debug","simplify","batch","fewer-permission-prompts","doctor","claude-api","workflow-authoring","run","run-skill-generator","plugin-authoring","agents","auto-mode-setup","autocompact","color","config","output-style","effort","fast","focus","heapdump","init","mcp","model","__remote-workflow","workflow-launch-exec","reload-plugins","rename","security-review","insights","recap","list-agents","team-onboarding","mcp__srv__greet","mcp__srv__plain"],"terminal_slash_commands":["doctor","color","focus","reload-plugins"],"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version":"2.1.358","output_style":"default","agents":["claude","Explore","general-purpose","Plan","statusline-setup"],"skills":["deep-research","dataviz","update-config","verify","debug","code-review","simplify","batch","fewer-permission-prompts","doctor","loop","claude-api","workflow-authoring","run","run-skill-generator","plugin-authoring"],"plugins":[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"capabilities":["interrupt_receipt_v1","interrupt_cancel_queued_v1","interrupt_send_now_v1","interrupt_requeue_taken_v1","msg_lifecycle_v1","request_marker_lists_v1
+{"type":"system","subtype":"commands_changed","commands":[{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true,"hostLineRunsOwn":true},{"name":"clear","description":"Start a new session with empty context; loops carry over, and the old one stays in /resume","argumentHint":"[name]","aliases":["reset","new"],"builtin":true},{"name":"goal","description":"Set a goal — keep working until the condition is met","argumentHint":"","builtin":true},{"name":"usage","description":"Show session cost, plan usage, and what's contributing to your limits","argumentHint":"","aliases":["cost","stats"],"builtin":true},{"name":"code-review","description":"Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default. On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing.","argumentHint":"[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--include-nits] [--include-pre-existing] [--stack] [--max-findings <n>|all]","aliases":["review"],"builtin":true,"menuDescription":"Review the current diff or a PR for bugs"},{"name":"context","description":"Show current context usage","argumentHint":"","builtin":true},{"name":"loop","description":"Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interval to let the model self-pace.","argumentHint":"[interval] [prompt]","aliases":["proactive"],"builtin":true,"menuDescription":"Repeat a prompt or command on an interval (e.g. /loop 5m /foo)"},{"name":"reload-skills","description":"Pick up skills added or changed on disk during this session","argumentHint":"","builtin":true},{"name":"deep-research","description":"Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (dynamic workflow)","argumentHint":"","builtin":true,"source":"workflow","descriptionEnding":" (dynamic workflow)"},{"name":"dataviz","description":"Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing th
+{"type":"assistant","message":{"content":[{"text":"ok","type":"text"}],"id":"msg_stub0001","model":"claude-opus-5-6","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":100,"output_tokens":1},"context_management":null},"parent_tool_use_id":null,"session_id":"62025c75-3f31-4692-962d-5ba0a85e2162","uuid":"252b9637-c5a6-4dba-90d1-0a84cbb36176","timestamp":"2026-12-28T17:52:07.520Z","request_id":"req_stub"}
+{"duration_api_ms":398,"stop_reason":"end_turn","session_id":"62025c75-3f31-4692-962d-5ba0a85e2162","total_cost_usd":0.0006000000000000001,"usage":{"input_tokens":100,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":"","iterations":[],"speed":"standard","fallback_credit":null},"modelUsage":{"claude-opus-5-6":{"inputTokens":100,"outputTokens":10,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"webSearchRequests":0,"costUSD":0.0006000000000000001,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":0,"canonicalModel":"claude-opus-5-6","provider":"firstParty","costBasis":"list"}},"permission_denials":[],"terminal_reason":"completed","fast_mode_state":"off","fast_mode_disabled_reason":"sdk_opt_in_required","subagent_stats":{"spawned":0,"requested":{"background":0,"foreground":0,"unset":0},"started_in_background":0,"max_depth":0,"spawned_by_subagents":0,"completed":0,"failed":0,"killed":{"parent":0,"user":0,"system":0},"refused":{"depth_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":false,"num_turns":1,"subtype":"success","api_error_status":null,"result":"ok","ttft_ms":2899,"type":"result","duration_ms":2904,"uuid":"0d2353ef-7cd1-4f89-a506-d336a47c15ad","ttft_stream_ms":2899,"time_to_request_ms":2509,"first_content_frame_ms":2899,"queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{"claude-opus-5-6":{"inputTokens":100,"outputTokens":10,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"webSearchRequests":0,"costUSD":0.0006000000000000001,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":0,"canonicalModel":"claude-opus-5-6","provider":"firstParty","costBasis":"list"}},"written_at":"2026-12-28T17:52:07.539Z"}
+[exit 0]
+$ claude -p 'do T_ECHO'
+finished T_ECHO
+[exit 0]
+$ claude -p 'do T_ADD'
+finished T_ADD
+[exit 0]
+$ claude -p 'do T_IMAGE'
+finished T_IMAGE
+[exit 0]
+$ claude -p 'do T_FAIL'
+finished T_FAIL
+[exit 0]
+$ claude -p 'do T_BOOM'
+finished T_BOOM
+[exit 0]
+$ claude -p 'do T_LONG'
+finished T_LONG
+[exit 0]
+$ claude -p 'do T_PROGRESS'
+finished T_PROGRESS
+[exit 0]
+$ claude -p 'do T_ASK'
+finished T_ASK
+[exit 0]
+$ claude -p 'do T_GROW'
+finished T_GROW
+[exit 0]
+$ claude -p 'do T_MIXED'
+finished T_MIXED
+[exit 0]
+$ claude -p 'do T_STRUCT'
+finished T_STRUCT
+[exit 0]
+$ claude -p 'do T_EMPTY'
+finished T_EMPTY
+[exit 0]
+$ claude -p 'do T_ODD'
+finished T_ODD
+[exit 0]
+$ claude -p 'do T_CRASH'
+finished T_CRASH
+[exit 0]
+$ claude -p 'do T_BADARG'
+finished T_BADARG
+[exit 0]
+$ claude -p 'do T_NOTOOL'
+finished T_NOTOOL
+[exit 0]
+$ claude -p 'do T_LISTRES'
+finished T_LISTRES
+[exit 0]
+$ claude -p 'do T_HTTP'
+finished T_HTTP
+[exit 0]
+$ claude -p 'do T_DESTROY'
+finished T_DESTROY
+[exit 0]
+$ claude -p '/mcp__srv__greet Bob happy'
+ok
+[exit 0]
+$ claude -p '/mcp__srv__plain'
+ok
+[exit 0]
+$ claude -p '/mcp__srv__greet'
+Error: Missing required argument: who. Usage: /mcp__srv__greet who mood
+[exit 0]
+$ claude -p '/mcp'
+2 MCP servers: 2 connected, 0 not connected, 0 disabled. Use `/mcp` in the terminal for details.
+[exit 0]

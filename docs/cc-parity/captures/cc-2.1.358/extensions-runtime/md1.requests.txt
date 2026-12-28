@@ -1,0 +1,20 @@
+== 1 model=claude-opus-5-6 tools=12 
+[user] SUFFIX hello [suffixed by mod]
+== 2 model=claude-opus-5-6 tools=12 
+[user] plain hello
+== 3 model=claude-opus-5-6 tools=12 
+[user] do T_RM
+== 4 model=claude-opus-5-6 tools=12 
+[user] do T_RM
+[assistant tool_use] Bash {"command": "rm nothing-here", "description": "remove"}
+[user tool_result error] modp: rm is not allowed here
+== 5 model=claude-opus-5-6 tools=12 
+[user] do T_ECHO
+== 6 model=claude-opus-5-6 tools=12 
+[user] do T_ECHO
+[assistant tool_use] Bash {"command": "echo from-bash", "description": "say"}
+[user tool_result] from-bash
+== 7 model=claude-opus-5-6 tools=12 
+[user] SUFFIX bad
+== 8 model=claude-opus-5-6 tools=12 
+[user] SUFFIX both [suffixed by mod]

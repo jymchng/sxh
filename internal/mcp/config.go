@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -186,9 +187,33 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 	return dialEnv(ctx, cfg, workspace, self, httpClient, auth, h, nil)
 }
 
+// BadURLError: a remote server's address is not a URL, or not one of the
+// transport's schemes. The texts are Claude Code 2.1.358's (live, `mcp
+// list` and `mcp get`).
+type BadURLError struct{ Text string }
+
+func (e *BadURLError) Error() string { return e.Text }
+
+func checkRemoteURL(cfg ServerConfig) error {
+	if cfg.IsWS() || !cfg.IsHTTP() && !cfg.IsSSE() {
+		return nil
+	}
+	u, err := neturl.Parse(cfg.URL)
+	if err != nil || u.Scheme == "" || u.Host == "" && (u.Scheme == "http" || u.Scheme == "https") {
+		return &BadURLError{"'url' is not a valid URL. Update the server's config and reconnect."}
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return &BadURLError{"Stopped an MCP request because its address is not http or https. Check the server's address in your settings, or ask the server's owner to fix the addresses it gives."}
+	}
+	return nil
+}
+
 // dialEnv is dial with the variables of the session a stdio server runs
 // for (sessionEnv, below the server's own env).
 func dialEnv(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers, sessionEnv []string) (*Client, error) {
+	if err := checkRemoteURL(cfg); err != nil {
+		return nil, err
+	}
 	headers := cfg.Headers
 	if cfg.IsHTTP() {
 		h, err := withHelperHeaders(ctx, cfg)

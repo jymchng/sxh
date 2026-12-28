@@ -143,7 +143,7 @@ func ParseSource(input, cwd string) (Source, error) {
 		p = filepath.Clean(p)
 		st, err := os.Stat(p)
 		if err != nil {
-			return Source{}, fmt.Errorf("Path does not exist: %s", p)
+			return Source{}, failf(CodeInvalidSource, "Path does not exist: %s", p)
 		}
 		if st.IsDir() {
 			return Source{Source: SourceDirectory, Path: p}, nil

@@ -96,10 +96,10 @@ func TestDependencyManifestAndCheck(t *testing.T) {
 		msgs = append(msgs, e.Type+": "+e.Message)
 	}
 	got := strings.Join(msgs, "\n")
-	wantMsgs := `dependency-unsatisfied: Dependency "audit-logger@mk" is not installed
-dependency-version-unsatisfied: Requires "secrets-vault@mk" ~2.1.0, installed 2.2.0
-dependency-unsatisfied: Dependency "x@other" is disabled
-dependency-unsatisfied: Dependency "y@m2" is not installed`
+	wantMsgs := "dependency-unsatisfied: Dependency \"audit-logger@mk\" is not installed — run `sxh plugin install audit-logger@mk`, or check that its marketplace is added\n" +
+		"dependency-version-unsatisfied: Requires \"secrets-vault@mk\" ~2.1.0, installed 2.2.0\n" +
+		"dependency-unsatisfied: Dependency \"x@other\" is disabled\n" +
+		"dependency-unsatisfied: Dependency \"y@m2\" is not installed — run `sxh plugin install y@m2`, or check that its marketplace is added"
 	if got != wantMsgs {
 		t.Fatalf("errors:\n%s\nwant\n%s", got, wantMsgs)
 	}

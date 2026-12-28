@@ -312,7 +312,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	switch {
 	case !agentTurn || shellReply:
 	case isCommandTurn(tr):
-		if item, cmdItem, cmdMore, err = commandItemsFor(tr); err != nil {
+		if item, cmdItem, cmdMore, err = commandItemsIn(tr, tr.ID, a.svc.commandMentionReads(ctx, sess, tr)); err != nil {
 			return err
 		}
 	case a.svc.wakeHasMessages(ctx, tr):

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -18,25 +19,31 @@ import (
 // text (Claude Code 2.1.354, live, capture cc-2.1.354/damaged-images).
 // Clients and logs keep the text of the result.
 
-// imageParts is the content of a result that holds an image, in order;
-// nil without one.
-func imageParts(content []mcp.Content) []tools.Part {
+// contentParts is the content of a tool's result block by block, in
+// order: Claude Code sends a result that worked as its blocks, one text
+// block for each of the server's (2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case mc1). nil when nothing is said.
+func contentParts(server string, content []mcp.Content) []tools.Part {
 	var parts []tools.Part
-	some := false
 	for _, c := range content {
 		if c.Type == "image" {
-			some = true
 			parts = append(parts, tools.Part{Type: tools.PartImage, MediaType: c.MimeType, Data: c.Data})
 			continue
 		}
-		if text := mcp.ContentText([]mcp.Content{c}); text != "" {
+		if text := mcp.ResultText(server, c); text != "" {
 			parts = append(parts, tools.Part{Type: tools.PartText, Text: text})
 		}
 	}
-	if !some {
-		return nil
-	}
 	return parts
+}
+
+func hasImage(parts []tools.Part) bool {
+	for _, p := range parts {
+		if p.Type == tools.PartImage {
+			return true
+		}
+	}
+	return false
 }
 
 // withMCPImages checks, fits and saves the images of res. When the
@@ -44,6 +51,14 @@ func imageParts(content []mcp.Content) []tools.Part {
 // stands in place of the text blocks.
 func withMCPImages(res tools.Result, whole, server, dir string) tools.Result {
 	if len(res.Parts) == 0 {
+		return res
+	}
+	if !hasImage(res.Parts) {
+		// Text alone: the blocks stand while the text is whole; a text
+		// the limit replaced is sent as it is.
+		if res.Output != whole || strings.TrimSpace(res.Output) == "" {
+			res.Parts = nil
+		}
 		return res
 	}
 	var parts []tools.Part

@@ -1,0 +1,46 @@
+$ claude mcp add srv -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc4/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc4/w]
+[exit 0]
+$ claude mcp add bad -e SRV_MODE=nostart -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server bad with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc4/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc4/w]
+[exit 0]
+$ claude mcp add --transport http deadhttp http://127.0.0.1:9/mcp
+Added HTTP MCP server deadhttp with URL: http://127.0.0.1:9/mcp to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc4/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc4/w]
+[exit 0]
+$ claude mcp add hang -e SRV_MODE=hang -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server hang with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc4/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc4/w]
+[exit 0]
+$ claude -p 'do T_TYPED' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "finished T_TYPED" success
+[exit 0]
+$ claude -p 'do T_NOMATCH' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "finished T_NOMATCH" success
+[exit 0]
+$ claude -p 'do T_SLOW' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "finished T_SLOW" success
+[exit 0]
+$ claude -p '/mcp__srv__greet' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "Error: Missing required argument: who. Usage: /mcp__srv__greet who mood" success
+[exit 0]
+$ claude -p '/mcp__srv__greet Bob' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "ok" success
+[exit 0]
+$ claude -p '/mcp__srv__two_words' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "ok" success
+[exit 0]

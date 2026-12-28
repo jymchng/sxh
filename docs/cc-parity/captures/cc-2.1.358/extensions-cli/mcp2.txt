@@ -1,0 +1,348 @@
+$ claude mcp add noargs -- /bin/true
+Added stdio MCP server noargs with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp get noargs
+noargs:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed
+  Type: stdio
+  Command: /bin/true
+
+To remove this server, run: claude mcp remove noargs -s local
+[exit 0]
+$ claude mcp add-json envempty {"command":"/bin/true","env":{}}
+Added stdio MCP server envempty to local config
+[exit 0]
+$ claude mcp get envempty
+envempty:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed
+  Type: stdio
+  Command: /bin/true
+
+To remove this server, run: claude mcp remove envempty -s local
+[exit 0]
+$ claude mcp add-json noargs2 {"command":"/bin/true","args":[],"env":{"API_KEY":"secretvalue","X":""}}
+Added stdio MCP server noargs2 to local config
+[exit 0]
+$ claude mcp get noargs2
+noargs2:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed
+  Type: stdio
+  Command: /bin/true
+  Environment:
+    API_KEY=[REDACTED]
+    X=
+
+To remove this server, run: claude mcp remove noargs2 -s local
+[exit 0]
+$ claude mcp add -t http hh http://127.0.0.1:9/m -H Authorization: Bearer abcdefghijklmnop -H X-Plain: v --client-id cid --callback-port 8123
+Added HTTP MCP server hh with URL: http://127.0.0.1:9/m to local config
+Headers: {
+  "Authorization": "[REDACTED]",
+  "X-Plain": "v"
+}
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp get hh
+hh:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+  Type: http
+  URL: http://127.0.0.1:9/m
+  Headers:
+    Authorization: [REDACTED]
+    X-Plain: v
+  OAuth: client_id configured, callback_port 8123
+
+To remove this server, run: claude mcp remove hh -s local
+[exit 0]
+$ claude mcp add -t http bad1 notaurl
+Added HTTP MCP server bad1 with URL: notaurl to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t http bad2 http://127.0.0.1:9/m -H nocolon
+Invalid header format: "nocolon". Expected format: "Header-Name: value"
+[exit 1]
+$ claude mcp add -t http bad3 http://127.0.0.1:9/m --callback-port 99999
+Error: --callback-port must be a whole number from 1 to 65535
+[exit 1]
+$ claude mcp add st1 --client-id x -- /bin/true
+Warning: --client-id, --client-secret, and --callback-port only work with HTTP/SSE servers and are ignored for stdio.
+Added stdio MCP server st1 with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -e A=1 st2 /bin/true
+error: missing required argument 'name'
+[exit 1]
+$ claude mcp add st3 -e A=1 -- /bin/true a b
+Added stdio MCP server st3 with command: /bin/true a b to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add st4 -e A=1=2 -e =x -- /bin/true
+Invalid environment variable format: =x, environment variables should be added as: -e KEY1=value1 -e KEY2=value2
+[exit 1]
+$ claude mcp add st5 -e A -- /bin/true
+Invalid environment variable format: A, environment variables should be added as: -e KEY1=value1 -e KEY2=value2
+[exit 1]
+$ claude mcp add a.b /bin/true
+Invalid name a.b. Names can only contain letters, numbers, hyphens, and underscores.
+[exit 1]
+$ claude mcp add  /bin/true
+Error: Missing a server name.
+Usage: claude mcp add <name> <command> [args...]
+[exit 1]
+$ claude mcp add ünï /bin/true
+Invalid name ünï. Names can only contain letters, numbers, hyphens, and underscores.
+[exit 1]
+$ claude mcp add xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx /bin/true
+Added stdio MCP server xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add claude-in-chrome /bin/true
+Cannot add MCP server "claude-in-chrome": this name is reserved.
+[exit 1]
+$ claude mcp add ide /bin/true
+Added stdio MCP server ide with command: /bin/true to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t sse ss1 http://127.0.0.1:9/s -e A=1
+Added SSE MCP server ss1 with URL: http://127.0.0.1:9/s to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t stdio u1 http://127.0.0.1:9/s
+Added stdio MCP server u1 with command: http://127.0.0.1:9/s to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add-json -s project pj {"type":"sse","url":"http://127.0.0.1:9/s"}
+Added sse MCP server pj to project config
+[exit 0]
+$ claude mcp add-json pj2 {"type":"stdio"}
+Invalid configuration: command: expected string, received undefined
+[exit 1]
+$ claude mcp add-json pj3 {"type":"http"}
+Invalid configuration: url: expected string, received undefined
+[exit 1]
+$ claude mcp add-json pj4 {"type":"http","url":5}
+Invalid configuration: url: expected string, received number
+[exit 1]
+$ claude mcp add-json pj5 {"command":"x","args":"notalist"}
+Invalid configuration: args: expected array, received string
+[exit 1]
+$ claude mcp add-json pj6 {"command":"x","env":{"A":1}}
+Invalid configuration: env.A: expected string, received number
+[exit 1]
+$ claude mcp add-json pj7 {"command":"x","extra":true}
+Added stdio MCP server pj7 to local config
+[exit 0]
+$ claude mcp add-json pj8 "str"
+Invalid configuration: not a JSON object. Check its quotes, commas and braces.
+[exit 1]
+$ claude mcp add-json bad name {"command":"x"}
+Invalid name bad name. Names can only contain letters, numbers, hyphens, and underscores.
+[exit 1]
+$ claude mcp add-json pj9 {"type":"ws","url":"ws://127.0.0.1:9/"}
+Added ws MCP server pj9 to local config
+[exit 0]
+$ claude mcp add-json pj10 {"type":"streamable-http","url":"http://127.0.0.1:9/"}
+Added http MCP server pj10 to local config
+[exit 0]
+$ claude mcp add-json pj11 {"type":"sdk","name":"x"}
+Cannot add MCP server "pj11": type "sdk" servers are registered by the host application at runtime, not stored in configuration
+[exit 1]
+$ claude mcp add-json pj12 {"command":""}
+Invalid configuration: command: Command cannot be empty
+[exit 1]
+$ claude mcp add-json pj13 {"type":"http","url":"http://127.0.0.1:9/","oauth":{"clientId":"c","callbackPort":1234}}
+Added http MCP server pj13 to local config
+[exit 0]
+$ claude mcp get pj13
+pj13:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+  Type: http
+  URL: http://127.0.0.1:9/
+  OAuth: client_id configured, callback_port 1234
+
+To remove this server, run: claude mcp remove pj13 -s local
+[exit 0]
+$ claude mcp get pj9
+pj9:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+  Type: ws
+  URL: ws://127.0.0.1:9/
+
+To remove this server, run: claude mcp remove pj9 -s local
+[exit 0]
+$ claude mcp get pj
+pj:
+  Scope: Project config (shared via .mcp.json)
+  Status: ⏸ Pending approval (run `claude` here and approve when asked)
+  Type: sse
+  URL: http://127.0.0.1:9/s
+
+To remove this server, run: claude mcp remove pj -s project
+[exit 0]
+--- .mcp.json
+{
+  "mcpServers": {
+    "pj": {
+      "type": "sse",
+      "url": "http://127.0.0.1:9/s"
+    }
+  }
+}
+$ claude mcp remove pj
+Removed MCP server "pj" from project config
+File modified: /home/user/tmp/parity-ext-area1/w/.mcp.json
+[exit 0]
+--- .mcp.json
+{
+  "mcpServers": {}
+}
+$ claude mcp remove noargs -s user
+No MCP server named "noargs" in user scope
+[exit 1]
+$ claude mcp remove noargs -s project
+No MCP server named "noargs" in .mcp.json
+[exit 1]
+$ claude mcp remove noargs -s bogus
+Invalid scope: bogus. Must be one of: local, user, project, dynamic, enterprise, claudeai, managed, agent
+[exit 1]
+$ claude mcp list
+Checking MCP server health…
+
+p1: /bin/true - ⏸ Pending approval (run `claude` here and approve when asked)
+p2: http://127.0.0.1:9/${VAR_UNSET}/x (HTTP) - ⏸ Pending approval (run `claude` here and approve when asked)
+p 3: x - ⏸ Pending approval (run `claude` here and approve when asked)
+noargs: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+envempty: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+noargs2: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+hh: http://127.0.0.1:9/m (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+bad1: notaurl (HTTP) - ✘ Failed to connect — 'url' is not a valid URL. Update the server's config and reconnect.
+st1: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+st3: /bin/true a b - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ide: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ss1: http://127.0.0.1:9/s (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+u1: http://127.0.0.1:9/s - ✘ Failed to connect — ENOENT: no such file or directory, posix_spawn 'http://127.0.0.1:9/s'
+pj7: x - ✘ Failed to connect — ENOENT: Executable not found in $PATH: "x"
+pj9: ws://127.0.0.1:9/ (WS) - ✘ Failed to connect — ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+pj10: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+pj13: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has warnings] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ ├ [Warning] [p2] mcpServers.p2: Missing environment variables: VAR_UNSET
+ └ [Warning] [p4] mcpServers.p4: Skipped — invalid MCP server config for "p4": command: expected string, received undefined
+
+[exit 0]
+$ claude mcp get p1
+p1:
+  Scope: Project config (shared via .mcp.json)
+  Status: ⏸ Pending approval (run `claude` here and approve when asked)
+  Type: stdio
+  Command: /bin/true
+
+To remove this server, run: claude mcp remove p1 -s project
+[exit 0]
+$ claude mcp get p2
+p2:
+  Scope: Project config (shared via .mcp.json)
+  Status: ⏸ Pending approval (run `claude` here and approve when asked)
+  Type: http
+  URL: http://127.0.0.1:9/${VAR_UNSET}/x
+
+To remove this server, run: claude mcp remove p2 -s project
+[exit 0]
+$ claude mcp get p4
+No MCP server named "p4". Did you mean "hh"? Run `claude mcp list` to see all. (.mcp.json servers are awaiting approval — run `claude` in this directory to review them.)
+[exit 1]
+$ claude mcp reset-project-choices
+Project-scoped (.mcp.json) server approvals and rejections stored for this project have been reset.
+You will be prompted for approval next time you start Claude Code.
+[exit 0]
+$ claude mcp list
+Checking MCP server health…
+
+noargs: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+envempty: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+noargs2: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+hh: http://127.0.0.1:9/m (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+bad1: notaurl (HTTP) - ✘ Failed to connect — 'url' is not a valid URL. Update the server's config and reconnect.
+st1: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+st3: /bin/true a b - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ide: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ss1: http://127.0.0.1:9/s (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+u1: http://127.0.0.1:9/s - ✘ Failed to connect — ENOENT: no such file or directory, posix_spawn 'http://127.0.0.1:9/s'
+pj7: x - ✘ Failed to connect — ENOENT: Executable not found in $PATH: "x"
+pj9: ws://127.0.0.1:9/ (WS) - ✘ Failed to connect — ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+pj10: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+pj13: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] MCP config is not a valid JSON (line 1, column 2)
+
+[exit 0]
+$ claude mcp get p1
+No MCP server named "p1". Did you mean "u1"? Run `claude mcp list` to see all.
+[exit 1]
+$ claude mcp add -s project np /bin/true
+.mcp.json is malformed (not valid JSON, or mcpServers is not an object)
+[exit 1]
+--- .mcp.json
+{bad json
+
+$ claude mcp list
+Checking MCP server health…
+
+noargs: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+envempty: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+noargs2: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+hh: http://127.0.0.1:9/m (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+bad1: notaurl (HTTP) - ✘ Failed to connect — 'url' is not a valid URL. Update the server's config and reconnect.
+st1: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+st3: /bin/true a b - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ide: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ss1: http://127.0.0.1:9/s (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+u1: http://127.0.0.1:9/s - ✘ Failed to connect — ENOENT: no such file or directory, posix_spawn 'http://127.0.0.1:9/s'
+pj7: x - ✘ Failed to connect — ENOENT: Executable not found in $PATH: "x"
+pj9: ws://127.0.0.1:9/ (WS) - ✘ Failed to connect — ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+pj10: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+pj13: http://127.0.0.1:9/ (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+
+MCP config diagnostics ✘
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Has errors] Project config (shared via .mcp.json)
+Location: /home/user/tmp/parity-ext-area1/w/.mcp.json
+ └ [Error] Invalid input: expected object, received array
+
+[exit 0]
+$ claude mcp add -s project np /bin/true
+.mcp.json is malformed (not valid JSON, or mcpServers is not an object)
+[exit 1]
+--- .mcp.json
+[]
+

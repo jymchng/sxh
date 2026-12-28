@@ -218,6 +218,25 @@ func toolListPromptOf(args []string) (value, flag string) {
 	return value, flag
 }
 
+// modStderrLine is the line of a module's row that a print run puts on
+// stderr (the daemon marks it; Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case md2: "<plugin>: hooks module did
+// not load: <reason>"), "" for any other event.
+func modStderrLine(e state.Event) string {
+	if e.Item == nil || len(e.Item.Content) == 0 {
+		return ""
+	}
+	var c struct {
+		Text    string `json:"text"`
+		Subtype string `json:"subtype"`
+		Stderr  bool   `json:"stderr"`
+	}
+	if json.Unmarshal(e.Item.Content, &c) != nil || c.Subtype != "mod_notice" || !c.Stderr {
+		return ""
+	}
+	return c.Text
+}
+
 // noInputError is Claude Code's refusal of a print-mode run without a
 // prompt: no input at all, or input of nothing but white space.
 func noInputError(prompt string) string {
@@ -1041,6 +1060,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
 						fmt.Fprintln(r.errw, msg)
 					}
+				}
+				if msg := modStderrLine(e); msg != "" {
+					fmt.Fprintln(r.errw, msg)
 				}
 				if e.Type == "session.transcript_health" {
 					r.sayUnsaved(e.Payload)

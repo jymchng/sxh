@@ -1,0 +1,872 @@
+$ claude plugin --help
+Usage: claude plugin|plugins [options] [command]
+
+Manage Claude Code plugins
+
+Options:
+  -h, --help                            Display help for command
+
+Commands:
+  configure [options] <plugin>          Show a plugin's options and which are
+                                        unset, or save values from stdin with
+                                        --values-stdin
+  details [options] <name>              Show a plugin's component inventory and
+                                        projected token cost
+  disable [options] [plugin]            Disable an enabled plugin
+  enable [options] <plugin>             Enable a disabled plugin
+  eval [options] [target]               Run eval cases (<eval dir>/**/case.yaml
+                                        or prompt.md + graders/*.md; the eval
+                                        dir is evals/ unless --eval-dir or the
+                                        manifest says otherwise) against a
+                                        plugin and report scored results. Target
+                                        is a path, a plugin name, or a
+                                        `plugin@marketplace` id — installed and
+                                        skills-dir plugins both resolve (and add
+                                        a no-plugin baseline arm). It loads the
+                                        plugin and runs its eval suite (prompts,
+                                        graders; scaffold scripts and real MCP
+                                        servers only when you opt in) on your
+                                        machine, as you: only evaluate plugins
+                                        you trust — the run's sandboxing limits
+                                        what a malicious plugin can reach but is
+                                        not a guarantee, and a bundled suite
+                                        passing is not a security vetting. The
+                                        first run in an untrusted plugin
+                                        directory asks you to confirm
+                                        (--trust-plugin answers for CI)
+  help [command]                        display help for command
+  init|new [options] <name>             Scaffold a new plugin at
+                                        ~/.claude/skills/<name>/ (auto-loads
+                                        next session as <name>@skills-dir)
+  install|i [options] <plugin>          Install a plugin from available
+                                        marketplaces (use plugin@marketplace for
+                                        specific marketplace)
+  list [options]                        List installed plugins
+  marketplace                           Manage Claude Code marketplaces
+  prune|autoremove [options]            Remove auto-installed dependencies that
+                                        are no longer needed
+  restore-set-aside [options] <plugin>  Give a plugin id back the options and
+                                        secrets set aside when a marketplace
+                                        your organization declares replaced
+                                        another source
+  tag [options] [path]                  Create a {name}--v{version} git tag for
+                                        a plugin release, validating that
+                                        plugin.json and any enclosing
+                                        marketplace entry agree
+  test [dir]                            Run a mod's tests
+  uninstall|remove [options] <plugin>   Uninstall an installed plugin
+  update [options] <plugin>             Update a plugin to the latest version
+                                        (restart required to apply)
+  validate [options] <path>             Validate a plugin or marketplace
+                                        manifest, or the skills, agents, and
+                                        commands in a directory
+[exit 0]
+$ claude plugin list
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin marketplace --help
+Usage: claude plugin marketplace [options] [command]
+
+Manage Claude Code marketplaces
+
+Options:
+  -h, --help                  Display help for command
+
+Commands:
+  add [options] <source>      Add a marketplace from a URL, path, or GitHub repo
+  help [command]              display help for command
+  list [options]              List all configured marketplaces
+  remove|rm [options] <name>  Remove a configured marketplace
+  update [options] [name]     Update marketplace(s) from their source - updates
+                              all if no name specified
+[exit 0]
+$ claude plugin marketplace list
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+[exit 0]
+$ claude plugin marketplace list --json
+[]
+[exit 0]
+$ claude plugin marketplace add ./mk
+Adding marketplace…✔ Successfully added marketplace: localmk (declared in user settings)
+[exit 0]
+$ claude plugin marketplace add ./mk
+Adding marketplace…✔ Marketplace 'localmk' already on disk — declared in user settings
+[exit 0]
+$ claude plugin marketplace add ./nope
+✘ Path does not exist: /home/user/tmp/parity-ext-area1/w/nope
+[exit 1]
+$ claude plugin marketplace list
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+  ❯ localmk
+    Source: Folder (/home/user/tmp/parity-ext-area1/w/mk)
+
+[exit 0]
+$ claude plugin marketplace list --json
+[
+  {
+    "name": "localmk",
+    "source": "directory",
+    "path": "/home/user/tmp/parity-ext-area1/w/mk",
+    "installLocation": "/home/user/tmp/parity-ext-area1/w/mk"
+  }
+]
+[exit 0]
+$ claude plugin list --available --json
+{
+  "installed": [
+    {
+      "id": "cc-plugin-agents-md@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "hasUserConfig": true,
+      "displayName": "AGENTS.md",
+      "summary": "AGENTS.md as project instructions",
+      "category": "model-input",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-flag-gate@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "displayName": "Plugin feature flags",
+      "summary": "Limits flags to official plugins",
+      "category": "background",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-flag@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "displayName": "Steady feature flags",
+      "summary": "Keeps a flag the same all session",
+      "category": "background",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-plugin-authoring@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "displayName": "Plugin authoring",
+      "summary": "How to write and debug plugins",
+      "category": "skills-and-agents",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-privacy@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "hasUserConfig": true,
+      "displayName": "Privacy",
+      "summary": "Blocks your email as a client ID",
+      "category": "security",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-verbs@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "displayName": "Spinner verbs",
+      "summary": "The words beside the spinner",
+      "category": "interface",
+      "defaultEnabled": true
+    }
+  ],
+  "available": [
+    {
+      "pluginId": "alpha@localmk",
+      "name": "alpha",
+      "description": "Alpha plugin",
+      "marketplaceName": "localmk",
+      "version": "1.2.3",
+      "source": "./plugins/alpha"
+    },
+    {
+      "pluginId": "beta@localmk",
+      "name": "beta",
+      "description": "Beta without manifest",
+      "marketplaceName": "localmk",
+      "source": "./plugins/beta"
+    },
+    {
+      "pluginId": "broken@localmk",
+      "name": "broken",
+      "description": "Broken manifest",
+      "marketplaceName": "localmk",
+      "source": "./plugins/broken"
+    },
+    {
+      "pluginId": "gamma@localmk",
+      "name": "gamma",
+      "description": "Gamma depends on alpha",
+      "marketplaceName": "localmk",
+      "source": "./plugins/gamma"
+    },
+    {
+      "pluginId": "missing@localmk",
+      "name": "missing",
+      "description": "No folder",
+      "marketplaceName": "localmk",
+      "source": "./plugins/missing"
+    }
+  ]
+}
+[exit 0]
+$ claude plugin install alpha
+Installing plugin "alpha"...✔ Successfully installed plugin: alpha@localmk (scope: user)
+[exit 0]
+$ claude plugin install alpha@localmk
+Installing plugin "alpha@localmk"...✔ Plugin "alpha@localmk" is already installed (scope: user) — it loads in place from /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha, so edits there take effect at the next session start or /reload-plugins
+[exit 0]
+$ claude plugin install alpha@localmk
+Installing plugin "alpha@localmk"...✔ Plugin "alpha@localmk" is already installed (scope: user) — it loads in place from /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha, so edits there take effect at the next session start or /reload-plugins
+[exit 0]
+$ claude plugin install nope@localmk
+Installing plugin "nope@localmk"...✘ Failed to install plugin "nope@localmk": Plugin "nope" not found in marketplace "localmk". Your local copy may be out of date — try `claude plugin marketplace update localmk`.
+
+[exit 1]
+$ claude plugin install alpha@nomk
+Installing plugin "alpha@nomk"...✘ Failed to install plugin "alpha@nomk": Plugin "alpha" not found in marketplace "nomk". No marketplace by that name has been added. Check the name. If it's right, ask whoever shared the plugin for the marketplace's source (a GitHub repository, git URL, or path), run `claude plugin marketplace add <source>`, then run the install again.
+
+[exit 1]
+$ claude plugin install beta@localmk -s project
+Installing plugin "beta@localmk"...✔ Successfully installed plugin: beta@localmk (scope: project)
+[exit 0]
+$ claude plugin install broken@localmk
+Installing plugin "broken@localmk"...✘ Failed to install plugin "broken@localmk": Plugin temp_local_1798474902613_u7esa1 has a corrupt manifest file at /home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/temp_local_1798474902613_u7esa1/.claude-plugin/plugin.json.
+
+JSON parse error: JSON Parse error: Property name must be a string literal
+
+[exit 1]
+$ claude plugin install missing@localmk
+Installing plugin "missing@localmk"...✘ Failed to install plugin "missing@localmk": Source path does not exist: /home/user/tmp/parity-ext-area1/w/mk/plugins/missing
+
+[exit 1]
+$ claude plugin install gamma@localmk -s local
+Installing plugin "gamma@localmk"...✔ Successfully installed plugin: gamma@localmk (scope: local) (+ 1 dependency: alpha)
+[exit 0]
+$ claude plugin install alpha@localmk -s bogus
+Unknown scope "bogus". Use one of: user, project, local.
+[exit 1]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: local
+    Status: ✔ enabled
+
+  ❯ beta@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/beta
+    Scope: project
+    Status: ✔ enabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: local
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin list --json
+[
+  {
+    "id": "alpha@localmk",
+    "version": "1.2.3",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.2.3",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha",
+    "folderVersion": "1.2.3",
+    "installedAt": "2026-12-28T16:21:37.438Z",
+    "lastUpdated": "2026-12-28T16:21:37.438Z",
+    "mcpServers": {
+      "asrv": {
+        "command": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    },
+    "mcpServerNamespace": "alpha",
+    "projectEnabled": false
+  },
+  {
+    "id": "alpha@localmk",
+    "version": "1.2.3",
+    "scope": "local",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/alpha/1.2.3",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/alpha",
+    "folderVersion": "1.2.3",
+    "installedAt": "2026-12-28T16:21:44.627Z",
+    "lastUpdated": "2026-12-28T16:21:44.627Z",
+    "projectPath": "/home/user/tmp/parity-ext-area1/w",
+    "mcpServers": {
+      "asrv": {
+        "command": "python3",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/srv.py"
+        ]
+      }
+    },
+    "mcpServerNamespace": "alpha",
+    "projectEnabled": false
+  },
+  {
+    "id": "beta@localmk",
+    "version": "unknown",
+    "scope": "project",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/beta/unknown",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/beta",
+    "installedAt": "2026-12-28T16:21:41.221Z",
+    "lastUpdated": "2026-12-28T16:21:41.221Z",
+    "projectPath": "/home/user/tmp/parity-ext-area1/w",
+    "projectEnabled": true
+  },
+  {
+    "id": "gamma@localmk",
+    "version": "0.1.0",
+    "scope": "local",
+    "enabled": true,
+    "installPath": "/home/user/tmp/parity-ext-area1/h/.claude/plugins/cache/localmk/gamma/0.1.0",
+    "readFromFolder": "/home/user/tmp/parity-ext-area1/w/mk/plugins/gamma",
+    "folderVersion": "0.1.0",
+    "installedAt": "2026-12-28T16:21:44.519Z",
+    "lastUpdated": "2026-12-28T16:21:44.519Z",
+    "projectPath": "/home/user/tmp/parity-ext-area1/w",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+[exit 0]
+$ claude plugin disable alpha
+✘ Failed to disable plugin "alpha": alpha is still required by gamma. Disable that plugin first, or disable everything together: claude plugin disable gamma@localmk && claude plugin disable alpha@localmk
+[exit 1]
+$ claude plugin disable alpha
+✘ Failed to disable plugin "alpha": alpha is still required by gamma. Disable that plugin first, or disable everything together: claude plugin disable gamma@localmk && claude plugin disable alpha@localmk
+[exit 1]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: local
+    Status: ✔ enabled
+
+  ❯ beta@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/beta
+    Scope: project
+    Status: ✔ enabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: local
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin enable alpha@localmk
+✘ Failed to enable plugin "alpha@localmk": Plugin "alpha@localmk" is already enabled
+[exit 1]
+$ claude plugin enable alpha@localmk
+✘ Failed to enable plugin "alpha@localmk": Plugin "alpha@localmk" is already enabled
+[exit 1]
+$ claude plugin enable nope
+✘ Failed to enable plugin "nope": Plugin "nope" not found in any editable settings scope. Use plugin@marketplace format.
+[exit 1]
+$ claude plugin disable nope
+✘ Failed to disable plugin "nope": Plugin "nope" not found in any editable settings scope. Use plugin@marketplace format.
+[exit 1]
+$ claude plugin disable --all
+✔ Disabled 3 plugins (6 default built-in plugins stay on)
+[exit 0]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: user
+    Status: ✘ disabled
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: local
+    Status: ✘ disabled
+
+  ❯ beta@localmk
+    Version: unknown
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/beta
+    Scope: project
+    Status: ✘ disabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: local
+    Status: ✘ disabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin enable beta@localmk -s project
+✔ Successfully enabled plugin: beta (scope: project)
+[exit 0]
+$ claude plugin update alpha
+Checking for updates for plugin "alpha"…
+alpha is read from its folder, /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha: nothing to update. Edits there take effect at the next session start or /reload-plugins.
+✔ alpha is already at the latest version (1.2.3).
+[exit 0]
+$ claude plugin update nope
+Checking for updates for plugin "nope"…
+✘ Failed to update plugin "nope": Plugin "nope" is not installed
+[exit 1]
+$ claude plugin details alpha
+alpha 1.2.3
+  Description: Alpha plugin
+  Source: alpha@localmk
+
+Component inventory
+  Skills (2)  hello, sk1
+  Agents (1)  helper
+  Hooks (1)  SessionStart  (harness-only — no model context cost)
+  MCP servers (1)  asrv  (tool schemas resolved at runtime; not counted)
+  LSP servers (0)
+
+Projected token cost
+  Always-on:   ~1,041 tok   added to every session
+
+Per-component (rounded)
+  component  always-on  on-invoke
+  sk1             ~320       ~170
+  helper          ~320       ~280
+  hello           ~410       ~590
+
+  On-invoke cost is paid each time a skill or agent fires.
+  Token counts are estimates and may differ from actual usage.
+[exit 0]
+$ claude plugin details alpha@localmk
+alpha 1.2.3
+  Description: Alpha plugin
+  Source: alpha@localmk
+
+Component inventory
+  Skills (2)  hello, sk1
+  Agents (1)  helper
+  Hooks (1)  SessionStart  (harness-only — no model context cost)
+  MCP servers (1)  asrv  (tool schemas resolved at runtime; not counted)
+  LSP servers (0)
+
+Projected token cost
+  Always-on:   ~1,041 tok   added to every session
+
+Per-component (rounded)
+  component  always-on  on-invoke
+  sk1             ~320       ~170
+  helper          ~320       ~280
+  hello           ~410       ~590
+
+  On-invoke cost is paid each time a skill or agent fires.
+  Token counts are estimates and may differ from actual usage.
+[exit 0]
+$ claude plugin details nope
+Plugin "nope" not found. Run `claude plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.
+[exit 1]
+$ claude plugin uninstall beta@localmk
+✘ Failed to uninstall plugin "beta@localmk": Plugin "beta@localmk" is enabled at project scope (.claude/settings.json, shared with your team). To disable just for you: claude plugin disable beta@localmk --scope local
+[exit 1]
+$ claude plugin uninstall beta@localmk -s project
+✔ Successfully uninstalled plugin: beta (scope: project)
+[exit 0]
+$ claude plugin uninstall alpha
+✔ Successfully uninstalled plugin: alpha (scope: user)
+[exit 0]
+$ claude plugin uninstall alpha
+✘ Failed to uninstall plugin "alpha": Plugin "alpha" is not installed in user scope. Use --scope to specify the correct scope.
+[exit 1]
+$ claude plugin uninstall nope
+✘ Failed to uninstall plugin "nope": Plugin "nope" not found in installed plugins
+[exit 1]
+$ claude plugin list
+Installed plugins:
+
+  ❯ alpha@localmk
+    Version: 1.2.3
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/alpha
+    Scope: local
+    Status: ✘ disabled
+
+  ❯ gamma@localmk
+    Version: 0.1.0
+    Read from: /home/user/tmp/parity-ext-area1/w/mk/plugins/gamma
+    Scope: local
+    Status: ✘ disabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+$ claude plugin marketplace update
+Updating marketplaces...Anthropic Directory (built in) could not be refreshed and was skipped (see --debug)
+✔ Successfully updated 1 marketplace
+[exit 0]
+$ claude plugin marketplace update localmk
+Updating marketplace: localmk...Validating local marketplace
+✔ Successfully updated marketplace: localmk
+[exit 0]
+$ claude plugin marketplace update nomk
+Updating marketplace: nomk...✘ Failed to update marketplace(s): Marketplace 'nomk' not found. Available marketplaces: localmk, anthropic-plugin-directory
+
+[exit 1]
+$ claude plugin marketplace remove nomk
+✘ Failed to remove marketplace: Marketplace 'nomk' not found
+[exit 1]
+$ claude plugin marketplace remove localmk
+✔ Successfully removed marketplace: localmk
+Also uninstalled 2 plugins from this marketplace:
+  alpha@localmk
+  gamma@localmk
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+[exit 0]
+$ claude plugin marketplace list
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+[exit 0]
+$ claude plugin list
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+[exit 0]
+--- /home/user/tmp/parity-ext-area1/h/.claude/settings.json
+{
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {}
+}
+
+--- /home/user/tmp/parity-ext-area1/w/.claude/settings.json
+{
+  "enabledPlugins": {}
+}
+
+--- /home/user/tmp/parity-ext-area1/w/.claude/settings.local.json
+{
+  "enabledPlugins": {
+    "gamma@localmk": false,
+    "alpha@localmk": false
+  }
+}
+
+--- /home/user/tmp/parity-ext-area1/h/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {}
+}
+--- /home/user/tmp/parity-ext-area1/h/.claude/plugins/known_marketplaces.json
+{}
+.
+./cache
+./cache/localmk
+./cache/localmk/alpha
+./cache/localmk/alpha/1.2.3
+./cache/localmk/alpha/1.2.3/.claude-plugin
+./cache/localmk/alpha/1.2.3/.claude-plugin/plugin.json
+./cache/localmk/alpha/1.2.3/.mcp.json
+./cache/localmk/alpha/1.2.3/.orphaned_at
+./cache/localmk/alpha/1.2.3/agents
+./cache/localmk/alpha/1.2.3/agents/helper.md
+./cache/localmk/alpha/1.2.3/commands
+./cache/localmk/alpha/1.2.3/commands/hello.md
+./cache/localmk/alpha/1.2.3/commands/sub
+./cache/localmk/alpha/1.2.3/commands/sub/deep.md
+./cache/localmk/alpha/1.2.3/hooks
+./cache/localmk/alpha/1.2.3/hooks/hooks.json
+./cache/localmk/alpha/1.2.3/skills
+./cache/localmk/alpha/1.2.3/skills/sk1
+./cache/localmk/alpha/1.2.3/skills/sk1/SKILL.md
+./cache/localmk/beta
+./cache/localmk/beta/unknown
+./cache/localmk/beta/unknown/.orphaned_at
+./cache/localmk/beta/unknown/cmds
+./cache/localmk/beta/unknown/cmds/hello.md
+./cache/localmk/gamma
+./cache/localmk/gamma/0.1.0
+./cache/localmk/gamma/0.1.0/.claude-plugin
+./cache/localmk/gamma/0.1.0/.claude-plugin/plugin.json
+./cache/localmk/gamma/0.1.0/.orphaned_at
+./installed_plugins.json
+./known_marketplaces.json
+./marketplaces

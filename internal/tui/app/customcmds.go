@@ -464,6 +464,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 	stack := invocation && m.gate(gateCommandStack) && strings.HasPrefix(strings.TrimSpace(args), "/")
 	return func() tea.Msg {
 		var res struct {
+			Name           string            `json:"name"`
 			Prompt         string            `json:"prompt"`
 			ShellExpansion bool              `json:"shell_expansion"`
 			ShellRan       []json.RawMessage `json:"shell_ran"`
@@ -492,6 +493,13 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			params["invocation"] = true
 		}
 		err := link.Call(ctx, "commands.render", params, &res)
+		// The command's own name: a skill typed by its display name, or
+		// in another case, is recorded under its name (Claude Code
+		// 2.1.358, live: /other-name runs as /named, /UPPER stays /UPPER).
+		name := name
+		if err == nil && res.Name != "" {
+			name = res.Name
+		}
 		r := renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
 			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, mod: res.Mod, err: err}

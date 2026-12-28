@@ -1,0 +1,65 @@
+$ style=empty
+init output_style "empty"
+result "OK."
+$ style=Terse
+init output_style "Terse"
+result "OK."
+$ style=terse
+init output_style "terse"
+result "OK."
+$ style=nofm
+init output_style "nofm"
+result "OK."
+$ style=Clash
+init output_style "Clash"
+result "OK."
+$ style=clash
+init output_style "clash"
+result "OK."
+$ style=broken
+init output_style "broken"
+result "OK."
+$ style=Nested
+init output_style "Nested"
+result "OK."
+$ style=nested
+init output_style "nested"
+result "OK."
+$ style=sub:nested
+init output_style "sub:nested"
+result "OK."
+$ style=Keep
+init output_style "Keep"
+result "OK."
+$ style=No Desc
+init output_style "No Desc"
+result "OK."
+$ style=nodesc
+init output_style "nodesc"
+result "OK."
+$ style=notmd
+init output_style "notmd"
+result "OK."
+$ style=Proj
+init output_style "Proj"
+result "OK."
+$ style=proj
+init output_style "proj"
+result "OK."
+$ style=default
+init output_style "default"
+result "OK."
+$ style=Explanatory
+init output_style "Explanatory"
+result "OK."
+$ style=explanatory
+init output_style "explanatory"
+result "OK."
+$ style=Learning
+init output_style "Learning"
+result "OK."
+$ style=nosuch
+init output_style "nosuch"
+result "OK."
+$ flag
+OK.

@@ -188,6 +188,8 @@ type Content struct {
 	URI      string           `json:"uri,omitempty"` // resource_link
 	Name     string           `json:"name,omitempty"`
 	Resource *ResourceContent `json:"resource,omitempty"`
+	// Description is a resource link's.
+	Description string `json:"description,omitempty"`
 }
 
 // ResourceContent is the content of a resource (text or base64 blob).
@@ -306,6 +308,34 @@ func ContentText(blocks []Content) string {
 		default:
 			parts = append(parts, fmt.Sprintf("[%s content]", c.Type))
 		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// ResultText is the text of one content block of a tool's result as the
+// model reads it (Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case mc1): a resource's text says where
+// it is from, a link gives its name, address and description. Other
+// blocks read as in ContentText.
+func ResultText(server string, c Content) string {
+	switch {
+	case c.Type == "resource" && c.Resource != nil && c.Resource.Text != "":
+		return "[Resource from " + server + " at " + c.Resource.URI + "] " + c.Resource.Text
+	case c.Type == "resource_link":
+		text := "[Resource link: " + c.Name + "] " + c.URI
+		if c.Description != "" {
+			text += " (" + c.Description + ")"
+		}
+		return text
+	}
+	return ContentText([]Content{c})
+}
+
+// ResultTexts joins the ResultText of the blocks, one a line.
+func ResultTexts(server string, blocks []Content) string {
+	var parts []string
+	for _, c := range blocks {
+		parts = append(parts, ResultText(server, c))
 	}
 	return strings.Join(parts, "\n")
 }

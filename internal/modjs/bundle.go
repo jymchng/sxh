@@ -317,9 +317,38 @@ func buildErrorText(root string, m api.Message) string {
 		return fmt.Sprintf("%s: %s", absOf(root, m.Location.File), text)
 	}
 	if m.Location != nil {
-		return fmt.Sprintf("%s does not parse: %s (line %d, column %d)", absOf(root, m.Location.File), text, m.Location.Line, m.Location.Column+1)
+		abs := absOf(root, m.Location.File)
+		return abs + " does not parse: " + parseErrorText(abs, text, m.Location.LineText, m.Location.Line, m.Location.Column)
 	}
 	return text
+}
+
+var quotedToken = regexp.MustCompile(`^(Unexpected|Expected) "([^"]+)"`)
+
+// parseErrorText is a syntax error as Claude Code 2.1.358 words it
+// (live, capture cc-2.1.358/extensions-runtime, case md2). A JavaScript
+// file is read by a parser that says "Unexpected token (3:0)" and
+// "Unterminated string constant (2:12)": line, then the column counted
+// from 0, of the string's opening quote for the second. A TypeScript
+// file says `Unexpected = (line 2, column 10)`. col counts from 0.
+func parseErrorText(file, text, lineText string, line, col int) string {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".ts", ".tsx", ".mts", ".cts":
+		text = quotedToken.ReplaceAllString(text, "$1 $2")
+		return fmt.Sprintf("%s (line %d, column %d)", text, line, col+1)
+	}
+	switch {
+	case strings.HasPrefix(text, "Unterminated string literal"):
+		text = "Unterminated string constant"
+		if col <= len(lineText) {
+			if i := strings.LastIndexAny(lineText[:col], "\"'"); i >= 0 {
+				col = i
+			}
+		}
+	case strings.HasPrefix(text, "Expected "), strings.HasPrefix(text, "Unexpected "):
+		text = "Unexpected token"
+	}
+	return fmt.Sprintf("%s (%d:%d)", text, line, col)
 }
 
 func absOf(root, f string) string {

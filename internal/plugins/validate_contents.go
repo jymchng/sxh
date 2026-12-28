@@ -38,6 +38,9 @@ type FileReport struct {
 	Warnings []Finding `json:"warnings"`
 	// Notes are remarks that change nothing (the files in bin/).
 	Notes []string `json:"notes"`
+	// Module is the hooks module's scan, for the hooks.json that names
+	// one (validate_modules.go).
+	Module *ModuleValidation `json:"-"`
 }
 
 const (

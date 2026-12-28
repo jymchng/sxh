@@ -1,0 +1,580 @@
+{
+ "rules": [
+  {
+   "name": "T_SK_NAMED-0",
+   "match": {
+    "prompt": "T_SK_NAMED",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "named"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NAMED-1",
+   "match": {
+    "prompt": "T_SK_NAMED",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "other-name"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NAMED-end",
+   "match": {
+    "prompt": "T_SK_NAMED",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_NAMED"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_ARGS-0",
+   "match": {
+    "prompt": "T_SK_ARGS",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "pskill",
+       "args": "x \"y z\""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_ARGS-end",
+   "match": {
+    "prompt": "T_SK_ARGS",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_ARGS"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NOMODEL-0",
+   "match": {
+    "prompt": "T_SK_NOMODEL",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "nomodel"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NOMODEL-end",
+   "match": {
+    "prompt": "T_SK_NOMODEL",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_NOMODEL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NOUSER-0",
+   "match": {
+    "prompt": "T_SK_NOUSER",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "nouser",
+       "args": "go"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NOUSER-end",
+   "match": {
+    "prompt": "T_SK_NOUSER",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_NOUSER"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NONE-0",
+   "match": {
+    "prompt": "T_SK_NONE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "doesnotexist"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_NONE-end",
+   "match": {
+    "prompt": "T_SK_NONE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_NONE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_CMD-0",
+   "match": {
+    "prompt": "T_SK_CMD",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "pc",
+       "args": "via tool"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_CMD-1",
+   "match": {
+    "prompt": "T_SK_CMD",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "/pc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_CMD-end",
+   "match": {
+    "prompt": "T_SK_CMD",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_CMD"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-0",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "plug:psk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-1",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "psk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-2",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "plug:pcmd"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-3",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "step": 3,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "plug:renamed"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-4",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "step": 4,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "plug:folder"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_PLUG-end",
+   "match": {
+    "prompt": "T_SK_PLUG",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_PLUG"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_TWICE-0",
+   "match": {
+    "prompt": "T_SK_TWICE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "uskill"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_TWICE-1",
+   "match": {
+    "prompt": "T_SK_TWICE",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "uskill"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_TWICE-end",
+   "match": {
+    "prompt": "T_SK_TWICE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_TWICE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_BUILTIN-0",
+   "match": {
+    "prompt": "T_SK_BUILTIN",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "init"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_BUILTIN-end",
+   "match": {
+    "prompt": "T_SK_BUILTIN",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_BUILTIN"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_EMPTY-0",
+   "match": {
+    "prompt": "T_SK_EMPTY",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_EMPTY-1",
+   "match": {
+    "prompt": "T_SK_EMPTY",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_EMPTY-end",
+   "match": {
+    "prompt": "T_SK_EMPTY",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_EMPTY"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_FORK-0",
+   "match": {
+    "prompt": "T_SK_FORK",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "forked",
+       "args": "do it"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SK_FORK-end",
+   "match": {
+    "prompt": "T_SK_FORK",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SK_FORK"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_AGENT-0",
+   "match": {
+    "prompt": "T_AGENT",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Agent",
+      "input": {
+       "description": "d",
+       "prompt": "p",
+       "subagent_type": "plug:pagent"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_AGENT-end",
+   "match": {
+    "prompt": "T_AGENT",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_AGENT"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

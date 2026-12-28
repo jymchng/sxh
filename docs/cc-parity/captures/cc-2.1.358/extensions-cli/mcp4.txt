@@ -1,0 +1,56 @@
+$ claude mcp add-json a1 {"type":"sse-ide"}
+Invalid configuration: unknown "type". Use "stdio", "sse", "http" (or "streamable-http") or "ws".
+[exit 1]
+$ claude mcp add-json a2 {"type":"ws-ide","url":"ws://x/"}
+Invalid configuration: unknown "type". Use "stdio", "sse", "http" (or "streamable-http") or "ws".
+[exit 1]
+$ claude mcp add-json a3 {"type":"claudeai-proxy"}
+Invalid configuration: url: expected string, received undefined, id: expected string, received undefined
+[exit 1]
+$ claude mcp add-json a4 {"type":"claudeai-proxy","url":"http://x/"}
+Invalid configuration: id: expected string, received undefined
+[exit 1]
+$ claude mcp add-json a5 {"type":"sdk","name":5}
+Invalid configuration: name: expected string, received number
+[exit 1]
+$ claude mcp add-json computer-use {"type":"zzz"}
+Cannot add MCP server "computer-use": this name is reserved.
+[exit 1]
+$ claude mcp add-json computer-use {bad
+Cannot add MCP server "computer-use": this name is reserved.
+[exit 1]
+$ claude mcp add claude in chrome /bin/true
+Invalid name claude in chrome. Names can only contain letters, numbers, hyphens, and underscores.
+[exit 1]
+$ claude mcp add -t http u2 ftp://x/
+Added HTTP MCP server u2 with URL: ftp://x to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t http u3 http://
+Added HTTP MCP server u3 with URL: http:// to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp add -t sse u4 notaurl
+Added SSE MCP server u4 with URL: notaurl to local config
+File modified: /home/user/tmp/parity-ext-area1/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/w]
+[exit 0]
+$ claude mcp list
+Checking MCP server health…
+
+claude-code: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+chrome: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+computer_use: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+Computer-Use: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+claude-in-chrome-dev: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+claudeai: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+claude-ai: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+anthropic: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+mcp: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+plugin: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+dynamic: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+claude-vscode: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+claude-preview: /bin/true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+u2: ftp://x/ (HTTP) - ✘ Failed to connect — Stopped an MCP request because its address is not http or https. Check the server's address in your settings, or ask the server's owner to fix the addresses it gives.
+u3: http:// (HTTP) - ✘ Failed to connect — 'url' is not a valid URL. Update the server's config and reconnect.
+u4: notaurl (SSE) - ✘ Failed to connect — 'url' is not a valid URL. Update the server's config and reconnect.
+[exit 0]

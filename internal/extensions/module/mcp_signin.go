@@ -35,11 +35,18 @@ func needsSignIn(err error) bool {
 	return err != nil && (errors.Is(err, mcp.ErrNeedsAuth) || mcp.IsAuthRequired(err))
 }
 
+// afterCallWait bounds what a finished call waits for its server's
+// state (mcp.Pool.AfterCall).
+const afterCallWait = 3 * time.Second
+
 // callSignedIn runs the call; when the server needs a sign-in and a
 // person signs in at the prompt, it runs it once more.
 func (m *Module) callSignedIn(ctx context.Context, t *mcpTool, cc tools.CallContext, ref *callRef, spec mcp.CallSpec) (mcp.CallResult, error) {
 	res, err := m.pool.Call(ctx, spec)
 	if !needsSignIn(err) || ctx.Err() != nil {
+		if ctx.Err() == nil {
+			m.pool.AfterCall(ctx, t.workspace, t.server, err, afterCallWait)
+		}
 		return res, err
 	}
 	if !m.askSignIn(ctx, t, cc, ref) {

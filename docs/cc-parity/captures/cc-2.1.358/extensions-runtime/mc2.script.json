@@ -1,0 +1,411 @@
+{
+ "rules": [
+  {
+   "name": "T_LOADED-0",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "select:mcp__srv__echo,mcp__srv__fail,mcp__srv__boom,mcp__srv__add",
+       "max_results": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-1",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "wrong": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-2",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__fail",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-3",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 3,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__boom",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-4",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 4,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": "1",
+       "b": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-5",
+   "match": {
+    "prompt": "T_LOADED",
+    "step": 5,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "text": "fine"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LOADED-end",
+   "match": {
+    "prompt": "T_LOADED",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_LOADED"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SEARCH-0",
+   "match": {
+    "prompt": "T_SEARCH",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "picture",
+       "max_results": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SEARCH-1",
+   "match": {
+    "prompt": "T_SEARCH",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "+srv add numbers",
+       "max_results": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SEARCH-2",
+   "match": {
+    "prompt": "T_SEARCH",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "select:mcp__nosuch__x",
+       "max_results": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SEARCH-3",
+   "match": {
+    "prompt": "T_SEARCH",
+    "step": 3,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "ToolSearch",
+      "input": {
+       "query": "zzzzqqq",
+       "max_results": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SEARCH-end",
+   "match": {
+    "prompt": "T_SEARCH",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SEARCH"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-0",
+   "match": {
+    "prompt": "T_SLOW",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__slow",
+      "input": {
+       "seconds": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SLOW-end",
+   "match": {
+    "prompt": "T_SLOW",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SLOW"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DOT-0",
+   "match": {
+    "prompt": "T_DOT",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__my_srv_x__echo",
+      "input": {
+       "text": "dotted"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DOT-end",
+   "match": {
+    "prompt": "T_DOT",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_DOT"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_PROJ-0",
+   "match": {
+    "prompt": "T_PROJ",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__proj__echo",
+      "input": {
+       "text": "project"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_PROJ-end",
+   "match": {
+    "prompt": "T_PROJ",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_PROJ"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DIRECT-0",
+   "match": {
+    "prompt": "T_DIRECT",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__echo",
+      "input": {
+       "wrong": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DIRECT-1",
+   "match": {
+    "prompt": "T_DIRECT",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__boom",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DIRECT-2",
+   "match": {
+    "prompt": "T_DIRECT",
+    "step": 2,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__srv__add",
+      "input": {
+       "a": "x",
+       "b": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_DIRECT-end",
+   "match": {
+    "prompt": "T_DIRECT",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_DIRECT"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

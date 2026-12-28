@@ -75,7 +75,24 @@ type Install struct {
 	ProjectPath string `json:"projectPath,omitempty"`
 	// AutoInstalled marks a plugin installed as another plugin's
 	// dependency; `plugin prune` removes it once nothing needs it.
-	AutoInstalled bool `json:"autoInstalled,omitempty"`
+	// Claude Code 2.1.358 writes it as "auto" (live); the earlier
+	// "autoInstalled" of sxh is still read.
+	AutoInstalled bool `json:"auto,omitempty"`
+}
+
+// UnmarshalJSON also reads the "autoInstalled" member sxh wrote before.
+func (in *Install) UnmarshalJSON(b []byte) error {
+	type plain Install
+	var v struct {
+		plain
+		Legacy bool `json:"autoInstalled"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*in = Install(v.plain)
+	in.AutoInstalled = in.AutoInstalled || v.Legacy
+	return nil
 }
 
 // installedFile is installed_plugins.json (version 2).
