@@ -587,7 +587,7 @@ func (m *Model) requestPaneOnTop() bool {
 		}
 	}
 	for _, in := range state.PendingInteractions(m.s) {
-		if strings.Contains(id, in.ID) {
+		if dialogs.QuestionID(in.ID) == id {
 			return true
 		}
 	}

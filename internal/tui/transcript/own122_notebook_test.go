@@ -56,3 +56,30 @@ func TestUnrunHintKeepsTwoLines(t *testing.T) {
 		t.Errorf("two lines stay as they are: %v", rows)
 	}
 }
+
+// Claude Code 2.1.358 (live, 100 columns, a reply's paragraphs): the
+// line after an exactly full line holds one cell less. sxh filled it.
+func TestWrapAfterAFullLine(t *testing.T) {
+	l1 := strings.Repeat("aaaa ", 18) + "bbbbbbbb" // 98 cells
+	plainLines := func(text string) []string {
+		var out []string
+		for _, l := range wrapSpans([]span{plainSpan(text)}, 98, 98) {
+			out = append(out, l.plain())
+		}
+		return out
+	}
+	// 97 cells fit under the full line.
+	l2 := strings.Repeat("cccc ", 18) + "ddddddd"
+	if got := plainLines(l1 + " " + l2 + " eeee eeee"); len(got) != 3 || got[1] != l2 || got[2] != "eeee eeee" {
+		t.Errorf("97 cells: %q", got)
+	}
+	// 98 do not: the last word goes down.
+	if got := plainLines(l1 + " " + l2 + "d eeee eeee"); len(got) != 3 || got[1] != strings.TrimSpace(strings.Repeat("cccc ", 18)) || got[2] != "dddddddd eeee eeee" {
+		t.Errorf("98 cells: %q", got)
+	}
+	// A line that is not full leaves the next one all its cells.
+	short := strings.Repeat("aaaa ", 18) + "bbb"
+	if got := plainLines(short + " " + l2 + "d eeee"); len(got) != 3 || got[1] != l2+"d" {
+		t.Errorf("after a shorter line: %q", got)
+	}
+}
