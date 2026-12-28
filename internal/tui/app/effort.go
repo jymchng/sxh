@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
@@ -142,6 +143,17 @@ func (m *Model) effortNoticeText(text string) string {
 	return text
 }
 
+// envHeaderEffort makes the header name the effort level in use even
+// when none is set ("Opus 5.6 with medium effort · API Usage Billing"),
+// and leaves out the effort notice of the start. Claude Code 2.1.358 does
+// both under its server flag tengu_eager_garden (off in the binary, on
+// for the signed-in account measured 2026-12-28:
+// docs/cc-parity/diff-2.1.355-2.1.358.md); a later change of the level
+// shows the notice as before.
+const envHeaderEffort = "SXH_HEADER_EFFORT"
+
+func headerNamesEffort() bool { return envx.Truthy(envHeaderEffort) }
+
 // effortWaitHint is the effort notice's hint while a turn runs.
 const effortWaitHint = "may wait for your next message"
 
@@ -161,8 +173,13 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 		text = m.effortText(level)
 	}
 	if text != st.shown {
+		first := st.shown == ""
 		st.shown = text
 		st.pending = text
+		if first && headerNamesEffort() {
+			// The header names the level, so the start has no notice.
+			st.pending = ""
+		}
 	}
 	if cur := m.toasts.Current(m.now); st.pending != "" && (cur == "" || cur == st.displayed) {
 		st.displayed = m.effortNoticeText(st.pending)

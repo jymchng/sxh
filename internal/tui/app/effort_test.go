@@ -276,3 +276,37 @@ func TestTypedModelCacheMissConfirm(t *testing.T) {
 		t.Fatalf("cold cache asked: %v", ch)
 	}
 }
+
+// TestHeaderNamesEffortSwitch: with SXH_HEADER_EFFORT (Claude Code's
+// tengu_eager_garden) the header names the level in use although none is
+// set, the start shows no effort notice, and a change shows it as before
+// (docs/cc-parity/captures/cc-2.1.358/flags/header-effort.txt).
+func TestHeaderNamesEffortSwitch(t *testing.T) {
+	head := func(f *fixture) string {
+		return strings.Join(strings.Split(f.screen(), "\n")[:3], "\n")
+	}
+	// Off: the notice at the start, no effort words in the header.
+	t.Setenv(envHeaderEffort, "")
+	f := modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "● high · /effort" || strings.Contains(head(f), "effort") {
+		t.Fatalf("switch off: notice %q, header:\n%s", got, head(f))
+	}
+	t.Setenv(envHeaderEffort, "1")
+	f = modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "" {
+		t.Fatalf("start notice %q, want none", got)
+	}
+	if !strings.Contains(head(f), " with high effort · API Usage Billing") {
+		t.Fatalf("header does not name the level in use:\n%s", head(f))
+	}
+	f.effortChanged("medium")
+	f.advance(0)
+	if got := f.toastText(); got != "◐ medium · /effort" {
+		t.Fatalf("change notice %q", got)
+	}
+	if !strings.Contains(head(f), " with medium effort · API Usage Billing") {
+		t.Fatalf("header after the change:\n%s", head(f))
+	}
+}

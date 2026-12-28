@@ -143,7 +143,11 @@ func (m *Model) headerEffort() string {
 		level = m.prefs.SavedEffort(m.currentModelID())
 	}
 	if level == "auto" || level == "unset" {
-		return ""
+		level = ""
+	}
+	if level == "" && headerNamesEffort() {
+		// Claude Code under tengu_eager_garden: the level in use.
+		level, _ = m.appliedEffort()
 	}
 	return level
 }
