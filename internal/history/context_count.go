@@ -71,6 +71,7 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		n     int
 		err   error
 		key   string
+		known bool // counted by an earlier /context
 	}
 	var jobs []*job
 	add := func(text string, tools []providers.ToolDef) *job {
@@ -196,8 +197,10 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		// asked, two of the same text too (the baseline and an empty
 		// conversation).
 		j.key = countKey(p.Model, j.text, j.tools)
-		if n, ok := m.cachedCount(j.key); ok {
-			j.n = n
+		j.n, j.known = m.cachedCount(j.key)
+	}
+	for _, j := range jobs {
+		if j.known {
 			continue
 		}
 		wg.Add(1)
