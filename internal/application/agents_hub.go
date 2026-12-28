@@ -205,6 +205,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	if f.ActiveTurn && d.results {
 		f.Prompt = m.turnPrompt(ctx, f.TurnID)
+		f.Starting = m.jobStarting(ctx, s, f.TurnID)
 	}
 	if job, ok := d.shells[s.ID]; ok && !f.ActiveTurn && job.StartedAt.After(d.latest[s.ID].CreatedAt) {
 		// The session's latest run is a user shell command: the row
@@ -296,6 +297,43 @@ func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
 	m.prompts[turnID] = text
 	m.mu.Unlock()
 	return text
+}
+
+// jobStarting reports a background session in its first turn that has
+// said and done nothing yet: Claude Code's job, whose state file reads
+// `detail: "starting…"` from its creation until its first report
+// (2.1.358, live: `claude --bg` on a request that does not answer; the
+// row and the peek read `starting…`, where a reply to a job that
+// already ran reads the reply's text). A turn that is past its start
+// stays so, and is remembered.
+func (m *AgentsModule) jobStarting(ctx context.Context, s *session.Session, turnID string) bool {
+	if turnID == "" || !IsBackgroundSession(s) {
+		return false
+	}
+	m.mu.Lock()
+	begun := m.begun[turnID]
+	m.mu.Unlock()
+	if begun {
+		return false
+	}
+	var earlier, said int
+	err := m.s.db.SQL().QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM turns WHERE session_id = ?1 AND id <> ?2),
+		(SELECT COUNT(*) FROM conversation_items WHERE session_id = ?1 AND type IN (?3, ?4))`,
+		s.ID, turnID, string(conversation.AssistantMessage), string(conversation.ToolCall)).Scan(&earlier, &said)
+	if err != nil {
+		return false
+	}
+	if earlier == 0 && said == 0 {
+		return true
+	}
+	m.mu.Lock()
+	if m.begun == nil || len(m.begun) > 1024 {
+		m.begun = map[string]bool{}
+	}
+	m.begun[turnID] = true
+	m.mu.Unlock()
+	return false
 }
 
 // noticeTurn reports a turn whose input is not a prompt of the user:

@@ -36,7 +36,7 @@ func kx(h *Hub, e dialogs.Env, k string) tea.Msg {
 		break
 	}
 	codes := map[string]rune{"tab": tea.KeyTab, "up": tea.KeyUp, "down": tea.KeyDown, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
-		"f1": tea.KeyF1, "space": tea.KeySpace, "home": tea.KeyHome, "right": tea.KeyRight}
+		"f1": tea.KeyF1, "space": tea.KeySpace, "home": tea.KeyHome, "right": tea.KeyRight, "backspace": tea.KeyBackspace}
 	msg := tea.KeyPressMsg{Mod: mod}
 	if c, ok := codes[k]; ok {
 		msg.Code = c
@@ -415,7 +415,9 @@ func TestHubFind(t *testing.T) {
 		}
 	}
 	h.setFilter("name:nothing")
-	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "no session matches the filter") {
+	// Claude Code 2.1.358 (live): `No sessions match "<query>"`, and the
+	// footer offers nothing to open.
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "\n  No sessions match \"name:nothing\"\n") || !strings.Contains(out, "\n  esc to clear") || strings.Contains(out, "enter to open") {
 		t.Fatalf("no match:\n%s", out)
 	}
 	// Esc clears the filter and brings the selection back.
