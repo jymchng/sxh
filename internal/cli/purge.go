@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -331,6 +333,15 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 		}
 		transcripts = append(transcripts, it)
 	}
+	// What an earlier purge of this project left behind, by its record
+	// (Claude Code 2.1.358, state/deleted-transcripts): the sessions
+	// whose transcripts are gone still have their folders listed.
+	recordDir := layout.Join("state", "deleted-transcripts")
+	if !all {
+		for _, id := range purgeRecordSessions(recordDir, project) {
+			sessions[id] = true
+		}
+	}
 	ids := make([]string, 0, len(sessions))
 	for id := range sessions {
 		ids = append(ids, id)
@@ -604,6 +615,22 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 			fmt.Fprintln(w, "  "+g)
 		}
 	}
+	if !all {
+		// A purge that deleted some items and left others writes down
+		// the sessions and folders, so that the next one finds what no
+		// transcript names any more; a complete one removes the record.
+		if left := len(skipped) + len(failed); left > 0 && len(done) > 0 {
+			folders := make([]string, 0, len(projectDirs))
+			for _, d := range projectDirs {
+				folders = append(folders, filepath.Base(d))
+			}
+			if err := writePurgeRecord(recordDir, purgeRecord{ProjectPaths: []string{project}, SessionIDs: ids, ProjectFolders: folders}); err == nil {
+				fmt.Fprintf(w, "Saved the session ids and folder names of what's left, with this project's path, in %s so that the next purge can find them.\n", recordDir)
+			}
+		} else if left == 0 {
+			dropPurgeRecords(recordDir, project)
+		}
+	}
 	if len(failed) > 0 {
 		// What is left stays findable: a linked or unreadable folder
 		// still holds its transcripts, so the next purge lists it again.
@@ -620,6 +647,79 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 		fmt.Fprintf(w, "Purged %d %s for %s.\n", len(done), plural(len(done), "item"), project)
 	}
 	return nil
+}
+
+// purgeRecord is what a purge that stopped half way leaves in
+// state/deleted-transcripts, with Claude Code's keys (2.1.358, live:
+// one JSON file, mode 0600, in folders of mode 0700).
+type purgeRecord struct {
+	ProjectPaths   []string `json:"projectPaths"`
+	SessionIDs     []string `json:"sessionIds"`
+	ProjectFolders []string `json:"projectFolders"`
+}
+
+// purgeRecords reads the records of dir that name project, with their
+// files.
+func purgeRecords(dir, project string) (recs []purgeRecord, files []string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if !e.Type().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		var r purgeRecord
+		if err != nil || json.Unmarshal(raw, &r) != nil {
+			continue
+		}
+		for _, p := range r.ProjectPaths {
+			if filepath.Clean(p) == project {
+				recs = append(recs, r)
+				files = append(files, path)
+				break
+			}
+		}
+	}
+	return recs, files
+}
+
+// purgeRecordSessions lists the session ids the records keep for
+// project. An id is a file name elsewhere, so one with a separator or
+// a dot path is dropped.
+func purgeRecordSessions(dir, project string) []string {
+	var ids []string
+	recs, _ := purgeRecords(dir, project)
+	for _, r := range recs {
+		for _, id := range r.SessionIDs {
+			if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+				continue
+			}
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// writePurgeRecord replaces the records of the project with rec.
+func writePurgeRecord(dir string, rec purgeRecord) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	dropPurgeRecords(dir, rec.ProjectPaths[0])
+	sum := sha256.Sum256([]byte(rec.ProjectPaths[0]))
+	return os.WriteFile(filepath.Join(dir, hex.EncodeToString(sum[:])), raw, 0o600)
+}
+
+// dropPurgeRecords removes the records that name project.
+func dropPurgeRecords(dir, project string) {
+	_, files := purgeRecords(dir, project)
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
 }
 
 // pickProject asks which project to purge: the current folder first,

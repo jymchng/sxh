@@ -1,0 +1,113 @@
+=== claude 2.1.358: claude doctor (new home, DISABLE_AUTOUPDATER and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC set)
+Claude Code doctor
+
+Running: native (2.1.358)
+Commit: f6d7097ae9a8
+Platform: linux-x64
+Path: <home>/.local/share/claude/versions/2.1.358
+Config install method: unknown
+Search: OK (bundled)
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: latest
+Last update attempt: none recorded
+Managed settings (remote): not fetched — not available with a custom ANTHROPIC_BASE_URL
+Organization policy: not fetched with a custom ANTHROPIC_BASE_URL
+
+API connectivity
+- Not tested: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set
+
+Remote Control
+Remote Control is only available when using Claude via api.anthropic.com. ANTHROPIC_BASE_URL is set and does not point at api.anthropic.com, so this session is using a custom endpoint — unset it (or run in a shell without it) to use Remote Control.
+- Not connected to the Anthropic API (api.anthropic.com)
+- Not signed in to claude.ai
+- claude.ai subscription auth not active
+- Sign-in is missing the user:profile scope
+- Organization not found
+- Feature-flag evaluation disabled (disabled by CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
+- Remote Control availability could not be verified (no server response this session)
+
+This machine
+- Shell start: not timed. To time it, run claude doctor in a project folder you've trusted
+
+3 warnings found
+- Native installation exists but ~/.local/bin is not in your PATH
+  Fix: Run: echo 'export PATH="$HOME/.local/bin:$PATH"' >> your shell config file then open a new terminal or run: source your shell config file
+- Running native installation but config install method is 'unknown'
+  Fix: Run claude install to update configuration
+- claude command at <home>/.local/bin/claude missing or broken
+  Fix: Run claude install to repair the installation.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.
+
+=== claude 2.1.358: installMethod native and autoUpdates false in .claude.json, autoUpdatesChannel stable in settings.json, base URL on a closed port
+Claude Code doctor
+
+Running: native (2.1.358)
+Commit: f6d7097ae9a8
+Platform: linux-x64
+Path: <home>/.local/share/claude/versions/2.1.358
+Config install method: native
+Search: OK (bundled)
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: stable
+Last update attempt: none recorded
+Managed settings (remote): not fetched — not available with a custom ANTHROPIC_BASE_URL
+Organization policy: not fetched with a custom ANTHROPIC_BASE_URL
+
+API connectivity
+- API (127.0.0.1) via HTTPS_PROXY: failed after 3 ms: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)
+- ANTHROPIC_BASE_URL: set to a custom host · NODE_EXTRA_CA_CERTS: not set · CLAUDE_CODE_CLIENT_CERT: not set
+  A proxy, firewall, VPN or security software between this machine and the host can cause these results. See https://code.claude.com/docs/en/network-config
+
+Remote Control
+Remote Control is only available when using Claude via api.anthropic.com. ANTHROPIC_BASE_URL is set and does not point at api.anthropic.com, so this session is using a custom endpoint — unset it (or run in a shell without it) to use Remote Control.
+- Not connected to the Anthropic API (api.anthropic.com)
+- Not signed in to claude.ai
+- claude.ai subscription auth not active
+- Sign-in is missing the user:profile scope
+- Organization not found
+- Remote Control availability could not be verified (no server response this session)
+
+This machine
+- Shell start: not timed. To time it, run claude doctor in a project folder you've trusted
+
+3 warnings found
+- Native installation exists but ~/.local/bin is not in your PATH
+  Fix: Run: echo 'export PATH="$HOME/.local/bin:$PATH"' >> your shell config file then open a new terminal or run: source your shell config file
+- claude command at <home>/.local/bin/claude missing or broken (<home>/.local/bin does not exist)
+  Fix: Run claude install to repair the installation.
+- claude command at <home>/.local/bin/claude missing or broken
+  Fix: Run claude install to repair the installation.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.
+
+=== sxh doctor (new home, the same variables)
+sxh doctor
+
+Running: native (0.1.123)
+Commit: none
+Platform: linux-amd64
+Path: <scratch>/bin/sxh
+Config install method: unknown
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: latest
+Daemon binary: <scratch>/bin/sxh-daemon
+Config directory: <home>/.sxh
+Daemon settings: none (built-in defaults and environment)
+Daemon: not running (socket /tmp/sxsub/sxh/e9298e19/sxh.sock)
+
+API keys
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key 31e4c4d3
+
+Settings files
+- managed: /etc/sxh/managed-settings.json · not found
+- local: <scratch>/work/.sxh/settings.local.json · not found
+- project: <scratch>/work/.sxh/settings.json · not found
+- user: <home>/.sxh/settings.json · not found
+
+This machine
+- Shell start: not timed. To time it, run sxh doctor in a project folder you've trusted
+
+No installation issues found.
+
+For a full setup checkup that can also fix issues, run /doctor in an sxh session on this machine.

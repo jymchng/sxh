@@ -194,7 +194,7 @@ func TestDoctorUpdaterLines(t *testing.T) {
 	autoUpdateGlobal = func() *sxhhome.Global { return nil }
 	ReadUpdaterSettings = func(context.Context, string) (*UpdaterSettings, error) { return nil, errors.New("none") }
 	// A test build carries no release commit: a development build.
-	if got := strings.Join(updaterLines(context.Background()), "\n"); got != "Config install method: not set\nAuto-updates: disabled (development build)\nAuto-update channel: latest" {
+	if got := strings.Join(updaterLines(context.Background()), "\n"); got != "Config install method: unknown\nAuto-updates: disabled (development build)\nAuto-update channel: latest" {
 		t.Fatalf("no global file:\n%s", got)
 	}
 	g := &sxhhome.Global{}

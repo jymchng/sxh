@@ -1,0 +1,838 @@
+=== doctor [claude 2.1.358] $ claude doctor
+--- exit 0
+--- stdout
+Claude Code doctor
+
+Running: native (2.1.358)
+Commit: f6d7097ae9a8
+Platform: linux-x64
+Path: <home>/.local/share/claude/versions/2.1.358
+Config install method: not set
+Search: OK (bundled)
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: latest
+Last update attempt: none recorded
+Managed settings (remote): not fetched — not available with a custom ANTHROPIC_BASE_URL
+Organization policy: not fetched with a custom ANTHROPIC_BASE_URL
+
+API connectivity
+- Not tested: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set
+
+Remote Control
+Remote Control is only available when using Claude via api.anthropic.com. ANTHROPIC_BASE_URL is set and does not point at api.anthropic.com, so this session is using a custom endpoint — unset it (or run in a shell without it) to use Remote Control.
+- Not connected to the Anthropic API (api.anthropic.com)
+- Not signed in to claude.ai
+- claude.ai subscription auth not active
+- Sign-in is missing the user:profile scope
+- Organization not found
+- Feature-flag evaluation disabled (disabled by CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
+- Remote Control availability could not be verified (no server response this session)
+
+This machine
+- Shell start: not timed. To time it, run claude doctor in a project folder you've trusted
+
+4 warnings found
+- Native installation exists but ~/.local/bin is not in your PATH
+  Fix: Run: echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc then open a new terminal or run: source ~/.bashrc
+- Running native installation but config install method is 'not set'
+  Fix: Run claude install to update configuration
+- claude command at <home>/.local/bin/claude missing or broken (<home>/.local/bin does not exist)
+  Fix: Run claude install to repair the installation.
+- claude command at <home>/.local/bin/claude missing or broken
+  Fix: Run claude install to repair the installation.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.
+--- stderr
+
+=== doctor [sxh] $ sxh doctor
+--- exit 0
+--- stdout
+sxh doctor
+
+Running: native (0.1.123)
+Commit: none
+Platform: linux-amd64
+Path: <home>
+Daemon binary: <home>-daemon
+Config directory: <home>/.sxh
+Daemon settings: none (built-in defaults and environment)
+Daemon: not running (socket /tmp/sxsub/doctor/sxh/200f1610/sxh.sock)
+
+API keys
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key 543aa801
+
+Settings files
+- managed: /etc/sxh/managed-settings.json · not found
+- local: <home>/work/.sxh/settings.local.json · not found
+- project: <home>/work/.sxh/settings.json · not found
+- user: <home>/.sxh/settings.json · not found
+
+This machine
+- Shell start: not timed. To time it, run sxh doctor in a project folder you've trusted
+
+No installation issues found.
+--- stderr
+
+=== doctor-extra [claude 2.1.358] $ claude doctor x
+--- exit 0
+--- stdout
+Claude Code doctor
+
+Running: native (2.1.358)
+Commit: f6d7097ae9a8
+Platform: linux-x64
+Path: <home>/.local/share/claude/versions/2.1.358
+Config install method: not set
+Search: OK (bundled)
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: latest
+Last update attempt: none recorded
+Managed settings (remote): not fetched — not available with a custom ANTHROPIC_BASE_URL
+Organization policy: not fetched with a custom ANTHROPIC_BASE_URL
+
+API connectivity
+- Not tested: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set
+
+Remote Control
+Remote Control is only available when using Claude via api.anthropic.com. ANTHROPIC_BASE_URL is set and does not point at api.anthropic.com, so this session is using a custom endpoint — unset it (or run in a shell without it) to use Remote Control.
+- Not connected to the Anthropic API (api.anthropic.com)
+- Not signed in to claude.ai
+- claude.ai subscription auth not active
+- Sign-in is missing the user:profile scope
+- Organization not found
+- Feature-flag evaluation disabled (disabled by CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
+- Remote Control availability could not be verified (no server response this session)
+
+This machine
+- Shell start: not timed. To time it, run claude doctor in a project folder you've trusted
+
+4 warnings found
+- Native installation exists but ~/.local/bin is not in your PATH
+  Fix: Run: echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc then open a new terminal or run: source ~/.bashrc
+- Running native installation but config install method is 'not set'
+  Fix: Run claude install to update configuration
+- claude command at runs2/doctor-extra/cc/home/.local/bin/claude missing or broken (runs2/doctor-extra/cc/home/.local/bin does not exist)
+  Fix: Run claude install to repair the installation.
+- claude command at runs2/doctor-extra/cc/home/.local/bin/claude missing or broken
+  Fix: Run claude install to repair the installation.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.
+--- stderr
+
+=== doctor-extra [sxh] $ sxh doctor x
+--- exit 0
+--- stdout
+sxh doctor
+
+Running: native (0.1.123)
+Commit: none
+Platform: linux-amd64
+Path: <home>
+Daemon binary: <home>-daemon
+Config directory: runs2/doctor-extra/sx/home/.sxh
+Daemon settings: none (built-in defaults and environment)
+Daemon: not running (socket /tmp/sxsub/doctor-extra/sxh/f733a426/sxh.sock)
+
+API keys
+- anthropic (anthropic, default): key from $ANTHROPIC_API_KEY (this shell; no daemon running) · key ba5860bb
+
+Settings files
+- managed: /etc/sxh/managed-settings.json · not found
+- local: <home>/work/.sxh/settings.local.json · not found
+- project: <home>/work/.sxh/settings.json · not found
+- user: runs2/doctor-extra/sx/home/.sxh/settings.json · not found
+
+This machine
+- Shell start: not timed. To time it, run sxh doctor in a project folder you've trusted
+
+No installation issues found.
+--- stderr
+
+=== doctor-badopt [claude 2.1.358] $ claude doctor --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== doctor-badopt [sxh] $ sxh doctor --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== doctor-json [claude 2.1.358] $ claude doctor --json
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--json'
+
+=== doctor-json [sxh] $ sxh doctor --json
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--json'
+
+=== gateway-none [claude 2.1.358] $ claude gateway
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-none [sxh] $ sxh gateway
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-check [claude 2.1.358] $ claude gateway --check config
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-check [sxh] $ sxh gateway --check config
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-check-bad [claude 2.1.358] $ claude gateway --check zzz
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-check-bad [sxh] $ sxh gateway --check zzz
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-check-missing [claude 2.1.358] $ claude gateway --check
+--- exit 1
+--- stdout
+--- stderr
+error: option '--check <checks...>' argument missing
+
+=== gateway-check-missing [sxh] $ sxh gateway --check
+--- exit 1
+--- stdout
+--- stderr
+error: option '--check <checks...>' argument missing
+
+=== gateway-config-missing [claude 2.1.358] $ claude gateway --config /nonexistent.yaml
+--- exit 1
+--- stdout
+--- stderr
+claude gateway: ENOENT: no such file or directory, open '/nonexistent.yaml'
+
+=== gateway-config-missing [sxh] $ sxh gateway --config /nonexistent.yaml
+--- exit 1
+--- stdout
+--- stderr
+sxh gateway: sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under "providers" in ~/.sxh/settings.json
+
+=== gateway-config-check-missing [claude 2.1.358] $ claude gateway --config /nonexistent.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+claude gateway: ENOENT: no such file or directory, open '/nonexistent.yaml'
+
+=== gateway-config-check-missing [sxh] $ sxh gateway --config /nonexistent.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+sxh gateway: sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under "providers" in ~/.sxh/settings.json
+
+=== gateway-config-empty [claude 2.1.358] $ claude gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+claude gateway: [
+  {
+    "code": "invalid_type",
+    "expected": "object",
+    "received": "null",
+    "path": [],
+    "message": "Expected object, received null"
+  }
+]
+
+=== gateway-config-empty [sxh] $ sxh gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+sxh gateway: sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under "providers" in ~/.sxh/settings.json
+
+=== gateway-config-bad [claude 2.1.358] $ claude gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+claude gateway: YAML Parse error: Unexpected token
+
+=== gateway-config-bad [sxh] $ sxh gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+sxh gateway: sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under "providers" in ~/.sxh/settings.json
+
+=== gateway-config-unknown [claude 2.1.358] $ claude gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+claude gateway: [
+  {
+    "code": "invalid_type",
+    "expected": "object",
+    "received": "undefined",
+    "path": [
+      "listen"
+    ],
+    "message": "Required"
+  },
+  {
+    "code": "invalid_type",
+    "expected": "array",
+    "received": "undefined",
+    "path": [
+      "upstreams"
+    ],
+    "message": "Required"
+  },
+  {
+    "code": "invalid_type",
+    "expected": "object",
+    "received": "undefined",
+    "path": [
+      "session"
+    ],
+    "message": "Required"
+  },
+  {
+    "code": "invalid_type",
+    "expected": "object",
+    "received": "undefined",
+    "path": [
+      "store"
+    ],
+    "message": "Required"
+  },
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "bogus"
+    ],
+    "path": [],
+    "message": "Unrecognized key(s) in object: 'bogus'"
+  }
+]
+
+=== gateway-config-unknown [sxh] $ sxh gateway --config @HOME/g.yaml --check config
+--- exit 1
+--- stdout
+--- stderr
+sxh gateway: sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under "providers" in ~/.sxh/settings.json
+
+=== gateway-extra [claude 2.1.358] $ claude gateway x
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-extra [sxh] $ sxh gateway x
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-badopt [claude 2.1.358] $ claude gateway --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== gateway-badopt [sxh] $ sxh gateway --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: required option '--config <path>' not specified
+
+=== import-none [claude 2.1.358] $ claude import
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-none [sxh] $ sxh import
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-bogus [claude 2.1.358] $ claude import bogus
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-bogus [sxh] $ sxh import bogus
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-codex [claude 2.1.358] $ claude import codex
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex [sxh] $ sxh import codex
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-codex-dry [claude 2.1.358] $ claude import codex --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex-dry [sxh] $ sxh import codex --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-gemini-dry [claude 2.1.358] $ claude import gemini --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-gemini-dry [sxh] $ sxh import gemini --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-cursor-dry [claude 2.1.358] $ claude import cursor --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-cursor-dry [sxh] $ sxh import cursor --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-codex-yes [claude 2.1.358] $ claude import codex --yes
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex-yes [sxh] $ sxh import codex --yes
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-codex-yesdigest [claude 2.1.358] $ claude import codex --yes=abc
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex-yesdigest [sxh] $ sxh import codex --yes=abc
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-dry-none [claude 2.1.358] $ claude import --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-dry-none [sxh] $ sxh import --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-two [claude 2.1.358] $ claude import codex gemini
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-two [sxh] $ sxh import codex gemini
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-badopt [claude 2.1.358] $ claude import --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== import-badopt [sxh] $ sxh import --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== import-codex-data [claude 2.1.358] $ claude import codex --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex-data [sxh] $ sxh import codex --dry-run
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== import-codex-data-yes [claude 2.1.358] $ claude import codex --yes
+--- exit 1
+--- stdout
+--- stderr
+`claude import` is not yet available in this build. Run `claude` and use /mcp or edit ~/.claude/settings.json directly.
+
+=== import-codex-data-yes [sxh] $ sxh import codex --yes
+--- exit 1
+--- stdout
+--- stderr
+`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.
+
+=== install-badopt [claude 2.1.358] $ claude install --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== install-badopt [sxh] $ sxh install --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== install-two [claude 2.1.358] $ claude install a b
+--- exit 1
+--- stdout
+
+Checking installation…
+✘ Couldn't install Claude Code
+
+Invalid channel: a. Use 'latest' or 'stable'
+
+
+Try running with --force to override checks
+--- stderr
+
+=== install-two [sxh] $ sxh install a b
+--- exit 1
+--- stdout
+
+Checking installation…
+✘ Couldn't install sxh
+
+Invalid channel: a. Use 'latest' or 'stable'
+
+
+Try running with --force to override checks
+--- stderr
+
+=== install-badtarget [claude 2.1.358] $ claude install "not a version"
+--- exit 1
+--- stdout
+
+Checking installation…
+✘ Couldn't install Claude Code
+
+Invalid channel: not a version. Use 'latest' or 'stable'
+
+
+Try running with --force to override checks
+--- stderr
+
+=== install-badtarget [sxh] $ sxh install "not a version"
+--- exit 1
+--- stdout
+
+Checking installation…
+✘ Couldn't install sxh
+
+Invalid channel: not a version. Use 'latest' or 'stable'
+
+
+Try running with --force to override checks
+--- stderr
+
+=== purge-none [claude 2.1.358] $ claude purge
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-none [sxh] $ sxh purge
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-dry [claude 2.1.358] $ claude purge --dry-run
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-dry [sxh] $ sxh purge --dry-run
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-yes [claude 2.1.358] $ claude purge --yes
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-yes [sxh] $ sxh purge --yes
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-all-dry [claude 2.1.358] $ claude purge --all --dry-run
+--- exit 1
+--- stdout
+--- stderr
+No Claude Code project data found under <home>/.claude.
+
+=== purge-all-dry [sxh] $ sxh purge --all --dry-run
+--- exit 1
+--- stdout
+--- stderr
+No sxh project data found under <home>/.sxh.
+
+=== purge-all-yes [claude 2.1.358] $ claude purge --all -y
+--- exit 1
+--- stdout
+--- stderr
+No Claude Code project data found under <home>/.claude.
+
+=== purge-all-yes [sxh] $ sxh purge --all -y
+--- exit 1
+--- stdout
+--- stderr
+No sxh project data found under <home>/.sxh.
+
+=== purge-all-path [claude 2.1.358] $ claude purge --all .
+--- exit 1
+--- stdout
+--- stderr
+Use either a path or --all, not both.
+
+=== purge-all-path [sxh] $ sxh purge --all .
+--- exit 1
+--- stdout
+--- stderr
+Use either a path or --all, not both.
+
+=== purge-path-missing [claude 2.1.358] $ claude purge /nonexistent/x --dry-run
+--- exit 1
+--- stdout
+--- stderr
+No Claude Code project data found for /nonexistent/x under <home>/.claude.
+
+=== purge-path-missing [sxh] $ sxh purge /nonexistent/x --dry-run
+--- exit 1
+--- stdout
+--- stderr
+No sxh project data found for /nonexistent/x under <home>/.sxh.
+
+=== purge-path-missing-yes [claude 2.1.358] $ claude purge /nonexistent/x --yes
+--- exit 1
+--- stdout
+--- stderr
+No Claude Code project data found for /nonexistent/x under <home>/.claude.
+
+=== purge-path-missing-yes [sxh] $ sxh purge /nonexistent/x --yes
+--- exit 1
+--- stdout
+--- stderr
+No sxh project data found for /nonexistent/x under <home>/.sxh.
+
+=== purge-two [claude 2.1.358] $ claude purge a b
+--- exit 1
+--- stdout
+--- stderr
+error: too many arguments for 'purge'. Expected 1 argument but got 2.
+
+=== purge-two [sxh] $ sxh purge a b
+--- exit 1
+--- stdout
+--- stderr
+error: too many arguments for 'purge'. Expected 1 argument but got 2.
+
+=== purge-badopt [claude 2.1.358] $ claude purge --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== purge-badopt [sxh] $ sxh purge --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== purge-i-notty [claude 2.1.358] $ claude purge -i
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-i-notty [sxh] $ sxh purge -i
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-i-yes [claude 2.1.358] $ claude purge -i -y
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== purge-i-yes [sxh] $ sxh purge -i -y
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+
+=== update-badopt [claude 2.1.358] $ claude update --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== update-badopt [sxh] $ sxh update --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== update-extra-help [claude 2.1.358] $ claude update x --help
+--- exit 0
+--- stdout
+Usage: claude update|upgrade [options]
+
+Check for updates and install if available; package-manager installs update
+through the package manager
+
+Options:
+  -h, --help  Display help for command
+--- stderr
+
+=== update-extra-help [sxh] $ sxh update x --help
+--- exit 0
+--- stdout
+Usage: sxh update|upgrade [options]
+
+Check for updates and install if available; package-manager installs update
+through the package manager
+
+Options:
+  -h, --help  Display help for command
+--- stderr
+
+=== setup-token [claude 2.1.358] $ claude setup-token
+--- exit timeout
+--- stdout
+--- stderr
+
+=== setup-token [sxh] $ sxh setup-token
+--- exit 1
+--- stdout
+--- stderr
+sxh setup-token: sxh has no account sign-in: each provider authenticates with apiKeyEnv, apiKeyHelper or headers in ~/.sxh/settings.json, or a key stored with `sxh auth set <provider>` (see `sxh auth status`)
+
+=== setup-token-extra [claude 2.1.358] $ claude setup-token x
+--- exit 1
+--- stdout
+--- stderr
+error: too many arguments for 'setup-token'. Expected 0 arguments but got 1.
+
+=== setup-token-extra [sxh] $ sxh setup-token x
+--- exit 1
+--- stdout
+--- stderr
+error: too many arguments for 'setup-token'. Expected 0 arguments but got 1.
+
+=== setup-token-badopt [claude 2.1.358] $ claude setup-token --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== setup-token-badopt [sxh] $ sxh setup-token --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== ultrareview-notty [claude 2.1.358] $ claude ultrareview
+--- exit 1
+--- stdout
+--- stderr
+Error: Workspace not trusted. Please run `claude` in <home>/work first to review and accept the workspace trust dialog. Or, in a script or CI job, pass `--trust-workspace` to trust the folder for this run only.
+
+=== ultrareview-notty [sxh] $ sxh ultrareview
+--- exit 1
+--- stdout
+--- stderr
+sxh ultrareview: sxh has no cloud sessions to run a review on; ask for a review in a session (for example with a review skill)
+
+=== ultrareview-badopt [claude 2.1.358] $ claude ultrareview --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+
+=== ultrareview-badopt [sxh] $ sxh ultrareview --bogus
+--- exit 1
+--- stdout
+--- stderr
+error: unknown option '--bogus'
+

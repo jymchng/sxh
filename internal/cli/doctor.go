@@ -269,11 +269,11 @@ func doctor(ctx context.Context, w io.Writer) int {
 //	Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
 //	Auto-update channel: latest
 //
-// The method is installMethod of the global file ("not set" without
+// The method is installMethod of the global file ("unknown" without
 // it); the reason is AutoUpdateOff's, worded as Claude Code words it.
 func updaterLines(ctx context.Context) []string {
 	g := autoUpdateGlobal()
-	method := "not set"
+	method := "unknown"
 	if g != nil {
 		var m string
 		if json.Unmarshal(g.Raw(sxhhome.KeyInstallMethod), &m) == nil && m != "" {

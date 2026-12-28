@@ -181,8 +181,9 @@ func TestPurgeInteractiveList(t *testing.T) {
 		if exists(l.Tasks("s1")) || !exists(l.Tasks("s2")) || !exists(l.Project(app)) {
 			t.Fatal("the wrong items were deleted")
 		}
+		saved := "Saved the session ids and folder names of what's left, with this project's path, in " + l.Join("state", "deleted-transcripts") + " so that the next purge can find them.\n"
 		if !strings.HasSuffix(out.String(), "Deleted:\n  session task lists\nNot deleted, because you skipped or stopped:\n  session task lists\n  session file edit history\n"+
-			"  project transcripts (.jsonl)\n  project entry in "+tildePath(l.GlobalFile())+" (trust, history, MCP servers)\n  1 prompt(s) typed in this project\n") {
+			"  project transcripts (.jsonl)\n  project entry in "+tildePath(l.GlobalFile())+" (trust, history, MCP servers)\n  1 prompt(s) typed in this project\n"+saved) {
 			t.Fatalf("result: %s", out.String())
 		}
 		got := lastFrame(screen.String())
@@ -207,7 +208,8 @@ func TestPurgeInteractiveList(t *testing.T) {
 		if !exists(l.Tasks("s1")) || exists(l.Tasks("s2")) || exists(l.Project(app)) {
 			t.Fatal("the wrong items were deleted")
 		}
-		if !strings.Contains(out.String(), "Not deleted, because you skipped or stopped:\n  session task lists\nPurged 5 of 6 items for /w/app.\n") {
+		saved := "Saved the session ids and folder names of what's left, with this project's path, in " + l.Join("state", "deleted-transcripts") + " so that the next purge can find them.\n"
+		if !strings.Contains(out.String(), "Not deleted, because you skipped or stopped:\n  session task lists\n"+saved+"Purged 5 of 6 items for /w/app.\n") {
 			t.Fatalf("result: %s", out.String())
 		}
 	})
@@ -329,5 +331,72 @@ func TestPurgeAllTakesFoldersWhole(t *testing.T) {
 	}
 	if !exists(l.ShellSnapshots()) || !exists(l.Backups()) {
 		t.Fatal("purge --all removed a folder that is not a project's")
+	}
+}
+
+// Claude Code 2.1.358: a purge that deleted some items and left others
+// records the sessions and folders in state/deleted-transcripts, so
+// that the next purge finds the session folders even when no transcript
+// names them any more; a complete purge removes the record.
+func TestPurgeRecordsWhatIsLeft(t *testing.T) {
+	l := purgeHome(t)
+	purgeStderr = io.Discard
+	dir := l.Join("state", "deleted-transcripts")
+
+	// Delete the first item, then Stop.
+	fakeTerminal(t, "14")
+	var out bytes.Buffer
+	p, _ := run(t, purgeCommand(), "-i", "/w/app")
+	err := purge(context.Background(), p, strings.NewReader(""), &out)
+	if err == nil || err.Error() != "Stopped. 1 item deleted." {
+		t.Fatalf("stopped purge: %v\n%s", err, out.String())
+	}
+	if want := "Saved the session ids and folder names of what's left, with this project's path, in " + dir + " so that the next purge can find them.\n"; !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("no record line:\n%s", out.String())
+	}
+	files, _ := os.ReadDir(dir)
+	if len(files) != 1 {
+		t.Fatalf("records: %v", files)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, files[0].Name()))
+	if want := `{"projectPaths":["/w/app"],"sessionIds":["s1","s2"],"projectFolders":["` + filepath.Base(l.Project("/w/app")) + `"]}`; string(raw) != want {
+		t.Fatalf("record:\n%s\nwant\n%s", raw, want)
+	}
+	if st, _ := os.Stat(filepath.Join(dir, files[0].Name())); st.Mode().Perm() != 0o600 {
+		t.Fatalf("record mode %v", st.Mode())
+	}
+	if st, _ := os.Stat(dir); st.Mode().Perm() != 0o700 {
+		t.Fatalf("record folder mode %v", st.Mode())
+	}
+
+	// The transcripts go by another way: only the record still names
+	// the sessions of the folders that are left.
+	if err := os.RemoveAll(l.Project("/w/app")); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	p, _ = run(t, purgeCommand(), "-y", "/w/app")
+	if err := purge(context.Background(), p, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("second purge: %v\n%s", err, out.String())
+	}
+	for _, gone := range []string{l.Tasks("s2"), l.FileHistory("s1")} {
+		if exists(gone) {
+			t.Errorf("%s is still there:\n%s", gone, out.String())
+		}
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("the record stayed after a complete purge: %v", files)
+	}
+
+	// A record with a path in an id reaches nothing outside the folders.
+	outside := filepath.Join(filepath.Dir(l.Tasks("x")), "..", "keep")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePurgeRecord(dir, purgeRecord{ProjectPaths: []string{"/w/app"}, SessionIDs: []string{"../keep", ".."}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := purgeRecordSessions(dir, "/w/app"); len(got) != 0 {
+		t.Fatalf("ids with a path were kept: %q", got)
 	}
 }

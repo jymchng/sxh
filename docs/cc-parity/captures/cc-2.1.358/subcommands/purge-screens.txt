@@ -1,0 +1,75 @@
+=== claude purge (no path, on a terminal, in proj2)
+
+Delete data for which project?
+
+❯ 1. <home>/proj2 ✔  current directory
+  2. <home>/proj1
+
+=== after Esc
+
+Delete data for which project?
+
+❯ 1. <home>/proj2 ✔  current directory
+  2. <home>/proj1
+
+Stopped. Nothing was deleted.
+exit=1
+
+=== claude purge -i <home>/proj1 (on a terminal)
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-11111111
+1111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<home>-proj1 (wrapped
+here)
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claud
+e purge <path>` for each.
+
+[1/5] dir:
+<home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+
+❯ 1. Delete
+  2. Skip
+  3. Delete this and all remaining
+  4. Stop
+
+=== after Enter (Delete), 2 (Skip), 4 (Stop)
+<home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+
+❯ 1. Delete
+  2. Skip
+  3. Delete this and all remaining
+  4. Stop
+
+
+[3/5] dir:
+<home>/.claude/projects/<home>-proj1
+           project transcripts (.jsonl)
+
+❯ 1. Delete
+  2. Skip
+  3. Delete this and all remaining
+  4. Stop
+
+Deleted:
+  session task lists
+Not deleted, because you skipped or stopped:
+  session file edit history
+  project transcripts (.jsonl)
+  project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  1 prompt(s) typed in this project
+Saved the session ids and folder names of what's left, with this project's path, in <home>/.claude/state/deleted-transcripts so that the next purge can find them.
+Stopped. 1 item deleted.
+exit=1
