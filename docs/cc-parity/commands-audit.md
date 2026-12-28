@@ -2706,7 +2706,7 @@ Captures: [captures/cc-2.1.358/slash-dialogs/](captures/cc-2.1.358/slash-dialogs
 | Command | Claude Code 2.1.358 | sxh |
 |---|---|---|
 | `/effort` | on Opus 5.6 the slider starts on medium; `/effort current` is `Effort level: auto (currently medium)` | done |
-| `/mcp` | empty text names `claude mcp reset-project-choices` and `claude doctor` | done |
+| `/mcp` | `No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run claude mcp reset-project-choices, then restart. For config problems, run claude doctor. …` | done |
 | `/clear` | no `❯ /clear` row | done |
 | `/model <unknown>` | the record says the model is not recognized and names the docs; no footer warning | done |
 | `/model ` completion | `opus  Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok` | done, without the price (owner decision) |

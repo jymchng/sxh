@@ -523,6 +523,11 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 		// (Claude Code 2.1.358, live, OWN-122: ↓ then → shows the next
 		// tab with the list's hint).
 		d.cursor, d.notice, d.movedTab = 0, "", true
+		if d.count() == 0 {
+			// A tab with nothing to select (Recently blocked with no
+			// block) gives the focus back to the header.
+			d.header = true
+		}
 		return true, nil
 	case keymap.SelectPrev:
 		d.notice = ""
@@ -944,6 +949,9 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	case d.tab() == tabAuto:
 	case d.tab() == tabWorkspace && d.header:
 		hint = "↓ to navigate · ←/→ to switch · esc to close"
+	case d.tab() == tabWorkspace && len(d.dirs) == 0:
+		// One row: nothing to navigate (2.1.358, live).
+		hint = "←/→ to switch · enter to select · esc to close"
 	case d.tab() == tabWorkspace:
 		hint = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	case d.typing:

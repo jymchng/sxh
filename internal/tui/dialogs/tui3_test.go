@@ -740,13 +740,26 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 		t.Fatalf("enter on the header: %#v", c)
 	}
 	act(t, e, d, key("down"))
-	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close") {
-		t.Fatalf("workspace list hint:\n%s", got)
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "\n  ←/→ to switch · enter to select · esc to close") {
+		t.Fatalf("workspace list hint with one row:\n%s", got)
 	}
+	// Through the empty Recently blocked tab the header has the focus
+	// again.
+	act(t, e, d, key("right"))
+	act(t, e, d, key("right"))
+	if !d.header || d.tab() != tabAllow {
+		t.Fatalf("header %v tab %d after the empty tab", d.header, d.tab())
+	}
+	act(t, e, d, key("left"))
+	act(t, e, d, key("left"))
+	act(t, e, d, key("down"))
 	// Additional directories: Enter asks "Remove directory from workspace?".
 	d.SetDirs("/home/dev/src/calc", []string{"/home/dev/src/lib"})
 	if _, ok := act(t, e, d, key("enter")).(DirAddIntent); !ok {
 		t.Fatal("Add directory…: no intent")
+	}
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close") {
+		t.Fatalf("workspace list hint:\n%s", got)
 	}
 	act(t, e, d, key("down"))
 	act(t, e, d, key("enter"))
