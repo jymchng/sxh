@@ -1725,6 +1725,9 @@ type Preview struct {
 	Cache        providers.PromptCache
 	Tools        []providers.ToolDef
 	Messages     []providers.Message
+	// UserContext are the user-context blocks among Messages (instruction
+	// files and what was moved out of the system prompt), as sent.
+	UserContext []string
 	// Items is the viewed history the messages were mapped from.
 	Items []conversation.Item
 }
@@ -1755,7 +1758,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, SystemSections: asm.sections, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
-		Messages: withDynamic(msgs, asm.dynamic), Items: history,
+		Messages: withDynamic(msgs, asm.dynamic), Items: history, UserContext: asm.dynamic,
 	}, nil
 }
 

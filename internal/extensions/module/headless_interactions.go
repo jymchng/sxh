@@ -56,9 +56,18 @@ func (m *Module) filterNobodyAnswers(ctx context.Context, info agent.TurnInfo, d
 	if !nonInteractive || (promptTool != "" && !channels) {
 		return defs
 	}
+	// A subagent in plan mode keeps ExitPlanMode in a print run too
+	// (Claude Code 2.1.358, live: auto-agent-special, an agent file with
+	// permissionMode: plan: the tool is among its deferred tools, and a
+	// call without a plan file answers "The user was not shown your
+	// plan: …"). The agents module gives it to plan-mode agents only.
+	sub := false
+	if sess, err := m.app.SessionGet(ctx, info.SessionID); err == nil {
+		sub = sess.ParentSessionID != ""
+	}
 	out := defs[:0:0]
 	for _, d := range defs {
-		if !nobodyAnswers[d.Name] {
+		if !nobodyAnswers[d.Name] || sub && d.Name == "ExitPlanMode" {
 			out = append(out, d)
 		}
 	}

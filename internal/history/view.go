@@ -256,7 +256,14 @@ func SummaryText(c Compaction) string {
 		t += summaryResume
 	}
 	if c.Kept {
-		t += "\n\n" + summaryKept
+		// A blank line before it: after a /compact, which has no resume
+		// sentence, the line end above is half of it (Claude Code
+		// 2.1.358, live: auto-compact-kept once).
+		if !c.Resumes() {
+			t += "\n" + summaryKept
+		} else {
+			t += "\n\n" + summaryKept
+		}
 	}
 	return t
 }

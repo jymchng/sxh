@@ -154,7 +154,10 @@ for part, group in (("a", names[:half]), ("b", names[half:])):
 plankids = [
     kid("zackid zplan", call("ToolSearch", {"query": "select:ExitPlanMode", "max_results": 3}), step=1),
     kid("zackid zplan", call("ExitPlanMode", {"plan": "1. write the file"}), step=2),
-    kid("zackid zplan", call("Write", {"file_path": W + "/plan-out2.txt", "content": "y\n"}), step=3),
+    # With the plan file written (its path is in the plan-mode text).
+    kid("zackid zplan", call("Write", {"file_path": "{{create your plan at ([^ ]+[.]md)}}", "content": "1. write the file\n"}), step=3),
+    kid("zackid zplan", call("ExitPlanMode", {}), step=4),
+    kid("zackid zplan", call("Write", {"file_path": W + "/plan-out2.txt", "content": "y\n"}), step=5),
 ]
 scenario("auto-agent-special", "Custom agents in plan mode and with hooks of their own", "zac go",
          seq("zac go", [A(description="run " + n, prompt="zackid %s: say hi" % n, subagent_type=n) for n in sorted(special)], plankids + filekids),
