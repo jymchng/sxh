@@ -7848,5 +7848,41 @@
     "notes": "Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112",
     "status": "done",
     "tests": "internal/mcp/mcpcli: TestLoginLogout; internal/mcp: TestSignInWebPage"
+  },
+  "HEAD-27": {
+    "impl": "internal/permissions/readonly.go (ReadOnlyShellKind); cmd/sxh/headless_cc.go (readOnlyBash, toolCallCounts)",
+    "notes": "Claude Code 2.1.358, second round (docs/cc-parity/knowledge/15-headless-and-sdk.md); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestReadOnlyShellKind; cmd/sxh: TestResultToolCalls351"
+  },
+  "HEAD-28": {
+    "impl": "cmd/sxh/profile.go (warnCLIRules, settingsNotLoaded); cmd/sxh/headless_cc.go (hook lines: written_at, one id a hook)",
+    "notes": "Claude Code 2.1.358, second round (docs/cc-parity/knowledge/15-headless-and-sdk.md, 05-hooks.md); OWN-122",
+    "status": "done",
+    "tests": "cmd/sxh: TestLaunchWarnings358, TestStreamJSONHookAndRetryMessages"
+  },
+  "HEAD-29": {
+    "impl": "internal/providers/keyfunc.go (BearerHelper, WithKeyHelperFailure); internal/config/keyhelper.go; internal/runtime/agent/loop.go (provider.key_helper_failed); cmd/sxh/headless.go (sayKeyHelperFailed)",
+    "notes": "Claude Code 2.1.358, second round (docs/cc-parity/knowledge/09-settings-and-configuration.md); OWN-122",
+    "status": "done",
+    "tests": "internal/providers: TestSendWithKeyBearerHelper; internal/config: TestHelperKey; cmd/sxh: TestKeyHelperFailureLine"
+  },
+  "HEAD-30": {
+    "impl": "cmd/sxh/startfailure.go; internal/config/sandboxsettings.go, rekey.go",
+    "notes": "A daemon that does not start says why (a sandbox setting that cannot be read stays refused); OWN-122",
+    "status": "done",
+    "tests": "cmd/sxh: TestStartFailureNamesTheDaemonsReason; internal/config: TestSandboxSettingThatCannotBeReadSaysWhy"
+  },
+  "TOOL-135": {
+    "impl": "internal/tools/builtin/filestate.go, fs.go, read.go, textfile.go (lossyUTF8, recorded input); internal/tools/recorded.go, inputcheck.go; internal/runtime/agent/surrogates.go; internal/web/tools.go",
+    "notes": "Claude Code 2.1.358, second round (docs/cc-parity/knowledge/03-tools.md); OWN-122",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadStateByGivenPathAndCRInLF, TestRecordedInputDropsTrailingBlanks, TestGrepCaseFlagStringIsKept, TestLossyUTF8; internal/runtime/agent: TestLoneSurrogates; internal/web: TestFetchTool"
+  },
+  "PERM-45": {
+    "impl": "internal/permissions/background.go (backgroundParse)",
+    "notes": "Claude Code 2.1.358, second round (docs/cc-parity/knowledge/04-permissions-and-modes.md); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestBackgroundFloor"
   }
 }

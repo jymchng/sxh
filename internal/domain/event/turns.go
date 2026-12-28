@@ -75,6 +75,11 @@ const (
 	// error and will be tried again. Payload: {turn_id, iteration,
 	// attempt, max_attempts, delay_ms, kind, error, status?}.
 	ProviderRetrying = "provider.retrying"
+	// KeyHelperFailed reports that the provider's apiKeyHelper failed
+	// while a model request of the turn was made (feature
+	// key_helper_failed). Payload: {turn_id, message}; message is the
+	// text after Claude Code's "apiKeyHelper failed: ".
+	KeyHelperFailed = "provider.key_helper_failed"
 	// SessionCompacting reports compaction progress. Payload:
 	// {session_id, turn_id, automatic, phase: started|failed, error?}.
 	SessionCompacting = "session.compacting"
@@ -93,6 +98,10 @@ const (
 	TurnSendNow = "turn.send_now"
 )
 
+// FeatureKeyHelperFailed advertises the ephemeral
+// provider.key_helper_failed event.
+const FeatureKeyHelperFailed = "key_helper_failed"
+
 func init() {
-	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow, ModelRequesting)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, KeyHelperFailed, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow, ModelRequesting)
 }

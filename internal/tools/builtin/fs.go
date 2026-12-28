@@ -143,7 +143,7 @@ func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown s
 	if cc.SessionID == "" {
 		return ""
 	}
-	r, ok := lastRead(cc.SessionID, loc.Real)
+	r, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs)
 	if !ok && t.memoryFile != nil && t.memoryFile(ctx, cc.SessionID, loc.Real) {
 		// Claude Code 2.1.347: a memory file is not overwritten unread.
 		return errNotRead
@@ -226,6 +226,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	// new modification time).
 	cc, _ := tools.CallFrom(ctx)
 	recordRead(cc.SessionID, loc.Real, []byte(a.Content), 0, 0, false)
+	noteVia(cc.SessionID, loc.Real, loc.Abs)
 	out := fmt.Sprintf(writeCreated, a.Path)
 	if existed {
 		out = fmt.Sprintf(fileUpdated, a.Path)
@@ -417,7 +418,7 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 	// so). A file an earlier Edit changed unseen takes the note once it
 	// changed on disk again.
 	if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
-		if r, ok := lastRead(cc.SessionID, loc.Real); ok {
+		if r, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs); ok {
 			bumped := mtimeMillis(st.ModTime()) > r.mtime
 			switch {
 			case r.shell:
@@ -489,18 +490,25 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// Claude Code 2.1.341 (live): an Edit that creates a file says
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
+		noteVia(cc.SessionID, loc.Real, loc.Abs)
 		if cc.UserModified {
 			return tools.Result{Output: strings.TrimSuffix(fmt.Sprintf(fileUpdated, a.Path), ".") + editUserModified + "." + ruleNotes, Data: out, Real: loc.Real}, nil
 		}
 		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent + ruleNotes, Data: out, Real: loc.Real}, nil
 	}
-	if p.current || p.stale {
+	// An edit that put a "\r\n" into a file with "\n" line ends: Claude
+	// Code 2.1.358 no longer counts the file as seen in full afterwards
+	// (live, oddedit2 steps 18, 69, 70, 76: this result still has the
+	// "file state is current" note, the next Edits have not).
+	crInLF := strings.Contains(a.NewString, "\r\n") && !crlfFile(p.raw)
+	if (p.current || p.stale) && !crInLF {
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
 	} else {
 		// The session has not seen the whole file (never read, or a
 		// range of it).
 		recordUnseen(cc.SessionID, loc.Real, []byte(updated))
 	}
+	noteVia(cc.SessionID, loc.Real, loc.Abs)
 	if a.OldString != "" {
 		if hunks := editHunks(p.content, p.old, p.repl, a.ReplaceAll); hunks != nil {
 			out["edit"] = editData(a.Path, hunks, p.n)

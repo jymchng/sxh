@@ -263,6 +263,14 @@ func TestFetchTool(t *testing.T) {
 	if msg := tool.Validate(ctx, json.RawMessage(`{"url":"not a url","prompt":"x"}`)); msg != `Error: Invalid URL "not a url". The URL provided could not be parsed.` {
 		t.Fatalf("validate: %q", msg)
 	}
+	// A file: URL parses; the fetch refuses it as "Invalid URL"
+	// (OWN-122, live 2.1.358, oddtools step 30).
+	if msg := tool.Validate(ctx, json.RawMessage(`{"url":"file:///etc/hostname","prompt":"x"}`)); msg != "" {
+		t.Fatalf("validate file: %q", msg)
+	}
+	if err := ValidURL("file:///etc/hostname"); err == nil || err.Error() != "Invalid URL" {
+		t.Fatalf("file: URL: %v", err)
+	}
 	if def := tool.Definition(); def.Description != ccdefs.Description("WebFetch") || def.ResourceKey != "url" {
 		t.Fatalf("definition: %+v", def)
 	}

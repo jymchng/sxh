@@ -35,6 +35,9 @@ type launchFlags struct {
 
 	allowedTools    []string
 	disallowedTools []string
+	// droppedAllow and droppedDeny are the rules of the two lists that
+	// sxh-daemon refused as incomplete (profile.go warnCLIRules).
+	droppedAllow, droppedDeny []string
 	// cliRules sends --allowedTools and --disallowedTools (and
 	// --restricted's denials) as session config cli_permission_rules,
 	// Claude Code's command-line rule source, instead of flag settings

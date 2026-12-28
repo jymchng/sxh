@@ -1,0 +1,18 @@
+## apiKeyHelper: exit 3
+apiKeyHelper failed: exited 3
+## apiKeyHelper: echo oops >&2; exit 3
+apiKeyHelper failed: exited 3: oops
+## apiKeyHelper: nosuchcmd-xyz
+apiKeyHelper failed: exited 127: /bin/sh: 1: nosuchcmd-xyz: not found
+## apiKeyHelper: true
+apiKeyHelper failed: did not return a value
+## apiKeyHelper: echo "a b"
+apiKeyHelper failed: returned output that cannot be used as an API key: it contains whitespace at character 2 (3 characters). The script must print only the key to stdout.
+## apiKeyHelper: printf "a\nb\nc"
+apiKeyHelper failed: returned output that cannot be used as an API key: it contains a line break at character 2 (5 characters on 3 lines). The script must print only the key to stdout.
+## apiKeyHelper: printf "a\tb"
+apiKeyHelper failed: returned output that cannot be used as an API key: it contains whitespace at character 2 (3 characters). The script must print only the key to stdout.
+## apiKeyHelper: printf "ab\177"
+apiKeyHelper failed: returned output that cannot be used as an API key: it contains a control character at character 3 (3 characters). The script must print only the key to stdout.
+## apiKeyHelper: printf "caf\303\251"
+apiKeyHelper failed: returned output that cannot be used as an API key: it contains a non-ASCII character at character 4 (4 characters). The script must print only the key to stdout.

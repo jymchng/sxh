@@ -173,3 +173,10 @@ func UnionStrings(a, b []string) []string {
 	}
 	return out
 }
+
+// sandboxUnreadable ends the error of a "sandbox" setting that cannot
+// be read. Claude Code 2.1.358 starts without such a setting
+// (oddsettings/sandbox-bad); sxh refuses to start, so that a typo never
+// leaves commands running outside the sandbox the file asks for, and
+// says so.
+const sandboxUnreadable = `sxh does not start with a "sandbox" setting it cannot read, because dropping it could leave commands running outside the sandbox you asked for. Correct it or remove it, then start sxh again`
