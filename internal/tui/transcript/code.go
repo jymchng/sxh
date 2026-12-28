@@ -5,7 +5,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -33,21 +32,14 @@ func highlight(code, lang string, th *theme.Theme) [][]span {
 	if lx == nil {
 		return plain()
 	}
-	it, err := lx.Tokenise(nil, code)
+	// The final newline ends a comment at the end of the text for the
+	// lexers that want one.
+	it, err := lx.Tokenise(nil, code+"\n")
 	if err != nil {
 		return plain()
 	}
 	cl := newScopeClassifier(lx.Config().Name)
-	toks := it.Tokens()
-	if cl.js {
-		// highlight.js's JavaScript colours a called function's name;
-		// chroma has no token for it: a name right before "(".
-		for i := 0; i+1 < len(toks); i++ {
-			if toks[i].Type == chroma.NameOther && strings.HasPrefix(toks[i+1].Value, "(") {
-				toks[i].Type = chroma.NameFunction
-			}
-		}
-	}
+	toks := refineTokens(lx.Config().Name, it.Tokens())
 	out := make([][]span, 1, len(rawLines))
 	for _, tok := range toks {
 		for _, piece := range cl.token(tok.Type, tok.Value) {

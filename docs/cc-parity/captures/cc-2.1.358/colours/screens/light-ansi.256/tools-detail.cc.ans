@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [90mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀[39m  [90mOpus 5.6 · API Usage Billing[39m
+[91m ▝▝   ▝▝ [39m  [90m~/ws/proj[39m
+
+
+[90m[47m❯ [30mkbash[39m
+
+[49m                                                                           [90m05:15 PM[39m [90mclaude-opus-5-6[39m
+[30m●[39m I will run it.
+
+[32m●[39m [1mBash[0m(echo hello; ls)
+[90m  ⎿  [39mhello
+     a.txt
+     m.go
+
+                                                                           [90m05:15 PM[39m [90mclaude-opus-5-6[39m
+[30m●[39m All done.
+
+[90m✻[39m [90mCooked for 2s · done 5:15 PM[39m
+
+[90m[47m❯ [30mkfail[39m
+
+[31m[49m●[39m [1mBash[0m(cat missing-file.txt)
+[90m  ⎿  [31mError: Exit code 1[39m
+     [31mcat: missing-file.txt: No such file or directory[39m
+
+                                                                           [90m05:15 PM[39m [90mclaude-opus-5-6[39m
+[30m●[39m All done.
+
+[90m✻[39m [90mCooked for 0s · done 5:15 PM[39m
+
+[90m[47m❯ [30mkread[39m
+
+[32m[49m●[39m [1mRead[0m(/HOME/.cache/sxh-colours-tmp/L/t-light-ansi-256/cc/ws/proj/a.txt)
+[90m  ⎿  [39mRead [1m3[0m lines
+
+                                                                           [90m05:15 PM[39m [90mclaude-opus-5-6[39m
+[30m●[39m All done.
+
+[90m✻[39m [90mCooked for 0s · done 5:15 PM[39m
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [90mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m                          [90mverbose

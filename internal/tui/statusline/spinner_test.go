@@ -75,17 +75,24 @@ func TestSpinnerRowStall(t *testing.T) {
 	if !strings.HasSuffix(ansi.Strip(got), "Whittling… (43s)") {
 		t.Fatalf("stall row: %q", ansi.Strip(got))
 	}
-	if !strings.Contains(got, "38;5;204") {
+	if !strings.Contains(got, "38;5;211") {
 		t.Fatalf("stall colour missing: %q", got)
 	}
+	// On the way there the colour stays in the 256-colour palette.
+	mid := row(now, 43*time.Second)
+	mid.Anim.Stallable = true
+	mid.Anim.LastActivity = now.Add(28 * time.Second) // 15 s of silence
+	if got := mid.Render(80); strings.Contains(got, "38;2;") || strings.Contains(got, "38;5;211") || !strings.Contains(got, "38;5;") {
+		t.Fatalf("a half-stalled row of a 256-colour theme: %q", got)
+	}
 	r.Anim.Stallable = false // waiting on the user: never a stall
-	if got := r.Render(80); strings.Contains(got, "38;5;204") {
+	if got := r.Render(80); strings.Contains(got, "38;5;211") {
 		t.Fatalf("not stallable: %q", got)
 	}
 }
 
 func TestSpinnerRowMotionAndColour(t *testing.T) {
-	full := row(now, 300*time.Millisecond) // the opening shimmer sweep
+	full := row(now, 2400*time.Millisecond) // the shimmer sweep is on the verb
 	reduced := full
 	reduced.Anim.Motion = anim.MotionReduced
 	if full.Render(80) == reduced.Render(80) {
@@ -99,5 +106,21 @@ func TestSpinnerRowMotionAndColour(t *testing.T) {
 	nc.Theme = theme.Default().WithNoColor()
 	if got := nc.Render(80); strings.Contains(got, "38;5;") || strings.Contains(got, "38;2;") {
 		t.Fatalf("NO_COLOR: %q", got)
+	}
+}
+
+// A running tool swells the verb between its colour and the shimmer
+// colour (Claude Code 2.1.358, live).
+func TestSpinnerRowToolSwell(t *testing.T) {
+	r := row(now, 2500*time.Millisecond)
+	r.Anim.ToolRunning = true
+	hi := theme.Default().Spec(theme.AccentShimmer)
+	if got := r.Render(80); !strings.Contains(got, hi.Render("Whittling…")) {
+		t.Fatalf("the verb at the top of the swell is not in the shimmer colour: %q", got)
+	}
+	r.Now = now.Add(3500 * time.Millisecond)
+	base := theme.Default().Spec(theme.Accent)
+	if got := r.Render(80); !strings.Contains(got, base.Render("Whittling…")) {
+		t.Fatalf("the verb at the bottom of the swell is not in its colour: %q", got)
 	}
 }

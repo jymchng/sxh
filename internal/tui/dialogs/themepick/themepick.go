@@ -282,69 +282,33 @@ func (p *Picker) listRows(env dialogs.Env, w int) []string {
 	return out
 }
 
-// diffSample is the preview diff: number, marker and text.
-var diffSample = []struct {
-	num    string
-	marker byte
-	text   string
-	word   string // the changed word, emphasised
-}{
-	{"1", ' ', "function greet() {", ""},
-	{"2", '-', `  console.log("Hello, World!");`, "World"},
-	{"2", '+', `  console.log("Hello, sxh!");`, "sxh"},
-	{"3", ' ', "}", ""},
+// diffSample is the preview diff.
+var diffSample = []transcript.DiffRow{
+	{Kind: ' ', N: 1, Text: "function greet() {"},
+	{Kind: '-', N: 2, Text: `  console.log("Hello, World!");`},
+	{Kind: '+', N: 2, Text: `  console.log("Hello, sxh!");`},
+	{Kind: ' ', N: 3, Text: "}"},
 }
 
 // previewRows draws the diff between dashed rules, in theme t, as Claude
-// Code 2.1.341 (live): a dim " 1 " gutter and the code on context rows;
-// " 2 -" / " 2 +" on the row colour, the removed text plain, the added
-// text highlighted with its changed word emphasised.
+// Code 2.1.358 (live): the rows of a diff in the conversation, in the
+// theme's syntax colours (Monokai Extended, GitHub or ANSI), the changed
+// word emphasised.
 func previewRows(env dialogs.Env, t *theme.Theme, w int, syntax bool) []string {
 	inner := max(w-4, 8)
 	rule := "  " + t.Render(theme.RuleDashed, strings.Repeat(env.Glyphs.Dashed, inner))
 	out := []string{rule}
-	hl := func(text string, base theme.Spec) string {
-		if !syntax {
-			return base.Render(text)
-		}
-		var b strings.Builder
-		for _, sg := range transcript.HighlightLine(text, "sample.js", t) {
-			b.WriteString(base.Merge(sg.Spec).Render(sg.Text))
-		}
-		return b.String()
+	file := ""
+	if syntax {
+		file = "sample.js"
 	}
-	for _, l := range diffSample {
-		var bg, mk, wd theme.Token
-		switch l.marker {
-		case '+':
-			bg, mk, wd = theme.DiffAddedBg, theme.DiffAddedMarker, theme.DiffAddedWord
-		case '-':
-			bg, mk, wd = theme.DiffRemovedBg, theme.DiffRemovedMarker, theme.DiffRemovedWord
-		default:
-			head := " " + l.num + " "
-			text := term.Truncate(l.text, max(inner-term.Width(head)-1, 1))
-			out = append(out, "  "+t.Render(theme.DiffContext, head)+" "+hl(text, theme.Spec{}))
-			continue
-		}
-		head := " " + l.num + " " + string(l.marker)
-		text := term.Truncate(l.text, max(inner-term.Width(head), 1))
-		pad := strings.Repeat(" ", max(inner-term.Width(head)-term.Width(text), 0))
-		base := t.Spec(bg).Merge(t.Spec(theme.Text))
-		row := t.RenderMerged(head, bg, mk)
-		if l.marker == '+' {
-			if i := strings.Index(text, l.word); l.word != "" && i >= 0 {
-				word := base.Merge(t.Spec(wd))
-				if syntax {
-					word = word.Merge(t.Spec(theme.CodeString)) // the word is inside the string
-				}
-				row += hl(text[:i], base) + word.Render(l.word) + hl(text[i+len(l.word):], base)
-			} else {
-				row += hl(text, base)
-			}
-		} else {
-			row += base.Render(text)
-		}
-		out = append(out, "  "+row+t.Render(bg, pad))
+	rows := make([]transcript.DiffRow, len(diffSample))
+	for i, r := range diffSample {
+		r.Text = term.Truncate(r.Text, max(inner-4, 1)) // a row stays one row
+		rows[i] = r
+	}
+	for _, lines := range transcript.DiffRowLinesPadded(t, file, rows, 1, 2, inner) {
+		out = append(out, lines...)
 	}
 	return append(out, rule)
 }

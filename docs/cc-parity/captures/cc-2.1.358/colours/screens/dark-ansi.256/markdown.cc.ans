@@ -1,0 +1,46 @@
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.6 · API Usage Billing[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+
+[37m[100m❯ [97mkmd[39m
+
+[97m[49m●[39m [1;3;4mHeading one[0m
+
+  [1mHeading two[0m
+
+  [1mHeading three[0m
+
+  Some [1mbold[0m text, some [3mitalic[0m text, [94minline code[39m and a link (]8;id=m019o0;https://example.com/page\https://example.com/page]8;;\).
+
+  - first item
+  - second item with [94mcode[39m
+    - nested item
+
+  1. one
+  2. two
+
+  [2m▎[0m [3ma quoted line[0m
+
+  ┌───────┬───────┐
+  │ Name  │ Value │
+  ├───────┼───────┤
+  │ alpha │ 1     │
+  ├───────┼───────┤
+  │ beta  │ 2     │
+  └───────┴───────┘
+
+  ---
+
+  [32m// a comment[39m
+  [94mfunc[33m [39madd(a, b [2m[36mint[0m[33m)[39m [2m[36mint[0m {
+          [94mreturn[39m a + b [32m// sum[39m
+  }
+
+  Done.
+
+[2m[37m✻[0m [2m[37mWorked for 0s · done 5:09 PM[0m
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [37m⏸ manual mode on[2m · ? for shortcuts[0m

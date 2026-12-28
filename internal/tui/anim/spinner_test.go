@@ -9,25 +9,26 @@ var s0 = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 
 func ms(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 
+// TestShimmerSweeps: Claude Code 2.1.358's sweep (live, sampled every
+// 40 ms): three cells, one cell to the left every 200 ms, a cycle 20
+// cells longer than the verb.
 func TestShimmerSweeps(t *testing.T) {
 	const n = 10 // "Whittling…"
-	// Opening sweep: left to right, 2 cells per 100 ms.
 	cases := []struct {
 		e      time.Duration
 		lo, hi int
 	}{
-		{0, 0, 1},
-		{ms(100), 0, 3},
-		{ms(250), 3, 6},
-		{ms(600), 0, 0}, // head at cell 10: past the end
-		{ms(700), 0, 0},
-		{5 * time.Second, 0, 0},
-		{6 * time.Second, 0, 0},           // the slow sweep starts off the right edge
-		{6*time.Second + ms(200), 9, 10},  // enters from the right
-		{6*time.Second + ms(1000), 5, 8},  // moving left at 200 ms per cell
-		{6*time.Second + ms(2400), 0, 1},  // leaving on the left
-		{6*time.Second + ms(2600), 0, 0},  // sweep over (13 cells * 200 ms)
-		{12*time.Second + ms(200), 9, 10}, // next sweep, 6 s later
+		{0, 0, 0},
+		{ms(1900), 0, 0},
+		{ms(2000), 9, 10},  // enters at the right edge
+		{ms(2200), 8, 10},  // one cell per 200 ms
+		{ms(2400), 7, 10},  // three cells wide
+		{ms(3000), 4, 7},   // moving left
+		{ms(4200), 0, 1},   // leaving on the left
+		{ms(4400), 0, 0},   // off the verb
+		{ms(6000), 0, 0},   // the cycle is (10+20) cells: 6 s
+		{ms(8000), 9, 10},  // the next sweep
+		{ms(14200), 8, 10}, // and the one after
 	}
 	for _, c := range cases {
 		lo, hi := ShimmerCells(n, c.e)
@@ -40,6 +41,79 @@ func TestShimmerSweeps(t *testing.T) {
 	}
 	if lo, hi := ShimmerCells(0, time.Second); lo != hi {
 		t.Error("empty verb lit")
+	}
+	// The measured periods: 4.8 s for 4 cells, 6.6 s for 13, 10.2 s for 31.
+	for n, period := range map[int]time.Duration{4: ms(4800), 13: ms(6600), 31: ms(10200)} {
+		first := -1
+		var starts []time.Duration
+		for e := time.Duration(0); e < 25*time.Second; e += ShimmerStep {
+			if lo, hi := ShimmerCells(n, e); hi == n && hi-lo == 1 {
+				starts = append(starts, e)
+				if first < 0 {
+					first = len(starts)
+				}
+			}
+		}
+		if len(starts) < 2 || starts[1]-starts[0] != period {
+			t.Errorf("verb of %d cells: sweeps start at %v, want every %v", n, starts, period)
+		}
+	}
+}
+
+// TestShimmerDeadlineSkipsTheGap: no frame is armed for the steps where
+// the highlight is off the verb, and none of its moves is missed.
+func TestShimmerDeadlineSkipsTheGap(t *testing.T) {
+	const n = 10
+	if d := shimmerDeadline(n, s0, s0.Add(ms(4450))); !d.Equal(s0.Add(8 * time.Second)) {
+		t.Fatalf("deadline in the gap = %v, want the next sweep at 8s", d.Sub(s0))
+	}
+	if d := shimmerDeadline(n, s0, s0.Add(ms(4250))); !d.Equal(s0.Add(ms(4400))) {
+		t.Fatalf("deadline while leaving = %v, want 4.4s (the highlight goes out)", d.Sub(s0))
+	}
+	// Walking the deadlines sees every change of the lit range.
+	type rng struct{ lo, hi int }
+	var seen []rng
+	for cur := s0; cur.Sub(s0) < 13*time.Second; cur = shimmerDeadline(n, s0, cur) {
+		lo, hi := ShimmerCells(n, cur.Sub(s0))
+		if len(seen) == 0 || seen[len(seen)-1] != (rng{lo, hi}) {
+			seen = append(seen, rng{lo, hi})
+		}
+	}
+	var all []rng
+	for e := time.Duration(0); e < 13*time.Second; e += ms(50) {
+		lo, hi := ShimmerCells(n, e)
+		if len(all) == 0 || all[len(all)-1] != (rng{lo, hi}) {
+			all = append(all, rng{lo, hi})
+		}
+	}
+	if len(seen) != len(all) {
+		t.Fatalf("deadlines saw %d ranges of %d", len(seen), len(all))
+	}
+}
+
+// TestFlashLevel: while a tool runs the verb swells every 2 s, in
+// eighths (Claude Code 2.1.358, live).
+func TestFlashLevel(t *testing.T) {
+	for e, want := range map[time.Duration]float64{0: 0.5, ms(500): 1, ms(1000): 0.5, ms(1500): 0, ms(2500): 1, ms(100): 0.625, ms(1400): 0} {
+		if got := FlashLevel(e); got != want {
+			t.Errorf("FlashLevel(%v) = %v, want %v", e, got, want)
+		}
+	}
+	sp := Spinner{Start: s0, Motion: MotionFull, Colorful: true, VerbCells: 10, Stallable: true, LastActivity: s0, ToolRunning: true}
+	f := sp.At(s0.Add(ms(2500)))
+	if f.Flash != 1 || f.ShimmerHi != 0 {
+		t.Fatalf("tool frame %+v: want the swell and no sweep", f)
+	}
+	// A running tool is no stall, however long it is silent.
+	if f := sp.At(s0.Add(40 * time.Second)); f.Stall != 0 || f.StalledFor != 0 {
+		t.Fatalf("stall while a tool runs: %+v", f)
+	}
+	if d := sp.Deadline(s0.Add(ms(2510))); d.Sub(s0) > ms(2550) {
+		t.Fatalf("tool deadline %v: the swell needs a frame every 50 ms", d.Sub(s0))
+	}
+	sp.Motion = MotionReduced
+	if f := sp.At(s0.Add(ms(2500))); f.Flash != 0 {
+		t.Fatalf("reduced motion swells: %+v", f)
 	}
 }
 
@@ -65,17 +139,17 @@ func TestPulseAndRamp(t *testing.T) {
 	}
 }
 
+// TestStallLevel: Claude Code 2.1.358 (live, 24-bit colour): the verb
+// keeps its colour for 11.25 s of silence, then moves an eighth towards
+// the stall colour every 1.25 s and has it at 20 s.
 func TestStallLevel(t *testing.T) {
-	if StallLevel(ms(2999)) != 0 || StallLevel(5*time.Second) != 1 || StallLevel(time.Minute) != 1 {
-		t.Fatal("stall bounds")
-	}
-	prev := 0.0
-	for q := StallAfter; q < StallAfter+StallFade; q += ms(500) {
-		l := StallLevel(q)
-		if l <= prev || l >= 1 {
-			t.Fatalf("stall level at %v = %v (prev %v): must rise towards 1", q, l, prev)
+	for q, want := range map[time.Duration]float64{
+		ms(9999): 0, 10 * time.Second: 0, ms(11249): 0, ms(11250): 0.125, ms(12500): 0.25,
+		15 * time.Second: 0.5, ms(18750): 0.875, ms(19999): 0.875, 20 * time.Second: 1, time.Minute: 1,
+	} {
+		if got := StallLevel(q); got != want {
+			t.Errorf("StallLevel(%v) = %v, want %v", q, got, want)
 		}
-		prev = l
 	}
 }
 
@@ -94,14 +168,25 @@ func TestThinkingPhrase(t *testing.T) {
 
 func TestSpinnerFrame(t *testing.T) {
 	sp := Spinner{Start: s0, Motion: MotionFull, Colorful: true, VerbCells: 10, Stallable: true, LastActivity: s0}
-	f := sp.At(s0.Add(ms(100)))
-	if f.ShimmerLo != 0 || f.ShimmerHi != 3 || f.Ramp != 0 || f.Stall != 0 {
-		t.Fatalf("opening frame %+v", f)
+	f := sp.At(s0.Add(ms(2400)))
+	if f.ShimmerLo != 7 || f.ShimmerHi != 10 || f.Ramp != 0 || f.Stall != 0 {
+		t.Fatalf("sweep frame %+v", f)
 	}
-	// Stall after 3 s of silence, words after 10 s; never while waiting.
-	f = sp.At(s0.Add(4 * time.Second))
-	if f.Stall <= 0 || f.StalledFor != 4*time.Second {
+	// Stalled after 10 s of silence: no sweep from then on, the colour
+	// from 11.25 s; never while waiting.
+	f = sp.At(s0.Add(ms(10200)))
+	if f.Stall != 0 || f.StalledFor != ms(10200) || f.ShimmerHi != 0 {
+		t.Fatalf("frame at 10.2 s %+v: stalled, no sweep, no colour yet", f)
+	}
+	f = sp.At(s0.Add(15 * time.Second))
+	if f.Stall != 0.5 || f.StalledFor != 15*time.Second {
 		t.Fatalf("stall frame %+v", f)
+	}
+	// Reduced motion: the stall colour at once, nothing else.
+	r := sp
+	r.Motion = MotionReduced
+	if f := r.At(s0.Add(ms(10200))); f.Stall != 1 || f.ShimmerHi != 0 {
+		t.Fatalf("reduced stall frame %+v", f)
 	}
 	w := sp
 	w.Stallable = false
@@ -116,6 +201,7 @@ func TestSpinnerFrame(t *testing.T) {
 	if f.Ramp != 1 || f.ShimmerHi != 0 || f.PulseHigh || f.Thinking != 12*time.Second {
 		t.Fatalf("ramp frame %+v", f)
 	}
+	th.LastActivity = s0
 	f = th.At(s0.Add(ms(750)))
 	if !f.PulseHigh || f.Ramp != 0 {
 		t.Fatalf("pulse frame %+v", f)

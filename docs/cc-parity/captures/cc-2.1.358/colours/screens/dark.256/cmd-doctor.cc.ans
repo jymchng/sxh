@@ -1,0 +1,46 @@
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;248m26.6k/400k tokens (7%)[39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;248mEstimated tokens by category[39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;244m⛁[39m System prompt: [38;5;248m12k (3%)[39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;248m⛁[39m System tools: [38;5;248m9.5k (2%)[39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;220m⛁[39m Skills: [38;5;248m2.1k (0.5%)[39m
+     [38;5;248m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [38;5;140m⛁[39m Messages: [38;5;248m2.9k (0.7%)[39m
+     [38;5;248m⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ [39m  [38;5;248m⛶[39m Free space: [38;5;248m340.4k (85%)[39m
+                           [38;5;248m⛝[39m [38;5;248mAutocompact buffer: 33k (8%)[39m
+
+     [1mAuto-compact window:[0m  auto (400k tokens)
+
+     [38;5;248m13 skills[39m
+     [38;5;248m/context all to expand[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/memory[39m [49m
+[38;5;248m  ⎿  [39mClosed memory
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's
+     server, run [38;5;153mclaude mcp reset-project-choices[39m, then restart. For config problems, run [38;5;153mclaude [39m
+     [38;5;153mdoctor[39m. To add one, run [38;5;153mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/agents[39m
+[38;5;248m[49m  ⎿  [39mThe /agents wizard has been removed.
+
+     Ask Claude to create or update subagents for you (e.g. "create a code-reviewer subagent that
+     ..."),
+     or edit the files directly:
+       • .claude/agents/       (this project)
+       • ~/.claude/agents/     (all projects)
+
+     Docs: ]8;id=zu4zy1;https://code.claude.com/docs/en/sub-agents\https://code.claude.com/docs/en/sub-agents]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/doctor[39m
+[49m
+[38;5;248m∷[39m [3m[38;5;248m/status checks your setup if Claude can't be reached[0m
+
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mCooked for 1s · done 4:45 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;248m⏸ manual mode on · ? for shortcuts[39m

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-ts=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.ts)
+[38;5;248m  ⎿  [39mWrote [1m26[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.ts[0m
+     [2m  1 [0m[38;5;81minterface[39m [38;5;148mUser[39m {
+     [2m  2 [0m  [38;5;148mid[39m: [38;5;148mnumber[39m;
+     [2m  3 [0m  [38;5;148mname[39m: [38;5;148mstring[39m;
+     [2m  4 [0m  [38;5;148mtags[39m?: [38;5;204mreadonly[39m [38;5;148mstring[39m[];
+     [2m  5 [0m}
+     [2m  6 [0m
+     [2m  7 [0m[38;5;81mtype[39m [38;5;148mResult[39m<T> = { [38;5;148mok[39m: [38;5;141mtrue[39m; [38;5;148mvalue[39m: T } | { [38;5;148mok[39m: [38;5;141mfalse[39m; [38;5;148merror[39m: [38;5;148mError[39m };
+     [2m  8 [0m
+     [2m  9 [0m[38;5;204mexport[39m [38;5;81menum[39m [38;5;148mRole[39m { [38;5;148mAdmin[39m = [38;5;186m"admin"[39m, [38;5;148mGuest[39m = [38;5;186m"guest"[39m }
+     [2m 10 [0m
+     [2m 11 [0m[38;5;204mexport[39m [38;5;81mfunction[39m parse<T [38;5;204mextends[39m [38;5;148mobject[39m>([38;5;148mraw[39m: [38;5;148mstring[39m): [38;5;148mResult[39m<T> {
+     [2m 12 [0m  [38;5;204mtry[39m {
+     [2m 13 [0m    [38;5;204mreturn[39m { [38;5;148mok[39m: [38;5;141mtrue[39m, [38;5;148mvalue[39m: [38;5;148mJSON[39m.[38;5;148mparse[39m(raw) [38;5;204mas[39m T };
+     [2m 14 [0m  } [38;5;204mcatch[39m ([38;5;148me[39m: [38;5;148munknown[39m) {
+     [2m 15 [0m    [38;5;204mreturn[39m { [38;5;148mok[39m: [38;5;141mfalse[39m, [38;5;148merror[39m: e [38;5;204minstanceof[39m [38;5;148mError[39m ? e : [38;5;204mnew[39m [38;5;148mError[39m([38;5;148mString[39m(e)) };
+     [2m 16 [0m  }
+     [2m 17 [0m}
+     [2m 18 [0m
+     [2m 19 [0m[38;5;246m@Injectable[39m()
+     [2m 20 [0m[38;5;204mexport[39m [38;5;81mclass[39m [38;5;148mUserService[39m {
+     [2m 21 [0m  [38;5;204mprivate[39m [38;5;204mreadonly[39m users = [38;5;204mnew[39m [38;5;148mMap[39m<[38;5;148mnumber[39m, [38;5;148mUser[39m>();
+     [2m 22 [0m  [38;5;148mconstructor[39m([38;5;204mprivate[38;5;208m [38;5;148mhttp[38;5;208m: [38;5;148mHttpClient[39m) {}
+     [2m 23 [0m  [38;5;204masync[39m [38;5;148mfind[39m([38;5;148mid[39m: [38;5;148mnumber[39m): [38;5;148mPromise[39m<[38;5;148mUser[39m | [38;5;141mundefined[39m> {
+     [2m 24 [0m    [38;5;204mreturn[39m this.users.[38;5;148mget[39m(id) ?? [38;5;141mundefined[39m;
+     [2m 25 [0m  }
+     [2m 26 [0m}
+
+                                                                                     [38;5;248m05:13 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mSautéed for 0s · done 5:13 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

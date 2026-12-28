@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [90mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀[39m  [90mOpus 5.6 · API Usage Billing[39m
+[91m ▝▝   ▝▝ [39m  [90m~/ws/proj[39m
+
+
+[90m[47m❯[39m [30m/model[39m [49m
+[90m  ⎿  [39mKept model as [34mOpus 5.6 (default)[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTheme[0m
+  [90mChoose the text style that looks best with your terminal[39m
+
+      Auto (match terminal)
+      Dark mode
+      Light mode
+      Dark mode (colorblind-friendly)
+      Light mode (colorblind-friendly)
+      Dark mode (ANSI colors only)
+  [34m❯[39m [32m✔[39m [34mLight mode (ANSI colors only)[39m
+      New custom theme…
+
+  [90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+  [2m[30m 1 [0m[30m [96mfunction[30m [93mgreet[30m() {[39m
+  [91m 2 -[2m[30m  console.log("Hello, World!");                                                             [0m
+  [92m 2 +[30m  console.[93mlog[30m([92m"Hello, Claude!"[30m);                                                            [39m
+  [2m[30m 3 [0m[30m }[39m
+  [90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+  [90m Syntax theme: ansi (ctrl+t to disable)[39m
+
+  [90m↑/↓ to navigate · enter to select · esc to cancel[39m

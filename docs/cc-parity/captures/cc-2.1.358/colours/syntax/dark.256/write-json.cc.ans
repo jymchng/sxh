@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-json=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.json)
+[38;5;248m  ⎿  [39mWrote [1m10[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.json[0m
+     [2m  1 [0m{
+     [2m  2 [0m  [38;5;148m"name"[39m: [38;5;186m"sample"[39m,
+     [2m  3 [0m  [38;5;148m"version"[39m: [38;5;186m"1.2.3"[39m,
+     [2m  4 [0m  [38;5;148m"private"[39m: [38;5;204mtrue[39m,
+     [2m  5 [0m  [38;5;148m"count"[39m: [38;5;141m42[39m,
+     [2m  6 [0m  [38;5;148m"ratio"[39m: [38;5;141m0.5[39m,
+     [2m  7 [0m  [38;5;148m"nothing"[39m: [38;5;204mnull[39m,
+     [2m  8 [0m  [38;5;148m"tags"[39m: [[38;5;186m"a"[39m, [38;5;186m"b"[39m],
+     [2m  9 [0m  [38;5;148m"nested"[39m: { [38;5;148m"ok"[39m: [38;5;204mfalse[39m, [38;5;148m"path"[39m: [38;5;186m"/tmp/x"[39m }
+     [2m 10 [0m}
+
+                                                                                     [38;5;248m05:21 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mSautéed for 1s · done 5:21 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

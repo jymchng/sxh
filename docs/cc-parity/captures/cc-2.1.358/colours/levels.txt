@@ -1,0 +1,153 @@
+# Colour level of Claude Code 2.1.358 by environment, measured live
+# (2026-12-28): the trust dialog started with `env -i` and these
+# variables in tmux, its first colour read from `tmux capture-pane -e`:
+# rgb = 38;2;255;193;7, 256 = 38;5;220, 16 = 93, none = no colour.
+# TERM is xterm-256color unless the line sets it; "TERM-" means unset.
+# Format: level, a tab, the variables.
+256	
+rgb	COLORTERM=truecolor
+256	COLORTERM=24bit
+256	COLORTERM=yes
+256	COLORTERM=TRUECOLOR
+256	COLORTERM=
+rgb	TERM- COLORTERM=truecolor
+16	TERM- COLORTERM=24bit
+16	TERM- COLORTERM=
+256	COLORTERM=truecolor TMUX=/tmp/x,1,0
+rgb	COLORTERM=truecolor TMUX=/tmp/x,1,0 CLAUDE_CODE_TMUX_TRUECOLOR=1
+rgb	COLORTERM=truecolor TMUX=/x CLAUDE_CODE_TMUX_TRUECOLOR=0
+256	COLORTERM=truecolor TMUX=/x CLAUDE_CODE_TMUX_TRUECOLOR=
+rgb	COLORTERM=truecolor TMUX=
+rgb	COLORTERM=truecolor STY=
+256	TMUX=/tmp/x,1,0 CLAUDE_CODE_TMUX_TRUECOLOR=1
+256	COLORTERM=truecolor STY=1.x
+rgb	COLORTERM=truecolor STY=1.x CLAUDE_CODE_TMUX_TRUECOLOR=1
+256	STY=1.x TERM=xterm-kitty
+256	TMUX=/tmp/x,1,0 TERM=xterm-kitty
+rgb	TERM=xterm-kitty TMUX=/x CLAUDE_CODE_TMUX_TRUECOLOR=0
+256	TERM=alacritty TMUX=/tmp/x,1,0
+256	TERM_PROGRAM=iTerm.app TERM_PROGRAM_VERSION=3.5.0 TMUX=/tmp/x,1,0
+256	TERM_PROGRAM=vscode COLORTERM=truecolor TMUX=/x
+none	COLORTERM=truecolor NO_COLOR=1
+none	NO_COLOR=1
+none	NO_COLOR=0 COLORTERM=truecolor
+rgb	NO_COLOR= COLORTERM=truecolor
+none	TERM=xterm-kitty NO_COLOR=1
+none	TERM=nonsense NO_COLOR=1
+none	COLORTERM=truecolor FORCE_COLOR=0
+none	FORCE_COLOR=0
+none	FORCE_COLOR=false COLORTERM=truecolor
+none	NO_COLOR=1 FORCE_COLOR=0
+256	FORCE_COLOR=1
+256	FORCE_COLOR=2
+256	FORCE_COLOR=3
+256	FORCE_COLOR=true
+256	FORCE_COLOR=3 TMUX=/tmp/x,1,0
+rgb	FORCE_COLOR=1 COLORTERM=truecolor
+rgb	FORCE_COLOR=2 COLORTERM=truecolor
+rgb	FORCE_COLOR= COLORTERM=truecolor
+256	FORCE_COLOR=3 NO_COLOR=1
+256	FORCE_COLOR=true NO_COLOR=1
+256	NO_COLOR=1 FORCE_COLOR=
+256	FORCE_COLOR=abc NO_COLOR=1
+rgb	FORCE_COLOR=3 NO_COLOR=1 TERM=xterm-kitty
+16	FORCE_COLOR=1 TERM=xterm
+16	FORCE_COLOR=3 TERM=xterm
+rgb	FORCE_COLOR=3 TERM=nonsense
+256	FORCE_COLOR=2 TERM=nonsense
+16	FORCE_COLOR=1 TERM=nonsense
+16	FORCE_COLOR= TERM=nonsense
+16	FORCE_COLOR=true TERM=nonsense
+rgb	FORCE_COLOR=9 TERM=nonsense
+none	FORCE_COLOR=abc TERM=nonsense
+16	FORCE_COLOR=1 TERM=dumb
+none	TERM=dumb COLORTERM=truecolor
+rgb	CLICOLOR=0 COLORTERM=truecolor
+16	CLICOLOR_FORCE=1 TERM=xterm
+16	TERM=xterm
+rgb	TERM=xterm COLORTERM=truecolor
+16	TERM=xterm COLORTERM=1
+rgb	TERM=xterm-kitty
+rgb	TERM=xterm-kitty FORCE_COLOR=1
+rgb	TERM=xterm-ghostty
+rgb	TERM=ghostty
+rgb	TERM=alacritty
+rgb	TERM=wezterm
+rgb	TERM=foot
+rgb	TERM=rio
+rgb	TERM=contour
+none	TERM=Alacritty
+none	TERM=alacritty-direct
+none	TERM=foot-extra
+none	TERM=kitty
+16	TERM=xterm-direct
+16	TERM=xterm-truecolor
+16	TERM=xterm-24bit
+16	TERM=xterm-256color-italic
+256	TERM=tmux-256color
+rgb	COLORTERM=truecolor TERM=tmux-256color
+rgb	TERM=screen-256color COLORTERM=truecolor
+256	TERM=screen.xterm-256color
+256	TERM=st-256color
+256	TERM=XTERM-256COLOR
+256	TERM=xterm-256
+16	TERM=screen
+16	TERM=linux
+16	TERM=vt100
+16	TERM=rxvt
+16	TERM=ansi
+16	TERM=xterm-color
+16	TERM=xterm-16color
+none	TERM=nonsense
+16	TERM=nonsense COLORTERM=1
+none	TERM=st
+none	TERM=konsole
+none	TERM=putty
+none	TERM=eterm
+none	TERM=tmux
+none	TERM=iterm2
+none	TERM=vscode
+256	TERM_PROGRAM=iTerm.app
+rgb	TERM_PROGRAM=iTerm.app TERM_PROGRAM_VERSION=3.5.0
+256	TERM_PROGRAM=iTerm.app TERM_PROGRAM_VERSION=2.9.0
+rgb	TERM=tmux-256color COLORTERM=truecolor TERM_PROGRAM=iTerm.app
+256	TERM_PROGRAM=Apple_Terminal
+256	TERM_PROGRAM=Apple_Terminal TERM=xterm
+256	TERM=nonsense TERM_PROGRAM=Apple_Terminal
+rgb	COLORTERM=truecolor TERM_PROGRAM=Apple_Terminal
+256	COLORTERM=24bit TERM_PROGRAM=Apple_Terminal
+256	TERM_PROGRAM=vscode
+256	TERM_PROGRAM=vscode TERM_PROGRAM_VERSION=1.99.0
+16	TERM_PROGRAM=vscode TERM=xterm
+256	TERM_PROGRAM=WezTerm
+256	TERM_PROGRAM=ghostty
+256	TERM_PROGRAM=Hyper
+256	TERM_PROGRAM=WarpTerminal
+256	TERM_PROGRAM=mintty
+rgb	COLORTERM=truecolor TERM_PROGRAM=tmux
+rgb	WT_SESSION=x
+16	WT_SESSION=x TERM=xterm
+256	WT_SESSION=x TMUX=/x
+256	WT_SESSION=
+256	KITTY_WINDOW_ID=1
+256	KONSOLE_VERSION=230800
+256	VTE_VERSION=7600
+256	ConEmuANSI=ON
+none	CI=1
+rgb	CI=1 GITHUB_ACTIONS=true
+rgb	CI=1 GITEA_ACTIONS=1
+rgb	CI=1 CIRCLECI=1
+16	CI=1 TRAVIS=1
+16	CI=1 APPVEYOR=1
+16	CI=1 GITLAB_CI=1
+16	CI=1 BUILDKITE=1
+16	CI=1 DRONE=1
+16	CI=1 CI_NAME=codeship
+none	CI=1 COLORTERM=truecolor
+256	CI=1 FORCE_COLOR=2
+256	GITHUB_ACTIONS=true
+16	TEAMCITY_VERSION=9.1.0
+none	TEAMCITY_VERSION=8.0.1
+16	TEAMCITY_VERSION=10.0.1 COLORTERM=truecolor
+16	TF_BUILD=1 AGENT_NAME=x COLORTERM=truecolor
+256	TF_BUILD=1

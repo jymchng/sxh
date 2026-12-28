@@ -46,7 +46,7 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		fmt.Fprintf(stderr, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
 	}
-	trusted, status, err := app.RunTrustStatus(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info)
+	trusted, status, err := app.RunTrustStatus(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info, colorOptions(tcaps)...)
 	if err != nil {
 		fmt.Fprintln(stderr, "sxh: trust prompt:", err)
 		return false, exitError
@@ -169,7 +169,7 @@ func externalImports(ctx context.Context, link daemonlink.Link, caps daemonlink.
 	approved := false
 	if interactive {
 		answered := false
-		if approved, answered, err = app.RunExternalImports(ctx, app.TrustOptions{Term: tcaps}, info.Files); err != nil {
+		if approved, answered, err = app.RunExternalImports(ctx, app.TrustOptions{Term: tcaps}, info.Files, colorOptions(tcaps)...); err != nil {
 			fmt.Fprintln(stderr, "sxh: external imports prompt:", err)
 			return true
 		}
