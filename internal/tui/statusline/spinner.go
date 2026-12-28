@@ -87,6 +87,10 @@ func (r SpinnerRow) Render(w int) string {
 		mid := ansi.Cut(verb, f.ShimmerLo, f.ShimmerHi)
 		post := ansi.TruncateLeft(verb, f.ShimmerHi, "")
 		b.WriteString(base.Render(pre) + hi.Render(mid) + base.Render(post))
+	} else if f.Flash > 0 {
+		// A tool runs: the verb swells towards the shimmer colour
+		// (Claude Code 2.1.358, live; anim.FlashLevel).
+		b.WriteString(mixSpec(base, hi, f.Flash).Render(verb))
 	} else {
 		b.WriteString(base.Render(verb))
 	}
@@ -161,7 +165,7 @@ func mixSpec(a, b theme.Spec, t float64) theme.Spec {
 	}
 	ar, ag, ab := rgb(a.FG)
 	br, bg, bb := rgb(b.FG)
-	lerp := func(x, y uint32) uint32 { return uint32(float64(x) + (float64(y)-float64(x))*t) }
+	lerp := func(x, y uint32) uint32 { return uint32(float64(x) + (float64(y)-float64(x))*t + 0.5) } // rounded, as Claude Code does
 	out := a
 	out.FG = ansi.TrueColor(lerp(ar, br)<<16 | lerp(ag, bg)<<8 | lerp(ab, bb))
 	return out

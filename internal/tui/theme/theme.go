@@ -258,8 +258,11 @@ type Theme struct {
 	ANSI16  bool // only the 16 named colours: no shimmer/pulse/ramp
 	// HighContrast is set by WithHighContrast.
 	HighContrast bool
-	specs        [numTokens]Spec
-	gen          uint64
+	// TrueColor: the theme carries Claude Code's RGB values, for a
+	// 24-bit terminal (truecolor.go); else the 256-colour table.
+	TrueColor bool
+	specs     [numTokens]Spec
+	gen       uint64
 }
 
 // Colorful reports whether colour animation (shimmer, pulse, ramp, stall
@@ -314,7 +317,7 @@ func (t *Theme) WithOverrides(name string, ov map[Token]Spec) *Theme {
 		}
 	}
 	nt := newTheme(name, t.Dark, specs)
-	nt.NoColor, nt.ANSI16, nt.HighContrast = t.NoColor, t.ANSI16, t.HighContrast
+	nt.NoColor, nt.ANSI16, nt.HighContrast, nt.TrueColor = t.NoColor, t.ANSI16, t.HighContrast, t.TrueColor
 	return nt
 }
 
@@ -341,7 +344,7 @@ func (t *Theme) WithHighContrast() *Theme {
 		specs[DiffRemovedBg].BG = ansi.IndexedColor(88)
 	}
 	nt := newTheme(t.Name, t.Dark, specs)
-	nt.NoColor, nt.ANSI16, nt.HighContrast = t.NoColor, t.ANSI16, true
+	nt.NoColor, nt.ANSI16, nt.HighContrast, nt.TrueColor = t.NoColor, t.ANSI16, true, t.TrueColor
 	return nt
 }
 
@@ -362,6 +365,6 @@ func (t *Theme) WithNoColor() *Theme {
 	specs[BashMessageBg] = Spec{}
 	specs[TextStrong] = Spec{Bold: true}
 	nt := newTheme(t.Name, t.Dark, specs)
-	nt.NoColor, nt.ANSI16, nt.HighContrast = true, t.ANSI16, t.HighContrast
+	nt.NoColor, nt.ANSI16, nt.HighContrast = true, t.ANSI16, t.HighContrast // no colour: no RGB table
 	return nt
 }

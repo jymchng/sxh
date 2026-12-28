@@ -62,7 +62,7 @@ func darkSpecs() [numTokens]Spec {
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
-	s[Stall] = Spec{FG: c(204)} // Claude Code 2.1.351 rgb(255,107,128) after a long silence
+	s[Stall] = Spec{FG: c(211)} // Claude Code 2.1.358: its error colour, rgb(255,107,128), drawn as 211 (live)
 	// Thinking escalation 180 → 179 → 215 → 215 bold → 220 bold [O].
 	s[ThinkRamp1] = Spec{FG: c(180)}
 	s[ThinkRamp2] = Spec{FG: c(179)}
@@ -294,7 +294,13 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 
 // Builtin returns a built-in theme by name: dark, light, dark-daltonized,
 // light-daltonized, ansi16 (alias dark-ansi, light-ansi, ansi).
-func Builtin(name string) (*Theme, bool) {
+//
+// On a 24-bit terminal (UseTrueColor) the four RGB themes come with
+// Claude Code's RGB values (truecolor.go).
+func Builtin(name string) (*Theme, bool) { return BuiltinFor(name, trueColor.Load()) }
+
+// builtin256 is a built-in theme as its 256-colour table.
+func builtin256(name string) (*Theme, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", "dark", "auto":
 		return newTheme("dark", true, darkSpecs()), true
