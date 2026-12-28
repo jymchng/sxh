@@ -17,7 +17,7 @@ runs never receive flags.
 | Version | Addition | Evidence | sxh |
 |---|---|---|---|
 | 2.1.357 | A block on known malware sources, for skills and plugins (section 2) | live, with the list seeded | not applicable |
-| 2.1.356 | "This command isn't available now. Try /effort." and "open /effort" | strings only; no trigger found (below) | unknown |
+| 2.1.356 | "This command isn't available now. Try /effort." and "open /effort" | strings only; no trigger found (below). Last try, 2026-12-28: `/effort` typed as a reply to a background session from `claude agents` opens that session's Effort panel (the session moves to "Needs input"); `/mcp` typed in the agents view answers "/mcp isn't available in agent view. Open a session and run it there" (sxh: the same text, `internal/tui/hub/notify.go`) | unknown |
 | 2.1.356 | flag name `tengu_majestic_gadget` | string; seeded true and false: no difference in print mode | none seen |
 | 2.1.357 | flag name `tengu_russet_teasel` (the block's list), events `skill_source_block_skill`, `skill_source_block_clone` | strings; live | not applicable |
 | 2.1.358 | flag name `bot_protected_tengu_rusty_kestrel` (false for the account) | string | none seen |
@@ -106,16 +106,16 @@ real one.
 | Flag (account's value) | Effect in 2.1.358 | sxh |
 |---|---|---|
 | `tengu_eager_garden` true | The header names the effort in use although none is set (`Opus 5.6 with medium effort · API Usage Billing`), and the start shows no `◐ medium · /effort` notice; a later change shows the notice as before | **built**, off by default: `SXH_HEADER_EFFORT=1` (TestHeaderNamesEffortSwitch) |
-| the same flag | A command `/notifications` ("Show this session's notifications"): a panel `Notifications`, `No notifications`, `s to open settings · esc to close`. What it lists when there are notifications was not captured | **gap, not built** |
+| the same flag | A command `/notifications` ("Show this session's notifications"; unknown without the flag): a panel `Notifications`, `No notifications`, `s to open settings · esc to close`; `s` opens Settings on the Config tab with the Local notifications row alone; Enter and the arrows do nothing; no record. No entry could be produced in an isolated run (four ways tried: [notifications.txt](captures/cc-2.1.358/flags/notifications.txt)) | **built** as captured (the empty panel only), behind `SXH_HEADER_EFFORT=1` (TestNotificationsPanel). Not built: `ctrl+c again to close` (sxh closes a panel on the first Ctrl+C, as its other panels) |
 | `tengu_velvety_kay` true | `/help` lists `shift+↑/↓ to change effort`, third in the middle column | **built**, off by default: `SXH_HELP_EFFORT_KEYS=1` (TestHelpEffortKeysHintSwitch) |
 | `tengu_sunny_dewdrop` true | The memory section gains "Don't save what a connector or other MCP server returned, even if asked: …" before "Recalled memories…" | **built**, off by default: `SXH_MEMORY_CONNECTOR_RULE=1` (TestGuidanceConnectorRule) |
 | `tengu_scalable_wren` true, with the former | …and after it "This rule covers what a connector or other MCP server returned, not such content already in your memory files. …" | **built**: `SXH_MEMORY_CONNECTOR_RULE=2` (same test) |
 | `tengu_basalt_spur` true | A second message cache breakpoint, on the last block of the message before the last (the last assistant message) | **built**, off by default: `SXH_CACHE_PIN_PREVIOUS=1` (TestCachePinSwitch) |
-| `tengu_umber_kestrel` true | The `EndConversation` tool (deferred; a paragraph in the system prompt). First call: a result asking to confirm; second call: the conversation ends, a boxed "Claude ended this conversation. Start a new session (or /clear) to continue." answers every later prompt | **gap, not built** (captured whole: end-conversation.txt) |
-| `tengu_humble_hammock` true | The Edit call kept in the history is the model's own input; without the flag `"replace_all": false` is added to it | as without the flag; not built |
+| `tengu_umber_kestrel` true | The `EndConversation` tool (deferred; a paragraph ends the system prompt), in the terminal only: under `-p` it is not offered. First call of a turn: a result asking to confirm; second call: the conversation ends, a boxed "Claude ended this conversation. Start a new session (or /clear) to continue." answers every later prompt, also after `--continue`, with no request; `-p --continue` writes the notice, `terminal_reason` and `api_error` `conversation_ended`, exit code 1. Without the flag a call is answered "… EndConversation is disabled for this session, in subagents as well as here." | **built**, off by default: `SXH_END_CONVERSATION=1` (TestEndConversationEndsOnSecondCall, …ConfirmationIsPerTurn, …OffByDefault, TestConversationEndedBox, TestHeadlessConversationEnded, TestEndConversationDeferredParagraph). The "disabled" answer was a gap without any flag: fixed |
+| `tengu_humble_hammock` true | The Edit call kept in the history is the model's own input; without the flag `"replace_all": false` is added to it | **built**, off by default: `SXH_REPLAY_INPUT_AS_SENT=1` (TestReplayInputAsSentSwitch) |
 | `tengu_kairos_cron_durable` false | The Cron tools lose durable jobs: "Session-only" texts, `durable` "has no effect" | sxh keeps durable jobs (Claude Code's default in the binary) |
-| `tengu_glowing_lark` true | `McpTaskCheck` is offered in print mode too | terminal only, as without the flag |
-| `tengu_patient_drawbridge` true | `init.capabilities` gains `update_queued_message_v1` | not offered |
+| `tengu_glowing_lark` true | `McpTaskCheck` is offered in print mode too | **built**, off by default: `SXH_MCP_TASK_CHECK_PRINT=1` (TestMcpTaskCheckPrintSwitch) |
+| `tengu_patient_drawbridge` true | `init.capabilities` gains `update_queued_message_v1` | not offered, not built: the name stands for an SDK control request `update_queued_message` (a host edits or sends now a queued message; errors "update_queued_message: malformed", "… failed", "… is not available in a cloud-hosted session"). Its fields and answers are not in any capture and need an SDK-host study of their own; listing the capability without honouring the request would be wrong |
 | `tengu_kairos_push_notifications` true | The `PushNotification` tool | deviation (own backends, differences-from-cc.md §6) |
 | `tengu_copper_satchel` true | The `SavePlugin` tool (uploads a plugin to the person's claude.ai account) | not applicable (claude.ai) |
 | `tengu_ancient_backus` true | Skills `claude-approvals` (print and terminal), `ship-local` and `steward` (terminal); their commands | not applicable (Claude's GitHub app and cloud review) |
@@ -137,7 +137,13 @@ columns; with `SXH_MEMORY_CONNECTOR_RULE=2` its memory paragraph equals
 Claude Code's with both flags; with `SXH_CACHE_PIN_PREVIOUS=1` its
 cache marks in the nine-round run are the ones of
 [cache-pin.txt](captures/cc-2.1.358/flags/cache-pin.txt), request by
-request. `tengu_humble_hammock`, `tengu_joyful_otter`,
+request. With `SXH_END_CONVERSATION=1` sxh's screens after the second
+call, after a later prompt, after `--continue` and after `/clear`, and
+its `-p --continue` messages, equal Claude Code's
+([end-conversation.txt](captures/cc-2.1.358/flags/end-conversation.txt));
+differences seen: the detailed view (ctrl+o) of Claude Code has a
+`11:30 AM <synthetic>` row above the box, and its `-p` result carries
+the resumed session's `total_cost_usd`. `tengu_humble_hammock`, `tengu_joyful_otter`,
 `tengu_eager_garden`, `tengu_velvety_kay`, `tengu_sunny_dewdrop` and
 `tengu_modular_emerson` were each confirmed alone; the others are
 attributed by the group test only.

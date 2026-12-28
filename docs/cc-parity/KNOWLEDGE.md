@@ -57,8 +57,9 @@ and explains how to research Claude Code again.
   three releases add a block on known malware sources (a server list:
   not applicable to sxh) and little else. New: what 2.1.358 does when a
   real account's server flags are on, measured by seeding them into an
-  isolated run (about twenty flags with an effect; four behaviours built in sxh
-  behind `SXH_` switches, `EndConversation` and `/notifications` open):
+  isolated run (about twenty flags with an effect; eight behaviours built in sxh
+  behind `SXH_` switches, among them `EndConversation` and the
+  `/notifications` panel; no notification entry could be captured):
   [diff-2.1.355-2.1.358.md](diff-2.1.355-2.1.358.md), captures under
   [captures/cc-2.1.358/flags/](captures/cc-2.1.358/flags/NOTES.md) and
   [captures/cc-2.1.358/malware-block/](captures/cc-2.1.358/malware-block/NOTES.md);

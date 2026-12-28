@@ -1,0 +1,32 @@
+=== /notifications (tengu_eager_garden=true alone; runs nt, nt2, nt3, nt4, nt5; nt6 without the flag)
+--- the menu
+  ❯ /notifications              Show this session's notifications
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+--- the panel (bold title; "No notifications" and the key row in 38;5;248; the top rule in the default colour)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Notifications
+
+  No notifications
+
+  s to open settings · esc to close
+--- q, enter, the arrows: nothing changes. ctrl+c: the key row reads
+  ctrl+c again to close
+--- s: Settings, the Config tab, one row
+  Settings  Status   Config   Usage   Stats
+  ⌕ Search settings…
+  ❯ Local notifications  Auto
+  ↓ to navigate · ↑ to switch tabs · esc to go back
+--- esc there: the list has the focus
+  ❯ Local notifications  ‹ Auto ›
+  ↑ to navigate · ←/→ to adjust · / to search · esc to close
+--- esc again closes Settings; nothing is recorded in the conversation. Arguments are ignored (/notifications extra words opens the same panel).
+--- without the flag
+  No commands match "/notif"
+∷ Unknown command: /notifications
+
+--- entries: none could be produced. Tried, each followed by /notifications:
+  footer notices (alt+t "Thinking can't be turned off for Opus 5.6", /effort high, /model haiku) and a turn (nt);
+  a Bash permission prompt left waiting 12 s, then an idle 66 s (nt2);
+  the same with preferredNotifChannel terminal_bell and messageIdleNotifThresholdMs 3000 in .claude.json (nt3);
+  the same with the terminal reported as unfocused (ESC [ O sent before each wait, ESC [ I after) (nt4).
+  The panel stayed "No notifications" every time.

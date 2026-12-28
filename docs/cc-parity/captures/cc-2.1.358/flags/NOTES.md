@@ -31,7 +31,13 @@ than one flag was reduced by halving the set until it stayed.
 - `header-effort.txt`: `tengu_eager_garden` alone.
 - `cache-pin.txt`: `tengu_basalt_spur`: where the cache marks sit.
 - `end-conversation.txt`: `tengu_umber_kestrel`: the tool, its two calls
-  and the screen.
+  and the screen; then the detailed view, `--continue` of the ended
+  session (run again with the same `HOME`), `-p --continue` on it, `-p`
+  with the flag, a call without the flag, the session file's records and
+  a call in each of two turns (stub rules on the last user message).
+- `notifications.txt`: `/notifications` with `tengu_eager_garden`: the
+  empty panel with colours (`tmux capture-pane -e`), its keys, and the
+  four ways tried to make an entry appear.
 - `cron-durable.txt`: `tengu_kairos_cron_durable=false`.
 - `tools.txt`: the tools that come with a flag.
 

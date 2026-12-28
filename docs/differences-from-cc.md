@@ -256,15 +256,23 @@ where the service differs; nothing goes to Anthropic.
   2026-12-28; same rule as the skills above). Claude Code 2.1.358 has
   them off in its binary and on for accounts whose flags say so; sxh
   has them off, with a switch in the environment of the program that
-  reads it (`sxh` for the first two, `sxh-daemon` for the others):
+  reads it (`sxh` for the first two, `sxh-daemon` or the session's settings
+  `env` for the others):
   `SXH_HEADER_EFFORT=1` (the header names the effort in use, and the
   start shows no effort notice: `tengu_eager_garden`),
   `SXH_HELP_EFFORT_KEYS=1` (`/help` lists "shift+↑/↓ to change effort":
   `tengu_velvety_kay`), `SXH_MEMORY_CONNECTOR_RULE=1` or `2` (the
   memory section's rule about what connectors return:
-  `tengu_sunny_dewdrop`, with `tengu_scalable_wren` for `2`) and
-  `SXH_CACHE_PIN_PREVIOUS=1` (a second message cache breakpoint:
-  `tengu_basalt_spur`). The measured effects of the other flags are in
+  `tengu_sunny_dewdrop`, with `tengu_scalable_wren` for `2`) `SXH_CACHE_PIN_PREVIOUS=1` (a second message cache breakpoint, in
+  both provider adapters: `tengu_basalt_spur`),
+  `SXH_END_CONVERSATION=1` (the `EndConversation` tool, in terminal
+  sessions: `tengu_umber_kestrel`), `SXH_REPLAY_INPUT_AS_SENT=1` (an
+  Edit call is kept in the history without an added
+  `"replace_all": false`: `tengu_humble_hammock`) and
+  `SXH_MCP_TASK_CHECK_PRINT=1` (`McpTaskCheck` under `-p`:
+  `tengu_glowing_lark`). `SXH_HEADER_EFFORT=1` also brings the
+  `/notifications` command, whose panel lists nothing in sxh: Claude
+  Code's entries could not be captured. The measured effects of the other flags are in
   [cc-parity/diff-2.1.355-2.1.358.md](cc-parity/diff-2.1.355-2.1.358.md).
 
 ### Remote agents run on a remote sxh daemon (owner decision)
