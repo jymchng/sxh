@@ -316,6 +316,13 @@ backgrounded · 93132ea8
 refused (run `sxh` there once and accept the trust prompt). `sxh stop`
 sets `background` to `stopped`; `sxh rm` archives the session.
 
+When no daemon runs, `sxh attach <id>` starts it before it looks the
+session up, and `sxh agents --json` starts it when the data directory
+holds a store, so the sessions of before a reboot are found and listed
+(`--no-autostart`, the autostart preference and the version policy keep
+the daemon off). `logs`, `stop` and `rm` answer `No session matching`
+until a daemon runs.
+
 ### Shell jobs: `--bg --exec`
 
 `sxh --bg --exec <command>` (or `--exec=<command>`) starts a background
