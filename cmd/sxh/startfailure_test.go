@@ -16,7 +16,7 @@ func TestStartFailureNamesTheDaemonsReason(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "daemon.log")
 	old := "sxh-daemon: an older failure\n"
-	now := `{"level":"INFO","msg":"starting"}` + "\nsxh-daemon: config: /h/.sxh/settings.json: sandbox.enabled: must be true or false, not a string\n"
+	now := `{"level":"INFO","msg":"starting"}` + "\nsxh-daemon: config: config: /h/.sxh/settings.json: sandbox.enabled: must be true or false, not a string\n"
 	if err := os.WriteFile(log, []byte(old+now), 0o600); err != nil {
 		t.Fatal(err)
 	}

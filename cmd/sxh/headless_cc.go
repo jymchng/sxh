@@ -329,6 +329,9 @@ type ccPendingDenial struct{ tool, reason, hookAsk string }
 type ccCall struct {
 	name  string
 	input json.RawMessage
+	// missing: the call named a tool the session does not have (its
+	// result is "No such tool available").
+	missing bool
 }
 
 // ccToolCalls is Claude Code 2.1.351's tool_calls of a result, written
@@ -382,7 +385,11 @@ func (c *ccOut) toolCallCounts() *ccToolCalls {
 		if c.denied[id] {
 			k = &tc.Refused
 		}
-		if call := c.calls[id]; readOnlyTools[call.name] || readOnlyBash(call) {
+		// A call of a tool the session does not have counts as
+		// may_change, whatever the tool (Claude Code 2.1.358, live,
+		// oddsettings/deny-read and flag-wins: a denied Read, and
+		// `ls` with Bash denied).
+		if call := c.calls[id]; !call.missing && (readOnlyTools[call.name] || readOnlyBash(call)) {
 			k.ReadOnly++
 		} else {
 			k.MayChange++
@@ -1800,6 +1807,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if isErr && noSuchTool(out) {
+			call.missing = true
+			c.calls[id] = call
+		}
 		if (call.name == "Agent" || call.name == "Task") && !isErr {
 			// The Agent result is a list of text blocks, as the model is
 			// sent it (Claude Code 2.1.351, parity harness
@@ -3250,3 +3261,9 @@ func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
 
 // turnLimitNote is the note of a subagent that stopped at its maxTurns.
 var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-turn limit before finishing\.`)
+
+// noSuchTool reports the result of a call that named a tool the
+// session does not have.
+func noSuchTool(out string) bool {
+	return strings.HasPrefix(strings.TrimPrefix(out, "<tool_use_error>"), "Error: No such tool available: ")
+}

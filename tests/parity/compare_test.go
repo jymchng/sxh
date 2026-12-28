@@ -170,8 +170,12 @@ func TestDaemonStartLineBesideAWarning(t *testing.T) {
 	if d := Compare(cc, sx); len(d) != 0 {
 		t.Fatalf("differences: %+v", d)
 	}
-	cc.Stderr = ""
-	if d := Compare(cc, sx); len(d) != 1 || d[0].Field != "stderr" {
-		t.Fatalf("differences: %+v", d)
+	// Another text stays whole, the line included.
+	for _, other := range []string{"", "Warning: y"} {
+		cc.Stderr = other
+		d := Compare(cc, sx)
+		if len(d) != 1 || d[0].Field != "stderr" || !strings.Contains(d[0].Sxh, "Starting") {
+			t.Fatalf("differences: %+v", d)
+		}
 	}
 }

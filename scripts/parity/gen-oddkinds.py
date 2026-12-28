@@ -19,6 +19,12 @@ cmds = [
     ("ls-etc", "ls /etc"), ("cat-outside", "cat /etc/hostname"), ("python", "python3 -c 'print(1)'"), ("empty", ""),
     ("comment", "# nothing"), ("ls-semicolon", "ls; pwd"), ("ls-or", "ls nope || echo no"), ("test", "test -f notes.txt && echo yes"),
     ("here-string", "cat <<< hi"), ("stdin-file", "wc -l < notes.txt"), ("echo-glob", "echo *.txt"), ("echo-tilde", "echo ~"),
+    # Second round: the commands of oddbash whose kind was not known.
+    ("false", "false"), ("printf", "printf 'x\\n'"), ("cd-tmp", "cd /tmp && pwd"), ("cat-stdin", "cat"), ("nosuch", "nosuchcommand-xyz"),
+    ("tty", "tty; test -t 0 && echo in-tty; echo end"), ("seq-pipe", "seq 1 3 | head -1"), ("yes-pipe", "yes | head -c 100 | wc -c"),
+    ("ulimit", "ulimit -n; umask"), ("fn-call", "f"), ("wait", "wait; echo waited"), ("heredoc", "cat <<'EOF'\nheredoc $HOME\nEOF"),
+    ("brace", "printf '%s\\n' {1..3}"), ("subshell", "true; (exit 7)"), ("unterminated", "echo 'unterminated"), ("unicode", "echo é ✓ 日本"),
+    ("for-pipe", "for i in 1 2 3; do echo $i; done | tac"), ("alias-use", "ll notes.txt | wc -l"), ("tac", "tac notes.txt"),
 ]
 def script(cmd):
     return {"rules": [

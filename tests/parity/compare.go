@@ -666,21 +666,20 @@ func Classify(ds []Diff, known []*Known) []Diff {
 // daemon for the run (Claude Code has none to start).
 const daemonStartLine = "Starting <product>-daemon…"
 
-// withoutDaemonStart is sxh's stderr without daemonStartLine when
-// Claude Code wrote something to stderr too: the two texts are then
-// compared without it, so that a warning both print is not reported as
-// a difference because of that line. When Claude Code wrote nothing the
-// line stays, and tests/parity/known.json classifies it.
+// withoutDaemonStart is sxh's stderr without daemonStartLine when that
+// makes it Claude Code's stderr: a warning both print is then not
+// reported as a difference because of that line. Any other text stays
+// whole, for tests/parity/known.json to classify.
 func withoutDaemonStart(cc, sx string) string {
-	if cc == "" {
-		return sx
-	}
 	lines := strings.Split(sx, "\n")
-	kept := lines[:0]
+	kept := lines[:0:0]
 	for _, l := range lines {
 		if l != daemonStartLine {
 			kept = append(kept, l)
 		}
 	}
-	return strings.Join(kept, "\n")
+	if cc != "" && strings.Join(kept, "\n") == cc {
+		return cc
+	}
+	return sx
 }

@@ -66,6 +66,11 @@ func daemonReasons(logPath string, from int64) string {
 	var out []string
 	for _, line := range strings.Split(string(b), "\n") {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "sxh-daemon: "); ok && rest != "" {
+			// The daemon's command line names the area again before a
+			// settings error that already starts with it.
+			for strings.HasPrefix(rest, "config: config: ") {
+				rest = strings.TrimPrefix(rest, "config: ")
+			}
 			out = append(out, rest)
 		}
 	}

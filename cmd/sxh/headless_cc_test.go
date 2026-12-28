@@ -538,6 +538,18 @@ func TestResultToolCalls351(t *testing.T) {
 	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
 	}
+	// A call of a tool the session does not have may change (live,
+	// oddsettings/deny-read: Read under a deny rule).
+	if !noSuchTool("<tool_use_error>Error: No such tool available: Read. Read is disabled for this session.</tool_use_error>") || noSuchTool("1\talpha") {
+		t.Fatal("noSuchTool")
+	}
+	call := c.calls["c"]
+	call.missing = true
+	c.calls["c"] = call
+	b, _ = json.Marshal(c.toolCallCounts())
+	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":0,"sent":0,"may_change":2}}`; string(b) != want {
+		t.Fatalf("tool_calls with a missing tool = %s, want %s", b, want)
+	}
 }
 
 // Claude Code 2.1.351 (parity harness, model/opus-4-6.json,

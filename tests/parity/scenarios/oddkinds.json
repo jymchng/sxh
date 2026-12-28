@@ -3120,6 +3120,1165 @@
       }
     },
     {
+      "name": "false",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "false"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "printf",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "printf 'x\\n'"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "cd-tmp",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "cd /tmp && pwd"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "cat-stdin",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "cat"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "nosuch",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "nosuchcommand-xyz"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "tty",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "tty; test -t 0 && echo in-tty; echo end"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "seq-pipe",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "seq 1 3 | head -1"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "yes-pipe",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "yes | head -c 100 | wc -c"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ulimit",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "ulimit -n; umask"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fn-call",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "f"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "wait",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "wait; echo waited"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "heredoc",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "cat <<'EOF'\nheredoc $HOME\nEOF"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "brace",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "printf '%s\\n' {1..3}"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "subshell",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "true; (exit 7)"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unterminated",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo 'unterminated"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unicode",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo \u00e9 \u2713 \u65e5\u672c"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "for-pipe",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "for i in 1 2 3; do echo $i; done | tac"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "alias-use",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "ll notes.txt | wc -l"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "tac",
+      "script": {
+        "rules": [
+          {
+            "name": "s00-Bash",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "tac notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s01-Write",
+            "match": {
+              "prompt": "parity oddkinds",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/new.txt",
+                    "content": "n\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddkinds",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "echo-default-allowed",
       "script": {
         "rules": [
