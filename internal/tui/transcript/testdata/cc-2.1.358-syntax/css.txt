@@ -1,0 +1,69 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a css snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.css
+lang css
+S @import url("base.css");
+A KKKKKKK ....SSSSSSSSSS..
+D kkkkkkk ....qqqqqqqqqq..
+S 
+S :root {
+A ..... .
+D ..... .
+S   --accent: #d77757;
+A   BBBBBBBB. GGGGGGG.
+D   gggggggg. lllllll.
+S   --gap: 1.5rem;
+A   BBBBB. GGGGGG.
+D   ggggg. llllll.
+S }
+A .
+D .
+S 
+S /* Layout */
+A GG GGGGGG GG
+D cc cccccc cc
+S body > main.container {
+A .... . .............. .
+D .... . .............. .
+S   display: grid;
+A   ........ .....
+D   ggggggg. .....
+S   grid-template-columns: repeat(3, 1fr);
+A   ...................... BBBBBB.G. G....
+D   ggggggggggggggggggggg. gggggg.l. l....
+S   gap: var(--gap);
+A   .... BBB........
+D   ggg. ggg........
+S   font-family: "Inter", sans-serif;
+A   ............ SSSSSSS. ...........
+D   ggggggggggg. qqqqqqq. ...........
+S }
+A .
+D .
+S 
+S a:hover, .btn::before {
+A ........ ............ .
+D ........ ............ .
+S   color: rgba(215, 119, 87, 0.8) !important;
+A   ...... BBBB.GGG. GGG. GG. GGG. MMMMMMMMMM.
+D   ggggg. gggg.lll. lll. ll. lll. cccccccccc.
+S   transition: color 200ms ease-in-out;
+A   ........... ..... GGGGG ............
+D   gggggggggg. ..... lllll ............
+S }
+A .
+D .
+S 
+S #header .nav li:nth-child(2n + 1) { margin: 0 auto; }
+A ....... .... .............G. . G. . ....... G ..... .
+D ....... .... .............l. . l. . gggggg. l ..... .
+S 
+S @media (max-width: 600px) {
+A KKKKKK ........... GGGGG. .
+D kkkkkk .ggggggggg. lllll. .
+S   body > main.container { grid-template-columns: 1fr; }
+A   .... . .............. . ...................... G... .
+D   .... . .............. . ggggggggggggggggggggg. l... .
+S }
+A .
+D .

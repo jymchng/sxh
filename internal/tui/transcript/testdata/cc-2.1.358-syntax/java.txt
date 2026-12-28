@@ -1,0 +1,65 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a java snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.java
+lang java
+S package com.example.app;
+A KKKKKKK ................
+D kkkkkkk ................
+S 
+S import java.util.List;
+A KKKKKK ...............
+D kkkkkk ...............
+S import java.util.Optional;
+A KKKKKK ...................
+D kkkkkk ...................
+S 
+S /** A user service. */
+A GGG G GGGG GGGGGGGG GG
+D ccc c cccc cccccccc cc
+S public class UserService implements Service<User> {
+A KKKKKK KKKKK KKKKKKKKKKK KKKKKKKKKK KKKKKKK...... .
+D kkkkkk sssss ggggggggggg kkkkkkkkkk ggggggg...... .
+S     private static final int MAX = 100;
+A     KKKKKKK KKKKKK KKKKK TTT ... . GGG.
+D     kkkkkkk kkkkkk kkkkk ggg ... k lll.
+S     private final Map<Long, User> users = new HashMap<>();
+A     KKKKKKK KKKKK ......... ..... ..... . KKK KKKKKKK.....
+D     kkkkkkk kkkkk ......... ..... ..... . kkk ggggggg.....
+S 
+S     @Override
+A     MMMMMMMMM
+D     ccccccccc
+S     public Optional<User> find(long id) throws IOException {
+A     KKKKKK .............. FFFF.TTTT ... KKKKKK ........... .
+D     kkkkkk .............. ggggpgggg ppp kkkkkk ........... .
+S         if (id < 0 || id > MAX) {
+A         KK ... . G .. .. . .... .
+D         kk ... . l .. .. . .... .
+S             throw new IllegalArgumentException("bad id: " + id);
+A             KKKKK KKK KKKKKKKKKKKKKKKKKKKKKKKK.SSSS SSS S . ....
+D             kkkkk kkk gggggggggggggggggggggggg.qqqq qqq q . ....
+S         }
+A         .
+D         .
+S         for (User u : users.values()) {
+A         KKK ..... . . ............... .
+D         kkk ..... . . ............... .
+S             System.out.println(u.getName() + 'x');
+A             .............................. . SSS..
+D             .............................. . qqq..
+S         }
+A         .
+D         .
+S         return Optional.ofNullable(users.get(id)); // may be null
+A         KKKKKK ................................... GG GGG GG GGGG
+D         kkkkkk ................................... cc ccc cc cccc
+S     }
+A     .
+D     .
+S 
+S     public record User(long id, String name) {}
+A     KKKKKK KKKKKK KKKK.TTTT ... ...... ..... ..
+D     kkkkkk kkkkkk ggggpgggg ppp pppppp ppppp ..
+S }
+A .
+D .

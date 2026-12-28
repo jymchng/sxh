@@ -1,0 +1,52 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a go snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.go
+lang go
+S // Package store keeps users.
+A GG GGGGGGG GGGGG GGGGG GGGGGG
+D cc ccccccc ccccc ccccc cccccc
+S package store
+A KKKKKKK .....
+D kkkkkkk .....
+S 
+S import (
+A KKKKKK .
+D kkkkkk .
+S 	"context"
+S 	"errors"
+S 	"fmt"
+S )
+D .
+S 
+S const maxUsers = 100
+D sssss ........ . lll
+S 
+S var ErrNotFound = errors.New("not found")
+D sss ........... . ...........qqqq qqqqqq.
+S 
+S type User struct {
+D ssss .... ssssss .
+S 	ID   int64  `json:"id"`
+S 	Name string `json:"name"`
+S }
+D .
+S 
+S type Store interface {
+D ssss ..... sssssssss .
+S 	Get(ctx context.Context, id int64) (*User, error)
+S }
+D .
+S 
+S func (s *memStore) Get(ctx context.Context, id int64) (*User, error) {
+D ssss pp pppppppppp ....... ................ .. ggggg. ....... ggggg. .
+S 	s.mu.Lock()
+S 	defer s.mu.Unlock()
+S 	if u, ok := s.users[id]; ok {
+S 		return u, nil
+S 	}
+S 	for i := range 3 {
+S 		go func() { fmt.Println(i, len(s.users), nil, true) }()
+S 	}
+S 	return nil, fmt.Errorf("user %d: %w", id, ErrNotFound)
+S }
+D .

@@ -1,0 +1,102 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a rust snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.rs
+lang rust
+S //! A small cache.
+A GGG G GGGGG GGGGGG
+D ccc c ccccc cccccc
+S use std::collections::HashMap;
+A KKK ..........................
+D kkk ..........................
+S 
+S #[derive(Debug, Clone)]
+A MMMMMMMMMMMMMMM MMMMMMM
+D ccccccccccccccc ccccccc
+S pub struct Cache<T> {
+A KKK KKKKKK KKKKK... .
+D kkk ssssss ggggg... .
+S     items: HashMap<String, T>,
+A     ...... ........TTTTTT. ...
+D     ...... ........gggggg. ...
+S     limit: usize,
+A     ...... TTTTT.
+D     ...... ggggg.
+S }
+A .
+D .
+S 
+S pub trait Store {
+A KKK KKKKK KKKKK .
+D kkk sssss ggggg .
+S     fn get(&self, key: &str) -> Option<&str>;
+A     KK FFF..KKKK. .... .TTT. .. TTTTTT..TTT..
+D     ss ggg..kkkk. .... .ggg. .. gggggg..ggg..
+S }
+A .
+D .
+S 
+S impl<T: Clone> Cache<T> {
+A KKKK... BBBBB. ........ .
+D ssss... ggggg. ........ .
+S     pub fn new(limit: usize) -> Self {
+A     KKK KK FFF....... TTTTT. .. KKKK .
+D     kkk ss ggg....... ggggg. .. kkkk .
+S         Self { items: HashMap::new(), limit }
+A         KKKK . ...... .........FFF... ..... .
+D         kkkk . ...... .........ggg... ..... .
+S     }
+A     .
+D     .
+S 
+S     pub fn insert(&mut self, key: &str, value: T) -> Result<(), String> {
+A     KKK KK FFFFFF..KKK KKKK. .... .TTT. ...... .. .. TTTTTT.... TTTTTT. .
+D     kkk ss gggggg..kkk kkkk. .... .ggg. ...... .. .. gggggg.... gggggg. .
+S         if self.items.len() >= self.limit {
+A         KK KKKK.......FFF.. .. KKKK...... .
+D         kk kkkk.......ggg.. .. kkkk...... .
+S             return Err(format!("full: {}", self.limit));
+A             KKKKKK FFF.BBBBBBB.SSSSSS SSS. KKKK.........
+D             kkkkkk ggg.ggggggg.qqqqqq qqq. kkkk.........
+S         }
+A         .
+D         .
+S         let mut n = 0u32;
+A         KKK KKK . . GGGG.
+D         sss kkk . . llll.
+S         for (k, _) in self.items.iter() {
+A         KKK ... .. KK KKKK.......FFFF.. .
+D         kkk ... .. kk kkkk.......gggg.. .
+S             n += 1;
+A             . .. G.
+D             . .. l.
+S             println!("{k} {n}");
+A             BBBBBBBB.SSSS SSSS..
+D             gggggggg.qqqq qqqq..
+S         }
+A         .
+D         .
+S         self.items.insert(key.to_string(), value);
+A         KKKK.......FFFFFF.....FFFFFFFFF... .......
+D         kkkk.......gggggg.....ggggggggg... .......
+S         Ok(())
+A         FF....
+D         gg....
+S     }
+A     .
+D     .
+S }
+A .
+D .
+S 
+S fn main() {
+A KK FFFF.. .
+D ss gggg.. .
+S     let c: Cache<i32> = Cache::new(8);
+A     KKK .. ......TTT. . .......FFF.G..
+D     sss .. ......ggg. . .......ggg.l..
+S     match c.items.get("a") { Some(v) => println!("{}", v), None => {} }
+A     KKKKK ........FFF.SSS. . FFFF... .. BBBBBBBB.SSSS. ... KKKK .. .. .
+D     kkkkk ........ggg.qqq. . gggg... .. gggggggg.qqqq. ... llll .. .. .
+S }
+A .
+D .

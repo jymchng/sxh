@@ -1,0 +1,34 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a json snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.json
+lang json
+S {
+A .
+D .
+S   "name": "sample",
+A   BBBBBB. SSSSSSSS.
+D   gggggg. qqqqqqqq.
+S   "version": "1.2.3",
+A   BBBBBBBBB. SSSSSSS.
+D   ggggggggg. qqqqqqq.
+S   "private": true,
+A   BBBBBBBBB. KKKK.
+D   ggggggggg. kkkk.
+S   "count": 42,
+A   BBBBBBB. GG.
+D   ggggggg. ll.
+S   "ratio": 0.5,
+A   BBBBBBB. GGG.
+D   ggggggg. lll.
+S   "nothing": null,
+A   BBBBBBBBB. KKKK.
+D   ggggggggg. kkkk.
+S   "tags": ["a", "b"],
+A   BBBBBB. .SSS. SSS..
+D   gggggg. .qqq. qqq..
+S   "nested": { "ok": false, "path": "/tmp/x" }
+A   BBBBBBBB. . BBBB. KKKKK. BBBBBB. SSSSSSSS .
+D   gggggggg. . gggg. kkkkk. gggggg. qqqqqqqq .
+S }
+A .
+D .

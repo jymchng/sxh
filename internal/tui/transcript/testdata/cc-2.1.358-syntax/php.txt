@@ -1,0 +1,69 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a php snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.php
+lang php
+S <?php
+A MMMMM
+D ccccc
+S declare(strict_types=1);
+A KKKKKKK..............G..
+D kkkkkkk..............l..
+S 
+S namespace App\Service;
+A KKKKKKKKK KKK.KKKKKKK.
+D sssssssss ggg.ggggggg.
+S 
+S use App\Model\User;
+A KKK ...............
+D kkk ggg.ggggg.gggg.
+S 
+S final class UserService
+A KKKKK KKKKK ...........
+D kkkkk sssss ggggggggggg
+S {
+A .
+D .
+S     private const MAX = 100;
+A     KKKKKKK KKKKK ... . GGG.
+D     kkkkkkk sssss ... . lll.
+S 
+S     public function __construct(private array $users = []) {}
+A     KKKKKK KKKKKKKK ............KKKKKKK KKKKK ...... . ... ..
+D     kkkkkk ssssssss ggggggggggg.kkkkkkk kkkkk ...... p pp. ..
+S 
+S     /** Find a user. */
+A     GGG GGGG G GGGGG GG
+D     ccc cccc c ccccc cc
+S     public function find(int $id): ?User
+A     KKKKKK KKKKKKKK .....KKK ..... .....
+D     kkkkkk ssssssss gggg.kkk ..... .gggg
+S     {
+A     .
+D     .
+S         if ($id < 0 || $id > self::MAX) {
+A         KK .... . G .. ... . BBBB...... .
+D         kk .... . l .. ... . gggg...... .
+S             throw new \InvalidArgumentException("bad id: {$id}");
+A             KKKKK KKK KKKKKKKKKKKKKKKKKKKKKKKKK.SSSS SSS ........
+D             kkkkk kkk ggggggggggggggggggggggggg.qqqq qqq .....q..
+S         }
+A         .
+D         .
+S         foreach ($this->users as $key => $user) {
+A         KKKKKKK ............. KK .... .. ...... .
+D         kkkkkkk ............. kk .... .. ...... .
+S             echo $user->name . 'x', PHP_EOL;
+A             KKKK ........... . SSS. ........
+D             kkkk ........... . qqq. ........
+S         }
+A         .
+D         .
+S         return $this->users[$id] ?? null; // may be null
+A         KKKKKK ................. .. KKKK. GG GGG GG GGGG
+D         kkkkkk ................. .. llll. cc ccc cc cccc
+S     }
+A     .
+D     .
+S }
+A .
+D .

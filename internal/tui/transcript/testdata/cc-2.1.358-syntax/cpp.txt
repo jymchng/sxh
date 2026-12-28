@@ -1,0 +1,78 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a cpp snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.cpp
+lang cpp
+S #include <iostream>
+A MKKKKKKK SSSSSSSSSS
+D ckkkkkkk qqqqqqqqqq
+S #include <vector>
+A MKKKKKKK SSSSSSSS
+D ckkkkkkk qqqqqqqq
+S 
+S namespace app {
+A KKKKKKKKK ... .
+D sssssssss ... .
+S 
+S template <typename T>
+A KKKKKKKK .KKKKKKKK ..
+D kkkkkkkk .kkkkkkkk ..
+S class Stack {
+A KKKKK KKKKK .
+D sssss ggggg .
+S public:
+A KKKKKK.
+D kkkkkk.
+S     explicit Stack(std::size_t cap) : cap_(cap) {}
+A     KKKKKKKK ...........TTTTTT FFFF . ......... ..
+D     kkkkkkkk gggggppppppgggggg pppp . ......... ..
+S     void push(const T& v) {
+A     TTTT .....TTTTT FF FF .
+D     gggg ggggpggggg pp pp .
+S         if (items_.size() >= cap_) throw std::runtime_error("full");
+A         KK ........BBBB.. .. ..... KKKKK .....BBBBBBBBBBBBB.SSSSSS..
+D         kk ........gggg.. .. ..... kkkkk .....ggggggggggggg.qqqqqq..
+S         items_.push_back(v);
+A         .......BBBBBBBBB....
+D         .......ggggggggg....
+S     }
+A     .
+D     .
+S     [[nodiscard]] bool empty() const noexcept { return items_.empty(); }
+A     ............. TTTT ....... TTTTT KKKKKKKK . KKKKKK .......BBBBB... .
+D     ............. gggg gggggpp ggggg kkkkkkkk . kkkkkk .......ggggg... .
+S 
+S private:
+A KKKKKKK.
+D kkkkkkk.
+S     std::vector<T> items_;
+A     .............. .......
+D     .............. .......
+S     std::size_t cap_ = 0;
+A     .....TTTTTT .... . G.
+D     .....gggggg .... . l.
+S };
+A ..
+D ..
+S 
+S }  // namespace app
+A .  GG GGGGGGGGG GGG
+D .  cc ccccccccc ccc
+S 
+S int main() {
+A TTT ...... .
+D ggg ggggpp .
+S     app::Stack<int> s{4};
+A     ...........TTT. ..G..
+D     ...........ggg. ..l..
+S     auto f = [&](int x) -> bool { s.push(x); return true; };
+A     KKKK . . ....TTT .. .. TTTT . ..BBBB.... KKKKKK KKKK. ..
+D     kkkk . . ....ggg .. .. gggg . ..gggg.... kkkkkk llll. ..
+S     for (int i = 0; i < 3; ++i) std::cout << f(i) << "\n";
+A     KKK .TTT . . G. . . G. .... ......... .. B... .. SSSS.
+D     kkk .ggg . . l. . . l. .... ......... .. g... .. qqqq.
+S     return nullptr == NULL ? 0 : 1;
+A     KKKKKK KKKKKKK .. KKKK . G . G.
+D     kkkkkk lllllll .. llll . l . l.
+S }
+A .
+D .

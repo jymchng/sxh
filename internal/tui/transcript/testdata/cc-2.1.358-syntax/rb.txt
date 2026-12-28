@@ -1,0 +1,78 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a ruby snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.rb
+lang ruby
+S # frozen_string_literal: true
+A G GGGGGGGGGGGGGGGGGGGGGG GGGG
+D c cccccccccccccccccccccc cccc
+S require "json"
+A KKKKKKK SSSSSS
+D kkkkkkk qqqqqq
+S 
+S module App
+A KKKKKK KKK
+D ssssss ggg
+S   class User
+A   KKKKK KKKK
+D   sssss gggg
+S     attr_reader :name, :age
+A     BBBBBBBBBBB ...... ....
+D     ggggggggggg lllll. llll
+S     LIMIT = 10
+A     ..... . GG
+D     ..... . ll
+S 
+S     def initialize(name, age = 0)
+A     KKK FFFFFFFFFF...... ... . G.
+D     sss gggggggggg.ppppp ppp p l.
+S       @name = name
+A       ..... . ....
+D       ..... . ....
+S       @age = age
+A       .... . ...
+D       .... . ...
+S     end
+A     KKK
+D     kkk
+S 
+S     def adult?
+A     KKK FFFFFF
+D     sss gggggg
+S       @age >= 18 && !@name.nil?
+A       .... .. GG .. .......KKK.
+D       .... .. ll .. .......lll.
+S     end
+A     KKK
+D     kkk
+S 
+S     def to_s
+A     KKK FFFF
+D     sss gggg
+S       "#{@name} (#{@age})"
+A       S........ ..........
+D       q........ q.......qq
+S     end
+A     KKK
+D     kkk
+S   end
+A   KKK
+D   kkk
+S end
+A KKK
+D kkk
+S 
+S users = [App::User.new("ann", 30), App::User.new("bob")]
+A ..... . .KKKKKKKKK.....SSSSS. GG.. KKKKKKKKK.....SSSSS..
+D ..... . .ggggggggg.....qqqqq. ll.. ggggggggg.....qqqqq..
+S users.select(&:adult?).each do |u|
+A ........................... KK ...
+D ..............lllllll...... kk .p.
+S   puts u.to_s if u.name =~ /^a/
+A   .... ...... KK ...... .. SSSS
+D   .... ...... kk ...... .. qqqq
+S end
+A KKK
+D kkk
+S h = { key: :value, "n" => 1.5, ok: true, none: nil }
+A . . . .... ....... SSS .. GGG. ... KKKK. ..... KKK .
+D . . . llll llllll. qqq .. lll. lll llll. lllll lll .

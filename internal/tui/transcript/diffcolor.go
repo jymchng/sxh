@@ -50,6 +50,7 @@ func scopeColors(keyword, storage, green, literal, str, title, params, comment a
 		scKeyword: keyword, scStorage: storage, scBuiltin: green, scType: green, scLiteral: literal,
 		scNumber: literal, scString: str, scTitle: title, scTitleFunc: title, scTitleClass: title,
 		scParams: params, scComment: comment, scMeta: comment, scAttr: green,
+		scSymbol: literal, scOperator: keyword, scAttribute: green, scStringTail: str, scFuncRest: params,
 	}
 }
 

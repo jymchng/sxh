@@ -1,0 +1,64 @@
+# Claude Code 2.1.358, dark theme, 256 colours: the colours of a html snippet in an answer's
+# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+file x.html
+lang html
+S <!DOCTYPE html>
+A MMMMMMMMM KKKKM
+D ccccccccc kkkkc
+S <html lang="en">
+A MKKKK BBBBMSSSSM
+D ..... gggg.qqqq.
+S <head>
+A MKKKKM
+D ......
+S   <meta charset="utf-8">
+A   MKKKK BBBBBBBMSSSSSSSM
+D   ..... ggggggg.qqqqqqq.
+S   <title>Sample page</title>
+A   MKKKKKM...... ....MMKKKKKM
+D   ............. ............
+S   <link rel="stylesheet" href="style.css">
+A   MKKKK BBBMSSSSSSSSSSSS BBBBMSSSSSSSSSSSM
+D   ..... ggg.qqqqqqqqqqqq gggg.qqqqqqqqqqq.
+S   <style>
+A   MKKKKKM
+D   .......
+S     body { margin: 0; color: #333; }
+A     .... . ....... G. ...... GGGG. .
+D     .... . ....... .. ...... ..... .
+S   </style>
+A   MMKKKKKM
+D   ........
+S </head>
+A MMKKKKM
+D .......
+S <body class="home" data-page="1">
+A MKKKK BBBBBMSSSSSS BBBBBBBBBMSSSM
+D ..... ggggg.qqqqqq ggggggggg.qqq.
+S   <!-- main content -->
+A   GGGG GGGG GGGGGGG GGG
+D   cccc cccc ccccccc ccc
+S   <h1 id="title">Hello &amp; welcome</h1>
+A   MKK BBMSSSSSSSM..... ..... .......MMKKM
+D   ... gg.qqqqqqq...... lllll ............
+S   <a href="https://example.com/x?y=1" target="_blank">A link</a>
+A   MK BBBBMSSSSSSSSSSSSSSSSSSSSSSSSSSS BBBBBBMSSSSSSSSM. ....MMKM
+D   .. gggg.qqqqqqqqqqqqqqqqqqqqqqqqqqq gggggg.qqqqqqqq.. ........
+S   <button type="submit" disabled>Send</button>
+A   MKKKKKK BBBBMSSSSSSSS BBBBBBBBM....MMKKKKKKM
+D   ....... gggg.qqqqqqqq gggggggg..............
+S   <script>
+A   MKKKKKKM
+D   ........
+S     document.getElementById("title").textContent = "Hi " + 42;
+A     .........FFFFFFFFFFFFFF.SSSSSSS............. . SSS S . GG.
+D     ............................................ . ... . . ...
+S   </script>
+A   MMKKKKKKM
+D   .........
+S </body>
+A MMKKKKM
+D .......
+S </html>
+A MMKKKKM
+D .......
