@@ -158,9 +158,11 @@ func TestJudgePeerChains(t *testing.T) {
 	user := func(ppid int, comm string, tty bool) procInfo {
 		return procInfo{ppid: ppid, uid: uid, start: 7, comm: comm, tty: tty, envKnown: true}
 	}
+	// pid 1's environment can be read by root alone.
+	initd := procInfo{ppid: 1, uid: 0, comm: "init", envKnown: uid == 0}
 	ok := map[string]chain{
-		"WSL2 shell under /init": {sxh: user(sh, "sxh", true), sh: user(parent, "bash", true), parent: {ppid: 1, uid: 0, comm: "init"}},
-		"sxh run by /init":       {sxh: user(parent, "sxh", true), parent: {ppid: 1, uid: 0, comm: "init"}},
+		"WSL2 shell under /init": {sxh: user(sh, "sxh", true), sh: user(parent, "bash", true), parent: initd},
+		"sxh run by /init":       {sxh: user(parent, "sxh", true), parent: initd},
 		"docker exec -it":        {sxh: user(sh, "sxh", true), sh: user(0, "bash", true)},
 		"docker run -it, tini":   {sxh: user(sh, "sxh", true), sh: user(parent, "sh", true), parent: user(0, "tini", true)},
 		"docker run -it, pid 1":  {sxh: user(sh, "sxh", true), sh: user(1, "bash", true)},

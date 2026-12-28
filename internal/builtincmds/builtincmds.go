@@ -17,7 +17,7 @@ var Names = []string{
 	"diff", "effort", "exit", "export", "fast", "feedback", "focus", "fork",
 	"goal", "heapdump", "help", "hooks", "hub", "ide", "insights",
 	"interrupt", "keybindings", "list-agents", "marketplace", "mcp", "memory",
-	"model", "msg", "name", "new", "output-style", "peers", "permissions",
+	"model", "msg", "name", "new", "notifications", "output-style", "peers", "permissions",
 	"plan", "plugin", "plugins", "powerup", "profile", "quit", "radio",
 	"recap", "release-notes", "reload-plugins", "reload-skills", "remember",
 	"remove-dir", "rename", "reset", "resume", "rewind", "sandbox",
