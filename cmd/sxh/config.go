@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -178,6 +179,10 @@ func formerFileNotes(cfgDir, home string) []string {
 	}
 	return out
 }
+
+// The commands of internal/cli that start sxh-daemon when none answers
+// (`sxh auto-mode`, `sxh purge`) follow the same preference as sxh.
+func init() { cli.AutostartAllowed = func() bool { return autostartPref(sxhConfigDir()) } }
 
 // autostartPref reads sxhTui.autostart from the user settings file. It
 // is the one preference needed before a daemon answers (it says whether
