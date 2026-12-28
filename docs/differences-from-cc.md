@@ -252,6 +252,21 @@ where the service differs; nothing goes to Anthropic.
   `CLAUDE_CODE_ENTRYPOINT=remote_cowork`, the variable Claude Code
   reads.
 
+- **Behaviours Claude Code turns on with server flags** (OWN-122,
+  2026-12-28; same rule as the skills above). Claude Code 2.1.358 has
+  them off in its binary and on for accounts whose flags say so; sxh
+  has them off, with a switch in the environment of the program that
+  reads it (`sxh` for the first two, `sxh-daemon` for the others):
+  `SXH_HEADER_EFFORT=1` (the header names the effort in use, and the
+  start shows no effort notice: `tengu_eager_garden`),
+  `SXH_HELP_EFFORT_KEYS=1` (`/help` lists "shift+↑/↓ to change effort":
+  `tengu_velvety_kay`), `SXH_MEMORY_CONNECTOR_RULE=1` or `2` (the
+  memory section's rule about what connectors return:
+  `tengu_sunny_dewdrop`, with `tengu_scalable_wren` for `2`) and
+  `SXH_CACHE_PIN_PREVIOUS=1` (a second message cache breakpoint:
+  `tengu_basalt_spur`). The measured effects of the other flags are in
+  [cc-parity/diff-2.1.355-2.1.358.md](cc-parity/diff-2.1.355-2.1.358.md).
+
 ### Remote agents run on a remote sxh daemon (owner decision)
 
 Claude Code's Agent tool with `isolation: "remote"` runs the agent in
