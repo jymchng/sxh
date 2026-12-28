@@ -881,6 +881,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	done := map[string]bool{}
 	results := 0
 	calls, cost := 0, 0.0
+	var limit *limitStop // a limit stopped the run (--max-turns, --max-budget-usd)
 	denied := map[string]bool{}
 	subCalls := map[string]string{}
 	running := map[string]bool{} // forwarded subagents not yet completed
@@ -1038,12 +1039,23 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						r.forwardSubagent(ctx, s, e, subCalls)
 					}
 				}
-				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
+				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" && limit == nil {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
-					r.limitText(msg)
-					finish(sub, nil, reason)
+					limit = &limitStop{sub: sub, msg: msg, reason: reason}
+				}
+			}
+			if limit != nil {
+				// The results of the calls that ran may still be on their
+				// way (model.requesting is not a stored event and can
+				// arrive before them): the run ends when they are written,
+				// or with the cancelled turn.
+				t := s.Turn(turn.ID)
+				if r.cc == nil || int(r.cc.toolResults) >= len(r.cc.mainCalls) || t == nil || state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted {
+					r.limitText(limit.msg)
+					finish(limit.sub, nil, limit.reason)
 					return exitError
 				}
+				continue
 			}
 			if wait.active {
 				if wait.over(s, done) {
@@ -1891,7 +1903,7 @@ func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent stri
 			Name string `json:"name"`
 		} `json:"definitions"`
 	}
-	if link.Call(ctx, "agent.definitions.list", sid, &defs) != nil || len(defs.Definitions) == 0 {
+	if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &defs) != nil || len(defs.Definitions) == 0 {
 		return ""
 	}
 	names := make([]string, 0, len(defs.Definitions))
@@ -1903,3 +1915,6 @@ func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent stri
 	}
 	return "--agent '" + agent + "' not found. Available agents: " + strings.Join(names, ", ")
 }
+
+// limitStop is the result of a run that a limit stopped.
+type limitStop struct{ sub, msg, reason string }
