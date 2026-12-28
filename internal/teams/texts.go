@@ -24,6 +24,10 @@ const (
 	// ProtocolOff: a structured message without agent teams.
 	ProtocolOff = "<tool_use_error>InputValidationError: SendMessage failed due to the following issue:\nThe parameter `message` type is expected as `string` but provided as `object`</tool_use_error>"
 
+	// NotReachable answers a protocol message to a name that is no
+	// teammate's ("main" in a print run, 2.1.358).
+	NotReachable = "No agent named '%s' is reachable.\nA teammate is addressed by its name: check the spelling against your team roster."
+
 	// Shutdown texts.
 	ShutdownRequestSent    = "Shutdown request sent to %s. Request ID: %s"
 	ShutdownUnknownRequest = "No shutdown request with that ID from your team lead has reached this session, so nothing was done and you keep running. If your team lead asked you to shut down, reply with the requestId copied exactly from its message."

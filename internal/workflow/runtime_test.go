@@ -197,6 +197,15 @@ func TestSyncTimeout(t *testing.T) {
 	}
 }
 
+// A script that returned to the host once and then keeps queueing
+// promise jobs (Claude Code 2.1.358, live: `while(true){ await null }`).
+func TestTimeoutWithoutYielding(t *testing.T) {
+	res := runScript(t, head+"while (true) { await null }", &fakeSpawner{}, Options{SyncTimeout: 200 * time.Millisecond})
+	if want := "Error: Script execution timed out after 200ms without yielding\n    at value (evalmachine.<anonymous>:11:30)\n    at <anonymous> (evalmachine.<anonymous>:1:42)"; res.Error != want {
+		t.Fatalf("error %q", res.Error)
+	}
+}
+
 // Stack lines as Claude Code 2.1.358 writes them (live,
 // tests/parity/told/auto-workflow-runs).
 func TestErrorStackAsClaudeCode(t *testing.T) {

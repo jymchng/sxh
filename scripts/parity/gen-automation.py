@@ -163,6 +163,15 @@ scenario("auto-agent-broken", "Agent files that do not load", "zab go", seq("zab
 scenario("auto-agent-dups", "Three agent files with one name", "zad go", seq("zad go", [
     A(description="d", prompt="zadkid f", subagent_type="ztools"),
 ], [kid("zadkid", text("kid report"))]), files=dict(GIT, **agents(dups)), probe=True)
+# The same three files made in another order (the harness writes files in
+# the order of their keys): zzdup.md first, so that on tmpfs, which lists
+# newest first, the folder reads ztools.md, adup.md, zzdup.md.
+dups2 = {}
+for _d in (".claude/agents/", ".sxh/agents/"):
+    dups2[_d + "./zzdup.md"] = dups["zzdup"]; dups2[_d + "adup.md"] = dups["adup"]; dups2[_d + "ztools.md"] = dups["ztools"]
+scenario("auto-agent-dups2", "Three agent files with one name, made in another order", "zad go", seq("zad go", [
+    A(description="d", prompt="zadkid f", subagent_type="ztools"),
+], [kid("zadkid", text("kid report"))]), files=dict(GIT, **dups2), probe=True)
 
 # 3. Runs: background, parallel, nested, long reports.
 scenario("auto-agent-runs", "Subagents in the background, in parallel, nested and with long reports", "zar go", seq("zar go", [
@@ -459,9 +468,14 @@ prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing fil
     "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n", "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n", "docs/deep.md": "- deep\n@deeper.md\n",
     "docs/deeper.md": "- deeper\n@deepest.md\n", "docs/deepest.md": "- deepest\n@six.md\n", "docs/six.md": "- six\n@seven.md\n", "docs/seven.md": "- seven\n",
     "c.md": "- from c\n", "notimported.md": "- not imported\n", "fenced.md": "- fenced\n"})
+# Both programs read a rules folder in the folder's own order, which the
+# file system decides (ext4: by a hash of the names; tmpfs: newest
+# first). So the project's folder holds one rule that always applies (in
+# a nested folder), and the other plain rule is the user's: two in one
+# folder would come in an order that differs from machine to machine.
 prompt_scenario("auto-prompt-rules", "Rules folders: plain rules, rules for paths, nested folders, local files", {
     "CLAUDE.md": "# Rules\n- Rule one\n", "CLAUDE.local.md": "- local rule\n", ".claude/CLAUDE.md": "- dot claude rule\n",
-    ".claude/rules/always.md": "- always rule\n", ".claude/rules/go.md": "---\npaths:\n  - \"**/*.go\"\n---\n- go rule\n",
+    "../home/.claude/rules/always.md": "- always rule\n", ".claude/rules/go.md": "---\npaths:\n  - \"**/*.go\"\n---\n- go rule\n",
     ".claude/rules/sub/nested.md": "- nested rule\n", ".claude/rules/notes.txt": "- not a rule\n",
     ".claude/rules/bad.md": "---\npaths: [unclosed\n---\n- bad rule\n", "main.go": "package main\n"},
     variants=[{"name": "plain"}, {"name": "read", "script": seq("zsp go", [("Read", {"file_path": W + "/main.go"})])}],
@@ -530,6 +544,7 @@ scenario("auto-goal", "/goal in a print run", "/goal zgl the file done.txt exist
     {"name": "bare", "prompt": "/goal"},
     {"name": "clear", "prompt": "/goal clear"},
     {"name": "long", "prompt": "/goal zgl " + "x" * 4100},
+    {"name": "huge", "prompt": "/goal zgl " + "x" * 100000},
 ])
 scenario("auto-fork", "Forks in a print run", "zfk go", seq("zfk go", [
     A(description="fork it", prompt="zfkkid carry on", subagent_type="fork"),
@@ -537,7 +552,7 @@ scenario("auto-fork", "Forks in a print run", "zfk go", seq("zfk go", [
     WAIT(5),
     A(description="fork model", prompt="zfkkid other model", subagent_type="fork", model="haiku"),
     A(description="fork iso", prompt="zfkkid isolated", subagent_type="fork", isolation="worktree"),
-], [kid("zfkkid", text("fork says hello"))]), args=["--allowedTools", "Bash,Agent"], timeout=150, probe=True, variants=[
+], [{"name": "fork", "match": {"last": "zfkkid"}, "reply": text("fork says hello")}]), args=["--allowedTools", "Bash,Agent"], timeout=150, probe=True, variants=[
     {"name": "plain"},
     {"name": "env", "env": {"CLAUDE_CODE_FORK_SUBAGENT": "1"}},
 ])
@@ -552,6 +567,17 @@ scenario("auto-plan-launch", "Plan mode at launch in a print run", "zpl go", seq
     kid("zplkid", text("kid says done"))]), files={"CLAUDE.md": "# Rules\n- Rule one\n"}, args=["--permission-mode", "plan"], timeout=150, probe=True, variants=[
     {"name": "plain"},
     {"name": "allowed", "args": ["--permission-mode", "plan", "--allowedTools", "Bash,Write,Agent"]},
+])
+
+scenario("auto-empty-main", "The main conversation answers with an empty text", "zem go", {"rules": [
+    {"name": "s0", "match": {"prompt": "zem go", "step": 0}, "reply": text("")},
+    {"name": "any", "match": {}, "reply": text("ok done")}]}, timeout=60, probe=True, variants=[
+    {"name": "plain"},
+    {"name": "after-tool", "args": ALLOW, "script": {"rules": [
+        {"name": "s0", "match": {"prompt": "zem go", "step": 0}, "reply": call("Bash", {"command": "echo hi", "description": "d"})},
+        {"name": "s1", "match": {"prompt": "zem go", "step": 1}, "reply": text("")},
+        {"name": "s2", "match": {"prompt": "zem go", "step": 2}, "reply": text("")},
+        {"name": "any", "match": {}, "reply": text("ok done")}]}},
 ])
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None
