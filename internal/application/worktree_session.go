@@ -396,7 +396,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 				}
 				return wtError("%s", err.Error())
 			}
-			if err != nil && strings.HasPrefix(err.Error(), "WorktreeCreate hook failed") {
+			if err != nil && (strings.HasPrefix(err.Error(), "WorktreeCreate hook failed") || strings.HasPrefix(err.Error(), workspace.RedirectedWorktreePrefix)) {
 				return wtError("%s", err.Error()) // live, zwt
 			}
 			if err != nil {

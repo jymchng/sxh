@@ -357,6 +357,9 @@ func applyEnv(c *Config) {
 	forkOn := !c.Agents.DisableFork
 	envBool("SXH_FORK_SUBAGENT", &forkOn)
 	c.Agents.DisableFork = !forkOn
+	if v, ok := envx.Lookup("SXH_FORK_SUBAGENT"); ok && v != "" && forkOn {
+		c.Agents.ForkAsked = true
+	}
 	envCount("SXH_MAX_SUBAGENT_SPAWN_DEPTH", 8, &c.Agents.MaxDepth)
 	envCount("SXH_MAX_CONCURRENT_SUBAGENTS", 256, &c.Agents.MaxParallel)
 	envDur("SXH_SHUTDOWN_TIMEOUT", &c.ShutdownTimeout)

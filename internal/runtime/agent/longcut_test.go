@@ -111,3 +111,48 @@ func TestThinkingOnlyReplyIsAskedAgain(t *testing.T) {
 		t.Fatal("the reminder is not in the history")
 	}
 }
+
+// Claude Code 2.1.358 asks again after a reply of an empty text as it
+// does after one of thinking only, once in a turn (live: auto-empty-main,
+// auto-agent-ends): the reply is left out and the reminder follows the
+// prompt.
+func TestEmptyTextReplyIsAskedAgain(t *testing.T) {
+	ws, err := workspace.New(filepath.Join(t.TempDir(), "ws"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := tools.NewRegistry()
+	f := fake.New("fake-1",
+		fake.TextStep{Chunks: []string{""}},
+		fake.TextStep{Chunks: []string{""}},
+		fake.TextStep{Chunks: []string{"not asked"}},
+	)
+	exec := tools.NewExecutor(reg, nil, 5*time.Second, observability.NewNopLogger(), observability.NewRegistry())
+	prompt, _ := conversation.New("ses_t", "trn_t", conversation.UserMessage, json.RawMessage(`{"text":"go"}`))
+	st := &memStore{items: map[string][]conversation.Item{"ses_t": {*prompt}}}
+	loop := New(f, "fake", reg, exec, st, nil, DefaultConfig(), observability.NewNopLogger())
+	final, err := loop.Run(context.Background(), TurnRequest{SessionID: "ses_t", TurnID: "trn_t", WorkspacePath: ws.Root()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 2 || final != "" {
+		t.Fatalf("%d requests (want 2: asked again once), final %q", len(reqs), final)
+	}
+	var texts []string
+	for _, m := range reqs[1].Messages {
+		if m.Role == providers.RoleAssistant {
+			t.Fatalf("the empty reply was sent back: %+v", m)
+		}
+		if m.Role == providers.RoleUser {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok {
+					texts = append(texts, tb.Text)
+				}
+			}
+		}
+	}
+	if n := len(texts); n < 2 || texts[n-1] != NoVisibleOutputText || texts[n-2] != "go\n" {
+		t.Fatalf("user texts = %q", texts)
+	}
+}

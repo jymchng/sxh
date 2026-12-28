@@ -209,6 +209,25 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 	if len(h.d.Fake().RequestsFor("a")) != nA || len(h.d.Fake().RequestsFor("b")) != nB {
 		t.Fatal("the resumed run ran a cached agent again")
 	}
+
+	// A run with no journal: refused in <tool_use_error> tags (Claude
+	// Code 2.1.358, live: auto-workflow-resume).
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent3", Match: "^none$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w3", map[string]any{"scriptPath": scriptPath, "resumeFromRunId": "wf_doesnotexist1"})}},
+			{Text: []string{"ok"}},
+		}},
+		{Name: "notice3", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "none", client.SubmitOptions{Queue: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the refusal", func() bool { return len(h.d.Fake().RequestsFor("parent3")) > 1 })
+	refusal := toolResults(h.d.Fake().RequestsFor("parent3"))
+	if !strings.Contains(refusal, "<tool_use_error>The journal for workflow run wf_doesnotexist1 is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in ") ||
+		!strings.Contains(refusal, "/wf_doesnotexist1 and hand-author a continuation script.</tool_use_error>") {
+		t.Fatalf("the refusal of a run with no journal:\n%s", refusal)
+	}
 }
 
 // WF-09: validation errors (determinism, missing workflow, syntax).

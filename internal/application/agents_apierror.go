@@ -59,6 +59,20 @@ func agentAPIError(tr *turn.Turn) (text string, partial bool) {
 	return text, partial
 }
 
+// outputLimitFailure is Claude Code's text for a subagent whose reply
+// was cut at the output limit until its continuations were spent ("" for
+// any other turn). The turn itself ends with the API error as its last
+// message (internal/runtime/agent); for the agent's caller that is a
+// failure: Claude Code 2.1.358 answers the Agent call with this text as
+// an error, and its notice says `failed` (live, auto-agent-ends).
+func outputLimitFailure(tr *turn.Turn) string {
+	msg := strings.TrimSpace(tr.Result)
+	if tr.Status != turn.Completed || !strings.HasPrefix(msg, "API Error: Claude's response exceeded the ") || !strings.Contains(msg, " output token maximum.") {
+		return ""
+	}
+	return AgentAPIErrorHead + ": " + msg + " (error type max_output_tokens)"
+}
+
 // agentFailure is that error for subagent.completed (feature
 // agent_failure): Claude Code 2.1.354's text, and its message and facts
 // apart, as its task_notification has them (nil when the turn did not

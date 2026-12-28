@@ -455,7 +455,9 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 	transcriptDir := filepath.Join(sessDir, sxhhome.SubagentsDir, "workflows", runID)
 	journal := workflow.NewJournal(transcriptDir)
 	if in.ResumeFromRunID != "" && !journal.Exists() {
-		return toolErr(fmt.Sprintf("The journal for workflow run %s is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in %s and hand-author a continuation script.", runID, transcriptDir))
+		// In <tool_use_error> tags, as Claude Code 2.1.358 sends it (live,
+		// auto-workflow-resume).
+		return toolErr(toolUseError(fmt.Sprintf("The journal for workflow run %s is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in %s and hand-author a continuation script.", runID, transcriptDir)))
 	}
 	scriptPath := resolvedPath
 	if scriptPath == "" {

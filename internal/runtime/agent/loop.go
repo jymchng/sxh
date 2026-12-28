@@ -635,9 +635,12 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			break
 		}
 
-		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && (res.Reasoning != "" || res.Message.Thinking != nil) {
-			// A reply of thinking only: Claude Code 2.1.353 leaves it out
-			// and asks again, once (parity probe r3think, D352-16).
+		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && res.StopReason != providers.StopRefusal {
+			// A reply with nothing to show, of thinking only (Claude Code
+			// 2.1.353, parity probe r3think, D352-16) or of an empty
+			// text (2.1.358, live: auto-empty-main and auto-agent-ends,
+			// the main conversation and a subagent alike): it is left out
+			// and asked again, once in a turn.
 			askedVisible = true
 			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
 				"text": NoVisibleOutputText, "source": ContextSourceReminder,
