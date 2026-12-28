@@ -66,7 +66,8 @@ func TestNotifyWhenIdleWithoutMessage(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "e", Match: "^empty$", Steps: []fake.ScriptStep{calls(sendTool("e1", map[string]any{"to": "bee"})), text("ok")}},
 	}})
-	h.waitTurn(a, h.submit(a, "empty"), "COMPLETED")
+	// The turn of the idle notice may still be ending.
+	h.waitTurn(a, h.submitIdle(a, "empty"), "COMPLETED")
 	if got := lastToolResult(h.req("e", 1)); !strings.Contains(got, "message") {
 		t.Fatalf("a call without message and subscription: %q", got)
 	}
