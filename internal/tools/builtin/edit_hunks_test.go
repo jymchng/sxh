@@ -131,3 +131,25 @@ func TestEditFilePreviewAndResultData(t *testing.T) {
 		t.Fatalf("hunks = %v", hunks)
 	}
 }
+
+// A Write over an existing file carries the file's lines before and
+// after as edit hunks, so that a client draws it as the edit it amounts
+// to (Claude Code 2.1.358: "Added 2 lines, removed 1 line" and the
+// diff). A new file and an unchanged one carry none.
+func TestWriteOverExistingCarriesHunks(t *testing.T) {
+	_, reg := testWorkspace(t)
+	if res := run(t, reg, "Write", `{"path":"w.txt","content":"one\ntwo\nthree\n"}`); res.Data["edit"] != nil {
+		t.Fatalf("a new file has hunks: %v", res.Data["edit"])
+	}
+	res := run(t, reg, "Write", `{"path":"w.txt","content":"one\n2\nthree\nfour\n"}`)
+	edit, _ := res.Data["edit"].(map[string]any)
+	hunks, _ := edit["hunks"].([]map[string]any)
+	if len(hunks) != 1 || hunks[0]["old_start"] != 1 ||
+		!reflect.DeepEqual(hunks[0]["old_lines"], []string{"one", "two", "three"}) ||
+		!reflect.DeepEqual(hunks[0]["new_lines"], []string{"one", "2", "three", "four"}) {
+		t.Fatalf("hunks = %v", res.Data["edit"])
+	}
+	if res := run(t, reg, "Write", `{"path":"w.txt","content":"one\n2\nthree\nfour\n"}`); res.Data["edit"] != nil {
+		t.Fatalf("an unchanged file has hunks: %v", res.Data["edit"])
+	}
+}

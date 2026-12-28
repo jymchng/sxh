@@ -70,18 +70,28 @@ var (
 		fg:     ix(236),
 		scopes: scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)),
 	}
-	// The ANSI themes: keyword bright magenta, storage, built-in and
-	// type bright cyan, literal and number bright blue, string bright
-	// green, title bright yellow, comment bright black.
-	diffANSI = &diffPalette{
-		scopes: map[hlScope]ansi.Color{
-			scKeyword: ansi.BrightMagenta, scStorage: ansi.BrightCyan, scBuiltin: ansi.BrightCyan, scType: ansi.BrightCyan,
-			scLiteral: ansi.BrightBlue, scNumber: ansi.BrightBlue, scString: ansi.BrightGreen, scTitle: ansi.BrightYellow,
-			scTitleFunc: ansi.BrightYellow, scTitleClass: ansi.BrightYellow, scComment: ansi.BrightBlack, scMeta: ansi.BrightBlack,
-		},
-		dimRemoved: true,
+	// The light daltonized theme's added band takes 24 and 240 where
+	// the others have 25 and 241.
+	diffLightDaltonized = &diffPalette{
+		fg:     ix(236),
+		scopes: diffLight.scopes,
+		added:  scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(61), ix(24), ix(240)),
 	}
-	diffPlain = &diffPalette{}
+	// The text of an ANSI theme's diff is white (black when light).
+	diffANSI      = &diffPalette{fg: ansi.White, scopes: ansiScopes, dimRemoved: true}
+	diffANSILight = &diffPalette{fg: ansi.Black, scopes: ansiScopes, dimRemoved: true}
+	diffPlain     = &diffPalette{}
+)
+
+// The ANSI themes: keyword bright magenta, storage, built-in and type
+// bright cyan, literal and number bright blue, string bright green,
+// title bright yellow, comment bright black.
+var (
+	ansiScopes = map[hlScope]ansi.Color{
+		scKeyword: ansi.BrightMagenta, scStorage: ansi.BrightCyan, scBuiltin: ansi.BrightCyan, scType: ansi.BrightCyan,
+		scLiteral: ansi.BrightBlue, scNumber: ansi.BrightBlue, scString: ansi.BrightGreen, scTitle: ansi.BrightYellow,
+		scTitleFunc: ansi.BrightYellow, scTitleClass: ansi.BrightYellow, scComment: ansi.BrightBlack, scMeta: ansi.BrightBlack,
+	}
 )
 
 // diffPaletteFor is the theme's diff palette.
@@ -89,10 +99,14 @@ func diffPaletteFor(th *theme.Theme) *diffPalette {
 	switch {
 	case th == nil || th.NoColor:
 		return diffPlain
-	case th.ANSI16:
+	case th.ANSI16 && th.Dark:
 		return diffANSI
+	case th.ANSI16:
+		return diffANSILight
 	case th.Dark:
 		return diffDark
+	case strings.Contains(th.Name, "daltonized"):
+		return diffLightDaltonized
 	}
 	return diffLight
 }
@@ -107,8 +121,8 @@ func (p *diffPalette) color(sc hlScope, kind byte) ansi.Color {
 	if c, ok := p.scopes[sc]; ok {
 		return c
 	}
-	if kind != ' ' {
-		return p.fg
+	if kind != ' ' || p.dimRemoved {
+		return p.fg // the ANSI themes colour unchanged text too
 	}
 	return nil
 }
@@ -121,7 +135,12 @@ func diffWidth(c RenderCtx) int { return max(c.W-diffMargin, 8) }
 // its line number in digits columns, code its text as highlighted spans
 // (nil: text, plain) and words the changed byte ranges of text.
 func diffLine(kind byte, n, digits int, text string, code []span, words [][2]int, c RenderCtx) []string {
-	th := c.O.Theme
+	return diffLineAt(c.O.Theme, kind, n, digits, text, code, words, diffIndent, diffWidth(c), true)
+}
+
+// diffLineAt is diffLine at an indent, width columns wide after it;
+// with pad a changed row's band goes to that width.
+func diffLineAt(th *theme.Theme, kind byte, n, digits int, text string, code []span, words [][2]int, indent, width int, pad bool) []string {
 	pal := diffPaletteFor(th)
 	var band, deco, word theme.Spec
 	switch kind {
@@ -157,7 +176,7 @@ func diffLine(kind byte, n, digits int, text string, code []span, words [][2]int
 	if kind == 0 {
 		markerW = 0
 	}
-	codeW := max(diffWidth(c)-digits-2-markerW, 1)
+	codeW := max(width-digits-2-markerW, 1)
 	var out []string
 	for i, row := range hardWrapSpans(spans, codeW) {
 		gutter := strings.Repeat(" ", digits+2)
@@ -167,16 +186,61 @@ func diffLine(kind byte, n, digits int, text string, code []span, words [][2]int
 		if markerW > 0 {
 			gutter += string(kind)
 		}
-		line := sline{indentSpan(diffIndent), {text: gutter, sp: deco}}
+		line := sline{{text: gutter, sp: deco}}
 		line = append(line, row...)
-		if changed {
-			if pad := codeW - row.width(); pad > 0 {
-				line = append(line, plainSpan(strings.Repeat(" ", pad)))
+		if changed && pad {
+			if fill := codeW - row.width(); fill > 0 {
+				line = append(line, plainSpan(strings.Repeat(" ", fill)))
 			}
-		} else {
+		} else if !changed {
 			line = trimRightSpaces(line)
 		}
-		out = append(out, truncSpans(line, c.W, "").render(band))
+		// The band starts at the gutter: the indent is outside it.
+		out = append(out, strings.Repeat(" ", indent)+line.render(band))
+	}
+	return out
+}
+
+// DiffRow is one line of a diff for DiffRowLines: Kind is '+', '-' or
+// ' ' (0: a line of a new file, which has no marker column), N its line
+// number.
+type DiffRow struct {
+	Kind byte
+	N    int
+	Text string
+}
+
+// DiffRowLines draws the rows of a permission prompt's diff as the
+// conversation draws them, each as its screen rows: at indent, width
+// columns wide, the bands ending at the text (Claude Code 2.1.358, live:
+// the prompt does not pad them). file names the language; the k-th
+// removed line of a run and its k-th added line get word emphasis.
+func DiffRowLines(th *theme.Theme, file string, rows []DiffRow, digits, indent, width int) [][]string {
+	var lines []string
+	at := make([]int, len(rows))
+	for i, r := range rows {
+		at[i] = -1
+		if r.Kind != '-' {
+			at[i] = len(lines)
+			lines = append(lines, r.Text)
+		}
+	}
+	var hi [][]span
+	if lang := diffLexerName(file); lang != "" && len(lines) > 0 {
+		hi, _ = hunkSpans(lines, file, th)
+	}
+	ops := make([]diffOp, len(rows))
+	for i, r := range rows {
+		ops[i] = diffOp{kind: r.Kind, text: r.Text}
+	}
+	markWords(ops)
+	out := make([][]string, len(rows))
+	for i, r := range rows {
+		var code []span
+		if at[i] >= 0 && at[i] < len(hi) {
+			code = hi[at[i]]
+		}
+		out[i] = diffLineAt(th, r.Kind, r.N, digits, r.Text, code, ops[i].words, indent, width, false)
 	}
 	return out
 }

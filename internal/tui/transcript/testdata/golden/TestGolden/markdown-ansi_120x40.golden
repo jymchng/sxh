@@ -29,8 +29,8 @@
 
   ---
 
-  \e[94mfunc\e[m \e[33mmod\e[m(a, b \e[94mint\e[m) \e[94mint\e[m {
-      \e[3;90m// remainder of a / b\e[m
+  \e[94mfunc\e[m mod(a, b \e[2;36mint\e[m) \e[2;36mint\e[m {
+      \e[32m// remainder of a / b\e[m
       \e[94mreturn\e[m a % b
   }
 

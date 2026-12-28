@@ -343,12 +343,22 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 			}
 		}
 	}
+	parts, ok := splitCommands(cmd)
+	// The folder answer of a command that writes. A compound command
+	// whose writes all stay in the working directories gets the answer
+	// about its commands instead (Claude Code 2.1.358, live: `cp a.txt
+	// b.txt; touch c.txt` offers "Yes, and don't ask again for cp a.txt
+	// b.txt and touch c.txt commands in <cwd>", `mkdir -p sub/dir` alone
+	// "Yes, and always allow access to <cwd>/sub from this project").
+	var folder *GrantOption
 	if write != nil {
 		dir := dirOfPath(write.Path)
-		return &GrantOption{Scope: ScopeSession, AddDir: dir,
+		folder = &GrantOption{Scope: ScopeSession, AddDir: dir,
 			Label: "Yes, and always allow access to " + filepath.ToSlash(dir) + " from this project"}
+		if !ok || len(parts) < 2 || !inWorkingDirs(dirs, write.Path) {
+			return folder
+		}
 	}
-	parts, ok := splitCommands(cmd)
 	if !ok {
 		return nil // a variable in the command: nothing to remember
 	}
@@ -372,6 +382,9 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		seen[content] = true
 		contents = append(contents, content)
 		rules = append(rules, q.Tool+"("+content+")")
+	}
+	if folder != nil && len(rules) < 2 {
+		return folder
 	}
 	switch len(rules) {
 	case 0:

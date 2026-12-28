@@ -7,6 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/codemode"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -186,7 +187,7 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		if !carried {
 			for _, m := range a.ThenModes {
 				if m == "acceptEdits" {
-					opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m, Bold: ModeLongNames[m]})
+					opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m, Bold: ModeLongNames[m], Bolds: labelBolds(thenAcceptEditsLabel)})
 				}
 			}
 		}
@@ -203,7 +204,7 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 				if label == "" {
 					label = "Yes, and don't ask again (" + g.Scope + ")"
 				}
-				o := Option{Label: label, Value: "scope:" + g.Scope, Detail: term.Sanitize(g.Hint, term.Inline)}
+				o := Option{Label: label, Value: "scope:" + g.Scope, Detail: term.Sanitize(g.Hint, term.Inline), Bolds: labelBolds(label)}
 				if once {
 					o.Value = "then:" + g.ThenMode
 					o.Bold = ModeLongNames[g.ThenMode]
@@ -702,7 +703,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if p.o.Agent != "" {
 		title += " · from the " + term.Sanitize(p.o.Agent, term.Inline) + " agent"
 	}
-	head = append(head, " "+th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong))
+	// The title in the dialog's colour, bold (Claude Code 2.1.358, live).
+	head = append(head, " "+th.Spec(theme.Suggestion).Merge(theme.Spec{Bold: true}).Render(term.Truncate(title, w-2)))
 	switch {
 	case sp.intent != "" && sp.barIntent:
 		// What the tool does, behind a dim bar ("│ Launch a new agent").
@@ -715,7 +717,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 			th.Render(theme.Subtle, sp.intentTail))
 	case sp.intent != "":
 		// The file path (edits) or the host a fetch reads.
-		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
+		// Grey, under the title.
+		head = append(head, " "+th.Render(theme.Subtle, term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2)))
 	}
 	if sp.desc != "" {
 		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {
@@ -1024,6 +1027,47 @@ func (p *Permission) shortView(env Env, f Frame, upper []string, w, h int) []str
 	return layout.Fit(out, w, -1)
 }
 
+// boldName is a file's name in a question, bold ("Do you want to create
+// **new.txt**?").
+func boldName(name string) string {
+	return theme.Spec{Bold: true}.Render(term.Sanitize(name, term.Inline))
+}
+
+// The parts of an answer's label Claude Code 2.1.358 draws bold (live):
+// the commands and the folder of "Yes, and don't ask again for <A> and
+// <B> commands in <folder>", the host of "… don't ask again for <host>",
+// the folder of "… always allow access to <folder> from this project"
+// and of "Yes, allow reading from <folder> during this session", and
+// "(shift+tab)".
+var (
+	labelCommandsRE = regexp.MustCompile(`^Yes, and don't ask again for (.+) commands in (.+)$`)
+	labelFolderRE   = regexp.MustCompile(`^Yes, (?:and always allow access to|allow reading from|allow all edits in) (.+?)(?: from this project| for this session| during this session)`)
+	labelForRE      = regexp.MustCompile(`^Yes, and don't ask again for (\S+)$`)
+)
+
+func labelBolds(label string) []string {
+	var out []string
+	rest := strings.TrimSuffix(label, " "+shiftTabSuffix)
+	if rest != label {
+		out = append(out, shiftTabSuffix)
+	}
+	switch {
+	case labelCommandsRE.MatchString(rest):
+		m := labelCommandsRE.FindStringSubmatch(rest)
+		for _, part := range strings.Split(strings.ReplaceAll(m[1], ", ", " and "), " and ") {
+			out = append(out, strings.TrimSpace(part))
+		}
+		out = append(out, m[2])
+	case labelFolderRE.MatchString(rest):
+		out = append(out, labelFolderRE.FindStringSubmatch(rest)[1])
+	case labelForRE.MatchString(rest):
+		if m := labelForRE.FindStringSubmatch(rest)[1]; m != "this" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // viewWorktreeTrust is Claude Code 2.1.341's question before EnterWorktree
 // uses a worktree of a repository that is not trusted (capture
 // docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask), with sxh's name.
@@ -1316,10 +1360,10 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 			question: "Do you want to proceed?", noun: "command", shellBox: true}
 	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
-			old: in.OldString, new: in.NewString, question: "Do you want to make this edit to " + base + "?", noun: "edit"}
+			old: in.OldString, new: in.NewString, question: "Do you want to make this edit to " + boldName(base) + "?", noun: "edit"}
 	case "Write":
 		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
-			question: "Do you want to create " + base + "?", noun: "file"}
+			question: "Do you want to create " + boldName(base) + "?", noun: "file"}
 	}
 	if a.Tool == codemode.ToolName {
 		// Code Mode (CODEMODE-09): the script's description is the line

@@ -28,7 +28,11 @@ func editData(path string, hunks ...map[string]any) map[string]any {
 
 func bottomText(m *Model, f *fx, w, h int) string {
 	m.Bottom()
-	return strings.Join(strip(m.View(f.s, w, h, opts())), "\n")
+	rows := strip(m.View(f.s, w, h, opts()))
+	for i, r := range rows {
+		rows[i] = strings.TrimRight(r, " ") // a diff's bands are padded (diffcolor_test.go)
+	}
+	return strings.Join(rows, "\n")
 }
 
 // REND-06 (tui/16): an applied edit shows file line numbers and three
