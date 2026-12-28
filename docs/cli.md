@@ -195,7 +195,7 @@ migration: owner decision).
 
 | Claude Code | sxh |
 |---|---|
-| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, `state`, and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
+| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, for a background session also `id` and `state` (a session a terminal started and shows is `interactive` and has neither; one started with `--bg` stays `background` while attached), and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
 | `attach <id\|name>` | the session in this terminal (short id, id, name or part of it) |
 | `logs <id\|name>` | the session's recent output (last 200 lines of its text export) |
 | `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |

@@ -54,8 +54,38 @@ func TestBackgroundSessionCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	short := runtimedir.SessionShort(sid)
-	// The listing's own client, as `sxh agents --json` is: the setup
-	// client was attached, which made the session interactive.
+	// While a client shows them: the session a terminal started is
+	// "interactive" and has no id and no state; the --bg one stays a
+	// background session with both (Claude Code 2.1.358, live).
+	plain, err := c.SessionCreate(ctx, "shown", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := plain["id"].(string)
+	if _, err := c.SessionAttach(ctx, pid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	shown, err := agentSessions(ctx, c, false, "")
+	if err != nil || len(shown) != 2 {
+		t.Fatalf("attached sessions: %+v %v", shown, err)
+	}
+	for _, a := range shown {
+		switch a.SessionID {
+		case pid:
+			b, _ := json.Marshal(a)
+			if a.Kind != "interactive" || strings.Contains(string(b), `"id"`) || strings.Contains(string(b), `"state"`) {
+				t.Fatalf("an interactive session's entry: %s", b)
+			}
+		case sid:
+			if a.Kind != "background" || a.ID != short || a.State != "working" {
+				t.Fatalf("an attached background session's entry: %+v", a)
+			}
+		}
+	}
+	if err := c.Do(ctx, "session.detach", map[string]any{"session_id": pid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The listing's own client, as `sxh agents --json` is.
 	_ = c.Close()
 	c = d.Client(t)
 	waitDetached(t, ctx, c, sid)
