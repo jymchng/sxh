@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // /resume and /rename (SESS-03, CMD-04, CMD-19): the session picker over
@@ -406,16 +408,68 @@ func cleanSessionName(s string) string {
 
 func nonASCIILetter(c rune) bool { return c > 0x7f && !unicode.IsSpace(c) }
 
-// loadPreview fetches the recent messages of a session for the picker.
+// loadPreview fetches a session's conversation for the picker's preview
+// pane.
 func (m *Model) loadPreview(id string) tea.Cmd {
-	return call(m, "conversation.list", map[string]any{"session_id": id, "limit": 500}, func(m *Model, r struct {
-		Items []state.Item `json:"items"`
-	}, err error) tea.Cmd {
-		if p, ok := m.dlg.Get(resume.ID).(*resume.Picker); ok {
-			p.SetPreview(id, resume.PreviewText(r.Items, m.g, 6), err)
+	link, ctx := m.o.Link, m.ctx
+	o := m.trOptions()
+	return async(func() func(*Model) tea.Cmd {
+		pane, err := previewPane(ctx, link, id, o)
+		return func(m *Model) tea.Cmd {
+			if p, ok := m.dlg.Get(resume.ID).(*resume.Picker); ok {
+				p.SetPane(id, pane, err)
+			}
+			return nil
 		}
-		return nil
 	})
+}
+
+// previewPane loads session id without attaching to it and returns its
+// conversation as Claude Code 2.1.358's preview draws it: the detailed
+// view (a time and model row over each answer), header first (live,
+// captures/cc-2.1.358/sessions/resume-preview.txt).
+func previewPane(ctx context.Context, link daemonlink.Link, id string, o transcript.Options) (*resume.Pane, error) {
+	var out struct {
+		Session   state.SessionInfo `json:"session"`
+		Items     []state.Item      `json:"items"`
+		Turns     []state.Turn      `json:"turns"`
+		Approvals []state.Approval  `json:"approvals"`
+	}
+	if err := link.Call(ctx, "session.snapshot", map[string]any{"session_id": id, "tail_items": -1}, &out); err != nil || out.Session.ID == "" {
+		// A daemon without session.snapshot: the messages alone.
+		out.Session.ID = id
+		if err := link.Call(ctx, "conversation.list", map[string]any{"session_id": id, "limit": 500}, &out); err != nil {
+			return nil, err
+		}
+	}
+	st := state.New()
+	st.Load(state.Snapshot{Session: out.Session, Items: out.Items, Turns: out.Turns})
+	pane := &resume.Pane{}
+	for _, it := range out.Items {
+		switch it.Type {
+		case state.ItemUser, state.ItemAssistant:
+			pane.Messages++
+		case ItemLocalCommand:
+			// A command kept as user messages is two: the command and
+			// its output (Claude Code counts `/effort medium` so).
+			if lc := localCommandOf(&it); lc.Display == "" && !lc.clearRecord() {
+				pane.Messages += 2
+			}
+		default:
+			continue
+		}
+		if it.CreatedAt.After(pane.Updated) {
+			pane.Updated = it.CreatedAt
+		}
+	}
+	o.Detailed, o.Focus, o.Chat, o.Motion, o.Hyperlinks = true, false, false, 0, false
+	o.FromLabel, o.Auto, o.Thumbs = "", nil, nil
+	if out.Session.WorkspacePath != "" {
+		o.Workspace = out.Session.WorkspacePath
+	}
+	tr := transcript.New()
+	pane.Rows = func(w int) []string { return tr.Rows(st, w, o) }
+	return pane, nil
 }
 
 // refreshOnSessionUpdated re-reads the session (session.get) when

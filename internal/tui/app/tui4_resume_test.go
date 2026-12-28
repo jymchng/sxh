@@ -107,8 +107,33 @@ func TestResumePickerEscAndEmptyState(t *testing.T) {
 func TestResumePickerRenameAndPreview(t *testing.T) {
 	f := resumeFixture(t)
 	f.command("/resume")
+	// Space opens the preview pane (Claude Code 2.1.358, live,
+	// captures/cc-2.1.358/sessions/resume-preview.txt): the session as
+	// the detailed view draws it, a rule, the facts and the keys. The
+	// list is gone meanwhile; Esc brings it back.
 	f.key("space")
-	f.mustContain("Preview · fix flaky test", "❯ fix the flaky test in parser_test.go", "● The test races on the shared map.")
+	f.mustContain("❯ fix the flaky test in parser_test.go", "● The test races on the shared map.",
+		"  ────", "    2 messages · main\n", "    enter to resume · esc to go back")
+	for _, gone := range []string{"Resume session", "space to preview", "Preview ·"} {
+		f.lacks(gone)
+	}
+	f.key("ctrl+r") // no key of the list works in the pane
+	f.typeText("x")
+	f.lacks("New session name")
+	f.key("esc")
+	if f.topID() != resume.ID {
+		t.Fatalf("esc in the preview closed the picker: top %q", f.topID())
+	}
+	f.mustContain("Resume session", "space to preview")
+	f.lacks("esc to go back")
+	// Enter in the pane resumes the session.
+	f.key("space")
+	f.key("enter")
+	if len(f.link.CallsTo("session.attach")) == 0 && f.m.s.ID() != "ses-2" {
+		t.Fatalf("enter in the preview did not resume: session %s", f.m.s.ID())
+	}
+	f = resumeFixture(t)
+	f.command("/resume")
 	f.key("ctrl+r")
 	for range "fix flaky test" {
 		f.key("backspace")
@@ -462,5 +487,44 @@ func TestResumePickerRowsAsClaudeCode(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	if s := trimRows(f.screen()); !strings.Contains(s, "  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to\n  only show current branch · ctrl+r to rename · ctrl+e to archive · esc to\n  close") {
 		t.Fatalf("hint at 80 columns:\n%s", s)
+	}
+}
+
+// The preview pane of a long session starts at its top and scrolls:
+// ↓ at the right of the last row while more is below, ↑ on the first
+// while more is above; the arrows move a row, the page keys a page,
+// Home and End to the ends; the rule, the facts and the keys are its
+// last rows (Claude Code 2.1.358, live, 2026-12-28).
+func TestResumePreviewScrolls(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptSessions(l)
+		var items []map[string]any
+		for i := 1; i <= 30; i++ {
+			items = append(items,
+				map[string]any{"id": fmt.Sprintf("u%d", i), "type": "user_message", "seq": 2 * i, "content": map[string]any{"text": fmt.Sprintf("prompt number %d", i)}},
+				map[string]any{"id": fmt.Sprintf("a%d", i), "type": "assistant_message", "seq": 2*i + 1, "content": map[string]any{"text": "OK."}})
+		}
+		l.Respond("conversation.list", map[string]any{"items": items})
+	}, "session_list", "session_rename", "fork")
+	f.command("/resume")
+	f.key("space")
+	rows := strings.Split(trimRows(f.screen()), "\n")
+	last := rows[len(rows)-1]
+	if !strings.HasSuffix(last, "↓") || strings.Contains(f.screen(), "↑") || !strings.Contains(f.screen(), "❯ prompt number 1\n") {
+		t.Fatalf("the pane does not start at the top with ↓ below:\n%s", f.screen())
+	}
+	f.lacks("esc to go back")
+	f.key("down")
+	f.mustContain("↑", "↓")
+	f.key("end")
+	f.mustContain("❯ prompt number 30", "    60 messages · main\n", "    enter to resume · esc to go back", "↑")
+	if strings.Contains(f.screen(), "↓") {
+		t.Fatalf("↓ at the end:\n%s", f.screen())
+	}
+	f.key("pgup")
+	f.mustContain("↑", "↓")
+	f.key("home")
+	if strings.Contains(f.screen(), "↑") || !strings.Contains(f.screen(), "❯ prompt number 1\n") {
+		t.Fatalf("home did not go to the top:\n%s", f.screen())
 	}
 }

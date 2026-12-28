@@ -122,6 +122,10 @@ type Options struct {
 	// agents`, HUB-27): hubs never list it, as Claude Code's agents view
 	// has no session of its own; RemoveHubHolder deletes it at exit.
 	HubHolder string
+	// HubModeGiven: the launch named a permission mode (`sxh agents
+	// --permission-mode plan`). A plain `sxh agents` shows none in its
+	// footer, as Claude Code 2.1.358's (live).
+	HubModeGiven bool
 	// HubOverview is the session.overview the launch asked for before
 	// the screen started (`sxh agents`): the root hub's first rows.
 	HubOverview *HubOverview

@@ -155,9 +155,13 @@ func (m *Module) itemBoundary(ctx context.Context, sessionID, itemID, position s
 	if at < 0 {
 		return 0, nil, fmt.Errorf("%w: message %s is not a visible item of session %s", errInvalid, itemID, sessionID)
 	}
-	tr, err := m.svc.TurnLookup(ctx, items[at].TurnID)
-	if err != nil {
-		return 0, nil, fmt.Errorf("%w: message %s has no turn", errInvalid, itemID)
+	// A local command's record belongs to no turn (the rewind list
+	// offers it as Claude Code's does): the result names no turn then.
+	tr := &turn.Turn{SessionID: sessionID}
+	if items[at].TurnID != "" || items[at].Type != application.ItemLocalCommand {
+		if tr, err = m.svc.TurnLookup(ctx, items[at].TurnID); err != nil {
+			return 0, nil, fmt.Errorf("%w: message %s has no turn", errInvalid, itemID)
+		}
 	}
 	callOf := func(it *sqlite.HistoryItem) string {
 		var c struct {
@@ -470,6 +474,11 @@ type ForkOptions struct {
 	AtItemID string
 	Position string // after (default) or before
 	Name     string
+	// Untitled gives the fork the source's name as it is, not a
+	// "<first prompt> (Branch)" title of its own (feature
+	// session_fork_untitled): Claude Code's --fork-session writes no
+	// custom title (2.1.358, live), /branch does.
+	Untitled bool
 	// Briefing is a note the fork's model reads after the copy (Claude
 	// Code's fork note: "This conversation was forked from a session
 	// that is still working in this checkout …"; feature
@@ -545,11 +554,19 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 	// custom title, so the prompt rule shows it), never replaced by a
 	// generated one.
 	meta := copyMap(src.Metadata)
-	meta["name_source"] = "user"
+	// The source's own: its --session-id UUID, and the commands an
+	// agents view keeps for it.
+	delete(meta, "cli_session_id")
+	delete(meta, session.MetaHubCommands)
+	if opts.Untitled && opts.Name == "" {
+		name = src.Name
+	} else {
+		meta["name_source"] = "user"
+	}
 	fork, err := m.svc.SessionCreateWith(ctx, application.CreateOptions{
 		Name: name, WorkspacePath: src.WorkspacePath,
 		Lineage: session.Lineage{Kind: session.KindFork, ParentSessionID: src.ID, ForkedFromTurnID: opts.AtTurnID},
-		Config:  copyMap(src.Config), Metadata: meta,
+		Config:  forkConfig(src.Config, m.svc.KeyFingerprint(ctx, src)), Metadata: meta,
 	})
 	if err != nil {
 		return nil, err
@@ -806,6 +823,22 @@ func (m *Module) Export(ctx context.Context, sessionID string, opts ExportOption
 	opts.Title, opts.SessionID, opts.WorkspacePath = sess.Name, sess.ID, sess.WorkspacePath
 	out, err := Export(items, opts)
 	return out, len(items), err
+}
+
+// forkConfig is the configuration a fork starts with: the source's.
+// The fingerprint of the API key the source began with is salted with
+// the source's id, so a copy of it never equals the fork's own, and
+// print mode refused to resume every fork ("Nothing was sent: this
+// session can't continue on your current API key"). When the source
+// still runs on the key it began with (now is its current fingerprint),
+// the copy is left out and the fork's first turn records its own. With
+// another key the copy stays, and the refusal with it.
+func forkConfig(src map[string]string, now string) map[string]string {
+	c := copyMap(src)
+	if c[application.ConfigAPIKeyFingerprint] == now {
+		delete(c, application.ConfigAPIKeyFingerprint)
+	}
+	return c
 }
 
 // branchName is Claude Code 2.1.337's default title of a branch: the

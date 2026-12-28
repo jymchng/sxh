@@ -9,7 +9,8 @@ Capability strings (`runtime.capabilities.features`): `messaging`; the second
 pass (PART-X) adds `message_handles` (handles, prefixes, `children`,
 `session.peers` scope), `message_replies` (`@reply`, `in_reply_to`, `kind`,
 `summary`), `message_cancel` (`session.cancel_message`), `message_expiry` and
-`message_idle_notice` (`notify_when_idle`), `peers_started` (`session.peers`
+`message_idle_notice` (`notify_when_idle`), `message_idle_subscription`
+(`notify_when_idle` without a message, §5.2), `peers_started` (`session.peers`
 `created_at` and `subagent_type`, §7), `peers_teammate` (`session.peers`
 `teammate` and `teammate_name`, §7), `peers_team_lead` (`session.peers`
 `team_lead` and `joined_at` on a teammate's lead, §7). `message_any_session` (2026-12-03):
@@ -441,12 +442,32 @@ the recipient's turn ends and it has nothing left to do (no active or queued
 turn and no undelivered wake message), every delivered message of it that
 asked for a notice gets one, once: a message of kind `notice` from the
 recipient to the sender (wake on, `in_reply_to` the original), whose text is
-`@<handle> is idle (last turn <status>)[: <first line of its result or
-error>]`, and a `message_notice` item `idle_notice_sent` in the recipient
-saying who was told. A client relay sender has no session: only the item is
+Claude Code's (`[Cross-session idle notice] "<handle>", which you asked to be
+notified about, is idle now — it finished a turn at <HH:MM>.[ Its harness
+reports: «<first line of its result or error>».] This is an automated notice
+…`; a turn that was interrupted has no report), and a `message_notice` item
+`idle_notice_sent` in the recipient saying who was told. A client relay sender has no session: only the item is
 written. A notice that cannot be sent (for example the sender was archived)
 is reported in the item instead. Children may be watched (CC restricts this
 to teammates).
+
+A session may also ask without a message (feature
+`message_idle_subscription`): `notify_when_idle: true` and no text is a pure
+subscription. The row is stored `delivered` with outcome `subscribed` and an
+empty text, nothing reaches the recipient's model, the recipient gets a
+`message_notice` item `idle_notice_asked` (`<label> asked to be told when
+this session is next idle — it will get one automated status notice.`, with
+no turn when the session is between turns) and no `idle_notice_sent` item
+later. A recipient that is idle already sends the notice at once, for its
+last turn. The tool answers `Subscribed — you will get one notice here when
+"<name>" is next idle (or exits). Do not poll or wait for it; carry on.
+(<name> is another sxh session on this machine)`.
+
+The `SendMessage` tool's result carries `msg_id` when the recipient is
+another session of the user (relation `other`), as Claude Code's does. A
+name that several of those sessions have addresses the one a client has
+open; only when that does not single one out is the send refused
+`ambiguous_target`.
 
 A request waits 12 hours (Claude Code's limit; `agents.idle_notice_ttl_seconds`). After that it is dropped:
 the asking session gets a `message_notice` item `idle_notice_expired` (`No

@@ -26,6 +26,7 @@ func init() {
 	transcript.RegisterItemOverride(state.ItemToolCall, renderTaskCall)
 	transcript.RegisterItemOverride(state.ItemUser, renderNotice)
 	transcript.RegisterItemRenderer(state.ItemInbound, renderInbound)
+	transcript.RegisterItemRenderer(itemMessageNotice, renderMessageNotice)
 	transcript.RegisterItemOverride(ItemContext, renderHeldNotices)
 	transcript.RegisterSummaryExtra(summaryExtra)
 	if r, ok := transcript.LookupTool("Bash"); ok {
@@ -45,8 +46,12 @@ func init() {
 		Title: "SendMessage",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "to") },
 		Body:  sentMessageRows,
+		Whole: sentToSessionRows,
 	})
-	transcript.RegisterTool("ListAgents", transcript.ToolRenderer{Title: "ListAgents"})
+	// Claude Code 2.1.358 draws nothing for a ListAgents call, in the
+	// detailed view either (live: a turn of ToolSearch, ListAgents and
+	// SendMessage shows the send's row alone).
+	transcript.RegisterTool("ListAgents", transcript.ToolRenderer{Title: "ListAgents", Hidden: true})
 	transcript.RegisterTool("Monitor", transcript.ToolRenderer{
 		Title: "Monitor",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
@@ -915,6 +920,12 @@ func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 	from := nonEmpty(m.FromLabel, m.FromSession)
 	text := strings.TrimSpace(term.Sanitize(m.Text, term.Prose))
 	lines := strings.Split(text, "\n")
+	if line, ok := idleNoticeLine(strings.TrimSpace(m.Text)); ok {
+		return harnessNoticeRows(line, c)
+	}
+	if m.Relation == relationOther {
+		return peerMessageRows(clean(from), lines, c)
+	}
 	if c.O.Detailed {
 		out := []string{th.Render(theme.Subtle, term.TruncateWith(g.Message+" Message from "+nonEmpty(clean(from), "agent"), c.W, g.Ellipsis))}
 		for _, l := range lines {
@@ -948,6 +959,103 @@ func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 	avail := c.W - term.Width(head) - 3 - term.Width(tail)
 	prev := term.TruncateWith(strings.Join(lines, " "), max(avail, 8), g.Ellipsis)
 	return []string{term.TruncateWith(head+" "+th.Render(theme.Subtle, g.Sep)+" "+prev+th.Render(theme.Subtle, tail), c.W, g.Ellipsis)}
+}
+
+// itemMessageNotice is the item of a messaging notice shown to the user
+// (messaging.NoticeItemType).
+const itemMessageNotice = "message_notice"
+
+// renderMessageNotice draws a messaging notice. The idle notices are
+// Claude Code's `∷` rows (2.1.358, live: `∷ A process claiming the
+// address … asked to be told when this session is next idle — …` in the
+// session asked about).
+func renderMessageNotice(it *state.Item, c transcript.RenderCtx) []string {
+	var n struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(it.Content, &n) != nil || strings.TrimSpace(n.Text) == "" {
+		return nil
+	}
+	text := term.Sanitize(strings.TrimSpace(n.Text), term.Inline)
+	switch n.Kind {
+	case "idle_notice_asked", "idle_notice_sent": // messaging.NoticeIdleAsked, NoticeIdleSent
+		return harnessNoticeRows(text, c)
+	}
+	var out []string
+	for _, w := range term.Wrap(text, max(c.W-2, 10)) {
+		out = append(out, "  "+c.O.Theme.Render(theme.Subtle, w))
+	}
+	return out
+}
+
+// idleNoticeRE reads the daemon's idle notice (messaging.IdleNoticeText,
+// Claude Code's wording); the TUI does not link the daemon's packages,
+// so the pattern is kept here (TestRowsIdleNotices holds both ends).
+var idleNoticeRE = regexp.MustCompile(`^\[Cross-session idle notice\] "(.+)", which you asked to be notified about, is idle now \x{2014} it finished a turn at (\d\d:\d\d)\.(?: Its harness reports: \x{ab}(.*)\x{bb}\.)? This is an automated notice`)
+
+// idleNoticeLine is the user's row for an idle notice: `<name> is idle —
+// finished a turn at 16:10 · «done.»` (Claude Code 2.1.358, live).
+func idleNoticeLine(text string) (string, bool) {
+	m := idleNoticeRE.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	line := m[1] + " is idle \u2014 finished a turn at " + m[2]
+	if m[3] != "" {
+		line += " \u00b7 \u00ab" + m[3] + "\u00bb"
+	}
+	return line, true
+}
+
+// harnessNoticeRows is `∷ <text>`, dim italics, wrapped two columns in.
+func harnessNoticeRows(text string, c transcript.RenderCtx) []string {
+	sp := c.O.Theme.Spec(theme.Subtle)
+	sp.Italic = true
+	var out []string
+	for i, w := range term.Wrap(term.Sanitize(text, term.Inline), max(c.W-2, 10)) {
+		lead := "  "
+		if i == 0 {
+			lead = "\u2237 "
+		}
+		out = append(out, lead+sp.Render(w))
+	}
+	return out
+}
+
+// relationOther is the relation of a message from another session of
+// the user (messaging.RelationOther).
+const relationOther = "other"
+
+// peerMessageRows is a message from another session of the user, as
+// Claude Code 2.1.358 draws it (live, two sessions sharing one config
+// directory). Collapsed: one dim row, `› Message from @<name>: <first
+// line> (ctrl+o to expand)`, the first line in italics, the hint always.
+// Detailed: `@ <name>❯` in the background colour, then the whole text
+// two columns in.
+func peerMessageRows(from string, lines []string, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	if c.O.Detailed {
+		out := []string{th.Render(theme.Background, term.TruncateWith("@ "+nonEmpty(from, "agent")+g.Prompt, c.W, g.Ellipsis))}
+		for _, l := range lines {
+			if strings.TrimSpace(l) == "" {
+				out = append(out, "")
+				continue
+			}
+			for _, w := range term.Wrap(l, max(c.W-2, 10)) {
+				out = append(out, "  "+w)
+			}
+		}
+		return out
+	}
+	head, tail := g.Message+" Message from @"+from, " (ctrl+o to expand)"
+	first := ": " + lines[0]
+	if avail := c.W - term.Width(head) - term.Width(tail); term.Width(first) > avail {
+		first = term.TruncateWith(first, max(avail, 8), g.Ellipsis)
+	}
+	it := th.Spec(theme.Subtle)
+	it.Italic = true
+	return []string{term.TruncateWith(th.Render(theme.Subtle, head)+it.Render(first)+th.Render(theme.Subtle, tail), c.W, g.Ellipsis)}
 }
 
 // ---- summary extras ----
@@ -1107,6 +1215,49 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		}
 	}
 	return out, true
+}
+
+// sentToSessionRows is a SendMessage call to another session of the
+// user: one row and no call row, as Claude Code 2.1.358 draws it (live,
+// two sessions sharing one config directory): `⎿  “<summary>” → sent to
+// <name> — another Claude session on this machine`, the first line of
+// the message without a summary; `⎿  You will be told here when <name>
+// is next idle. (another Claude session on this machine)` for a
+// notify_when_idle call without a message; and `⎿  Not sent — no agent
+// named '<name>' is reachable.` for a name nobody has. nil: another
+// recipient (a subagent, a teammate), the usual rows.
+func sentToSessionRows(call, result *state.Item, c transcript.RenderCtx) []string {
+	if call == nil || result == nil {
+		return nil
+	}
+	_, output, isErr := result.ToolResult()
+	var out struct {
+		Success bool   `json:"success"`
+		Message string `json:"message"`
+		MsgID   string `json:"msg_id"`
+	}
+	if isErr || json.Unmarshal([]byte(output), &out) != nil {
+		return nil
+	}
+	_, _, args := call.ToolCall()
+	to := clean(strings.TrimPrefix(strings.TrimSpace(argStr(args, "to")), "@"))
+	const where = "another sxh session on this machine"
+	var line string
+	switch {
+	case !out.Success && strings.HasPrefix(out.Message, "No agent named '"):
+		line = "Not sent \u2014 no agent named '" + to + "' is reachable."
+	case out.Success && strings.HasPrefix(out.Message, "Subscribed \u2014 "):
+		line = "You will be told here when " + to + " is next idle. (" + where + ")"
+	case out.Success && out.MsgID != "":
+		label := strings.TrimSpace(argStr(args, "summary"))
+		if label == "" {
+			label, _, _ = strings.Cut(strings.TrimSpace(nonEmpty(argStr(args, "message"), argStr(args, "text"))), "\n")
+		}
+		line = "\u201c" + clean(label) + "\u201d \u2192 sent to " + to + " \u2014 " + where
+	default:
+		return nil
+	}
+	return transcript.ResultRows(c, term.Wrap(line, max(c.W-transcript.ResultIndent, 10)))
 }
 
 // sentMessageRows is the line under a SendMessage call (MSG-15):

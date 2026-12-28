@@ -98,7 +98,20 @@ func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		// As in Claude Code, --fork-session alone is ignored.
 		return id, code, nil
 	}
-	return forkSession(ctx, link, sel, id)
+	if sel.sessionID != "" {
+		if _, err := findSession(ctx, link, sel.sessionID); err == nil {
+			return "", exitError, fmt.Errorf("Error: Session ID %s is already in use.", sel.sessionID)
+		}
+	}
+	id, code, err = forkSession(ctx, link, sel, id)
+	if err == nil && sel.sessionID != "" {
+		// --resume <id> --session-id <uuid> --fork-session: the fork
+		// answers to the UUID (Claude Code 2.1.358, live).
+		if err := setSessionUUID(ctx, link, id, sel.sessionID); err != nil {
+			return "", exitError, fmt.Errorf("--session-id: %w", err)
+		}
+	}
+	return id, code, err
 }
 
 // worktreeSession creates a session in a new linked git worktree of the
@@ -151,6 +164,10 @@ func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id st
 	params := map[string]any{"session_id": id}
 	if sel.name != "" {
 		params["name"] = sel.name
+	} else {
+		// Claude Code's --fork-session gives the fork no title of its
+		// own (2.1.358, live: no custom-title record in its transcript).
+		params["untitled"] = true
 	}
 	// session.fork needs a controller attachment to the source: a
 	// launch is attached to no session yet, so it attaches for the fork
@@ -246,11 +263,23 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		_ = link.Call(ctx, "session.update", map[string]any{"session_id": s.ID, "name": sel.name}, nil)
 	}
 	if sel.sessionID != "" {
-		if err := link.Call(ctx, "session.update", map[string]any{"session_id": s.ID, "metadata": map[string]string{MetaSessionUUID: sel.sessionID}}, nil); err != nil {
+		if err := setSessionUUID(ctx, link, s.ID, sel.sessionID); err != nil {
 			return "", exitError, fmt.Errorf("--session-id: %w", err)
 		}
 	}
 	return s.ID, exitOK, nil
+}
+
+// setSessionUUID records the --session-id UUID of a session. session.update
+// needs a controller attachment and a launch is attached to no session
+// yet, so it attaches for the call and detaches after (as forkSession).
+func setSessionUUID(ctx context.Context, link daemonlink.Link, id, uuid string) error {
+	if err := link.Call(ctx, "session.attach", map[string]any{"session_id": id, "client_id": link.ClientID(), "role": string(daemonlink.RoleController)}, nil); err != nil {
+		return err
+	}
+	err := link.Call(ctx, "session.update", map[string]any{"session_id": id, "metadata": map[string]string{MetaSessionUUID: uuid}}, nil)
+	_ = link.Call(ctx, "session.detach", map[string]any{"session_id": id, "client_id": link.ClientID()}, nil)
+	return err
 }
 
 // findSession accepts a full id or a unique prefix.

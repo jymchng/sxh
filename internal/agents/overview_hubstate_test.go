@@ -130,3 +130,28 @@ func TestOverviewNeedsAndQueuedTexts(t *testing.T) {
 		}
 	}
 }
+
+// A slash command replied from an agents view waits for a client
+// (feature hub_commands): the row reads it while the turn before it
+// runs, and the session needs input once it is idle, as Claude Code
+// 2.1.358's session waits with the command's panel open (live).
+func TestOverviewPendingCommandNeedsInput(t *testing.T) {
+	busy := Facts{SessionID: "s", Kind: "primary", SessionStatus: "ACTIVE", TurnID: "t", TurnStatus: "RUNNING", ActiveTurn: true, Prompt: "a slow task", PendingCommand: "/effort"}
+	if st, a := busy.OverviewStatus(), busy.Activity(); st != OverviewRunning || a != "/effort" {
+		t.Fatalf("while the turn runs: %q %q", st, a)
+	}
+	idle := Facts{SessionID: "s", Kind: "primary", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "COMPLETED", Result: "slow done",
+		Job: &JobFacts{State: "working", Tempo: "idle", Detail: "slow done"}, PendingCommand: "/effort"}
+	if st, a := idle.OverviewStatus(), idle.Activity(); st != OverviewNeedsInput || a != "/effort" {
+		t.Fatalf("idle: %q %q", st, a)
+	}
+	idle.PendingCommand = ""
+	if st, a := idle.OverviewStatus(), idle.Activity(); st != OverviewWorking || a != "slow done" {
+		t.Fatalf("after a client took it: %q %q", st, a)
+	}
+	// A permission prompt comes first.
+	idle.PendingCommand, idle.PendingApprovals, idle.Needs = "/effort", 1, "approve Bash: ls"
+	if a := idle.Activity(); a != "approve Bash: ls" {
+		t.Fatalf("with a prompt pending: %q", a)
+	}
+}
