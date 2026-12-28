@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -62,6 +63,42 @@ func TestExportToFile(t *testing.T) {
 	// file check above holds).
 	f.mustContain("Conversation exported to")
 	f.mustContain("notes.md")
+}
+
+// OWN-122: Claude Code 2.1.358 exports the conversation as its screen
+// draws it (live: header rows, `❯ hello one`, `● OK.`, `✻ Brewed for
+// 2s · done 10:14 AM`, `❯ /rename` with its `⎿` row). sxh wrote the
+// title, a rule and `> prompt` paragraphs.
+func TestExportWritesTheRenderedConversation(t *testing.T) {
+	f := exportFixture(t)
+	dir := t.TempDir()
+	cdTo(f, dir)
+	f.turnStarted("turn-1", "hello one")
+	user := f.ev("message.created", map[string]any{"item_id": "it-u", "turn_id": "turn-1", "type": state.ItemUser})
+	user.Item = item("it-u", "turn-1", state.ItemUser, 1, map[string]any{"text": "hello one"})
+	msg := f.ev("message.created", map[string]any{"item_id": "it-a", "turn_id": "turn-1", "type": state.ItemAssistant})
+	msg.Item = item("it-a", "turn-1", state.ItemAssistant, 2, map[string]any{"text": "OK."})
+	f.emit(user, msg)
+	f.advance(2 * time.Second)
+	done := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
+	at := f.clock.Now()
+	start := at.Add(-2 * time.Second)
+	done.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "hello one", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &at, CreatedAt: start}
+	f.emit(done)
+	f.command("/export out")
+	b, err := os.ReadFile(filepath.Join(dir, "out.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	for _, want := range []string{"sxh v", "\n❯ hello one\n\n● OK.\n\n✻ ", " for 2s · done "} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the export lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "> write a calculator") || strings.Contains(got, "/export") {
+		t.Fatalf("the export is not the rendered conversation:\n%s", got)
+	}
 }
 
 // Claude Code 2.1.336: a relative name is taken from the session's current
