@@ -2048,7 +2048,7 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if t, ok := take(h.in); ok {
 		text = strings.TrimSpace(t)
 	}
-	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Fast: h.def.Fast, Name: h.def.Title}
+	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.dispatchMode(), Fast: h.def.Fast, Name: h.def.Title}
 	if !shell && strings.HasPrefix(text, "/") {
 		name, args, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
 		if c, ok := h.menuCommand(name); ok && c.Dispatch {
@@ -4584,6 +4584,26 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 		text = th.Render(theme.Suggestion, v[:2]) + ansi.Cut(text, 2, fw)
 	}
 	return []string{term.Truncate(label+text, w)}, lw + max(cx-pw, 0), 0
+}
+
+// dispatchMode is the permission mode a new session starts in: the one
+// set here (/mode, the /new form), else the view's own. Claude Code
+// 2.1.358 (live): a session started from the agents view of a session
+// in manual mode (`--permission-mode default`) is in manual mode, from
+// one in plan mode in plan mode, from one in auto mode in auto mode.
+// sxh started them in the configured default (auto) whatever the view
+// showed. A view in "don't ask" mode hands that on too: the configured
+// default could be looser. A view in bypass mode hands nothing on (not
+// seen in Claude Code): such a session starts in the configured mode.
+func (h *Hub) dispatchMode() string {
+	if h.def.Mode != "" {
+		return h.def.Mode
+	}
+	switch h.o.Mode {
+	case "default", "plan", "acceptEdits", "auto", "dontAsk":
+		return h.o.Mode
+	}
+	return ""
 }
 
 // footer is the key hint row for the current selection (HUB-11), in

@@ -213,7 +213,14 @@ func (m *Model) highlight(s, query string, exactOnly bool, tok theme.Token) stri
 	if len(spans) == 0 {
 		return th.Render(tok, s)
 	}
-	bold := th.Spec(tok).Merge(theme.Spec{Bold: true})
+	// Claude Code 2.1.358 (live, 256 colours): the matched letters of
+	// the row under the cursor are bold in the row's colour (1 inside
+	// 38;5;153); those of the other rows are bold in the text colour
+	// (1;39 inside 38;5;248), not in the row's grey.
+	bold := th.Spec(theme.Text).Merge(theme.Spec{Bold: true})
+	if tok == theme.Suggestion {
+		bold = th.Spec(tok).Merge(theme.Spec{Bold: true})
+	}
 	var b strings.Builder
 	at := 0
 	for _, sp := range spans {

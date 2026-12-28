@@ -7986,5 +7986,29 @@
     "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
     "status": "done",
     "tests": "internal/tui/app: TestStatusSettingSourcesRowWithNone"
+  },
+  "CMD-135": {
+    "impl": "internal/tui/app/host.go (Auto mode server row)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatusAutoModeServerFollowsTheMode"
+  },
+  "CMD-136": {
+    "impl": "internal/tui/dialogs/config/config.go (rowLines), internal/tui/composer/slashview.go (highlight), internal/tui/dialogs/pane.go (InverseText, Frame.rule), internal/tui/app/tmode.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/dialogs/config: TestValuesAreSecondaryGrey; internal/tui/composer: TestSlashMenuMatchedLetters; internal/tui/dialogs: TestSelectedTabColours, TestQuestionRuleHasNoColour; internal/tui/app: TestDetailedTranscriptRuleIsDim"
+  },
+  "REND-33": {
+    "impl": "internal/tui/transcript/items.go (bgAtTurnEnd)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestSummaryAfterTwoWakeUps"
+  },
+  "HUB-41": {
+    "impl": "internal/tui/hub/hub.go (dispatchMode), internal/tui/app/view.go (composerRule)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/hub: TestNewSessionTakesTheViewsMode; internal/tui/app: TestBackgroundSessionRuleNamesIt"
   }
 }

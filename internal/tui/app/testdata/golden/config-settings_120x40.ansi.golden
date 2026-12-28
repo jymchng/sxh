@@ -5,36 +5,36 @@
 
   [38;5;248m⌕ Search settings…[m
 
-    Auto-compact                                on
-  [38;5;153m❯[m [38;5;153mAuto-compact window                         [m[38;5;153mauto[m[38;5;248m ›[m
-    Idle compaction                             on
-    Show tips                                   on
-    Reduce motion                               off
-    Thinking mode                               on
-    Session recap                               on
-    Rewind code (checkpoints)                   on
-    Dynamic workflows                           on
-    Ultracode keyword trigger                   on
-    Dynamic workflow size                       medium (default)
-    Verbose output                              off
-    Terminal progress bar                       on
-    Show turn duration                          on
-    Time format                                 auto[38;5;248m ›[m
-    Default permission mode                     Auto (default)
-    Worktree base ref                           fresh
-    Use auto mode during plan                   on
-    Respect .gitignore in file picker           on
-    Skip the /copy picker                       off
-    Copy on select                              on
-    Auto-scroll                                 on
-    Open agents view by default                 off
-    ← opens agents                              on
-    Auto-update channel                         latest[38;5;248m ›[m
-    Theme                                       Dark mode[38;5;248m ›[m
-    Local notifications                         Disabled
-    Output style                                default[38;5;248m ›[m
-    Language                                    Default (English)[38;5;248m ›[m
-    Editor mode                                 normal
+    Auto-compact                                [38;5;248mon[m
+  [38;5;153m❯[m [38;5;153mAuto-compact window                         [m[38;5;248mauto ›[m
+    Idle compaction                             [38;5;248mon[m
+    Show tips                                   [38;5;248mon[m
+    Reduce motion                               [38;5;248moff[m
+    Thinking mode                               [38;5;248mon[m
+    Session recap                               [38;5;248mon[m
+    Rewind code (checkpoints)                   [38;5;248mon[m
+    Dynamic workflows                           [38;5;248mon[m
+    Ultracode keyword trigger                   [38;5;248mon[m
+    Dynamic workflow size                       [38;5;248mmedium (default)[m
+    Verbose output                              [38;5;248moff[m
+    Terminal progress bar                       [38;5;248mon[m
+    Show turn duration                          [38;5;248mon[m
+    Time format                                 [38;5;248mauto ›[m
+    Default permission mode                     [38;5;248mAuto (default)[m
+    Worktree base ref                           [38;5;248mfresh[m
+    Use auto mode during plan                   [38;5;248mon[m
+    Respect .gitignore in file picker           [38;5;248mon[m
+    Skip the /copy picker                       [38;5;248moff[m
+    Copy on select                              [38;5;248mon[m
+    Auto-scroll                                 [38;5;248mon[m
+    Open agents view by default                 [38;5;248moff[m
+    ← opens agents                              [38;5;248mon[m
+    Auto-update channel                         [38;5;248mlatest ›[m
+    Theme                                       [38;5;248mDark mode ›[m
+    Local notifications                         [38;5;248mDisabled[m
+    Output style                                [38;5;248mdefault ›[m
+    Language                                    [38;5;248mDefault (English) ›[m
+    Editor mode                                 [38;5;248mnormal[m
     [38;5;248m↓ 13 more[m
 
   [38;5;248m↑/↓ to navigate · / to search · enter to open · esc to close[m

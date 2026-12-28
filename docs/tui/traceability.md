@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
 | P1 | 820 | 0 | 0 | 0 | 5 | 825 |
-| P2 | 327 | 1 | 0 | 0 | 7 | 335 |
+| P2 | 331 | 1 | 0 | 0 | 7 | 339 |
 | P3 | 74 | 0 | 0 | 0 | 21 | 95 |
-| all | 1331 | 1 | 0 | 0 | 33 | 1365 |
+| all | 1335 | 1 | 0 | 0 | 33 | 1369 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -294,6 +294,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-132 | P2 | TUI | `/diff` has one tab per repository of the session and opens in a folder of repositories; `/mcp` lists pending… | done | internal/workspace/repos.go; internal/tui/dialogs (diff dock, mcp) | internal/tui/app: TestDiffDockRepositoryTabs, TestDiffDockFolderOfRepositories, TestGoldenDiffDockTabs, TestMCPPendingServerDoesNotOpen; internal/workspace: TestSessionRepos | Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094 |
 | CMD-133 | P2 | daemon | `/context` counts called MCP tools as loaded, shares one count among them and counts once per session (OWN-12… | done | internal/history/context_count.go (countKey, toolShares, sinceLastResponse), context_categories.go (calledTools, mcpInstructionBlocks) | internal/history: TestContextCalledMCPToolIsLoaded, TestContextToolShares, TestContextInstructionBlocksAndTail, TestContextCountedAfterAResponseFollowsItsUsage | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122 |
 | CMD-134 | P2 | daemon | `/status` keeps an empty `Setting sources:` row when no settings file is loaded (OWN-122). | done | internal/tui/app/cmd_status.go (statusExtra.sourcesRead), host.go | internal/tui/app: TestStatusSettingSourcesRowWithNone | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122 |
+| CMD-135 | P2 | daemon | `/status`: `Auto mode server` reads Enabled only while the session is in auto mode (OWN-122). | done | internal/tui/app/host.go (Auto mode server row) | internal/tui/app: TestStatusAutoModeServerFollowsTheMode | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, "Fourth round, terminal"); OWN-122 |
+| CMD-136 | P2 | daemon | `/config` values in the secondary grey, the slash menu's matched letters, the selected tab's text and the rul… | done | internal/tui/dialogs/config/config.go (rowLines), internal/tui/composer/slashview.go (highlight), internal/tui/dialogs/pane.go (InverseText, Frame.rule), internal/tui/app/tmode.go | internal/tui/dialogs/config: TestValuesAreSecondaryGrey; internal/tui/composer: TestSlashMenuMatchedLetters; internal/tui/dialogs: TestSelectedTabColours, TestQuestionRuleHasNoColour; internal/tui/app: TestDetailedTranscriptRuleIsDim | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, "Fourth round, terminal"); OWN-122 |
 
 ## 1.7 KEY — keybindings
 
@@ -353,6 +355,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-30 | P2 | daemon | The detailed view shows an MCP image result as its text, the image and where it was saved (OWN-122). | done | internal/tui/state/decoded.go (ToolResultInfo.Blocks), internal/tui/transcript/tool.go (imageBlocks), spans.go (wrapRangesFill) | internal/tui/state: TestMCPImageResultShown; internal/tui/transcript: TestMCPImageResultDetailed, TestWrapFillsWithALongWord | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122 |
 | REND-31 | P2 | daemon | A tool result with no call row (ExitPlanMode outside plan mode, an unknown tool) hangs under the block before… | done | internal/tui/app/interaction_items.go (planCallRows), internal/tui/transcript/items.go (ErrorResultRows, bareCall), model.go (gapBeforeOf) | internal/tui/app: TestExitPlanModeOutsidePlanMode | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122 |
 | REND-32 | P2 | daemon | The time row after a wake-up turn counts from the turn that began the wait (OWN-122). | done | internal/tui/transcript/goalrun.go (wakeRunStart) | internal/tui/transcript: TestSummaryAfterAWakeUpCountsTheWait | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122 |
+| REND-33 | P2 | daemon | The first of two wake-up turns says which agents still run, and the time row counts the whole wait (OWN-122). | done | internal/tui/transcript/items.go (bgAtTurnEnd) | internal/tui/transcript: TestSummaryAfterTwoWakeUps | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, "Fourth round, terminal"); OWN-122 |
 
 ## 1.9 PERM — approvals, modes, rules
 
@@ -756,6 +759,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HUB-38 | P1 | tui | Agents view: a finished session stays listed for 4 hours (was 1 hour). | done | internal/tui/hub/hub.go (retireAfter) | internal/tui/hub: TestHubFinishedSessionRetires |  |
 | HUB-39 | P2 | TUI | Agents view: a reply being typed never goes to another session when its row leaves (D354-47, OWN-112). | done | internal/tui/hub/hub.go (syncSel) | internal/tui/hub: TestHubReplyWhenItsRowLeaves | Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112 |
 | HUB-40 | P2 | daemon | A SendMessage that resumes a finished subagent waits for its report in a session without background tasks, an… | done | internal/application/agents_resumewait.go, messaging.go, agents.go | internal/agents: TestSendMessageWaitsForTheResumedAgent | Claude Code 2.1.354 (docs/cc-parity/diff-2.1.353-2.1.354.md); OWN-112 |
+| HUB-41 | P2 | daemon | A session started from the agents view starts in the view's permission mode, and a background session's promp… | done | internal/tui/hub/hub.go (dispatchMode), internal/tui/app/view.go (composerRule) | internal/tui/hub: TestNewSessionTakesTheViewsMode; internal/tui/app: TestBackgroundSessionRuleNamesIt | Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, "Fourth round, terminal"); OWN-122 |
 
 ## 1.15 MSG — messaging between agents and sessions
 

@@ -342,6 +342,8 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | CMD-132 | `/diff` has one tab per repository of the session and opens in a folder of repositories; `/mcp` lists pending and rejected project servers apart, not selectable (D352-04, D352-51, OWN-094). | CC 2.1.352/2.1.353 changelog, bundle and live (docs/cc-parity/diff-2.1.351-2.1.353.md; captures/cc-2.1.353/) | observed | applicable | P2 | TUI |
 | CMD-133 | `/context` counts called MCP tools as loaded, shares one count among them and counts once per session (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | CMD-134 | `/status` keeps an empty `Setting sources:` row when no settings file is loaded (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
+| CMD-135 | `/status`: `Auto mode server` reads Enabled only while the session is in auto mode (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
+| CMD-136 | `/config` values in the secondary grey, the slash menu's matched letters, the selected tab's text and the rules of the question and the detailed view in Claude Code's colours (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 
 ### 1.7 KEY — keybindings
 
@@ -401,6 +403,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REND-30 | The detailed view shows an MCP image result as its text, the image and where it was saved (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | REND-31 | A tool result with no call row (ExitPlanMode outside plan mode, an unknown tool) hangs under the block before it (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | REND-32 | The time row after a wake-up turn counts from the turn that began the wait (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
+| REND-33 | The first of two wake-up turns says which agents still run, and the time row counts the whole wait (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 
 ### 1.9 PERM — approvals, modes, rules
 
@@ -805,6 +808,7 @@ CC behaviour comes from `agent-hub-research.md` §2–9 and §13 (observed); the
 | HUB-38 | Agents view: a finished session stays listed for 4 hours (was 1 hour). | claude 2.1.341 bundle | binary | applicable | P1 | tui |
 | HUB-39 | Agents view: a reply being typed never goes to another session when its row leaves (D354-47, OWN-112). | CC 2.1.354 changelog, bundle and live (docs/cc-parity/diff-2.1.353-2.1.354.md; captures/cc-2.1.354/) | observed | applicable | P2 | TUI |
 | HUB-40 | A SendMessage that resumes a finished subagent waits for its report in a session without background tasks, and answers at once otherwise (OWN-112). | CC 2.1.354 changelog, bundle and live (docs/cc-parity/diff-2.1.353-2.1.354.md; captures/cc-2.1.354/) | observed | applicable | P2 | daemon |
+| HUB-41 | A session started from the agents view starts in the view's permission mode, and a background session's prompt rule carries its name (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 
 ### 1.15 MSG — messaging between agents and sessions
 
