@@ -159,7 +159,11 @@ func TestL2PaintBudget(t *testing.T) {
 	start := time.Now()
 	n := 0
 	for time.Since(start) < 1500*time.Millisecond {
-		x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": fmt.Sprintf("w%d ", n)}))
+		// One paragraph a delta, so that every delta ends a row and
+		// there is something to paint however few deltas a busy
+		// machine gets through (the floor below must not depend on the
+		// spinner's animation).
+		x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": fmt.Sprintf("w%d\n\n", n)}))
 		n++
 		time.Sleep(2 * time.Millisecond)
 	}
