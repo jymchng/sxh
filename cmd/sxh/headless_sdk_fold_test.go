@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -19,9 +20,18 @@ import (
 // daemon's queue.
 func foldSDK(t *testing.T) (h *sdkHost, done chan int, fk *fake.Fake, queued func() int, closeIn func()) {
 	t.Helper()
+	return foldSDKLink(t, nil)
+}
+
+// foldSDKLink is foldSDK with the run's link to the daemon wrapped.
+func foldSDKLink(t *testing.T, wrap func(*sdkHost, daemonlink.Link) daemonlink.Link) (h *sdkHost, done chan int, fk *fake.Fake, queued func() int, closeIn func()) {
+	t.Helper()
 	d, link, caps, sid, ws := printDaemon(t)
 	pr, pw := io.Pipe()
 	h = &sdkHost{t: t, in: pw}
+	if wrap != nil {
+		link = wrap(h, link)
+	}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
 		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true, partial: true}
 	r.sdk = newSDKCtl(r, false, false, nil)
@@ -172,6 +182,65 @@ func TestSDKFoldInterrupted(t *testing.T) {
 	if last["idle"] != true {
 		t.Errorf("the starter's cancelled is not idle: %v", last)
 	}
+	fk.ReleaseAll()
+	closeIn()
+	if code := <-done; code != exitError {
+		t.Errorf("exit %d, want 1", code)
+	}
+}
+
+// cancelSpy records whether the answer to the interrupt was already
+// written when the run asked the daemon to stop the turn.
+type cancelSpy struct {
+	daemonlink.Link
+	h        *sdkHost
+	answered chan bool
+}
+
+func (s *cancelSpy) Cancel(ctx context.Context, sessionID, turnID string) error {
+	s.h.mu.Lock()
+	found := false
+	for _, m := range s.h.lines {
+		r, _ := m["response"].(map[string]any)
+		if m["type"] == "control_response" && r["request_id"] == "int" {
+			found = true
+		}
+	}
+	s.h.mu.Unlock()
+	select {
+	case s.answered <- found:
+	default:
+	}
+	return s.Link.Cancel(ctx, sessionID, turnID)
+}
+
+// The interrupt is answered before the turn is stopped, so the lines of
+// the turn's end can only follow the answer (Claude Code 2.1.351,
+// captures sdkctl sdk3-foldint: control_response, then the taken
+// message's cancelled, the result, the starter's cancelled). sxh
+// answered after turn.cancel returned; on a busy machine the event
+// stream wrote the cancelled line first and TestSDKFoldInterrupted,
+// which reads the lines in order, failed.
+func TestSDKInterruptAnsweredBeforeTheTurnStops(t *testing.T) {
+	answered := make(chan bool, 1)
+	h, done, fk, queued, closeIn := foldSDKLink(t, func(h *sdkHost, l daemonlink.Link) daemonlink.Link {
+		return &cancelSpy{Link: l, h: h, answered: answered}
+	})
+	foldSteps(fk, fake.ScriptStep{Hold: "g2", Text: []string{"never"}})
+	foldStart(t, h, fk, queued, foldUser("second thought", foldU2, nil))
+	h.control("int", map[string]any{"subtype": "interrupt"})
+	select {
+	case ok := <-answered:
+		if !ok {
+			t.Error("the turn was stopped before the interrupt was answered")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the turn was never stopped")
+	}
+	h.response("int")
+	h.wait(lifecycleOf(foldU2, "cancelled"))
+	h.wait(isType("result", ""))
+	h.wait(lifecycleOf(foldU1, "cancelled"))
 	fk.ReleaseAll()
 	closeIn()
 	if code := <-done; code != exitError {

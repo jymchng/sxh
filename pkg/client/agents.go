@@ -97,7 +97,10 @@ type OverviewEntry struct {
 	NameSource string `json:"name_source,omitempty"`
 	// Intent is the session's first prompt on one line (feature
 	// overview_intent).
-	Intent          string `json:"intent,omitempty"`
+	Intent string `json:"intent,omitempty"`
+	// PendingCommand is the oldest slash command replied to the session
+	// from an agents view and not run yet (feature hub_commands).
+	PendingCommand  string `json:"pending_command,omitempty"`
 	WorkspacePath   string `json:"workspace_path"`
 	Kind            string `json:"kind"`
 	ParentSessionID string `json:"parent_session_id,omitempty"`

@@ -195,7 +195,7 @@ migration: owner decision).
 
 | Claude Code | sxh |
 |---|---|
-| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, `state`, and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
+| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, for a background session also `id` and `state` (a session a terminal started and shows is `interactive` and has neither; one started with `--bg` stays `background` while attached), and for a waiting session `waitingFor`: `permission prompt`, `sandbox request` (the sandbox asks about a host), `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
 | `attach <id\|name>` | the session in this terminal (short id, id, name or part of it) |
 | `logs <id\|name>` | the session's recent output (last 200 lines of its text export) |
 | `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |
@@ -315,6 +315,13 @@ backgrounded · 93132ea8
 `--bg` with `-p` is Claude Code's error. An untrusted folder is
 refused (run `sxh` there once and accept the trust prompt). `sxh stop`
 sets `background` to `stopped`; `sxh rm` archives the session.
+
+When no daemon runs, `sxh attach <id>` starts it before it looks the
+session up, and `sxh agents --json` starts it when the data directory
+holds a store, so the sessions of before a reboot are found and listed
+(`--no-autostart`, the autostart preference and the version policy keep
+the daemon off). `logs`, `stop` and `rm` answer `No session matching`
+until a daemon runs.
 
 ### Shell jobs: `--bg --exec`
 

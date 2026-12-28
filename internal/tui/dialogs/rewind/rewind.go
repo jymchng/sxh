@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,42 @@ type Checkpoint struct {
 	// Restore is what restoring the code to this point would change now
 	// (nil from a daemon that does not measure it).
 	Restore *RestoreStats `json:"restore"`
+	// ItemID is set on the row of a local command kept as a user
+	// message (/export, /effort, /clear): the item to go back to. Such
+	// a row is not a turn; TurnID names the next prompt's turn, if any.
+	ItemID string `json:"-"`
+	// PreviousSession is set on the first row after a /clear of this
+	// run: the session that was left, which Enter opens again.
+	PreviousSession string `json:"-"`
+}
+
+// Command builds the row of a local command record: line is the command
+// as typed ("/export x.txt"), next the prompt after it (nil when it is
+// the last), whose turn and code changes are the row's.
+func Command(itemID, line string, seq int64, at time.Time, next *Checkpoint) Checkpoint {
+	c := Checkpoint{ItemID: itemID, Input: line, InputPreview: line, Source: "user", HasPrompt: true,
+		FirstSeq: seq, LastSeq: seq, CreatedAt: at, Restore: &RestoreStats{}}
+	if next != nil {
+		c.TurnID, c.Restore = next.TurnID, next.Restore
+		if next.Restore == nil {
+			c.FilesChanged = next.FilesChanged
+		}
+	}
+	return c
+}
+
+// Previous is the row Claude Code 2.1.358 puts first after a /clear:
+// `/resume <id> (previous session)`, with nothing under it.
+func Previous(sessionID string) Checkpoint {
+	return Checkpoint{PreviousSession: sessionID, Input: "/resume " + sessionID + " (previous session)", HasPrompt: true}
+}
+
+// Merge puts the command rows among the prompts, in the conversation's
+// order.
+func Merge(points, commands []Checkpoint) []Checkpoint {
+	out := append(append([]Checkpoint{}, points...), commands...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].FirstSeq < out[j].FirstSeq })
+	return out
 }
 
 // RestoreStats are session.checkpoints' restore counts: the files that
@@ -265,6 +302,9 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 
 // detail is a checkpoint's second line.
 func detail(c Checkpoint) string {
+	if c.PreviousSession != "" {
+		return ""
+	}
 	var parts []string
 	switch n := len(c.FilesChanged); {
 	case c.Restore != nil:

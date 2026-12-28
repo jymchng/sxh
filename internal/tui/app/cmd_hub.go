@@ -247,14 +247,24 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 	// 2.1.341's agents view does: the default model (model.list's) and
 	// its effort (the saved one, else the model's default).
 	model := m.newSessionModelID()
+	mode := m.s.PermissionMode()
+	if root && m.o.HubHolder != "" && !m.o.HubModeGiven && mode != "bypassPermissions" && mode != "dontAsk" {
+		// Plain `sxh agents`: the view has no mode of its own, new
+		// sessions start in the configured one (Claude Code 2.1.358,
+		// live: no mode in the footer; `agents --permission-mode auto`
+		// shows `⏵⏵ auto mode ·`). A mode that skips the questions is
+		// always shown.
+		mode = ""
+	}
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
-		Effort: m.newSessionEffort(model), Mode: m.s.PermissionMode(),
+		Effort: m.newSessionEffort(model), Mode: mode,
 		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
 		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
-		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
+		CanCommand: m.gate(gateHubCommands),
+		CanShell:   m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource:   m.gate(string(daemonlink.GateNameSource)),
 		Intent:       m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:     m.gate(string(daemonlink.GateShellTerminal)),
@@ -912,6 +922,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			err = asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
 				var err error
 				switch {
+				case mode == "command":
+					err = queueHubCommand(ctx, link, r.SessionID, r.Text)
+					result = ""
 				case mode == "job":
 					// A reply to a running shell job is its input
 					// (HUB-30), as typed and entered.

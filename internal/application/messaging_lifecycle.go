@@ -30,7 +30,9 @@ import (
 // session's current or last turn.
 func (m *AgentsModule) appendNotice(ctx context.Context, sess *session.Session, c messaging.NoticeContent) {
 	turnID := sess.CurrentTurnID
-	if turnID == "" {
+	// Who asked for an idle notice is told between turns (Claude Code
+	// 2.1.358, live: the `∷` row follows the last turn's summary row).
+	if turnID == "" && c.Kind != messaging.NoticeIdleAsked {
 		if list, err := m.s.TurnList(ctx, sess.ID, 1); err == nil && len(list) > 0 {
 			turnID = list[0].ID
 		}
@@ -65,6 +67,38 @@ func (m *AgentsModule) loopGuardNotice(ctx context.Context, to *session.Session,
 	})
 }
 
+// subscribeIdle records a notify_when_idle request that carries no
+// message (Claude Code 2.1.358, live: "a pure subscription that costs
+// the other session nothing"): a row that is never delivered to the
+// recipient's model, a line for the recipient's user saying who asked,
+// and the idle notice at once when the recipient has nothing to do.
+func (m *AgentsModule) subscribeIdle(ctx context.Context, to *session.Session, msg *sqlite.SessionMessage) (*SendResult, error) {
+	now := msg.CreatedAt
+	msg.State, msg.Wake, msg.Outcome, msg.DeliveredAt = sqlite.MessageDelivered, false, messaging.OutcomeSubscribed, &now
+	msg.Notify, msg.Body = sqlite.NotifyRequested, ""
+	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error { return m.msgs.InsertTx(ctx, tx, msg) }); err != nil {
+		return nil, err
+	}
+	m.appendNotice(ctx, to, messaging.NoticeContent{
+		Kind: messaging.NoticeIdleAsked, MessageID: msg.ID, PeerSessionID: msg.FromSessionID, PeerLabel: msg.FromLabel,
+		Text: messaging.IdleAskedLine(msg.FromLabel),
+	})
+	res := &SendResult{MessageID: msg.ID, Outcome: messaging.OutcomeSubscribed, ToSessionID: to.ID, ToName: to.Name, ToHandle: handleOf(to)}
+	res.RecipientStatus = m.recipientStatus(ctx, to.ID)
+	if list, err := m.s.TurnList(ctx, to.ID, 1); err == nil && len(list) > 0 && list[0].Status.Terminal() {
+		// Idle already: the notice comes now, after this call's result
+		// (Claude Code: `∷ bob is idle — finished a turn at 16:10`
+		// follows the subscribing turn).
+		last, bg := list[0], context.WithoutCancel(ctx)
+		time.AfterFunc(idleNoticeDelay, func() { m.notifyIfIdle(bg, to.ID, last) })
+	}
+	return res, nil
+}
+
+// idleNoticeDelay is how long after a subscription the notice of an
+// already idle session is sent, so that it follows the call's result.
+var idleNoticeDelay = 500 * time.Millisecond
+
 // notifyIfIdle sends the idle notices senders asked for (notify_when_idle)
 // once a session's turn ended and it has nothing left to do: no active or
 // queued turn and no undelivered wake message. Each notice is a `notice`
@@ -87,9 +121,15 @@ func (m *AgentsModule) notifyIfIdle(ctx context.Context, sessionID string, ended
 	if n, err := m.msgs.PendingWakeCountTx(ctx, m.s.db.SQL(), sessionID); err != nil || n > 0 {
 		return
 	}
-	status, last := strings.ToLower(ended.Status.String()), ended.Result
-	if ended.Status != turn.Completed && ended.Error != "" {
-		last = ended.Error
+	last := ended.Result
+	if ended.Status != turn.Completed {
+		// A turn that was cut short has no report (Claude Code 2.1.358,
+		// live: `bob is idle — finished a turn at 16:24` after esc); a
+		// failed one reports its error.
+		last = ""
+		if ended.Status == turn.Failed {
+			last = ended.Error
+		}
 	}
 	who := "@" + handleOrID(sess)
 	for _, orig := range due {
@@ -105,7 +145,11 @@ func (m *AgentsModule) notifyIfIdle(ctx context.Context, sessionID string, ended
 		if err != nil || !ok {
 			continue
 		}
-		text := messaging.IdleNoticeText(who, status, last)
+		at := time.Now()
+		if ended.CompletedAt != nil {
+			at = *ended.CompletedAt
+		}
+		text := messaging.IdleNoticeText(strings.TrimPrefix(who, "@"), at, last)
 		told := orig.FromLabel
 		if orig.FromSessionID != "" {
 			res, err := m.SendMessage(ctx, SendOptions{
@@ -118,9 +162,16 @@ func (m *AgentsModule) notifyIfIdle(ctx context.Context, sessionID string, ended
 				told = res.ToHandle
 			}
 		}
+		if orig.Body == "" && orig.Outcome == messaging.OutcomeSubscribed && !strings.HasPrefix(text, "Idle notice to") {
+			continue // a pure subscription: its user read who asked already
+		}
+		shown := text
+		if line, ok := messaging.IdleNoticeLine(text); ok {
+			shown = line
+		}
 		m.appendNotice(ctx, sess, messaging.NoticeContent{
 			Kind: messaging.NoticeIdleSent, MessageID: orig.ID, PeerSessionID: orig.FromSessionID, PeerLabel: orig.FromLabel,
-			Text: fmt.Sprintf("@%s asked to be told when this session is idle: %s", told, text),
+			Text: fmt.Sprintf("@%s asked to be told when this session is idle: %s", told, shown),
 		})
 	}
 }
