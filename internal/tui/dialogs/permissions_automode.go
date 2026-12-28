@@ -326,10 +326,13 @@ func (d *Permissions) autoModeRows(env Env, w int) (head, list []string) {
 	// - the label column.
 	textW := max1(w - 4 - 4 - (len(strconv.Itoa(len(rows))) + 2) - autoLabelWidth)
 	for i, r := range rows {
-		focused := i == d.cursor && !d.typing
+		focused := i == d.cursor && !d.typing && !d.header
 		lead := "    "
 		if focused {
 			lead = "  " + th.Render(theme.Suggestion, g.Prompt) + " "
+		} else if i == d.cursor && !d.typing {
+			// The pointer is dim while the header has the focus.
+			lead = "  " + th.Render(theme.Subtle, g.Prompt) + " "
 		}
 		label := th.Render(autoToken(r.section), term.PadRight(autoLabel(r.section), autoLabelWidth))
 		switch r.kind {

@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -71,7 +72,7 @@ func TestPermissionsChangesAreOneRecord(t *testing.T) {
 	f.mustContain("sxh will always reject requests to use denied tools.")
 	// Workspace: remove the additional directory.
 	f.key("right")
-	f.mustContain("Started in: ~/src/calc", "Add directory…", "~/src/lib")
+	f.mustContain("Started in:  ~/src/calc", "Add directory…", "~/src/lib")
 	f.key("down")
 	f.key("enter")
 	f.mustContain("Remove directory from workspace?", "sxh will no longer have access to files in this directory.")
@@ -79,7 +80,9 @@ func TestPermissionsChangesAreOneRecord(t *testing.T) {
 	if p := rpcParams(t, f, "session.remove_dir", 0); p["path"] != "/home/dev/src/lib" {
 		t.Fatalf("remove_dir = %v", p)
 	}
-	f.mustContain("No additional working directories")
+	if scr := f.screen(); strings.Contains(scr, "No additional working directories") || strings.Contains(scr, "~/src/lib") {
+		t.Fatalf("the Workspace tab after the removal:\n%s", scr)
+	}
 	f.key("esc")
 	wantRecord(t, f, "permissions", "", "Added allow rule Bash(npm test *)\nDeleted allow rule WebFetch\nRemoved directory ~/src/lib from workspace", "", false)
 	if n := recordCount(f); n != 1 {

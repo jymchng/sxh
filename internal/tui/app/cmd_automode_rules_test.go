@@ -37,6 +37,7 @@ func TestAutoModeTabWritesUserSettings(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		f.key("right")
 	}
+	f.key("down") // from the tab header into the list
 	f.mustContain("Extra rules for auto mode. Rules are plain sentences; new rules are saved to", "❯ Add a new rule…", "Hard deny           ✔ Built-in rules · 1 · on")
 	f.key("enter")
 	f.key("down")
@@ -87,6 +88,7 @@ func TestAutoModeTabReportsARefusedWrite(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		f.key("right")
 	}
+	f.key("down") // from the tab header into the list
 	f.key("enter")
 	f.key("enter") // Soft allow
 	f.typeText("Local builds")

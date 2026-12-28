@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/xxxxxxxxx/.cache/sxh-own122-dialogs/r-cc/ws/proj
+
+
+❯ /mcp foo
+  ⎿  No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run claude
+     mcp reset-project-choices, then restart. For config problems, run claude doctor. To add one, run claude mcp --help
+     or see https://code.claude.com/docs/en/mcp
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────── /clear (Branch) ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

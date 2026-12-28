@@ -81,7 +81,7 @@ func localCommandOf(it *state.Item) localCommand {
 // clearRecord reports the record of a /clear that worked. Claude Code
 // 2.1.358 keeps it in the new session for the model and draws no row
 // for it: the screen after /clear is the banner and nothing else (live,
-// 2026-12-28, captures/cc-2.1.358/slash-dialogs/clear-*.txt; 2.1.351
+// 2026-12-28, captures/cc-2.1.358/slash-dialogs/clear-after.txt; 2.1.351
 // still drew "❯ /clear").
 func (c localCommand) clearRecord() bool {
 	if c.Command != "clear" || c.Retry != nil || c.Notice != "" || c.Stderr != nil {

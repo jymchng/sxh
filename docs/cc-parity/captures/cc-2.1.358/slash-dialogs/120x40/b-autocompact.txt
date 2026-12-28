@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/xxxxxxxxx/.cache/sxh-own122-dialogs/r-cc/ws/proj
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Auto-compact window
+  Current setting for Opus 5.6: auto (400k tokens)
+
+  Auto-compact runs as the context nears this size, or your model's maximum context window if that is smaller.
+
+  The auto setting picks a window tuned for your model and is strongly recommended for the best cost and performance.
+  You can override it below.
+
+  Window: auto (400k tokens)
+  ─▲─────────────────────────────────────────────────────────────
+  auto  100k  200k  300k  400k  500k  600k  700k  800k  900k   1m
+
+  ←/→ to adjust · enter to apply · esc to cancel

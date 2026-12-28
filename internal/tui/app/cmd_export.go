@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -293,7 +294,7 @@ func (m *Model) exportWrite(path string, overwrite bool, args string) tea.Cmd {
 			return later(func(m *Model) tea.Cmd {
 				text := "Conversation exported to " + path
 				if err != nil {
-					text = "Couldn't export conversation: " + err.Error()
+					text = "Couldn't export conversation: " + nodeFSError(err)
 				}
 				return m.exportReport(args, text, noticeFallback(text))
 			})
@@ -303,6 +304,12 @@ func (m *Model) exportWrite(path string, overwrite bool, args string) tea.Cmd {
 
 func writeExport(path, content string, overwrite bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		// Node names the directory asked for, not the parent that
+		// refused.
+		var pe *os.PathError
+		if errors.As(err, &pe) {
+			return &os.PathError{Op: "mkdir", Path: filepath.Dir(path), Err: pe.Err}
+		}
 		return err
 	}
 	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
@@ -601,4 +608,35 @@ func (m *Model) copyPicker(args, text string, blocks []copyBlock) tea.Cmd {
 			return tea.Batch(dialogs.Close("copy", ""), m.copyRecord(args, "Copy cancelled", recSystem))
 		},
 	})
+}
+
+// nodeFSError words a file error as Node does, which is what Claude
+// Code shows: "EACCES: permission denied, mkdir '/nonexistent/dir'"
+// (2.1.358, live, OWN-122: /export /nonexistent/dir/x.txt). Other
+// errors keep their own text.
+func nodeFSError(err error) string {
+	var pe *os.PathError
+	var errno syscall.Errno
+	if !errors.As(err, &pe) || !errors.As(pe.Err, &errno) {
+		return err.Error()
+	}
+	names := map[syscall.Errno][2]string{
+		syscall.EACCES:  {"EACCES", "permission denied"},
+		syscall.ENOENT:  {"ENOENT", "no such file or directory"},
+		syscall.EEXIST:  {"EEXIST", "file already exists"},
+		syscall.EISDIR:  {"EISDIR", "illegal operation on a directory"},
+		syscall.ENOTDIR: {"ENOTDIR", "not a directory"},
+		syscall.EROFS:   {"EROFS", "read-only file system"},
+		syscall.ENOSPC:  {"ENOSPC", "no space left on device"},
+		syscall.EPERM:   {"EPERM", "operation not permitted"},
+	}
+	n, ok := names[errno]
+	if !ok {
+		return err.Error()
+	}
+	op := pe.Op
+	if op == "openat" {
+		op = "open"
+	}
+	return n[0] + ": " + n[1] + ", " + op + " '" + pe.Path + "'"
 }

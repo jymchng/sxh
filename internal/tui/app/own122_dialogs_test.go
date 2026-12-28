@@ -2,7 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -177,5 +180,50 @@ func TestAutocompactKeyOfAlias(t *testing.T) {
 	state.SetModelCatalog(s, []state.ModelInfo{{Provider: "anthropic", Model: "sonnet", Resolved: "claude-sonnet-5-6", Aliases: []string{"sonnet"}}}, "anthropic", "sonnet")
 	if got := acModelKey(s, ""); got != "claude-sonnet-5-6" {
 		t.Fatalf("key %q", got)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): `/export /nonexistent/dir/x.txt`
+// says "Couldn't export conversation: EACCES: permission denied, mkdir
+// '/nonexistent/dir'".
+func TestExportErrorIsWordedAsNode(t *testing.T) {
+	if got := nodeFSError(&os.PathError{Op: "mkdir", Path: "/nonexistent/dir", Err: syscall.EACCES}); got != "EACCES: permission denied, mkdir '/nonexistent/dir'" {
+		t.Fatalf("got %q", got)
+	}
+	file := filepath.Join(t.TempDir(), "plain")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := writeExport(filepath.Join(file, "sub", "x.txt"), "text", false)
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if got, want := nodeFSError(err), "ENOTDIR: not a directory, mkdir '"+filepath.Join(file, "sub")+"'"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): the record of /scroll-speed keeps
+// what was typed after it ("❯ /scroll-speed foo").
+func TestScrollSpeedRecordKeepsItsArguments(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.command("/scroll-speed foo")
+	f.key("esc")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.Command != "scroll-speed" || p.Args != "foo" {
+		t.Fatalf("record %s %q: %q", p.Command, p.Args, p.out())
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): the rows under "/model " read as
+// the picker's: "opus  Opus 5.6 · For complex work and everyday tasks".
+func TestModelCompletionOfAFamilyRow(t *testing.T) {
+	f := cfgFixture(t, nil, nil)
+	state.SetModelCatalog(f.m.s, []state.ModelInfo{{Provider: "anthropic", Model: "opus", Display: "Opus", Source: state.SourceAlias,
+		Description: "Opus 5.6 · For complex work and everyday tasks", Resolved: "claude-opus-5-6", Aliases: []string{"opus"}, Default: true}}, "anthropic", "opus")
+	got := f.m.modelCompletions()
+	if len(got) != 2 || got[1].Value != "opus" || got[1].Description != "Opus 5.6 · For complex work and everyday tasks" {
+		t.Fatalf("completions %+v", got)
 	}
 }

@@ -1,0 +1,24 @@
+     - Explanatory: Claude explains its implementation choices and codebase
+       patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for
+       hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /model
+  ⎿  Kept model as Opus 5.6 (default)
+
+❯ /effort
+  ⎿  Cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Memory
+
+  ❯ Auto-memory  on
+
+  ❯ User instructions      Saved in ~/.claude/CLAUDE.md
+    Project instructions   Saved in ./CLAUDE.md
+    Open auto-memory folder
+
+  Learn more: https://code.claude.com/docs/en/memory
+
+  ↑/↓ to navigate · enter to select · esc to close

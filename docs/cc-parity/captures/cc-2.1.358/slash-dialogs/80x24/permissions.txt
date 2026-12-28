@@ -1,0 +1,24 @@
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and
+       prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping
+       preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase
+       patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for
+       hands-on practice
+
+     Usage: /output-style <style>
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Claude Code won't ask to use these tools. Rules off in auto mode are hidden.
+
+  ⌕ type to search
+
+  ❯ Add a new rule…
+
+  ↓ to navigate · ←/→ to switch · / to search · esc to close

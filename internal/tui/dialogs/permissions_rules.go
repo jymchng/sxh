@@ -519,12 +519,14 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 		return true, nil
 	case keymap.TabsPrev, keymap.TabsNext:
 		d.tabs.Action(a)
+		// The focus stays where it was, on the header or in the list
+		// (Claude Code 2.1.358, live, OWN-122: ↓ then → shows the next
+		// tab with the list's hint).
 		d.cursor, d.notice, d.movedTab = 0, "", true
-		d.header = d.ruleTab()
 		return true, nil
 	case keymap.SelectPrev:
 		d.notice = ""
-		if d.ruleTab() {
+		if d.headTab() {
 			// Claude Code 2.1.341: ↑ on the first row goes back to the
 			// tab header; the list does not wrap.
 			if d.header {
@@ -543,11 +545,13 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 		return true, nil
 	case keymap.SelectNext:
 		d.notice = ""
+		if d.headTab() && d.header {
+			d.header, d.cursor = false, 0
+			return true, nil
+		}
+		// ↓ on the last row of Auto mode and Workspace goes to the first
+		// (2.1.358, live); the rule tabs stop there.
 		if d.ruleTab() {
-			if d.header {
-				d.header, d.cursor = false, 0
-				return true, nil
-			}
 			if n := d.count(); d.cursor < n-1 {
 				d.cursor++
 			}
@@ -558,7 +562,7 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 		}
 		return true, nil
 	case keymap.SelectAccept:
-		if d.ruleTab() && d.header {
+		if d.headTab() && d.header {
 			return true, nil
 		}
 		return true, d.activate(env)
@@ -823,7 +827,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		return rows
 	}
 	th, g := env.Theme, env.Glyphs
-	d.tabs.Blurred = !(d.ruleTab() && d.header && !d.typing && !d.adding && d.pick == nil)
+	d.tabs.Blurred = !(d.headTab() && d.header && !d.typing && !d.adding && d.pick == nil)
 	body := []string{d.tabs.View(th, w), ""}
 	var list []string // the rows (cut first when short)
 	mode := ""
@@ -871,13 +875,16 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			}
 		}
 	case d.tab() == tabWorkspace:
-		body = append(body, "  "+th.Render(theme.Subtle, "Started in: ")+term.Sanitize(d.showPath(d.primary), term.Inline), "")
+		// Claude Code 2.1.358 (live, OWN-122): the tab's sentence, then
+		// "Started in:" and two spaces; no line for an empty list.
+		for _, l := range term.Wrap("sxh can read files in the workspace, and make edits when auto-accept edits is on.", max1(w-4)) {
+			body = append(body, "  "+l)
+		}
+		body = append(body, "",
+			"  "+th.Render(theme.Subtle, "Started in:  ")+term.Sanitize(d.showPath(d.primary), term.Inline), "")
 		list = append(list, d.row(env, 0, "Add directory"+g.Ellipsis, w))
 		for i, p := range d.dirs {
 			list = append(list, d.row(env, i+1, term.Sanitize(d.showPath(p), term.Inline), w))
-		}
-		if len(d.dirs) == 0 {
-			list = append(list, "", "  "+th.Render(theme.Subtle, "No additional working directories"))
 		}
 	case d.list == nil && d.err == "":
 		body = append(body, "  "+th.Render(theme.Subtle, "Loading rules…"))
@@ -928,10 +935,15 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			// drops the navigation hint once a row is marked.
 			hint = "r to retry · enter to approve · esc to " + d.escLabel()
 		}
+	case d.tab() == tabBlocked && len(d.blocked) == 0:
+		hint = "←/→ to switch · esc to close"
 	case d.tab() == tabBlocked:
 		hint = "enter to allow · ←/→ to switch · esc to close"
-	case d.tab() == tabAuto && !d.sent && d.list != nil:
+	case d.tab() == tabAuto && !d.sent && d.list != nil && (!d.header || d.typing):
 		hint = d.autoHint()
+	case d.tab() == tabAuto:
+	case d.tab() == tabWorkspace && d.header:
+		hint = "↓ to navigate · ←/→ to switch · esc to close"
 	case d.tab() == tabWorkspace:
 		hint = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	case d.typing:
@@ -959,7 +971,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 
 func (d *Permissions) row(env Env, i int, label string, w int) string {
 	th, g := env.Theme, env.Glyphs
-	if i == d.cursor && d.ruleTab() && (d.header || d.typing) {
+	if i == d.cursor && d.headTab() && (d.header || d.typing) {
 		// The list keeps a dim pointer while the header or the search
 		// field has the focus (Claude Code 2.1.341).
 		return "  " + th.Render(theme.Subtle, g.Prompt) + " " + term.Truncate(label, max1(w-4))
@@ -1187,6 +1199,12 @@ func (d *Permissions) overlayView(env Env, w, h int) ([]string, bool) {
 
 // ruleTab reports the Allow, Ask and Deny tabs (a rule list with its
 // search field).
+// headTab: the tab's header takes the focus (the rule tabs, Auto mode
+// and Workspace; Claude Code 2.1.358, live).
+func (d *Permissions) headTab() bool {
+	return d.ruleTab() || d.tab() == tabAuto || d.tab() == tabWorkspace
+}
+
 func (d *Permissions) ruleTab() bool {
 	t := d.tab()
 	return t == tabAllow || t == tabAsk || t == tabDeny

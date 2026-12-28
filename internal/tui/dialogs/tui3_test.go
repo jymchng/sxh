@@ -620,7 +620,11 @@ func TestPermissionsDialog(t *testing.T) {
 	// Add on the Deny tab.
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyRight})
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyRight})
-	act(t, e, d, key("down"))
+	// The focus stayed in the list across the tabs (Claude Code
+	// 2.1.358, OWN-122).
+	if d.header || d.cursor != 0 {
+		t.Fatalf("header %v cursor %d after the tab switch", d.header, d.cursor)
+	}
 	act(t, e, d, key("enter"))
 	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Add deny permission rule") || !strings.Contains(got, "e.g., WebFetch or Bash(ls:*)") {
 		t.Fatalf("add:\n%s", got)
@@ -725,9 +729,19 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 		}
 	}
 	act(t, e, d, key("right"))
-	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Started in: /home/dev/src/calc") || !strings.Contains(got, "❯ Add directory…") ||
-		!strings.Contains(got, "No additional working directories") {
+	// Claude Code 2.1.358, live (OWN-122): the sentence, "Started in:"
+	// and two spaces, no line for an empty list; the header has the
+	// focus until ↓.
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "  sxh can read files in the workspace, and make edits when auto-accept edits is on.\n\n  Started in:  /home/dev/src/calc\n\n  ❯ Add directory…\n\n  ↓ to navigate · ←/→ to switch · esc to close") ||
+		strings.Contains(got, "No additional working directories") {
 		t.Fatalf("workspace tab:\n%s", got)
+	}
+	if c := act(t, e, d, key("enter")); c != nil {
+		t.Fatalf("enter on the header: %#v", c)
+	}
+	act(t, e, d, key("down"))
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close") {
+		t.Fatalf("workspace list hint:\n%s", got)
 	}
 	// Additional directories: Enter asks "Remove directory from workspace?".
 	d.SetDirs("/home/dev/src/calc", []string{"/home/dev/src/lib"})
