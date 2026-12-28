@@ -761,3 +761,22 @@ func TestLaunchWarnings358(t *testing.T) {
 		t.Errorf("rule warnings:\n%s\nwant\n%s", errw.String(), want)
 	}
 }
+
+// OWN-122: --effort reads its level in any case (Claude Code 2.1.358,
+// live, oddcli2/effort-upper); an unknown level is still a warning.
+func TestEffortLevelInAnyCase(t *testing.T) {
+	var buf bytes.Buffer
+	old := effortWarnings
+	effortWarnings = &buf
+	defer func() { effortWarnings = old }()
+	if err := effortArg("HIGH"); err != nil || buf.Len() != 0 {
+		t.Fatalf("HIGH: %v %q", err, buf.String())
+	}
+	if effortLevel("XHigh") != "xhigh" {
+		t.Fatal("effortLevel")
+	}
+	_ = effortArg("huge")
+	if !strings.Contains(buf.String(), "Unknown --effort value 'huge'") {
+		t.Fatalf("huge: %q", buf.String())
+	}
+}

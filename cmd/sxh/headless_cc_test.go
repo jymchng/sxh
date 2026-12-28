@@ -626,6 +626,18 @@ func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 	if msg["served_by_anthropic"] != true || msg["analytics_disabled"] != true {
 		t.Errorf("served_by_anthropic/analytics_disabled: %v", msg)
 	}
+	// written_at: in the stream, not in the array of json --verbose
+	// (OWN-122, live 2.1.358, oddcli/verbose-json).
+	if _, ok := msg["written_at"]; !ok {
+		t.Error("stream-json init without written_at")
+	}
+	r.format = formatJSON
+	arr := map[string]any{}
+	r.initPlaces(context.Background(), arr, ws)
+	if _, ok := arr["written_at"]; ok {
+		t.Error("json --verbose init with written_at")
+	}
+	r.format = formatStreamJSON
 	// The SDK protocol's capabilities sxh honours (headless_sdk.go).
 	if c, _ := msg["capabilities"].([]string); strings.Join(c, ",") != strings.Join(sdkCapabilities, ",") || !containsString(c, "interrupt_receipt_v1") {
 		t.Errorf("capabilities = %#v, want %v", msg["capabilities"], sdkCapabilities)

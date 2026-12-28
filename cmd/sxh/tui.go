@@ -271,7 +271,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 		}
 	}
 	if p.Has("effort") {
-		o.effort = p.String("effort")
+		o.effort = effortLevel(p.String("effort"))
 	}
 	if p.Has("profile") {
 		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true

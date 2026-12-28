@@ -790,7 +790,11 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	if r.socket != "" {
 		msg["messaging_socket_path"] = r.socket
 	}
-	msg["written_at"] = ccTime(time.Now())
+	// The init of --output-format json --verbose (one array at the end)
+	// has no written_at (Claude Code 2.1.358, live, oddcli/verbose-json).
+	if r.format != formatJSON {
+		msg["written_at"] = ccTime(time.Now())
+	}
 }
 
 // apiKeySource is Claude Code's apiKeySource for the session's
