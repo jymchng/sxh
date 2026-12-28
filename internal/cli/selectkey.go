@@ -247,15 +247,7 @@ func (t *askTerminal) ask(rows []selectRow, focus int) (int, bool) {
 // /dev/tty otherwise, as Claude Code does) and the screen (stdout, or
 // stderr when stdout is redirected). Replaced in tests.
 var openAskTerminal = func() (*askTerminal, error) {
-	var screen *os.File
-	switch {
-	case term.IsTerminal(os.Stdout.Fd()):
-		screen = os.Stdout
-	case term.IsTerminal(os.Stderr.Fd()):
-		screen = os.Stderr
-	default:
-		return nil, errNoScreen
-	}
+	// The keyboard is looked for first, as Claude Code does.
 	in, closeIn := os.Stdin, func() {}
 	if !term.IsTerminal(in.Fd()) {
 		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -263,6 +255,16 @@ var openAskTerminal = func() (*askTerminal, error) {
 			return nil, errNoKeyboard
 		}
 		in, closeIn = tty, func() { _ = tty.Close() }
+	}
+	var screen *os.File
+	switch {
+	case term.IsTerminal(os.Stdout.Fd()):
+		screen = os.Stdout
+	case term.IsTerminal(os.Stderr.Fd()):
+		screen = os.Stderr
+	default:
+		closeIn()
+		return nil, errNoScreen
 	}
 	return &askTerminal{
 		keys: newKeySource(in), screen: screen, color: os.Getenv("NO_COLOR") == "",

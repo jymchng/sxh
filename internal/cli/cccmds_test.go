@@ -233,12 +233,18 @@ func TestInstallAndUpdate(t *testing.T) {
 	bad = true
 	_ = os.Remove(filepath.Join(dir, "sxh"))
 	p, _ := run(t, installCommand(), "latest")
-	if err := installRun(&out, p); err == nil || !strings.Contains(err.Error(), "checksum mismatch") || exists(filepath.Join(dir, "sxh")) {
+	if err := installDo(&out, p); err == nil || !strings.Contains(err.Error(), "checksum mismatch") || exists(filepath.Join(dir, "sxh")) {
 		t.Fatalf("bad checksum: %v", err)
 	}
+	// Claude Code 2.1.358: a failure is printed on stdout under a
+	// heading, with status 1 and nothing on stderr.
 	p, _ = run(t, installCommand(), "nonsense")
-	if err := installRun(&out, p); err == nil || !strings.Contains(err.Error(), "Invalid version") {
-		t.Fatalf("bad target: %v", err)
+	out.Reset()
+	err := installRun(&out, p)
+	var stderr bytes.Buffer
+	if code := report(&stderr, err); code != 1 || stderr.Len() != 0 ||
+		out.String() != "\nChecking installation…\n✘ Couldn't install sxh\n\nInvalid channel: nonsense. Use 'latest' or 'stable'\n\n\nTry running with --force to override checks\n" {
+		t.Fatalf("bad target (exit %d, stderr %q): %q", code, stderr.String(), out.String())
 	}
 	if !newer("0.1.10", "0.1.9") || newer("0.1.9", "0.1.9") || newer("0.1.8", "0.1.9") {
 		t.Error("newer")
