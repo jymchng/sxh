@@ -119,13 +119,19 @@ func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*
 	}
 }
 
-// colorOptions are the program options of a terminal Claude Code draws
-// 24-bit colour on (term.ColorLevel): the renderer keeps the themes' RGB
-// values where its own detection would round them to the palette (tmux
-// with CLAUDE_CODE_TMUX_TRUECOLOR, for one).
+// colorOptions are the program options that make the renderer follow
+// Claude Code's colour rules where its own detection would not
+// (term.ColorLevel): on a terminal that takes 24-bit colour it keeps the
+// themes' RGB values (tmux with CLAUDE_CODE_TMUX_TRUECOLOR, for one), and
+// with FORCE_COLOR it keeps colour against NO_COLOR.
 func colorOptions(c term.Caps) []tea.ProgramOption {
-	if !c.TrueColor {
-		return nil
+	if c.TrueColor {
+		return []tea.ProgramOption{tea.WithColorProfile(colorprofile.TrueColor)}
 	}
-	return []tea.ProgramOption{tea.WithColorProfile(colorprofile.TrueColor)}
+	if c.Env != nil && !c.NoColor {
+		if v, _ := c.Env("NO_COLOR"); v != "" {
+			return []tea.ProgramOption{tea.WithColorProfile(c.Profile)}
+		}
+	}
+	return nil
 }

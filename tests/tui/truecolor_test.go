@@ -22,7 +22,9 @@ func TestTrueColorTheme(t *testing.T) {
 		{"256", []string{"TERM=xterm-256color", "COLORTERM="}, "38;5;244", "38;2;"},
 		{"truecolor", []string{"TERM=xterm-256color", "COLORTERM=truecolor"}, "38;2;136;136;136", "38;5;244"},
 		{"no-color-wins", []string{"TERM=xterm-256color", "COLORTERM=truecolor", "NO_COLOR=1"}, "", "38;"},
-		{"force-color-3", []string{"TERM=xterm-256color", "COLORTERM=", "FORCE_COLOR=3"}, "38;2;136;136;136", "38;5;244"},
+		// FORCE_COLOR is a floor, used where nothing else decides: this
+		// TERM decides 256. It keeps colour against NO_COLOR.
+		{"force-color-against-no-color", []string{"TERM=xterm-256color", "COLORTERM=", "FORCE_COLOR=3", "NO_COLOR=1"}, "38;5;244", "38;2;"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
