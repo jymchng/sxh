@@ -544,6 +544,12 @@ carry `start_usage` = `{input_tokens, output_tokens, cache_read_input_tokens,
 cache_creation_input_tokens}`, the usage of the response's first event
 (Anthropic `message_start`), which stream-json writes as each assistant
 message's `usage`, as Claude Code writes it while streaming.
+A `tool_call` of the `Bash` tool also carries `only_reads` (a boolean,
+feature `tool_call_only_reads`): whether the command only reads, whatever
+paths it names and with nothing left to the shell to expand. It is for a
+client's count of calls by kind (`tool_calls` of a `sxh -p` result) and is
+never an input to a permission decision; a client that gets no `only_reads`
+(an older daemon) counts the call as one that may change something.
 The first item of a model response (its `assistant_message`, else its first
 `tool_call`) also carries `thinking_replay: {model, blocks}` when the response
 had signed thinking (feature `item_thinking_replay`): the provider's own

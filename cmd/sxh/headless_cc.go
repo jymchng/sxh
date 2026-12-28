@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/sxh-io/sxh/internal/permissions"
 	"strings"
 	"time"
 
@@ -334,6 +333,10 @@ type ccCall struct {
 	// missing: the call named a tool the session does not have (its
 	// result is "No such tool available").
 	missing bool
+	// onlyReads: the daemon's word that a shell call only reads
+	// (only_reads of the tool_call item). For the count of tool_calls
+	// only; no permission decision reads it.
+	onlyReads bool
 }
 
 // ccToolCalls is Claude Code 2.1.351's tool_calls of a result, written
@@ -365,15 +368,12 @@ var readOnlyTools = map[string]bool{
 // readOnlyBash reports a Bash call whose command only reads: Claude
 // Code 2.1.358 counts it as read_only, run or refused (live, parity
 // scenario oddkinds: `ls /etc` refused for its path is read_only,
-// `echo $HOME` that ran is may_change).
+// `echo $HOME` that ran is may_change). The daemon says so in the call's
+// item (only_reads, feature tool_call_only_reads): the client does not
+// read shell commands (ARCH-01). An older daemon says nothing and the
+// call counts as may_change, the more careful of the two.
 func readOnlyBash(call ccCall) bool {
-	if call.name != "Bash" {
-		return false
-	}
-	var in struct {
-		Command string `json:"command"`
-	}
-	return json.Unmarshal(call.input, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+	return call.name == "Bash" && call.onlyReads
 }
 
 // toolCallCounts is the result's tool_calls: nil when no call was refused.
@@ -1792,6 +1792,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			ResponseID string          `json:"response_id"`
 			CalledAs   string          `json:"called_as"`
 			CalledArgs json.RawMessage `json:"called_arguments"`
+			OnlyReads  bool            `json:"only_reads"`
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
@@ -1801,7 +1802,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if _, seen := c.calls[id]; !seen && parent == nil {
 			c.mainCalls = append(c.mainCalls, id)
 		}
-		c.calls[id] = ccCall{name: name, input: args}
+		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
 		r.emit(assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)))
 		if parent == nil {
 			r.ccStreamFlush(false)

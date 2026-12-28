@@ -529,7 +529,9 @@ func TestResultToolCalls351(t *testing.T) {
 	// A Bash call counts by its command (OWN-122, live 2.1.358,
 	// oddkinds): "e" only reads, refused or not.
 	for _, x := range []struct{ id, name, cmd string }{{"a", "Bash", "rm x"}, {"b", "Bash", "echo $HOME"}, {"c", "Read", ""}, {"d", "Bash", "touch f"}, {"e", "Bash", "ls /etc"}} {
-		c.calls[x.id] = ccCall{name: x.name, input: json.RawMessage(`{"command":` + strconv.Quote(x.cmd) + `}`)}
+		// only_reads is the daemon's word (ARCH-01: the client does not
+		// read shell commands).
+		c.calls[x.id] = ccCall{name: x.name, input: json.RawMessage(`{"command":` + strconv.Quote(x.cmd) + `}`), onlyReads: x.id == "e"}
 		c.mainCalls = append(c.mainCalls, x.id)
 	}
 	c.denied["a"], c.denied["d"], c.denied["e"] = true, true, true
@@ -537,6 +539,10 @@ func TestResultToolCalls351(t *testing.T) {
 	b, _ := json.Marshal(c.toolCallCounts())
 	if want := `{"refused":{"read_only":1,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
+	}
+	// An older daemon says nothing of the command: the call may change.
+	if readOnlyBash(ccCall{name: "Bash", input: json.RawMessage(`{"command":"ls /etc"}`)}) || readOnlyBash(ccCall{name: "Write", onlyReads: true}) {
+		t.Fatal("readOnlyBash without the daemon's word, or for another tool")
 	}
 	// A call of a tool the session does not have may change (live,
 	// oddsettings/deny-read: Read under a deny rule).

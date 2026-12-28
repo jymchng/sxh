@@ -61,3 +61,31 @@ func TestEmptyReplacementPromptIsTheIdentityAlone(t *testing.T) {
 		t.Fatalf("system %q, %d blocks", system, len(blocks))
 	}
 }
+
+// ARCH-01, OWN-122: the daemon says whether a Bash call only reads, in
+// the tool_call item (only_reads); the client counts by it and never
+// reads the command itself.
+func TestToolCallItemSaysWhetherBashOnlyReads(t *testing.T) {
+	for _, c := range []struct {
+		name, input string
+		want        any
+	}{
+		{"Bash", `{"command":"ls /etc"}`, true},
+		{"Bash", `{"command":"echo $HOME"}`, false},
+		{"Bash", `{"command":"rm x"}`, false},
+		{"Bash", `{}`, false},
+		{"Read", `{"file_path":"/etc/hosts"}`, nil},
+	} {
+		it, err := toolCallItem(TurnRequest{SessionID: "s", TurnID: "t"}, "r", providers.ToolUseBlock{CallID: "c", Name: c.name, Input: json.RawMessage(c.input)}, providers.Message{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(it.Content, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["only_reads"] != c.want {
+			t.Errorf("%s %s: only_reads = %v, want %v", c.name, c.input, got["only_reads"], c.want)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -2505,6 +2506,15 @@ func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock,
 		if len(use.CalledInput) > 0 {
 			content["called_arguments"] = use.CalledInput
 		}
+	}
+	if use.Name == "Bash" {
+		// For a client's count of calls by kind (tool_calls of a -p
+		// result), never for a permission decision: feature
+		// tool_call_only_reads, docs/protocol.md.
+		var in struct {
+			Command string `json:"command"`
+		}
+		content["only_reads"] = json.Unmarshal(args, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
 	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(content, msg), msg)))
 }
