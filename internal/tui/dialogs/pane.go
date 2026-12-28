@@ -38,6 +38,12 @@ func (f Frame) rule(env Env, w int) string {
 	if f.Upper {
 		return env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.UpperRule))
 	}
+	if f.Prompt && f.RuleTok == theme.Rule {
+		// Claude Code 2.1.358 (captures cc-2.1.358/colours, `ask` in
+		// every theme and depth): the rule over AskUserQuestion has no
+		// colour of its own.
+		return layout.Rule(w, env.Glyphs.Rule)
+	}
 	return env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.Rule))
 }
 
@@ -139,12 +145,31 @@ func RenderTitle(th *theme.Theme, tok theme.Token, text string) string {
 func (t *Tabs) selectedTab(th *theme.Theme, label string) string {
 	sp := theme.Spec{Bold: true, Reverse: true}
 	if !t.Blurred && !th.NoColor {
-		sp = theme.Spec{Bold: true, FG: ansi.IndexedColor(16), BG: th.Spec(theme.Suggestion).FG}
-		if !th.Dark {
-			sp.FG = ansi.IndexedColor(231)
-		}
+		sp = theme.Spec{Bold: true, FG: InverseText(th), BG: th.Spec(theme.Suggestion).FG}
 	}
 	return sp.Render(label)
+}
+
+// InverseText is Claude Code's inverseText, the text drawn on a band of
+// a theme colour: black on the dark themes, white on the light ones.
+// Claude Code 2.1.358 (live, captures cc-2.1.358/colours, the selected
+// tab of /status): 38;5;16 and 38;5;231 at 256 colours, 38;2;0;0;0 and
+// 38;2;255;255;255 at 24 bits, and the palette's own black (30) and
+// white (37) in the ANSI themes.
+func InverseText(th *theme.Theme) ansi.Color {
+	switch {
+	case th.ANSI16 && th.Dark:
+		return ansi.Black
+	case th.ANSI16:
+		return ansi.White
+	case th.TrueColor && th.Dark:
+		return ansi.TrueColor(0x000000)
+	case th.TrueColor:
+		return ansi.TrueColor(0xffffff)
+	case th.Dark:
+		return ansi.IndexedColor(16)
+	}
+	return ansi.IndexedColor(231)
 }
 
 // Action applies tabs:prev/next; it reports whether the tab changed.

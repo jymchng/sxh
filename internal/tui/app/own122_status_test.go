@@ -94,3 +94,18 @@ func TestStatusAutoModeServerFollowsTheMode(t *testing.T) {
 		t.Fatalf("after leaving auto mode: %q", got)
 	}
 }
+
+// TestDetailedTranscriptRuleIsDim: the rule over the detailed
+// transcript's footer is dim with no colour (Claude Code 2.1.358,
+// captures cc-2.1.358/colours `tools-detail`: SGR 2 in every theme and
+// depth).
+func TestDetailedTranscriptRuleIsDim(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	f.key("ctrl+o")
+	lines, _ := f.m.Render(f.m.w, f.m.h)
+	rule := lines[len(lines)-2]
+	if !strings.HasPrefix(rule, "\x1b[2m─") || strings.Contains(rule, "38;") {
+		t.Fatalf("the rule: %q", rule)
+	}
+}
