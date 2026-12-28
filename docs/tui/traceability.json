@@ -8022,5 +8022,11 @@
     "notes": "--allowedTools or --tools naming a todo tool opts into the task list tools; a call by an older tool name is kept as made; OWN-122",
     "status": "done",
     "tests": "internal/application: TestNamesTodoTool; internal/runtime/agent: TestCallByAnOlderNameGoesBackAsCalled; cmd/sxh: TestToolUseAsCalled"
+  },
+  "HEAD-35": {
+    "impl": "internal/server/dispatch.go (runtime.health waits for no request); internal/runtime/agent/loop.go (only_reads); cmd/sxh/headless_cc.go (readOnlyBash); cmd/sxh/profile.go (warnCLIRules); internal/mcp/redact.go (RedactURLs)",
+    "notes": "A print run outlasts an MCP server that never answers: the liveness probe is not held behind turn.submit on a session's socket. The client reads a Bash call's kind from the daemon (only_reads, feature tool_call_only_reads; ARCH-01). A --disallowedTools rule that is not applied is told in every output format. URL secrets are redacted in MCP server errors; OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   }
 }

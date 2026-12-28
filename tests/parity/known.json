@@ -910,5 +910,14 @@
   "title": "Malformed rules of a settings file: Claude Code lists the entries it skipped",
   "note": "For permissions.deny [\"bash(ls)\", \"Bash(\", \"NoSuch\"] and allow [\"read\"] Claude Code prints the unknown-tool line for NoSuch, then \"These settings entries were skipped; the rest of each source is in effect:\" with one line a rule (\"<file> (permissions.allow): Invalid permission rule \\\"read\\\" was skipped: Tool names must start with uppercase. Use \\\"Read\\\"\", \"… \\\"bash(ls)\\\" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)\", \"… \\\"Bash(\\\" was skipped: Malformed Tool(content) rule. …\") and \"Fix each problem listed, then start Claude Code again. …\". sxh prints the unknown-tool line for bash(ls) and NoSuch and says nothing of the others. Open: which rules sxh-daemon keeps is decided where the settings files are read (settings area); found in the third round of the requests area and reported.",
   "location": "internal/settings, cmd/sxh/profile.go"
+ },
+ {
+  "id": "a-mcp-still-connecting",
+  "class": "a",
+  "run": "^mcphang",
+  "field": "body\\.messages|mcp_servers\\[hang\\]\\.status",
+  "title": "An MCP server that never answers initialize: still connecting in Claude Code, failed in sxh",
+  "note": "After its start limit Claude Code 2.1.358 answers with the server still pending: init says mcp_servers hang \"pending\", and the model is told \"The following MCP servers are still connecting — their tools (typically named mcp__<server>__*) are not yet available but will appear shortly: hang\". sxh marks the server failed after the limit (init \"connecting\", notice \"configured but failed to connect … hang: \\\"context deadline exceeded\\\"\"). Open: found in the third round of the requests area with the lost-connection defect, to be done after release 0.1.124.",
+  "location": "internal/mcp/pool.go, internal/extensions/module/mcp_instructions.go"
  }
 ]
