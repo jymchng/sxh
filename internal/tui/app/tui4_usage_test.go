@@ -414,8 +414,10 @@ func TestStatusUsageTab(t *testing.T) {
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
 	f.mustContain("Session", "Estimated cost:         $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		// Wrapped as Claude Code 2.1.341 (capture midturn-commands/cost-open).
-		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the\n", "API")
+		// Wrapped as Claude Code 2.1.358 (live, OWN-122): the value goes
+		// on under its column.
+		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the\n"+
+			"                          API\n")
 }
 
 func compactionItem(automatic bool) *state.Item {
