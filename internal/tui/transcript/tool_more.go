@@ -67,6 +67,11 @@ func init() {
 		Body:   wakeupBody,
 		Hidden: true,
 	})
+	// Claude Code 2.1.358 draws nothing for EndConversation's calls, in
+	// the detailed view either (live, captures/cc-2.1.358/flags/
+	// end-conversation.txt): the boxed notice says the conversation
+	// ended.
+	RegisterTool("EndConversation", ToolRenderer{Title: "EndConversation", Hidden: true})
 }
 
 // oneResultRow is a single "  ⎿  <text>" row.

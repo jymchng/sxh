@@ -822,7 +822,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if reason != "" && res.Terminal != "api_error" && res.StopReason != nil && *res.StopReason == "refusal" {
 				reason = "" // said by the result
 			}
-			if reason != "" && res.Terminal != "api_error" {
+			if reason != "" && res.Terminal != "api_error" && res.Terminal != "conversation_ended" {
 				res.Errors = []string{reason}
 			}
 			if unchecked != "" {

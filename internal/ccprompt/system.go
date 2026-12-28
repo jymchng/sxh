@@ -45,7 +45,18 @@ type Main struct {
 	// (--exclude-dynamic-system-prompt-sections; Claude Code 2.1.354,
 	// live, zsys and zdis).
 	NoDynamic bool
+	// EndConversation: the EndConversation tool is offered, deferred
+	// behind ToolSearch; the prompt then ends with
+	// EndConversationDeferred.
+	EndConversation bool
 }
+
+// EndConversationDeferred is the paragraph Claude Code 2.1.358 ends the
+// system prompt with when EndConversation is a deferred tool (server
+// flag tengu_umber_kestrel with tool search on; live, run ects of
+// captures/cc-2.1.358/flags). With tool search off the tool's whole
+// description is in the request and the paragraph is not.
+const EndConversationDeferred = `EndConversation (deferred tool): for sustained user abuse directed at the assistant, after a warning, or when the user asks to end the conversation permanently. Load the full guidance via ToolSearch("select:EndConversation") before using it.`
 
 // Identity returns the identity line: Claude Code's interactive line,
 // or its SDK line for a headless session.
@@ -107,7 +118,11 @@ func Sections(m Main) []string {
 		out = append(out, strings.TrimRight(m.Memory, "\n"))
 	}
 	out = append(out, m.environment(), ContextManagement, ActDontRederive)
-	return append(out, ModelSections(m.Model)...)
+	out = append(out, ModelSections(m.Model)...)
+	if m.EndConversation {
+		out = append(out, EndConversationDeferred)
+	}
+	return out
 }
 
 // SessionGuidance is the "# Session-specific guidance" section (bundle
@@ -182,5 +197,9 @@ func legacySections(m Main) []string {
 		out = append(out, strings.TrimRight(m.Memory, "\n")+"\n\n")
 	}
 	out = append(out, m.environment(), ContextManagement, ActDontRederive)
-	return append(out, ModelSections(m.Model)...)
+	out = append(out, ModelSections(m.Model)...)
+	if m.EndConversation {
+		out = append(out, EndConversationDeferred)
+	}
+	return out
 }

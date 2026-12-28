@@ -75,6 +75,7 @@ const deferredHeader = "The following deferred tools are now available via ToolS
 // A name that is not registered is ignored.
 var DeferredBuiltins = []string{
 	"CronCreate", "CronDelete", "CronList",
+	"EndConversation", // 2.1.358, offered with a server flag (application/endconversation.go)
 	"EnterPlanMode", "ExitPlanMode",
 	"EnterWorktree", "ExitWorktree",
 	"DesignSync", ListMcpResourcesName, McpEventsName, McpTaskCheckName, "Monitor", "NotebookEdit", ReadMcpResourceDirName, ReadMcpResourceName, "PushNotification", "SendMessage", "TaskStop",

@@ -906,6 +906,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 	defer cancel()
 	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool), builtin.NewListAgentsTool(m.listFromTool)}
 	out = append(out, m.handbackTools(info)...)
+	out = append(out, m.s.endConversationTools(info)...)
 	depth := 0
 	if info.SessionID != "" {
 		depth = m.depthOf(ctx, info.SessionID)

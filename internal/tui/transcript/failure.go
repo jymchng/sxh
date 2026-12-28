@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -244,4 +245,43 @@ func autoCompactOff(c RenderCtx, sep string) string {
 		return ""
 	}
 	return " " + sep + " auto-compact is off " + sep + " /config to turn it on"
+}
+
+// conversationEnded reports a turn of a conversation the model ended
+// with EndConversation (error_api conversation_ended).
+func conversationEnded(t *state.Turn) bool {
+	return t != nil && t.Metadata["error_api"] == "conversation_ended"
+}
+
+// endedBoxRows draws the notice of an ended conversation as Claude Code
+// 2.1.358 does (live, captures/cc-2.1.358/flags/end-conversation.txt):
+// a rounded box as wide as the transcript, its border in the dark gray
+// of the dashed rule (rgb 78,78,78 on the dark theme) and the text in
+// the default colour, a blank row above it.
+//
+//	╭──────────────────────────────────────────────────────────────╮
+//	│ Claude ended this conversation. Start a new session (or      │
+//	│ /clear) to continue.                                         │
+//	╰──────────────────────────────────────────────────────────────╯
+func endedBoxRows(text string, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
+	border := th.Spec(theme.RuleDashed)
+	tl, tr, bl, br, h, v := "╭", "╮", "╰", "╯", "─", "│"
+	if g.ASCII {
+		tl, tr, bl, br, h, v = "+", "+", "+", "+", "-", "|"
+	}
+	inner := max(c.W-4, 1)
+	rule := strings.Repeat(h, max(c.W-2, 0))
+	out := []sline{{span{text: tl + rule + tr, sp: border}}}
+	for _, row := range wrapSpans([]span{{text: strings.TrimSpace(term.Sanitize(text, term.Inline))}}, inner, inner) {
+		w := 0
+		for _, sp := range row {
+			w += term.Width(sp.text)
+		}
+		line := sline{span{text: v, sp: border}, span{text: " "}}
+		line = append(line, row...)
+		line = append(line, span{text: strings.Repeat(" ", max(inner-w, 0)+1)}, span{text: v, sp: border})
+		out = append(out, line)
+	}
+	return append(out, sline{span{text: bl + rule + br, sp: border}})
 }

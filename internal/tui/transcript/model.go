@@ -727,7 +727,7 @@ func (m *Model) apiErrorSummary(i int) bool {
 		return false
 	}
 	t := m.s.Turn(b.turnID)
-	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != ""
+	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != "" && !conversationEnded(t)
 }
 
 // slot is the height of block i including the blank rows before it.

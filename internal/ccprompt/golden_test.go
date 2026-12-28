@@ -169,3 +169,21 @@ func TestForkDirectiveMatchesClaudeCode(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Claude Code 2.1.358 ends the system prompt with one paragraph when
+// EndConversation is a deferred tool (live, run ects of
+// captures/cc-2.1.358/flags).
+func TestEndConversationDeferredParagraph(t *testing.T) {
+	m := Main{Interactive: true, SystemTurns: true, Model: "claude-opus-5-6"}
+	if got := Sections(m); got[len(got)-1] == EndConversationDeferred {
+		t.Fatalf("the paragraph is there without the tool")
+	}
+	m.EndConversation = true
+	got := Sections(m)
+	if got[len(got)-1] != EndConversationDeferred || got[len(got)-2] != ActDontRederive {
+		t.Errorf("last sections: %q", got[len(got)-2:])
+	}
+	if want := `EndConversation (deferred tool): for sustained user abuse directed at the assistant, after a warning, or when the user asks to end the conversation permanently. Load the full guidance via ToolSearch("select:EndConversation") before using it.`; EndConversationDeferred != want {
+		t.Errorf("text %q", EndConversationDeferred)
+	}
+}

@@ -68,3 +68,63 @@ SCHEMA {"$schema": "https://json-schema.org/draft/2020-12/schema", "additionalPr
 
 --- with tool search on: the line of the system prompt (terminal run t1) and its place in the deferred list
 EndConversation (deferred tool): for sustained user abuse directed at the assistant, after a warning, or when the user asks to end the conversation permanently. Load the full guidance via ToolSearch("select:EndConversation") before using it.
+
+=== More states (2026-12-28, runs ec, ecp, ecp0, ec0, ec3, ects)
+--- the detailed view (ctrl+o) after the second call: no row for either call
+❯ end it please
+                                                                                                   11:30 AM <synthetic>
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Claude ended this conversation. Start a new session (or /clear) to continue.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts            verbose
+
+--- claude --continue of the ended session: the notice is drawn again; a prompt is answered by the notice, and no request is sent (4 requests before, 4 after)
+❯ end it please
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Claude ended this conversation. Start a new session (or /clear) to continue.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+❯ hello again
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Claude ended this conversation. Start a new session (or /clear) to continue.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+--- colours (dark theme): border 38;5;239, text default, a blank row above and below the box
+
+--- the session file of the ended conversation (records in order, cut)
+assistant  tool_use EndConversation {}
+user       tool_result "Re-read the EndConversation tool guidance below. …"   toolUseResult {"ended": false, "message": "Re-read …"}
+{"type":"ended-by-model","timestamp":"…","sessionId":"…"}
+assistant  tool_use EndConversation {}
+user       tool_result "Claude has ended this chat."                           toolUseResult {"ended": true, "message": "Claude has ended this chat."}
+assistant  text "Claude ended this conversation. Start a new session (or /clear) to continue."   (model <synthetic>, isApiErrorMessage)
+-- a later prompt:
+user       "hello again"
+assistant  text "Claude ended this conversation. Start a new session (or /clear) to continue."   (model <synthetic>)
+system     subtype informational, level warning, content the same notice
+
+--- claude -p "hello from print" --continue --output-format stream-json --verbose on the ended session: exit code 1, no request
+{"type": "assistant", "message": {"model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "stop_sequence": "", "content": [{"type": "text", "text": "Claude ended this conversation. Start a new session (or /clear) to continue."}]}, "parent_tool_use_id": null, "error": "invalid_request", "is_api_error_message": true, "api_error": "conversation_ended"}
+{"stop_reason": "stop_sequence", "permission_denials": [], "terminal_reason": "conversation_ended", "fast_mode_state": "off", "fast_mode_disabled_reason": "sdk_opt_in_required", "safety_stops": 0, "is_error": true, "num_turns": 1, "subtype": "success", "api_error_status": null, "api_error": "conversation_ended", "result": "Claude ended this conversation. Start a new session (or /clear) to continue.", "type": "result", "queued_turn_count": 0, "result_index": 0}
+--- the same in text output: stdout is the notice, exit code 1
+Claude ended this conversation. Start a new session (or /clear) to continue.
+
+--- claude -p with the flag (run ecp): the tool is not among the 21 tools; a call gets
+<tool_use_error>Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well as here.</tool_use_error>
+    (tool_result_meta call_ended target_unavailable). The same answer without the flag, under -p (ecp0) and in the terminal (ec0):
+❯ end it please
+  ⎿  Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well
+     as here.
+  ⎿  Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well
+     as here.
+● Still here.
+
+--- the confirmation does not carry over (run ec3): one call in each of two turns; both results are the "Re-read …" text, and the conversation goes on
+
+--- with tool search on (run ects): the tool is deferred (in the list of deferred tools between CronList and EnterPlanMode), and the system prompt's third block ends with the paragraph
+EndConversation (deferred tool): for sustained user abuse directed at the assistant, after a warning, or when the user asks to end the conversation permanently. Load the full guidance via ToolSearch("select:EndConversation") before using it.
+    after "… give a recommendation, not an exhaustive survey". With ENABLE_TOOL_SEARCH=false the paragraph is absent.
