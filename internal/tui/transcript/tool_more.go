@@ -72,6 +72,9 @@ func init() {
 	// end-conversation.txt): the boxed notice says the conversation
 	// ended.
 	RegisterTool("EndConversation", ToolRenderer{Title: "EndConversation", Hidden: true})
+	// Nor for ToolSearch's (2.1.358, live: a `select:` query and a
+	// keyword query, brief and detailed views).
+	RegisterTool("ToolSearch", ToolRenderer{Title: "ToolSearch", Hidden: true})
 }
 
 // oneResultRow is a single "  ⎿  <text>" row.

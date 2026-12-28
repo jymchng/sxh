@@ -58,12 +58,10 @@ var sendMessageEdits = []string{
 	"(An id already in their message is the one exception: use it as `to`.)",
 	"(idle or busy, on this machine, over Remote Control or headless)", "(idle or busy)",
 	"exactly one `[Cross-session idle notice]` arrives when it next goes idle (or exits) — shown to you, or only to your user when this session holds peer messages for approval (the tool result says which); if it never signals within the subscription's lifetime (it may still be busy, may refuse inbound requests, or may have ended abruptly) the notice says the subscription expired instead. Omit `message` for a pure subscription that costs that session nothing; include one to deliver it now AND subscribe.",
-	"exactly one idle notice arrives when it next goes idle. Include a `message`: it is delivered now AND subscribes.",
+	"exactly one idle notice arrives when it next goes idle. Omit `message` for a pure subscription that costs that session nothing; include one to deliver it now AND subscribe.",
 }
 
-var sendMessageSchemaEdits = []string{
-	" Without a message (omit it): a pure subscription that costs the other session nothing.", "",
-}
+var sendMessageSchemaEdits = []string{}
 
 func (t *sendMessageTool) Definition() tools.Definition {
 	return tools.Definition{
@@ -99,6 +97,12 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 		fields["message"] = json.RawMessage(`""`)
 		checked, _ = json.Marshal(fields)
 	}
+	if _, has := fields["message"]; fields != nil && !has && string(fields["notify_when_idle"]) == "true" {
+		// A pure subscription has no message (Claude Code 2.1.358, live:
+		// the call is accepted though the schema requires one).
+		fields["message"] = json.RawMessage(`""`)
+		checked, _ = json.Marshal(fields)
+	}
 	if refusal := tools.CheckInput(SendMessageToolName, t.Definition().InputSchema, checked); refusal != "" {
 		return tools.Result{Output: refusal, IsError: true, NotRun: true}, nil
 	}
@@ -131,7 +135,7 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 		}
 		in.Text = s
 	}
-	if strings.TrimSpace(in.Text) == "" {
+	if strings.TrimSpace(in.Text) == "" && !(in.NotifyWhenIdle && len(in.Message) == 0) {
 		return tools.Result{Output: tools.ToolUseError("message must not be empty"), IsError: true}, nil
 	}
 	if t.send == nil {
