@@ -188,6 +188,7 @@ func TestAnsiThemesAsClaudeCode(t *testing.T) {
 		{ShellBorder, Spec{FG: ansi.BrightMagenta}, Spec{FG: ansi.Magenta}},
 		{UserMessageBg, Spec{FG: ansi.BrightWhite, BG: ansi.BrightBlack}, Spec{FG: ansi.Black, BG: ansi.White}},
 		{BashMessageBg, Spec{FG: ansi.BrightWhite, BG: ansi.Black}, Spec{FG: ansi.Black, BG: ansi.BrightWhite}},
+		{DiffContext, Spec{FG: ansi.White, Faint: true}, Spec{FG: ansi.Black, Faint: true}},
 		{DiffAddedMarker, Spec{FG: ansi.BrightGreen}, Spec{FG: ansi.BrightGreen}},
 		{DiffRemovedMarker, Spec{FG: ansi.BrightRed}, Spec{FG: ansi.BrightRed}},
 	} {

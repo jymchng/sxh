@@ -41,15 +41,32 @@ var refiners = map[string]func([]chroma.Token) []chroma.Token{
 	"c#":         refineCS,
 	"java":       refineJava,
 	"rust":       refineRust,
+	"ruby":       refineRuby,
+	"php":        refinePHP,
+	"bash":       refineShell,
+	"sql":        refineSQL,
+	"mysql":      refineSQL,
+	"json":       refineJSON,
+	"yaml":       refineYAML,
+	"css":        refineCSS,
+	"html":       refineHTML,
 	"c":          func(t []chroma.Token) []chroma.Token { return refineC(t, false) },
 	"c++":        func(t []chroma.Token) []chroma.Token { return refineC(t, true) },
 }
 
 func refineTokens(lexer string, toks []chroma.Token) []chroma.Token {
-	if f := refiners[strings.ToLower(lexer)]; f != nil {
-		return f(toks)
+	f := refiners[strings.ToLower(lexer)]
+	if f == nil {
+		return toks
 	}
-	return toks
+	n := 0
+	for _, t := range toks {
+		if t.Value != "" { // some lexers give empty tokens
+			toks[n] = t
+			n++
+		}
+	}
+	return f(toks[:n])
 }
 
 func hlWords(s string) map[string]bool {
@@ -140,7 +157,7 @@ var (
 		namespace module keyof is infer asserts accessor`)
 	jsLiterals = hlWords(`true false null undefined NaN Infinity`)
 	tsTypes    = hlWords(`any void number boolean string object never symbol bigint unknown`)
-	jsVarLang  = hlWords(`this super arguments`)
+	jsVarLang  = hlWords(`this super arguments console window document localStorage sessionStorage module global`)
 )
 
 // refineJS: JavaScript and TypeScript as highlight.js's grammar colours
@@ -188,7 +205,7 @@ func refineJS(in []chroma.Token, ts bool) []chroma.Token {
 		case w == "constructor" && call:
 			t.Type = tokDeclFunc
 		case call:
-			t.Type = chroma.NameFunction
+			t.Type = forced(scTitleFunc)
 		case strings.HasPrefix(next, ":") || strings.HasPrefix(next, "?:") || strings.HasPrefix(next, "?") && i+2 < len(toks) && strings.HasPrefix(toks[i+2].Value, ":"):
 			t.Type = chroma.NameAttribute
 		default:
@@ -297,6 +314,14 @@ func refineJava(toks []chroma.Token) []chroma.Token {
 		prev := prevSolid(toks, i)
 		if strings.Contains(t.Value, "\n") || t.Value == "{" || t.Value == "(" {
 			head = false
+		}
+		// "int MAX =", "String name =": a type, a variable and an operator
+		// (a generic type does not make the pattern).
+		if (t.Type == chroma.Name || t.Type == chroma.KeywordType) && i+4 < len(toks) && toks[i+1].Type == chroma.TextWhitespace &&
+			toks[i+2].Type == chroma.Name && toks[i+3].Type == chroma.TextWhitespace && toks[i+4].Value == "=" &&
+			(i+5 >= len(toks) || toks[i+5].Value != "=") && !digitsRE.MatchString(t.Value) {
+			t.Type, toks[i+2].Type, toks[i+4].Type = chroma.KeywordType, tokPlain, forced(scOperator)
+			continue
 		}
 		switch {
 		case t.Type == chroma.Name && digitsRE.MatchString(t.Value):
@@ -465,4 +490,513 @@ func refineRust(toks []chroma.Token) []chroma.Token {
 		}
 	}
 	return toks
+}
+
+var (
+	rubyKeywords = hlWords(`alias and begin BEGIN break case class defined do else elsif end END ensure for if in module next not or
+		redo require rescue retry return self super then undef unless until when while yield include extend prepend public private
+		protected raise throw def`)
+	rubyBuiltins = hlWords(`proc lambda attr_accessor attr_reader attr_writer define_method private_constant module_function`)
+	rubyLiterals = hlWords(`true false nil`)
+	rubyClassRE  = regexp.MustCompile(`^([A-Z]+[a-z0-9]+)+$`)
+)
+
+// refineRuby: the keywords, built-ins and literals are highlight.js's
+// lists, whatever the lexer calls them; a CamelCase constant is a
+// class, with the "::" of its path; a symbol has a class of its own; a
+// block's parameters are parameters.
+func refineRuby(in []chroma.Token) []chroma.Token {
+	// "nil?" and "1.5" come in pieces or as one name.
+	toks := make([]chroma.Token, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		t := in[i]
+		switch {
+		case t.Type == chroma.Name && (t.Value == "nil?" || t.Value == "true?" || t.Value == "false?"):
+			toks = append(toks, chroma.Token{Type: forced(scLiteral), Value: t.Value[:len(t.Value)-1]}, chroma.Token{Type: tokPlain, Value: "?"})
+		case t.Type.InSubCategory(chroma.LiteralNumber) && i+2 < len(in) && in[i+1].Value == "." && in[i+2].Type.InSubCategory(chroma.LiteralNumber):
+			toks = append(toks, chroma.Token{Type: chroma.LiteralNumberFloat, Value: t.Value + "." + in[i+2].Value})
+			i += 2
+		default:
+			toks = append(toks, t)
+		}
+	}
+	bars := 0
+	for i := range toks {
+		t := &toks[i]
+		v := strings.TrimSpace(t.Value)
+		if strings.Contains(t.Value, "\n") {
+			bars = 0
+		}
+		if t.Type == chroma.Operator && v == "|" {
+			if p := prevSolid(toks, i); bars == 0 && (p == "do" || p == "{") {
+				bars = 1
+			} else if bars == 1 {
+				bars = 2
+			}
+			continue
+		}
+		afterDot := prevSolid(toks, i) == "." || prevSolid(toks, i) == "&."
+		switch {
+		case t.Type == chroma.LiteralStringSymbol:
+			// "key:" takes its colon with it.
+			if i+1 < len(toks) && toks[i+1].Value == ":" && !strings.HasPrefix(v, ":") {
+				toks[i+1].Type = forced(scSymbol)
+			}
+			t.Type = forced(scSymbol)
+		case t.Type == chroma.Operator && v == "::" && i > 0 && i+1 < len(toks) && rubyClassRE.MatchString(toks[i-1].Value) && rubyClassRE.MatchString(toks[i+1].Value):
+			t.Type = chroma.NameClass
+		case !isCode(t.Type) || t.Type == chroma.NameFunction || t.Type == chroma.NameVariableInstance || t.Type == chroma.NameVariableGlobal || t.Type == chroma.NameVariableClass:
+		case wordRE.FindString(v) != v:
+		case bars == 1:
+			t.Type = forced(scParams)
+		case afterDot:
+			t.Type = tokPlain
+		case rubyLiterals[v]:
+			t.Type = chroma.KeywordConstant
+		case rubyKeywords[v]:
+			t.Type = chroma.Keyword
+		case rubyBuiltins[v]:
+			t.Type = chroma.NameBuiltin
+		case rubyClassRE.MatchString(v):
+			t.Type = chroma.NameClass
+		default:
+			t.Type = tokPlain
+		}
+	}
+	return toks
+}
+
+var (
+	phpLiterals = hlWords(`null true false NULL TRUE FALSE`)
+	phpTypes    = hlWords(`int float string bool void mixed never object iterable callable`)
+	phpNameRE   = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+)
+
+// refinePHP: "<?php" is a meta mark; the segments of a namespace are
+// classes and those of an import titles; a declared class or function
+// and a return type are titles; a variable has no colour, in a
+// parameter list too; "self" is a built-in.
+func refinePHP(in []chroma.Token) []chroma.Token {
+	toks := make([]chroma.Token, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		t := in[i]
+		if t.Value == "<" && i+2 < len(in) && in[i+1].Value == "?" && in[i+2].Value == "php" {
+			toks = append(toks, chroma.Token{Type: chroma.CommentPreproc, Value: "<?php"})
+			i += 2
+			continue
+		}
+		toks = append(toks, t)
+	}
+	segments := func(t chroma.Token, typ chroma.TokenType) []chroma.Token {
+		var out []chroma.Token
+		pos := 0
+		for _, m := range phpNameRE.FindAllStringIndex(t.Value, -1) {
+			if m[0] > pos {
+				out = append(out, chroma.Token{Type: tokPlain, Value: t.Value[pos:m[0]]})
+			}
+			out = append(out, chroma.Token{Type: typ, Value: t.Value[m[0]:m[1]]})
+			pos = m[1]
+		}
+		if pos < len(t.Value) {
+			out = append(out, chroma.Token{Type: tokPlain, Value: t.Value[pos:]})
+		}
+		return out
+	}
+	out := make([]chroma.Token, 0, len(toks))
+	for i, t := range toks {
+		v := strings.TrimSpace(t.Value)
+		prev := prevSolid(toks, i)
+		switch {
+		case t.Type == chroma.LiteralStringDoc:
+			t.Type = chroma.CommentMultiline
+		case t.Type == chroma.NameVariable:
+			t.Type = forced(scPlain)
+		case t.Type == chroma.NameAttribute || t.Type == chroma.NameConstant:
+			t.Type = tokPlain
+		case t.Type == chroma.NameClass:
+			t.Type = forced(scTitle)
+		case (t.Type == chroma.NameFunction || t.Type == chroma.NameFunctionMagic) && prev == "function":
+			t.Type = tokDeclTitle
+		case t.Type == chroma.Keyword && phpLiterals[v]:
+			t.Type = chroma.KeywordConstant
+		case t.Type == chroma.NameOther && prev == "namespace":
+			out = append(out, segments(t, chroma.NameClass)...)
+			continue
+		case t.Type == chroma.NameOther && prev == "use":
+			out = append(out, segments(t, forced(scTitle))...)
+			continue
+		case t.Type == chroma.NameOther && prev == "new":
+			t.Type = chroma.NameClass
+		case t.Type == chroma.NameOther && phpTypes[v]:
+			t.Type = chroma.Keyword
+		case t.Type == chroma.NameOther && (v == "self" || v == "static" || v == "parent"):
+			t.Type = chroma.NameBuiltin
+		case t.Type == chroma.NameOther && (prev == "?" || prev == ":") && rubyClassRE.MatchString(v):
+			t.Type = forced(scTitle) // a return type
+		case t.Type == chroma.NameOther || t.Type == chroma.NameFunction:
+			t.Type = tokPlain
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+var (
+	shKeywords = hlWords(`if then else elif fi time for while until in do done case esac coproc function select`)
+	shLiterals = hlWords(`true false`)
+	// highlight.js's bash built-ins: the shell's, bash's and zsh's own
+	// commands and the GNU core utilities.
+	shBuiltins = hlWords(`break cd continue eval exec exit export getopts hash pwd readonly return shift test times trap umask unset
+		alias bind builtin caller command declare echo enable help let local logout mapfile printf read readarray source sudo type
+		typeset ulimit unalias set shopt
+		autoload bg bindkey bye cap chdir clone comparguments compcall compctl compdescribe compfiles compgroups compquote comptags
+		comptry compvalues dirs disable disown echotc echoti emulate fc fg float functions getcap getln history integer jobs kill
+		limit log noglob popd print pushd pushln rehash sched setcap setopt stat suspend ttyctl unfunction unhash unlimit unsetopt
+		vared wait whence where which zcompile zformat zftp zle zmodload zparseopts zprof zpty zregexparse zsocket zstyle ztcp
+		arch base64 basename cat chcon chgrp chmod chown chroot cksum comm cp csplit cut date dd df dir dircolors dirname du env
+		expand expr factor fmt fold groups head hostid id install join link ln logname ls md5sum mkdir mkfifo mknod mktemp mv nice
+		nl nohup nproc numfmt od paste pathchk pinky pr printenv ptx readlink realpath rm rmdir runcon seq sha1sum sha224sum
+		sha256sum sha384sum sha512sum shred shuf sleep sort split stdbuf stty sum sync tac tail tee timeout touch tr truncate
+		tsort tty uname unexpand uniq unlink users vdir wc who whoami yes`)
+	shWordRE = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9._-]*`)
+)
+
+// refineShell: highlight.js's bash grammar looks words up in its lists
+// wherever they stand ("dir=" is the dir command to it); a variable in a
+// string is an interpolation; a number counts only in $(( )); the name
+// before "()" is a title.
+func refineShell(toks []chroma.Token) []chroma.Token {
+	out := make([]chroma.Token, 0, len(toks))
+	arith, brace := false, false
+	for i, t := range toks {
+		v := strings.TrimSpace(t.Value)
+		isStr := func(j int) bool { return j >= 0 && j < len(toks) && toks[j].Type.InSubCategory(chroma.LiteralString) }
+		switch {
+		case t.Type == chroma.LiteralStringInterpol:
+			brace = v != "}"
+		case t.Type == chroma.Keyword && v == "$((":
+			arith, t.Type = true, tokPlain
+		case t.Type == chroma.Keyword && v == "))":
+			arith, t.Type = false, tokPlain
+		case brace:
+			t.Type = tokPlain
+		case t.Type.InSubCategory(chroma.LiteralNumber):
+			if !arith {
+				t.Type = tokPlain
+			}
+		case t.Type == chroma.NameVariable && strings.HasPrefix(v, "$"):
+			if isStr(i-1) || isStr(i+1) {
+				out = append(out, chroma.Token{Type: chroma.LiteralStringInterpol, Value: t.Value}, chroma.Token{Type: chroma.LiteralStringInterpol, Value: "\x00"})
+				continue
+			}
+			t.Type = tokPlain
+		case t.Type == chroma.Text || t.Type == chroma.NameBuiltin || t.Type == chroma.NameVariable || t.Type.InCategory(chroma.Keyword):
+			if strings.TrimSpace(nextText(toks, i)) == "(" && i+2 < len(toks) && strings.HasPrefix(toks[i+2].Value, ")") && shWordRE.FindString(v) == v {
+				t.Type = forced(scTitle)
+				break
+			}
+			pos := 0
+			for _, m := range shWordRE.FindAllStringIndex(t.Value, -1) {
+				w := t.Value[m[0]:m[1]]
+				var typ chroma.TokenType
+				switch {
+				case m[0] > 0 && (t.Value[m[0]-1] == '-' || t.Value[m[0]-1] == '/' || t.Value[m[0]-1] == '.'):
+					continue // an option, a path
+				case shKeywords[w]:
+					typ = chroma.Keyword
+				case shBuiltins[w]:
+					typ = chroma.NameBuiltin
+				case shLiterals[w]:
+					typ = chroma.KeywordConstant
+				default:
+					continue
+				}
+				if m[0] > pos {
+					out = append(out, chroma.Token{Type: tokPlain, Value: t.Value[pos:m[0]]})
+				}
+				out = append(out, chroma.Token{Type: typ, Value: w})
+				pos = m[1]
+			}
+			if pos == len(t.Value) {
+				continue
+			}
+			t = chroma.Token{Type: tokPlain, Value: t.Value[pos:]}
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// highlight.js's SQL lists: the reserved words of the standard (less the
+// functions, which count only before a parenthesis), its types, its
+// literals, and the words that are keywords only in a pair.
+var (
+	sqlKeywords = hlWords(`all allocate alter and any are array as asensitive asymmetric at atomic authorization begin begin_frame
+		begin_partition between both by call called cardinality cascaded case char_length character_length check classifier close
+		collate collect column commit condition connect constraint contains convert copy corresponding create cross cube current
+		current_row cursor cycle day deallocate declare default define delete describe deterministic disconnect distinct double drop
+		dynamic each else empty end end_frame end_partition equals escape every except exec execute exists external false fetch
+		filter for foreign frame_row free from full function fusion get global grant group grouping groups having hold hour
+		identity in indicator initial inner inout insensitive insert intersect intersection into is join language large lateral
+		leading left like like_regex local match match_number match_recognize matches member merge method minute modifies module
+		month multiset natural new no none normalize not null octet_length occurrences_regex of offset old omit on one only open
+		or order out outer over overlaps overlay parameter partition pattern per percent period portion precedes precision prepare
+		primary procedure ptf range reads recursive ref references referencing release result return returns revoke right rollback
+		rollup rows running savepoint scope scroll search second seek select sensitive set show similar skip some specific
+		specifictype sql sqlexception sqlstate sqlwarning start static submultiset subset succeeds symmetric system table
+		tablesample then timezone_hour timezone_minute to trailing translation trigger true truncate uescape union unique unknown
+		update user using value values versioning when whenever where window with within without year
+		add asc collation desc final first last view`)
+	sqlTypes = hlWords(`bigint binary blob boolean char character clob date dec decfloat decimal float int integer interval nchar
+		nclob national numeric real row smallint time timestamp varchar varying varbinary`)
+	sqlFunctions = hlWords(`abs acos array_agg asin atan avg cast ceil ceiling coalesce corr cos cosh count covar_pop covar_samp
+		cume_dist dense_rank deref element exp extract first_value floor json_array json_arrayagg json_exists json_object
+		json_objectagg json_query json_table json_table_primitive json_value lag last_value lead listagg ln log log10 lower max
+		min mod nth_value ntile nullif percent_rank percentile_cont percentile_disc position position_regex power rank regr_avgx
+		regr_avgy regr_count regr_intercept regr_r2 regr_slope regr_sxx regr_sxy regr_syy row_number sin sinh sqrt stddev_pop
+		stddev_samp substring substring_regex sum tan tanh translate translate_regex treat trim trim_array unnest upper value_of
+		var_pop var_samp width_bucket`)
+	sqlBare = hlWords(`current_catalog current_date current_default_transform_group current_path current_role current_schema
+		current_transform_group_for_type current_user session_user system_time system_user current_time localtime
+		current_timestamp localtimestamp`)
+	sqlLiterals = hlWords(`true false unknown`)
+	sqlPairs    = map[string]string{"key": "primary foreign", "sets": "grouping", "overflow": "on", "nulls": "respect ignore"}
+)
+
+// refineSQL sorts every word by highlight.js's lists, whatever the lexer
+// (SQL, MySQL) calls it: "IF" and "LIMIT" are no keywords there, a
+// function counts before "(" only, an operator has a class of its own.
+func refineSQL(in []chroma.Token) []chroma.Token {
+	toks := make([]chroma.Token, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		t := in[i]
+		if t.Type.InSubCategory(chroma.LiteralNumber) && i+2 < len(in) && in[i+1].Value == "." && in[i+2].Type.InSubCategory(chroma.LiteralNumber) {
+			toks = append(toks, chroma.Token{Type: chroma.LiteralNumberFloat, Value: t.Value + "." + in[i+2].Value})
+			i += 2
+			continue
+		}
+		toks = append(toks, t)
+	}
+	for i := range toks {
+		t := &toks[i]
+		v := strings.TrimSpace(t.Value)
+		if !isCode(t.Type) || v == "" {
+			continue
+		}
+		if t.Type == chroma.Operator {
+			// ">=" may come as two tokens.
+			t.Type = forced(scOperator)
+			continue
+		}
+		if wordRE.FindString(v) != v {
+			continue
+		}
+		w := strings.ToLower(v)
+		prev := strings.ToLower(prevSolid(toks, i))
+		switch {
+		case prevSolid(toks, i) == ".":
+			t.Type = tokPlain
+		case sqlFunctions[w]:
+			if strings.HasPrefix(strings.TrimSpace(nextText(toks, i)), "(") {
+				t.Type = chroma.NameBuiltin
+			} else {
+				t.Type = tokPlain
+			}
+		case sqlBare[w]:
+			t.Type = chroma.NameBuiltin
+		case sqlTypes[w]:
+			t.Type = chroma.KeywordType
+		case sqlLiterals[w]:
+			t.Type = chroma.KeywordConstant
+		case sqlKeywords[w]:
+			t.Type = chroma.Keyword
+		case sqlPairs[w] != "" && hlWords(sqlPairs[w])[prev]:
+			t.Type = chroma.Keyword
+		default:
+			t.Type = tokPlain
+		}
+	}
+	return toks
+}
+
+// refineJSON: a string before a colon is a key, alone on its line too;
+// true, false and null are keywords.
+func refineJSON(toks []chroma.Token) []chroma.Token {
+	for i := range toks {
+		t := &toks[i]
+		switch {
+		case t.Type == chroma.KeywordConstant:
+			t.Type = chroma.Keyword
+		case t.Type.InSubCategory(chroma.LiteralString) && strings.HasPrefix(nextSolid(toks, i), ":"):
+			t.Type = chroma.NameTag
+		}
+	}
+	return toks
+}
+
+// refineYAML: a key takes its colon; a plain scalar, a block scalar and
+// its mark are strings.
+func refineYAML(in []chroma.Token) []chroma.Token {
+	toks := make([]chroma.Token, 0, len(in))
+	for i, t := range in {
+		switch {
+		case t.Type == chroma.Punctuation && strings.HasPrefix(t.Value, ":") && i > 0 && in[i-1].Type == chroma.NameTag:
+			toks = append(toks, chroma.Token{Type: chroma.NameTag, Value: ":"})
+			if rest := t.Value[1:]; rest != "" {
+				toks = append(toks, chroma.Token{Type: chroma.Text, Value: rest})
+			}
+			continue
+		case t.Type == chroma.Punctuation && (strings.TrimSpace(t.Value) == ">" || strings.TrimSpace(t.Value) == "|") && strings.HasPrefix(prevSolid(in, i), ":"):
+			t.Type = chroma.LiteralString
+		case t.Type == chroma.LiteralStringDoc:
+			t.Type = chroma.LiteralString
+		case t.Type == chroma.Literal:
+			// "db]": the flow brackets and commas are not the scalar's.
+			v := t.Value
+			cut := strings.TrimRight(v, "]},")
+			if cut != "" {
+				toks = append(toks, chroma.Token{Type: chroma.LiteralString, Value: cut})
+			}
+			if cut != v {
+				toks = append(toks, chroma.Token{Type: chroma.Punctuation, Value: v[len(cut):]})
+			}
+			continue
+		}
+		toks = append(toks, t)
+	}
+	return toks
+}
+
+var (
+	cssTokenRE = regexp.MustCompile("(?s)" + strings.Join([]string{
+		`(/\*.*?(?:\*/|$))`,                                       // 1 comment
+		`("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)`,             // 2 string
+		`(@[A-Za-z-]+)`,                                           // 3 at-rule
+		`(![ \t]*important)`,                                      // 4 meta
+		`(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b)`, // 5 colour
+		`((?:\b\d+(?:\.\d+)?|\.\d+)(?:%|em|ex|ch|rem|vw|vh|vmin|vmax|cm|mm|in|pt|pc|px|deg|grad|rad|turn|ms|s|Hz|kHz|dpi|dpcm|dppx)?)`, // 6 number
+		`(--[A-Za-z0-9_-]+|-?[A-Za-z_][A-Za-z0-9_-]*)`, // 7 word
+	}, "|"))
+	cssValueStart = regexp.MustCompile(`^:(?:[ \t]|["'#.\d-]|$)`)
+)
+
+// refineCSS reads the text again, as highlight.js's grammar colours it:
+// selectors have no class; a property is an attribute and a custom
+// property an attr; in a value a function is a built-in; a number takes
+// its unit ("fr" is none); an at-rule is a keyword. It does not need the
+// braces around a declaration, so a line of a diff reads the same.
+func refineCSS(in []chroma.Token) []chroma.Token {
+	var b strings.Builder
+	for _, t := range in {
+		b.WriteString(t.Value)
+	}
+	return lexCSS(b.String())
+}
+
+func lexCSS(text string) []chroma.Token {
+	var out []chroma.Token
+	pos := 0
+	value, at := false, false
+	plain := func(s string) {
+		for _, r := range s {
+			switch r {
+			case ';', '{', '}', '\n':
+				value = false
+				if r != '\n' {
+					at = false
+				}
+			}
+		}
+		if s != "" {
+			out = append(out, chroma.Token{Type: tokPlain, Value: s})
+		}
+	}
+	for _, m := range cssTokenRE.FindAllStringSubmatchIndex(text, -1) {
+		plain(text[pos:m[0]])
+		pos = m[1]
+		v := text[m[0]:m[1]]
+		rest := text[m[1]:]
+		typ := tokPlain
+		switch {
+		case m[2] >= 0:
+			typ = chroma.CommentMultiline
+		case m[4] >= 0:
+			typ = chroma.LiteralString
+		case m[6] >= 0:
+			typ, at = chroma.Keyword, true
+		case m[8] >= 0:
+			typ = chroma.CommentPreproc
+		case m[10] >= 0, m[12] >= 0:
+			typ = chroma.LiteralNumber
+		case cssValueStart.MatchString(rest) && !value:
+			if strings.HasPrefix(v, "--") {
+				typ = chroma.NameAttribute
+			} else {
+				typ = forced(scAttribute)
+			}
+			value = true
+		case value && !at && strings.HasPrefix(rest, "("):
+			typ = chroma.NameBuiltin
+		}
+		out = append(out, chroma.Token{Type: typ, Value: v})
+	}
+	plain(text[pos:])
+	return out
+}
+
+// refineHTML: the marks of a tag have a class of their own; DOCTYPE's
+// name is a keyword; an entity is a symbol; a style and a script element
+// are read as CSS and JavaScript.
+func refineHTML(in []chroma.Token) []chroma.Token {
+	out := make([]chroma.Token, 0, len(in))
+	region := "" // "style" or "script": inside that element
+	var held []chroma.Token
+	flush := func() {
+		switch {
+		case len(held) == 0:
+		case region == "style":
+			out = append(out, refineCSS(held)...)
+		default:
+			out = append(out, refineJS(held, false)...)
+		}
+		held = nil
+	}
+	for i := 0; i < len(in); i++ {
+		t := in[i]
+		closing := t.Value == "<" && i+2 < len(in) && in[i+1].Value == "/" && in[i+2].Value == region
+		if region != "" && !closing {
+			held = append(held, t)
+			continue
+		}
+		if closing {
+			flush()
+			region = ""
+		}
+		switch {
+		case t.Type == chroma.CommentPreproc && strings.HasPrefix(strings.ToUpper(t.Value), "<!DOCTYPE "):
+			body := strings.TrimSuffix(t.Value[10:], ">")
+			out = append(out, chroma.Token{Type: chroma.CommentPreproc, Value: t.Value[:10]}, chroma.Token{Type: chroma.Keyword, Value: body})
+			if strings.HasSuffix(t.Value, ">") {
+				out = append(out, chroma.Token{Type: chroma.CommentPreproc, Value: ">"})
+			}
+			continue
+		case t.Type == chroma.Punctuation && (t.Value == "<" || t.Value == ">" || t.Value == "/" || t.Value == "/>" || t.Value == "</"):
+			if t.Value == ">" {
+				// The element that opened: "<style ...>".
+				for j := i - 1; j >= 0 && in[j].Value != "<"; j-- {
+					if in[j].Type == chroma.NameTag && j > 0 && in[j-1].Value == "<" && (in[j].Value == "style" || in[j].Value == "script") {
+						region = in[j].Value
+					}
+				}
+			}
+			t.Type = forced(scTag)
+		case t.Type == chroma.Operator && t.Value == "=" && i > 0 && in[i-1].Type == chroma.NameAttribute:
+			t.Type = forced(scTag)
+		case t.Type == chroma.NameEntity:
+			t.Type = forced(scSymbol)
+		}
+		out = append(out, t)
+	}
+	flush()
+	return out
 }

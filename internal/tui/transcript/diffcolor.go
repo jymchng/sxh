@@ -267,6 +267,16 @@ type DiffRow struct {
 // the prompt does not pad them). file names the language; the k-th
 // removed line of a run and its k-th added line get word emphasis.
 func DiffRowLines(th *theme.Theme, file string, rows []DiffRow, digits, indent, width int) [][]string {
+	return diffRowLines(th, file, rows, digits, indent, width, false)
+}
+
+// DiffRowLinesPadded is DiffRowLines with the bands of the changed rows
+// going to width, as in the conversation (the theme picker's preview).
+func DiffRowLinesPadded(th *theme.Theme, file string, rows []DiffRow, digits, indent, width int) [][]string {
+	return diffRowLines(th, file, rows, digits, indent, width, true)
+}
+
+func diffRowLines(th *theme.Theme, file string, rows []DiffRow, digits, indent, width int, pad bool) [][]string {
 	var lines []string
 	at := make([]int, len(rows))
 	for i, r := range rows {
@@ -291,7 +301,7 @@ func DiffRowLines(th *theme.Theme, file string, rows []DiffRow, digits, indent, 
 		if at[i] >= 0 && at[i] < len(hi) {
 			code = hi[at[i]]
 		}
-		out[i] = diffLineAt(th, r.Kind, r.N, digits, r.Text, code, ops[i].words, indent, width, false)
+		out[i] = diffLineAt(th, r.Kind, r.N, digits, r.Text, code, ops[i].words, indent, width, pad)
 	}
 	return out
 }

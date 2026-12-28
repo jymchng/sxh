@@ -48,6 +48,8 @@ const (
 	scAttribute          // attribute: a CSS property
 	scSubst              // the text of a string or of an interpolation after a nested class ended (see classify)
 	scStringTail
+	scTag      // the marks of an HTML tag: grey in an answer, the text's colour in a diff
+	scPlain    // no colour, where a parameter list would give one (a PHP variable)
 	scFuncRest // C++: the text of a parameter list after its first class: a function's colour in an answer
 	scDocTag   // the marks and tags of a documentation comment: a comment's colour in an answer, the text's in a diff
 )
@@ -77,6 +79,7 @@ type scopePiece struct {
 // after it is the parameter list.
 type scopeClassifier struct {
 	golang, js, json bool
+	yaml             bool
 	parenIn          bool // the parentheses belong to the parameter list (Go, Java, C)
 	cpp              bool
 	listNested       bool // a token with a class came in the parameter list
@@ -96,6 +99,7 @@ func newScopeClassifier(lexer string) *scopeClassifier {
 		json:    l == "json",
 		parenIn: l == "go" || l == "java" || l == "c" || l == "c++",
 		cpp:     l == "c++",
+		yaml:    l == "yaml",
 	}
 }
 
@@ -110,6 +114,9 @@ func (c *scopeClassifier) newline() {
 // token returns the pieces of one token with their classes.
 func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 	sc := c.classify(t, v)
+	if v == "\x00" {
+		v = "" // a refiner's mark: the end of a one-token interpolation
+	}
 	// Claude Code's renderer of an answer's code block draws the rest of
 	// a scope, after a nested scope ended, in the colour of the scope
 	// around it (2.1.358, live): the text of a string after an
@@ -126,10 +133,10 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 			c.substNested = false
 		}
 	case sc == scString && c.afterSubst:
-		sc, c.afterSubst = scStringTail, false
+		sc = scStringTail // and what follows of the string
 	case strings.TrimSpace(v) != "":
 		c.afterSubst = false
-		if c.inSubst && sc != scNone {
+		if c.inSubst && sc != scNone && sc != scPlain {
 			c.substNested = true
 		}
 	}
@@ -261,7 +268,7 @@ func (c *scopeClassifier) classify(t chroma.TokenType, v string) hlScope {
 	case t == chroma.NameClass:
 		return scTitleClass
 	case t == chroma.NameTag:
-		if c.json {
+		if c.json || c.yaml {
 			return scAttr
 		}
 		return scName
@@ -299,7 +306,7 @@ func scopeSpec(sc hlScope, th *theme.Theme) theme.Spec {
 		return th.Spec(theme.CodeFunction)
 	case scComment, scDocTag:
 		return th.Spec(theme.CodeComment)
-	case scMeta:
+	case scMeta, scTag:
 		if th.NoColor {
 			return theme.Spec{}
 		}

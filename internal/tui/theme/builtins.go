@@ -271,7 +271,12 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[DiffAddedWord] = Spec{}
 	s[DiffRemovedMarker] = Spec{FG: ansi.BrightRed}
 	s[DiffRemovedWord] = Spec{}
-	s[DiffContext] = Spec{Faint: true}
+	// An unchanged row's number is the text's colour, dim: white, black
+	// when light.
+	s[DiffContext] = Spec{FG: ansi.White, Faint: true}
+	if !dark {
+		s[DiffContext] = Spec{FG: ansi.Black, Faint: true}
+	}
 	// The user band in 16 colours (TERM=xterm, PuTTY, many SSH clients):
 	// bright black is the one grey both dark palettes draw distinct from
 	// the background; light terminals get white (light grey) with black.

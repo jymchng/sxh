@@ -159,9 +159,12 @@ func TestViewShowsThePreviewInTheHighlightedTheme(t *testing.T) {
 	}
 	// The preview uses the highlighted theme's colours, not the app's.
 	p.HandleAction(e, keymap.SelectNext, "") // light
-	light, _ := theme.Builtin("light")
-	added := light.Render(theme.DiffAddedBg, "x")
-	seq := added[:strings.Index(added, "x")]
+	// The added band of the light theme, with the gutter's colour: the
+	// rows are those of a diff in the conversation.
+	seq := "\x1b[38;5;22;48;5;194m 2 +"
+	if !strings.Contains(full, "\x1b[38;5;114;48;5;22m 2 +") || !strings.Contains(full, "\x1b[38;5;81mfunction") || !strings.Contains(full, "\x1b[38;5;231;48;5;28msxh") {
+		t.Errorf("the dark preview is not a diff in the syntax theme:\n%q", full)
+	}
 	if after := strings.Join(p.View(e, 100, 40), "\n"); !strings.Contains(after, seq) || strings.Contains(full, seq) {
 		t.Fatal("the preview did not switch to the highlighted theme")
 	}
