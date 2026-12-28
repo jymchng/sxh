@@ -93,34 +93,35 @@ func agents(s *[numTokens]Spec, idx ...uint8) {
 	}
 }
 
-// lightSpecs: the coloured words and gray text are Claude Code 2.1.351's
-// light theme (live, captures/cc-2.1.351/tui/theme-*: 2.1.348 darkened
-// them for contrast), as their nearest 256-colour indexes: inactive
-// rgb(95,95,95) 59, suggestion and permission rgb(76,76,238) 63, success
-// rgb(25,122,59) 29, error rgb(171,0,63) 125, warning and auto mode
-// rgb(128,76,0) 94, accept edits rgb(135,0,255) 93, plan mode
-// rgb(0,76,76) 23, the "!" border rgb(225,0,128) 162.
+// lightSpecs: the coloured words and gray text are Claude Code 2.1.358's
+// light theme as it draws them on a 256-colour terminal (live,
+// captures/cc-2.1.358/colours; the RGB values are in truecolor.go):
+// inactive 240, suggestion and permission 63, success 29, error 125,
+// warning and auto mode 130, accept edits 129, plan mode 23, the "!"
+// border 163, dashed rules 248, the assistant's bullet 16. These are
+// chalk's indexes (Ansi256), not the nearest palette colours: accept
+// edits is rgb(135,0,255), index 93 exactly, and is drawn as 129.
 func lightSpecs() [numTokens]Spec {
 	var s [numTokens]Spec
 	s[Accent] = Spec{FG: c(136)}
 	s[AccentShimmer] = Spec{FG: c(172)}
 	s[Text] = Spec{}
-	s[TextStrong] = Spec{FG: c(235)}
+	s[TextStrong] = Spec{FG: c(16)}
 	// Claude Code 2.1.358 on a 256-colour terminal (live): grey text
 	// 240, the prompt's rules 245.
 	s[Subtle] = Spec{FG: c(240)}
 	s[Rule] = Spec{FG: c(245)}
-	s[RuleDashed] = Spec{FG: c(251)}
+	s[RuleDashed] = Spec{FG: c(248)}
 	s[Suggestion] = Spec{FG: c(63)}
 	s[Link] = Spec{FG: c(26), Underline: true}
 	s[Success] = Spec{FG: c(29)}
 	s[Error] = Spec{FG: c(125)}
-	s[Warning] = Spec{FG: c(94)}
-	s[ModeAuto] = Spec{FG: c(94)}
-	s[ModeAcceptEdits] = Spec{FG: c(93)}
+	s[Warning] = Spec{FG: c(130)}
+	s[ModeAuto] = Spec{FG: c(130)}
+	s[ModeAcceptEdits] = Spec{FG: c(129)}
 	s[ModePlan] = Spec{FG: c(23)}
 	s[ModeManual] = Spec{FG: c(240)}
-	s[ShellBorder] = Spec{FG: c(162)}
+	s[ShellBorder] = Spec{FG: c(163)}
 	s[DiffAddedBg] = Spec{BG: c(194)}
 	s[DiffAddedMarker] = Spec{FG: c(22)} // Claude Code 2.1.358, live: 22 on 194, 124 on 224
 	s[DiffAddedWord] = Spec{BG: c(157)}
@@ -129,7 +130,8 @@ func lightSpecs() [numTokens]Spec {
 	s[DiffRemovedWord] = Spec{BG: c(224)}
 	s[DiffContext] = Spec{Faint: true}
 	s[UserMessageBg] = Spec{FG: c(237), BG: c(255)}
-	s[BashMessageBg] = Spec{FG: c(237), BG: c(255)}
+	// Claude Code's "!" band is rgb(250,245,250), drawn as 231.
+	s[BashMessageBg] = Spec{FG: c(237), BG: c(231)}
 	// Claude Code: rgb(37,99,235) and rgb(215,119,87).
 	s[BriefLabelYou] = Spec{FG: c(27)}
 	s[Background] = Spec{FG: c(30)}
@@ -138,7 +140,7 @@ func lightSpecs() [numTokens]Spec {
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
-	s[Stall] = Spec{FG: c(160)}
+	s[Stall] = Spec{FG: c(125)} // the error colour, as in every theme (live 2.1.358)
 	s[ThinkRamp1] = Spec{FG: c(173)}
 	s[ThinkRamp2] = Spec{FG: c(172)}
 	s[ThinkRamp3] = Spec{FG: c(166)}
@@ -172,10 +174,11 @@ func ansiCode(s *[numTokens]Spec) {
 
 func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	if dark {
-		s[Success] = Spec{FG: c(39)}
-		s[Error] = Spec{FG: c(208)}
-		s[ShellBorder] = Spec{FG: c(208)}
-		s[Stall] = Spec{FG: c(208)}
+		// Claude Code 2.1.358 (live): success rgb(51,157,255) 75, error
+		// rgb(255,102,102) 210, which a stalled row fades to.
+		s[Success] = Spec{FG: c(75)}
+		s[Error] = Spec{FG: c(210)}
+		s[Stall] = Spec{FG: c(210)}
 		s[DiffAddedBg] = Spec{BG: c(17)} // Claude Code 2.1.358, live: 74 on 17, word 24; removed as dark
 		s[DiffAddedMarker] = Spec{FG: c(74)}
 		s[DiffAddedWord] = Spec{BG: c(24)}
@@ -187,27 +190,28 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 		// rgb(178,102,255), rgb(255,178,102), rgb(255,153,204),
 		// rgb(102,204,204).
 		agents(&s, 203, 75, 83, 227, 135, 215, 212, 80)
-		// Claude Code 2.1.351 (live): auto mode and warnings
-		// rgb(255,204,0), plan mode rgb(102,153,153), the "!" border
-		// rgb(51,153,255).
+		// Claude Code 2.1.358 (live): auto mode and warnings
+		// rgb(255,204,0) 220, plan mode rgb(102,153,153) 109, the "!"
+		// border rgb(60,157,255) 75.
 		s[Warning] = Spec{FG: c(220)}
 		s[ModeAuto] = Spec{FG: c(220)}
-		s[ModePlan] = Spec{FG: c(66)}
-		s[ShellBorder] = Spec{FG: c(69)}
+		s[ModePlan] = Spec{FG: c(109)}
+		s[ShellBorder] = Spec{FG: c(75)}
 		return s
 	}
-	// Claude Code 2.1.351's light colorblind-friendly theme (live):
-	// success rgb(0,25,128) 18, suggestion rgb(25,76,248) 27, error
-	// rgb(133,0,0) 88, warning and auto mode rgb(178,76,0) 130, plan mode
-	// rgb(45,76,90) 23, the "!" border rgb(0,25,180) 19.
-	s[Success] = Spec{FG: c(18)}
+	// Claude Code 2.1.358's light colorblind-friendly theme on a
+	// 256-colour terminal (live): success rgb(0,25,128) 19, suggestion
+	// rgb(25,76,248) 27, error rgb(133,0,0) 124, warning and auto mode
+	// rgb(178,76,0) 130, plan mode rgb(45,76,90) 60, the "!" border
+	// rgb(0,25,180) 20.
+	s[Success] = Spec{FG: c(19)}
 	s[Suggestion] = Spec{FG: c(27)}
-	s[Error] = Spec{FG: c(88)}
+	s[Error] = Spec{FG: c(124)}
 	s[Warning] = Spec{FG: c(130)}
 	s[ModeAuto] = Spec{FG: c(130)}
-	s[ModePlan] = Spec{FG: c(23)}
-	s[ShellBorder] = Spec{FG: c(19)}
-	s[Stall] = Spec{FG: c(166)}
+	s[ModePlan] = Spec{FG: c(60)}
+	s[ShellBorder] = Spec{FG: c(20)}
+	s[Stall] = Spec{FG: c(124)}
 	s[DiffAddedBg] = Spec{BG: c(195)} // Claude Code 2.1.358, live: 24 on 195, word 153; removed as light
 	s[DiffAddedMarker] = Spec{FG: c(24)}
 	s[DiffAddedWord] = Spec{BG: c(153)}
@@ -221,24 +225,48 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	return s
 }
 
+// ansi16Specs are the themes of the 16 ANSI colours, as Claude Code
+// 2.1.358 draws its dark-ansi and light-ansi themes (live, the same on
+// 256-colour and 24-bit terminals; captures/cc-2.1.358/colours). Dark:
+// grey text is white and dim, rules white, the assistant's bullet and a
+// prompt's text bright white, the coloured words the bright colours
+// (suggestion 94, success 92, error 91, warning and auto mode 93, accept
+// edits and the "!" border 95, plan mode 96). Light: grey text bright
+// black, rules white and dashed rules bright black, the bullet black,
+// the coloured words the plain colours (34, 32, 31, 33, 35, 36).
 func ansi16Specs(dark bool) [numTokens]Spec {
 	var s [numTokens]Spec
 	s[Accent] = Spec{FG: ansi.Yellow}
 	s[AccentShimmer] = Spec{FG: ansi.Yellow}
-	s[TextStrong] = Spec{Bold: true}
-	s[Subtle] = Spec{FG: ansi.BrightBlack}
-	s[Rule] = Spec{FG: ansi.BrightBlack}
-	s[RuleDashed] = Spec{FG: ansi.BrightBlack, Faint: true}
+	s[TextStrong] = Spec{FG: ansi.BrightWhite}
+	s[Subtle] = Spec{FG: ansi.White, Faint: true}
+	s[Rule] = Spec{FG: ansi.White}
+	s[RuleDashed] = Spec{FG: ansi.White}
 	s[Suggestion] = Spec{FG: ansi.BrightBlue}
 	s[Link] = Spec{FG: ansi.BrightBlue, Underline: true}
-	s[Success] = Spec{FG: ansi.Green}
-	s[Error] = Spec{FG: ansi.Red}
-	s[Warning] = Spec{FG: ansi.Yellow}
-	s[ModeAuto] = Spec{FG: ansi.Yellow}
-	s[ModeAcceptEdits] = Spec{FG: ansi.Magenta}
-	s[ModePlan] = Spec{FG: ansi.Cyan}
-	s[ModeManual] = Spec{FG: ansi.BrightBlack}
-	s[ShellBorder] = Spec{FG: ansi.Red}
+	s[Success] = Spec{FG: ansi.BrightGreen}
+	s[Error] = Spec{FG: ansi.BrightRed}
+	s[Warning] = Spec{FG: ansi.BrightYellow}
+	s[ModeAuto] = Spec{FG: ansi.BrightYellow}
+	s[ModeAcceptEdits] = Spec{FG: ansi.BrightMagenta}
+	s[ModePlan] = Spec{FG: ansi.BrightCyan}
+	s[ModeManual] = Spec{FG: ansi.White}
+	s[ShellBorder] = Spec{FG: ansi.BrightMagenta}
+	if !dark {
+		s[TextStrong] = Spec{FG: ansi.Black}
+		s[Subtle] = Spec{FG: ansi.BrightBlack}
+		s[RuleDashed] = Spec{FG: ansi.BrightBlack}
+		s[Suggestion] = Spec{FG: ansi.Blue}
+		s[Link] = Spec{FG: ansi.Blue, Underline: true}
+		s[Success] = Spec{FG: ansi.Green}
+		s[Error] = Spec{FG: ansi.Red}
+		s[Warning] = Spec{FG: ansi.Yellow}
+		s[ModeAuto] = Spec{FG: ansi.Yellow}
+		s[ModeAcceptEdits] = Spec{FG: ansi.Magenta}
+		s[ModePlan] = Spec{FG: ansi.Cyan}
+		s[ModeManual] = Spec{FG: ansi.BrightBlack}
+		s[ShellBorder] = Spec{FG: ansi.Magenta}
+	}
 	s[DiffAddedMarker] = Spec{FG: ansi.BrightGreen} // Claude Code 2.1.358, live: 92 and 91, no band, no word emphasis
 	s[DiffAddedWord] = Spec{}
 	s[DiffRemovedMarker] = Spec{FG: ansi.BrightRed}
@@ -247,11 +275,11 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	// The user band in 16 colours (TERM=xterm, PuTTY, many SSH clients):
 	// bright black is the one grey both dark palettes draw distinct from
 	// the background; light terminals get white (light grey) with black.
-	// Plain white text (not bright white) keeps the band soft.
-	s[UserMessageBg] = Spec{FG: ansi.White, BG: ansi.BrightBlack}
+	// The text is bright white, as Claude Code's.
+	s[UserMessageBg] = Spec{FG: ansi.BrightWhite, BG: ansi.BrightBlack}
 	// Claude Code draws the "!" band on ANSI black (bright white when
 	// light).
-	s[BashMessageBg] = Spec{FG: ansi.White, BG: ansi.Black}
+	s[BashMessageBg] = Spec{FG: ansi.BrightWhite, BG: ansi.Black}
 	s[BriefLabelYou] = Spec{FG: ansi.BrightWhite}
 	s[Background] = Spec{FG: ansi.BrightCyan}
 	s[DiffPanelBg] = Spec{BG: ansi.Black}
@@ -266,7 +294,7 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	}
 	s[SelectionBg] = Spec{Reverse: true}
 	s[SearchCurrent] = Spec{Reverse: true, Bold: true}
-	s[Stall] = Spec{FG: ansi.Red}
+	s[Stall] = s[Error] // the error colour, as in every theme
 	// No colour animation in ANSI-16: the ramp goes accent → yellow →
 	// yellow bold, the pulse stays subtle.
 	s[ThinkRamp1] = Spec{FG: ansi.Yellow}

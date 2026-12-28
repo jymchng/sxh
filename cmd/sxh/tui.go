@@ -501,6 +501,9 @@ func launch(o *options) int {
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
+	// Where Claude Code draws 24-bit colour the themes carry its RGB
+	// values, and the renderer passes them through (OWN-122).
+	theme.UseTrueColor(tcaps.TrueColor)
 	if n := screenReaderNotice(pv, o.linear || tc.ScreenReader || tcaps.Linear, config.UserSettingsPath()); n != "" {
 		fmt.Fprintln(os.Stderr, n)
 	}
@@ -842,7 +845,7 @@ func launch(o *options) int {
 			return th
 		}
 		name, ok, cerr := app.RunThemeChooser(ctx, app.ThemeChooserOptions{Term: tcaps, Current: "auto", Resolve: resolve,
-			Version: version.String(), NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv})
+			Version: version.String(), NoSyntax: ts.noSyntax, SyntaxEnv: ts.syntaxEnv}, colorOptions(tcaps)...)
 		if cerr != nil || !ok {
 			return exitOK
 		}
@@ -998,7 +1001,7 @@ func launch(o *options) int {
 			r := cli.AutoUpdate(ctx)
 			return app.UpdateResult{Status: r.Status, Version: r.Version}
 		},
-	}, tea.WithContext(context.Background()))
+	}, append(colorOptions(tcaps), tea.WithContext(context.Background()))...)
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
 		return exitError

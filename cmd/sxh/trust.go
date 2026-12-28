@@ -46,7 +46,7 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		fmt.Fprintf(stderr, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
 	}
-	trusted, err := app.RunTrust(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info)
+	trusted, err := app.RunTrust(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info, colorOptions(tcaps)...)
 	if err != nil {
 		fmt.Fprintln(stderr, "sxh: trust prompt:", err)
 		return false, exitError

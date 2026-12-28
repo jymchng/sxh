@@ -78,17 +78,54 @@ var (
 		scopes: withScope(scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)), scVarLang, ix(25)),
 	}
 	// The light daltonized theme's added band takes 24 and 240 where
-	// the others have 25 and 241.
+	// the others have 25 and 241, and 54 for a title.
 	diffLightDaltonized = &diffPalette{
 		fg:     ix(236),
 		scopes: diffLight.scopes,
-		added:  withScope(scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(61), ix(24), ix(240)), scVarLang, ix(24)),
+		added:  withScope(scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(54), ix(24), ix(240)), scVarLang, ix(24)),
 	}
 	// The text of an ANSI theme's diff is white (black when light).
 	diffANSI      = &diffPalette{fg: ansi.White, scopes: ansiScopes, dimRemoved: true}
 	diffANSILight = &diffPalette{fg: ansi.Black, scopes: ansiScopes, dimRemoved: true}
 	diffPlain     = &diffPalette{}
 )
+
+// The same syntax themes on a 24-bit terminal (Claude Code 2.1.358 with
+// COLORTERM=truecolor, live: captures/cc-2.1.358/colours). They are not
+// the 256-colour tables' RGB values, nor do those tables follow from
+// these by the palette rule of the theme tokens: the highlighter keeps
+// two tables of its own. A changed word keeps its syntax colour here.
+var (
+	// Monokai Extended: text rgb(248,248,242), keyword rgb(250,70,135),
+	// storage rgb(102,217,239), built-in, type and title
+	// rgb(166,226,46), literal and number rgb(190,132,255), string
+	// rgb(230,219,116), params rgb(253,151,31), comment
+	// rgb(153,149,128); on the added band keyword rgb(255,125,170),
+	// number rgb(200,150,255), comment rgb(175,170,145).
+	diffDarkRGB = &diffPalette{
+		fg:     rgbc(248, 248, 242),
+		scopes: scopeColors(rgbc(250, 70, 135), rgbc(102, 217, 239), rgbc(166, 226, 46), rgbc(190, 132, 255), rgbc(230, 219, 116), rgbc(166, 226, 46), rgbc(253, 151, 31), rgbc(153, 149, 128)),
+		added:  scopeColors(rgbc(255, 125, 170), rgbc(102, 217, 239), rgbc(166, 226, 46), rgbc(200, 150, 255), rgbc(230, 219, 116), rgbc(166, 226, 46), rgbc(253, 151, 31), rgbc(175, 170, 145)),
+	}
+	// GitHub: text rgb(51,51,51), keyword and storage rgb(167,29,93),
+	// built-in, type, literal, number and params rgb(0,114,158), string
+	// rgb(24,45,145), title rgb(114,93,163), comment rgb(101,103,101).
+	diffLightRGB = &diffPalette{
+		fg:     rgbc(51, 51, 51),
+		scopes: withScope(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 114, 158), rgbc(0, 114, 158), rgbc(24, 45, 145), rgbc(114, 93, 163), rgbc(0, 114, 158), rgbc(101, 103, 101)), scVarLang, rgbc(0, 114, 158)),
+	}
+	// The light daltonized theme's added band: rgb(0,98,120),
+	// rgb(110,40,140) for a title and rgb(90,92,90) for a comment.
+	diffLightDaltonizedRGB = &diffPalette{
+		fg:     rgbc(51, 51, 51),
+		scopes: diffLightRGB.scopes,
+		added:  withScope(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 98, 120), rgbc(0, 98, 120), rgbc(24, 45, 145), rgbc(110, 40, 140), rgbc(0, 98, 120), rgbc(90, 92, 90)), scVarLang, rgbc(0, 98, 120)),
+	}
+)
+
+func rgbc(r, g, b uint8) ansi.Color {
+	return ansi.TrueColor(uint32(r)<<16 | uint32(g)<<8 | uint32(b))
+}
 
 // The ANSI themes: keyword bright magenta, storage, built-in and type
 // bright cyan, literal and number bright blue, string bright green,
@@ -110,10 +147,16 @@ func diffPaletteFor(th *theme.Theme) *diffPalette {
 		return diffANSI
 	case th.ANSI16:
 		return diffANSILight
+	case th.Dark && th.TrueColor:
+		return diffDarkRGB
 	case th.Dark:
 		return diffDark
+	case strings.Contains(th.Name, "daltonized") && th.TrueColor:
+		return diffLightDaltonizedRGB
 	case strings.Contains(th.Name, "daltonized"):
 		return diffLightDaltonized
+	case th.TrueColor:
+		return diffLightRGB
 	}
 	return diffLight
 }
