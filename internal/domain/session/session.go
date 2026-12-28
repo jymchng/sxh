@@ -141,6 +141,10 @@ const (
 	// interrupt (Esc) leaves it in the state it had (feature
 	// overview_working).
 	MetaStoppedTurn = "stopped_turn"
+	// MetaEndedByModel is when the model ended the conversation with
+	// EndConversation (RFC 3339): no request is sent for the session
+	// after it (application/endconversation.go).
+	MetaEndedByModel = "ended_by_model"
 )
 
 // Named reports whether the session's name is a real one: set by the

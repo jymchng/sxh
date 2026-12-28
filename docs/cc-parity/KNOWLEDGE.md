@@ -53,6 +53,18 @@ and explains how to research Claude Code again.
   files' sections "Changed in 2.1.354".
 - **2.1.354 to 2.1.355** (OWN-109, 2026-12-22): no change found for sxh:
   [diff-2.1.354-2.1.355.md](diff-2.1.354-2.1.355.md).
+- **2.1.355 to 2.1.358, and server flags** (OWN-122, 2026-12-28): the
+  three releases add a block on known malware sources (a server list:
+  not applicable to sxh) and little else. New: what 2.1.358 does when a
+  real account's server flags are on, measured by seeding them into an
+  isolated run (about twenty flags with an effect; eight behaviours built in sxh
+  behind `SXH_` switches, among them `EndConversation` and the
+  `/notifications` panel; no notification entry could be captured):
+  [diff-2.1.355-2.1.358.md](diff-2.1.355-2.1.358.md), captures under
+  [captures/cc-2.1.358/flags/](captures/cc-2.1.358/flags/NOTES.md) and
+  [captures/cc-2.1.358/malware-block/](captures/cc-2.1.358/malware-block/NOTES.md);
+  the facts are in the area files' sections "Changed in / checked on
+  2.1.358 (OWN-122)" (17, 07, 08, 04).
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.

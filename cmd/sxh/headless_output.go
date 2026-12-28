@@ -195,6 +195,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
 		res.StopReason = &stop
+		if res.APIErrorKind == "conversation_ended" {
+			// The model ended this conversation with EndConversation:
+			// Claude Code 2.1.358 (live, captures/cc-2.1.358/flags/
+			// end-conversation.txt) sends no request and exits 1.
+			res.Terminal, res.Errors = "conversation_ended", nil
+		}
 		if res.APIErrorKind == "prompt_too_long" {
 			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
 			// terminal_reason prompt_too_long; api_error is on the
@@ -224,7 +230,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// Interrupted before any content arrived: no timing (probe3).
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
-	if res.Terminal == "api_error" || ref != nil {
+	if res.Terminal == "api_error" || res.Terminal == "conversation_ended" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
@@ -583,7 +589,7 @@ func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.Raw
 	if class := t.Metadata["error_class"]; class != "" {
 		msg["error"] = class // Claude Code's own class of the error
 	}
-	if kind := t.Metadata["error_api"]; kind == "request_forbidden" || kind == "request_too_large" {
+	if kind := t.Metadata["error_api"]; kind == "request_forbidden" || kind == "request_too_large" || kind == "conversation_ended" {
 		msg["api_error"] = kind
 	}
 	if p := serverMessage(st, text); p != nil {

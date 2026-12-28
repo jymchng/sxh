@@ -3,10 +3,12 @@ package app
 import (
 	tea "charm.land/bubbletea/v2"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -274,5 +276,62 @@ func TestTypedModelCacheMissConfirm(t *testing.T) {
 	h.command("/model claude-opus-5-5")
 	if ch := configureChanges(t, h.link); ch["model"] != "claude-opus-5-5" {
 		t.Fatalf("cold cache asked: %v", ch)
+	}
+}
+
+// TestHeaderNamesEffortSwitch: with SXH_HEADER_EFFORT (Claude Code's
+// tengu_eager_garden) the header names the level in use although none is
+// set, the start shows no effort notice, and a change shows it as before
+// (docs/cc-parity/captures/cc-2.1.358/flags/header-effort.txt).
+func TestHeaderNamesEffortSwitch(t *testing.T) {
+	head := func(f *fixture) string {
+		return strings.Join(strings.Split(f.screen(), "\n")[:3], "\n")
+	}
+	// Off: the notice at the start, no effort words in the header.
+	t.Setenv(envHeaderEffort, "")
+	f := modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "● high · /effort" || strings.Contains(head(f), "effort") {
+		t.Fatalf("switch off: notice %q, header:\n%s", got, head(f))
+	}
+	t.Setenv(envHeaderEffort, "1")
+	f = modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "" {
+		t.Fatalf("start notice %q, want none", got)
+	}
+	if !strings.Contains(head(f), " with high effort · API Usage Billing") {
+		t.Fatalf("header does not name the level in use:\n%s", head(f))
+	}
+	f.effortChanged("medium")
+	f.advance(0)
+	if got := f.toastText(); got != "◐ medium · /effort" {
+		t.Fatalf("change notice %q", got)
+	}
+	if !strings.Contains(head(f), " with medium effort · API Usage Billing") {
+		t.Fatalf("header after the change:\n%s", head(f))
+	}
+}
+
+// TestHelpEffortKeysHintSwitch: the ? panel lists "shift+↑/↓ to change
+// effort" only with SXH_HELP_EFFORT_KEYS (Claude Code's
+// tengu_velvety_kay), between "to cycle modes" and "to see full
+// transcript" as there.
+func TestHelpEffortKeysHintSwitch(t *testing.T) {
+	const hint = "shift+↑/↓ to change effort"
+	entries := func() []string {
+		f := newFixtureWith(t, fixtureOpts{})
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		return dialogs.ShortcutEntries(f.m.env())
+	}
+	t.Setenv(envHelpEffortKeys, "")
+	if es := entries(); slices.ContainsFunc(es, func(e string) bool { return strings.Contains(e, "to change effort") }) {
+		t.Fatalf("hint listed without the switch: %q", es)
+	}
+	t.Setenv(envHelpEffortKeys, "1")
+	es := entries()
+	i := slices.Index(es, hint)
+	if i < 1 || i+1 >= len(es) || !strings.HasSuffix(es[i-1], "to cycle modes") || !strings.HasSuffix(es[i+1], "to see full transcript") {
+		t.Fatalf("hint at %d of %q", i, es)
 	}
 }

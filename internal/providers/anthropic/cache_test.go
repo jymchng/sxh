@@ -565,3 +565,66 @@ func TestGlobalScope(t *testing.T) {
 		}
 	}
 }
+
+// TestCachePinSwitch: one message breakpoint by default, as Claude Code
+// 2.1.358 without flags; with the switch (Claude Code's tengu_basalt_spur)
+// the message before the last is marked as well: the last assistant
+// message's last block, as in Claude Code's requests with the flag
+// (docs/cc-parity/captures/cc-2.1.358/flags/cache-pin.txt).
+func TestCachePinSwitch(t *testing.T) {
+	build := func() []anthropicMessage {
+		return []anthropicMessage{
+			{Role: "user", Content: []block{{Type: "text", Text: "go"}}},
+			{Role: "assistant", Content: []block{{Type: "text", Text: "I look."}, {Type: "tool_use", ID: "t1", Name: "Read"}}},
+			{Role: "user", Content: []block{{Type: "tool_result", ToolUseID: "t1"}, {Type: "text", Text: "note"}}},
+		}
+	}
+	marks := func(msgs []anthropicMessage) string {
+		var out []string
+		for i, m := range msgs {
+			for j, b := range m.Content {
+				if b.CacheControl != nil {
+					out = append(out, fmt.Sprintf("%d.%d", i, j))
+				}
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	t.Setenv(EnvCachePin, "")
+	msgs := build()
+	stampMessages(msgs, providers.PromptCache{On: true}, nil)
+	if got := marks(msgs); got != "2.1" {
+		t.Fatalf("default marks = %q, want 2.1", got)
+	}
+	t.Setenv(EnvCachePin, "1")
+	msgs = build()
+	stampMessages(msgs, providers.PromptCache{On: true}, nil)
+	if got := marks(msgs); got != "1.1 2.1" {
+		t.Fatalf("pinned marks = %q, want 1.1 2.1", got)
+	}
+	// A request that must not write the cache keeps one mark.
+	msgs = build()
+	stampMessages(msgs, providers.PromptCache{On: true, SkipWrite: true}, nil)
+	if got := marks(msgs); got != "1.1" {
+		t.Fatalf("skip-write marks = %q, want 1.1", got)
+	}
+}
+
+// The Edit call kept in the history gets "replace_all": false as Claude
+// Code adds it; with SXH_REPLAY_INPUT_AS_SENT (Claude Code's server flag
+// tengu_humble_hammock, 2.1.358) the input stays as the model sent it.
+func TestReplayInputAsSentSwitch(t *testing.T) {
+	in := json.RawMessage(`{"file_path":"/a","old_string":"x","new_string":"y"}`)
+	t.Setenv(EnvReplayAsSent, "")
+	if got := string(replayInput("Edit", in)); !strings.Contains(got, `"replace_all":false`) {
+		t.Errorf("default: %s", got)
+	}
+	t.Setenv(EnvReplayAsSent, "1")
+	if got := string(replayInput("Edit", in)); got != string(in) {
+		t.Errorf("switch on: %s, want the input as sent", got)
+	}
+	// An input that is no object keeps Claude Code's wrapper either way.
+	if got := string(replayInput("Edit", json.RawMessage(`"oops"`))); !strings.Contains(got, "__unparsedToolInput") {
+		t.Errorf("unparsed input: %s", got)
+	}
+}

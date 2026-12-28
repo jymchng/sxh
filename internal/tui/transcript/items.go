@@ -1100,6 +1100,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// words it.
 			// Claude Code 2.1.339 adds no summary row: the error hangs
 			// under the prompt (the block has no gap before it).
+			if conversationEnded(t) {
+				return fitLines(endedBoxRows(msg, c), c.W)
+			}
 			return fitLines(apiErrorRows(msg, c), c.W)
 		} else if msg := strings.TrimSpace(t.Error); msg != "" {
 			out = append(out, failureRows(msg, c)...)

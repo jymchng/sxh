@@ -244,3 +244,39 @@ func TestHeadlessJSONAgainstDaemon(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 }
+
+// A prompt to a conversation the model ended with EndConversation: the
+// result Claude Code 2.1.358 writes (live, captures/cc-2.1.358/flags/
+// end-conversation.txt): subtype success, is_error, terminal_reason and
+// api_error conversation_ended, the notice as the result, exit code 1.
+func TestHeadlessConversationEnded(t *testing.T) {
+	const notice = "Claude ended this conversation. Start a new session (or /clear) to continue."
+	code, out := runHeadlessFormat(t, formatJSON, func(f *daemonlink.FakeLink) {
+		started := turnEvent(f, "turn.started", state.TurnRunning)
+		failed := turnEvent(f, "turn.completed", state.TurnFailed)
+		failed.Turn.Error = notice
+		failed.Turn.ErrorMessage = notice
+		failed.Turn.Metadata = map[string]string{"error_api": "conversation_ended", "error_class": "invalid_request"}
+		f.Emit(started, failed)
+	})
+	for _, want := range []string{`"subtype":"success"`, `"is_error":true`, `"terminal_reason":"conversation_ended"`, `"api_error_status":null`,
+		`"api_error":"conversation_ended"`, `"result":"` + notice + `"`, `"stop_reason":"stop_sequence"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("result lacks %s: %s", want, out)
+		}
+	}
+	for _, absent := range []string{`"errors"`, `"ttft_ms"`, `"time_to_request_ms"`} {
+		if strings.Contains(out, absent) {
+			t.Errorf("result has %s: %s", absent, out)
+		}
+	}
+	if code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	// The stream's assistant message: error invalid_request, api_error
+	// conversation_ended.
+	m := headlessRun{sid: "ses-1"}.apiErrorMessage(&state.Turn{ID: "t1", Metadata: map[string]string{"error_api": "conversation_ended", "error_class": "invalid_request"}}, notice, nil, "")
+	if m["error"] != "invalid_request" || m["api_error"] != "conversation_ended" || m["api_error_params"] != nil {
+		t.Errorf("assistant message: error %v api_error %v params %v", m["error"], m["api_error"], m["api_error_params"])
+	}
+}

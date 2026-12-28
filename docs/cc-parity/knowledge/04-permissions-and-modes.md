@@ -587,3 +587,9 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 
 - 2.1.354: dontAsk mode refuses a Skill call that would ask with `Execute skill: …` and the rule that allows it, `The user can add the allow rule Skill(…)`.<br>live: [zskd](../captures/cc-2.1.354/told/zskd.txt)<br>sxh: matching (internal/permissions/skill.go; `TestTold` skill-dont-ask)
 - 2.1.354: with the plan mode notice a -p run and a subagent get other sentences than the terminal.<br>live: [zpa](../captures/cc-2.1.354/told/zpa.txt), [xsub](../captures/cc-2.1.354/told/xsub.txt)<br>sxh: matching (`TestTold` mode-changes)
+
+## Changed in / checked on 2.1.358 (OWN-122)
+
+- 2.1.358's one changelog item: on Windows, auto mode checks an `rm` in Git Bash whose target is not written out.<br>source: changelog; [diff-2.1.355-2.1.358.md](../diff-2.1.355-2.1.358.md) §1<br>sxh: not applicable (no Windows build)
+- `safeguards[].classifier_context.artifact_consent_holdback` is true under the server flag `tengu_umber_sluice` (false without it); nothing else of the auto mode request changes with the account's flags.<br>source: [captures/cc-2.1.358/flags/terminal.diff](../captures/cc-2.1.358/flags/terminal.diff)<br>sxh: not applicable (the field is sent false)
+- A terminal run behind a custom base URL shows, at the first auto mode check, a dialog "We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible because your requests go through <host>, which isn't compatible with this update. … These classifier requests will end by February 16, 2027. …" ("enter to continue · esc to cancel"), with and without flags.<br>source: seen in the nine-round terminal runs of 2026-12-28; captured earlier in [captures/permission-modes/claude-code/dialog-gateway-classifier.ansi](../captures/permission-modes/claude-code/dialog-gateway-classifier.ansi)<br>sxh: as recorded with that capture; not compared again here

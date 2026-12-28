@@ -415,6 +415,11 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 		if !resume {
 			s.withdrawRefused(jobCtx, sess, tr, initial.Model)
 		}
+		if s.conversationEnded(jobCtx, sessID) {
+			// The model ended this conversation: no request is sent.
+			s.reportTurnEnd(jobCtx, sessID, tr.ID, "", errConversationEnded)
+			return nil
+		}
 		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
 			SessionID:     sessID,
 			TurnID:        tr.ID,
@@ -425,6 +430,9 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 			Resume:        resume,
 			ResumePrompt:  resumePrompt,
 		})
+		if runErr == nil && s.conversationEnded(jobCtx, sessID) {
+			runErr = errConversationEnded // EndConversation's second call
+		}
 		s.reportTurnEnd(jobCtx, sessID, tr.ID, final, runErr)
 		return nil
 	}
@@ -502,6 +510,9 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 		}
 		if m, ok := providers.DescribeAPIErrorFor(runErr, s.modelDisplay); ok {
 			apiErr = &m
+		}
+		if errors.Is(runErr, errConversationEnded) {
+			apiErr, errMsg, code, retryable = conversationEndedMessage(), TextConversationEnded, APIErrorConversationEnded, false
 		}
 		result = ""
 	}

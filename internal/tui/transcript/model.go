@@ -304,6 +304,13 @@ func hiddenToolCall(s *state.Session, it *state.Item, detailed bool) bool {
 	if r.BriefHidden && !detailed && r.BriefShow != nil && s != nil && r.BriefShow(s, it) {
 		return false
 	}
+	if r.Hidden && s != nil && noSuchTool(inspectTool(s, it)) {
+		// The session does not offer the tool: Claude Code draws the
+		// error of such a call whatever the tool (2.1.358, live:
+		// EndConversation without its flag, two "⎿  Error: No such tool
+		// available: EndConversation. …" rows).
+		return false
+	}
 	return r.Hidden || r.BriefHidden && !detailed
 }
 
@@ -727,7 +734,7 @@ func (m *Model) apiErrorSummary(i int) bool {
 		return false
 	}
 	t := m.s.Turn(b.turnID)
-	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != ""
+	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != "" && !conversationEnded(t)
 }
 
 // slot is the height of block i including the blank rows before it.

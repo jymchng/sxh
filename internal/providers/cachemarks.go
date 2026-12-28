@@ -3,6 +3,8 @@ package providers
 import (
 	"net/url"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Breakpoint placement shared by the adapters that send explicit cache
@@ -57,14 +59,22 @@ func MessageBreakpoints(slots []CacheSlot, skipWrite, pin, canMarkSystem bool) [
 	return out
 }
 
+// EnvCachePinPrevious turns on the second message breakpoint, on the
+// message before the last (Claude Code: the server flag
+// tengu_basalt_spur, off in the binary;
+// docs/cc-parity/diff-2.1.355-2.1.358.md).
+const EnvCachePinPrevious = "SXH_CACHE_PIN_PREVIOUS"
+
 // RequestBreakpoints is MessageBreakpoints as a request's prompt cache
-// use asks for it: none with caching off; under NoBetas one, never on a
-// system message.
+// use asks for it: none with caching off; one message breakpoint, as
+// Claude Code since 2.1.339 (the Anthropic adapter's stampMessages), and
+// the second one, on the message before the last, only under
+// EnvCachePinPrevious; under NoBetas one, never on a system message.
 func RequestBreakpoints(slots []CacheSlot, cache PromptCache) []int {
 	if !cache.On {
 		return nil
 	}
-	return MessageBreakpoints(slots, cache.SkipWrite, !cache.NoBetas, !cache.NoBetas)
+	return MessageBreakpoints(slots, cache.SkipWrite, !cache.NoBetas && envx.Truthy(EnvCachePinPrevious), !cache.NoBetas)
 }
 
 // CachedSystemBlock is one block of the system prompt as an adapter with

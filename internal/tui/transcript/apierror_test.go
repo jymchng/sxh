@@ -112,3 +112,55 @@ func TestAPIErrorMessageReduced(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 }
+
+// A conversation the model ended with EndConversation: Claude Code
+// 2.1.358 draws its notice in a rounded box as wide as the transcript,
+// after a blank row, and nothing for the tool's calls (live,
+// captures/cc-2.1.358/flags/end-conversation.txt).
+func TestConversationEndedBox(t *testing.T) {
+	const notice = "Claude ended this conversation. Start a new session (or /clear) to continue."
+	m, f := finishedTurn(t)
+	f.durable("turn.failed", map[string]any{"turn_id": "T1", "status": state.TurnFailed, "error": notice,
+		"error_message": notice, "error_api": "conversation_ended", "error_class": "invalid_request"})
+	scr := screenText(m, f.s, 100, 30, opts())
+	want := "● Started.\n\n" +
+		"╭" + strings.Repeat("─", 98) + "╮\n" +
+		"│ " + notice + strings.Repeat(" ", 97-len(notice)) + "│\n" +
+		"╰" + strings.Repeat("─", 98) + "╯"
+	if !strings.Contains(scr, want) {
+		t.Errorf("screen:\n%s\nwant\n%s", scr, want)
+	}
+	for _, n := range []string{"∷", "⎿", "✻ Failed"} {
+		if strings.Contains(scr, n) {
+			t.Errorf("unexpected %q:\n%s", n, scr)
+		}
+	}
+	// Narrow: the notice wraps inside the box.
+	scr = screenText(m, f.s, 50, 30, opts())
+	for _, w := range []string{"│ Claude ended this conversation. Start a new    │", "│ session (or /clear) to continue.               │"} {
+		if !strings.Contains(scr, w) {
+			t.Errorf("missing %q:\n%s", w, scr)
+		}
+	}
+	if r, ok := LookupTool("EndConversation"); !ok || !r.Hidden {
+		t.Errorf("EndConversation's calls are drawn")
+	}
+}
+
+// A call to EndConversation in a session that does not offer it: its
+// error is drawn, as Claude Code 2.1.358 draws it without the flag.
+func TestEndConversationDisabledRow(t *testing.T) {
+	const out = "<tool_use_error>Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well as here.</tool_use_error>"
+	m, f := finishedTurn(t)
+	f.runTool("T1", "c9", "EndConversation", map[string]any{}, out, true)
+	scr := screenText(m, f.s, 120, 30, opts())
+	if !strings.Contains(scr, "  ⎿ \u00a0Error: No such tool available: EndConversation. EndConversation is disabled for this session, in subagents as well\n     as here.\n") || strings.Contains(scr, "tool_use_error") {
+		t.Errorf("screen:\n%s", scr)
+	}
+	// A call the session does offer draws nothing.
+	m, f = finishedTurn(t)
+	f.runTool("T1", "c9", "EndConversation", map[string]any{}, "Claude has ended this chat.", false)
+	if scr := screenText(m, f.s, 120, 30, opts()); strings.Contains(scr, "EndConversation") || strings.Contains(scr, "ended this chat") {
+		t.Errorf("a row for the call:\n%s", scr)
+	}
+}

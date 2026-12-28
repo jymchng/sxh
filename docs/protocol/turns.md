@@ -646,7 +646,12 @@ Claude Code 2.1.339 words it for every provider
   `unknown`), `error_api` (Claude Code's `apiError`:
   `prompt_too_long`, `request_too_large`, `request_timeout`,
   `no_response`, `usage_limit_reached` (then `error_resets_at` is the
-  time the plan's limit resets, Unix seconds), `network_edge_blocked`, `connection_failed`, …),
+  time the plan's limit resets, Unix seconds), `network_edge_blocked`, `connection_failed`, `conversation_ended`
+  (the model ended the conversation with `EndConversation`, offered
+  under `SXH_END_CONVERSATION=1`: no model call is made for this turn
+  or any later one of the session, whose metadata `ended_by_model`
+  holds the time; `error_code` is `conversation_ended` too; `/clear`
+  starts a session without the mark), …),
   `error_status` (the HTTP status), `error_request_id` (the server's
   request id), `error_details` (the raw error, where Claude Code
   keeps it as `errorDetails`: a prompt too long, a request too large)

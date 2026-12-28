@@ -132,6 +132,14 @@ Differences to fix:
 
 Fixed: 62f16b0d. All five points. Help/list words, `default` reset, system refusals and failures (`Couldn't switch model: <err>`), the session-only line and `Effort not supported for X`, no `↑/↓ to navigate`. The session-only state is tracked by the client.
 
+#### /notifications
+CC (2.1.358, only with the server flag `tengu_eager_garden`; without it "Unknown command: /notifications"):
+- "Show this session's notifications". Opens a panel: `Notifications` (bold), `No notifications`, `s to open settings · esc to close`. Arguments are ignored; nothing is recorded.
+- `s` opens Settings on the Config tab with the Local notifications row alone; Esc closes; Enter, arrows and letters do nothing; Ctrl+C shows `ctrl+c again to close`.
+- What it lists when there are notifications was not captured (captures/cc-2.1.358/flags/notifications.txt).
+
+sxh: built behind `SXH_HEADER_EFFORT=1` (cmd_notifications.go, TestNotificationsPanel); it lists none, and Ctrl+C does nothing (as on every sxh panel; Claude Code closes on the second press).
+
 #### /output-style
 CC (chunk at 39683019):
 - No arguments, or any of the help/list words (same sets as /model): `Output style: X\n\nAvailable styles:\n- name (current): desc\n…\n\nUsage: /output-style <style>`.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -184,9 +185,10 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	// A headless session (-p) asks nobody: Claude Code's sdk-cli
 	// entrypoint offers neither the question tool nor EnterPlanMode.
 	noPrompt := v.DenyInsteadOfPrompting
-	headless, promptTool := false, ""
+	headless, promptTool, taskCheck := false, "", false
 	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
 		headless = sess.Config[ConfigEntrypoint] == EntrypointHeadless
+		taskCheck = headless && providers.EnvTruthy(s.sessionLookup(ctx, sess), EnvMcpTaskCheckPrint)
 		// --permission-prompt-tool: Claude Code keeps the question and
 		// plan tools (the tool answers them) and does not offer the
 		// prompt tool itself to the model.
@@ -199,7 +201,7 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	for _, d := range defs {
 		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) || d.Name == promptTool ||
 			(headless && promptTool == "" && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) ||
-			(headless && d.Name == toolMcpTaskCheck) {
+			(headless && !taskCheck && d.Name == toolMcpTaskCheck) {
 			continue
 		}
 		if headless {
@@ -221,6 +223,12 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 // --permission-prompt-tool too (W-08, W-17; 2.1.351 parity harness
 // permtool).
 const toolMcpTaskCheck = "McpTaskCheck"
+
+// EnvMcpTaskCheckPrint lists McpTaskCheck to -p sessions too (Claude
+// Code 2.1.358 with the server flag tengu_glowing_lark, which a
+// third-party provider never gets; captures/cc-2.1.358/flags/print.diff).
+// Off by default (OWN-033, OWN-122).
+const EnvMcpTaskCheckPrint = "SXH_MCP_TASK_CHECK_PRINT"
 
 // permissionSessionPaths implements permissions.SessionPathsFunc: the
 // files sxh keeps for the session (its plan file, its background job

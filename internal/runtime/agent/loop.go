@@ -1679,6 +1679,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			Legacy:      providers.LegacyClaude(settings.Model, netx.LookupFor(ctx)),
 			NoDynamic:   moved,
 			Fork:        strings.Contains(asm.allowed["Agent"].Description, `subagent_type: "fork"`),
+			// Deferred behind ToolSearch (whether or not it is loaded).
+			EndConversation: slices.Contains(names, "ToolSearch") && registered(l.registry, "EndConversation"),
 		},
 	}
 	if settings.Subagent || settings.Headless || settings.Teammate {
@@ -2575,4 +2577,13 @@ func shellProgress(use providers.ToolUseBlock, payload map[string]any) map[strin
 		}
 	}
 	return payload
+}
+
+// registered reports whether the session's registry holds a tool.
+func registered(r *tools.Registry, name string) bool {
+	if r == nil {
+		return false
+	}
+	_, err := r.Get(name)
+	return err == nil
 }

@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -243,6 +244,14 @@ var toolInputDefaults = map[string][2]string{
 	"Edit": {"replace_all", "false"},
 }
 
+// EnvReplayAsSent keeps a replayed tool_use input as the model sent it,
+// without the defaults of toolInputDefaults (Claude Code 2.1.358 with the
+// server flag tengu_humble_hammock, which a third-party provider never
+// gets: the Edit call in the history has no added "replace_all": false;
+// docs/cc-parity/diff-2.1.355-2.1.358.md). Off by default (OWN-033,
+// OWN-122).
+const EnvReplayAsSent = "SXH_REPLAY_INPUT_AS_SENT"
+
 // replayInput is a tool_use input as Claude Code replays it: the
 // defaults of toolInputDefaults added when absent.
 func replayInput(name string, input json.RawMessage) json.RawMessage {
@@ -264,7 +273,7 @@ func replayInput(name string, input json.RawMessage) json.RawMessage {
 		return out
 	}
 	def, ok := toolInputDefaults[name]
-	if !ok {
+	if !ok || envx.Truthy(EnvReplayAsSent) {
 		return input
 	}
 	var m map[string]json.RawMessage

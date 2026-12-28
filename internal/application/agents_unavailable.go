@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
@@ -30,6 +31,10 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 		// A deny of Bash takes Monitor with it; the answer names neither.
 		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case slices.Contains(ccdefs.Names(), name) && m.sessionWithout(ctx, sess, name):
+		return disabled
+	case name == builtin.ToolEndConversation && sess.Kind != session.KindSubagent:
+		// Claude Code 2.1.358 without the server flag, and under -p with
+		// it (live, captures/cc-2.1.358/flags/end-conversation.txt).
 		return disabled
 	case sess.Kind == session.KindSubagent:
 		switch name {

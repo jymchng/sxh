@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -224,6 +225,11 @@ func cacheSlots(msgs []anthropicMessage) []providers.CacheSlot {
 	return slots
 }
 
+// EnvCachePin turns on the second message breakpoint, on the message
+// before the last (providers.EnvCachePinPrevious; the OpenAI adapter
+// reads the same switch).
+const EnvCachePin = providers.EnvCachePinPrevious
+
 // stampMessages puts the message breakpoints of a request. marked holds
 // the caller's own breakpoints (message index, block index); when it is
 // not empty those are the only ones.
@@ -239,8 +245,11 @@ func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked 
 		return
 	}
 	// Claude Code 2.1.339 no longer pins the message before the last
-	// (parity harness, 2026-12-09): one message breakpoint.
-	for _, i := range providers.MessageBreakpoints(cacheSlots(msgs), cache.SkipWrite, false, !cache.NoBetas) {
+	// (parity harness, 2026-12-09): one message breakpoint. Its server
+	// flag tengu_basalt_spur brings the second one back (seen on 2.1.358
+	// with the flag seeded, 2026-12-28: the last assistant message's last
+	// block is marked too); EnvCachePin is that switch in sxh.
+	for _, i := range providers.MessageBreakpoints(cacheSlots(msgs), cache.SkipWrite, envx.Truthy(EnvCachePin), !cache.NoBetas) {
 		content := msgs[i].Content
 		last := len(content) - 1
 		for last > 0 && content[last].apart {

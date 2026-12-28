@@ -406,6 +406,18 @@ type Settings struct {
 	group string
 	// groupCur is the list position the group row had.
 	groupCur int
+	// only is the key of the single row shown while the search field is
+	// empty (Only).
+	only string
+}
+
+// Only shows the row called key alone, under the empty search field,
+// which has the focus: how Claude Code 2.1.358 opens Settings from the
+// /notifications panel ("s": the Local notifications row; live,
+// captures/cc-2.1.358/flags/notifications.txt). A query searches every
+// row again.
+func (s *Settings) Only(key string) {
+	s.only, s.focus, s.cur, s.offset = key, inSearch, 0, 0
 }
 
 // groupPrefix marks the Key of a group row.
@@ -512,6 +524,13 @@ func (s *Settings) filtered() []Setting {
 		return out
 	}
 	if s.search.Query == "" {
+		if s.only != "" {
+			for _, r := range s.rows {
+				if r.Key == s.only {
+					return []Setting{r}
+				}
+			}
+		}
 		return collapse(s.rows)
 	}
 	return Search(s.rows, s.search.Query)
