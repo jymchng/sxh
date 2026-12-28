@@ -666,7 +666,7 @@ func launch(o *options) int {
 	// Demo mode skips this start-up step and records no answer (Claude
 	// Code 2.1.346, captures/cc-2.1.346/demo-mode).
 	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt && !demoMode() {
-		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps})
+		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps}, colorOptions(tcaps)...)
 		switch {
 		case err != nil:
 			fmt.Fprintln(os.Stderr, "sxh: bypass permissions warning:", err)
@@ -684,7 +684,7 @@ func launch(o *options) int {
 	// 2.1.351, captures/cc-2.1.351/signedin 28): "Exit" and Esc end the
 	// program.
 	if len(o.devChannels) > 0 && interactive && !demoMode() {
-		ans, err := app.RunDevChannelsWarning(ctx, app.TrustOptions{Term: tcaps}, o.devChannels)
+		ans, err := app.RunDevChannelsWarning(ctx, app.TrustOptions{Term: tcaps}, o.devChannels, colorOptions(tcaps)...)
 		switch {
 		case err != nil:
 			fmt.Fprintln(os.Stderr, "sxh: development channels warning:", err)
@@ -751,7 +751,7 @@ func launch(o *options) int {
 	var askCodeMode func() string
 	if interactive && !demoMode() {
 		askCodeMode = func() string {
-			ans, err := app.RunCodeModeOptIn(ctx, app.TrustOptions{Term: tcaps})
+			ans, err := app.RunCodeModeOptIn(ctx, app.TrustOptions{Term: tcaps}, colorOptions(tcaps)...)
 			switch {
 			case err != nil || ans == app.CodeModeQuit:
 				return ""

@@ -1,69 +1,90 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a php snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.php
 lang php
 S <?php
 A MMMMM
 D ccccc
+L ccccc
 S declare(strict_types=1);
 A KKKKKKK..............G..
 D kkkkkkk..............l..
+L kkkkkkk..............b..
 S 
 S namespace App\Service;
 A KKKKKKKKK KKK.KKKKKKK.
 D sssssssss ggg.ggggggg.
+L kkkkkkkkk ............
 S 
 S use App\Model\User;
 A KKK ...............
 D kkk ggg.ggggg.gggg.
+L kkk ttt.ttttt.tttt.
 S 
 S final class UserService
 A KKKKK KKKKK ...........
 D kkkkk sssss ggggggggggg
+L kkkkk kkkkk ttttttttttt
 S {
 A .
 D .
+L .
 S     private const MAX = 100;
 A     KKKKKKK KKKKK ... . GGG.
 D     kkkkkkk sssss ... . lll.
+L     kkkkkkk kkkkk bbb . bbb.
 S 
 S     public function __construct(private array $users = []) {}
 A     KKKKKK KKKKKKKK ............KKKKKKK KKKKK ...... . ... ..
 D     kkkkkk ssssssss ggggggggggg.kkkkkkk kkkkk ...... p pp. ..
+L     kkkkkk kkkkkkkk ttttttttttt.kkkkkkk kkkkk bbbbbb b bb. ..
 S 
 S     /** Find a user. */
 A     GGG GGGG G GGGGG GG
 D     ccc cccc c ccccc cc
+L     ccc cccc c ccccc cc
 S     public function find(int $id): ?User
 A     KKKKKK KKKKKKKK .....KKK ..... .....
 D     kkkkkk ssssssss gggg.kkk ..... .gggg
+L     kkkkkk kkkkkkkk tttt.kkk bbb.. .tttt
 S     {
 A     .
 D     .
+L     .
 S         if ($id < 0 || $id > self::MAX) {
 A         KK .... . G .. ... . BBBB...... .
 D         kk .... . l .. ... . gggg...... .
+L         kk .bbb . b .. bbb . bbbb..bbb. .
 S             throw new \InvalidArgumentException("bad id: {$id}");
 A             KKKKK KKK KKKKKKKKKKKKKKKKKKKKKKKKK.SSSS SSS ........
 D             kkkkk kkk ggggggggggggggggggggggggg.qqqq qqq .....q..
+L             kkkkk kkk ..........................qqqq qqq .....q..
 S         }
 A         .
 D         .
+L         .
 S         foreach ($this->users as $key => $user) {
 A         KKKKKKK ............. KK .... .. ...... .
 D         kkkkkkk ............. kk .... .. ...... .
+L         kkkkkkk .bbbbb....... kk bbbb .. bbbbb. .
 S             echo $user->name . 'x', PHP_EOL;
 A             KKKK ........... . SSS. ........
 D             kkkk ........... . qqq. ........
+L             kkkk bbbbb...... . qqq. ........
 S         }
 A         .
 D         .
+L         .
 S         return $this->users[$id] ?? null; // may be null
 A         KKKKKK ................. .. KKKK. GG GGG GG GGGG
 D         kkkkkk ................. .. llll. cc ccc cc cccc
+L         kkkkkk bbbbb........bbb. .. bbbb. cc ccc cc cccc
 S     }
 A     .
 D     .
+L     .
 S }
 A .
 D .
+L .

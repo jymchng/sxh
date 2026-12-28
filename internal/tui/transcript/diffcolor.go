@@ -54,10 +54,12 @@ func scopeColors(keyword, storage, green, literal, str, title, params, comment a
 	}
 }
 
-// withScope adds a class's colour to a table (GitHub colours "self" and
-// "this"; Monokai Extended does not).
-func withScope(m map[hlScope]ansi.Color, sc hlScope, c ansi.Color) map[hlScope]ansi.Color {
-	m[sc] = c
+// lightScopes completes the GitHub theme: a variable (self, this, a
+// property, a constant, "$name") has the built-ins' colour, which
+// Monokai leaves as text, and a class's name has none.
+func lightScopes(m map[hlScope]ansi.Color, variable ansi.Color) map[hlScope]ansi.Color {
+	m[scVarLang], m[scVariable] = variable, variable
+	delete(m, scTitleClass)
 	return m
 }
 
@@ -76,14 +78,14 @@ var (
 	// and params 25, string 18, title 61, comment 241.
 	diffLight = &diffPalette{
 		fg:     ix(236),
-		scopes: withScope(scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)), scVarLang, ix(25)),
+		scopes: lightScopes(scopeColors(ix(125), ix(125), ix(25), ix(25), ix(18), ix(61), ix(25), ix(241)), ix(25)),
 	}
 	// The light daltonized theme's added band takes 24 and 240 where
 	// the others have 25 and 241, and 54 for a title.
 	diffLightDaltonized = &diffPalette{
 		fg:     ix(236),
 		scopes: diffLight.scopes,
-		added:  withScope(scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(54), ix(24), ix(240)), scVarLang, ix(24)),
+		added:  lightScopes(scopeColors(ix(125), ix(125), ix(24), ix(24), ix(18), ix(54), ix(24), ix(240)), ix(24)),
 	}
 	// The text of an ANSI theme's diff is white (black when light).
 	diffANSI      = &diffPalette{fg: ansi.White, scopes: ansiScopes, dimRemoved: true}
@@ -113,14 +115,14 @@ var (
 	// rgb(24,45,145), title rgb(114,93,163), comment rgb(101,103,101).
 	diffLightRGB = &diffPalette{
 		fg:     rgbc(51, 51, 51),
-		scopes: withScope(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 114, 158), rgbc(0, 114, 158), rgbc(24, 45, 145), rgbc(114, 93, 163), rgbc(0, 114, 158), rgbc(101, 103, 101)), scVarLang, rgbc(0, 114, 158)),
+		scopes: lightScopes(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 114, 158), rgbc(0, 114, 158), rgbc(24, 45, 145), rgbc(114, 93, 163), rgbc(0, 114, 158), rgbc(101, 103, 101)), rgbc(0, 114, 158)),
 	}
 	// The light daltonized theme's added band: rgb(0,98,120),
 	// rgb(110,40,140) for a title and rgb(90,92,90) for a comment.
 	diffLightDaltonizedRGB = &diffPalette{
 		fg:     rgbc(51, 51, 51),
 		scopes: diffLightRGB.scopes,
-		added:  withScope(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 98, 120), rgbc(0, 98, 120), rgbc(24, 45, 145), rgbc(110, 40, 140), rgbc(0, 98, 120), rgbc(90, 92, 90)), scVarLang, rgbc(0, 98, 120)),
+		added:  lightScopes(scopeColors(rgbc(167, 29, 93), rgbc(167, 29, 93), rgbc(0, 98, 120), rgbc(0, 98, 120), rgbc(24, 45, 145), rgbc(110, 40, 140), rgbc(0, 98, 120), rgbc(90, 92, 90)), rgbc(0, 98, 120)),
 	}
 )
 

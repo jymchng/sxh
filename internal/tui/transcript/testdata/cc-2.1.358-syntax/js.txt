@@ -1,64 +1,84 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a javascript snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.js
 lang javascript
 S // Fetch a user by id
 A GG GGGGG G GGGG GG GG
 D cc ccccc c cccc cc cc
+L cc ccccc c cccc cc cc
 S import { api } from "./api.js";
 A KKKKKK . ... . KKKK SSSSSSSSSS.
 D kkkkkk . ... . kkkk qqqqqqqqqq.
+L kkkkkk . ... . kkkk qqqqqqqqqq.
 S 
 S const MAX_RETRIES = 3;
 A KKKKK ........... . G.
 D sssss ........... . l.
+L kkkkk bbbbbbbbbbb . b.
 S 
 S export async function getUser(id, options = {}) {
 A KKKKKK KKKKK KKKKKKKK FFFFFFF.... ....... . ... .
 D kkkkkk kkkkk ssssssss ggggggg.ppp ppppppp p pp. .
+L kkkkkk kkkkk kkkkkkkk ttttttt.bbb bbbbbbb b bb. .
 S   const url = `/users/${id}?full=${options.full ?? false}`;
 A   KKKKK ... . SSSSSSSS......................... .. KKKKKS..
 D   sssss ... . qqqqqqqq.....qqqqqq.............. .. lllll.q.
+L   kkkkk ... . qqqqqqqq.....qqqqqq.............. .. bbbbb.q.
 S   for (let i = 0; i < MAX_RETRIES; i++) {
 A   KKK .KKK . . G. . . ............ .... .
 D   kkk .sss . . l. . . ............ .... .
+L   kkk .kkk . . b. . . bbbbbbbbbbb. .... .
 S     try {
 A     KKK .
 D     kkk .
+L     kkk .
 S       const res = await api.get(url);
 A       KKKKK ... . KKKKK ....FFF......
 D       sssss ... . kkkkk ....ggg......
+L       kkkkk ... . kkkkk ....ttt......
 S       if (res.status === 200) return res.data;
 A       KK ........... ... GGG. KKKKKK .........
 D       kk ........... ... lll. kkkkkk .........
+L       kk .....bbbbbb ... bbb. kkkkkk ....bbbb.
 S     } catch (err) {
 A     . KKKKK ..... .
 D     . kkkkk ..... .
+L     . kkkkk ..... .
 S       console.error("retry", i, err.message);
 A       ........FFFFF.SSSSSSS. .. .............
 D       ........ggggg.qqqqqqq. .. .............
+L       bbbbbbb.ttttt.qqqqqqq. .. ....bbbbbbb..
 S     }
 A     .
 D     .
+L     .
 S   }
 A   .
 D   .
+L   .
 S   return null;
 A   KKKKKK KKKK.
 D   kkkkkk llll.
+L   kkkkkk bbbb.
 S }
 A .
 D .
+L .
 S 
 S class Cache extends Map {
 A KKKKK KKKKK KKKKKKK KKK .
 D sssss ggggg kkkkkkk ggg .
+L kkkkk ..... kkkkkkk ... .
 S   static #instance = new Cache();
 A   KKKKKK ......... . KKK KKKKK...
 D   kkkkkk ......... . kkk ggggg...
+L   kkkkkk ......... . kkk ........
 S   get size() { return super.size; }
 A   KKK FFFF.. . KKKKKK ........... .
 D   kkk gggg.. . kkkkkk ........... .
+L   kkk tttt.. . kkkkkk bbbbb.bbbb. .
 S }
 A .
 D .
+L .

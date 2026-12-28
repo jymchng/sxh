@@ -1,44 +1,56 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a go snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.go
 lang go
 S // Package store keeps users.
 A GG GGGGGGG GGGGG GGGGG GGGGGG
 D cc ccccccc ccccc ccccc cccccc
+L cc ccccccc ccccc ccccc cccccc
 S package store
 A KKKKKKK .....
 D kkkkkkk .....
+L kkkkkkk .....
 S 
 S import (
 A KKKKKK .
 D kkkkkk .
+L kkkkkk .
 S 	"context"
 S 	"errors"
 S 	"fmt"
 S )
 D .
+L .
 S 
 S const maxUsers = 100
 D sssss ........ . lll
+L kkkkk ........ . bbb
 S 
 S var ErrNotFound = errors.New("not found")
 D sss ........... . ...........qqqq qqqqqq.
+L kkk ........... . ...........qqqq qqqqqq.
 S 
 S type User struct {
 D ssss .... ssssss .
+L kkkk .... kkkkkk .
 S 	ID   int64  `json:"id"`
 S 	Name string `json:"name"`
 S }
 D .
+L .
 S 
 S type Store interface {
 D ssss ..... sssssssss .
+L kkkk ..... kkkkkkkkk .
 S 	Get(ctx context.Context, id int64) (*User, error)
 S }
 D .
+L .
 S 
 S func (s *memStore) Get(ctx context.Context, id int64) (*User, error) {
 D ssss pp pppppppppp ....... ................ .. ggggg. ....... ggggg. .
+L kkkk bb bbbbbbbbbb ....... ................ .. bbbbb. ....... bbbbb. .
 S 	s.mu.Lock()
 S 	defer s.mu.Unlock()
 S 	if u, ok := s.users[id]; ok {
@@ -50,3 +62,4 @@ S 	}
 S 	return nil, fmt.Errorf("user %d: %w", id, ErrNotFound)
 S }
 D .
+L .

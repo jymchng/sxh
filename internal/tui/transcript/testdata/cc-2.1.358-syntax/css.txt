@@ -1,69 +1,90 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a css snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.css
 lang css
 S @import url("base.css");
 A KKKKKKK ....SSSSSSSSSS..
 D kkkkkkk ....qqqqqqqqqq..
+L kkkkkkk ....qqqqqqqqqq..
 S 
 S :root {
 A ..... .
 D ..... .
+L ..... .
 S   --accent: #d77757;
 A   BBBBBBBB. GGGGGGG.
 D   gggggggg. lllllll.
+L   bbbbbbbb. bbbbbbb.
 S   --gap: 1.5rem;
 A   BBBBB. GGGGGG.
 D   ggggg. llllll.
+L   bbbbb. bbbbbb.
 S }
 A .
 D .
+L .
 S 
 S /* Layout */
 A GG GGGGGG GG
 D cc cccccc cc
+L cc cccccc cc
 S body > main.container {
 A .... . .............. .
 D .... . .............. .
+L .... . .............. .
 S   display: grid;
 A   ........ .....
 D   ggggggg. .....
+L   bbbbbbb. .....
 S   grid-template-columns: repeat(3, 1fr);
 A   ...................... BBBBBB.G. G....
 D   ggggggggggggggggggggg. gggggg.l. l....
+L   bbbbbbbbbbbbbbbbbbbbb. bbbbbb.b. b....
 S   gap: var(--gap);
 A   .... BBB........
 D   ggg. ggg........
+L   bbb. bbb........
 S   font-family: "Inter", sans-serif;
 A   ............ SSSSSSS. ...........
 D   ggggggggggg. qqqqqqq. ...........
+L   bbbbbbbbbbb. qqqqqqq. ...........
 S }
 A .
 D .
+L .
 S 
 S a:hover, .btn::before {
 A ........ ............ .
 D ........ ............ .
+L ........ ............ .
 S   color: rgba(215, 119, 87, 0.8) !important;
 A   ...... BBBB.GGG. GGG. GG. GGG. MMMMMMMMMM.
 D   ggggg. gggg.lll. lll. ll. lll. cccccccccc.
+L   bbbbb. bbbb.bbb. bbb. bb. bbb. cccccccccc.
 S   transition: color 200ms ease-in-out;
 A   ........... ..... GGGGG ............
 D   gggggggggg. ..... lllll ............
+L   bbbbbbbbbb. ..... bbbbb ............
 S }
 A .
 D .
+L .
 S 
 S #header .nav li:nth-child(2n + 1) { margin: 0 auto; }
 A ....... .... .............G. . G. . ....... G ..... .
 D ....... .... .............l. . l. . gggggg. l ..... .
+L ....... .... .............b. . b. . bbbbbb. b ..... .
 S 
 S @media (max-width: 600px) {
 A KKKKKK ........... GGGGG. .
 D kkkkkk .ggggggggg. lllll. .
+L kkkkkk .bbbbbbbbb. bbbbb. .
 S   body > main.container { grid-template-columns: 1fr; }
 A   .... . .............. . ...................... G... .
 D   .... . .............. . ggggggggggggggggggggg. l... .
+L   .... . .............. . bbbbbbbbbbbbbbbbbbbbb. b... .
 S }
 A .
 D .
+L .

@@ -1,61 +1,81 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a yaml snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.yaml
 lang yaml
 S # Service definition
 A G GGGGGGG GGGGGGGGGG
 D c ccccccc cccccccccc
+L c ccccccc cccccccccc
 S version: "3.9"
 A BBBBBBBB SSSSS
 D gggggggg qqqqq
+L bbbbbbbb qqqqq
 S services:
 A BBBBBBBBB
 D ggggggggg
+L bbbbbbbbb
 S   web:
 A   BBBB
 D   gggg
+L   bbbb
 S     image: nginx:1.27
 A     BBBBBB SSSSSSSSSS
 D     gggggg qqqqqqqqqq
+L     bbbbbb qqqqqqqqqq
 S     ports:
 A     BBBBBB
 D     gggggg
+L     bbbbbb
 S       - "8080:80"
 A       . SSSSSSSSS
 D       . qqqqqqqqq
+L       . qqqqqqqqq
 S     environment:
 A     BBBBBBBBBBBB
 D     gggggggggggg
+L     bbbbbbbbbbbb
 S       DEBUG: true
 A       BBBBBB KKKK
 D       gggggg llll
+L       bbbbbb bbbb
 S       RETRIES: 3
 A       BBBBBBBB G
 D       gggggggg l
+L       bbbbbbbb b
 S       NAME: sample app
 A       BBBBB SSSSSS SSS
 D       ggggg qqqqqq qqq
+L       bbbbb qqqqqq qqq
 S     depends_on: [db]
 A     BBBBBBBBBBB .SS.
 D     ggggggggggg .qq.
+L     bbbbbbbbbbb .qq.
 S   db: &db
 A   BBB MMM
 D   ggg ccc
+L   bbb ccc
 S     image: postgres:17
 A     BBBBBB SSSSSSSSSSS
 D     gggggg qqqqqqqqqqq
+L     bbbbbb qqqqqqqqqqq
 S     command: >
 A     BBBBBBBB S
 D     gggggggg q
+L     bbbbbbbb q
 S       postgres -c max_connections=200
 A       SSSSSSSS SS SSSSSSSSSSSSSSSSSSS
 D       qqqqqqqq qq qqqqqqqqqqqqqqqqqqq
+L       qqqqqqqq qq qqqqqqqqqqqqqqqqqqq
 S anchors:
 A BBBBBBBB
 D gggggggg
+L bbbbbbbb
 S   copy: *db
 A   BBBBB MMM
 D   ggggg ccc
+L   bbbbb ccc
 S   empty: null
 A   BBBBBB KKKK
 D   gggggg llll
+L   bbbbbb bbbb

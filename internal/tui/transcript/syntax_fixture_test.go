@@ -18,7 +18,8 @@ import (
 // each source line (S), the colour of every cell in an answer's code
 // block (A: K bright blue, B cyan, T dim cyan, G green, S red, F
 // yellow, M bright black) and in a written file (D: k 204, s 81, g 148,
-// l 141, q 186, p 208, c 246); a dot is the text's colour.
+// l 141, q 186, p 208, c 246) and in a written file on the light theme
+// (L: k 125, b 25, q 18, t 61, c 241); a dot is the text's colour.
 //
 // different.txt lists the cells sxh still colours otherwise: what the
 // chroma lexers do not tell apart. The test fails on a difference that
@@ -69,6 +70,24 @@ func diffLetter(c ansi.Color) byte {
 	return '?'
 }
 
+func lightLetter(c ansi.Color) byte {
+	switch c {
+	case nil:
+		return '.'
+	case ix(125):
+		return 'k'
+	case ix(25):
+		return 'b'
+	case ix(18):
+		return 'q'
+	case ix(61):
+		return 't'
+	case ix(241):
+		return 'c'
+	}
+	return '?'
+}
+
 func lettersOf(row []span, f func(span) byte) string {
 	var b strings.Builder
 	for _, s := range row {
@@ -100,7 +119,7 @@ func TestSyntaxAsClaudeCode(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(f), ".txt")
 		var file, lang string
 		var src []string
-		wantA, wantD := map[int]string{}, map[int]string{}
+		wantA, wantD, wantL := map[int]string{}, map[int]string{}, map[int]string{}
 		for _, l := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
 			switch {
 			case strings.HasPrefix(l, "#"):
@@ -114,6 +133,8 @@ func TestSyntaxAsClaudeCode(t *testing.T) {
 				wantA[len(src)-1] = l[2:]
 			case strings.HasPrefix(l, "D "):
 				wantD[len(src)-1] = l[2:]
+			case strings.HasPrefix(l, "L "):
+				wantL[len(src)-1] = l[2:]
 			}
 		}
 		langs++
@@ -150,6 +171,9 @@ func TestSyntaxAsClaudeCode(t *testing.T) {
 			}
 			if w, ok := wantD[i]; ok {
 				cmp("D", i, w, lettersOf(hunk[i], func(s span) byte { return diffLetter(diffDark.color(s.scope, ' ')) }))
+			}
+			if w, ok := wantL[i]; ok {
+				cmp("L", i, w, lettersOf(hunk[i], func(s span) byte { return lightLetter(diffLight.color(s.scope, ' ')) }))
 			}
 		}
 	}

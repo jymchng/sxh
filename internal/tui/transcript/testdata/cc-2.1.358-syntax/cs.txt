@@ -1,69 +1,91 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a csharp snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.cs
 lang csharp
 S using System;
 A KKKKK .......
 D kkkkk .......
+L kkkkk .......
 S using System.Collections.Generic;
 A KKKKK ...........................
 D kkkkk ...........................
+L kkkkk ...........................
 S 
 S namespace App.Services
 A KKKKKKKKK ............
 D sssssssss gggggggggggg
+L kkkkkkkkk tttttttttttt
 S {
 A .
 D .
+L .
 S     /// <summary>User lookups.</summary>
 A     GGG GGGGGGGGGGGGG GGGGGGGGGGGGGGGGGG
 D     ... .........cccc cccccccc..........
+L     ... .........cccc cccccccc..........
 S     public sealed class UserService : IUserService
 A     KKKKKK KKKKKK KKKKK ........... . ............
 D     kkkkkk kkkkkk sssss ggggggggggg . gggggggggggg
+L     kkkkkk kkkkkk kkkkk ttttttttttt . tttttttttttt
 S     {
 A     .
 D     .
+L     .
 S         private readonly Dictionary<int, string> _users = new();
 A         KKKKKKK KKKKKKKK ...........BBB. BBBBBB. ...... . KKK...
 D         kkkkkkk kkkkkkkk ...........ggg. gggggg. ...... . kkk...
+L         kkkkkkk kkkkkkkk ...........bbb. bbbbbb. ...... . kkk...
 S         public int Count => _users.Count;
 A         KKKKKK BBB ..... .. .............
 D         kkkkkk ggg ..... .. .............
+L         kkkkkk bbb ..... .. .............
 S 
 S         public async Task<string?> FindAsync(int id, bool strict = true)
 A         KKKKKK KKKKK .....BBBBBB.. ..........BBB ... BBBB ...... . KKKK.
 D         kkkkkk kkkkk .....gggggg.. ..........ggg ... gggg ...... . llll.
+L         kkkkkk kkkkk .....bbbbbb.. ..........bbb ... bbbb ...... . bbbb.
 S         {
 A         .
 D         .
+L         .
 S             if (id < 0) throw new ArgumentException($"bad id {id}");
 A             KK ... . G. KKKKK KKK ..................SSSSS SS .......
 D             kk ... . l. kkkkk kkk ..................qqqqq qq ....q..
+L             kk ... . b. kkkkk kkk ..................qqqqq qq ....q..
 S             await Task.Delay(10);
 A             KKKKK ...........GG..
 D             kkkkk ...........ll..
+L             kkkkk ...........bb..
 S             foreach (var kv in _users)
 A             KKKKKKK .KKK .. KK .......
 D             kkkkkkk .sss .. kk .......
+L             kkkkkkk .kkk .. kk .......
 S             {
 A             .
 D             .
+L             .
 S                 Console.WriteLine(kv.Value + "x" + 3.5f);
 A                 .......................... . SSS . GGGG..
 D                 .......................... . qqq . llll..
+L                 .......................... . qqq . bbbb..
 S             }
 A             .
 D             .
+L             .
 S             return _users.TryGetValue(id, out var name) ? name : null;
 A             KKKKKK ...................... KKK KKK ..... . .... . KKKK.
 D             kkkkkk ...................... kkk sss ..... . .... . llll.
+L             kkkkkk ...................... kkk kkk ..... . .... . bbbb.
 S         }
 A         .
 D         .
+L         .
 S     }
 A     .
 D     .
+L     .
 S }
 A .
 D .
+L .

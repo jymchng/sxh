@@ -1,81 +1,106 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a c snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.c
 lang c
 S #include <stdio.h>
 A MKKKKKKK SSSSSSSSS
 D ckkkkkkk qqqqqqqqq
+L ckkkkkkk qqqqqqqqq
 S #include "list.h"
 A MKKKKKKK SSSSSSSS
 D ckkkkkkk qqqqqqqq
+L ckkkkkkk qqqqqqqq
 S 
 S #define MAX_ITEMS 16
 A MKKKKKK MMMMMMMMM MM
 D ckkkkkk ccccccccc cc
+L ckkkkkk ccccccccc cc
 S 
 S typedef struct node {
 A KKKKKKK KKKKKK .... .
 D kkkkkkk ssssss gggg .
+L kkkkkkk kkkkkk tttt .
 S     int value;
 A     TTT ......
 D     ggg ......
+L     bbb ......
 S     struct node *next;
 A     KKKKKK .... ......
 D     ssssss gggg .gggg.
+L     kkkkkk tttt .tttt.
 S } node_t;
 A . TTTTTT.
 D . gggggg.
+L . bbbbbb.
 S 
 S static int count = 0;
 A TTTTTT TTT ..... . G.
 D gggggg ggg ..... . l.
+L bbbbbb bbb ..... . b.
 S 
 S /* Push a value. */
 A GG GGGG G GGGGGG GG
 D cc cccc c cccccc cc
+L cc cccc c cccccc cc
 S int push(node_t **head, int value) {
 A TTT FFFF.TTTTTT ....... TTT ...... .
 D ggg ggggpgggggg ppppppp ggg pppppp .
+L bbb ttttbbbbbbb bbbbbbb bbb bbbbbb .
 S     node_t *n = malloc(sizeof(node_t));
 A     TTTTTT .. . BBBBBB.KKKKKK.TTTTTT...
 D     gggggg .. . gggggg.kkkkkk.gggggg...
+L     bbbbbb .. . bbbbbb.kkkkkk.bbbbbb...
 S     if (n == NULL) {
 A     KK .. .. KKKK. .
 D     kk .. .. llll. .
+L     kk .. .. bbbb. .
 S         fprintf(stderr, "out of memory\n");
 A         BBBBBBB.BBBBBB. SSSS SS SSSSSSSSS..
 D         ggggggg.gggggg. qqqq qq qqqqqqqqq..
+L         bbbbbbb.bbbbbb. qqqq qq qqqqqqqqq..
 S         return -1;
 A         KKKKKK GG.
 D         kkkkkk ll.
+L         kkkkkk bb.
 S     }
 A     .
 D     .
+L     .
 S     n->value = value;
 A     ........ . ......
 D     ........ . ......
+L     ........ . ......
 S     n->next = *head;
 A     ....... . ......
 D     ....... . ......
+L     ....... . ......
 S     *head = n;
 A     ..... . ..
 D     ..... . ..
+L     ..... . ..
 S     return ++count;
 A     KKKKKK ........
 D     kkkkkk ........
+L     kkkkkk ........
 S }
 A .
 D .
+L .
 S 
 S int main(int argc, char *argv[]) {
 A TTT FFFF.TTT ..... TTTT ........ .
 D ggg ggggpggg ppppp gggg pppppppp .
+L bbb ttttbbbb bbbbb bbbb bbbbbbbb .
 S     for (unsigned i = 0; i < MAX_ITEMS; i++) printf("%d %s\n", i, argv[0]);
 A     KKK .TTTTTTTT . . G. . . .......... .... BBBBBB.SSS SSSSS. .. .....G...
 D     kkk .gggggggg . . l. . . .......... .... gggggg.qqq qqqqq. .. .....l...
+L     kkk .bbbbbbbb . . b. . . .......... .... bbbbbb.qqq qqqqq. .. .....b...
 S     return 0;
 A     KKKKKK G.
 D     kkkkkk l.
+L     kkkkkk b.
 S }
 A .
 D .
+L .

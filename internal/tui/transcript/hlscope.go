@@ -49,7 +49,7 @@ const (
 	scSubst              // the text of a string or of an interpolation after a nested class ended (see classify)
 	scStringTail
 	scTag      // the marks of an HTML tag: grey in an answer, the text's colour in a diff
-	scPlain    // no colour, where a parameter list would give one (a PHP variable)
+	scVariable // variable: "$name", "@name", a property, a constant: no colour but in the light diff, and none from a parameter list
 	scFuncRest // C++: the text of a parameter list after its first class: a function's colour in an answer
 	scDocTag   // the marks and tags of a documentation comment: a comment's colour in an answer, the text's in a diff
 )
@@ -123,6 +123,8 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 	// interpolation is not red, and an interpolation's closing brace
 	// after a literal is. A diff's renderer does not do this.
 	switch {
+	case t == tokInterpVar:
+		c.inSubst, c.afterSubst, c.substNested = true, false, false
 	case t == chroma.LiteralStringInterpol:
 		opening := !c.inSubst
 		if !opening && c.substNested {
@@ -136,7 +138,7 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 		sc = scStringTail // and what follows of the string
 	case strings.TrimSpace(v) != "":
 		c.afterSubst = false
-		if c.inSubst && sc != scNone && sc != scPlain {
+		if c.inSubst && sc != scNone && sc != scVariable {
 			c.substNested = true
 		}
 	}
@@ -217,6 +219,8 @@ func (c *scopeClassifier) classify(t chroma.TokenType, v string) hlScope {
 	case t == tokDeclFunc:
 		c.decl, c.wantParams = false, true
 		return scTitleFunc
+	case t == tokInterpVar:
+		return scVariable
 	case t == tokDeclTitle:
 		c.decl, c.wantParams = false, true
 		return scTitle

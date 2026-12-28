@@ -154,6 +154,9 @@ func lightSpecs() [numTokens]Spec {
 	s[RateFill] = Spec{FG: c(136)}
 	s[RateEmpty] = Spec{FG: c(251)}
 	ansiCode(&s)
+	// On the light themes a keyword of an answer's code is blue (34), not
+	// bright blue (Claude Code 2.1.358, live).
+	s[CodeKeyword] = Spec{FG: ansi.Blue}
 	return s
 }
 
@@ -322,6 +325,9 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[RateFill] = Spec{Bold: true}
 	s[RateEmpty] = Spec{FG: ansi.BrightBlack}
 	ansiCode(&s)
+	if !dark {
+		s[CodeKeyword] = Spec{FG: ansi.Blue} // as the light themes
+	}
 	return s
 }
 

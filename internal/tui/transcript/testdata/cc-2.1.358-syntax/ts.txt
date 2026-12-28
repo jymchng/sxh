@@ -1,74 +1,97 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a typescript snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.ts
 lang typescript
 S interface User {
 A KKKKKKKKK KKKK .
 D sssssssss gggg .
+L kkkkkkkkk .... .
 S   id: number;
 A   BB. BBBBBB.
 D   gg. gggggg.
+L   bb. bbbbbb.
 S   name: string;
 A   BBBB. BBBBBB.
 D   gggg. gggggg.
+L   bbbb. bbbbbb.
 S   tags?: readonly string[];
 A   BBBB.. KKKKKKKK BBBBBB...
 D   gggg.. kkkkkkkk gggggg...
+L   bbbb.. kkkkkkkk bbbbbb...
 S }
 A .
 D .
+L .
 S 
 S type Result<T> = { ok: true; value: T } | { ok: false; error: Error };
 A KKKK KKKKKK... . . BB. KKKK. BBBBB. . . . . BB. KKKKK. BBBBB. KKKKK ..
 D ssss gggggg... . . gg. llll. ggggg. . . . . gg. lllll. ggggg. ggggg ..
+L kkkk ......... . . bb. bbbb. bbbbb. . . . . bb. bbbbb. bbbbb. ..... ..
 S 
 S export enum Role { Admin = "admin", Guest = "guest" }
 A KKKKKK KKKK KKKK . KKKKK . SSSSSSS. KKKKK . SSSSSSS .
 D kkkkkk ssss gggg . ggggg . qqqqqqq. ggggg . qqqqqqq .
+L kkkkkk kkkk .... . ..... . qqqqqqq. ..... . qqqqqqq .
 S 
 S export function parse<T extends object>(raw: string): Result<T> {
 A KKKKKK KKKKKKKK ....... KKKKKKK BBBBBB..BBB. BBBBBB.. KKKKKK... .
 D kkkkkk ssssssss ....... kkkkkkk gggggg..ggg. gggggg.. gggggg... .
+L kkkkkk kkkkkkkk ....... kkkkkkk bbbbbb..bbb. bbbbbb.. ......... .
 S   try {
 A   KKK .
 D   kkk .
+L   kkk .
 S     return { ok: true, value: JSON.parse(raw) as T };
 A     KKKKKK . BB. KKKK. BBBBB. KKKK.FFFFF..... KK . ..
 D     kkkkkk . gg. llll. ggggg. gggg.ggggg..... kk . ..
+L     kkkkkk . bb. bbbb. bbbbb. .....ttttt..... kk . ..
 S   } catch (e: unknown) {
 A   . KKKKK .B. BBBBBBB. .
 D   . kkkkk .g. ggggggg. .
+L   . kkkkk .b. bbbbbbb. .
 S     return { ok: false, error: e instanceof Error ? e : new Error(String(e)) };
 A     KKKKKK . BB. KKKKK. BBBBB. . KKKKKKKKKK KKKKK . . . KKK KKKKK.KKKKKK.... ..
 D     kkkkkk . gg. lllll. ggggg. . kkkkkkkkkk ggggg . . . kkk ggggg.gggggg.... ..
+L     kkkkkk . bb. bbbbb. bbbbb. . kkkkkkkkkk ..... . . . kkk ................ ..
 S   }
 A   .
 D   .
+L   .
 S }
 A .
 D .
+L .
 S 
 S @Injectable()
 A MMMMMMMMMMM..
 D ccccccccccc..
+L ccccccccccc..
 S export class UserService {
 A KKKKKK KKKKK KKKKKKKKKKK .
 D kkkkkk sssss ggggggggggg .
+L kkkkkk kkkkk ........... .
 S   private readonly users = new Map<number, User>();
 A   KKKKKKK KKKKKKKK ..... . KKK KKK.BBBBBB. KKKK....
 D   kkkkkkk kkkkkkkk ..... . kkk ggg.gggggg. gggg....
+L   kkkkkkk kkkkkkkk ..... . kkk ....bbbbbb. ........
 S   constructor(private http: HttpClient) {}
 A   FFFFFFFFFFF.KKKKKKK BBBB. KKKKKKKKKK. ..
 D   ggggggggggg.kkkkkkk ggggp gggggggggg. ..
+L   ttttttttttt.kkkkkkk bbbbb ........... ..
 S   async find(id: number): Promise<User | undefined> {
 A   KKKKK FFFF.BB. BBBBBB.. KKKKKKK.KKKK . KKKKKKKKK. .
 D   kkkkk gggg.gg. gggggg.. ggggggg.gggg . lllllllll. .
+L   kkkkk tttt.bb. bbbbbb.. ............ . bbbbbbbbb. .
 S     return this.users.get(id) ?? undefined;
 A     KKKKKK ...........FFF.... .. KKKKKKKKK.
 D     kkkkkk ...........ggg.... .. lllllllll.
+L     kkkkkk bbbb.bbbbb.ttt.... .. bbbbbbbbb.
 S   }
 A   .
 D   .
+L   .
 S }
 A .
 D .
+L .

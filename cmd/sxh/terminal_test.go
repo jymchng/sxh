@@ -131,3 +131,14 @@ func TestUserBandPerTERM(t *testing.T) {
 		t.Errorf("NO_COLOR: band %+v", sp)
 	}
 }
+
+// On a terminal that takes 24-bit colour by Claude Code's rules the
+// renderer is told so, whatever it would detect itself.
+func TestColorOptions(t *testing.T) {
+	if got := colorOptions(term.Caps{}); got != nil {
+		t.Errorf("no truecolor: %d options", len(got))
+	}
+	if got := colorOptions(term.Caps{TrueColor: true}); len(got) != 1 {
+		t.Errorf("truecolor: %d options, want the colour profile", len(got))
+	}
+}

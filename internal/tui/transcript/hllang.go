@@ -30,6 +30,9 @@ const (
 	// tokDeclTitle is a declared name of no kind whose parameter list
 	// follows (a C++ function).
 	tokDeclTitle chroma.TokenType = -19003
+	// tokInterpVar is a variable in a string: it opens an interpolation
+	// (the mark "\x00" closes it) and has the variables' class.
+	tokInterpVar chroma.TokenType = -19004
 )
 
 // refiners by chroma lexer name, lower case.
@@ -135,6 +138,17 @@ func prevSolid(toks []chroma.Token, i int) string {
 	return ""
 }
 
+// prevIndex is the index of the last non-blank token before i (-1:
+// none).
+func prevIndex(toks []chroma.Token, i int) int {
+	for j := i - 1; j >= 0; j-- {
+		if strings.TrimSpace(toks[j].Value) != "" {
+			return j
+		}
+	}
+	return -1
+}
+
 func nextSolid(toks []chroma.Token, i int) string {
 	for j := i + 1; j < len(toks); j++ {
 		if v := strings.TrimSpace(toks[j].Value); v != "" {
@@ -145,10 +159,13 @@ func nextSolid(toks []chroma.Token, i int) string {
 }
 
 var (
-	identRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
+	identRE     = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
+	identTailRE = regexp.MustCompile(`^[A-Za-z0-9_$]+$`)
 	// highlight.js's CLASS_REFERENCE: Float32Array, CSSFactory, FPs and
 	// JSON; a single letter or an upper-case constant is not one.
 	jsClassRE = regexp.MustCompile(`^(JSON|[A-Z][a-z]+([A-Z][a-z]*|\d)*|[A-Z]{2,}([A-Z][a-z]+|\d)+([A-Z][a-z]*)*|[A-Z]{2,}[a-z]+([A-Z][a-z]+|\d)*([A-Z][a-z]*)*)$`)
+
+	jsConstRE = regexp.MustCompile(`^[A-Z][A-Z_0-9]+$`)
 
 	jsKeywords = hlWords(`as in of if for while finally var new function do return void else break catch instanceof with throw
 		case default try switch continue typeof delete let yield const class debugger async await static import from export
@@ -166,9 +183,23 @@ var (
 // object key, a typed member or parameter); a capitalised name is a
 // class.
 func refineJS(in []chroma.Token, ts bool) []chroma.Token {
-	toks := splitTokens(in, identRE)
+	// The lexer gives "MAX_RETRIES" as two names.
+	joined := make([]chroma.Token, 0, len(in))
+	for _, t := range in {
+		if n := len(joined); n > 0 && t.Type == chroma.NameOther && joined[n-1].Type == chroma.NameOther &&
+			identTailRE.MatchString(t.Value) && identRE.FindString(joined[n-1].Value) == joined[n-1].Value {
+			joined[n-1].Value += t.Value
+			continue
+		}
+		joined = append(joined, t)
+	}
+	toks := splitTokens(joined, identRE)
+	subst := false // inside a template's ${ }
 	for i := range toks {
 		t := &toks[i]
+		if t.Type == chroma.LiteralStringInterpol {
+			subst = t.Value != "}"
+		}
 		if !isCode(t.Type) || !identRE.MatchString(t.Value) || identRE.FindString(t.Value) != t.Value {
 			if t.Type == chroma.KeywordDeclaration && strings.HasPrefix(t.Value, "@") {
 				t.Type = chroma.NameDecorator
@@ -206,6 +237,8 @@ func refineJS(in []chroma.Token, ts bool) []chroma.Token {
 			t.Type = tokDeclFunc
 		case call:
 			t.Type = forced(scTitleFunc)
+		case jsConstRE.MatchString(w), afterDot && !subst:
+			t.Type = forced(scVariable) // a constant, a property
 		case strings.HasPrefix(next, ":") || strings.HasPrefix(next, "?:") || strings.HasPrefix(next, "?") && i+2 < len(toks) && strings.HasPrefix(toks[i+2].Value, ":"):
 			t.Type = chroma.NameAttribute
 		default:
@@ -320,7 +353,7 @@ func refineJava(toks []chroma.Token) []chroma.Token {
 		if (t.Type == chroma.Name || t.Type == chroma.KeywordType) && i+4 < len(toks) && toks[i+1].Type == chroma.TextWhitespace &&
 			toks[i+2].Type == chroma.Name && toks[i+3].Type == chroma.TextWhitespace && toks[i+4].Value == "=" &&
 			(i+5 >= len(toks) || toks[i+5].Value != "=") && !digitsRE.MatchString(t.Value) {
-			t.Type, toks[i+2].Type, toks[i+4].Type = chroma.KeywordType, tokPlain, forced(scOperator)
+			t.Type, toks[i+2].Type, toks[i+4].Type = chroma.KeywordType, forced(scVariable), forced(scOperator)
 			continue
 		}
 		switch {
@@ -476,6 +509,8 @@ func refineRust(toks []chroma.Token) []chroma.Token {
 		case t.Type == chroma.NameFunction && prev == "fn":
 			t.Type = forced(scTitleFunc)
 		case wordRE.FindString(v) != v:
+		case t.Type == chroma.Name && (prev == "let" || prev == "mut" && i >= 2 && prevSolid(toks, prevIndex(toks, i)) == "let"):
+			t.Type = forced(scVariable)
 		case rustHeads[prev]:
 			t.Type = chroma.NameClass
 		case call:
@@ -545,7 +580,11 @@ func refineRuby(in []chroma.Token) []chroma.Token {
 			t.Type = forced(scSymbol)
 		case t.Type == chroma.Operator && v == "::" && i > 0 && i+1 < len(toks) && rubyClassRE.MatchString(toks[i-1].Value) && rubyClassRE.MatchString(toks[i+1].Value):
 			t.Type = chroma.NameClass
-		case !isCode(t.Type) || t.Type == chroma.NameFunction || t.Type == chroma.NameVariableInstance || t.Type == chroma.NameVariableGlobal || t.Type == chroma.NameVariableClass:
+		case t.Type == chroma.NameVariableInstance || t.Type == chroma.NameVariableGlobal || t.Type == chroma.NameVariableClass:
+			t.Type = forced(scVariable)
+		case t.Type == chroma.NameConstant && jsConstRE.MatchString(v) && strings.HasPrefix(nextSolid(toks, i), "=") && !strings.HasPrefix(nextSolid(toks, i), "=="):
+			t.Type = forced(scVariable) // a constant's declaration
+		case !isCode(t.Type) || t.Type == chroma.NameFunction:
 		case wordRE.FindString(v) != v:
 		case bars == 1:
 			t.Type = forced(scParams)
@@ -603,14 +642,21 @@ func refinePHP(in []chroma.Token) []chroma.Token {
 		return out
 	}
 	out := make([]chroma.Token, 0, len(toks))
+	subst := false // inside a string's { }
 	for i, t := range toks {
 		v := strings.TrimSpace(t.Value)
 		prev := prevSolid(toks, i)
 		switch {
+		case t.Type == chroma.LiteralStringInterpol:
+			subst = v != "}"
 		case t.Type == chroma.LiteralStringDoc:
 			t.Type = chroma.CommentMultiline
+		case t.Type == chroma.NameVariable && subst:
+			t.Type = tokPlain
 		case t.Type == chroma.NameVariable:
-			t.Type = forced(scPlain)
+			t.Type = forced(scVariable)
+		case (t.Type == chroma.NameAttribute || t.Type == chroma.NameConstant) && (prev == "const" || prev == "::") && jsConstRE.MatchString(v):
+			t.Type = forced(scVariable) // a class constant
 		case t.Type == chroma.NameAttribute || t.Type == chroma.NameConstant:
 			t.Type = tokPlain
 		case t.Type == chroma.NameClass:
@@ -667,29 +713,40 @@ var (
 // before "()" is a title.
 func refineShell(toks []chroma.Token) []chroma.Token {
 	out := make([]chroma.Token, 0, len(toks))
-	arith, brace := false, false
-	for i, t := range toks {
+	arith := false
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
 		v := strings.TrimSpace(t.Value)
 		isStr := func(j int) bool { return j >= 0 && j < len(toks) && toks[j].Type.InSubCategory(chroma.LiteralString) }
 		switch {
-		case t.Type == chroma.LiteralStringInterpol:
-			brace = v != "}"
+		case t.Type == chroma.LiteralStringInterpol && v != "}":
+			// "${name:-word}" is one variable.
+			j := i + 1
+			for ; j < len(toks) && !(toks[j].Type == chroma.LiteralStringInterpol && strings.TrimSpace(toks[j].Value) == "}") && !strings.Contains(toks[j].Value, "\n"); j++ {
+				t.Value += toks[j].Value
+			}
+			if j < len(toks) && toks[j].Type == chroma.LiteralStringInterpol {
+				t.Value += toks[j].Value
+				i = j
+			} else {
+				i = j - 1
+			}
+			out = append(out, chroma.Token{Type: tokInterpVar, Value: t.Value}, chroma.Token{Type: chroma.LiteralStringInterpol, Value: "\x00"})
+			continue
 		case t.Type == chroma.Keyword && v == "$((":
 			arith, t.Type = true, tokPlain
 		case t.Type == chroma.Keyword && v == "))":
 			arith, t.Type = false, tokPlain
-		case brace:
-			t.Type = tokPlain
 		case t.Type.InSubCategory(chroma.LiteralNumber):
 			if !arith {
 				t.Type = tokPlain
 			}
 		case t.Type == chroma.NameVariable && strings.HasPrefix(v, "$"):
 			if isStr(i-1) || isStr(i+1) {
-				out = append(out, chroma.Token{Type: chroma.LiteralStringInterpol, Value: t.Value}, chroma.Token{Type: chroma.LiteralStringInterpol, Value: "\x00"})
+				out = append(out, chroma.Token{Type: tokInterpVar, Value: t.Value}, chroma.Token{Type: chroma.LiteralStringInterpol, Value: "\x00"})
 				continue
 			}
-			t.Type = tokPlain
+			t.Type = forced(scVariable)
 		case t.Type == chroma.Text || t.Type == chroma.NameBuiltin || t.Type == chroma.NameVariable || t.Type.InCategory(chroma.Keyword):
 			if strings.TrimSpace(nextText(toks, i)) == "(" && i+2 < len(toks) && strings.HasPrefix(toks[i+2].Value, ")") && shWordRE.FindString(v) == v {
 				t.Type = forced(scTitle)

@@ -1,64 +1,85 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a html snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.html
 lang html
 S <!DOCTYPE html>
 A MMMMMMMMM KKKKM
 D ccccccccc kkkkc
+L ccccccccc kkkkc
 S <html lang="en">
 A MKKKK BBBBMSSSSM
 D ..... gggg.qqqq.
+L ..... bbbb.qqqq.
 S <head>
 A MKKKKM
 D ......
+L ......
 S   <meta charset="utf-8">
 A   MKKKK BBBBBBBMSSSSSSSM
 D   ..... ggggggg.qqqqqqq.
+L   ..... bbbbbbb.qqqqqqq.
 S   <title>Sample page</title>
 A   MKKKKKM...... ....MMKKKKKM
 D   ............. ............
+L   ............. ............
 S   <link rel="stylesheet" href="style.css">
 A   MKKKK BBBMSSSSSSSSSSSS BBBBMSSSSSSSSSSSM
 D   ..... ggg.qqqqqqqqqqqq gggg.qqqqqqqqqqq.
+L   ..... bbb.qqqqqqqqqqqq bbbb.qqqqqqqqqqq.
 S   <style>
 A   MKKKKKM
 D   .......
+L   .......
 S     body { margin: 0; color: #333; }
 A     .... . ....... G. ...... GGGG. .
 D     .... . ....... .. ...... ..... .
+L     .... . ....... .. ...... ..... .
 S   </style>
 A   MMKKKKKM
 D   ........
+L   ........
 S </head>
 A MMKKKKM
 D .......
+L .......
 S <body class="home" data-page="1">
 A MKKKK BBBBBMSSSSSS BBBBBBBBBMSSSM
 D ..... ggggg.qqqqqq ggggggggg.qqq.
+L ..... bbbbb.qqqqqq bbbbbbbbb.qqq.
 S   <!-- main content -->
 A   GGGG GGGG GGGGGGG GGG
 D   cccc cccc ccccccc ccc
+L   cccc cccc ccccccc ccc
 S   <h1 id="title">Hello &amp; welcome</h1>
 A   MKK BBMSSSSSSSM..... ..... .......MMKKM
 D   ... gg.qqqqqqq...... lllll ............
+L   ... bb.qqqqqqq...... bbbbb ............
 S   <a href="https://example.com/x?y=1" target="_blank">A link</a>
 A   MK BBBBMSSSSSSSSSSSSSSSSSSSSSSSSSSS BBBBBBMSSSSSSSSM. ....MMKM
 D   .. gggg.qqqqqqqqqqqqqqqqqqqqqqqqqqq gggggg.qqqqqqqq.. ........
+L   .. bbbb.qqqqqqqqqqqqqqqqqqqqqqqqqqq bbbbbb.qqqqqqqq.. ........
 S   <button type="submit" disabled>Send</button>
 A   MKKKKKK BBBBMSSSSSSSS BBBBBBBBM....MMKKKKKKM
 D   ....... gggg.qqqqqqqq gggggggg..............
+L   ....... bbbb.qqqqqqqq bbbbbbbb..............
 S   <script>
 A   MKKKKKKM
 D   ........
+L   ........
 S     document.getElementById("title").textContent = "Hi " + 42;
 A     .........FFFFFFFFFFFFFF.SSSSSSS............. . SSS S . GG.
 D     ............................................ . ... . . ...
+L     ............................................ . ... . . ...
 S   </script>
 A   MMKKKKKKM
 D   .........
+L   .........
 S </body>
 A MMKKKKM
 D .......
+L .......
 S </html>
 A MMKKKKM
 D .......
+L .......

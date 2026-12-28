@@ -1,78 +1,102 @@
 # Claude Code 2.1.358, dark theme, 256 colours: the colours of a cpp snippet in an answer's
-# code block (A) and as a written file (D). Letters: see syntax_fixture_test.go.
+# code block (A) and as a written file (D), and as a written file in the light theme (L). Letters: see
+# syntax_fixture_test.go.
 file x.cpp
 lang cpp
 S #include <iostream>
 A MKKKKKKK SSSSSSSSSS
 D ckkkkkkk qqqqqqqqqq
+L ckkkkkkk qqqqqqqqqq
 S #include <vector>
 A MKKKKKKK SSSSSSSS
 D ckkkkkkk qqqqqqqq
+L ckkkkkkk qqqqqqqq
 S 
 S namespace app {
 A KKKKKKKKK ... .
 D sssssssss ... .
+L kkkkkkkkk ... .
 S 
 S template <typename T>
 A KKKKKKKK .KKKKKKKK ..
 D kkkkkkkk .kkkkkkkk ..
+L kkkkkkkk .kkkkkkkk ..
 S class Stack {
 A KKKKK KKKKK .
 D sssss ggggg .
+L kkkkk ..... .
 S public:
 A KKKKKK.
 D kkkkkk.
+L kkkkkk.
 S     explicit Stack(std::size_t cap) : cap_(cap) {}
 A     KKKKKKKK ...........TTTTTT FFFF . ......... ..
 D     kkkkkkkk gggggppppppgggggg pppp . ......... ..
+L     kkkkkkkk tttttbbbbbbbbbbbb bbbb . ......... ..
 S     void push(const T& v) {
 A     TTTT .....TTTTT FF FF .
 D     gggg ggggpggggg pp pp .
+L     bbbb ttttbbbbbb bb bb .
 S         if (items_.size() >= cap_) throw std::runtime_error("full");
 A         KK ........BBBB.. .. ..... KKKKK .....BBBBBBBBBBBBB.SSSSSS..
 D         kk ........gggg.. .. ..... kkkkk .....ggggggggggggg.qqqqqq..
+L         kk ........bbbb.. .. ..... kkkkk .....bbbbbbbbbbbbb.qqqqqq..
 S         items_.push_back(v);
 A         .......BBBBBBBBB....
 D         .......ggggggggg....
+L         .......bbbbbbbbb....
 S     }
 A     .
 D     .
+L     .
 S     [[nodiscard]] bool empty() const noexcept { return items_.empty(); }
 A     ............. TTTT ....... TTTTT KKKKKKKK . KKKKKK .......BBBBB... .
 D     ............. gggg gggggpp ggggg kkkkkkkk . kkkkkk .......ggggg... .
+L     ............. bbbb tttttbb bbbbb kkkkkkkk . kkkkkk .......bbbbb... .
 S 
 S private:
 A KKKKKKK.
 D kkkkkkk.
+L kkkkkkk.
 S     std::vector<T> items_;
 A     .............. .......
 D     .............. .......
+L     .............. .......
 S     std::size_t cap_ = 0;
 A     .....TTTTTT .... . G.
 D     .....gggggg .... . l.
+L     .....bbbbbb .... . b.
 S };
 A ..
 D ..
+L ..
 S 
 S }  // namespace app
 A .  GG GGGGGGGGG GGG
 D .  cc ccccccccc ccc
+L .  cc ccccccccc ccc
 S 
 S int main() {
 A TTT ...... .
 D ggg ggggpp .
+L bbb ttttbb .
 S     app::Stack<int> s{4};
 A     ...........TTT. ..G..
 D     ...........ggg. ..l..
+L     ...........bbb. ..b..
 S     auto f = [&](int x) -> bool { s.push(x); return true; };
 A     KKKK . . ....TTT .. .. TTTT . ..BBBB.... KKKKKK KKKK. ..
 D     kkkk . . ....ggg .. .. gggg . ..gggg.... kkkkkk llll. ..
+L     kkkk . . ....bbb .. .. bbbb . ..bbbb.... kkkkkk bbbb. ..
 S     for (int i = 0; i < 3; ++i) std::cout << f(i) << "\n";
 A     KKK .TTT . . G. . . G. .... ......... .. B... .. SSSS.
 D     kkk .ggg . . l. . . l. .... ......... .. g... .. qqqq.
+L     kkk .bbb . . b. . . b. .... ......... .. b... .. qqqq.
 S     return nullptr == NULL ? 0 : 1;
 A     KKKKKK KKKKKKK .. KKKK . G . G.
 D     kkkkkk lllllll .. llll . l . l.
+L     kkkkkk bbbbbbb .. bbbb . b . b.
 S }
 A .
 D .
+L .

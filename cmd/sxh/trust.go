@@ -166,7 +166,7 @@ func externalImports(ctx context.Context, link daemonlink.Link, caps daemonlink.
 	approved := false
 	if interactive {
 		answered := false
-		if approved, answered, err = app.RunExternalImports(ctx, app.TrustOptions{Term: tcaps}, info.Files); err != nil {
+		if approved, answered, err = app.RunExternalImports(ctx, app.TrustOptions{Term: tcaps}, info.Files, colorOptions(tcaps)...); err != nil {
 			fmt.Fprintln(stderr, "sxh: external imports prompt:", err)
 			return true
 		}
