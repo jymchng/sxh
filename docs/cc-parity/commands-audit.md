@@ -2698,3 +2698,30 @@ Rows: [diff-2.1.351-2.1.353.md](diff-2.1.351-2.1.353.md); captures under
 | `/claude-api`, `/update-config`, `/debug`, `/run-skill-generator` | 2.1.352/2.1.353 skill texts and files (Rust, guides, auto mode section, `Server stderr:` hint, repeat step 0 in a monorepo unit) (S352-06, S352-07, S352-12, S353-01, S353-06, S353-07) | done (internal/bundledskills, 2.1.353 texts) |
 | `/plugin` | 2.1.353: an Enter that comes less than about 0.7 s after the previous Enter (the one that ran `/plugin` included) is ignored, each ignored Enter restarts the wait, any other key ends it (D353-48); `/plugin validate` in a session prints the CLI report with `•` rows (D353-50) | done (TUI plugin panes, 680 ms; captures plugin-held-enter; plugin.validate `text`) |
 | `/mcp` sign-in | 2.1.353: a sign-in started from the authenticate tool is confirmed in a permission card after the browser step (D353-98); 2.1.354: no longer, the browser finishes it (D354-127) | done as 2.1.354 (internal/extensions/module/mcp_authtool.go) |
+
+## 16. Checked against Claude Code 2.1.358, live side by side (OWN-122, 2026-12-28)
+
+Captures: [captures/cc-2.1.358/slash-dialogs/](captures/cc-2.1.358/slash-dialogs/NOTES.md). The facts, with their tests: knowledge/14-tui.md, "Changed in / checked on 2.1.358 (OWN-122): slash commands and dialogs".
+
+| Command | Claude Code 2.1.358 | sxh |
+|---|---|---|
+| `/effort` | on Opus 5.6 the slider starts on medium; `/effort current` is `Effort level: auto (currently medium)` | done |
+| `/mcp` | empty text names `claude mcp reset-project-choices` and `claude doctor` | done |
+| `/clear` | no `❯ /clear` row | done |
+| `/model <unknown>` | the record says the model is not recognized and names the docs; no footer warning | done |
+| `/model ` completion | `opus  Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok` | done, without the price (owner decision) |
+| `/add-dir`, `/cd` | trust question under a `▔` rule in the warning colour | done |
+| `/context all` | skills largest first | done |
+| `/usage` | model label at the margin, values in a column, long values continue in it | done |
+| `/status` | Model row `Default (claude-opus-5-6)`, `sonnet (claude-sonnet-5-6)`, or the id | done |
+| `/help`, `?` | three shortcut columns at every width seen (40 to 120) | done |
+| `/scroll-speed foo` | the record keeps `foo` | done |
+| `/export <bad path>` | `EACCES: permission denied, mkdir '<dir>'` | done |
+| `/output-style <name>` | writes `outputStyle` to `.claude/settings.local.json` | done |
+| `/autocompact <n>` | writes under the model id an alias stands for | done |
+| unknown command | the `∷ Unknown command` row keeps its place | done |
+| `/permissions` | focus kept across tabs; header focus on Auto mode and Workspace; Workspace sentence and `Started in:`; empty Recently blocked hint | done |
+| `/fast` | subtitle `Draws from usage credits at a higher rate`; `✘ Fast mode is currently unavailable` with an API key | subtitle done; the panel is an owner decision |
+| `/reload-plugins`, `/reload-skills` | `6 agents`, `13 skills available` | open: sxh says 0 agents and 19 skills |
+| `/ide` | with no `code` binary: `Couldn't install the Claude Code extension in VS Code: Command failed with ENOENT: …`, a footer notice and an `IDE:` row in `/status` | open: sxh says `The code command couldn't be run or didn't finish` |
+| the others | `/config`, `/hooks`, `/skills`, `/theme`, `/memory`, `/agents`, `/output-style`, `/color`, `/copy`, `/diff`, `/tasks`, `/terminal-setup`, `/workflows`, `/focus`, `/goal`, `/auto-mode-setup`, `/tui`, `/recap`, `/rename`, `/powerup`, `/context`, bad arguments, Esc | matching (apart from docs/differences-from-cc.md) |

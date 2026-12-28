@@ -587,3 +587,7 @@ Sources: the triage of [diff-2.1.351-2.1.353.md](../diff-2.1.351-2.1.353.md) and
 
 - 2.1.354: dontAsk mode refuses a Skill call that would ask with `Execute skill: …` and the rule that allows it, `The user can add the allow rule Skill(…)`.<br>live: [zskd](../captures/cc-2.1.354/told/zskd.txt)<br>sxh: matching (internal/permissions/skill.go; `TestTold` skill-dont-ask)
 - 2.1.354: with the plan mode notice a -p run and a subagent get other sentences than the terminal.<br>live: [zpa](../captures/cc-2.1.354/told/zpa.txt), [xsub](../captures/cc-2.1.354/told/xsub.txt)<br>sxh: matching (`TestTold` mode-changes)
+
+## Changed in / checked on 2.1.358 (OWN-122)
+
+- 2.1.358: `/permissions` keeps the focus (header or list) across a tab change; Auto mode and Workspace have the header focus too; the Workspace tab is its sentence, `Started in:  <dir>`, `Add directory…` and the directories; an empty Recently blocked tab hints `←/→ to switch · esc to close`. Details in 14-tui.md, the section of the same name.<br>live, tmux, 2026-12-28: [captures/cc-2.1.358/slash-dialogs](../captures/cc-2.1.358/slash-dialogs/NOTES.md)<br>sxh: done (internal/tui/dialogs/permissions_rules.go `headTab`; TestPermissionsDialog, TestPermissionsDialogAutoMode)
