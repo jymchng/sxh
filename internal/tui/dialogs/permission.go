@@ -146,6 +146,10 @@ type Permission struct {
 	compact bool
 }
 
+// bashNoDescription stands for the description of a Bash call that
+// gives none.
+const bashNoDescription = "Run shell command"
+
 // compactBelowRows: Claude Code 2.1.358 (live, a Bash prompt of one and
 // of four command lines) leaves out the empty row under the description
 // and the one above the question when the prompt opens on a screen of
@@ -1374,7 +1378,13 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		}
 		// Claude Code 2.1.339: the call's description, dim, under the
 		// title ("Bash command" / "Create the marker file").
-		return spec{title: "Bash command", subject: cmd, desc: strings.TrimSpace(in.Description),
+		// A call with no description reads "Run shell command" there
+		// (2.1.358, live, OWN-122).
+		desc := strings.TrimSpace(in.Description)
+		if desc == "" {
+			desc = bashNoDescription
+		}
+		return spec{title: "Bash command", subject: cmd, desc: desc,
 			question: "Do you want to proceed?", noun: "command", shellBox: true}
 	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,

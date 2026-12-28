@@ -53,6 +53,9 @@ type WorktreeInfo struct {
 
 // Options configure the root model.
 type Options struct {
+	// ModeFromFlag: the launch named the permission mode
+	// (--permission-mode), so the session's mode is not the default.
+	ModeFromFlag bool
 	// SafeMode: a safe-mode session (--safe-mode): only a managed
 	// status line shows, and /statusline, /theme and /keybindings say
 	// what is off.

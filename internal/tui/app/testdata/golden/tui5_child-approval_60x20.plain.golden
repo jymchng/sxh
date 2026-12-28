@@ -1,4 +1,3 @@
-▀▀▀  ▄▀ ▀▄ ▀  ▀
 
 
 ❯ Use two Explore agents to inspect long.txt and list
@@ -10,6 +9,7 @@
      ⎿  Waiting for approval: wc -l long.txt (↓ to manage)
 ────────────────────────────────────────────────────────────
  Bash command · from the Explore agent
+ Run shell command
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  wc -l long.txt
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌

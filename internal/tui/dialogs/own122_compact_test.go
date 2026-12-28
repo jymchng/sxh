@@ -54,3 +54,20 @@ func TestPermissionCompactBelow28Rows(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live, OWN-122): a Bash call with no description
+// reads `Run shell command` under the prompt's title. sxh had no row.
+func TestPermissionBashWithoutDescription(t *testing.T) {
+	args := map[string]any{"command": "touch nd.txt"}
+	s := richSession(t, "Bash", args, state.Approval{
+		Operation: "execute", Resource: "touch nd.txt",
+		ApprovalPrompt: state.ApprovalPrompt{Title: "Bash command",
+			GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}}},
+	})
+	e := env(s, GateGrantScopes)
+	e.Rows = 24
+	v := plain(NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true}).View(e, 40, 24))
+	if !strings.Contains(v, " Bash command\n Run shell command\n╌") {
+		t.Fatalf("no `Run shell command` row:\n%s", v)
+	}
+}
