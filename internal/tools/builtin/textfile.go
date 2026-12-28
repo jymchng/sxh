@@ -1,10 +1,13 @@
 package builtin
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // How Claude Code 2.1.358's Edit and Write treat a file's bytes (live,
@@ -89,6 +92,27 @@ func restoreLineEndings(raw, norm, updated string) string {
 		middle = strings.ReplaceAll(strings.ReplaceAll(middle, "\r\n", "\n"), "\n", "\r\n")
 	}
 	return strings.Join(rawLines[:p], "") + middle + strings.Join(rawLines[len(rawLines)-s:], "")
+}
+
+// The conversation keeps an Edit's new_string and a Write's content as
+// they were written: without the blanks that end their lines
+// (tools.RecordedInput).
+func init() {
+	for name, field := range map[string]string{"Edit": "new_string", "Write": "content"} {
+		tools.RegisterRecordedInput(name, func(input json.RawMessage) json.RawMessage {
+			var a struct {
+				FilePath string `json:"file_path"`
+				Path     string `json:"path"`
+			}
+			if json.Unmarshal(input, &a) != nil {
+				return input
+			}
+			if a.FilePath != "" {
+				a.Path = a.FilePath
+			}
+			return tools.RewriteStringField(input, field, func(s string) string { return stripTrailingBlanks(a.Path, s) })
+		})
+	}
 }
 
 // stripTrailingBlanks drops the blanks that end each line of text,

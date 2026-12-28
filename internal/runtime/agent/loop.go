@@ -2447,7 +2447,9 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]
 		}
 		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
 			uses[i].Input = tools.ReplayedInput(name, d.InputSchema, uses[i].Input)
+			uses[i].Input = tools.RecordedInput(name, uses[i].Input)
 		}
+		uses[i].Input = loneSurrogates(uses[i].Input)
 	}
 	return uses
 }

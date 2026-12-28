@@ -1,0 +1,90 @@
+package builtin
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// OWN-122, Claude Code 2.1.358 (live, parity scenarios oddedit step 36
+// and oddedit2 steps 18, 69, 70): the read state is kept by the path
+// the tool was given, so a file read through a link and edited by its
+// own name is edited as a file never read; and an Edit that puts a
+// "\r\n" into a file with "\n" line ends leaves the file not seen in
+// full for the Edits after it.
+func TestReadStateByGivenPathAndCRInLF(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_own122_state"})
+	call := func(name string, in map[string]any) tools.Result {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		res, err := regGet(reg, name).Execute(ctx, b)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return res
+	}
+	putFile(t, root, "notes.txt", []byte("alpha line\nsecond line\nthird line\n"))
+	if err := os.Symlink("notes.txt", filepath.Join(root, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	call("Read", map[string]any{"file_path": "link.txt"})
+	res := call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "third", "new_string": "3rd"})
+	if res.IsError || strings.Contains(res.Output, noteStateCurrent) || !strings.Contains(res.Output, unseenEditHead) {
+		t.Errorf("Edit by its own name after a Read through a link: %q", res.Output)
+	}
+	// Read by the same name: the Edit after it has the note.
+	call("Read", map[string]any{"file_path": "notes.txt"})
+	res = call("Edit", map[string]any{"file_path": filepath.Join(root, "notes.txt"), "old_string": "alpha", "new_string": "al\r\npha"})
+	if res.IsError || !strings.HasSuffix(res.Output, noteStateCurrent) {
+		t.Errorf("Edit that writes \\r\\n: %q", res.Output)
+	}
+	res = call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "second line", "new_string": "2nd"})
+	if res.IsError || strings.Contains(res.Output, noteStateCurrent) || !strings.Contains(res.Output, unseenEditHead) {
+		t.Errorf("Edit after a \\r\\n went into an LF file: %q", res.Output)
+	}
+	// A CRLF file takes "\r\n" and stays seen.
+	putFile(t, root, "crlf.txt", []byte("one\r\ntwo\r\n"))
+	call("Read", map[string]any{"file_path": "crlf.txt"})
+	call("Edit", map[string]any{"file_path": "crlf.txt", "old_string": "one", "new_string": "ONE\r\nmore"})
+	res = call("Edit", map[string]any{"file_path": "crlf.txt", "old_string": "two", "new_string": "TWO"})
+	if res.IsError || !strings.HasSuffix(res.Output, noteStateCurrent) {
+		t.Errorf("Edit of a CRLF file after an Edit with \\r\\n: %q", res.Output)
+	}
+}
+
+// OWN-122, Claude Code 2.1.358 (live, oddedit2 steps 20-27, oddedit
+// step 51): the conversation keeps a Write's content and an Edit's
+// new_string without the blanks that end their lines, except for
+// Markdown; the other members and their order stay.
+func TestRecordedInputDropsTrailingBlanks(t *testing.T) {
+	for _, c := range []struct{ tool, in, want string }{
+		{"Write", `{"file_path":"/w/a.txt","content":"x   \ny\t\n"}`, `{"file_path":"/w/a.txt","content":"x\ny\n"}`},
+		{"Write", `{"content":"x   \n<b>","file_path":"/w/a.txt"}`, `{"content":"x\n<b>","file_path":"/w/a.txt"}`},
+		{"Write", `{"file_path":"/w/a.md","content":"x   \ny\t\n"}`, `{"file_path":"/w/a.md","content":"x   \ny\t\n"}`},
+		{"Edit", `{"file_path":"/w/a.txt","old_string":"y ","new_string":"z  \nw \t","replace_all":false}`, `{"file_path":"/w/a.txt","old_string":"y ","new_string":"z\nw","replace_all":false}`},
+		{"Edit", `{"file_path":"/w/a.txt","old_string":"y","new_string":"z"}`, `{"file_path":"/w/a.txt","old_string":"y","new_string":"z"}`},
+		{"Bash", `{"command":"echo   "}`, `{"command":"echo   "}`},
+		{"Write", `[1]`, `[1]`},
+	} {
+		if got := string(tools.RecordedInput(c.tool, json.RawMessage(c.in))); got != c.want {
+			t.Errorf("%s %s\n got %s\nwant %s", c.tool, c.in, got, c.want)
+		}
+	}
+}
+
+// OWN-122, Claude Code 2.1.358 (live, oddsearch step 16): Grep's -i
+// given as the string "true" is kept as that string.
+func TestGrepCaseFlagStringIsKept(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"-i":{"type":"boolean"},"-n":{"type":"boolean"},"pattern":{"type":"string"}},"required":["pattern"]}`)
+	got := string(tools.ReplayedInput("Grep", schema, json.RawMessage(`{"-i":"true","pattern":"alpha"}`)))
+	if got != `{"-i":"true","pattern":"alpha"}` {
+		t.Errorf("kept as %s", got)
+	}
+}

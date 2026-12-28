@@ -383,6 +383,7 @@ func (r *reader) record(data []byte, offset, limit int, partial bool) {
 		})
 		r.recorded = true
 		recordReadAs(cc.SessionID, r.statePath, data, offset, limit, partial, true)
+		noteVia(cc.SessionID, r.statePath, r.abs)
 	}
 }
 
