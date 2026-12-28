@@ -83,6 +83,13 @@ type fileRead struct {
 	// only what Write, Edit or `cat` left is watched (live 2.1.346,
 	// capture cc-2.1.346/changed-files).
 	fromRead bool
+	// via is the path the file tool was given (absolute, links not
+	// followed) when a Read, Edit or Write made the entry; "" for an
+	// entry made otherwise. Claude Code keeps its read state by the
+	// path as given: a file read through a link and edited by its own
+	// name, or the other way round, is edited as a file never read
+	// (2.1.358, live, parity scenario oddedit step 36).
+	via string
 	// loaded: the session did not read the file with a tool; its text
 	// was loaded into the context (a MEMORY.md index of the automatic
 	// memory, Claude Code 2.1.347, D347-20). Write refuses it once it
@@ -386,6 +393,30 @@ func NoteFileLoaded(sessionID, path string, data []byte, whole bool) {
 		}
 		s.set(path, r)
 	})
+}
+
+// noteVia records the path a file tool was given for the entry of the
+// file at real (fileRead.via).
+func noteVia(sessionID, real, given string) {
+	if sessionID == "" || real == "" {
+		return
+	}
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		if r, ok := s.reads[real]; ok {
+			r.via = given
+			s.reads[real] = r
+		}
+	})
+}
+
+// lastReadVia is lastRead for a file tool given the path given: an
+// entry a file tool made through another path does not count.
+func lastReadVia(sessionID, real, given string) (fileRead, bool) {
+	r, ok := lastRead(sessionID, real)
+	if ok && r.via != "" && r.via != given {
+		return fileRead{}, false
+	}
+	return r, ok
 }
 
 // lastRead returns the session's last read of the file at path.

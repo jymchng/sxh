@@ -39,6 +39,7 @@ func init() {
 		},
 		Body:            questionCallBody,
 		Whole:           questionCallAnswered,
+		WholeAlways:     true,
 		HiddenUntilDone: true,
 	})
 	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Whole: planCallRows, WholeAlways: true, HiddenUntilDone: true})
@@ -169,6 +170,9 @@ func questionCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string {
 	callID, _, _ := call.ToolCall()
 	in := interactionOfCall(c.S, callID, state.ItemQuestion)
+	if in != nil && in.State == state.InteractionCancelled && in.AnsweredBy != "system" {
+		return questionCallDeclined(in, c)
+	}
 	if in == nil || in.State != state.InteractionAnswered || in.AFKTimeoutMs() > 0 {
 		return nil
 	}
@@ -192,6 +196,33 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 				out = append(out, th.Render(theme.Subtle, lead+l))
 				lead = "     "
 			}
+		}
+	}
+	return out
+}
+
+// questionCallDeclined is a question the user closed with Esc, as
+// Claude Code 2.1.358 shows it (live, OWN-122): each question with its
+// options, dim under a dim bullet, and no interrupted row:
+//
+//	● Declined to answer sxh's questions:
+//	  ⎿  · Which colour do you want? (Red / Blue)
+//
+// sxh showed `● Question(Colour)` over `⎿  Interrupted · What should sxh
+// do instead?`.
+func questionCallDeclined(in *state.Interaction, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	out := []string{th.Render(theme.Subtle, g.Bullet) + " Declined to answer sxh's questions:"}
+	lead := "  " + g.Gutter + " " + transcript.Gap(g)
+	for _, q := range in.Questions() {
+		var labels []string
+		for _, o := range q.Options {
+			labels = append(labels, o.Label)
+		}
+		row := g.Sep + " " + q.Question + " (" + strings.Join(labels, " / ") + ")"
+		for _, l := range term.Wrap(term.Sanitize(row, term.Inline), max(c.W-5, 1)) {
+			out = append(out, th.Render(theme.Subtle, lead+l))
+			lead = "     "
 		}
 	}
 	return out

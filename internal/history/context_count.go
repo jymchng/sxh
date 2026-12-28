@@ -29,7 +29,7 @@ import (
 //     agent type's name and description, a line each.
 //
 // Its figures are then: System prompt, the sum of the pieces; System
-// tools, the loaded tools' count less the Skills figure; System tools
+// tools, the loaded tools' count (2.1.351: less the Skills figure); System tools
 // (deferred), each deferred tool's count less 500 (the overhead of a
 // request that declares tools), summed; Skills, the listing's estimate
 // per skill; Messages, the conversation's count plus the announcements'
@@ -173,7 +173,11 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		b.System += int64(j.n)
 	}
 	if allTools != nil {
-		b.Tools = max(int64(allTools.n)-b.Skills, 0)
+		// The loaded tools' count as it is (2.1.358, live on the stub in
+		// the terminal and with -p: a count of 8650 reads "System tools
+		// 8.7k" beside "Skills 2.1k"; sxh took the Skills figure off, as
+		// measured on 2.1.351).
+		b.Tools = int64(allTools.n)
 	}
 	b.SystemToolsDeferred = 0
 	for _, j := range deferredJobs {
@@ -189,6 +193,20 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		b.Messages += int64(listing.n)
 	}
 	b.CompactionSummary = 0 // counted with the conversation
+	// Once a response has come (and until the next compaction), Claude
+	// Code 2.1.358's total is the input the API reported for it and
+	// Messages is what the other categories leave of it (live,
+	// 2026-12-28: a response with input_tokens 40000 gave "40k/400k"
+	// and "Messages: 16.2k" over 23.8k of prompt, tools and skills;
+	// with the stub's usual 100, no Messages row and 23.8k).
+	m.mu.Lock()
+	_, answered := m.calib[sessionID]
+	m.mu.Unlock()
+	if answered {
+		if n, _, ok := m.lastRealInput(ctx, sessionID); ok {
+			b.Messages = max(n-(b.Total()-b.Messages), 0)
+		}
+	}
 	cp := *rep
 	cp.Breakdown = b
 	cp.EstimatedTokens = b.Total()

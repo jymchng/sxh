@@ -227,6 +227,10 @@ var defaultBindings = []defaultBinding{
 //	shift+← to select text  backslash (\) then enter to add a  ctrl+s to stash prompt
 //	ctrl+] to open the      line                               ctrl+g to edit in $EDITOR
 //	link at the cursor                                         /keybindings to customize
+//
+// BackslashNewlineKeys is the keys text of the new-line hint.
+const BackslashNewlineKeys = `backslash (\) then enter`
+
 var defaultHints = []Hint{
 	{Keys: "!", Text: "for shell mode", Feature: FeatureShellMode, Order: 105},
 	{Keys: "/", Text: "for commands", Order: 110},
@@ -235,7 +239,7 @@ var defaultHints = []Hint{
 	// Claude Code 2.1.348 (live 2.1.351, captures cc-2.1.351/tui/shortcuts-help).
 	{Keys: "shift+←", Text: "to select text", Order: 140},
 	{Keys: "esc twice", Text: "to clear input", Order: 210},
-	{Keys: `backslash (\) then enter`, Text: "to add a line", Order: 290},
+	{Keys: BackslashNewlineKeys, Text: "to add a line", Order: 290},
 	{Keys: "/keybindings", Text: "to customize", Feature: FeatureKeybindingsCommand, Order: 370},
 }
 

@@ -1,0 +1,796 @@
+=== pg-path-dry [claude 2.1.358] $ claude purge @HOME/proj1 --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Dry run: 5 item(s) would be deleted.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-path-dry [sxh] $ sxh purge @HOME/proj1 --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Dry run: 5 item(s) would be deleted.
+--- stderr
+
+=== pg-path-n [claude 2.1.358] $ claude purge @HOME/proj1   (stdin: "n\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] --- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Stopped. Nothing was deleted.
+
+=== pg-path-n [sxh] $ sxh purge @HOME/proj1   (stdin: "n\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] --- stderr
+Stopped. Nothing was deleted.
+
+=== pg-path-eof [claude 2.1.358] $ claude purge @HOME/proj1
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] --- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Stopped. Nothing was deleted.
+
+=== pg-path-eof [sxh] $ sxh purge @HOME/proj1
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] --- stderr
+Stopped. Nothing was deleted.
+
+=== pg-path-y [claude 2.1.358] $ claude purge @HOME/proj1   (stdin: "y\n")
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] Deleted:
+  session task lists
+  session file edit history
+  project transcripts (.jsonl)
+  project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  1 prompt(s) typed in this project
+Purged 5 items for <home>/proj1.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-path-y [sxh] $ sxh purge @HOME/proj1   (stdin: "y\n")
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Delete 5 item(s) for <home>/proj1 from this computer? This can't be undone. [y/N] Deleted:
+  session task lists
+  session file edit history
+  project transcripts (.jsonl)
+  project entry in ~/.sxh.json (trust, history, MCP servers)
+  1 prompt(s) typed in this project
+Purged 5 items for <home>/proj1.
+--- stderr
+
+=== pg-path-yes [claude 2.1.358] $ claude purge @HOME/proj1 --yes
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Deleted:
+  session task lists
+  session file edit history
+  project transcripts (.jsonl)
+  project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  1 prompt(s) typed in this project
+Purged 5 items for <home>/proj1.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-path-yes [sxh] $ sxh purge @HOME/proj1 --yes
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Deleted:
+  session task lists
+  session file edit history
+  project transcripts (.jsonl)
+  project entry in ~/.sxh.json (trust, history, MCP servers)
+  1 prompt(s) typed in this project
+Purged 5 items for <home>/proj1.
+--- stderr
+
+=== pg-path-i-n [claude 2.1.358] $ claude purge @HOME/proj1 -i   (stdin: "n\nn\nn\nn\nn\nn\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-n [sxh] $ sxh purge @HOME/proj1 -i   (stdin: "n\nn\nn\nn\nn\nn\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-mixed [claude 2.1.358] $ claude purge @HOME/proj1 -i   (stdin: "y\nn\ny\nn\nn\nn\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-mixed [sxh] $ sxh purge @HOME/proj1 -i   (stdin: "y\nn\ny\nn\nn\nn\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+--- stderr
+sxh can't show a prompt here: stdout and stderr are both piped or redirected.
+Run sxh with at least one of them going to the terminal.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-a [claude 2.1.358] $ claude purge @HOME/proj1 -i   (stdin: "n\na\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-a [sxh] $ sxh purge @HOME/proj1 -i   (stdin: "n\na\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+--- stderr
+sxh can't show a prompt here: stdout and stderr are both piped or redirected.
+Run sxh with at least one of them going to the terminal.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-eof [claude 2.1.358] $ claude purge @HOME/proj1 -i
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-eof [sxh] $ sxh purge @HOME/proj1 -i
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+--- stderr
+sxh can't show a prompt here: stdout and stderr are both piped or redirected.
+Run sxh with at least one of them going to the terminal.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-yes [claude 2.1.358] $ claude purge @HOME/proj1 -i -y   (stdin: "y\ny\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or run without -i to confirm the whole list once; that [y/N] prompt reads stdin.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-yes [sxh] $ sxh purge @HOME/proj1 -i -y   (stdin: "y\ny\n")
+--- exit 1
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+--- stderr
+sxh can't show a prompt here: stdout and stderr are both piped or redirected.
+Run sxh with at least one of them going to the terminal.
+Stopped. Nothing was deleted.
+
+=== pg-path-i-dry [claude 2.1.358] $ claude purge @HOME/proj1 -i --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.claude/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Dry run: 5 item(s) would be deleted.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-path-i-dry [sxh] $ sxh purge @HOME/proj1 -i --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj1:
+
+  dir:    <home>/.sxh/tasks/11111111-1111-4111-8111-111111111111
+           tasks for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/file-history/11111111-1111-4111-8111-111111111111
+           file edit history for session 11111111-1111-4111-8111-111111111111
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Dry run: 5 item(s) would be deleted.
+--- stderr
+
+=== pg-all-dry [claude 2.1.358] $ claude purge --all --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.claude/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.claude/tasks
+           all session task lists
+  dir:    <home>/.claude/file-history
+           all session file edit history
+  file:    <home>/.claude/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Dry run: 6 item(s) would be deleted.
+--- stderr
+backups/ may still contain project entries in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-all-dry [sxh] $ sxh purge --all --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.sxh/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.sxh/tasks
+           all session task lists
+  dir:    <home>/.sxh/file-history
+           all session file edit history
+  file:    <home>/.sxh/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer.
+Dry run: 6 item(s) would be deleted.
+--- stderr
+shell-snapshots/ are not project-scoped and will not be touched
+
+=== pg-all-n [claude 2.1.358] $ claude purge --all   (stdin: "n\n")
+--- exit 1
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.claude/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.claude/tasks
+           all session task lists
+  dir:    <home>/.claude/file-history
+           all session file edit history
+  file:    <home>/.claude/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Delete 6 items for all projects from this computer? This can't be undone. [y/N] --- stderr
+backups/ may still contain project entries in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+Stopped. Nothing was deleted.
+
+=== pg-all-n [sxh] $ sxh purge --all   (stdin: "n\n")
+--- exit 1
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.sxh/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.sxh/tasks
+           all session task lists
+  dir:    <home>/.sxh/file-history
+           all session file edit history
+  file:    <home>/.sxh/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer.
+Delete 6 items for all projects from this computer? This can't be undone. [y/N] --- stderr
+shell-snapshots/ are not project-scoped and will not be touched
+Stopped. Nothing was deleted.
+
+=== pg-all-yes [claude 2.1.358] $ claude purge --all -y
+--- exit 0
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.claude/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.claude/tasks
+           all session task lists
+  dir:    <home>/.claude/file-history
+           all session file edit history
+  file:    <home>/.claude/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Deleted:
+  all project transcripts (.jsonl) and files saved from connectors
+  all session task lists
+  all session file edit history
+  prompt history across all projects
+  project entry in ~/.claude/.claude.json (trust, history, MCP servers) (2)
+Purged 6 items across all projects.
+--- stderr
+backups/ may still contain project entries in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-all-yes [sxh] $ sxh purge --all -y
+--- exit 0
+--- stdout
+
+Purge plan for all projects:
+
+  dir:    <home>/.sxh/projects
+           all project transcripts (.jsonl) and files saved from connectors
+  dir:    <home>/.sxh/tasks
+           all session task lists
+  dir:    <home>/.sxh/file-history
+           all session file edit history
+  file:    <home>/.sxh/history.jsonl
+           prompt history across all projects
+  config: projects["<home>/proj1"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  config: projects["<home>/proj2"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+
+
+Purging deletes data only on this computer.
+Deleted:
+  all project transcripts (.jsonl) and files saved from connectors
+  all session task lists
+  all session file edit history
+  prompt history across all projects
+  project entry in ~/.sxh.json (trust, history, MCP servers) (2)
+Purged 6 items across all projects.
+--- stderr
+shell-snapshots/ are not project-scoped and will not be touched
+
+=== pg-all-i [claude 2.1.358] $ claude purge --all -i
+--- exit 1
+--- stdout
+--- stderr
+-i/--interactive doesn't work with --all.
+
+=== pg-all-i [sxh] $ sxh purge --all -i
+--- exit 1
+--- stdout
+--- stderr
+-i/--interactive doesn't work with --all.
+
+=== pg-rel [claude 2.1.358] $ claude purge ../proj2 --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj2:
+
+  dir:    <home>/.claude/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj2"]
+           project entry in ~/.claude/.claude.json (trust, history, MCP servers)
+  filter: <home>/.claude/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer, not anything stored by Anthropic.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+Dry run: 3 item(s) would be deleted.
+--- stderr
+backups/ may still contain this project entry in old .claude.json snapshots (<home>/.claude/backups); at most 5 are kept and they rotate out automatically
+
+=== pg-rel [sxh] $ sxh purge ../proj2 --dry-run
+--- exit 0
+--- stdout
+
+Purge plan for <home>/proj2:
+
+  dir:    <home>/.sxh/projects/<project-folder>
+           project transcripts (.jsonl)
+  config: projects["<home>/proj2"]
+           project entry in ~/.sxh.json (trust, history, MCP servers)
+  filter: <home>/.sxh/history.jsonl
+           1 prompt(s) typed in this project
+
+
+Purging deletes data only on this computer.
+Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `sxh purge <path>` for each.
+Dry run: 3 item(s) would be deleted.
+--- stderr
+
+=== pg-nopath-yes [claude 2.1.358] $ claude purge -y
+--- exit 1
+--- stdout
+--- stderr
+Claude Code can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched claude), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start claude directly from a terminal.
+Or name a project path, without -i: claude purge <path>. Add --dry-run to see what it would delete.
+
+=== pg-nopath-yes [sxh] $ sxh purge -y
+--- exit 1
+--- stdout
+--- stderr
+sxh can't read the keyboard here: stdin is not a terminal (it is piped, redirected, or supplied by the program that launched sxh), and the terminal device (/dev/tty) couldn't be opened to read the keyboard instead.
+Start sxh directly from a terminal.
+Or name a project path, without -i: sxh purge <path>. Add --dry-run to see what it would delete.
+

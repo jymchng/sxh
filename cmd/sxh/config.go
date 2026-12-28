@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -179,6 +180,10 @@ func formerFileNotes(cfgDir, home string) []string {
 	return out
 }
 
+// The commands of internal/cli that start sxh-daemon when none answers
+// (`sxh auto-mode`, `sxh purge`) follow the same preference as sxh.
+func init() { cli.AutostartAllowed = func() bool { return autostartPref(sxhConfigDir()) } }
+
 // autostartPref reads sxhTui.autostart from the user settings file. It
 // is the one preference needed before a daemon answers (it says whether
 // sxh may start one), so the file is read here, not through the daemon.
@@ -273,4 +278,34 @@ func recordStartup(onboarded bool) {
 	if l := sxhhome.Default(); l.Valid() {
 		_, _ = l.RecordStartup(version.String(), time.Now(), onboarded)
 	}
+}
+
+// recordPrintStartup is recordStartup for a -p run. Claude Code 2.1.358
+// does not count such a run and does not mark the first-run steps as
+// done (live: numStartups stays, a fresh ~/.claude.json gets
+// firstStartTime, firstStartVersion and migrationVersion but no
+// numStartups and no hasCompletedOnboarding), so the first interactive
+// start after it still shows them. The file is written only when one of
+// those three is missing.
+func recordPrintStartup() {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return
+	}
+	l := sxhhome.Default()
+	if !l.Valid() {
+		return
+	}
+	if g, err := l.ReadGlobal(); err == nil && g.FirstStartTime != "" && g.MigrationVersion != 0 {
+		return
+	}
+	_ = l.UpdateGlobal(func(g *sxhhome.Global) error {
+		if g.FirstStartTime == "" {
+			g.FirstStartTime = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+			g.FirstStartVersion = version.String()
+		}
+		if g.MigrationVersion == 0 {
+			g.MigrationVersion = sxhhome.CurrentMigrationVersion
+		}
+		return nil
+	})
 }

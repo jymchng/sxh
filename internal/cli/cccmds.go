@@ -61,23 +61,15 @@ func pluginCommand() *cmdline.Command {
 // telemetry gateway. sxh talks to model providers directly (each with
 // its own key source), so there is no gateway to run.
 func gatewayCommand() *cmdline.Command {
-	c := unavailable(&cmdline.Command{
+	return unavailable(&cmdline.Command{
 		Name: "gateway", Summary: "Run the enterprise auth/telemetry gateway",
 		Options: []*cmdline.Option{
 			opt("--check <checks...>", "Run these checks (comma or space-separated) and exit without starting. Available: config"),
-			opt("--config <path>", "Path to gateway YAML config"),
+			// commander's check of the required option comes before
+			// its check of unknown ones.
+			{Flags: "--config <path>", Desc: "Path to gateway YAML config", Required: true},
 		},
 	}, "sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under \"providers\" in ~/.sxh/settings.json")
-	refuse := c.Run
-	c.Run = func(p *cmdline.Parsed) int {
-		if !p.Has("config") {
-			// commander's check of the required option comes first.
-			fmt.Fprintln(os.Stderr, "error: required option '--config <path>' not specified")
-			return 1
-		}
-		return refuse(p)
-	}
-	return c
 }
 
 // importCommand is `import [source]`. In Claude Code the command only

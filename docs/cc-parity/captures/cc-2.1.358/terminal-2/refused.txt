@@ -1,0 +1,72 @@
+######## question, waiting
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+❯ zask
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+  Which colour do you want?
+  ❯ 1. Red
+       The red one
+    2. Blue
+       The blue one
+    3. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel
+
+######## closed with esc
+● Declined to answer Claude's questions:
+  ⎿  · Which colour do you want? (Red / Blue)
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+
+######## four-line command, waiting
+● I will create the file.
+  Creating four files
+  ⎿  $ touch a.txt
+     touch b.txt
+     touch c.txt
+     touch d.txt
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Create four files
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ touch a.txt
+ │ touch b.txt
+ │ touch c.txt
+ │ touch d.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for touch a.txt, touch b.txt, touch c.txt, and touch d.txt commands
+      in /home/xxxxxxxxxxxxxxxxxxxxxxxxxxx/ws/proj
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+ tab to amend · esc to cancel
+
+######## refused with esc
+● I will create the file.
+  Did not run 1 call
+  ⎿  $ touch a.txt
+     touch b.txt…
+  ⎿  Interrupted · What should Claude do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+
+######## paragraphs at 100 columns (98 cells of text): a 98-cell line, then 97 or 98 cells of words
+❯ zwrap
+● aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa bbbbbbbb
+  cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc ddddddd
+  eeee eeee
+  aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa bbbbbbbb
+  cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc
+  dddddddd eeee eeee
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc ddddddd
+  eeee
+  - aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa bbbbbbbbb
+    cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc cccc dddddddd
+    eeee
+✻ Baked for 0s · done 4:57 PM

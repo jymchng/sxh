@@ -1,10 +1,14 @@
 package builtin
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // How Claude Code 2.1.358's Edit and Write treat a file's bytes (live,
@@ -91,6 +95,27 @@ func restoreLineEndings(raw, norm, updated string) string {
 	return strings.Join(rawLines[:p], "") + middle + strings.Join(rawLines[len(rawLines)-s:], "")
 }
 
+// The conversation keeps an Edit's new_string and a Write's content as
+// they were written: without the blanks that end their lines
+// (tools.RecordedInput).
+func init() {
+	for name, field := range map[string]string{"Edit": "new_string", "Write": "content"} {
+		tools.RegisterRecordedInput(name, func(input json.RawMessage) json.RawMessage {
+			var a struct {
+				FilePath string `json:"file_path"`
+				Path     string `json:"path"`
+			}
+			if json.Unmarshal(input, &a) != nil {
+				return input
+			}
+			if a.FilePath != "" {
+				a.Path = a.FilePath
+			}
+			return tools.RewriteStringField(input, field, func(s string) string { return stripTrailingBlanks(a.Path, s) })
+		})
+	}
+}
+
 // stripTrailingBlanks drops the blanks that end each line of text,
 // unless path names a Markdown file (where two spaces end a line).
 func stripTrailingBlanks(path, text string) string {
@@ -114,4 +139,55 @@ func stripTrailingBlanks(path, text string) string {
 		text = text[len(line)+len(end):]
 	}
 	return b.String()
+}
+
+// lossyUTF8 is s with what is not UTF-8 replaced as a JavaScript
+// TextDecoder replaces it: one U+FFFD for every byte that can start or
+// continue nothing, and one for a sequence cut short. Claude Code
+// 2.1.358 shows the two bytes FE FF of a UTF-16 big-endian mark as two
+// U+FFFD (live, parity scenario oddedit2 step 56).
+func lossyUTF8(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r != utf8.RuneError || size != 1 {
+			b.WriteString(s[i : i+size])
+			i += size
+			continue
+		}
+		b.WriteRune(utf8.RuneError)
+		i += truncatedUTF8(s[i:])
+	}
+	return b.String()
+}
+
+// truncatedUTF8 is the number of bytes at the start of s that one U+FFFD
+// stands for: the longest start of a UTF-8 sequence there, at least 1.
+func truncatedUTF8(s string) int {
+	lo, hi, need := byte(0x80), byte(0xBF), 0
+	switch c := s[0]; {
+	case c >= 0xC2 && c <= 0xDF:
+		need = 1
+	case c == 0xE0:
+		lo, need = 0xA0, 2
+	case c == 0xED:
+		hi, need = 0x9F, 2
+	case c >= 0xE1 && c <= 0xEF:
+		need = 2
+	case c == 0xF0:
+		lo, need = 0x90, 3
+	case c == 0xF4:
+		hi, need = 0x8F, 3
+	case c >= 0xF1 && c <= 0xF3:
+		need = 3
+	}
+	n := 1
+	for ; n <= need && n < len(s); n++ {
+		if s[n] < lo || s[n] > hi {
+			break
+		}
+		lo, hi = 0x80, 0xBF
+	}
+	return n
 }

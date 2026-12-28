@@ -1881,6 +1881,13 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	prov, name := cs.Provider, cs.ProviderName
 	policy := l.retryPolicy(prov)
 	var lastErr error
+	// A failed apiKeyHelper is told to the session's clients
+	// (provider.key_helper_failed): Claude Code prints "apiKeyHelper
+	// failed: …" and goes on with the environment's key.
+	ctx = providers.WithKeyHelperFailure(ctx, func(msg string) {
+		l.store.Ephemeral(context.WithoutCancel(ctx), cs.SessionID, event.KeyHelperFailed,
+			map[string]any{"turn_id": cs.TurnID, "iteration": cs.Iteration, "message": msg})
+	})
 	// The model a failure names (Claude Code's 404 message), and the
 	// overloaded answers so far: an Opus, Fable or Mythos model without
 	// a fallback gives up after Repeated529Limit of them, as Claude
@@ -2440,7 +2447,9 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]
 		}
 		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
 			uses[i].Input = tools.ReplayedInput(name, d.InputSchema, uses[i].Input)
+			uses[i].Input = tools.RecordedInput(name, uses[i].Input)
 		}
+		uses[i].Input = loneSurrogates(uses[i].Input)
 	}
 	return uses
 }

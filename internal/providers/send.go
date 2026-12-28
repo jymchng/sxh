@@ -39,6 +39,13 @@ type HTTPOptions struct {
 	// SendWithKey sends (a provider's customHeadersHelper); refresh asks
 	// for new ones after a 401 or 403 answer.
 	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error) `json:"-"`
+	// BearerHelper, when set, is the provider's apiKeyHelper: its key
+	// goes in an "Authorization: Bearer" header of every request
+	// SendWithKey sends, beside the key header, as Claude Code 2.1.358
+	// sends it (live: with ANTHROPIC_API_KEY set too, x-api-key carries
+	// the variable's key and Authorization the helper's; after a failed
+	// helper the header is "Bearer" alone).
+	BearerHelper func(ctx context.Context, refresh bool) (string, error) `json:"-"`
 	// KeyEnv names the variable of the key given to SendWithKey as
 	// static ("" when not known).
 	KeyEnv string `json:"-"`

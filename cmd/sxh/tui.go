@@ -80,6 +80,7 @@ type options struct {
 	workspace          string
 	model              string
 	permMode           string // the daemon's name: "default" for --permission-mode manual
+	permModeFlag       bool   // --permission-mode was given
 	skipPerms          bool
 	allowSkip          bool
 	socket             string
@@ -266,12 +267,13 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	}
 	if p.Has("permission-mode") {
 		o.permMode = p.String("permission-mode")
+		o.permModeFlag = true
 		if o.permMode == "manual" {
 			o.permMode = "default" // the flag's name of the default mode
 		}
 	}
 	if p.Has("effort") {
-		o.effort = p.String("effort")
+		o.effort = effortLevel(p.String("effort"))
 	}
 	if p.Has("profile") {
 		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true
@@ -429,13 +431,14 @@ func launch(o *options) int {
 		Upgrade: true, Version: version.String(),
 		ProcessWrapper: config.ProcessWrapperSetting(o.config),
 	}
+	logFrom := daemonLogSize(dataDir)
 	err := daemonlink.EnsureDaemon(ectx, start)
 	ecancel()
 	if err != nil {
 		if launchGate.refused() {
 			return exitError
 		}
-		fmt.Fprintln(os.Stderr, "sxh:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", startFailure(err, logFrom))
 		return exitError
 	}
 	// Started: the "Starting sxh-daemon…" rows go, so the first screen
@@ -522,7 +525,7 @@ func launch(o *options) int {
 		// -p: the start-up count is written off the critical path, and
 		// joined before the run ends (PERF-BOOT-07).
 		recorded := make(chan struct{})
-		go func() { defer close(recorded); recordStartup(setup == "") }()
+		go func() { defer close(recorded); recordPrintStartup() }()
 		defer func() { <-recorded }()
 	} else {
 		recordStartup(setup == "")
@@ -969,7 +972,8 @@ func launch(o *options) int {
 	}
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
-		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
+		ModeFromFlag: o.permModeFlag,
+		Term:         tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,

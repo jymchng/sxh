@@ -170,7 +170,9 @@ func TestSearchHighlightsAndCycles(t *testing.T) {
 	if n := searchAll(m, "line two"); n != 12 {
 		t.Fatalf("matches = %d, want 12", n)
 	}
-	if cur, total := m.Matches(); cur != 1 || total != 12 {
+	// Claude Code 2.1.358 (live): a search opens on its last match,
+	// wherever the view stands.
+	if cur, total := m.Matches(); cur != 12 || total != 12 {
 		t.Fatalf("Matches = %d/%d", cur, total)
 	}
 	raw := m.View(f.s, 60, 10, o)
@@ -180,8 +182,12 @@ func TestSearchHighlightsAndCycles(t *testing.T) {
 			found = true
 		}
 	}
-	if !found || m.Following() {
-		t.Fatalf("the first match should be on screen and highlighted (following=%v)", m.Following())
+	if !found {
+		t.Fatalf("the last match should be on screen and highlighted")
+	}
+	m.NextMatch()
+	if cur, _ := m.Matches(); cur != 1 {
+		t.Fatalf("n from the last match wraps to the first, got %d", cur)
 	}
 	m.PrevMatch()
 	if cur, _ := m.Matches(); cur != 12 {

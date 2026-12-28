@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -996,7 +997,8 @@ func historyItems(rows []*sqlite.HistoryItem) []historyItem {
 // reason "cancelled_before_output").
 func init() {
 	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes,
-		application.FeatureCancelPutBack, application.FeatureModelRequesting, application.FeatureQueueJoinedNamed)
+		application.FeatureCancelPutBack, application.FeatureModelRequesting, application.FeatureQueueJoinedNamed,
+		event.FeatureKeyHelperFailed)
 }
 
 // otherClientAttached reports whether a client other than clientID is
