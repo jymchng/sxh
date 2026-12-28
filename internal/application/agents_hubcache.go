@@ -68,6 +68,12 @@ type hubRestCache struct {
 	loads atomic.Int64
 	// off reads every session every time (tests compare both ways).
 	off atomic.Bool
+	// The facts on disk (agents_hubcache_file.go): restored says the
+	// file was looked at, dirty that m changed since the last write,
+	// saving that a write is scheduled; saveMu orders the writes.
+	// closed: the module closed, a scheduled write does nothing.
+	restored, dirty, saving, closed bool
+	saveMu                          sync.Mutex
 }
 
 // HubHistoryLoads is how many sessions' history facts the hub reads
@@ -105,7 +111,9 @@ func (m *AgentsModule) hubHistory(ctx context.Context, list []*session.Session, 
 	c := &m.rest
 	use := make(map[string]*hubRest, len(list))
 	var need []*session.Session
+	changed := false
 	c.mu.Lock()
+	c.restoreLocked(m.hubRestPath())
 	for _, s := range list {
 		st := stamps[s.ID]
 		st.version = s.Version
@@ -139,6 +147,7 @@ func (m *AgentsModule) hubHistory(ctx context.Context, list []*session.Session, 
 					c.m = map[string]*hubRest{}
 				}
 				c.m[s.ID] = e
+				changed = true
 			}
 		}
 		c.mu.Unlock()
@@ -153,8 +162,12 @@ func (m *AgentsModule) hubHistory(ctx context.Context, list []*session.Session, 
 			}
 		}
 		c.m = keep
+		changed = true
 	}
 	c.mu.Unlock()
+	if changed {
+		m.hubRestChanged()
+	}
 	d.latest = make(map[string]sqlite.TurnBrief, len(use))
 	d.lastEvent = make(map[string]time.Time, len(use))
 	d.usage = map[string]sqlite.RunUsage{}

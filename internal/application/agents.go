@@ -430,6 +430,9 @@ func (m *AgentsModule) Close(ctx context.Context) error {
 	case <-done:
 	case <-ctx.Done():
 	}
+	// The hub's history facts go to disk for the next daemon
+	// (agents_hubcache_file.go).
+	m.closeHubRest()
 	return nil
 }
 
