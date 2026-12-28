@@ -92,7 +92,10 @@ func (r Result) Text() string {
 		b.WriteString(indented(strings.Join(notes, "\n")) + "\n")
 	}
 	if r.Framed {
-		report := strings.TrimRight(r.Report, "\n")
+		// The report as written, its last line break too: Claude Code
+		// 2.1.358 indents the empty line after it (live,
+		// captures/cc-2.1.358/automation, "…0123456789.\n  \nagentId:").
+		report := r.Report
 		if strings.TrimSpace(report) == "" {
 			report = NoOutput
 		}

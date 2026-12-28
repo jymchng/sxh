@@ -49,9 +49,11 @@ func TestNamesTodoTool(t *testing.T) {
 		{map[string]string{ConfigTools: "Bash,TaskList"}, true},
 		{map[string]string{ConfigTools: "Bash,Read"}, false},
 		{map[string]string{ConfigTools: "default"}, false},
+		{map[string]string{ConfigTools: "default", ConfigCLIPermissionRules: `{"allow":["Bash(git *)","TaskUpdate(*)"]}`}, true},
+		{map[string]string{ConfigCLIPermissionRules: `{"allow":["Bash(echo TodoWrite)"]}`}, false},
 		{nil, false},
 	} {
-		if got := namesTodoTool(tc.cfg); got != tc.want {
+		if got := launchNamesTodoTool(tc.cfg); got != tc.want {
 			t.Errorf("%v: %v", tc.cfg, got)
 		}
 	}

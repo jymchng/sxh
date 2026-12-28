@@ -1,0 +1,37 @@
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m [1m[38;5;231m[48;5;27m Status [0m  Config   Usage   Stats
+
+  [38;5;240mVersion:[39m                    2.1.358
+  [38;5;240mSession name:[39m               [38;5;240m/rename to add a name[39m
+  [38;5;240mSession ID:[39m                 45044f91-a5a5-4ba8-8e72-21952c424c85
+  [38;5;240mSession kind:[39m               interactive
+  [38;5;240mPeer address:[39m               uds:/tmp/cc-socks/326038.sock
+  [38;5;240mcwd:[39m                        /HOME/.cache/sxh-colours-tmp/L/t-light-daltonized-256/cc/ws/proj
+  [38;5;240mAuth token:[39m                 none
+  [38;5;240mAPI key:[39m                    ANTHROPIC_API_KEY
+  [38;5;240mAnthropic base URL:[39m         http://127.0.0.1:41761
+  [38;5;240mProxy:[39m                      http://127.0.0.1:9
+  [38;5;240m [39m
+  [38;5;240mModel:[39m                      Default (claude-opus-5-6)
+  [38;5;240mSetting sources:[39m            User settings
+  [38;5;240mManaged settings (remote):[39m  not fetched — not available with a custom ANTHROPIC_BASE_URL
+  [38;5;240mOrganization policy:[39m        not fetched with a custom ANTHROPIC_BASE_URL
+  [38;5;240mAuto mode server:[39m           Disabled
+  [38;5;240mFeatures:[39m                   some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+                              is set, such as /advisor, /artifact-diagramming, /design,
+                              /design-sync, /import, /skill-doctor:
+                              ]8;id=1jwjs5m;https://code.claude.com/docs/en/env-vars\https://code.claude.com/docs/en/env-vars]8;;\
+
+  [1mSystem diagnostics[0m
+  [38;5;130m⚠[39m [38;5;130mNative installation exists but ~/.local/bin is not in your PATH. Run:[39m
+    [38;5;240mecho 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc[39m
+  [38;5;130m⚠[39m [38;5;130mRunning native installation but config install method is 'not set'[39m
+    [38;5;240mRun `claude install` to update configuration[39m
+  [38;5;130m⚠[39m [38;5;130mclaude command at /HOME/.cache/sxh-colours-tmp/L/t-light-daltonized-256/cc/.local/bin/claude [39m
+    [38;5;130mmissing or broken (/HOME/.cache/sxh-colours-tmp/L/t-light-daltonized-256/cc/.local/bin does [39m
+    [38;5;130mnot exist)[39m
+    [38;5;240mRun claude install to repair the installation.
+
+[39m  [38;5;240m←/→ to switch · esc to close[39m

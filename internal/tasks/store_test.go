@@ -88,3 +88,19 @@ func TestStoreDependenciesAndReset(t *testing.T) {
 		t.Fatalf("changes %v", changed)
 	}
 }
+
+// A task set to block itself keeps both lists (Claude Code 2.1.358, live).
+func TestBlockItself(t *testing.T) {
+	s := New(t.TempDir())
+	id, err := s.Create("L", Task{Subject: "a", Description: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Block("L", id, id); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	got := s.Get("L", id)
+	if got == nil || len(got.Blocks) != 1 || len(got.BlockedBy) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}

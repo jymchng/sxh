@@ -1,12 +1,17 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -75,7 +80,92 @@ func (m *AgentsModule) resultTrailer(ctx context.Context, childID, turnID string
 // foregroundResult renders the Agent tool result of a finished child
 // turn.
 func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr *turn.Turn, data map[string]any) tools.Result {
-	return m.childResult(ctx, childID, tr, data, false)
+	return m.savedWhenLong(ctx, m.childResult(ctx, childID, tr, data, false))
+}
+
+const (
+	// agentResultMax is the longest Agent result the conversation gets
+	// whole, in characters (Claude Code 2.1.358, live,
+	// captures/cc-2.1.358/automation: a result of 50,121 characters was
+	// saved, one of 49,361 was not).
+	agentResultMax = 50000
+	// noticeMax and noticeKeep: a task notification longer than
+	// noticeMax characters keeps its first and last noticeKeep (same
+	// capture: a 216,000-character report).
+	noticeMax  = 100000
+	noticeKeep = 50000
+)
+
+// savedWhenLong saves an Agent result of more than agentResultMax
+// characters in the session's tool-results folder, as the JSON of its
+// content blocks, and answers with Claude Code's <persisted-output>
+// block: the size of the file, its path and its first 2,000 characters.
+func (m *AgentsModule) savedWhenLong(ctx context.Context, res tools.Result) tools.Result {
+	if res.IsError || utf16Len(res.Output) <= agentResultMax {
+		return res
+	}
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" || cc.CallID == "" {
+		return res
+	}
+	return savedAgentResult(m.s.ToolResultsDir(cc.SessionID), cc.CallID, res)
+}
+
+// savedAgentResult is savedWhenLong for the call callID of a session
+// whose tool results are kept in dir.
+func savedAgentResult(dir, callID string, res tools.Result) tools.Result {
+	if dir == "" || res.IsError || utf16Len(res.Output) <= agentResultMax {
+		return res
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode([]struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}{{"text", res.Output}}); err != nil {
+		return res
+	}
+	body := bytes.TrimRight(buf.Bytes(), "\n")
+	path := filepath.Join(dir, safeFileName(callID)+".json")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return res
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return res
+	}
+	preview, more := persistPreview(string(body))
+	res.Output = persistedOutputText(shellContent{Stdout: preview, PreviewMore: more, OutputFile: path, OutputSize: int64(len(body))})
+	return res
+}
+
+// safeFileName keeps a call id a file name.
+func safeFileName(id string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '/' || r == '\\' || r == 0 || r == ':' {
+			return '_'
+		}
+		return r
+	}, id)
+}
+
+// cutLongNotice is a task notification as the conversation gets it: past
+// noticeMax characters, its first and last noticeKeep around Claude
+// Code's marker.
+func cutLongNotice(s string) string {
+	u := utf16.Encode([]rune(s))
+	if len(u) <= noticeMax {
+		return s
+	}
+	head, tail := u[:noticeKeep], u[len(u)-noticeKeep:]
+	if utf16.IsSurrogate(rune(head[len(head)-1])) && head[len(head)-1] < 0xDC00 {
+		head = head[:len(head)-1]
+	}
+	if tail[0] >= 0xDC00 && tail[0] <= 0xDFFF {
+		tail = tail[1:]
+	}
+	return string(utf16.Decode(head)) + fmt.Sprintf("\n\n... [%d characters truncated] ...\n\n", len(u)-len(head)-len(tail)) + string(utf16.Decode(tail))
 }
 
 // childResult is foregroundResult; resumed: the result of a SendMessage
@@ -344,6 +434,7 @@ func (m *AgentsModule) namedTools(ctx context.Context, sessionID string) map[str
 // parentID: the tools it used that the parent has not been told of, when
 // the notice carries text of it (withText), then the notice.
 func (m *AgentsModule) noticeBlocks(ctx context.Context, parentID, childID, notice string, withText bool) []string {
+	notice = cutLongNotice(notice)
 	if withText {
 		if used := m.toolsUnnamed(ctx, parentID, childID, time.Time{}); len(used) > 0 {
 			return []string{toolsNotice(used), agent.TaskNotificationText(notice)}

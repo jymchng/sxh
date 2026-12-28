@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-sh=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.sh)
+[38;5;248m  ⎿  [39mWrote [1m24[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.sh[0m
+     [2m  1 [0m[38;5;246m#!/usr/bin/env bash[39m
+     [2m  2 [0m[38;5;148mset[39m -euo pipefail
+     [2m  3 [0m
+     [2m  4 [0m[38;5;246m# Deploy the build[39m
+     [2m  5 [0m[38;5;148mreadonly[39m TARGET=[38;5;186m"[39m${1:-staging}[38;5;186m"[39m
+     [2m  6 [0mcount=0
+     [2m  7 [0m
+     [2m  8 [0m[38;5;148mdeploy[39m() {
+     [2m  9 [0m  [38;5;148mlocal[39m [38;5;148mdir[39m=[38;5;186m"[39m$1[38;5;186m"[39m
+     [2m 10 [0m  [38;5;204mif[39m [[ ! -d [38;5;186m"[39m$dir[38;5;186m"[39m ]]; [38;5;204mthen[39m
+     [2m 11 [0m    [38;5;148mecho[39m [38;5;186m"missing: [39m$dir[38;5;186m"[39m >&2
+     [2m 12 [0m    [38;5;148mreturn[39m 1
+     [2m 13 [0m  [38;5;204mfi[39m
+     [2m 14 [0m  [38;5;204mfor[39m f [38;5;204min[39m [38;5;186m"[39m$dir[38;5;186m"[39m/*.tar.gz; [38;5;204mdo[39m
+     [2m 15 [0m    tar -xzf [38;5;186m"[39m$f[38;5;186m"[39m -C /srv/app && count=$((count + [38;5;141m1[39m))
+     [2m 16 [0m  [38;5;204mdone[39m
+     [2m 17 [0m}
+     [2m 18 [0m
+     [2m 19 [0m[38;5;204mcase[39m [38;5;186m"[39m$TARGET[38;5;186m"[39m [38;5;204min[39m
+     [2m 20 [0m  prod|staging) deploy [38;5;186m"./dist/[39m$TARGET[38;5;186m"[39m ;;
+     [2m 21 [0m  *) [38;5;148mecho[39m [38;5;186m"unknown target"[39m ; [38;5;148mexit[39m 2 ;;
+     [2m 22 [0m[38;5;204mesac[39m
+     [2m 23 [0m[38;5;148mprintf[39m [38;5;186m'%d files\n'[39m [38;5;186m"[39m$count[38;5;186m"[39m | [38;5;148mtee[39m -a deploy.log
+     [2m 24 [0m[38;5;148mexport[39m PATH=[38;5;186m"[39m$HOME[38;5;186m/bin:[39m$PATH[38;5;186m"[39m
+
+                                                                                     [38;5;248m05:19 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 5:19 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

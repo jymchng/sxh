@@ -52,6 +52,58 @@ import (
 // AgentsModuleName is the name of the subagents/messaging/hub module.
 const AgentsModuleName = "agents"
 
+// agentToolNames reads a subagent's `tools` list as Claude Code 2.1.358
+// does (live, told/auto-agent-files): `Bash(echo *)` grants Bash, and a
+// list that holds "*" grants every tool (all).
+func agentToolNames(raw string) (names []string, all bool) {
+	depth := 0
+	for _, e := range splitIDs(raw) {
+		// The list is stored joined by commas, which also stand inside
+		// `Agent(a, b)`: only what is before the parenthesis names a tool.
+		inside := depth > 0
+		if depth += strings.Count(e, "(") - strings.Count(e, ")"); depth < 0 {
+			depth = 0 // a stray ")" opens nothing
+		}
+		if inside {
+			continue
+		}
+		name, _, _ := strings.Cut(e, "(")
+		if name = strings.TrimSpace(name); name == "*" {
+			return nil, true
+		}
+		if name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, false
+}
+
+// agentAllowSet is the allow set of a limited tool list: never nil (a nil
+// set means "no limit"), empty when the list names nothing.
+func agentAllowSet(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, n := range names {
+		set[n] = true
+	}
+	return set
+}
+
+// agentToolLimit is the tool allow-list of a subagent whose definition
+// has one: limited is true for every list that is not empty and does
+// not hold "*", also when no tool name can be read from it (`(x)`) or
+// none of its names is a tool. Such a list gives no tool; it never
+// gives every tool.
+func agentToolLimit(raw string) (names []string, limited bool) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, false
+	}
+	names, all := agentToolNames(raw)
+	if all {
+		return nil, false
+	}
+	return names, true
+}
+
 // ConfigAgentTools is the session config key holding a subagent's tool
 // allow-list (comma-separated), written from its agent definition at
 // spawn. It has no validator, so clients cannot change it.
@@ -195,6 +247,8 @@ type AgentsModule struct {
 	results map[string]string
 	// prompts caches the input of turns, by turn id (turnPrompt).
 	prompts map[string]string
+	// begun: turns known to be past their start (jobStarting).
+	begun map[string]bool
 	// rest keeps the history facts of the sessions at rest for the hub
 	// reads (agents_hubcache.go).
 	rest hubRestCache
@@ -1172,8 +1226,8 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		}
 		return set
 	}
-	if raw := sess.Config[ConfigAgentTools]; raw != "" {
-		f.allow, f.order = toSet(raw), toolOrder(splitIDs(raw))
+	if names, limited := agentToolLimit(sess.Config[ConfigAgentTools]); limited {
+		f.allow, f.order = agentAllowSet(names), toolOrder(names)
 	}
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
@@ -1212,6 +1266,12 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		for n := range toolNameSet(raw) {
 			f.deny[n] = true
 		}
+	}
+	if f.deny["Bash"] {
+		// Without Bash there is no Monitor either: an agent with
+		// `disallowedTools: Bash` is not offered it (Claude Code 2.1.358,
+		// live, told/auto-agent-files), as with --disallowedTools Bash.
+		f.deny["Monitor"] = true
 	}
 	if sess.Kind == session.KindSubagent && m.s.ForkOfMainConversation(ctx, sess) {
 		// A fork sends its parent's tools, all of them (Claude Code
@@ -1403,8 +1463,18 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 		typ = agents.GeneralPurpose
 	}
+	// Claude Code 2.1.358 finds a type whatever its case: "explore"
+	// runs Explore (live, told/auto-agent-inputs).
+	if _, ok := set.Get(typ); !ok && typ != agents.Fork {
+		for _, n := range set.Names() {
+			if strings.EqualFold(n, typ) {
+				typ = n
+				break
+			}
+		}
+	}
 	if !typeAllowed(allowed, typ) {
-		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
+		return taskError("Agent type '%s' not found. Available agents: %s", req.SubagentType, available())
 	}
 	fork := typ == agents.Fork
 	var def agents.Definition
@@ -1633,6 +1703,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	name := req.Description
+	if strings.TrimSpace(name) == "" {
+		// An Agent call may have an empty description (Claude Code
+		// 2.1.358, live): the session is named after its agent type.
+		name = def.Name
+	}
 	if req.Name != "" {
 		name = req.Name
 		meta[MetaAgentName] = req.Name
@@ -2129,7 +2204,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if status == agents.StatusCompleted {
 		text = m.rewriteReport(childID, text, run.Background)
 	}
-	report := agents.SanitizeReport(strings.TrimSpace(text))
+	report := agents.SanitizeReport(reportAsWritten(text))
 	if status == agents.StatusCompleted {
 		if hb, ok := m.handbackResult(ctx, childID); ok {
 			text, report = hb, hb
@@ -3115,4 +3190,19 @@ func answeredMessage(ctx context.Context, r sqlite.Runner, sessionID, turnID str
 		}
 	}
 	return ""
+}
+
+// reportAsWritten is a subagent's last text as its notice carries it:
+// Claude Code 2.1.358 keeps the line break a report ends with
+// (`…0123456789.\n</result>`, live, tests/parity/told/auto-agent-runs);
+// a text of white space only is no report.
+func reportAsWritten(text string) string {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return ""
+	}
+	if strings.HasSuffix(text, "\n") {
+		return t + "\n"
+	}
+	return t
 }

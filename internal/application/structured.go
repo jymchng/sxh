@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -301,17 +302,17 @@ func validateSchema(schema map[string]any, v any, path string) []string {
 		props, _ := schema["properties"].(map[string]any)
 		for k, val := range x {
 			if ps, ok := props[k].(map[string]any); ok {
-				errs = append(errs, validateSchema(ps, val, path+"."+k)...)
+				errs = append(errs, validateSchema(ps, val, schemaPath(path, k))...)
 			} else if ap, ok := schema["additionalProperties"].(bool); ok && !ap {
 				errs = append(errs, fmt.Sprintf("%s: must NOT have additional property '%s'", path, k))
 			} else if aps, ok := schema["additionalProperties"].(map[string]any); ok {
-				errs = append(errs, validateSchema(aps, val, path+"."+k)...)
+				errs = append(errs, validateSchema(aps, val, schemaPath(path, k))...)
 			}
 		}
 	case []any:
 		if items, ok := schema["items"].(map[string]any); ok {
 			for i, it := range x {
-				errs = append(errs, validateSchema(items, it, fmt.Sprintf("%s[%d]", path, i))...)
+				errs = append(errs, validateSchema(items, it, schemaPath(path, strconv.Itoa(i)))...)
 			}
 		}
 		if n, ok := schema["minItems"].(float64); ok && float64(len(x)) < n {
@@ -383,4 +384,15 @@ func jsonEqual(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
+}
+
+// schemaPath names a value under path the way Claude Code 2.1.358's
+// validator does: "root" for the whole output, "/n" and "/list/0" below
+// it (live, tests/parity/told/auto-workflow-runs: "root: must have
+// required property 's', /n: must be number").
+func schemaPath(path, key string) string {
+	if path == "root" {
+		path = ""
+	}
+	return path + "/" + key
 }

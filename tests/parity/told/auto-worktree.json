@@ -1,0 +1,633 @@
+{
+ "name": "auto-worktree",
+ "description": "EnterWorktree and ExitWorktree: names, clean-up and errors",
+ "prompt": "zwk go",
+ "modes": [
+  "text"
+ ],
+ "before": [
+  {
+   "prompt": "zwkinit",
+   "args": [
+    "--allowedTools",
+    "Bash"
+   ]
+  }
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,EnterWorktree,ExitWorktree"
+ ],
+ "timeout": 240,
+ "script": {
+  "rules": [
+   {
+    "name": "init",
+    "match": {
+     "prompt": "zwkinit",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "git init -q -b main . && GIT_AUTHOR_DATE=2026-01-02T03:04:05Z GIT_COMMITTER_DATE=2026-01-02T03:04:05Z git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m first && echo tracked > t.txt && git add t.txt && GIT_AUTHOR_DATE=2026-01-02T03:04:05Z GIT_COMMITTER_DATE=2026-01-02T03:04:05Z git -c user.name=t -c user.email=t@example.invalid commit -q -m second && git branch side && echo ready",
+        "description": "init"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "init-done",
+    "match": {
+     "prompt": "zwkinit"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zwk go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:EnterWorktree,ExitWorktree"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zwk go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "keep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zwk go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "bad name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zwk go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "a/../b"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zwk go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zwk go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "one",
+        "path": "two"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "zwk go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "feat/one"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "zwk go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s08",
+    "match": {
+     "prompt": "zwk go",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sed 's/[0-9][0-9]*/N/g' \"$(git rev-parse --git-dir)/locked\"",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s09",
+    "match": {
+     "prompt": "zwk go",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "second"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zwk go",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo dirty > new.txt; echo more >> t.txt; pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zwk go",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zwk go",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "bogus"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zwk go",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "zwk go",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "keep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "zwk go",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "zwk go",
+     "step": 16,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "keep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "zwk go",
+     "step": 17,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "feat/one"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s18",
+    "match": {
+     "prompt": "zwk go",
+     "step": 18,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s19",
+    "match": {
+     "prompt": "zwk go",
+     "step": 19,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove",
+        "discard_changes": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s20",
+    "match": {
+     "prompt": "zwk go",
+     "step": 20,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s21",
+    "match": {
+     "prompt": "zwk go",
+     "step": 21,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "third"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s22",
+    "match": {
+     "prompt": "zwk go",
+     "step": 22,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "GIT_AUTHOR_DATE=2026-01-02T03:04:05Z GIT_COMMITTER_DATE=2026-01-02T03:04:05Z git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m in-worktree; pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s23",
+    "match": {
+     "prompt": "zwk go",
+     "step": 23,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s24",
+    "match": {
+     "prompt": "zwk go",
+     "step": 24,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove",
+        "discard_changes": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s25",
+    "match": {
+     "prompt": "zwk go",
+     "step": 25,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s26",
+    "match": {
+     "prompt": "zwk go",
+     "step": 26,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "EnterWorktree",
+       "input": {
+        "name": "fourth"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s27",
+    "match": {
+     "prompt": "zwk go",
+     "step": 27,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ExitWorktree",
+       "input": {
+        "action": "remove"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s28",
+    "match": {
+     "prompt": "zwk go",
+     "step": 28,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd | sed 's|.*/ws|<ws>|'; git branch --show-current; git worktree list | sed 's|.*/ws|<ws>|; s/  *[0-9a-f]\\{7,\\} / <sha> /'; git branch --list | sed 's/^..//' | tr '\\n' ' '",
+        "description": "d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

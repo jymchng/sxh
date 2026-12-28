@@ -36,6 +36,11 @@ const InterruptedByShutdown = "daemon shutdown"
 // respawning`; application.RespawningText).
 const RespawningText = "exit -1; respawning"
 
+// StartingText is the activity of a background session that has not
+// reported anything yet (Claude Code's job detail before its first
+// state, 2.1.358: `"detail": "starting…"` in the job's state.json).
+const StartingText = "starting…"
+
 // JobFacts is a session's job state (Claude Code's state.json: state,
 // tempo, needs, detail, output.result), decided when its latest turn
 // ended (application.JobStateSource; feature overview_working).
@@ -202,6 +207,9 @@ type Facts struct {
 	// activity of a turn that has reported none yet, as Claude Code's
 	// row reads the prompt until the first tool call.
 	Prompt string
+	// Starting: a background session in its first turn, which has said
+	// and done nothing yet: the row reads StartingText, not the prompt.
+	Starting bool
 	// Job is the job state of a session whose latest turn ended (nil: the
 	// overview's own rules decide).
 	Job *JobFacts
@@ -498,6 +506,9 @@ func (f Facts) Activity() string {
 	case OverviewRunning:
 		if f.LiveActivity != "" {
 			return f.LiveActivity
+		}
+		if f.Starting {
+			return StartingText
 		}
 		if f.Prompt != "" {
 			// Claude Code's agents view: a turn reads its prompt until

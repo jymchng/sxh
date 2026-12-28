@@ -1,6 +1,7 @@
 package anim
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -15,13 +16,15 @@ import (
 const (
 	// ShimmerWidth is the highlight's width in cells.
 	ShimmerWidth = 3
-	// ShimmerStep is the time per cell of the slow right-to-left sweep.
+	// ShimmerStep is the time per cell of the right-to-left sweep.
 	ShimmerStep = 200 * time.Millisecond
-	// ShimmerEvery is the time between sweep starts.
-	ShimmerEvery = 6 * time.Second
-	// shimmerFast is the time per cell of the opening left-to-right sweep
-	// (about 2 cells per 100 ms).
-	shimmerFast = 50 * time.Millisecond
+	// ShimmerGap is what a sweep's cycle is longer than the verb, in
+	// cells: a verb of n cells is swept every (n+ShimmerGap)*ShimmerStep
+	// (Claude Code 2.1.358, live: 4.8 s for "Abc…", 6.6 s for 13 cells,
+	// 10.2 s for 31). The highlight comes in at the right edge
+	// shimmerLead steps into a cycle.
+	ShimmerGap  = 20
+	shimmerLead = 10
 
 	// PulseStep is one step of the thinking phrase's triangle wave.
 	PulseStep = 250 * time.Millisecond
@@ -34,10 +37,22 @@ const (
 	RampSteps = 5
 
 	// StallAfter is the silence after which a receiving turn starts to
-	// recolour; StallFade is how long the fade to the stall colour takes.
-	StallAfter = 3 * time.Second
-	StallFade  = 2 * time.Second
-	stallStep  = 500 * time.Millisecond
+	// recolour; StallFade is how long the fade to the stall colour takes,
+	// in StallSteps equal steps (Claude Code 2.1.358, live in 24-bit
+	// colour: the first step about 11.25 s into a silence, one every
+	// 1.25 s, the stall colour itself at 20 s; 2.1.333 started at 3 s
+	// and took 2 s).
+	StallAfter = 10 * time.Second
+	StallFade  = 10 * time.Second
+	StallSteps = 8
+	stallStep  = StallFade / StallSteps
+	// FlashPeriod is one swell of the verb while a tool runs, in
+	// FlashSteps levels (Claude Code 2.1.358, live: the verb goes from
+	// its colour to the shimmer colour and back every 2 s along a sine,
+	// in eighths).
+	FlashPeriod = 2 * time.Second
+	FlashSteps  = 8
+	flashTick   = 50 * time.Millisecond
 )
 
 // Spinner holds the inputs of the spinner row's animation. Times are on
@@ -53,7 +68,10 @@ type Spinner struct {
 	// Stallable is false while the turn waits on a person (approval,
 	// question): a stall is never shown then.
 	Stallable bool
-	Motion    Motion
+	// ToolRunning: a tool call of the turn is running. The verb swells
+	// (Frame.Flash) instead of being swept, and a silence is no stall.
+	ToolRunning bool
+	Motion      Motion
 	// Colorful allows colour animation (false under NO_COLOR and ANSI-16):
 	// the glyph still moves.
 	Colorful bool
@@ -73,6 +91,9 @@ type Frame struct {
 	Ramp int
 	// Stall is the fade towards the stall colour, 0 to 1.
 	Stall float64
+	// Flash is how far the verb is towards the shimmer colour while a
+	// tool runs, 0 to 1.
+	Flash float64
 	// StalledFor is the silence so far (0 when not stalled).
 	StalledFor time.Duration
 	// Thinking is how long the model has been reasoning (0 when not).
@@ -85,17 +106,30 @@ func (s Spinner) At(now time.Time) Frame {
 	if !s.ThinkingFrom.IsZero() {
 		f.Thinking = max(now.Sub(s.ThinkingFrom), 0)
 	}
-	if s.Stallable && !s.LastActivity.IsZero() {
+	if s.Stallable && !s.ToolRunning && !s.LastActivity.IsZero() {
 		if quiet := now.Sub(s.LastActivity); quiet >= StallAfter {
 			f.StalledFor = quiet
 		}
 	}
-	if s.Motion != MotionFull || !s.Colorful {
+	if !s.Colorful {
+		return f
+	}
+	if s.Motion != MotionFull {
+		// Nothing moves: a stalled row is in the stall colour at once
+		// (Claude Code 2.1.358 with prefersReducedMotion, live).
+		if f.StalledFor > 0 {
+			f.Stall = 1
+		}
 		return f
 	}
 	f.Ramp = RampStep(f.Thinking)
 	if f.StalledFor > 0 {
 		f.Stall = StallLevel(f.StalledFor)
+		return f // no sweep over a stalled verb
+	}
+	if s.ToolRunning {
+		f.Flash = FlashLevel(f.Elapsed)
+		return f
 	}
 	if f.Ramp > 0 {
 		return f // shimmer and pulse stop once the ramp starts
@@ -124,13 +158,16 @@ func (s Spinner) Deadline(now time.Time) time.Time {
 	if !s.ThinkingFrom.IsZero() && f.Ramp < RampSteps {
 		ds = append(ds, rampDeadline(s.ThinkingFrom, now))
 	}
-	if f.Ramp == 0 {
+	if s.ToolRunning {
+		ds = append(ds, NextBoundary(s.Start, now, flashTick))
+	}
+	if f.Ramp == 0 && f.StalledFor == 0 && !s.ToolRunning {
 		ds = append(ds, shimmerDeadline(s.VerbCells, s.Start, now))
 		if !s.ThinkingFrom.IsZero() {
 			ds = append(ds, NextBoundary(s.ThinkingFrom, now, PulseStep))
 		}
 	}
-	if s.Stallable && !s.LastActivity.IsZero() {
+	if s.Stallable && !s.ToolRunning && !s.LastActivity.IsZero() {
 		switch quiet := now.Sub(s.LastActivity); {
 		case quiet < StallAfter:
 			ds = append(ds, s.LastActivity.Add(StallAfter))
@@ -142,26 +179,21 @@ func (s Spinner) Deadline(now time.Time) time.Time {
 }
 
 // ShimmerCells returns the lit cell range [lo, hi) of an n-cell verb at
-// elapsed e: one fast left-to-right sweep at the start, then a slow
-// right-to-left sweep every ShimmerEvery. Empty between sweeps.
+// elapsed e: a highlight ShimmerWidth cells wide that moves one cell to
+// the left every ShimmerStep, over a track ShimmerGap cells longer than
+// the verb, so it is off the verb for 3.4 s of every cycle. This is
+// Claude Code 2.1.358's sweep, the same before the first byte and while
+// the answer streams (live; the fast left-to-right sweep of 2.1.333 at
+// the start of a request was not seen again). Its phase there follows a
+// clock that starts with the program; here it starts with the turn, the
+// highlight coming in at the right edge after 2 s.
 func ShimmerCells(n int, e time.Duration) (lo, hi int) {
 	if n <= 0 || e < 0 {
 		return 0, 0
 	}
-	span := n + ShimmerWidth
-	if open := time.Duration(span) * shimmerFast; e < open {
-		head := int(e/shimmerFast) - ShimmerWidth + 1
-		return clampRange(head, head+ShimmerWidth, n)
-	}
-	since := e % ShimmerEvery
-	if e < ShimmerEvery {
-		return 0, 0 // the first slow sweep starts at ShimmerEvery
-	}
-	if sweep := time.Duration(span) * ShimmerStep; since >= sweep {
-		return 0, 0
-	}
-	head := n - int(since/ShimmerStep)
-	return clampRange(head, head+ShimmerWidth, n)
+	pos := int(e/ShimmerStep) % (n + ShimmerGap)
+	mid := n + shimmerLead - pos // the highlight's middle cell
+	return clampRange(mid-1, mid-1+ShimmerWidth, n)
 }
 
 func clampRange(lo, hi, n int) (int, int) {
@@ -174,19 +206,30 @@ func clampRange(lo, hi, n int) (int, int) {
 
 // shimmerDeadline is the next instant the lit range can change.
 func shimmerDeadline(n int, start, now time.Time) time.Time {
-	e := now.Sub(start)
-	span := n + ShimmerWidth
-	if open := time.Duration(span) * shimmerFast; e < open {
-		return NextBoundary(start, now, shimmerFast)
+	if n <= 0 {
+		return time.Time{}
 	}
-	if e < ShimmerEvery {
-		return start.Add(ShimmerEvery)
+	next := NextBoundary(start, now, ShimmerStep)
+	lit := func(at time.Time) bool { lo, hi := ShimmerCells(n, at.Sub(start)); return lo < hi }
+	if lit(now) || lit(next) {
+		return next
 	}
-	sweepStart := start.Add(e / ShimmerEvery * ShimmerEvery)
-	if now.Sub(sweepStart) < time.Duration(span)*ShimmerStep {
-		return NextBoundary(sweepStart, now, ShimmerStep)
+	// Between two sweeps nothing changes: skip to the step that brings
+	// the highlight back.
+	cycle := n + ShimmerGap
+	pos := int(next.Sub(start)/ShimmerStep) % cycle
+	return next.Add(time.Duration((shimmerLead-pos+cycle)%cycle) * ShimmerStep)
+}
+
+// FlashLevel is how far the verb is towards the shimmer colour at
+// elapsed e while a tool runs: (sin(pi*t)+1)/2 with t in seconds, rounded
+// to a FlashSteps-th.
+func FlashLevel(e time.Duration) float64 {
+	if e < 0 {
+		return 0
 	}
-	return sweepStart.Add(ShimmerEvery)
+	x := (math.Sin(2*math.Pi*float64(e%FlashPeriod)/float64(FlashPeriod)) + 1) / 2
+	return math.Round(x*FlashSteps) / FlashSteps
 }
 
 // PulseOn reports whether the thinking phrase is at the high end of its
@@ -222,7 +265,8 @@ func rampDeadline(from, now time.Time) time.Time {
 }
 
 // StallLevel is the fade towards the stall colour after a silence of
-// quiet: 0 before StallAfter, then in 500 ms steps up to 1.
+// quiet: 0 until the first step, StallAfter+StallFade/StallSteps into
+// the silence, then one StallSteps-th more every such step, up to 1.
 func StallLevel(quiet time.Duration) float64 {
 	if quiet < StallAfter {
 		return 0
@@ -230,8 +274,7 @@ func StallLevel(quiet time.Duration) float64 {
 	if quiet >= StallAfter+StallFade {
 		return 1
 	}
-	steps := int((quiet - StallAfter) / stallStep)
-	return float64(steps+1) / float64(StallFade/stallStep+1)
+	return float64(int((quiet-StallAfter)/stallStep)) / StallSteps
 }
 
 // ThinkingPhrase is the escalating wording for reasoning that has lasted

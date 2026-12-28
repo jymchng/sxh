@@ -255,7 +255,9 @@ func (t *taskCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		return taskErr("Interrupted by user")
 	}
 	return tools.Result{
-		Output: strings.TrimRight(fmt.Sprintf("Task #%s created successfully: %s", id, a.Subject), " \t\n"),
+		// The subject as given, an empty one too: "Task #4 created
+		// successfully: " (Claude Code 2.1.358, live).
+		Output: fmt.Sprintf("Task #%s created successfully: %s", id, a.Subject),
 		Data:   map[string]any{"task": map[string]any{"id": id, "subject": a.Subject, "description": desc}, "task_list_id": list, "expanded_view": "tasks"},
 	}, nil
 }
@@ -432,7 +434,7 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		switch *a.Status {
 		case tasks.Pending, tasks.InProgress, tasks.Completed, tasks.Deleted:
 		default:
-			return taskErr(fmt.Sprintf("InputValidationError: %s failed due to the following issue:\nThe parameter `status` matches none of the accepted forms", TaskUpdateName))
+			return taskErr(taskStatusIssue)
 		}
 	}
 	list := t.env.list(ctx)
@@ -814,3 +816,39 @@ func (*taskCreate) OwnInputCheck() {}
 func (*taskGet) OwnInputCheck()    {}
 func (*taskList) OwnInputCheck()   {}
 func (*taskUpdate) OwnInputCheck() {}
+
+// taskStatusIssue is Claude Code 2.1.358's answer to a status TaskUpdate
+// does not know (live, tests/parity/told/auto-tasklist).
+const taskStatusIssue = `InputValidationError: [
+  {
+    "code": "invalid_union",
+    "errors": [
+      [
+        {
+          "code": "invalid_value",
+          "values": [
+            "pending",
+            "in_progress",
+            "completed"
+          ],
+          "path": [],
+          "message": "Invalid option: expected one of \"pending\"|\"in_progress\"|\"completed\""
+        }
+      ],
+      [
+        {
+          "code": "invalid_value",
+          "values": [
+            "deleted"
+          ],
+          "path": [],
+          "message": "Invalid input: expected \"deleted\""
+        }
+      ]
+    ],
+    "path": [
+      "status"
+    ],
+    "message": "Invalid input"
+  }
+]`

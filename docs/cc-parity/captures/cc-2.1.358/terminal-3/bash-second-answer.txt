@@ -1,0 +1,108 @@
+The second answer of the Bash permission prompt, Claude Code 2.1.358,
+default mode, read from the screen (150 columns). <cwd> is the session's
+folder, <up> its parent, <home> the home folder. "none": the prompt has
+"Yes", "Yes, and switch to auto mode" and "No" only. "no prompt": the
+command ran without asking.
+
+One command
+  touch perm.txt                        Yes, and always allow access to <cwd> from this project
+  touch <cwd>/abs.txt                   Yes, and always allow access to <cwd> from this project
+  rm b.txt                              Yes, and always allow access to <cwd> from this project
+  sed -i s/a/b/ a.txt                   Yes, and always allow access to <cwd> from this project
+  echo hi > out.txt                     Yes, and always allow access to <cwd> from this project
+  make test > out.log                   Yes, and always allow access to <cwd> from this project
+  cat /etc/hostname > h.txt             Yes, and always allow access to <cwd> from this project
+  echo hi > /tmp/xx-out.txt             Yes, and always allow access to /tmp from this project
+  cat a.txt >> /tmp/xx-app.txt          Yes, and always allow access to /tmp from this project
+  npm run build > /tmp/xx-b.log 2>&1    Yes, and always allow access to /tmp from this project
+  touch /tmp/zz-perm.txt                Yes, and always allow access to /tmp from this project
+  touch /tmp/zz1.txt /var/tmp/zz2.txt   Yes, and always allow access to /tmp from this project
+  touch /zz-root.txt                    Yes, and always allow access to / from this project
+  make test > /zz-root.log              Yes, and always allow access to / from this project
+  cat /etc/hostname                     Yes, allow reading from /etc from this project
+  ls /etc                               Yes, allow reading from /etc from this project
+  ls /usr/nonexistent-y                 Yes, allow reading from /usr from this project
+  cat /etc/hostname /usr/lib/os-release Yes, allow reading from /etc from this project
+  ls ../                                Yes, allow reading from <up> from this project
+  ls -la ~/                             Yes, allow reading from <home> from this project
+  ls /nonexistent-dir-x                 none
+  ls /nonexistent-dir-x 2>&1            none
+  cat /nonexistent-file-x               none
+  cat /vmlinuz-x /etc/hostname          none
+  git status                            no prompt
+  npm run build                         Yes, and don’t ask again for: npm run *
+  python3 -c 'print(1)'                 Yes, and don’t ask again for: python3 *
+  curl http://127.0.0.1:1/x             Yes, and don’t ask again for: curl *
+  FOO=1 make test                       Yes, and don’t ask again for: FOO=1 make test *
+  git commit -m "a message"             Yes, and don’t ask again for: git commit *
+  make -C sub test                      Yes, and don’t ask again for: make *
+  exit 3                                Yes, and don’t ask again for: exit 3 *
+  kill 12345                            Yes, and don’t ask again for: kill 12345 *
+  make 7                                Yes, and don’t ask again for: make 7 *
+  make test 2>&1                        Yes, and don’t ask again for: make test *
+  npm test 2>&1                         Yes, and don’t ask again for: npm test *
+  npm run build 2>/dev/null             Yes, and don’t ask again for: npm run *
+  npm run build < a.txt                 Yes, and don’t ask again for: npm run *
+  python3 -c 'print(1)' 2>&1            Yes, and don’t ask again for: python3 *
+  curl http://127.0.0.1:1/x 2>/dev/null Yes, and don’t ask again for: curl *
+  make -C sub test 2>&1                 Yes, and don’t ask again for: make *
+
+Several commands, one of which needs an answer
+  cat a.txt | wc -l                     no prompt
+  ls /nonexistent-dir-x && echo ok      none
+  cd /tmp && ls                         Yes, allow reading from /tmp from this project
+  head -1 /etc/passwd | tr a b          Yes, allow reading from /etc from this project
+  true || touch ../up.txt               Yes, and always allow access to <up> from this project
+  make test | tail -5                   Yes, and don’t ask again for: make test *
+  make test 2>&1 | tail -5              Yes, and don’t ask again for: make test *
+  npm run build | tail -5               Yes, and don’t ask again for: npm run *
+  npm run build 2>&1 | grep -i err | head -3
+                                        Yes, and don’t ask again for: npm run *
+  git commit -m "x" 2>&1 | tail -3      Yes, and don’t ask again for: git commit *
+  make -C sub test | tail -5            Yes, and don’t ask again for: make -C sub test
+  make -C sub test 2>&1 | tail -5       Yes, and don’t ask again for: make -C sub test
+  echo $HOME/x; make test               Yes, and don’t ask again for: make test *
+  npm run build; npm run test 2>&1      Yes, and don’t ask again for: npm run *
+
+Several commands that need an answer, in a sequence (; && ||)
+  ls /nonexistent-dir-x; exit 3         Yes, and don't ask again for ls /nonexistent-dir-x and exit 3 commands in <cwd>
+  ls / ; exit 3                         Yes, and don't ask again for ls / and exit 3 commands in <cwd>
+  ls /nonexistent-dir-x; touch q.txt    Yes, and don't ask again for ls /nonexistent-dir-x and touch q.txt commands in <cwd>
+  exit 3; exit 4                        Yes, and don't ask again for exit 3 and exit 4 commands in <cwd>
+  make test && make install             Yes, and don't ask again for make test * and make install * commands in <cwd>
+  make test 2>&1; make install 2>&1     Yes, and don't ask again for make test * and make install * commands in <cwd>
+  git -C sub status 2>&1; make test     Yes, and don't ask again for git -C sub status and make test * commands in <cwd>
+  touch q1.txt; make test               Yes, and don't ask again for touch q1.txt and make test * commands in <cwd>
+  touch a.txt b.txt && rm -f c.txt      Yes, and don't ask again for touch a.txt b.txt and rm -f c.txt commands in <cwd>
+  mkdir -p sub/dir && cp a.txt sub/dir/ Yes, and don't ask again for mkdir -p sub/dir and cp a.txt sub/dir/ commands in <cwd>
+  make test; tee out2.log               Yes, and don't ask again for make test * and tee out2.log commands in <cwd>
+  touch /tmp/zz1.txt; make test         Yes, and don't ask again for touch /tmp/zz1.txt and make test * commands in <cwd>
+  touch /zz-root.txt; make test         Yes, and don't ask again for touch /zz-root.txt and make test * commands in <cwd>
+  ls /etc; exit 3                       Yes, and allow access to /etc and exit 3 commands
+  ls /etc/nonexistent-x; exit 3         Yes, and allow access to /etc and exit 3 commands
+  cat /etc/hostname; exit 3             Yes, and allow access to /etc and exit 3 commands
+  cat /etc/hostname && make test        Yes, and allow access to /etc and make test * commands
+  cat /etc/hostname /usr/lib/os-release; make test
+                                        Yes, and allow access to /etc and make test * commands
+  cat /nonexistent-file-x; cat /etc/hostname; make test
+                                        Yes, and allow /etc access and cat /nonexistent-file-x and make test * commands
+  cat /etc/hostname; cat /usr/lib/os-release; make test
+                                        Yes, and allow /etc and /usr/lib access and make test * commands
+
+Several commands that need an answer, in a pipeline
+  touch q1.txt | make test              Yes, and allow access to <cwd> and make test * commands
+  make test 2>&1 | tee out.log          Yes, and allow access to <cwd> and make test * commands
+  make test 2>&1 | tee /tmp/xx-out.log  Yes, and allow access to /tmp and make test * commands
+  cat /etc/hostname | tee h.txt         Yes, and always allow access to <cwd> and /etc from this project
+  cat /etc/hostname | make test | tee o.log
+                                        Yes, and allow <cwd> and /etc access and make test * commands
+  make test 2>&1 | tee out.log | tee /tmp/xx2.log
+                                        Yes, and allow <cwd> and /tmp access and make test * commands
+
+What the answer saved (<cwd>/.claude/settings.local.json, permissions.allow)
+  ls /etc; exit 3, "Yes, and allow access to /etc and exit 3 commands"
+      "Read(//etc/**)", "Bash(exit 3)"
+  make test 2>&1 | tee out.log, "Yes, and allow access to <cwd> and make test * commands"
+      "Bash(make test *)" added; the folder is not in the file
+  touch /tmp/zz1.txt; make test, asked after that: "Yes, and always allow access to /tmp from this project"
+      (make test * was allowed by then, so one part was left); nothing added to the file

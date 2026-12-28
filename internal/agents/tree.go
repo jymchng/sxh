@@ -173,8 +173,12 @@ func CountDescendants(n *Node) (total, running int) {
 }
 
 // MaxResultBytes bounds the child's final text returned to the parent
-// model by the task tool and the completion notice.
-const MaxResultBytes = 16 << 10
+// model by the task tool and the completion notice; 0 is no bound.
+// Claude Code 2.1.358 hands a report of 216,000 bytes whole, in the
+// tool's result and in the completion notice alike (live,
+// told/auto-agent-runs), so sxh no longer cuts at 16 KiB: what bounds a
+// report is the child's own output limit.
+const MaxResultBytes = 0
 
 // PreviewBytes bounds result_preview in subagent.completed.
 const PreviewBytes = 400

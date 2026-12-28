@@ -1,0 +1,46 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;95;95;95mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;95;95;95mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;95;95;95m~/ws/proj[39m
+
+
+[38;2;95;95;95m[48;2;232;232;232m❯[39m [38;2;0;0;0m/model[39m [49m
+[38;2;95;95;95m  ⎿  [39mKept model as [38;2;25;76;248mOpus 5.6 (default)[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mHelp[0m [1m[38;2;255;255;255m[48;2;25;76;248m General [0m  Commands   Custom commands
+
+  Claude understands your codebase, makes edits with your permission, and runs commands — right
+  from your terminal.
+
+  [38;2;95;95;95mNew here? Run [38;2;25;76;248m/powerup[38;2;95;95;95m to learn the features most people miss.[39m
+
+  [1mShortcuts[0m
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+  shift+← to select text  backslash (\) then enter to add a  ctrl+s to stash prompt
+  ctrl+] to open the      line                               ctrl+g to edit in $EDITOR
+  link at the cursor                                         /keybindings to customize
+
+  For more help: ]8;id=sdguk7;https://code.claude.com/docs/en/overview\https://code.claude.com/docs/en/overview]8;;\
+
+  [38;2;95;95;95m←/→ to switch · esc to close[39m

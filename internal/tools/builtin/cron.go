@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -210,6 +211,18 @@ func (t *cronList) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	lines := []string{}
 	jobs := []map[string]any{}
 	off := t.off(ctx, sid)
+	// Claude Code 2.1.358 lists the durable jobs first, then the
+	// session-only ones, each group in the order they were made (live,
+	// tests/parity/told/auto-cron).
+	slices.SortStableFunc(list, func(a, b *scheduler.Schedule) int {
+		switch {
+		case a.SessionOnly() == b.SessionOnly():
+			return 0
+		case b.SessionOnly():
+			return -1
+		}
+		return 1
+	})
 	for _, sch := range list {
 		human := scheduler.HumanSchedule(sch)
 		recurring := sch.Kind != scheduler.KindOnce && sch.MaxRuns != 1

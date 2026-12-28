@@ -185,12 +185,13 @@ func (h *Hub) sections() []section {
 		})
 		for _, k := range keys {
 			rows := by[k]
+			// Claude Code 2.1.358 (live): a directory's sessions in
+			// the order they were started, whatever their state.
 			sort.SliceStable(rows, func(i, j int) bool {
-				gi, gj := h.placeOf(rows[i]), h.placeOf(rows[j])
-				if gi != gj {
-					return gi < gj
+				if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+					return rows[i].CreatedAt.Before(rows[j].CreatedAt)
 				}
-				return rowLess(gi, rows[i], rows[j])
+				return rows[i].SessionID < rows[j].SessionID
 			})
 			key := "ws:" + k
 			out = append(out, section{key: key, label: nonEmpty(k, "(no workspace)"), rows: h.ordered(key, rows)})
@@ -371,8 +372,28 @@ type filter struct {
 
 func parseFilter(q string) filter {
 	var f filter
-	for _, tok := range strings.Fields(strings.ToLower(q)) {
+	q = strings.ToLower(q)
+	// Claude Code's prefix (`n:`, `s:`, `a:`) names the field of the
+	// words that follow it; sxh's own tokens stay usable after it.
+	var field *[]string
+	var plain []string
+	if findPrefixed(q) {
+		switch q[0] {
+		case 'n':
+			field = &f.names
+		case 's':
+			field = &f.states
+		case 'a':
+			field = &f.agents
+		}
+		q = q[2:]
+	}
+	for _, tok := range strings.Fields(q) {
 		k, v, ok := strings.Cut(tok, ":")
+		if (!ok || v == "") && field != nil {
+			plain = append(plain, tok)
+			continue
+		}
 		if !ok || v == "" {
 			f.words = append(f.words, tok)
 			continue
@@ -391,6 +412,10 @@ func parseFilter(q string) filter {
 		default:
 			f.words = append(f.words, tok)
 		}
+	}
+	if len(plain) > 0 {
+		// One value: `n:fix the` finds the names that hold "fix the".
+		*field = append(*field, strings.Join(plain, " "))
 	}
 	return f
 }

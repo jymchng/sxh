@@ -650,6 +650,48 @@ func TestSessionCreateWorktree(t *testing.T) {
 	wantCode(t, err, -32602, "missing name")
 }
 
+// OWN-122, Claude Code 2.1.358 (live): a second `-w feat` runs in the
+// worktree of the first; sxh answered "invalid params". A new session is
+// made in the same worktree, whose earlier commits count as its work;
+// a worktree made with an explicit path or branch is not taken over.
+func TestSessionCreateWorktreeAgain(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"main.go": "package main"})
+	d, _ := startWS(t)
+	c := d.Client(t)
+	ctx := context.Background()
+	first, err := c.SessionCreateWorktree(ctx, "one", repo, client.WorktreeOptions{Name: "feat", IdempotencyKey: "a1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(first.Worktree.Path, "new.txt"), []byte("n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, first.Worktree.Path, "add", "-A")
+	git(t, first.Worktree.Path, "-c", "user.email=t@sxh.local", "-c", "user.name=t", "commit", "-q", "-m", "work")
+	second, err := c.SessionCreateWorktree(ctx, "two", repo, client.WorktreeOptions{Name: "feat", IdempotencyKey: "a2"})
+	if err != nil {
+		t.Fatalf("second session in the worktree: %v", err)
+	}
+	if second.ID == first.ID || second.Worktree.Path != first.Worktree.Path || second.Worktree.Branch != "sxh/feat" || second.Worktree.CreatedBranch {
+		t.Fatalf("second: %+v", second)
+	}
+	if second.WorkspacePath != first.Worktree.Path || second.Metadata["worktree_path"] != first.Worktree.Path {
+		t.Fatalf("second session: %+v", second.Session)
+	}
+	if want := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD")); second.Metadata["worktree_base"] != want || first.Metadata["worktree_base"] != want {
+		t.Fatalf("bases %q and %q, want %q", first.Metadata["worktree_base"], second.Metadata["worktree_base"], want)
+	}
+	if _, err := os.Stat(filepath.Join(first.Worktree.Path, "new.txt")); err != nil {
+		t.Fatalf("the worktree's work: %v", err)
+	}
+	// An explicit branch or path asks for a new worktree: refused as before.
+	_, err = c.SessionCreateWorktree(ctx, "three", repo, client.WorktreeOptions{Name: "feat", Path: first.Worktree.Path})
+	wantCode(t, err, -32602, "explicit path on an existing worktree")
+	if _, err := os.Stat(filepath.Join(first.Worktree.Path, "new.txt")); err != nil {
+		t.Fatalf("the refused call removed the worktree: %v", err)
+	}
+}
+
 // ---- user shell ----
 
 func TestSessionShellItemHistoryAndAuthorization(t *testing.T) {

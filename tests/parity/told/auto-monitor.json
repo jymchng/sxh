@@ -1,0 +1,556 @@
+{
+ "name": "auto-monitor",
+ "description": "Monitor and ScheduleWakeup: inputs, events and errors",
+ "prompt": "zmo go",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,Monitor,ScheduleWakeup,TaskStop"
+ ],
+ "timeout": 240,
+ "script": {
+  "rules": [
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zmo go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:Monitor,ScheduleWakeup,TaskStop"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zmo go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo one; sleep 1; echo two",
+        "description": "two lines",
+        "timeout_ms": 20000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zmo go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zmo go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo x"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zmo go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "description": "no command",
+        "timeout_ms": 5000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zmo go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo x",
+        "description": "short",
+        "timeout_ms": 10
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "zmo go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo x",
+        "description": "both",
+        "timeout_ms": 5000,
+        "ws": {
+         "url": "ws://127.0.0.1:1/x"
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "zmo go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "exit 3",
+        "description": "fails",
+        "timeout_ms": 5000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s08",
+    "match": {
+     "prompt": "zmo go",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 2",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s09",
+    "match": {
+     "prompt": "zmo go",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "sleep 30",
+        "description": "times out",
+        "timeout_ms": 1000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zmo go",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zmo go",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "for i in $(seq 1 400); do echo line $i; done",
+        "description": "many lines",
+        "timeout_ms": 10000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zmo go",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zmo go",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "head -c 30000 /dev/zero | tr '\\0' a; echo",
+        "description": "one long line",
+        "timeout_ms": 10000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s14",
+    "match": {
+     "prompt": "zmo go",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 3",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s15",
+    "match": {
+     "prompt": "zmo go",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo err >&2; echo out",
+        "description": "stderr",
+        "timeout_ms": 10000,
+        "persistent": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s16",
+    "match": {
+     "prompt": "zmo go",
+     "step": 16,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "sleep 2",
+        "description": "wait"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s17",
+    "match": {
+     "prompt": "zmo go",
+     "step": 17,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s18",
+    "match": {
+     "prompt": "zmo go",
+     "step": 18,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 5,
+        "reason": "soon",
+        "prompt": "zmo again"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s19",
+    "match": {
+     "prompt": "zmo go",
+     "step": 19,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 99999,
+        "reason": "late",
+        "prompt": "zmo again"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s20",
+    "match": {
+     "prompt": "zmo go",
+     "step": 20,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 120
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s21",
+    "match": {
+     "prompt": "zmo go",
+     "step": 21,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": "soon",
+        "reason": "r",
+        "prompt": "p"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s22",
+    "match": {
+     "prompt": "zmo go",
+     "step": 22,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "stop": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s23",
+    "match": {
+     "prompt": "zmo go",
+     "step": 23,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "stop": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s24",
+    "match": {
+     "prompt": "zmo go",
+     "step": 24,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 60,
+        "reason": "autonomous",
+        "prompt": "<<autonomous-loop-dynamic>>"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s25",
+    "match": {
+     "prompt": "zmo go",
+     "step": 25,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "stop": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

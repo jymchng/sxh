@@ -55,6 +55,9 @@ type Module struct {
 	pending map[string][]pendingSnap
 	// calib is the last provider-reported context size per session.
 	calib map[string]calibration
+	// counts keeps the answers of /context's token counts by what was
+	// counted (context_count.go).
+	counts map[string]int
 	// autoAt remembers the iteration of the last automatic compaction per
 	// turn (at most one per model call).
 	autoAt map[string]int

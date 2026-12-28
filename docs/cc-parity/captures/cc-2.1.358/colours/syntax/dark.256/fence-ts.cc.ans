@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mkf-ts=[39m
+
+[38;5;231m[49m●[39m [94minterface[39m [94mUser[39m {
+    [36mid[39m: [36mnumber[39m;
+    [36mname[39m: [36mstring[39m;
+    [36mtags[39m?: [94mreadonly[39m [36mstring[39m[];
+  }
+
+  [94mtype[39m [94mResult[39m<T> = { [36mok[39m: [94mtrue[39m; [36mvalue[39m: T } | { [36mok[39m: [94mfalse[39m; [36merror[39m: [94mError[39m };
+
+  [94mexport[39m [94menum[39m [94mRole[39m { [94mAdmin[39m = [31m"admin"[39m, [94mGuest[39m = [31m"guest"[39m }
+
+  [94mexport[39m [94mfunction[39m parse<T [94mextends[39m [36mobject[39m>([36mraw[39m: [36mstring[39m): [94mResult[39m<T> {
+    [94mtry[39m {
+      [94mreturn[39m { [36mok[39m: [94mtrue[39m, [36mvalue[39m: [94mJSON[39m.[33mparse[39m(raw) [94mas[39m T };
+    } [94mcatch[39m ([36me[39m: [36munknown[39m) {
+      [94mreturn[39m { [36mok[39m: [94mfalse[39m, [36merror[39m: e [94minstanceof[39m [94mError[39m ? e : [94mnew[39m [94mError[39m([94mString[39m(e)) };
+    }
+  }
+
+  [90m@Injectable[39m()
+  [94mexport[39m [94mclass[39m [94mUserService[39m {
+    [94mprivate[39m [94mreadonly[39m users = [94mnew[39m [94mMap[39m<[36mnumber[39m, [94mUser[39m>();
+    [33mconstructor[39m([94mprivate[39m [36mhttp[39m: [94mHttpClient[39m) {}
+    [94masync[39m [33mfind[39m([36mid[39m: [36mnumber[39m): [94mPromise[39m<[94mUser[39m | [94mundefined[39m> {
+      [94mreturn[39m this.users.[33mget[39m(id) ?? [94mundefined[39m;
+    }
+  }
+
+[38;5;248m✻[39m [38;5;248mBaked for 0s · done 5:12 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;147m⏵⏵ accept edits on[38;5;248m (shift+tab to cycle)[39m

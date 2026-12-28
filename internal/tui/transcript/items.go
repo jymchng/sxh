@@ -1344,6 +1344,32 @@ func ResultRows(c RenderCtx, rows []string) []string {
 	return fitLines(resultBlock(ls, c), c.W)
 }
 
+// ErrorResultRows is an error text as a result with no call row above
+// it: "  ⎿  Error: <text>" in the error colour, wrapped at words under
+// the result glyph, nothing cut.
+func ErrorResultRows(text string, c RenderCtx) []string {
+	avail := max(c.W-ResultIndent, 1)
+	text = term.Sanitize(strings.TrimSpace(text), term.Inline)
+	if !strings.HasPrefix(text, "Error: ") {
+		text = "Error: " + text
+	}
+	return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
+}
+
+// bareCall reports a tool call drawn without its header row: its first
+// row is the result's "⎿". It hangs under the block before it with no
+// blank row (Claude Code 2.1.358, live: ExitPlanMode outside plan mode,
+// `❯ <prompt>` / `  ⎿  Error: You are not in plan mode. …`, the same
+// under a text of the model, and `  ⎿  Error: No such tool available:
+// <name>`; 2.1.341, captures plan-rows: `  ⎿  Rejected Claude's plan:`
+// under the call before it).
+func bareCall(it *state.Item, lines []string) bool {
+	if it == nil || it.Type != state.ItemToolCall || len(lines) == 0 {
+		return false
+	}
+	return strings.HasPrefix(strings.TrimLeft(term.StripANSI(lines[0]), " "), "⎿")
+}
+
 // interruptedRows is "  ⎿  Interrupted · What should sxh do instead?",
 // or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
 // Fn({isBySendNow}): the queued prompt is the answer). The whole row is
@@ -1435,7 +1461,7 @@ func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline 
 			// Lines break at words (Claude Code 2.1.358, live: a
 			// command's output and an error text); a word longer
 			// than the row is cut.
-			out = append(out, wrapSpans([]span{{text: l, sp: sp}}, avail, avail)...)
+			out = append(out, wrapSpansFill([]span{{text: l, sp: sp}}, avail, avail)...)
 		} else {
 			out = append(out, truncSpans(sline{{text: l, sp: sp}}, avail, c.O.Glyphs.Ellipsis))
 		}

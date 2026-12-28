@@ -1,0 +1,43 @@
+Claude Code 2.1.358, a Bash call `sleep 25; echo slept` (description
+"Sleep longer") while it runs. Left: the second of the wall clock at the
+capture. Then the seconds in the group header (`Sleeping longer · Ns`)
+and in the result row (`$ sleep 25; echo slept (Ns)`). The machine was
+at load 60, so captures are 0.3 to 1.5 s apart; rows where neither value
+changed are left out.
+
+  clock    header  row
+  44.226   2s      -
+  44.639   2s      3s
+  44.935   3s      3s
+  45.513   3s      4s
+  46.517   4s      4s
+  46.837   5s      5s
+  47.719   5s      6s
+  49.016   7s      7s
+  49.831   8s      8s
+  51.124   9s      9s
+  51.828   9s      10s
+  52.226   10s     10s
+  53.038   11s     11s
+  53.617   11s     12s
+  54.333   12s     12s
+  55.127   12s     13s
+  56.532   14s     15s
+  58.223   16s     16s
+  59.120   16s     17s
+  59.520   17s     18s
+  00.439   18s     19s
+  01.331   19s     19s
+  02.322   20s     21s
+  03.413   21s     21s
+  04.218   22s     22s
+  05.224   23s     23s
+  05.822   23s     24s
+  06.433   24s     25s
+
+Two earlier runs, one capture a second: 2/3, 4/5, 6/7, 8/9, 11/11 and
+5/5, 7/7, 8/9, 10/10, 13/13, 15/15, 17/17, 20/20, 22/23, 24/24.
+
+The row's second always changes first; the header shows the same value
+0.3 to 1 s later, never a larger one. sxh beside it showed equal values
+in every capture.

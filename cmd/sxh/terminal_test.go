@@ -131,3 +131,27 @@ func TestUserBandPerTERM(t *testing.T) {
 		t.Errorf("NO_COLOR: band %+v", sp)
 	}
 }
+
+// On a terminal that takes 24-bit colour by Claude Code's rules the
+// renderer is told so, whatever it would detect itself.
+func TestColorOptions(t *testing.T) {
+	if got := colorOptions(term.Caps{}); got != nil {
+		t.Errorf("no truecolor: %d options", len(got))
+	}
+	if got := colorOptions(term.Caps{TrueColor: true}); len(got) != 1 {
+		t.Errorf("truecolor: %d options, want the colour profile", len(got))
+	}
+	// FORCE_COLOR keeps colour against NO_COLOR, which the renderer
+	// would obey by itself.
+	env := func(m map[string]string) term.Env {
+		return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+	}
+	kept := term.Probe(env(map[string]string{"TERM": "xterm-256color", "NO_COLOR": "1", "FORCE_COLOR": "1"}), true, false)
+	if got := colorOptions(kept); kept.NoColor || len(got) != 1 {
+		t.Errorf("FORCE_COLOR with NO_COLOR: NoColor=%v, %d options", kept.NoColor, len(got))
+	}
+	off := term.Probe(env(map[string]string{"TERM": "xterm-256color", "NO_COLOR": "1"}), true, false)
+	if got := colorOptions(off); !off.NoColor || got != nil {
+		t.Errorf("NO_COLOR alone: NoColor=%v, %d options", off.NoColor, len(got))
+	}
+}

@@ -108,6 +108,18 @@ type worktreeRefuser interface {
 
 const nameAndPath = "Provide at most one of `name` or `path`, not both."
 
+// Claude Code 2.1.358 refuses these inputs in its schema, so the model
+// reads them as validation issues (live, tests/parity/told/auto-worktree).
+const nameAndPathError = "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"" + nameAndPath + "\"\n  }\n]"
+
+// worktreeNameIssue is the validation issue of a name EnterWorktree
+// refuses.
+func worktreeNameIssue(msg string) string {
+	q, _ := json.Marshal(msg)
+	s := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(q))
+	return "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": " + s + ",\n    \"path\": [\n      \"name\"\n    ]\n  }\n]"
+}
+
 // Validate implements tools.Validator: a call that cannot work is refused
 // before the user is asked about it (Claude Code 2.1.354, D354-80).
 func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) string {
@@ -120,7 +132,7 @@ func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) str
 		return ""
 	}
 	if in.Name != "" && strings.TrimSpace(in.Path) != "" {
-		return nameAndPath
+		return nameAndPathError
 	}
 	return r.RefuseEnterWorktree(ctx, WorktreeEnter{Name: in.Name, Path: strings.TrimSpace(in.Path)})
 }
@@ -141,11 +153,11 @@ func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (too
 		req.Path = strings.TrimSpace(*in.Path)
 	}
 	if req.Name != "" && req.Path != "" {
-		return tools.Result{Output: nameAndPath, IsError: true}, nil
+		return tools.Result{Output: nameAndPathError, IsError: true}, nil
 	}
 	if in.Name != nil && req.Path == "" {
 		if msg := WorktreeNameError(req.Name); msg != "" {
-			return tools.Result{Output: msg, IsError: true}, nil
+			return tools.Result{Output: worktreeNameIssue(msg), IsError: true}, nil
 		}
 	}
 	if t.m == nil {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -96,5 +97,105 @@ func TestSendToNameOfOpenSession(t *testing.T) {
 	r, err := send()
 	if err != nil || r["to_session_id"] != cur {
 		t.Fatalf("sent to %v (%v), want the open session %s", r["to_session_id"], err, cur)
+	}
+}
+
+// OWN-122, Claude Code 2.1.358 (live: `claude --bg` on a request that
+// does not answer): a background session that has reported nothing yet
+// reads `starting…` in the agents view (its job state has
+// `detail: "starting…"`), where a reply to a job that already ran reads
+// the reply's text. sxh read the prompt in both cases
+// (`slowjob three  slowjob three`). A session that is no background job
+// reads its prompt as before.
+func TestBackgroundJobReadsStartingUntilItReports(t *testing.T) {
+	h := start(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "first", Match: "^first job$", Steps: []fake.ScriptStep{{Text: []string{"first done"}, Hold: "g-first"}}},
+		{Name: "reply", Match: "^a reply$", Steps: []fake.ScriptStep{{Text: []string{"reply done"}, Hold: "g-reply"}}},
+		{Name: "plain", Match: "^plain one$", Steps: []fake.ScriptStep{{Text: []string{"plain done"}, Hold: "g-plain"}}},
+	}})
+	job := h.session("job", "controller")
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": job, "background": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	first := h.submit(job, "first job")
+	if err := h.d.Fake().WaitHeld(h.ctx, "g-first"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitEntry(job, "running", "starting…")
+	h.d.Fake().Release("g-first")
+	h.waitTurn(job, first, "COMPLETED")
+	// A reply to the job: its text, not `starting…`.
+	second := h.submitIdle(job, "a reply")
+	if err := h.d.Fake().WaitHeld(h.ctx, "g-reply"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.waitEntry(job, "running", ""); e.Activity != "a reply" {
+		t.Fatalf("a reply to a job that ran: activity %q, want the reply", e.Activity)
+	}
+	h.d.Fake().Release("g-reply")
+	h.waitTurn(job, second, "COMPLETED")
+	// A session that is not a background job reads its prompt.
+	plain := h.session("plain", "controller")
+	third := h.submit(plain, "plain one")
+	if err := h.d.Fake().WaitHeld(h.ctx, "g-plain"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.waitEntry(plain, "running", ""); e.Activity != "plain one" {
+		t.Fatalf("a session in a terminal: activity %q, want its prompt", e.Activity)
+	}
+	h.d.Fake().Release("g-plain")
+	h.waitTurn(plain, third, "COMPLETED")
+}
+
+// OWN-122, Claude Code 2.1.358 (live): the label of a background job is
+// refused when another job that is not over has it: a second `--bg` job
+// whose label came out as the name of the first, which had answered and
+// was idle, was asked three times and kept its prompt as its name. sxh
+// counted only the sessions in a turn, so both read the same name.
+func TestJobLabelOfAnIdleJobIsTaken(t *testing.T) {
+	on := true
+	h := start(t, func(c *config.Config) {
+		c.Agents.JobStateDetail = &on
+		c.Agents.AutoName = &on
+	})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "cls", MatchSystem: "HANDED OVER", Then: "repeat_last", Steps: []fake.ScriptStep{
+			text(`{"state":"working","detail":"waiting on the deploy","tempo":"idle"}`)}},
+		{Name: "label", Match: "2-4 word lowercase label", Then: "repeat_last", Steps: []fake.ScriptStep{text("deploy watch")}},
+		{Name: "job", Match: "^watch the (first|second) deploy$", Then: "repeat_last", Steps: []fake.ScriptStep{text("The deploy is rolling; I will check back.")}},
+	}})
+	job := func(prompt string) string {
+		sid := h.session(prompt, "controller")
+		if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": sid, "name": prompt, "metadata": map[string]string{"background": "1", "name_source": ""}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		h.waitTurn(sid, h.submit(sid, prompt), "COMPLETED")
+		return sid
+	}
+	first := job("watch the first deploy")
+	h.eventually("the first job's label", func() bool { return h.entryOf(first).Name == "deploy watch" })
+	h.waitEntry(first, "working", "waiting on the deploy")
+	labels := func() int {
+		n := 0
+		for _, r := range h.d.Fake().RequestsFor("label") {
+			if strings.Contains(r.Messages[len(r.Messages)-1].Text(), `User: "watch the second deploy"`) {
+				n++
+			}
+		}
+		return n
+	}
+	second := job("watch the second deploy")
+	h.eventually("the second job to be asked again, told what is taken", func() bool { return labels() >= 3 })
+	h.waitEntry(second, "working", "waiting on the deploy")
+	if e := h.entryOf(second); e.Name != "watch the second deploy" {
+		t.Fatalf("the second job took the first one's name: %q", e.Name)
+	}
+	reqs := h.d.Fake().RequestsFor("label")
+	if last := reqs[len(reqs)-1].Messages; !strings.Contains(last[len(last)-1].Text(), "Avoid these (already taken): deploy watch") {
+		t.Fatalf("the last label request does not name what is taken: %q", last[len(last)-1].Text())
 	}
 }

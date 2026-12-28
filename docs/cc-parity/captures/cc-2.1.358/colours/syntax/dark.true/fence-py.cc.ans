@@ -1,0 +1,60 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+
+[38;2;168;168;168m[48;2;50;50;50m❯ [38;2;255;255;255mkf-py=[39m
+
+[38;2;255;255;255m[49m●[39m [31m"""Module docstring."""[39m
+  [94mimport[39m os
+  [94mfrom[39m dataclasses [94mimport[39m dataclass, field
+
+  LIMIT = [32m0x1F[39m  [32m# a hex number[39m
+
+
+  [90m@dataclass[39m
+  [94mclass[39m [94mPoint[39m:
+      x: [36mfloat[39m = [32m0.0[39m
+      y: [36mfloat[39m = [32m0.0[39m
+      tags: [36mlist[39m[[36mstr[39m] = field(default_factory=[36mlist[39m)
+
+  [90m    @property[39m
+      [94mdef[39m [33mnorm[39m(self) -> [36mfloat[39m:
+          [94mreturn[39m (self.x ** [32m2[39m + self.y ** [32m2[39m) ** [32m0.5[39m
+
+
+  [94mdef[39m [33mload[39m(path: [36mstr[39m, *, strict: [36mbool[39m = [94mTrue[39m) -> [36mdict[39m | [94mNone[39m:
+      [94mif[39m [94mnot[39m os.path.exists(path):
+          [94mraise[39m FileNotFoundError([31mf"missing [39m{path!r}")
+      [94mwith[39m [36mopen[39m(path, encoding=[31m"utf-8"[39m) [94mas[39m f:
+          [94mfor[39m n, line [94min[39m [36menumerate[39m(f, [32m1[39m):
+              [36mprint[39m([36mlen[39m(line), n, [94mNone[39m, [94mTrue[39m)
+      [94mreturn[39m {[31m"ok"[39m: [94mTrue[39m, [31m"items"[39m: [x [94mfor[39m x [94min[39m [36mrange[39m([32m3[39m) [94mif[39m x % [32m2[39m == [32m0[39m]}
+
+
+  [94masync[39m [94mdef[39m [33mmain[39m():
+      result = [94mawait[39m fetch([94mlambda[39m v: v + [32m1[39m)
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mWorked for 0s · done 6:48 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;175;135;255m⏵⏵ accept edits on[38;2;168;168;168m (shift+tab to cycle)[39m

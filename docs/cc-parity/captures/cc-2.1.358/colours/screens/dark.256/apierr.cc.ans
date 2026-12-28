@@ -1,0 +1,46 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mkthink[39m
+
+[49m  [38;5;248mThought for [1m1s[0m
+
+[38;5;231m●[39m Here is the answer.
+
+[38;5;248m✻[39m [38;5;248mCrunched for 0s · done 4:42 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mkask[39m
+[49m
+[38;5;248m●[39m Declined to answer Claude's questions:
+[38;5;248m  ⎿  · Which colour do you want? (Red / Blue)[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mkerr[39m
+[49m
+[38;5;211m∷[39m [3m[38;5;211mAPI Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually [0m
+  [3m[38;5;211mtemporary. Try again in a moment. If it persists, check your inference gateway [0m
+  [3m[38;5;211m(127.0.0.1:35913).[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7mS[0;2mend a message to try again[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;248m⏸ manual mode on · ? for shortcuts[39m

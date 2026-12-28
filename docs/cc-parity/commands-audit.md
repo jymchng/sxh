@@ -2743,3 +2743,10 @@ Second round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/ter
 | `/mcp` | a server of `--mcp-config`: `Config location:  Dynamically configured`, no `Command` row; the other views match | done |
 | `/permissions`, Auto mode tab | Environment entries read `None configured` | done |
 | `/help`, `?` | `shift+enter to add a line` in Ghostty, Kitty, iTerm2, WezTerm and Warp | done |
+
+Third round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/terminal-3/](captures/cc-2.1.358/terminal-3/NOTES.md). The facts, with their tests: knowledge/14-tui.md (`/context`, `/mcp`, auto mode; "Third round, terminal").
+
+| Command | Claude Code 2.1.358 | sxh |
+|---|---|---|
+| `/context` | an MCP tool the conversation called is under `Loaded` with its tokens and counted in `MCP tools`; the MCP tools are counted in one request and each gets its share; `MCP server instructions` is a count of the servers' `## <server>` blocks; count requests are sent for the first `/context` of a session only, and `Messages` grows by what came after the last response | done (internal/history; the figure of an MCP tool is a few tokens larger: sxh's definition begins `[MCP server <name>] `) |
+| `/status` | `Setting sources:` stays, empty, when no settings file is loaded | done. `Peer address`, `Features`, `Managed settings (remote)` and `Organization policy` stay out (owner decision); `Auto mode server` reads `Enabled` where Claude Code reads `Disabled` against the stub: not changed |

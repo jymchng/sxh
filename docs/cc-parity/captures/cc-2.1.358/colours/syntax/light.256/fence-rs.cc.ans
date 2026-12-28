@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯ [38;5;16mkf-rs=[39m
+
+[38;5;16m[49m●[39m [32m//! A small cache.[39m
+  [34muse[39m std::collections::HashMap;
+
+  [90m#[derive(Debug, Clone)][39m
+  [34mpub[39m [34mstruct[39m [34mCache[39m<T> {
+      items: HashMap<[2m[36mString[0m, T>,
+      limit: [2m[36musize[0m,
+  }
+
+  [34mpub[39m [34mtrait[39m [34mStore[39m {
+      [34mfn[39m [33mget[39m(&[34mself[39m, key: &[2m[36mstr[0m) -> [2m[36mOption[0m<&[2m[36mstr[0m>;
+  }
+
+  [34mimpl[39m<T: [36mClone[39m> Cache<T> {
+      [34mpub[39m [34mfn[39m [33mnew[39m(limit: [2m[36musize[0m) -> [34mSelf[39m {
+          [34mSelf[39m { items: HashMap::[33mnew[39m(), limit }
+      }
+
+      [34mpub[39m [34mfn[39m [33minsert[39m(&[34mmut[39m [34mself[39m, key: &[2m[36mstr[0m, value: T) -> [2m[36mResult[0m<(), [2m[36mString[0m> {
+          [34mif[39m [34mself[39m.items.[33mlen[39m() >= [34mself[39m.limit {
+              [34mreturn[39m [33mErr[39m([36mformat![39m([31m"full: {}"[39m, [34mself[39m.limit));
+          }
+          [34mlet[39m [34mmut [39mn = [32m0u32[39m;
+          [34mfor[39m (k, _) [34min[39m [34mself[39m.items.[33miter[39m() {
+              n += [32m1[39m;
+              [36mprintln![39m([31m"{k} {n}"[39m);
+          }
+          [34mself[39m.items.[33minsert[39m(key.[33mto_string[39m(), value);
+          [33mOk[39m(())
+      }
+  }
+
+  [34mfn[39m [33mmain[39m() {
+      [34mlet[39m c: Cache<[2m[36mi32[0m> = Cache::[33mnew[39m([32m8[39m);
+      [34mmatch[39m c.items.[33mget[39m([31m"a"[39m) { [33mSome[39m(v) => [36mprintln![39m([31m"{}"[39m, v), [34mNone[39m => {} }
+  }
+
+[38;5;240m✻[39m [38;5;240mChurned for 0s · done 5:25 PM[39m
+
+
+
+
+
+
+
+
+
+
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;129m⏵⏵ accept edits on[38;5;240m (shift+tab to cycle)[39m

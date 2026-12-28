@@ -36,6 +36,10 @@ func (m *AgentsModule) unavailableText(ctx context.Context, info agent.TurnInfo,
 		// Claude Code 2.1.358 without the server flag, and under -p with
 		// it (live, captures/cc-2.1.358/flags/end-conversation.txt).
 		return disabled
+	case sess.Kind == session.KindSubagent && slices.Contains(ccdefs.Names(), name) && agentLeavesOut(sess.Config, name):
+		// The agent's own definition leaves the tool out (its tools or
+		// disallowedTools; 2.1.358, live, told/auto-agent-files).
+		return head + " is not among the tools available here. Continue with the tools you have.</tool_use_error>"
 	case sess.Kind == session.KindSubagent:
 		switch name {
 		case "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ScheduleWakeup", "Workflow":
@@ -74,4 +78,14 @@ func (m *AgentsModule) toolsLeaveOut(ctx context.Context, sess *session.Session,
 	default:
 		return !toolNameSet(raw)[name]
 	}
+}
+
+// agentLeavesOut reports that a subagent's definition does not give it a
+// tool: its disallowedTools name it, or its tools list does not.
+func agentLeavesOut(cfg map[string]string, name string) bool {
+	if toolNameSet(cfg[ConfigAgentDisallowedTools])[name] {
+		return true
+	}
+	names, limited := agentToolLimit(cfg[ConfigAgentTools])
+	return limited && !slices.Contains(names, name)
 }

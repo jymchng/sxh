@@ -20,7 +20,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", FeatureWorkspaceGitRepos, "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "add_dir_extensions", "announced_rows", "user_shell", "todos", "tasks")
+	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", FeatureWorkspaceGitRepos, "workspace_roots", "worktree_sessions", "worktree_reuse", "worktree_tools", "add_dir_check", "add_dir_extensions", "announced_rows", "user_shell", "todos", "tasks")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -486,11 +486,13 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Meta           metaList `json:"meta"`
 				IdempotencyKey string   `json:"idempotency_key"`
 				Notice         string   `json:"notice"`
+				Plain          bool     `json:"plain"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
+				Plain:     p.Plain,
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
 				Display: p.Display, Meta: []string(p.Meta), IdempotencyKey: p.IdempotencyKey, Notice: p.Notice,
 			})

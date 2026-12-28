@@ -220,3 +220,12 @@ func CompactMessageItems(sessionID, turnID, idPrefix string, m CompactMessage) [
 	}
 	return out
 }
+
+// CompactRewritten reports whether a mod hooks session.compact for the
+// session: its answer is what the transcript becomes, so a compaction
+// it sees hands it every message (the history module keeps no round
+// outside it).
+func (s *Services) CompactRewritten(ctx context.Context, sessionID string) bool {
+	r, _ := s.modsHooked(ctx, sessionID, "session.compact")
+	return r != nil
+}

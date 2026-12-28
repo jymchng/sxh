@@ -77,6 +77,7 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		r.Phase = retryPhrase(st.Retry, now)
 	default:
 		r.Anim.Stallable = t.Status == state.TurnRunning
+		r.Anim.ToolRunning = runningTool(m.s, t.ID) != "" // the verb swells, a silence is no stall
 		// No "running <tool>" phrase: Claude Code 2.1.339 names what
 		// runs on the tool's group row ("● Running the tests · 2s"),
 		// not on this row.

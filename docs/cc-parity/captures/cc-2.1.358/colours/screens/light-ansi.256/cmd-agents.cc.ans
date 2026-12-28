@@ -1,0 +1,46 @@
+
+[90m[47m❯[39m [30m/model[39m [49m
+[90m  ⎿  [39mKept model as [34mOpus 5.6 (default)[39m
+
+[90m[47m❯[39m [30m/context[39m [49m
+[90m  ⎿  [1m[39mContext usage[0m
+     [37m⛁ ⛁ ⛁ [90m⛁ ⛁ [33m⛀ [35m⛁ [90m⛶ ⛶ ⛶ [39m  Opus 5.6
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90mclaude-opus-5-6[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90m26.6k/400k tokens (7%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90mEstimated tokens by category[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [37m⛁[39m System prompt: [90m12.1k (3%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [90m⛁[39m System tools: [90m9.5k (2%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [33m⛁[39m Skills: [90m2.1k (0.5%)[39m
+     [90m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ [39m  [35m⛁[39m Messages: [90m2.9k (0.7%)
+[39m     [90m⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ [39m  [90m⛶[39m Free space: [90m340.4k (85%)[39m
+                           [90m⛝[39m [90mAutocompact buffer: 33k (8%)[39m
+
+     [1mAuto-compact window:[0m  auto (400k tokens)
+
+     [90m13 skills[39m
+     [90m/context all to expand[39m
+
+[90m[47m❯[39m [30m/memory[39m [49m
+[90m  ⎿  [39mClosed memory
+
+[90m[47m❯[39m [30m/mcp[39m
+[90m[49m  ⎿  [39mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's
+     server, run [34mclaude mcp reset-project-choices[39m, then restart. For config problems, run [34mclaude [39m
+     [34mdoctor[39m. To add one, run [34mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+
+[90m[47m❯[39m [30m/agents[39m
+[90m[49m  ⎿  [39mThe /agents wizard has been removed.
+
+     Ask Claude to create or update subagents for you (e.g. "create a code-reviewer subagent that
+     ..."),
+     or edit the files directly:
+       • .claude/agents/       (this project)
+       • ~/.claude/agents/     (all projects)
+
+     Docs: ]8;id=zu4zy1;https://code.claude.com/docs/en/sub-agents\https://code.claude.com/docs/en/sub-agents]8;;\
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [90m⏸ manual mode on · ? for shortcuts[39m

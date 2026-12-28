@@ -80,6 +80,9 @@ type LocalCommandOptions struct {
 	// (feature local_command_display_only, /context) the model reads them
 	// in place of the record, as plain text.
 	Meta []string
+	// Plain: the record of a run without a terminal (print mode): its
+	// output goes to the model without terminal styling.
+	Plain bool
 	// Notice is shown under the command line, above the output, and
 	// never sent to the model (/code-review reusing the level typed
 	// last, Claude Code's system notice).
@@ -144,6 +147,8 @@ type localCommandContent struct {
 	Meta []string `json:"meta,omitempty"`
 	// Notice: shown to the user only.
 	Notice string `json:"notice,omitempty"`
+	// Plain: recorded by a run without a terminal (LocalCommandOptions).
+	Plain bool `json:"plain,omitempty"`
 }
 
 // forkLaunch is the launch record of a "context: fork" skill among the
@@ -256,6 +261,7 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		content.Display = LocalCommandDisplayOnly
 	}
 	content.Retry = opts.Retry
+	content.Plain = opts.Plain
 	for _, m := range opts.Meta {
 		if strings.TrimSpace(m) == "" {
 			continue // blank messages are dropped
@@ -355,6 +361,12 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
 	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
+	if c.Plain {
+		// A print run's record: Claude Code 2.1.358 sends "Compacted
+		// (ctrl+o to see full summary)" without the dim codes its
+		// terminal UI's record has (live, tests/parity/told/auto-compact).
+		texts[len(texts)-1] = strings.NewReplacer("\x1b[2m", "", "\x1b[22m", "").Replace(texts[len(texts)-1])
+	}
 	launch := c.forkLaunch()
 	if launch != "" {
 		// A skill the user started in a subagent (2.1.354, live): the

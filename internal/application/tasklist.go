@@ -171,8 +171,16 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 	s := m.s
 	root := s.rootSession(ctx, sess)
 	lookup := s.sessionLookup(ctx, sess)
-	on := s.cfg.Tools.TodoToolOn() || namesTodoTool(root.Config)
+	on := s.cfg.Tools.TodoToolOn()
 	if !on && root.Metadata[metaBackground] != "" {
+		on = true
+	}
+	if !on && launchNamesTodoTool(root.Config) {
+		// The launch's --tools list or one of its --allowedTools rules
+		// names a task list tool: Claude Code 2.1.358 then offers them
+		// (deferred) to a model it does not offer them to by default
+		// (live, tests/parity/told/auto-tasklist), as it does for Glob
+		// and Grep (search_optin.go).
 		on = true
 	}
 	if !on {
@@ -190,33 +198,6 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 		return todoToolsWrite
 	}
 	return todoToolsTasks
-}
-
-// namesTodoTool reports a session configuration whose tools list
-// (--tools) or command-line allow rules (--allowedTools) name one of the
-// todo tools: Claude Code's todoToolsOptIn (2.1.358, live, parity run
-// oddtools: --allowedTools …,TodoWrite offers TaskCreate, TaskGet,
-// TaskList and TaskUpdate to claude-opus-5-6, which does not get them
-// otherwise).
-func namesTodoTool(cfg map[string]string) bool {
-	todo := map[string]bool{"TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true}
-	if raw := strings.TrimSpace(cfg[ConfigTools]); raw != "" && raw != "default" && raw != ToolsNone {
-		for name := range toolNameSet(raw) {
-			if todo[name] {
-				return true
-			}
-		}
-	}
-	var l cliRuleLists
-	if raw := cfg[ConfigCLIPermissionRules]; raw != "" && json.Unmarshal([]byte(raw), &l) == nil {
-		for _, r := range l.Allow {
-			name, _, _ := strings.Cut(strings.TrimSpace(r), "(")
-			if todo[strings.TrimSpace(name)] {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // metaBackground is the session metadata key `sxh --bg` sets (cli
@@ -698,4 +679,30 @@ func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, a
 		return "", announced, nil
 	}
 	return text, info.TurnID + "#" + strconv.Itoa(info.Iteration), nil
+}
+
+// launchNamesTodoTool reports a session configuration whose tools list
+// (--tools) or command-line allow rules (--allowedTools) name TodoWrite
+// or a task list tool.
+func launchNamesTodoTool(cfg map[string]string) bool {
+	names := []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
+	if raw := strings.TrimSpace(cfg[ConfigTools]); raw != "" && raw != "default" && raw != ToolsNone {
+		set := toolNameSet(raw)
+		for _, n := range names {
+			if set[n] {
+				return true
+			}
+		}
+	}
+	var l cliRuleLists
+	if raw := cfg[ConfigCLIPermissionRules]; raw == "" || json.Unmarshal([]byte(raw), &l) != nil {
+		return false
+	}
+	for _, r := range l.Allow {
+		name, _, _ := strings.Cut(strings.TrimSpace(r), "(")
+		if slices.Contains(names, strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
 }

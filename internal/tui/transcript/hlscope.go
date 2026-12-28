@@ -43,6 +43,15 @@ const (
 	scAddition           // addition: a "+" line of a diff
 	scDeletion           // deletion: a "-" line of a diff
 	scVarLang            // variable.language: self, this
+	scSymbol             // symbol: a Ruby symbol, an HTML entity
+	scOperator           // operator
+	scAttribute          // attribute: a CSS property
+	scSubst              // the text of a string or of an interpolation after a nested class ended (see classify)
+	scStringTail
+	scTag      // the marks of an HTML tag: grey in an answer, the text's colour in a diff
+	scVariable // variable: "$name", "@name", a property, a constant: no colour but in the light diff, and none from a parameter list
+	scFuncRest // C++, Go: the text of a parameter list after its first class: a function's colour in an answer
+	scDocTag   // the marks and tags of a documentation comment: a comment's colour in an answer, the text's in a diff
 )
 
 // storageWords are the keywords Claude Code colours as storage in a diff
@@ -70,17 +79,27 @@ type scopePiece struct {
 // after it is the parameter list.
 type scopeClassifier struct {
 	golang, js, json bool
+	yaml             bool
+	parenIn          bool // the parentheses belong to the parameter list (Go, Java, C)
+	funcRest         bool // C++, Go: see scFuncRest
+	listNested       bool // a token with a class came in the parameter list
 	decl             bool // a declaring keyword was seen; its name comes next
 	wantParams       bool // the next "(" opens the parameter list
 	depth            int  // parenthesis depth inside the parameter list
+	afterSubst       bool // the last token closed an interpolation
+	inSubst          bool // inside an interpolation
+	substNested      bool // a token with a class came inside it
 }
 
 func newScopeClassifier(lexer string) *scopeClassifier {
 	l := strings.ToLower(lexer)
 	return &scopeClassifier{
-		golang: l == "go",
-		js:     l == "javascript" || l == "typescript" || l == "react" || l == "tsx" || l == "jsx" || l == "typoscript",
-		json:   l == "json",
+		golang:   l == "go",
+		js:       l == "javascript" || l == "typescript" || l == "react" || l == "tsx" || l == "jsx" || l == "typoscript",
+		json:     l == "json",
+		parenIn:  l == "go" || l == "java" || l == "c" || l == "c++",
+		funcRest: l == "c++" || l == "go",
+		yaml:     l == "yaml",
 	}
 }
 
@@ -95,6 +114,34 @@ func (c *scopeClassifier) newline() {
 // token returns the pieces of one token with their classes.
 func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 	sc := c.classify(t, v)
+	if v == "\x00" {
+		v = "" // a refiner's mark: the end of a one-token interpolation
+	}
+	// Claude Code's renderer of an answer's code block draws the rest of
+	// a scope, after a nested scope ended, in the colour of the scope
+	// around it (2.1.358, live): the text of a string after an
+	// interpolation is not red, and an interpolation's closing brace
+	// after a literal is. A diff's renderer does not do this.
+	switch {
+	case t == tokInterpVar:
+		c.inSubst, c.afterSubst, c.substNested = true, false, false
+	case t == chroma.LiteralStringInterpol:
+		opening := !c.inSubst
+		if !opening && c.substNested {
+			sc = scSubst
+		}
+		c.inSubst, c.afterSubst = opening, !opening
+		if opening {
+			c.substNested = false
+		}
+	case sc == scString && c.afterSubst:
+		sc = scStringTail // and what follows of the string
+	case strings.TrimSpace(v) != "":
+		c.afterSubst = false
+		if c.inSubst && sc != scNone && sc != scVariable {
+			c.substNested = true
+		}
+	}
 	if c.depth == 0 && !c.wantParams {
 		if sc == scNone && c.decl && strings.TrimSpace(v) != "" && !strings.HasPrefix(strings.TrimSpace(v), "(") {
 			c.decl = false // something else than a name or a list followed
@@ -105,6 +152,7 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 		c.wantParams = true // "function (a, b)": a list with no name
 	}
 	if sc != scNone && sc != scVarLang {
+		c.listNested = c.depth > 0
 		return []scopePiece{{v, sc}} // a type, a string or a number in the list keeps its class
 	}
 	// Walk the text for the parentheses of the parameter list. Go's
@@ -128,8 +176,8 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 				add(ch, scNone)
 				continue
 			}
-			c.depth, c.wantParams, c.decl = 1, false, false
-			if c.golang {
+			c.depth, c.wantParams, c.decl, c.listNested = 1, false, false, false
+			if c.parenIn {
 				add(ch, scParams)
 			} else {
 				add(ch, scNone)
@@ -144,7 +192,7 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 			add(ch, scParams)
 		case r == ')':
 			c.depth--
-			if c.depth == 0 && !c.golang {
+			if c.depth == 0 && !c.parenIn {
 				add(ch, scNone)
 			} else {
 				add(ch, scParams)
@@ -153,12 +201,38 @@ func (c *scopeClassifier) token(t chroma.TokenType, v string) []scopePiece {
 			add(ch, scParams)
 		}
 	}
+	if c.funcRest && c.listNested {
+		for i := range out {
+			if out[i].scope == scParams {
+				out[i].scope = scFuncRest
+			}
+		}
+	}
 	return out
 }
 
 // classify is the class of a token by its chroma type.
 func (c *scopeClassifier) classify(t chroma.TokenType, v string) hlScope {
 	switch {
+	case t == tokPlain:
+		return scNone
+	case t == tokDeclFunc:
+		c.decl, c.wantParams = false, true
+		return scTitleFunc
+	case t == tokInterpVar:
+		return scVariable
+	case t == tokDeclTitle:
+		c.decl, c.wantParams = false, true
+		return scTitle
+	case t == tokDeclClass:
+		c.decl, c.wantParams = false, true
+		return scTitleClass
+	case t <= tokForced:
+		if sc := hlScope(tokForced - t); sc == scTitleFunc || sc == scTitle || sc == scTitleClass {
+			c.decl = false // the declared name came, with no parameter list to colour
+			return sc
+		}
+		return hlScope(tokForced - t)
 	case t == chroma.CommentPreproc, t == chroma.CommentPreprocFile, t == chroma.NameDecorator:
 		return scMeta
 	case t.InCategory(chroma.Comment):
@@ -198,7 +272,7 @@ func (c *scopeClassifier) classify(t chroma.TokenType, v string) hlScope {
 	case t == chroma.NameClass:
 		return scTitleClass
 	case t == chroma.NameTag:
-		if c.json {
+		if c.json || c.yaml {
 			return scAttr
 		}
 		return scName
@@ -232,15 +306,17 @@ func scopeSpec(sc hlScope, th *theme.Theme) theme.Spec {
 		return th.Spec(theme.CodeNumber)
 	case scString:
 		return th.Spec(theme.CodeString)
-	case scTitleFunc:
+	case scTitleFunc, scFuncRest:
 		return th.Spec(theme.CodeFunction)
-	case scComment:
+	case scComment, scDocTag:
 		return th.Spec(theme.CodeComment)
-	case scMeta:
+	case scMeta, scTag:
 		if th.NoColor {
 			return theme.Spec{}
 		}
 		return theme.Spec{FG: ansi.BrightBlack}
+	case scSubst:
+		return th.Spec(theme.CodeString)
 	case scAddition:
 		return th.Spec(theme.CodeNumber) // green
 	case scDeletion:
