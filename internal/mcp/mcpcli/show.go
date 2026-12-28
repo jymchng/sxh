@@ -23,7 +23,7 @@ const (
 	statusFailed     = "✘ Failed to connect"
 	statusError      = "✘ Connection error"
 	statusNeedsAuth  = "! Needs authentication"
-	statusPending    = "⏸ Pending approval (run `sxh` to approve)"
+	statusPending    = "⏸ Pending approval (run `sxh` here and approve when asked)"
 	statusNotChecked = "- Not checked (folder not trusted; run `sxh` here)"
 	statusDisabled   = "⊘ Disabled for this project (re-enable via /mcp)"
 	// statusToolsFailed: connected, but tools/list failed (2.1.351).
@@ -96,10 +96,13 @@ func issueText(err error, cfg mcp.ServerConfig) string {
 		host, origin = u.Hostname(), u.Scheme+"://"+u.Host
 	}
 	var dnsErr *net.DNSError
+	var badURL *mcp.BadURLError
 	transport := cfg.Transport()
 	refused := strings.Contains(msg, "connection refused")
 	notFound := errors.As(err, &dnsErr) || strings.Contains(msg, "no such host")
 	switch {
+	case errors.As(err, &badURL):
+		return badURL.Text
 	case transport == "stdio" && (errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "executable file not found")):
 		return fmt.Sprintf("ENOENT: Executable not found in $PATH: \"%s\"", cfg.Command)
 	case transport == "stdio" && strings.Contains(msg, "no such file or directory"):
@@ -156,7 +159,9 @@ func lineOf(s mcp.Resolved, h health) string {
 	if s.URL != "" {
 		return fmt.Sprintf("%s: %s (%s) - %s", s.Name, shown.URL, strings.ToUpper(s.Transport()), status)
 	}
-	return fmt.Sprintf("%s: %s %s - %s", s.Name, shown.Command, strings.Join(shown.Args, " "), status)
+	// Claude Code 2.1.358: a command without arguments is followed by one
+	// space, not two.
+	return fmt.Sprintf("%s: %s - %s", s.Name, strings.Join(append([]string{shown.Command}, shown.Args...), " "), status)
 }
 
 // shownEntry is the definition as written (references reduced to
@@ -337,10 +342,14 @@ func cmdGet(ctx context.Context, p parsed, e *Env) error {
 			lines = append(lines, "  OAuth: "+strings.Join(parts, ", "))
 		}
 	} else {
-		lines = append(lines, "  Type: stdio", "  Command: "+shown.Command, "  Args: "+strings.Join(shown.Args, " "))
-		if raw.Has("env") {
+		// Claude Code 2.1.358 leaves out "Args:" without arguments and
+		// "Environment:" without variables (an "env": {} too).
+		lines = append(lines, "  Type: stdio", "  Command: "+shown.Command)
+		if len(shown.Args) > 0 {
+			lines = append(lines, "  Args: "+strings.Join(shown.Args, " "))
+		}
+		if env, _ := mcp.ParseObject(mustGet(raw, "env")); raw.Has("env") && len(env) > 0 {
 			lines = append(lines, "  Environment:")
-			env, _ := mcp.ParseObject(mustGet(raw, "env"))
 			for _, f := range env {
 				lines = append(lines, fmt.Sprintf("    %s=%s", f.Key, mcp.RedactValue(f.Key, shown.Env[f.Key])))
 			}
