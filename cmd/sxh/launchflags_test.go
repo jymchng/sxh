@@ -725,7 +725,7 @@ func TestLaunchWarnings358(t *testing.T) {
 	}
 	errw.Reset()
 	refused := &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params",
-		Data: "settings: session settings (--settings): permissions.allow: Expected array, but received string\nsettings: session settings (--settings): model: Expected string, but received number"}
+		Data: "settings: session settings (--settings):1:16: model: Expected string, but received number\nsettings: session settings (--settings):1:41: permissions.allow: Expected array, but received string"}
 	if !invalidSettings(refused) {
 		t.Fatal("a refusal of the settings")
 	}
@@ -739,12 +739,25 @@ func TestLaunchWarnings358(t *testing.T) {
 	}
 	errw.Reset()
 	rule, ok := badCLIRule(&daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: `cli_permission_rules: "Bash(echo": unbalanced`})
-	f := launchFlags{allowedTools: []string{"Read", "Bash(echo"}}
-	if !ok || rule != "Bash(echo" || !f.dropCLIRule(rule, &errw) || len(f.allowedTools) != 1 || f.dropCLIRule(rule, &errw) {
+	f := launchFlags{allowedTools: []string{"Read", "Bash(echo", "Edit("}, disallowedTools: []string{"Edit(", "(ls)", "NoSuch", "Bash(ls)", "mcp__x"}}
+	deny := append([]string(nil), f.disallowedTools...)
+	if !ok || rule != "Bash(echo" || !f.dropCLIRule(rule) || len(f.allowedTools) != 2 || f.dropCLIRule(rule) {
 		t.Fatalf("rule %q %v, left %v", rule, ok, f.allowedTools)
 	}
-	if !strings.HasPrefix(errw.String(), `--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). Check for a missing ")"`) ||
-		!strings.HasSuffix(errw.String(), "move the whole rule to permissions.allow in settings this session reads.\n") {
-		t.Errorf("rule warning: %q", errw.String())
+	// "Edit(" is in both lists: one refusal takes it from one list.
+	for _, r := range []string{"Edit(", "Edit(", "(ls)"} {
+		if !f.dropCLIRule(r) {
+			t.Fatalf("%q was not dropped", r)
+		}
+	}
+	f.warnCLIRules(&errw, deny)
+	const tail = ` A rule looks like Bash or Bash(git *). Check for a missing ")", a space before "(", or text after ")". If a ")" belongs inside your rule, the list may have split there and the quoted text is only part of it: move the whole rule to permissions.`
+	want = "Permission deny rule \"Edit(\" matches no known tool — check for typos.\n" +
+		"Permission deny rule \"(ls)\" matches no known tool — check for typos.\n" +
+		"Permission deny rule \"NoSuch\" matches no known tool — check for typos.\n" +
+		`--allowedTools: "Bash(echo" doesn't look like a complete rule, so this list may allow more or less than you meant.` + tail + "allow in settings this session reads. This list has 1 more like it.\n" +
+		`--disallowedTools: "Edit(" doesn't look like a complete rule, so a tool you meant to block may still run.` + tail + "deny in settings this session reads. This list has 1 more like it.\n"
+	if errw.String() != want {
+		t.Errorf("rule warnings:\n%s\nwant\n%s", errw.String(), want)
 	}
 }

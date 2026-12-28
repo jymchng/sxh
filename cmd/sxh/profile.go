@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -223,6 +225,8 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 		own := o.settingsFlags
+		denyGiven := append([]string(nil), o.launchFlags.disallowedTools...)
+		defer func() { o.launchFlags.warnCLIRules(stderr, denyGiven) }()
 		for tries := 0; err != nil && tries < 64; tries++ {
 			// What Claude Code 2.1.358 warns about and goes on without
 			// (live, parity runs oddcli/settings-bad-type, allowed-bad):
@@ -230,7 +234,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 			// whole (the settings that stand for other options still
 			// apply), and so is a rule of --allowedTools or
 			// --disallowedTools that is not one.
-			if rule, ok := badCLIRule(err); ok && o.launchFlags.dropCLIRule(rule, stderr) {
+			if rule, ok := badCLIRule(err); ok && o.launchFlags.dropCLIRule(rule) {
 			} else if own.settings != "" && invalidSettings(err) {
 				o.debug.logf("settings", "--settings ignored: %v", withDetail(err))
 				settingsNotLoaded(stderr, own.settings, err)
@@ -270,6 +274,24 @@ func invalidSettings(err error) bool {
 // in its problems (settings.FlagPath).
 const flagSettingsFile = "session settings (--settings)"
 
+// settingsPlaceRE is the line and column sxh-daemon puts after the
+// settings' name.
+var settingsPlaceRE = regexp.MustCompile(`^:\d+:\d+`)
+
+// settingsKeyOrder is the order Claude Code 2.1.358 reports the keys
+// of one settings object in (live; only the keys seen).
+var settingsKeyOrder = []string{"apiKeyHelper", "cleanupPeriodDays", "env", "permissions.allow", "permissions.deny",
+	"permissions.defaultMode", "model", "outputStyle"}
+
+func settingsKeyRank(key string) int {
+	for i, k := range settingsKeyOrder {
+		if key == k || strings.HasPrefix(key, k+".") {
+			return i
+		}
+	}
+	return len(settingsKeyOrder)
+}
+
 // settingsNotLoaded writes Claude Code's lines about a --settings value
 // that did not validate (2.1.358, live, parity run
 // oddcli/settings-bad-type).
@@ -281,19 +303,38 @@ func settingsNotLoaded(w io.Writer, value string, err error) {
 			source = abs
 		}
 	}
-	var problems []string
+	var problems, keys []string
 	for _, line := range strings.Split(withDetail(err), "\n") {
 		i := strings.Index(line, "settings: "+flagSettingsFile)
 		if i < 0 {
 			continue
 		}
-		rest := strings.TrimPrefix(line[i+len("settings: "+flagSettingsFile):], ": ")
+		// The daemon names the place in the text first (":1:17: ").
+		rest := settingsPlaceRE.ReplaceAllString(line[i+len("settings: "+flagSettingsFile):], "")
+		rest = strings.TrimPrefix(rest, ": ")
 		if key, msg, ok := strings.Cut(rest, ": "); ok && !strings.ContainsAny(key, " ") {
 			problems = append(problems, "  "+source+" ("+key+"): "+msg)
+			keys = append(keys, key)
 		} else {
 			problems = append(problems, "  "+source+": "+strings.TrimLeft(rest, ":0123456789 "))
+			keys = append(keys, "")
 		}
 	}
+	// Claude Code lists the problems in its schema's order, not the
+	// text's (live 2.1.358: apiKeyHelper, cleanupPeriodDays, env,
+	// permissions.allow, .deny, .defaultMode, model, outputStyle for
+	// one object that had them in another order). The keys not
+	// measured keep the daemon's order, after the known ones.
+	order := make([]int, len(problems))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return settingsKeyRank(keys[order[a]]) < settingsKeyRank(keys[order[b]]) })
+	sorted := make([]string, len(problems))
+	for i, j := range order {
+		sorted[i] = problems[j]
+	}
+	problems = sorted
 	if len(problems) == 0 {
 		return // not a problem of the settings' values (their size, …)
 	}
@@ -321,25 +362,81 @@ func badCLIRule(err error) (string, bool) {
 }
 
 // dropCLIRule takes a rule that is not one out of --allowedTools or
-// --disallowedTools with Claude Code's warning (2.1.358, live, parity
-// run oddcli/allowed-bad); false when neither list has it.
-func (f *launchFlags) dropCLIRule(rule string, w io.Writer) bool {
+// --disallowedTools and remembers it for warnCLIRules; false when
+// neither list has it.
+func (f *launchFlags) dropCLIRule(rule string) bool {
 	for _, l := range []struct {
-		flag string
-		list *[]string
-	}{{"--allowedTools", &f.allowedTools}, {"--disallowedTools", &f.disallowedTools}} {
+		list, dropped *[]string
+	}{{&f.allowedTools, &f.droppedAllow}, {&f.disallowedTools, &f.droppedDeny}} {
 		for i, r := range *l.list {
 			if r != rule {
 				continue
 			}
 			*l.list = append(append([]string(nil), (*l.list)[:i]...), (*l.list)[i+1:]...)
-			fmt.Fprintf(w, "%s: %q doesn't look like a complete rule, so this list may allow more or less than you meant. A rule looks like Bash or Bash(git *). "+
-				"Check for a missing \")\", a space before \"(\", or text after \")\". If a \")\" belongs inside your rule, the list may have split there and the quoted text is only part of it: "+
-				"move the whole rule to permissions.allow in settings this session reads.\n", l.flag, rule)
+			*l.dropped = append(*l.dropped, rule)
 			return true
 		}
 	}
 	return false
+}
+
+// warnCLIRules writes Claude Code's warnings about --allowedTools and
+// --disallowedTools (2.1.358, live, parity runs oddcli/allowed-bad and
+// allowed-bad2 and probes): first one line for every deny rule, as
+// given, whose tool is not a known one (an incomplete rule never is),
+// then one line a list that had incomplete rules, naming the first and
+// counting the others. deny is --disallowedTools as given.
+func (f *launchFlags) warnCLIRules(w io.Writer, deny []string) {
+	for _, r := range deny {
+		if !knownRuleTool(r, f.droppedDeny) {
+			fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
+		}
+	}
+	for _, l := range []struct {
+		flag, risk, key string
+		dropped         []string
+	}{{"--allowedTools", "this list may allow more or less than you meant", "allow", f.droppedAllow},
+		{"--disallowedTools", "a tool you meant to block may still run", "deny", f.droppedDeny}} {
+		if len(l.dropped) == 0 {
+			continue
+		}
+		more := ""
+		if n := len(l.dropped) - 1; n > 0 {
+			more = fmt.Sprintf(" This list has %d more like it.", n)
+		}
+		fmt.Fprintf(w, "%s: %q doesn't look like a complete rule, so %s. A rule looks like Bash or Bash(git *). "+
+			"Check for a missing \")\", a space before \"(\", or text after \")\". If a \")\" belongs inside your rule, the list may have split there and the quoted text is only part of it: "+
+			"move the whole rule to permissions.%s in settings this session reads.%s\n", l.flag, l.dropped[0], l.risk, l.key, more)
+	}
+	f.droppedAllow, f.droppedDeny = nil, nil
+}
+
+// knownRuleTools are the tool names Claude Code 2.1.358 knows in a deny
+// rule (live: of these, none drew "matches no known tool"; LS,
+// MultiEdit, NotebookRead, StructuredOutput, SubagentHandback, an
+// agent's name and a name in another case did).
+var knownRuleTools = map[string]bool{}
+
+func init() {
+	for _, n := range strings.Fields(`Bash Read Task Agent KillShell TodoWrite Glob Grep BashOutput TaskOutput TaskStop Monitor
+		Workflow ToolSearch SendMessage ExitPlanMode EnterPlanMode AskUserQuestion TaskCreate TaskList TaskGet TaskUpdate
+		ListAgents CronCreate CronDelete CronList ReportFindings ScheduleWakeup EnterWorktree ExitWorktree NotebookEdit
+		WebFetch WebSearch Edit Write LSP ListMcpResourcesTool ReadMcpResourceTool McpTaskCheck Artifact Skill`) {
+		knownRuleTools[n] = true
+	}
+}
+
+// knownRuleTool reports whether a deny rule names a known tool: a
+// built-in one, an MCP name, or a pattern with "*". A rule that was
+// dropped as incomplete names none.
+func knownRuleTool(rule string, dropped []string) bool {
+	for _, d := range dropped {
+		if d == rule {
+			return false
+		}
+	}
+	name, _, _ := strings.Cut(rule, "(")
+	return knownRuleTools[name] || strings.HasPrefix(name, "mcp__") || strings.Contains(name, "*")
 }
 
 // discardSession removes the empty session the launcher just created
