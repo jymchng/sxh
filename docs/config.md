@@ -114,6 +114,11 @@ As in Claude Code:
 
 - A file that is not JSON, or whose top level is not an object, is
   **skipped whole** ("Invalid or malformed JSON").
+  The user file and the managed files are an exception: they also hold
+  sxh-daemon's own configuration, and sxh-daemon does not start when
+  one of them cannot be parsed (`config: parse <file>: …` in
+  `~/.sxh/daemon.log`). Claude Code 2.1.358 skips such a user file and
+  runs.
 - A value that does not match the schema **skips the whole file**, not
   just the key ("Expected number, but received string", "Invalid value.
   Expected one of: …"). Other sources still load.

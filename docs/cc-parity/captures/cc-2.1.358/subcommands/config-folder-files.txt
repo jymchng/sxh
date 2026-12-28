@@ -1,0 +1,333 @@
+=== claude 2.1.358: new home, `claude -p hi`
+d 0755 .claude
+- 0600 .claude/.claude.json  keys: firstStartTime firstStartVersion hasResetAutoModeOptInForDefaultOffer lowerAutoWindowAskedOf machineID migrationVersion pluginUsage seenNotifications userID
+d 0755 .claude/backups
+- 0600 .claude/backups/.claude.json.backup.<ms>
+d 0700 .claude/plugins
+d 0700 .claude/plugins/store
+d 0755 .claude/projects
+d 0755 .claude/projects/<project>
+- 0600 .claude/projects/<project>/<uuid>.jsonl
+d 0755 .claude/projects/<project>/memory
+d 0700 .claude/sessions
+
+
+=== sxh (before the change: -p counted a start): new home, `sxh -p hi`
+d 0700 .sxh
+- 0600 .sxh.json  keys: firstStartTime firstStartVersion hasCompletedOnboarding lastOnboardingVersion lastVersion migrationVersion numStartups projects userID
+- 0600 .sxh.json.lock
+- 0600 .sxh/.last-cleanup
+d 0700 .sxh/artifacts
+d 0700 .sxh/backups
+- 0600 .sxh/backups/.sxh.json.backup.<ms>
+d 0700 .sxh/cache
+- 0600 .sxh/cache/changelog.md
+d 0700 .sxh/cache/model-catalog
+- 0600 .sxh/daemon.log
+d 0700 .sxh/ide
+d 0700 .sxh/image-cache
+d 0700 .sxh/jobs
+d 0700 .sxh/jobs/2cd096d3
+- 0600 .sxh/jobs/2cd096d3/state.json  keys: backend children createdAt cwd daemonShort detail intent kind name nameSource output resumeSessionId sessionId state tempo tokens updatedAt
+- 0600 .sxh/jobs/2cd096d3/timeline.jsonl
+d 0700 .sxh/projects
+d 0700 .sxh/projects/<project>
+d 0700 .sxh/projects/<project>/memory
+- 0600 .sxh/projects/<project>/ses_2cd096d3106ba46ccdd358ea.jsonl
+d 0700 .sxh/rm-guard
+- 0755 .sxh/rm-guard/rm
+- 0600 .sxh/scheduled_tasks.json  keys: tasks
+d 0700 .sxh/sessions
+- 0600 .sxh/sessions/2cd096d3.<hex>.key
+- 0600 .sxh/sessions/2cd096d3.json  keys: cwd entrypoint kind messagingSocketPath name nameSource pid sessionId session_id socket_path startedAt started_at status statusUpdatedAt updatedAt updated_at version
+d 0700 .sxh/shell-snapshots
+- 0600 .sxh/shell-snapshots/snapshot-bash-0.sh
+- 0600 .sxh/stats-cache.json  keys: dailyActivity dailyModelTokens dailyModelTokensVersion firstSessionDate hourCounts lastComputedDate longestSession modelUsage totalMessages totalSessions version
+- 0600 .sxh/sxh.db
+- 0600 .sxh/sxh.db-shm
+- 0600 .sxh/sxh.db-wal
+- 0600 .sxh/sxh.db.lock
+d 0700 .sxh/system-prompts
+- 0600 .sxh/system-prompts/ses_2cd096d3106ba46ccdd358ea.json  keys: blocks system
+d 0700 .sxh/teams
+d 0700 .sxh/usage-data
+d 0700 .sxh/usage-data/facets
+d 0700 .sxh/usage-data/session-meta
+- 0600 .sxh/usage-data/session-meta/ses_2cd096d3106ba46ccdd358ea.json  keys: assistant_message_count duration_minutes files_modified first_prompt git_commits git_pushes input_tokens languages lines_added lines_removed message_hours output_tokens permission_mode project_path session_id start_time tool_counts tool_errors user_interruptions user_message_count user_message_timestamps uses_mcp uses_task_agent uses_web_fetch uses_web_search
+
+
+=== claude 2.1.358: interactive start (onboarding, key approval and folder trust seeded in a 0644 .claude.json)
+d 0755 .claude
+- 0644 .claude/.claude.json  keys: autoDefaultNoticeOnAccount customApiKeyResponses firstStartTime firstStartVersion fullscreenBootPending hasCompletedOnboarding hasResetAutoModeOptInForDefaultOffer hasSeenAutoDefaultNotice lastClawdEntranceVersion lastOnboardingVersion lastReleaseNotesSeen machineID migrationVersion numStartups officialMarketplaceAutoInstallAttempted officialMarketplaceAutoInstallFailReason officialMarketplaceAutoInstallLastAttemptTime officialMarketplaceAutoInstallNextRetryTime officialMarketplaceAutoInstallRetryCount officialMarketplaceAutoInstalled pluginUsage projects seenNotifications userID
+d 0755 .claude/backups
+- 0644 .claude/backups/.claude.json.backup.<ms>
+d 0755 .claude/plugins
+d 0755 .claude/plugins/marketplaces
+d 0700 .claude/sessions
+- 0600 .claude/sessions/<pid>.<hex>.key
+- 0644 .claude/sessions/<pid>.json  keys: asksForConvertedSkills cwd entrypoint kind messagingSocketPath name nameSince nameSource peerFeatures peerProtocol pid pidDomain procStart sessionId startedAt status statusUpdatedAt updatedAt version
+
+
+=== claude: after one prompt
+d 0755 .claude
+- 0644 .claude/.claude.json  keys: autoDefaultNoticeOnAccount customApiKeyResponses firstStartTime firstStartVersion hasCompletedOnboarding hasResetAutoModeOptInForDefaultOffer hasSeenAutoDefaultNotice lastClawdEntranceVersion lastOnboardingVersion lastReleaseNotesSeen lowerAutoWindowAskedOf machineID migrationVersion numStartups officialMarketplaceAutoInstallAttempted officialMarketplaceAutoInstallFailReason officialMarketplaceAutoInstallLastAttemptTime officialMarketplaceAutoInstallNextRetryTime officialMarketplaceAutoInstallRetryCount officialMarketplaceAutoInstalled pluginUsage projects seenNotifications tipLifetimeShownCounts tipsHistory userID
+d 0755 .claude/backups
+- 0644 .claude/backups/.claude.json.backup.<ms>
+- 0600 .claude/history.jsonl
+d 0755 .claude/plugins
+d 0755 .claude/plugins/marketplaces
+d 0755 .claude/projects
+d 0755 .claude/projects/<project>
+- 0600 .claude/projects/<project>/<uuid>.jsonl
+d 0755 .claude/projects/<project>/memory
+d 0700 .claude/sessions
+- 0600 .claude/sessions/<pid>.<hex>.key
+- 0644 .claude/sessions/<pid>.json  keys: asksForConvertedSkills cwd entrypoint kind messagingSocketPath name nameSince nameSource peerFeatures peerProtocol pid pidDomain procStart promptedAt sessionId startedAt status statusUpdatedAt updatedAt version
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/claude-code-url-handler.desktop
+
+
+=== claude: after /config, Reduce motion on
+d 0755 .claude
+- 0644 .claude/.claude.json  keys: autoDefaultNoticeOnAccount customApiKeyResponses firstStartTime firstStartVersion hasCompletedOnboarding hasResetAutoModeOptInForDefaultOffer hasSeenAutoDefaultNotice lastClawdEntranceVersion lastOnboardingVersion lastReleaseNotesSeen lowerAutoWindowAskedOf machineID migrationVersion numStartups officialMarketplaceAutoInstallAttempted officialMarketplaceAutoInstallFailReason officialMarketplaceAutoInstallLastAttemptTime officialMarketplaceAutoInstallNextRetryTime officialMarketplaceAutoInstallRetryCount officialMarketplaceAutoInstalled pluginUsage projects seenNotifications tipLifetimeShownCounts tipsHistory userID
+d 0755 .claude/backups
+- 0644 .claude/backups/.claude.json.backup.<ms>
+- 0600 .claude/history.jsonl
+d 0755 .claude/plugins
+d 0755 .claude/plugins/marketplaces
+d 0755 .claude/projects
+d 0755 .claude/projects/<project>
+- 0600 .claude/projects/<project>/<uuid>.jsonl
+d 0755 .claude/projects/<project>/memory
+d 0700 .claude/sessions
+- 0600 .claude/sessions/<pid>.<hex>.key
+- 0644 .claude/sessions/<pid>.json  keys: asksForConvertedSkills cwd entrypoint kind messagingSocketPath name nameSince nameSource peerFeatures peerProtocol pid pidDomain procStart promptedAt sessionId startedAt status statusUpdatedAt updatedAt version
+- 0644 .claude/settings.json  keys: prefersReducedMotion
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/claude-code-url-handler.desktop
+
+
+=== claude: after /exit
+d 0755 .claude
+- 0644 .claude/.claude.json  keys: autoDefaultNoticeOnAccount customApiKeyResponses firstStartTime firstStartVersion hasCompletedOnboarding hasResetAutoModeOptInForDefaultOffer hasSeenAutoDefaultNotice lastClawdEntranceVersion lastOnboardingVersion lastReleaseNotesSeen lowerAutoWindowAskedOf machineID migrationVersion numStartups officialMarketplaceAutoInstallAttempted officialMarketplaceAutoInstallFailReason officialMarketplaceAutoInstallLastAttemptTime officialMarketplaceAutoInstallNextRetryTime officialMarketplaceAutoInstallRetryCount officialMarketplaceAutoInstalled pluginUsage projects seenNotifications tipLifetimeShownCounts tipsHistory userID
+d 0755 .claude/backups
+- 0644 .claude/backups/.claude.json.backup.<ms>
+- 0600 .claude/history.jsonl
+d 0755 .claude/plugins
+d 0755 .claude/plugins/marketplaces
+d 0755 .claude/projects
+d 0755 .claude/projects/<project>
+- 0600 .claude/projects/<project>/<uuid>.jsonl
+d 0755 .claude/projects/<project>/memory
+d 0700 .claude/sessions
+- 0644 .claude/settings.json  keys: prefersReducedMotion
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/claude-code-url-handler.desktop
+
+
+=== sxh: interactive start (the same seed in ~/.sxh.json)
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/sxh-url-handler.desktop
+d 0700 .sxh
+- 0600 .sxh.json  keys: firstStartTime firstStartVersion hasCompletedOnboarding hasSeenAutoDefaultNotice lastOnboardingVersion lastVersion migrationVersion numStartups projects
+- 0600 .sxh.json.lock
+- 0600 .sxh/.last-cleanup
+d 0700 .sxh/artifacts
+d 0700 .sxh/backups
+- 0600 .sxh/backups/.sxh.json.backup.<ms>
+d 0700 .sxh/cache
+- 0600 .sxh/cache/changelog.md
+- 0600 .sxh/cache/hub-rest.json  keys: sessions v
+d 0700 .sxh/cache/model-catalog
+- 0600 .sxh/daemon.log
+d 0700 .sxh/ide
+d 0700 .sxh/image-cache
+d 0700 .sxh/jobs
+d 0700 .sxh/jobs/97784be8
+- 0600 .sxh/jobs/97784be8/state.json  keys: backend children createdAt cwd daemonShort detail kind name nameSource resumeSessionId sessionId state tempo tokens updatedAt
+- 0600 .sxh/jobs/97784be8/timeline.jsonl
+d 0700 .sxh/projects
+d 0700 .sxh/projects/<project>
+d 0700 .sxh/projects/<project>/memory
+- 0600 .sxh/projects/<project>/ses_97784be8e2ae8daeee1999d5.jsonl
+d 0700 .sxh/rm-guard
+- 0755 .sxh/rm-guard/rm
+- 0600 .sxh/scheduled_tasks.json  keys: tasks
+d 0700 .sxh/sessions
+- 0600 .sxh/sessions/97784be8.<hex>.key
+- 0600 .sxh/sessions/97784be8.json  keys: cwd entrypoint kind messagingSocketPath name nameSource pid sessionId session_id socket_path startedAt started_at status statusUpdatedAt updatedAt updated_at version
+d 0700 .sxh/shell-snapshots
+- 0600 .sxh/shell-snapshots/snapshot-bash-0.sh
+- 0600 .sxh/stats-cache.json  keys: dailyActivity dailyModelTokens dailyModelTokensVersion firstSessionDate hourCounts lastComputedDate longestSession modelUsage totalMessages totalSessions version
+- 0600 .sxh/sxh.db
+- 0600 .sxh/sxh.db-shm
+- 0600 .sxh/sxh.db-wal
+- 0600 .sxh/sxh.db.lock
+d 0700 .sxh/teams
+d 0700 .sxh/usage-data
+d 0700 .sxh/usage-data/facets
+d 0700 .sxh/usage-data/session-meta
+
+
+=== sxh: after one prompt
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/sxh-url-handler.desktop
+d 0700 .sxh
+- 0600 .sxh.json  keys: firstStartTime firstStartVersion hasCompletedOnboarding hasSeenAutoDefaultNotice lastOnboardingVersion lastVersion migrationVersion numStartups projects tipsHistory userID
+- 0600 .sxh.json.lock
+- 0600 .sxh/.last-cleanup
+d 0700 .sxh/artifacts
+d 0700 .sxh/backups
+- 0600 .sxh/backups/.sxh.json.backup.<ms>
+d 0700 .sxh/cache
+- 0600 .sxh/cache/changelog.md
+- 0600 .sxh/cache/hub-rest.json  keys: sessions v
+d 0700 .sxh/cache/model-catalog
+- 0600 .sxh/daemon.log
+- 0600 .sxh/history.jsonl
+d 0700 .sxh/ide
+d 0700 .sxh/image-cache
+d 0700 .sxh/jobs
+d 0700 .sxh/jobs/97784be8
+- 0600 .sxh/jobs/97784be8/state.json  keys: backend children createdAt cwd daemonShort detail intent kind name nameSource output resumeSessionId sessionId state tempo tokens updatedAt
+- 0600 .sxh/jobs/97784be8/timeline.jsonl
+d 0700 .sxh/projects
+d 0700 .sxh/projects/<project>
+d 0700 .sxh/projects/<project>/memory
+- 0600 .sxh/projects/<project>/ses_97784be8e2ae8daeee1999d5.jsonl
+d 0700 .sxh/rm-guard
+- 0755 .sxh/rm-guard/rm
+- 0600 .sxh/scheduled_tasks.json  keys: tasks
+d 0700 .sxh/sessions
+- 0600 .sxh/sessions/97784be8.<hex>.key
+- 0600 .sxh/sessions/97784be8.json  keys: cwd entrypoint kind messagingSocketPath name nameSource pid sessionId session_id socket_path startedAt started_at status statusUpdatedAt updatedAt updated_at version
+d 0700 .sxh/shell-snapshots
+- 0600 .sxh/shell-snapshots/snapshot-bash-0.sh
+- 0600 .sxh/stats-cache.json  keys: dailyActivity dailyModelTokens dailyModelTokensVersion firstSessionDate hourCounts lastComputedDate longestSession modelUsage totalMessages totalSessions version
+- 0600 .sxh/sxh.db
+- 0600 .sxh/sxh.db-shm
+- 0600 .sxh/sxh.db-wal
+- 0600 .sxh/sxh.db.lock
+d 0700 .sxh/system-prompts
+- 0600 .sxh/system-prompts/ses_97784be8e2ae8daeee1999d5.json  keys: blocks system
+d 0700 .sxh/teams
+d 0700 .sxh/usage-data
+d 0700 .sxh/usage-data/facets
+d 0700 .sxh/usage-data/session-meta
+- 0600 .sxh/usage-data/session-meta/ses_97784be8e2ae8daeee1999d5.json  keys: assistant_message_count duration_minutes files_modified first_prompt git_commits git_pushes input_tokens languages lines_added lines_removed message_hours output_tokens permission_mode project_path session_id start_time tool_counts tool_errors user_interruptions user_message_count user_message_timestamps uses_mcp uses_task_agent uses_web_fetch uses_web_search
+
+
+=== sxh: after /config, Show tips off
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/sxh-url-handler.desktop
+d 0700 .sxh
+- 0600 .sxh.json  keys: firstStartTime firstStartVersion hasCompletedOnboarding hasSeenAutoDefaultNotice lastOnboardingVersion lastVersion migrationVersion numStartups projects tipsHistory userID
+- 0600 .sxh.json.lock
+- 0600 .sxh/.last-cleanup
+d 0700 .sxh/artifacts
+d 0700 .sxh/backups
+- 0600 .sxh/backups/.sxh.json.backup.<ms>
+d 0700 .sxh/cache
+- 0600 .sxh/cache/changelog.md
+- 0600 .sxh/cache/hub-rest.json  keys: sessions v
+d 0700 .sxh/cache/model-catalog
+- 0600 .sxh/daemon.log
+- 0600 .sxh/history.jsonl
+d 0700 .sxh/ide
+d 0700 .sxh/image-cache
+d 0700 .sxh/jobs
+d 0700 .sxh/jobs/97784be8
+- 0600 .sxh/jobs/97784be8/state.json  keys: backend children createdAt cwd daemonShort detail intent kind name nameSource output resumeSessionId sessionId state tempo tokens updatedAt
+- 0600 .sxh/jobs/97784be8/timeline.jsonl
+d 0700 .sxh/projects
+d 0700 .sxh/projects/<project>
+d 0700 .sxh/projects/<project>/memory
+- 0600 .sxh/projects/<project>/ses_97784be8e2ae8daeee1999d5.jsonl
+d 0700 .sxh/rm-guard
+- 0755 .sxh/rm-guard/rm
+- 0600 .sxh/scheduled_tasks.json  keys: tasks
+d 0700 .sxh/sessions
+- 0600 .sxh/sessions/97784be8.<hex>.key
+- 0600 .sxh/sessions/97784be8.json  keys: cwd entrypoint kind messagingSocketPath name nameSource pid sessionId session_id socket_path startedAt started_at status statusUpdatedAt updatedAt updated_at version
+- 0600 .sxh/settings.json  keys: spinnerTipsEnabled
+d 0700 .sxh/shell-snapshots
+- 0600 .sxh/shell-snapshots/snapshot-bash-0.sh
+- 0600 .sxh/stats-cache.json  keys: dailyActivity dailyModelTokens dailyModelTokensVersion firstSessionDate hourCounts lastComputedDate longestSession modelUsage totalMessages totalSessions version
+- 0600 .sxh/sxh.db
+- 0600 .sxh/sxh.db-shm
+- 0600 .sxh/sxh.db-wal
+- 0600 .sxh/sxh.db.lock
+d 0700 .sxh/system-prompts
+- 0600 .sxh/system-prompts/ses_97784be8e2ae8daeee1999d5.json  keys: blocks system
+d 0700 .sxh/teams
+d 0700 .sxh/usage-data
+d 0700 .sxh/usage-data/facets
+d 0700 .sxh/usage-data/session-meta
+- 0600 .sxh/usage-data/session-meta/ses_97784be8e2ae8daeee1999d5.json  keys: assistant_message_count duration_minutes files_modified first_prompt git_commits git_pushes input_tokens languages lines_added lines_removed message_hours output_tokens permission_mode project_path session_id start_time tool_counts tool_errors user_interruptions user_message_count user_message_timestamps uses_mcp uses_task_agent uses_web_fetch uses_web_search
+
+
+=== sxh: after /exit
+d 0755 .local
+d 0755 .local/share
+d 0755 .local/share/applications
+- 0644 .local/share/applications/sxh-url-handler.desktop
+d 0700 .sxh
+- 0600 .sxh.json  keys: firstStartTime firstStartVersion hasCompletedOnboarding hasSeenAutoDefaultNotice lastOnboardingVersion lastVersion migrationVersion numStartups projects tipsHistory userID
+- 0600 .sxh.json.lock
+- 0600 .sxh/.last-cleanup
+d 0700 .sxh/artifacts
+d 0700 .sxh/backups
+- 0600 .sxh/backups/.sxh.json.backup.<ms>
+d 0700 .sxh/cache
+- 0600 .sxh/cache/changelog.md
+- 0600 .sxh/cache/hub-rest.json  keys: sessions v
+d 0700 .sxh/cache/model-catalog
+- 0600 .sxh/daemon.log
+- 0600 .sxh/history.jsonl
+d 0700 .sxh/ide
+d 0700 .sxh/image-cache
+d 0700 .sxh/jobs
+d 0700 .sxh/jobs/97784be8
+- 0600 .sxh/jobs/97784be8/state.json  keys: backend children createdAt cwd daemonShort detail intent kind name nameSource output resumeSessionId sessionId state tempo tokens updatedAt
+- 0600 .sxh/jobs/97784be8/timeline.jsonl
+d 0700 .sxh/projects
+d 0700 .sxh/projects/<project>
+d 0700 .sxh/projects/<project>/memory
+- 0600 .sxh/projects/<project>/ses_97784be8e2ae8daeee1999d5.jsonl
+d 0700 .sxh/rm-guard
+- 0755 .sxh/rm-guard/rm
+- 0600 .sxh/scheduled_tasks.json  keys: tasks
+d 0700 .sxh/sessions
+- 0600 .sxh/sessions/97784be8.<hex>.key
+- 0600 .sxh/sessions/97784be8.json  keys: cwd entrypoint kind messagingSocketPath name nameSource pid sessionId session_id socket_path startedAt started_at status statusUpdatedAt updatedAt updated_at version
+- 0600 .sxh/settings.json  keys: spinnerTipsEnabled
+d 0700 .sxh/shell-snapshots
+- 0600 .sxh/shell-snapshots/snapshot-bash-0.sh
+- 0600 .sxh/stats-cache.json  keys: dailyActivity dailyModelTokens dailyModelTokensVersion firstSessionDate hourCounts lastComputedDate longestSession modelUsage totalMessages totalSessions version
+- 0600 .sxh/sxh.db
+- 0600 .sxh/sxh.db-shm
+- 0600 .sxh/sxh.db-wal
+- 0600 .sxh/sxh.db.lock
+d 0700 .sxh/system-prompts
+- 0600 .sxh/system-prompts/ses_97784be8e2ae8daeee1999d5.json  keys: blocks system
+d 0700 .sxh/teams
+d 0700 .sxh/tui
+- 0600 .sxh/tui/drafts.json  keys: 
+d 0700 .sxh/usage-data
+d 0700 .sxh/usage-data/facets
+d 0700 .sxh/usage-data/session-meta
+- 0600 .sxh/usage-data/session-meta/ses_97784be8e2ae8daeee1999d5.json  keys: assistant_message_count duration_minutes files_modified first_prompt git_commits git_pushes input_tokens languages lines_added lines_removed message_hours output_tokens permission_mode project_path session_id start_time tool_counts tool_errors user_interruptions user_message_count user_message_timestamps uses_mcp uses_task_agent uses_web_fetch uses_web_search
+
+
