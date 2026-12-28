@@ -370,7 +370,11 @@ scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors"
     WAIT(2),
     Mo(command="sleep 30", description="times out", timeout_ms=1000),
     WAIT(3),
-    Mo(command="for i in $(seq 1 400); do echo line $i; done", description="many lines", timeout_ms=10000),
+    # One write of 400 lines: a shell loop of 400 echo calls took up to
+    # 210 ms on the loaded test machine, past the 200 ms window in which
+    # both programs gather lines into one event, and the burst then came
+    # as two events (the scenario failed once under TestTold).
+    Mo(command="seq -f 'line %g' 1 400", description="many lines", timeout_ms=10000),
     WAIT(3),
     Mo(command="head -c 30000 /dev/zero | tr '\\0' a; echo", description="one long line", timeout_ms=10000),
     WAIT(3),
@@ -695,6 +699,21 @@ scenario("auto-tui-cron", "The terminal: a cron job with an empty prompt fires",
     modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "zce made", "timeout": 40}] + cap("made")
         + [{"wait": "zce fired answer", "timeout": 100}] + cap("fired", 4000),
+    variants=[{"name": "plain"}])
+
+scenario("auto-tui-interrupt", "The terminal: Escape while a foreground agent runs, and while a background one runs", "zin go", {"rules": [
+    {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 60000)},
+    {"name": "s0", "match": {"prompt": "zin go", "last": "zin go", "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one", "run_in_background": False})},
+    {"name": "n0", "match": {"last": "zin bg", "tools": True}, "reply": call("Agent", {"description": "Background helper", "prompt": "zinkid slow two", "run_in_background": True})},
+    {"name": "any", "match": {}, "reply": text("ok done")}]},
+    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 2500)
+        + [{"key": "Escape"}] + cap("interrupted", 2500)
+        + cmd("zin next", "next", wait="ok done")
+        + cmd("zin bg", "bg", wait="ok done") + cap("bg-row", 2500)
+        + [{"key": "Escape"}] + cap("bg-escape", 2000)
+        + cmd("/tasks", "tasks") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("zin last", "last", wait="ok done"),
     variants=[{"name": "plain"}])
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None

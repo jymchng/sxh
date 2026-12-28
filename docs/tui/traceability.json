@@ -7927,11 +7927,23 @@
     "status": "done",
     "tests": "internal/application: TestAgentToolNames, TestAgentLeavesOut, TestLongAgentResultIsSaved, TestLongNoticeIsCut; internal/tools/builtin: TestAgentEmptyTextsAndName; internal/agents: TestTypesNotice, TestLongReportIsNotCut; internal/handback: TestReportKeepsLastLineBreak; tests/parity: TestTold/auto-agent-*"
   },
+  "AGENT-41": {
+    "impl": "internal/application/agents.go (forkInForeground, subagentNotices), agents_apierror.go (outputLimitFailure), agents_result.go, agents_teams.go (teamSendMessage, teamProtocolPrint); internal/agents/discover.go; internal/runtime/agent/loop.go, longcut.go, outputlimit.go; internal/providers/midsystem.go; internal/tools/builtin/task.go; cmd/sxh/headless.go, printcmds.go",
+    "notes": "A fork in the foreground of a print run, an empty reply asked again, an agent cut at the output limit reported failed, the continuation in system-reminder tags, a plan agent told plan mode after its first tool results, the last of duplicate agent files, agent teams asked in a print run, /goal's 8,000 characters in a print run, a line end for an empty print answer. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Third round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/application: TestForkInForeground, TestOutputLimitFailure; internal/agents: TestPlanAgentIsToldPlanMode, TestSubagentCutExhaustedResultL3, TestDuplicateAgentNamesLastFileWins, TestAgentTeamsToolsInAPrintRun, TestAgentTeamsProtocolInAPrintRun; internal/runtime/agent: TestEmptyTextReplyIsAskedAgain, TestVisibleAskStaysBeforeSystemMessages, TestOutputLimitRecoverySubagent; internal/providers: TestHoistReminders; cmd/sxh: TestPrintGoalLocalAnswers, TestHeadlessTextOfAnEmptyAnswer"
+  },
   "WF-16": {
     "impl": "internal/application/workflows.go, workflows_agents.go, structured.go; internal/workflow/runtime.go",
     "notes": "Workflow notices name the tools their agents used, schema error paths, an unusable schema, the timeout text and the stack, saved workflows in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Second round, automation\"); OWN-122",
     "status": "done",
     "tests": "internal/application: TestWorkflowSchemaProblem, TestSchemaErrorPaths; internal/workflow: TestErrorStackAsClaudeCode, TestSyncTimeout"
+  },
+  "WF-17": {
+    "impl": "internal/application/workflows.go (spentThisTurn, the missing journal in tool_use_error tags); internal/workflow/runtime.go, prelude.go (timeoutMessage); internal/extensions/module/workflows.go (whenToUse in the skills listing)",
+    "notes": "budget.spent() counts the turn's output tokens, the 'without yielding' timeout, a resume with no journal, a saved workflow's whenToUse. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Third round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowBudgetSpent, TestTimeoutWithoutYielding, TestWorkflowRunsAgentsAndNotifies; internal/extensions/module: TestSavedWorkflowListedWithWhenToUse"
   },
   "BG-37": {
     "impl": "internal/procs/monitor.go; internal/tools/builtin/cron.go, tasklist.go, worktree_session.go; internal/tasks/store.go; internal/application/worktree_session.go, tasklist.go, notices.go; internal/workspace/git.go",
@@ -7939,10 +7951,22 @@
     "status": "done",
     "tests": "internal/procs: TestMonitorEventCutAsClaudeCode; internal/tools/builtin: TestCronListDurableFirst, TestTaskTools, TestTaskCreateBlankSubject; internal/tasks: TestBlockItself; internal/workspace: TestWorktreeLockReason; internal/application: TestAnnouncedRepo, TestLaunchNamesTodoTool; tests/parity: TestTold/auto-monitor, auto-cron, auto-tasklist, auto-worktree"
   },
+  "BG-38": {
+    "impl": "internal/workspace/worktree.go (hookWorktreeIsItsOwn, --no-track); internal/application/worktree_session.go (toldNoRepository, the lock kept for another session)",
+    "notes": "A hook's folder that git resolves to another working tree is refused, a new worktree branch follows no upstream, EnterWorktree after git init in a directory the session was told is no repository, ExitWorktree keeps the lock while another session is in the worktree. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"Third round, automation\"); OWN-122",
+    "status": "done",
+    "tests": "internal/workspace: TestHookWorktreeMustBeItsOwn, TestNewWorktreeBranchHasNoUpstream; internal/agents: TestEnterWorktreeAfterGitInitMidSession, TestExitWorktreeKeepsTheLockForAnotherSession"
+  },
   "COMPACT-26": {
     "impl": "internal/history/strategy.go, compact.go, view.go, restore.go, summarize.go; internal/tools/builtin/filestate.go; cmd/sxh/printcmds.go; internal/application/local_command.go",
     "notes": "The summary is written without the kept round, /compact keeps the last round, files are named in notes and not attached again, the second summary request, the record of /compact in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md, \"Second round, automation\"); OWN-122",
     "status": "done",
     "tests": "internal/history: TestSecondSummaryRequestAsClaudeCode358, TestFileNotesBesideTheSummary, TestL3CompactionRoundTrip"
+  },
+  "COMPACT-27": {
+    "impl": "internal/runtime/agent/loop.go (afterCompaction); internal/history/view.go (MapCompaction); internal/providers/noteorder.go",
+    "notes": "Where the file notes and the CLAUDE.md reminder stand after a compaction in the middle of a turn and after /compact, and the order of the listings announced again. Claude Code 2.1.358, nine shapes side by side (docs/cc-parity/knowledge/12-compaction.md); OWN-122",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestAfterCompactionPlacement; internal/providers: TestOrderNotesKeepsDeferredBeforeAgents"
   }
 }
