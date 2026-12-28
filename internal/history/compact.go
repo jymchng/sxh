@@ -137,7 +137,10 @@ func (m *Module) compactionRange(ctx context.Context, sessionID, scope, anchor s
 		// and kept none). A conversation of one round is summarized
 		// whole.
 		view := View(visible)
-		if p := keepLast(Rounds(view), 1); len(p.items) > 0 && substantive(p.items) && hasAssistant(p.items) {
+		// A mod that hooks session.compact decides what the transcript
+		// becomes: it is handed every message, so none is kept outside
+		// its reach.
+		if p := keepLast(Rounds(view), 1); len(p.items) > 0 && substantive(p.items) && hasAssistant(p.items) && !m.svc.CompactRewritten(ctx, sessionID) {
 			through = p.through
 		}
 		return from, through, Range(view, from, through), nil

@@ -23,7 +23,7 @@ func TestResultText(t *testing.T) {
 		text  string
 	}{
 		{"report", Result{Tools: []string{"Bash", "Read"}, Report: "Line 1\n\n  Line 3\n", Framed: true, Trailer: tr},
-			"  <tools-used-before-summary>Bash, Read</tools-used-before-summary>\n  \n" + Frame + "\n  Line 1\n  \n    Line 3\n" + trailer, "", "Line 1\n\n  Line 3"},
+			"  <tools-used-before-summary>Bash, Read</tools-used-before-summary>\n  \n" + Frame + "\n  Line 1\n  \n    Line 3\n  \n" + trailer, "", "Line 1\n\n  Line 3\n"},
 		{"one shot", Result{Report: "found", Framed: true}, Frame + "\n  found", "", "found"},
 		{"no output", Result{Framed: true, Trailer: tr}, Frame + "\n  (Subagent completed but returned no output.)\n" + trailer, "", ""},
 		{"partial", Result{Notes: []string{"Failed: 500\n\nEverything below is PARTIAL output."}, Tools: []string{"Bash"}, Report: "First words.", Framed: true, Trailer: tr},

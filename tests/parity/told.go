@@ -91,7 +91,7 @@ var toldRules = []struct {
 	{regexp.MustCompile(`("id":")[0-9a-f]{8}"`), `$1<job>"`},
 	{regexp.MustCompile(`([Nn]ext run:? )[A-Z][a-z]{2} \d+ \d+:\d+[ap]m`), "$1<when>"},
 	{regexp.MustCompile(`Session-only \([^)]*\)`), "Session-only (<where>)"},
-	{regexp.MustCompile(`Persisted (to \.claude/scheduled_tasks\.json|by \S+ \(survives restarts\))`), "Persisted"},
+	{regexp.MustCompile(`Persisted (to \.(claude|<product>)/scheduled_tasks\.json|by \S+ \(survives restarts\))`), "Persisted"},
 	{regexp.MustCompile(`(scheduled for )\d\d:\d\d:\d\d \(in \d+s\)`), "$1<time> (in <n>s)"},
 }
 

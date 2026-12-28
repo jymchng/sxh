@@ -7871,6 +7871,6 @@
     "impl": "internal/history/strategy.go, compact.go, view.go, restore.go, summarize.go; internal/tools/builtin/filestate.go; cmd/sxh/printcmds.go; internal/application/local_command.go",
     "notes": "The summary is written without the kept round, /compact keeps the last round, files are named in notes and not attached again, the second summary request, the record of /compact in a print run. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md, \"Second round, automation\"); OWN-122",
     "status": "done",
-    "tests": "internal/history: TestSecondSummaryRequestAsClaudeCode358, TestFileNotesBesideTheSummary, TestManualCompactionKeepsLastRound"
+    "tests": "internal/history: TestSecondSummaryRequestAsClaudeCode358, TestFileNotesBesideTheSummary, TestL3CompactionRoundTrip"
   }
 }

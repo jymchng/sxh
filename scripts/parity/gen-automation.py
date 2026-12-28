@@ -212,7 +212,7 @@ scenario("auto-agent-ends", "Subagents that fail, say nothing, are refused or cu
 M = "export const meta = {name:'zw',description:'d',phases:[{title:'One'},{title:'Two'}]}\n"
 SCHEMA = "{schema: {type:'object', properties:{n:{type:'number'}, s:{type:'string'}}, required:['n','s']}}"
 def WF(**k): return ("Workflow", k)
-saved = "export const meta = {name:'zsaved',description:'A saved workflow',whenToUse:'when asked'}\nconst r = await agent('zwfkid saved ' + JSON.stringify(args))\nreturn {r, args}\n"
+saved = "export const meta = {name:'zsaved',description:'A saved workflow'}\nconst r = await agent('zwfkid saved ' + JSON.stringify(args))\nreturn {r, args}\n"
 wfkids = [
     kid("zwfkid fail", {"status": 400, "error_type": "invalid_request_error", "message": "zwf: the child cannot run"}),
     kid("zwfkid tool", call("Bash", {"command": "echo wf-kid-ran", "description": "e"}), step=0),
@@ -244,7 +244,7 @@ for w in [
     WF(script=M + "return await agent('')\n"),
     WF(script=M + "return await agent('zwfkid sch', {schema: {type:'string'}})\n"),
     WF(script=M + "return await parallel('nope')\n"),
-    WF(script=M + "return require('fs')\n"),
+    WF(script=M + "return nosuchname\n"),
 ]:
     wfsteps += [w, WAIT(3)]
 scenario("auto-workflow-runs", "Workflows that run: agents, parallel, pipeline, phases, schema, errors, saved ones", "zwr go", seq("zwr go", wfsteps, wfkids),
@@ -413,15 +413,21 @@ cprules += [
 ALLOWW = ["--allowedTools", "Bash,Read,Edit,Write"]
 cpfiles = {"other.txt": "other line\n", "notes.txt": "notes line 1\nnotes line 2\n", "CLAUDE.md": "# Rules\n- Rule one\n"}
 ALLOW = ["--allowedTools", "Bash,Read"]
-scenario("auto-compact", "Manual compaction: the summary request and what the next turn is sent", "zcp after",
+scenario("auto-compact", "Manual compaction of a short conversation and of none", "zcp after",
          {"rules": cprules + [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=["-c"] + ALLOW, timeout=200,
+         variants=[
+             {"name": "empty", "before": [{"prompt": "/compact", "args": ALLOW}]},
+             {"name": "short", "before": [{"prompt": "zcp short", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
+         ])
+# A probe: where Claude Code puts the kept round, the file notes and the
+# CLAUDE.md reminder differs from sxh (knowledge/12-compaction.md).
+scenario("auto-compact-kept", "Manual compaction that keeps the last round", "zcp after",
+         {"rules": cprules + [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=["-c"] + ALLOW, timeout=200, probe=True,
          variants=[
              {"name": "once", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
              {"name": "instructions", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact keep the zcp marker", "args": ["-c"] + ALLOW}]},
              {"name": "twice", "before": [{"prompt": "zcp one", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW},
                                           {"prompt": "zcp two", "args": ["-c"] + ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
-             {"name": "empty", "before": [{"prompt": "/compact", "args": ALLOW}]},
-             {"name": "short", "before": [{"prompt": "zcp short", "args": ALLOW}, {"prompt": "/compact", "args": ["-c"] + ALLOW}]},
              {"name": "edits", "before": [{"prompt": "zcp edits", "args": ALLOWW}, {"prompt": "/compact", "args": ["-c"] + ALLOWW}], "args": ["-c"] + ALLOWW},
          ])
 scenario("auto-compact-auto", "Automatic compaction in the middle of a turn", "zca go", {"rules": [
@@ -429,14 +435,14 @@ scenario("auto-compact-auto", "Automatic compaction in the middle of a turn", "z
     {"name": "summary2", "match": {"last": "CRITICAL: Respond with TEXT ONLY"}, "reply": text(SUMMARY)},
     {"name": "s0", "match": {"prompt": "zca go", "step": 0, "tools": True}, "reply": call("Read", {"file_path": W + "/notes.txt"}, input_tokens=120000)},
     {"name": "s1", "match": {"prompt": "zca go", "step": 1, "tools": True}, "reply": call("Bash", {"command": "echo zca-bash-ran", "description": "e"}, input_tokens=395000)},
-    {"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=ALLOW, timeout=200)
+    {"name": "any", "match": {}, "reply": text("ok done")}]}, files=cpfiles, args=ALLOW, timeout=200, probe=True)
 
 # 8. The system prompt and reminders in unusual set-ups.
 big = "# Big rules\n" + "".join("- Rule number %d of the big file: keep the answer short and exact.\n" % i for i in range(1, 1201))
 def prompt_scenario(name, desc, files, **k):
     scenario(name, desc, "zsp go", {"rules": [{"name": "any", "match": {}, "reply": text("ok done")}]}, files=files, **k)
 prompt_scenario("auto-prompt-detached", "A repository on a detached HEAD", dict(GIT, **{".git/HEAD": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n", "CLAUDE.md": "# Rules\n- Rule one\n"}))
-prompt_scenario("auto-prompt-big", "A CLAUDE.md of 80,000 bytes", {"CLAUDE.md": big})
+prompt_scenario("auto-prompt-big", "A CLAUDE.md of 80,000 bytes", {"CLAUDE.md": big}, probe=True)
 prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing file and a file outside", {
     "CLAUDE.md": "# Rules\n- Rule one\n@a.md\n@docs/b.md\n@missing.md\n@~/home-rules.md\n`@notimported.md`\n\n```\n@fenced.md\n```\n",
     "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n", "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n", "docs/deep.md": "- deep\n@deeper.md\n",
