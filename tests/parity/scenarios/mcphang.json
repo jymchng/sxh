@@ -31,5 +31,25 @@
         }
       }
     ]
-  }
+  },
+  "variants": [
+    {
+      "name": "t5",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "MCP_TIMEOUT": "5000"
+      }
+    },
+    {
+      "name": "t60",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "MCP_TIMEOUT": "60000"
+      }
+    }
+  ]
 }

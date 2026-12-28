@@ -906,10 +906,10 @@
   "id": "a-mcp-still-connecting",
   "class": "a",
   "run": "^mcphang",
-  "field": "body\\.messages|mcp_servers\\[hang\\]\\.status",
-  "title": "An MCP server that never answers initialize: still connecting in Claude Code, failed in sxh",
-  "note": "After its start limit Claude Code 2.1.358 answers with the server still pending: init says mcp_servers hang \"pending\", and the model is told \"The following MCP servers are still connecting — their tools (typically named mcp__<server>__*) are not yet available but will appear shortly: hang\". sxh marks the server failed after the limit (init \"connecting\", notice \"configured but failed to connect … hang: \\\"context deadline exceeded\\\"\"). Open: found in the third round of the requests area with the lost-connection defect, to be done after release 0.1.124.",
-  "location": "internal/mcp/pool.go, internal/extensions/module/mcp_instructions.go"
+  "field": "mcp_servers\\[hang\\]\\.status",
+  "title": "An MCP server that never answers initialize: the init line's status",
+  "note": "After the start limit Claude Code 2.1.358's init line says mcp_servers hang \"pending\" (default limit and MCP_TIMEOUT=5000) or \"failed\" (MCP_TIMEOUT=60000); sxh says \"connecting\" or \"failed\". The notice to the model (\"still connecting\") matches since the fourth round. Open: the init line's status is the extensions agent's work (coordinator, 2026-12-29).",
+  "location": "cmd/sxh/headless_cc.go, internal/mcp/pool.go"
  },
  {
   "id": "b-skipped-guards-told",

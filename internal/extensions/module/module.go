@@ -453,6 +453,7 @@ func (m *Module) Init(s *application.Services) error {
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
 			{Kind: noticeFailedMCPServers, Order: failedMCPServersOrder, Build: m.failedMCPServersNotice},
+			{Kind: noticeConnectingMCPServers, Order: failedMCPServersOrder, Build: m.connectingMCPServersNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
 			{Kind: noticeUnavailableMCPTools, Order: agent.NoticeOrderUnavailableMCPTools, Build: m.unavailableMCPToolsNotice},
 			{Kind: "invoked_skills", Order: agent.NoticeOrderInvokedSkills, Build: m.invokedSkillsNotice},

@@ -3,7 +3,9 @@ package extmodule
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -36,5 +38,31 @@ func TestFailedMCPServersNotice(t *testing.T) {
 	order := failedMCPServersOrder
 	if order <= agent.NoticeOrderDeferred || order >= agent.NoticeOrderAgents {
 		t.Errorf("order %d", order)
+	}
+}
+
+// OWN-122: a server whose connection attempt ran into the start limit
+// and is tried again is "still connecting" for the model, as in Claude
+// Code 2.1.358 (live, parity run mcphang), not "failed".
+func TestStartTimedOutIsStillConnecting(t *testing.T) {
+	retry := time.Now().Add(time.Minute)
+	for _, c := range []struct {
+		st   mcp.State
+		want bool
+	}{
+		{mcp.State{Status: mcp.StatusFailed, Error: "context deadline exceeded", NextRetry: retry}, true},
+		{mcp.State{Status: mcp.StatusFailed, Error: "connection timed out after 3000ms", NextRetry: retry}, true},
+		{mcp.State{Status: mcp.StatusFailed, Error: "context deadline exceeded"}, false},
+		{mcp.State{Status: mcp.StatusFailed, Error: "mcp: connection closed: server process exited", NextRetry: retry}, false},
+		{mcp.State{Status: mcp.StatusConnected, NextRetry: retry, Error: "timed out"}, false},
+	} {
+		if got := startTimedOut(c.st); got != c.want {
+			t.Errorf("%+v: %v", c.st, got)
+		}
+	}
+	text := connectingMCPServersText([]string{"a", "hang"})
+	if !strings.HasPrefix(text, "The following MCP servers are still connecting — their tools (typically named mcp__<server>__*) are not yet available but will appear shortly:\na\nhang\n\nIf the user's request might be served") ||
+		!strings.HasSuffix(text, "Do not report a capability as unavailable without first searching.") {
+		t.Errorf("text %q", text)
 	}
 }
