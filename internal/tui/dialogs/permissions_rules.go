@@ -399,6 +399,9 @@ func (d *Permissions) rows() []Rule {
 			if r.AutoOff && d.list.Mode == "auto" {
 				continue // "Rules off in auto mode are hidden."
 			}
+			if shippedDefault(r) {
+				continue
+			}
 		default:
 			continue
 		}
@@ -1216,4 +1219,22 @@ func (d *Permissions) headTab() bool {
 func (d *Permissions) ruleTab() bool {
 	t := d.tab()
 	return t == tabAllow || t == tabAsk || t == tabDeny
+}
+
+// shippedDefault reports sxh-daemon's three shipped rules (Bash, tools
+// that write, tools that reach the network: ask). They are how sxh
+// asks where Claude Code asks without a rule, so the Ask tab does not
+// list them (Claude Code 2.1.358, live, OWN-122: its Ask tab is empty
+// in a new project).
+func shippedDefault(r Rule) bool {
+	if r.Source != "config" || r.Effect != "ask" || r.ResourcePattern != "" {
+		return false
+	}
+	switch {
+	case r.ToolPattern == "Bash" && len(r.ToolEffects) == 0:
+		return true
+	case r.ToolPattern == "*" && len(r.ToolEffects) == 1:
+		return r.ToolEffects[0] == "write" || r.ToolEffects[0] == "network"
+	}
+	return false
 }

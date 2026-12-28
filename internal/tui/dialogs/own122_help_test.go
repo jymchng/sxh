@@ -32,3 +32,23 @@ func TestShortcutColumnsShrink(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358, live (OWN-122): the Ask tab of a new project lists
+// no rule; sxh-daemon's three shipped rules are not listed there.
+func TestAskTabLeavesOutTheShippedRules(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	e := env(s, "permission_rules")
+	d := NewPermissions(PermissionsOptions{CanEdit: true})
+	d.SetRules(RulesList{Mode: "default", Rules: []Rule{
+		{ID: "config:0", Source: "config", ToolPattern: "Bash", Effect: "ask"},
+		{ID: "config:1", Source: "config", ToolPattern: "*", Effect: "ask", ToolEffects: []string{"write"}},
+		{ID: "config:2", Source: "config", ToolPattern: "*", Effect: "ask", ToolEffects: []string{"network"}},
+		{ID: "config:3", Source: "config", ToolPattern: "WebFetch", Effect: "ask"},
+	}}, 0)
+	act(t, e, d, key("right")) // Allow → Ask
+	got := plain(d.View(e, 100, 30))
+	if strings.Contains(got, "Bash") || strings.Contains(got, "tools]") || !strings.Contains(got, "WebFetch") {
+		t.Fatalf("Ask tab:\n%s", got)
+	}
+}

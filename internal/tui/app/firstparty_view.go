@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"slices"
 	"strings"
 
@@ -24,6 +25,7 @@ type richView struct {
 	// vendorAPI: the providers that call api.anthropic.com, and the
 	// daemon's default provider (model.list).
 	vendorAPI       map[string]bool
+	anthropicWire   map[string]bool // the providers of type anthropic, gateways too
 	defaultProvider string
 	thumbs          *transcript.Thumbs
 	placed          []transcript.Placement
@@ -57,8 +59,10 @@ func init() {
 func (m *Model) noteProviders(l modelList) {
 	r := richUI(m)
 	r.vendorAPI, r.defaultProvider = map[string]bool{}, l.Default.Provider
+	r.anthropicWire = map[string]bool{}
 	for _, p := range l.Providers {
 		if p.Kind == "anthropic" {
+			r.anthropicWire[p.Name] = true
 			url, _ := baseURLRow(p.Name, p.Kind, p.BaseURL)
 			r.vendorAPI[p.Name] = url == ""
 		}
@@ -181,4 +185,15 @@ func (m *Model) wheelSideways(msg tea.MouseWheelMsg) bool {
 		n = 1
 	}
 	return n != 0 && m.dlg.Top() == nil && m.inTranscriptRows(msg.Y) && m.tr.ScrollSideways(msg.Y, n)
+}
+
+// anthropicWire reports whether the session's provider speaks
+// Anthropic's API (its own or a gateway's).
+func (m *Model) anthropicWire() bool {
+	r := richUI(m)
+	name, _ := state.EffectiveModel(m.s)
+	if name == "" {
+		name = r.defaultProvider
+	}
+	return r.anthropicWire[name]
 }

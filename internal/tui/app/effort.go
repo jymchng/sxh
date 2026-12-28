@@ -83,6 +83,13 @@ func (m *Model) effortInfo() (levels []string, def string, supports, known bool)
 				return defaultEffortLevels, claudemodel.DefaultEffort(name), true, true
 			}
 		}
+		// A model nobody knows, on Anthropic's API: Claude Code sends
+		// it effort high and says so (2.1.358, live, OWN-122: "● high ·
+		// /effort" after /model nonsense; sxh sent high and showed
+		// nothing).
+		if _, name := state.EffectiveModel(m.s); name != "" && m.anthropicWire() {
+			return defaultEffortLevels, "high", true, true
+		}
 		return defaultEffortLevels, "", true, false
 	}
 	levels = info.EffortLevels

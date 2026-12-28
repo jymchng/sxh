@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +12,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/sxh-io/sxh/internal/ide"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -225,5 +229,77 @@ func TestModelCompletionOfAFamilyRow(t *testing.T) {
 	got := f.m.modelCompletions()
 	if len(got) != 2 || got[1].Value != "opus" || got[1].Description != "Opus 5.6 · For complex work and everyday tasks" {
 		t.Fatalf("completions %+v", got)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): /reload-plugins counts every agent
+// type of the session ("6 agents" with no plugin, 7 with one in
+// .claude/agents), not the plugins' agents.
+func TestReloadPluginsCountsTheSessionsAgentTypes(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		scriptPlugins(l)
+		l.Respond("extensions.reload", obj{"trusted": true, "counts": obj{"plugins": 0, "agents": 0}})
+		l.Respond("agent.definitions.list", obj{"definitions": []obj{{"name": "claude"}, {"name": "Explore"}, {"name": "Plan"},
+			{"name": "general-purpose"}, {"name": "statusline-setup"}, {"name": "claude-code-guide"}, {"name": "reviewer"}}})
+	}), append([]string{"plugins", "extensions_reload", "reload_plugin_counts", string(daemonlink.GateAgentDefinitions)}, recFeatures...)...)
+	f.command("/reload-plugins")
+	wantRecord(t, f, "reload-plugins", "", "Reloaded: 0 plugins · 0 skills · 7 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers", "", false)
+}
+
+// Claude Code 2.1.358, live (OWN-122): /reload-skills counts the skills
+// the model can invoke and the custom commands: not a skill with
+// disable-model-invocation, not a workflow command.
+func TestReloadSkillsCountsWhatTheModelCanInvoke(t *testing.T) {
+	d := skillsdlg.Data{}
+	d.Skills.Skills = []skillsdlg.Skill{{Name: "dataviz", ModelInvocable: true}, {Name: "doctor"}, {Name: "mine", ModelInvocable: true}}
+	d.Commands = &skillsdlg.CommandList{Commands: []skillsdlg.Command{{Name: "dataviz", Kind: "skill"}, {Name: "doctor", Kind: "skill"},
+		{Name: "foo", Kind: "command", Source: ".sxh"}, {Name: "deep-research", Kind: "command", Source: "workflow"}, {Name: "srv:p", Kind: "mcp_prompt"}}}
+	got := skillNames(d)
+	if len(got) != 3 || !got["dataviz"] || !got["mine"] || !got["foo"] {
+		t.Fatalf("names %v", got)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): a failed install of the editor
+// extension is on the notifications row ("couldn't install IDE extension
+// · /status for details") and in /status's IDE row.
+func TestIDEInstallFailureIsInStatus(t *testing.T) {
+	f, _ := ideFixture(t, false)
+	ideDirs = func() []string { return []string{t.TempDir()} }
+	ideRunning = func() []ide.Running { return []ide.Running{{Key: "vscode", Name: "VS Code"}} }
+	fail := "Command failed with ENOENT: code --force --install-extension anthropic.claude-code\nExecutable not found in $PATH: \"code\""
+	ideInstall = func(context.Context, string) (ide.InstallResult, error) { return ide.InstallResult{}, errors.New(fail) }
+	f.command("/ide")
+	wantRecord(t, f, "ide", "", "Couldn't install the sxh extension in VS Code:\n"+fail+
+		"\nTo install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension", "", false)
+	if got := f.toastText(); got != "couldn't install IDE extension · /status for details" {
+		t.Fatalf("notice %q", got)
+	}
+	var row string
+	for _, r := range f.m.statusRows(&statusExtra{}) {
+		if r[0] == "IDE" {
+			row = r[1]
+		}
+	}
+	if !strings.HasPrefix(row, "✘ Couldn't install the sxh extension in VS Code: Command failed with ENOENT: code --force") {
+		t.Fatalf("IDE row %q", row)
+	}
+}
+
+// Claude Code 2.1.358, live (OWN-122): after /model nonsense on
+// Anthropic's API the notifications row shows "● high · /effort": an
+// unknown model is sent effort high.
+func TestEffortNoticeOfAnUnknownModel(t *testing.T) {
+	f := cfgFixture(t, nil, nil)
+	// The catalogue does not list the session's model.
+	state.SetModelCatalog(f.m.s, []state.ModelInfo{{Provider: "anthropic", Model: "opus", Resolved: "claude-opus-5-6", SupportsEffort: true}}, "", "")
+	provider, _ := state.EffectiveModel(f.m.s)
+	richUI(f.m).anthropicWire = map[string]bool{provider: true}
+	if level, ok := f.m.appliedEffort(); !ok || level != "high" {
+		t.Fatalf("applied effort %q %v", level, ok)
+	}
+	richUI(f.m).anthropicWire = nil // another kind of provider: nothing is said
+	if _, ok := f.m.appliedEffort(); ok {
+		t.Fatal("an unknown model of another provider has an effort")
 	}
 }
