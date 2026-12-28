@@ -18,6 +18,12 @@ and the recording Messages API stand-in of `tests/parity` as base URL
   their results (`last.py` of the scratch folder; texts cut at 1500
   characters, the skill listing as `<skills listing>` except in the first
   request of a case).
+- `<case>.results.txt`: every tool result of the case's requests as it was
+  sent, text or blocks (`tr.py` of the scratch folder).
+- `os1.styles.txt`: for each `hi style [<setting>]` prompt of os1, the
+  system prompt's opening, where a `# Output Style` head stands, the marker
+  words of the style files found in the request, and the head's first
+  characters (`sysp.py`, beside it).
 - `srv.py`: the MCP server of the MCP cases (stdio, or `--http <port>`).
 
 The scratch folder is scrubbed to `/home/user/tmp/parity-ext-area1`.
@@ -28,6 +34,12 @@ The scratch folder is scrubbed to `/home/user/tmp/parity-ext-area1`.
 | sk2 | the `init` line's lists, names that differ from the folder, folders with capitals or a space, the Skill tool's answers, a plugin from `--plugin-dir` (skill, command, agent, MCP server) |
 | sk3 | which frontmatter names are shown beside the folder's, the order of commands, a command called twice by the model |
 | mc1 | a stdio and an HTTP server: results of every kind, errors, a server that ends under a call, a list change, elicitation, progress, resources, prompts as commands |
+| mc2 | servers that fail, hang or are slow to start, a call past `MCP_TOOL_TIMEOUT`, `.mcp.json` in `-p`, `mcp list` and `mcp get` of them, tools that are not loaded |
+| mc3 | a tool called without its schema loaded, with a wrong input, with strings for numbers; a server that ends under such a call; a tool added by a list change |
+| mc4 | which strings become numbers, booleans, lists and objects; prompt commands with and without arguments; a search that finds nothing while servers failed |
+| os1 | output styles from files: names, folders, a project's against the user's, broken frontmatter, the built-ins, `--settings` |
+| md1 | a hooks module of a `--plugin-dir` plugin: `prompt.submit`, `classic.PreToolUse` deny, `plugin validate`, a module that does not parse |
+| md2 | `plugin validate` text and `--json` of modules without hooks, with a string left open, in TypeScript; where the load failure is printed |
 
 Not seen: the terminal screens of these (`/skills`, `/plugin`, `/mcp`), live
 reload while a session runs, servers that need a sign-in.

@@ -1764,7 +1764,10 @@ func (s *Services) activeOutputStyle(ctx context.Context, sessionID string) (out
 	}
 	name := sess.Config[ConfigOutputStyle]
 	if name == "" {
-		name = s.settingsDefault(sess, ConfigOutputStyle) // settings files: "outputStyle"
+		// settings files: "outputStyle"
+		if name = s.settingsDefault(sess, ConfigOutputStyle); name != "" {
+			return outputstyles.Configured(s.styleDirs(ctx, sess), name)
+		}
 	}
 	if name == "" {
 		return outputstyles.Style{}, false
@@ -1788,20 +1791,17 @@ func (s *Services) OutputStyles(ctx context.Context, sessionID string) (OutputSt
 	}
 	styles, problems := outputstyles.List(s.styleDirs(ctx, sess))
 	out := OutputStyleList{Styles: styles, Problems: problems, Current: outputstyles.Default}
-	cur := sess.Config[ConfigOutputStyle]
+	cur, find := sess.Config[ConfigOutputStyle], outputstyles.Get
 	if cur == "" {
 		// The style of the settings files is the session's until it
 		// chooses one (activeOutputStyle).
-		cur = s.settingsDefault(sess, ConfigOutputStyle)
+		cur, find = s.settingsDefault(sess, ConfigOutputStyle), outputstyles.Configured
 	}
 	if cur != "" {
 		out.Current = cur
 		out.Missing = true
-		for _, st := range styles {
-			if outputstyles.Key(st.Name) == outputstyles.Key(cur) {
-				out.Current, out.Missing = st.Name, false
-				break
-			}
+		if st, ok := find(s.styleDirs(ctx, sess), cur); ok {
+			out.Current, out.Missing = st.Name, false
 		}
 	}
 	return out, nil

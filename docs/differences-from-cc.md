@@ -1521,3 +1521,28 @@ In sxh the daemon holds it (the session's MCP server `ide`), so:
   edit another one waits with (`TestIDEDiffOtherSessionPrompt`);
 - a session with no terminal attached still gets the editor's new
   diagnostics after an edit.
+
+## Skills, MCP servers and output styles in a session (2026-12-28, OWN-122)
+
+Seen against Claude Code 2.1.358 (captures
+`docs/cc-parity/captures/cc-2.1.358/extensions-runtime`) and left as they
+are:
+
+- a skill whose folder name has capital letters runs when the user types
+  it in lower case (`/has_upper` for `Has_Upper`); Claude Code answers
+  that the command is unknown;
+- the list of commands after an unknown one names each command once, and
+  names a skill whose frontmatter name has a space; Claude Code lists a
+  shadowed name twice and leaves that skill out;
+- a tool an MCP server adds under a call can be called from the next
+  turn on, not within the same turn: a turn's tools are fixed when it
+  starts;
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` are read by
+  the daemon when it starts, not from each `sxh -p`;
+- `default.md` in an output-styles folder does not replace the default
+  style (the name is reserved and the file is reported), and a style
+  file without text is refused; Claude Code sends the first one's text
+  and an empty `# Output Style: <name>` for the second;
+- the line of a hooks module that did not load is printed where the
+  daemon reports it, which is before the answer as in Claude Code, but
+  only for a plugin from `--plugin-dir` or the dev-mods folder.

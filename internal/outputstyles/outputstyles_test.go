@@ -108,19 +108,19 @@ func TestCustomStyles(t *testing.T) {
 		s.Path != filepath.Join(user, "output-styles", "terse.md") {
 		t.Fatalf("terse: %v %+v", ok, s)
 	}
-	// Project beats user on a name clash. A project's style is found by
-	// its name as written; the others also in another case or with
-	// spaces for dashes (Claude Code 2.1.358, live: TestStyleFiles358).
-	if s, _ := Get(d, "Shared"); s.Prompt != "PROJECT PROMPT" || s.Description != "project version" {
+	// Project beats user on a name clash; lookups ignore case and spaces.
+	if s, _ := Get(d, "SHARED"); s.Prompt != "PROJECT PROMPT" || s.Description != "project version" {
 		t.Fatalf("shared: %+v", s)
 	}
-	if _, ok := Get(d, "SHARED"); ok {
-		t.Fatal("a project's style found in another case")
-	}
-	if s, ok := Get(d, "pirate-speak"); !ok || s.Prompt != "Talk like a pirate." || s.Name != "pirate-speak" {
+	if s, ok := Get(d, "Pirate Speak"); !ok || s.Prompt != "Talk like a pirate." || s.Name != "pirate-speak" {
 		t.Fatalf("file-name style: %v %+v", ok, s)
 	}
-	if s, ok := Get(d, "TERSE"); !ok || s.Name != "Terse" {
+	// A settings file's name finds a project's style as written only
+	// (Claude Code 2.1.358, live: TestStyleFiles358).
+	if _, ok := Configured(d, "SHARED"); ok {
+		t.Fatal("a settings file found a project's style in another case")
+	}
+	if s, ok := Configured(d, "TERSE"); !ok || s.Name != "Terse" {
 		t.Fatalf("the user's style in another case: %v %+v", ok, s)
 	}
 	if s, _ := Get(d, "explanatory"); s.Prompt != "HOUSE EXPLANATORY" || s.Source != SourceProject {
@@ -267,7 +267,7 @@ func TestStyleFiles358(t *testing.T) {
 		"notmd": "", "nosuch": "",
 		"explanatory": "built-in",
 	} {
-		s, ok := Get(d, name)
+		s, ok := Configured(d, name)
 		switch {
 		case want == "" && ok:
 			t.Errorf("%q found: %+v", name, s.Name)

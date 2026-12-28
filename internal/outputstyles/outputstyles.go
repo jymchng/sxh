@@ -258,13 +258,34 @@ func List(d Dirs) ([]Style, []Problem) {
 	return append(styles, custom...), problems
 }
 
-// Get looks a style up by name: the name as written, else a name that
-// differs only as Key allows. A project's style is found by its name as
-// written only (Claude Code 2.1.358, live, capture
-// cc-2.1.358/extensions-runtime, case os1: "terse" finds the user's
-// Terse and "explanatory" the built-in, "proj" and "clash" do not find
-// the project's Proj and Clash).
+// Get looks a style up by name (see Key), as a session's own choice
+// does.
 func Get(d Dirs, name string) (Style, bool) {
+	k := Key(name)
+	if k == "" {
+		k = Default
+	}
+	styles, _ := List(d)
+	for _, s := range styles {
+		if s.Name == strings.TrimSpace(name) {
+			return s, true
+		}
+	}
+	for _, s := range styles {
+		if Key(s.Name) == k {
+			return s, true
+		}
+	}
+	return Style{}, false
+}
+
+// Configured looks up the style a settings file names: the name as
+// written, else a name that differs only as Key allows. A project's
+// style is found by its name as written only (Claude Code 2.1.358,
+// live, capture cc-2.1.358/extensions-runtime, case os1: "terse" finds
+// the user's Terse and "explanatory" the built-in, "proj" and "clash"
+// do not find the project's Proj and Clash).
+func Configured(d Dirs, name string) (Style, bool) {
 	k := Key(name)
 	if k == "" {
 		k = Default
