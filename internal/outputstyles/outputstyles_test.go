@@ -108,12 +108,20 @@ func TestCustomStyles(t *testing.T) {
 		s.Path != filepath.Join(user, "output-styles", "terse.md") {
 		t.Fatalf("terse: %v %+v", ok, s)
 	}
-	// Project beats user on a name clash; lookups ignore case and spaces.
-	if s, _ := Get(d, "SHARED"); s.Prompt != "PROJECT PROMPT" || s.Description != "project version" {
+	// Project beats user on a name clash. A project's style is found by
+	// its name as written; the others also in another case or with
+	// spaces for dashes (Claude Code 2.1.358, live: TestStyleFiles358).
+	if s, _ := Get(d, "Shared"); s.Prompt != "PROJECT PROMPT" || s.Description != "project version" {
 		t.Fatalf("shared: %+v", s)
 	}
-	if s, ok := Get(d, "Pirate Speak"); !ok || s.Prompt != "Talk like a pirate." || s.Name != "pirate-speak" {
+	if _, ok := Get(d, "SHARED"); ok {
+		t.Fatal("a project's style found in another case")
+	}
+	if s, ok := Get(d, "pirate-speak"); !ok || s.Prompt != "Talk like a pirate." || s.Name != "pirate-speak" {
 		t.Fatalf("file-name style: %v %+v", ok, s)
+	}
+	if s, ok := Get(d, "TERSE"); !ok || s.Name != "Terse" {
+		t.Fatalf("the user's style in another case: %v %+v", ok, s)
 	}
 	if s, _ := Get(d, "explanatory"); s.Prompt != "HOUSE EXPLANATORY" || s.Source != SourceProject {
 		t.Fatalf("a custom style may replace a built-in: %+v", s)
@@ -224,5 +232,51 @@ func TestProjectFoldersAndManaged(t *testing.T) {
 	want := "dup/project/near,up/project/up,own/managed/managed"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("styles:\n got %s\nwant %s", strings.Join(got, ","), want)
+	}
+}
+
+// TestStyleFiles358: output styles from files as Claude Code 2.1.358
+// reads them (live, capture cc-2.1.358/extensions-runtime, case os1).
+func TestStyleFiles358(t *testing.T) {
+	user, ws := t.TempDir(), t.TempDir()
+	put := func(p, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(filepath.Join(user, "output-styles/terse.md"), "---\nname: Terse\ndescription: Few words\n---\nTERSE-BODY\n")
+	put(filepath.Join(user, "output-styles/clash.md"), "---\nname: Clash\n---\nUSER-CLASH\n")
+	put(filepath.Join(user, "output-styles/broken.md"), "---\nname: [unclosed\ndescription: x\n---\nBROKEN-BODY\n")
+	put(filepath.Join(user, "output-styles/sub/nested.md"), "---\nname: Nested\n---\nNESTED-BODY\n")
+	put(filepath.Join(user, "output-styles/nodesc.md"), "---\nname: No Desc\n---\nNODESC-BODY\n")
+	put(filepath.Join(user, "output-styles/notmd.txt"), "NOTMD\n")
+	put(filepath.Join(ws, ".sxh/output-styles/proj.md"), "---\nname: Proj\n---\nPROJ-BODY\n")
+	put(filepath.Join(ws, ".sxh/output-styles/clash.md"), "---\nname: Clash\n---\nPROJECT-CLASH\n")
+	d := Dirs{UserDir: user, WorkspaceRoot: ws}
+	for name, want := range map[string]string{
+		"Terse": "TERSE-BODY", "terse": "TERSE-BODY", // the user's style in another case
+		"Clash": "PROJECT-CLASH", "clash": "", // the project's wins, by its name as written only
+		"Proj": "PROJ-BODY", "proj": "",
+		"broken": "BROKEN-BODY", // a frontmatter that cannot be read: the file names the style
+		"Nested": "NESTED-BODY", "nested": "NESTED-BODY", "sub:nested": "",
+		"No Desc": "NODESC-BODY", "nodesc": "",
+		"notmd": "", "nosuch": "",
+		"explanatory": "built-in",
+	} {
+		s, ok := Get(d, name)
+		switch {
+		case want == "" && ok:
+			t.Errorf("%q found: %+v", name, s.Name)
+		case want == "built-in":
+			if !ok || s.Name != "Explanatory" {
+				t.Errorf("%q: %+v, %v", name, s.Name, ok)
+			}
+		case want != "" && (!ok || s.Prompt != want):
+			t.Errorf("%q: prompt %q, found %v", name, s.Prompt, ok)
+		}
 	}
 }

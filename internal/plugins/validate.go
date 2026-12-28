@@ -404,9 +404,7 @@ func Validate(dir string) (r Report) {
 		r.Remarks = append(r.Remarks, "hooks, MCP servers and bundled executables run with your user's rights")
 	}
 	if r.Module = ValidateModule(p); r.Module != nil {
-		for _, e := range r.Module.Errors {
-			r.ManifestErrors = append(r.ManifestErrors, Finding{Message: e})
-		}
+		addModuleReport(&r, p)
 	}
 	r.Directory = directoryChecks(p, keys)
 	if r.errorCount() == 0 {

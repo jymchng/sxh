@@ -206,3 +206,67 @@ func TestValidate358(t *testing.T) {
 		t.Errorf("gone: exit %d\n%s", code, got)
 	}
 }
+
+// TestValidateHooksModule358: a plugin whose hooks.json names a hooks
+// module, as Claude Code 2.1.358 reports it (live, capture
+// cc-2.1.358/extensions-runtime, cases md1 and md2).
+func TestValidateHooksModule358(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name, file, code string) string {
+		dir := filepath.Join(root, name)
+		writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"), `{ "name": "`+name+`", "version": "0.1.0", "description": "d" }`, 0o644)
+		writeTestFile(t, filepath.Join(dir, "hooks", "hooks.json"), `{ "modules": ["./`+file+`"] }`, 0o644)
+		writeTestFile(t, filepath.Join(dir, "hooks", file), code, 0o644)
+		return dir
+	}
+	note := "About these checks:\n\n  ❯ hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules.\n\n"
+
+	dir := mk("modp", "register.js", "export function register(on) {\n  on('prompt.submit', ($, e, next) => next(e))\n}\n")
+	got, code := run(t, root, "validate", dir)
+	want := "Validating hooks: " + dir + "/hooks/hooks.json\n\n" +
+		"  ❯ ./register.js hooks: prompt.submit\n  ❯ ./register.js gating hook without .catch: prompt.submit\n  ❯ ./register.js calls: nothing on $\n\n" +
+		"Provides:\n\n  ❯ modules: hooks/register.js\n\n"
+	if code != 0 || !strings.Contains(got, want) || !strings.Contains(got, note) {
+		t.Errorf("modp: exit %d\n%s", code, got)
+	}
+	got, _ = run(t, root, "validate", "--json", dir)
+	for _, w := range []string{`"gatingHooks": [
+        {
+          "module": "./register.js",
+          "pattern": "prompt.submit",
+          "hook": "prompt.submit",
+          "hasCatch": false
+        }
+      ]`, `"modules": [
+      {
+        "path": "hooks/register.js"
+      }
+    ]`, `"./register.js calls: nothing on $"`} {
+		if !strings.Contains(got, w) {
+			t.Errorf("modp --json lacks %s\n%s", w, got)
+		}
+	}
+
+	dir = mk("nohook", "register.js", "export function register(on) {\n}\n")
+	got, code = run(t, root, "validate", dir)
+	if want := "  ❯ ./register.js hooks: nothing\n  ❯ ./register.js calls: nothing on $\n\n"; code != 0 || !strings.Contains(got, want) {
+		t.Errorf("nohook: exit %d\n%s", code, got)
+	}
+
+	for _, c := range []struct{ name, file, code, text string }{
+		{"badmod", "register.js", "export function register(on) {\n  on(\"prompt.submit\", ($, e, next) => next(e)\n}\n", "Unexpected token (3:0)"},
+		{"str", "register.js", "export function register(on) {\n  const a = \"unterminated\n}\n", "Unterminated string constant (2:12)"},
+		{"tsmod", "register.ts", "export function register(on: any) {\n  let x: = 3\n}\n", "Unexpected = (line 2, column 10)"},
+	} {
+		dir := mk(c.name, c.file, c.code)
+		got, code := run(t, root, "validate", dir)
+		// The manifest's warnings first, then the module's error under
+		// its hooks.json.
+		want := "  ❯ author: No author information provided. Consider adding author details for plugin attribution\n\n" +
+			"Validating hooks: " + dir + "/hooks/hooks.json\n\n✘ Found 1 error:\n\n" +
+			"  ❯ modules../" + c.file + ": " + c.name + ": " + dir + "/hooks/" + c.file + " does not parse: " + c.text + "\n\n"
+		if code != 1 || !strings.Contains(got, want) || !strings.Contains(got, note) || strings.Contains(got, "Provides:") {
+			t.Errorf("%s: exit %d\n%s\nwant %s", c.name, code, got, want)
+		}
+	}
+}

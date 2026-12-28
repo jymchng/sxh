@@ -1,0 +1,86 @@
+{
+ "rules": [
+  {
+   "name": "T_RM-0",
+   "match": {
+    "prompt": "T_RM",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Bash",
+      "input": {
+       "command": "rm nothing-here",
+       "description": "remove"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_RM-end",
+   "match": {
+    "prompt": "T_RM",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_RM"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ECHO-0",
+   "match": {
+    "prompt": "T_ECHO",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Bash",
+      "input": {
+       "command": "echo from-bash",
+       "description": "say"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ECHO-end",
+   "match": {
+    "prompt": "T_ECHO",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_ECHO"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

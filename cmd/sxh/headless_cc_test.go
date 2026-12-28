@@ -677,3 +677,22 @@ func TestInitPluginDirEntry(t *testing.T) {
 		t.Errorf("last plugin = %v", last)
 	}
 }
+
+// TestModsNotLoaded: a print run names the plugins whose hooks module
+// did not load, on stderr (Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case md2).
+func TestModsNotLoaded(t *testing.T) {
+	link := &daemonlink.FakeLink{CallFn: func(method string, _, result any) error {
+		if method != "mods.list" {
+			t.Fatalf("called %s", method)
+		}
+		return json.Unmarshal([]byte(`{"mods":[{"name":"ok","state":"loaded"},
+			{"name":"badmod","state":"failed","errors":["/p/hooks/register.js does not parse: Unexpected token (3:0)"]},
+			{"name":"held","state":"failed","errors":["hooks module left out by the guard"]}]}`), result)
+	}}
+	var errw strings.Builder
+	modsNotLoaded(context.Background(), link, "ses_1", &errw)
+	if want := "badmod: hooks module did not load: /p/hooks/register.js does not parse: Unexpected token (3:0)\n"; errw.String() != want {
+		t.Fatalf("stderr %q", errw.String())
+	}
+}

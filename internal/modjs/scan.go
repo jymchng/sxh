@@ -237,7 +237,7 @@ func (s *scanner) load(abs string, entry bool) (*srcFile, *Issue) {
 	if len(res.Errors) > 0 {
 		m := res.Errors[0]
 		if m.Location != nil {
-			return nil, &Issue{File: abs, Message: fmt.Sprintf("%s does not parse: %s (line %d, column %d)", abs, m.Text, m.Location.Line, m.Location.Column+1)}
+			return nil, &Issue{File: abs, Message: abs + " does not parse: " + parseErrorText(abs, m.Text, m.Location.LineText, m.Location.Line, m.Location.Column)}
 		}
 		return nil, &Issue{File: abs, Message: fmt.Sprintf("%s does not parse: %s", abs, m.Text)}
 	}
@@ -1793,6 +1793,8 @@ func (r *Report) Lines(module string) []string {
 			hs = append(hs, h.Text())
 		}
 		out = append(out, module+" hooks: "+strings.Join(hs, ", "))
+	} else {
+		out = append(out, module+" hooks: nothing")
 	}
 	for _, h := range r.Hooks {
 		if h.Pattern == "command.run" {
@@ -1820,6 +1822,8 @@ func (r *Report) Lines(module string) []string {
 			cs = append(cs, t)
 		}
 		out = append(out, module+" calls: "+strings.Join(cs, ", "))
+	} else {
+		out = append(out, module+" calls: nothing on $")
 	}
 	if len(r.Commands) > 0 {
 		out = append(out, module+" spelled at $.command.register: "+strings.Join(r.Commands, ", "))

@@ -14,6 +14,8 @@ type ModuleValidation struct {
 	Module    string   `json:"module"` // "./register.tsx", as hooks.json writes it
 	Notes     []string `json:"notes"`
 	Errors    []string `json:"errors"`
+	// Findings are the errors as the report lists them.
+	Findings []Finding `json:"-"`
 	// Uses is what plugin.register hears about the module.
 	Uses *modjs.Report `json:"-"`
 }
@@ -23,7 +25,7 @@ func ValidateModule(p *Plugin) *ModuleValidation {
 	mod, err := HooksModule(p)
 	hooksFile := filepath.Join(p.Dir, "hooks", "hooks.json")
 	if err != nil {
-		return &ModuleValidation{HooksFile: hooksFile, Errors: []string{err.Error()}}
+		return &ModuleValidation{HooksFile: hooksFile, Errors: []string{err.Error()}, Findings: []Finding{newFinding("modules", err.Error())}}
 	}
 	if mod == "" {
 		return nil
@@ -35,11 +37,34 @@ func ValidateModule(p *Plugin) *ModuleValidation {
 	v.Uses = r
 	for _, is := range r.Issues {
 		v.Errors = append(v.Errors, label+": "+is.String())
+		v.Findings = append(v.Findings, newFinding("modules."+label, p.Name+": "+is.String()))
 	}
 	if len(r.Issues) == 0 {
 		v.Notes = r.Lines(label)
 	}
 	return v
+}
+
+// addModuleReport lists the hooks module's scan with the checked files,
+// as Claude Code 2.1.358 does (live, capture
+// cc-2.1.358/extensions-runtime, cases md1 and md2): under "Validating
+// hooks: <hooks.json>", an error as `modules.<path>: <plugin>: <text>`.
+func addModuleReport(r *Report, p *Plugin) {
+	m := r.Module
+	entry := -1
+	for i, c := range r.Contents {
+		if c.File == m.HooksFile && c.Type == "hooks" {
+			entry = i
+		}
+	}
+	if entry < 0 {
+		r.Contents = append(r.Contents, FileReport{File: m.HooksFile, Type: "hooks", Errors: []Finding{}, Warnings: []Finding{}, Notes: []string{}})
+		entry = len(r.Contents) - 1
+	}
+	c := &r.Contents[entry]
+	c.Errors = append(c.Errors, m.Findings...)
+	c.Notes = append(c.Notes, m.Notes...)
+	c.Module = m
 }
 
 func hasHooksModule(p *Plugin) bool {

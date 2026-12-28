@@ -1,0 +1,4 @@
+Bash {"command": "rm nothing-here", "description": "remove"} |err 
+    "modp: rm is not allowed here"
+Bash {"command": "echo from-bash", "description": "say"}  
+    "from-bash"

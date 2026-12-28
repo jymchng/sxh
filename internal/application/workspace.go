@@ -1788,7 +1788,13 @@ func (s *Services) OutputStyles(ctx context.Context, sessionID string) (OutputSt
 	}
 	styles, problems := outputstyles.List(s.styleDirs(ctx, sess))
 	out := OutputStyleList{Styles: styles, Problems: problems, Current: outputstyles.Default}
-	if cur := sess.Config[ConfigOutputStyle]; cur != "" {
+	cur := sess.Config[ConfigOutputStyle]
+	if cur == "" {
+		// The style of the settings files is the session's until it
+		// chooses one (activeOutputStyle).
+		cur = s.settingsDefault(sess, ConfigOutputStyle)
+	}
+	if cur != "" {
 		out.Current = cur
 		out.Missing = true
 		for _, st := range styles {

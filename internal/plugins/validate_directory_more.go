@@ -247,7 +247,15 @@ func directoryLate(d *DirectoryReport, p *Plugin, keys map[string]json.RawMessag
 	if len(system) > 0 {
 		d.Notes = append(d.Notes, systemFilesNote)
 	}
+	if mod, _ := HooksModule(p); mod != "" {
+		d.Notes = append(d.Notes, hooksModuleNote)
+	}
 }
+
+// hooksModuleNote is the note on a plugin whose hooks.json names a
+// hooks module (Claude Code 2.1.358, live, capture
+// cc-2.1.358/extensions-runtime, case md1).
+const hooksModuleNote = "hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules."
 
 // directoryNoManifest are the checks of a folder that has no
 // plugin.json: the folder's name stands in for the plugin's.
