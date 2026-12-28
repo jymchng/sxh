@@ -59,3 +59,38 @@ func TestExitPlanModeOutsidePlanMode(t *testing.T) {
 		t.Fatalf("rows:\n%s", s)
 	}
 }
+
+// TestStatusAutoModeServerFollowsTheMode: "Auto mode server:" reads
+// Enabled while the session is in auto mode and Disabled in any other
+// mode, a daemon that offers auto mode or not (Claude Code 2.1.358,
+// live: Disabled in manual mode, Enabled after shift+tab to auto,
+// Disabled again one step further).
+func TestStatusAutoModeServerFollowsTheMode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { scriptContext(l) },
+		"instructions", "memory", "mcp", "model_list", "effort", "settings", "workspace_roots", "auto_mode")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	row := func() string {
+		t.Helper()
+		f.command("/status")
+		f.mustContain("Auto mode server:")
+		var got string
+		for _, line := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(line, "Auto mode server:") {
+				got = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "Auto mode server:"))
+			}
+		}
+		f.key("esc")
+		return got
+	}
+	if got := row(); got != "Disabled" {
+		t.Fatalf("in manual mode: %q", got)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "auto"}, "by": "test"}))
+	if got := row(); got != "Enabled" {
+		t.Fatalf("in auto mode: %q", got)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "acceptEdits"}, "by": "test"}))
+	if got := row(); got != "Disabled" {
+		t.Fatalf("after leaving auto mode: %q", got)
+	}
+}
