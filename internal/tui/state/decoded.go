@@ -2,6 +2,7 @@ package state
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"sync/atomic"
 
@@ -235,6 +236,46 @@ type resultExtras struct {
 	Artifact    struct {
 		ID string `json:"id"`
 	} `json:"artifact"`
+	// Parts: the result's content when it holds more than text (an MCP
+	// tool's image); only the kinds and the texts are read.
+	Parts []resultPart `json:"parts"`
+}
+
+type resultPart struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// omittedImageLine is the line the result's text has in place of an
+// image ("[image image/png, 96 base64 bytes omitted]").
+var omittedImageLine = regexp.MustCompile(`(?m)^\[image [^\]\n]*, \d+ base64 bytes omitted\]\n?`)
+
+// imageShown is the output of an MCP result with an image as Claude
+// Code 2.1.358 shows it (live): the texts, `[Image]` for each image, and
+// the `[Image: source: <file>]` text that follows an image the daemon
+// saved (it is in the parts only then). "" when the parts hold no image
+// or the text names none.
+func imageShown(output string, parts []resultPart) string {
+	if !omittedImageLine.MatchString(output) {
+		return ""
+	}
+	var rows []string
+	images := 0
+	for _, p := range parts {
+		switch p.Type {
+		case "image":
+			images++
+			rows = append(rows, "[Image]")
+		case "text":
+			if t := strings.TrimRight(omittedImageLine.ReplaceAllString(p.Text, ""), "\n"); t != "" {
+				rows = append(rows, t)
+			}
+		}
+	}
+	if images == 0 {
+		return ""
+	}
+	return strings.Join(rows, "\n")
 }
 
 func (r *ToolResultInfo) setExtras(x *resultExtras) {
@@ -246,6 +287,7 @@ func (r *ToolResultInfo) setExtras(x *resultExtras) {
 func decodeResult(content json.RawMessage) *ToolResultInfo {
 	decodeCount.Add(1)
 	r := &ToolResultInfo{}
+	var parts []resultPart
 	var all resultFields
 	if json.Unmarshal(content, &all) == nil {
 		out, nestedErr := decodeOutput(all.Output)
@@ -262,6 +304,7 @@ func decodeResult(content json.RawMessage) *ToolResultInfo {
 		r.Memory = all.Data.Memory + outputMemory(all.Output)
 		r.setExtras(&all.resultExtras)
 		r.Shell = all.ShellData
+		parts = all.Parts
 	} else {
 		r.CallID, r.Output, r.IsError = decodeToolResult(content)
 		r.ExitCode = decodeExitCode(content)
@@ -270,11 +313,14 @@ func decodeResult(content json.RawMessage) *ToolResultInfo {
 		var x resultExtras
 		if json.Unmarshal(content, &x) == nil {
 			r.setExtras(&x)
+			parts = x.Parts
 		}
 	}
 	r.Shown = r.Output
 	if r.IsError {
 		r.Shown = stripToolUseError(r.Output)
+	} else if shown := imageShown(r.Output, parts); shown != "" {
+		r.Shown = shown
 	}
 	return r
 }
