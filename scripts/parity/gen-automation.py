@@ -447,9 +447,13 @@ def prompt_scenario(name, desc, files, **k):
 prompt_scenario("auto-prompt-detached", "A repository on a detached HEAD", dict(GIT, **{".git/HEAD": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n", "CLAUDE.md": "# Rules\n- Rule one\n"}))
 prompt_scenario("auto-prompt-big", "A CLAUDE.md of 80,000 bytes", {"CLAUDE.md": big}, probe=True)
 def bigfile(n): return "# Big rules\n" + "".join("- Rule number %d of the big file: keep the answer short and exact.\n" % i for i in range(1, n + 1))
-# Larger files, to find where Claude Code stops: about 300 KB, 1.2 MB, 5 MB and 30 MB.
-for _n, _lines in (("300k", 4400), ("1m", 17000), ("5m", 70000), ("30m", 400000)):
-    prompt_scenario("auto-prompt-huge-" + _n, "A CLAUDE.md of %d lines" % _lines, {"CLAUDE.md": bigfile(_lines)}, probe=True, timeout=200)
+# Larger files, to find where Claude Code stops (it leaves out a file
+# over some size, with no word): exact sizes in bytes.
+def bigbytes(n):
+    t = bigfile(n // 60)[:n - 1]
+    return t + "\n"
+for _n in (2000000, 4000000, 4000001, 4194304, 4194305):
+    prompt_scenario("auto-prompt-huge-%d" % _n, "A CLAUDE.md of %d bytes" % _n, {"CLAUDE.md": bigbytes(_n)}, probe=True, timeout=200)
 prompt_scenario("auto-prompt-imports", "CLAUDE.md imports, a loop, a missing file and a file outside", {
     "CLAUDE.md": "# Rules\n- Rule one\n@a.md\n@docs/b.md\n@missing.md\n@~/home-rules.md\n`@notimported.md`\n\n```\n@fenced.md\n```\n",
     "a.md": "# A\n- from a\n@docs/b.md\n@c.md\n", "docs/b.md": "# B\n- from b\n@../a.md\n@deep.md\n", "docs/deep.md": "- deep\n@deeper.md\n",
@@ -482,11 +486,73 @@ scenario("auto-teams", "Agent teams: a teammate is started, written to and stopp
     {"name": "s1", "match": {"prompt": "zte go", "step": 1, "tools": True}, "reply": call("Bash", {"command": "sleep 4", "description": "wait"})},
     {"name": "s2", "match": {"prompt": "zte go", "step": 2, "tools": True}, "reply": call("ToolSearch", {"query": "select:SendMessage,TaskStop"})},
     {"name": "s3", "match": {"prompt": "zte go", "step": 3, "tools": True}, "reply": call("SendMessage", {"to": "mate", "summary": "more work", "message": "ztemate: one more thing"})},
-    {"name": "s4", "match": {"prompt": "zte go", "step": 4, "tools": True}, "reply": call("SendMessage", {"to": "nobody", "summary": "lost", "message": "anyone there"})},
-    {"name": "s5", "match": {"prompt": "zte go", "step": 5, "tools": True}, "reply": call("Bash", {"command": "sleep 4", "description": "wait"})},
+    {"name": "s4", "match": {"prompt": "zte go", "step": 4, "tools": True}, "reply": call("Bash", {"command": "sleep 4", "description": "wait"})},
+    {"name": "s5", "match": {"prompt": "zte go", "step": 5, "tools": True}, "reply": call("SendMessage", {"to": "nobody", "summary": "lost", "message": "anyone there"})},
     {"name": "s6", "match": {"prompt": "zte go", "step": 6, "tools": True}, "reply": call("TaskStop", {"task_id": "mate"})},
+    {"name": "s7", "match": {"prompt": "zte go", "step": 7, "tools": True}, "reply": call("SendMessage", {"to": "mate", "message": {"type": "shutdown_request", "reason": "done"}})},
+    {"name": "s8", "match": {"prompt": "zte go", "step": 8, "tools": True}, "reply": call("SendMessage", {"to": "mate", "message": {"type": "plan_approval_response", "request_id": "r1", "approve": True}})},
+    {"name": "s9", "match": {"prompt": "zte go", "step": 9, "tools": True}, "reply": call("Agent", {"description": "Second", "prompt": "ztemate: second", "name": "two", "team_name": "blue", "mode": "plan", "run_in_background": False})},
+    {"name": "s10", "match": {"prompt": "zte go", "step": 10, "tools": True}, "reply": call("SendMessage", {"to": "nobody", "message": {"type": "shutdown_request"}})},
+    {"name": "s11", "match": {"prompt": "zte go", "step": 11, "tools": True}, "reply": call("SendMessage", {"to": "mate", "message": {"type": "shutdown_response", "request_id": "r1", "approve": True}})},
+    {"name": "s12", "match": {"prompt": "zte go", "step": 12, "tools": True}, "reply": call("SendMessage", {"to": "team-lead", "message": {"type": "shutdown_response", "request_id": "r1", "approve": False}})},
+    {"name": "s13", "match": {"prompt": "zte go", "step": 13, "tools": True}, "reply": call("SendMessage", {"to": "mate", "message": {"type": "plan_approval_response", "request_id": "r1", "approve": False, "feedback": "no"}})},
+    {"name": "s14", "match": {"prompt": "zte go", "step": 14, "tools": True}, "reply": call("SendMessage", {"to": "mate", "message": "{\"type\":\"idle_notification\"}"})},
+    {"name": "s15", "match": {"prompt": "zte go", "step": 15, "tools": True}, "reply": call("SendMessage", {"to": "main", "message": {"type": "shutdown_request"}})},
+    {"name": "s16", "match": {"prompt": "zte go", "step": 16, "tools": True}, "reply": call("SendMessage", {"to": "two", "message": {"type": "shutdown_request", "reason": "r"}})},
+    {"name": "s17", "match": {"prompt": "zte go", "step": 17, "tools": True}, "reply": call("Bash", {"command": "sleep 3; find ~/.claude/teams ~/.sxh/teams -type f 2>/dev/null | sed 's/[0-9a-f]\\{8\\}/ID/g' | sort; cat ~/.claude/teams/*/inboxes/*.json 2>/dev/null | head -c 600", "description": "look"})},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
     env={"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}, args=["--allowedTools", "Bash,Agent,SendMessage,TaskStop"], timeout=200, probe=True)
+
+# 10. /loop and /goal in a print run; forks; plan mode at launch.
+LOOPT = ["--allowedTools", "Bash,CronCreate,CronList,CronDelete,ScheduleWakeup"]
+scenario("auto-loop", "/loop in a print run: with an interval, self-paced, with nothing", "/loop 5m zlp check the build", seq("zlp check the build", [
+    ("CronCreate", {"cron": "*/5 * * * *", "prompt": "zlp check the build", "recurring": True}),
+    ("ScheduleWakeup", {"delaySeconds": 5, "reason": "too soon", "prompt": "zlp check the build", "noop": True}),
+    ("ScheduleWakeup", {"delaySeconds": 90, "reason": "wait for the build", "prompt": "zlp check the build", "noop": False}),
+    ("ScheduleWakeup", {"stop": True}),
+    ("ScheduleWakeup", {}),
+    ("CronList", {}),
+]), args=LOOPT, timeout=150, variants=[
+    {"name": "plain"},
+    {"name": "self", "prompt": "/loop zlp check the build"},
+    {"name": "bare", "prompt": "/loop"},
+    {"name": "command", "prompt": "/loop 10m /compact"},
+    {"name": "odd", "prompt": "/loop 5 zlp check the build"},
+    {"name": "every", "prompt": "/loop zlp check the build every 2 hours"},
+])
+scenario("auto-goal", "/goal in a print run", "/goal zgl the file done.txt exists", {"rules": [
+    {"name": "judge-no", "match": {"tools": False, "last": "zgl"}, "times": 1, "reply": text('{"ok": false, "reason": "zgl done.txt is missing"}')},
+    {"name": "judge-yes", "match": {"tools": False, "last": "zgl"}, "reply": text('{"ok": true, "reason": "zgl done.txt is there"}')},
+    {"name": "s0", "match": {"step": 0, "tools": True}, "reply": text("zgl working on it")},
+    {"name": "s1", "match": {"step": 1, "tools": True}, "reply": call("Bash", {"command": "touch done.txt", "description": "make it"})},
+    {"name": "any", "match": {}, "reply": text("zgl ok done")}]}, args=ALLOW, timeout=150, probe=True, variants=[
+    {"name": "plain"},
+    {"name": "bare", "prompt": "/goal"},
+    {"name": "clear", "prompt": "/goal clear"},
+    {"name": "long", "prompt": "/goal zgl " + "x" * 4100},
+])
+scenario("auto-fork", "Forks in a print run", "zfk go", seq("zfk go", [
+    A(description="fork it", prompt="zfkkid carry on", subagent_type="fork"),
+    ABG(description="fork bg", prompt="zfkkid carry on in the background", subagent_type="fork"),
+    WAIT(5),
+    A(description="fork model", prompt="zfkkid other model", subagent_type="fork", model="haiku"),
+    A(description="fork iso", prompt="zfkkid isolated", subagent_type="fork", isolation="worktree"),
+], [kid("zfkkid", text("fork says hello"))]), args=["--allowedTools", "Bash,Agent"], timeout=150, probe=True, variants=[
+    {"name": "plain"},
+    {"name": "env", "env": {"CLAUDE_CODE_FORK_SUBAGENT": "1"}},
+])
+scenario("auto-plan-launch", "Plan mode at launch in a print run", "zpl go", seq("zpl go", [
+    ("Write", {"file_path": W + "/out.txt", "content": "x\n"}),
+    B("touch made.txt"),
+    A(description="child", prompt="zplkid write a file"),
+    LOAD("ExitPlanMode"),
+    ("ExitPlanMode", {"plan": "1. do it"}),
+    ("Write", {"file_path": W + "/out2.txt", "content": "y\n"}),
+], [{"name": "kid0", "match": {"prompt": "zplkid", "step": 0}, "reply": call("Write", {"file_path": W + "/kid.txt", "content": "k\n"})},
+    kid("zplkid", text("kid says done"))]), files={"CLAUDE.md": "# Rules\n- Rule one\n"}, args=["--permission-mode", "plan"], timeout=150, probe=True, variants=[
+    {"name": "plain"},
+    {"name": "allowed", "args": ["--permission-mode", "plan", "--allowedTools", "Bash,Write,Agent"]},
+])
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None
 for s in S:

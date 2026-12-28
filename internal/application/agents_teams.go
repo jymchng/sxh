@@ -870,9 +870,15 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 		if root := m.s.rootSession(ctx, sess); root.Config[ConfigEntrypoint] == EntrypointHeadless && m.teamsAsked(ctx, root) {
 			out := make([]tools.Definition, len(defs))
 			for i, d := range defs {
-				if d.Name == builtin.TaskToolName {
+				switch d.Name {
+				case builtin.TaskToolName:
 					d.InputSchema = insertBefore(d.InputSchema, `"isolation":`,
 						`"name":`+teams.SchemaName+`,"team_name":`+teams.SchemaTeamName+`,"mode":`+teams.SchemaMode+`,`)
+				case builtin.SendMessageToolName:
+					// 2.1.358 (auto-teams): SendMessage is worded for a
+					// team here too, with the protocol objects in its
+					// schema, though no teammate can exist in a print run.
+					d = teamSendMessage(d)
 				}
 				out[i] = d
 			}
@@ -898,17 +904,28 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 				}
 			}
 		case builtin.SendMessageToolName:
-			d.InputSchema = teamMessageSchema(d.InputSchema)
-			if !strings.Contains(d.Description, "Teammate by name") {
-				d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
-			}
-			if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
-				d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
-			}
+			d = teamSendMessage(d)
 		}
 		out[i] = d
 	}
 	return out
+}
+
+// teamSendMessage is SendMessage as a session with agent teams turned on
+// sees it: the protocol objects in the schema, teammates named, and the
+// section on protocol responses.
+func teamSendMessage(d tools.Definition) tools.Definition {
+	d.InputSchema = teamMessageSchema(d.InputSchema)
+	if !strings.Contains(d.Description, "Teammate by name") {
+		d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
+	}
+	if !strings.Contains(d.Description, teams.SendInboxException) {
+		d.Description = strings.Replace(d.Description, teams.SendInboxExceptionAfter, teams.SendInboxExceptionAfter+teams.SendInboxException, 1)
+	}
+	if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
+		d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
+	}
+	return d
 }
 
 // insertBefore inserts text before the first key in a JSON schema text

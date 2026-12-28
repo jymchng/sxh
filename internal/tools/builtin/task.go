@@ -99,11 +99,7 @@ func HeadlessAgentDefinition(def tools.Definition) tools.Definition {
 			desc += "\n" + agentHeadlessBullet
 		}
 	}
-	if sch := string(def.InputSchema); !strings.Contains(sch, `"run_in_background"`) {
-		if k := strings.Index(sch, `"isolation":`); k >= 0 {
-			def.InputSchema = json.RawMessage(sch[:k] + `"run_in_background":` + agentRunInBackground + "," + sch[k:])
-		}
-	}
+	def.InputSchema = withRunInBackground(def.InputSchema)
 	def.Description = desc
 	return def
 }
@@ -157,11 +153,7 @@ func NoForkAgentDefinition(def tools.Definition, background bool) tools.Definiti
 			desc += "\n" + agentHeadlessBullet
 		}
 	}
-	if sch := string(def.InputSchema); !strings.Contains(sch, `"run_in_background"`) {
-		if k := strings.Index(sch, `"isolation":`); k >= 0 {
-			def.InputSchema = json.RawMessage(sch[:k] + `"run_in_background":` + agentRunInBackground + "," + sch[k:])
-		}
-	}
+	def.InputSchema = withRunInBackground(def.InputSchema)
 	def.Description = desc
 	return def
 }
@@ -302,4 +294,26 @@ func effortArg(raw json.RawMessage) string {
 		return n.String()
 	}
 	return ""
+}
+
+// withRunInBackground adds run_in_background to the Agent tool's schema
+// where Claude Code has it: after effort, which is before isolation, and
+// before name, team_name and mode when agent teams added those (2.1.358
+// print run with CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1: effort,
+// run_in_background, name, team_name, mode, isolation).
+func withRunInBackground(schema json.RawMessage) json.RawMessage {
+	sch := string(schema)
+	if strings.Contains(sch, `"run_in_background"`) {
+		return schema
+	}
+	k := strings.Index(sch, `"isolation":`)
+	if strings.Contains(sch, `"team_name":`) {
+		if n := strings.Index(sch, `"name":`); n >= 0 && (k < 0 || n < k) {
+			k = n
+		}
+	}
+	if k < 0 {
+		return schema
+	}
+	return json.RawMessage(sch[:k] + `"run_in_background":` + agentRunInBackground + "," + sch[k:])
 }

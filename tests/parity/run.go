@@ -76,7 +76,17 @@ func Exec(ctx context.Context, p Program, r Run, dir string) (*Result, error) {
 	}
 	defer os.RemoveAll(short)
 
-	for name, content := range r.Files {
+	// In sorted order: some file systems list a folder in the order its
+	// entries were made (tmpfs: newest first), and both programs read
+	// rules folders in the folder's own order. A map's order would make
+	// two runs of one scenario differ.
+	names := make([]string, 0, len(r.Files))
+	for name := range r.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		content := r.Files[name]
 		path := filepath.Join(ws, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, err

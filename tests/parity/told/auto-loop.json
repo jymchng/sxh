@@ -1,0 +1,172 @@
+{
+ "name": "auto-loop",
+ "description": "/loop in a print run: with an interval, self-paced, with nothing",
+ "prompt": "/loop 5m zlp check the build",
+ "modes": [
+  "text"
+ ],
+ "args": [
+  "--allowedTools",
+  "Bash,CronCreate,CronList,CronDelete,ScheduleWakeup"
+ ],
+ "timeout": 150,
+ "variants": [
+  {
+   "name": "plain"
+  },
+  {
+   "name": "self",
+   "prompt": "/loop zlp check the build"
+  },
+  {
+   "name": "bare",
+   "prompt": "/loop"
+  },
+  {
+   "name": "command",
+   "prompt": "/loop 10m /compact"
+  },
+  {
+   "name": "odd",
+   "prompt": "/loop 5 zlp check the build"
+  },
+  {
+   "name": "every",
+   "prompt": "/loop zlp check the build every 2 hours"
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronCreate",
+       "input": {
+        "cron": "*/5 * * * *",
+        "prompt": "zlp check the build",
+        "recurring": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 5,
+        "reason": "too soon",
+        "prompt": "zlp check the build",
+        "noop": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "delaySeconds": 90,
+        "reason": "wait for the build",
+        "prompt": "zlp check the build",
+        "noop": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {
+        "stop": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ScheduleWakeup",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zlp check the build",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "CronList",
+       "input": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

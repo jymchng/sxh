@@ -252,3 +252,39 @@ func findFile(t *testing.T, root, rel string) string {
 	}
 	return found
 }
+
+// A print run with agent teams turned on (Claude Code 2.1.358,
+// auto-teams): no teammate can exist, and still the Agent tool takes
+// name, team_name and mode, after run_in_background, and SendMessage
+// carries the protocol objects and the section on protocol responses.
+func TestAgentTeamsToolsInAPrintRun(t *testing.T) {
+	h := start(t, teamsOn)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "lead", Match: "^hello$", Steps: []fake.ScriptStep{text("hi")}},
+	}})
+	sid := h.headlessSession("lead", "controller")
+	h.waitTurn(sid, h.submit(sid, "hello"), "COMPLETED")
+	var agentSchema, sendSchema, sendText string
+	for _, tl := range h.req("lead", 0).Tools {
+		switch tl.Name {
+		case "Agent":
+			agentSchema = string(tl.InputSchema)
+		case "SendMessage":
+			sendSchema, sendText = string(tl.InputSchema), tl.Description
+		}
+	}
+	at := func(k string) int { return strings.Index(agentSchema, k) }
+	if !(at(`"effort":`) < at(`"run_in_background":`) && at(`"run_in_background":`) < at(`"name":`) &&
+		at(`"name":`) < at(`"team_name":`) && at(`"team_name":`) < at(`"mode":`) && at(`"mode":`) < at(`"isolation":`)) || at(`"effort":`) < 0 {
+		t.Fatalf("Agent parameters are not in Claude Code's order: %s", agentSchema)
+	}
+	if !strings.Contains(sendSchema, `"shutdown_request"`) || !strings.Contains(sendSchema, `"plan_approval_response"`) {
+		t.Fatalf("SendMessage takes no protocol objects: %s", sendSchema)
+	}
+	if !strings.Contains(sendText, `busy or idle right now). Exception: when the result says "Message sent to <name>'s inbox", a busy teammate or team lead sees that message only after its current turn ends. A successful send`) {
+		t.Fatalf("SendMessage's text has no inbox exception:\n%s", sendText)
+	}
+	if !strings.Contains(sendText, "\n\n## Protocol responses (legacy)\n\n") {
+		t.Fatalf("SendMessage's text has no protocol section:\n%s", sendText)
+	}
+}
