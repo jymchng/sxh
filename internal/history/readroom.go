@@ -61,8 +61,18 @@ func contextAtCalls(a anchorPair, req *providers.Request) int64 {
 	if a.hasPrev && a.prev.messages <= len(msgs) {
 		used = a.prev.total
 		msgs = msgs[a.prev.messages:]
-		// The response itself is in the anchor's output tokens.
+		// The response's first block is in the anchor's output
+		// tokens; Claude Code estimates the blocks after it, which it
+		// keeps as messages of their own (live, probe s8: the second
+		// of two calls of one response counts).
+		first := true
 		for len(msgs) > 0 && msgs[0].Role == providers.RoleAssistant {
+			for _, b := range msgs[0].Blocks {
+				if !first {
+					used += estimateSince(t, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{b}})
+				}
+				first = false
+			}
 			msgs = msgs[1:]
 		}
 	}

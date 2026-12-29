@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"math"
 	"strings"
 	"sync"
 )
@@ -231,8 +230,9 @@ type ReadRoom struct {
 	taken int64
 }
 
-// readRoomShare is the share of what is left that large reads may fill.
-const readRoomShare = 0.7
+// The share of what is left that large reads may fill: 70%, rounded
+// down.
+const readRoomShareNum, readRoomShareDen = 7, 10
 
 // Tokens is the room now.
 func (r *ReadRoom) Tokens() int {
@@ -245,11 +245,11 @@ func (r *ReadRoom) Tokens() int {
 }
 
 func (r *ReadRoom) tokens() int {
-	n := math.Round(readRoomShare * float64(r.Left-r.taken))
-	if n < 0 {
+	left := r.Left - r.taken
+	if left <= 0 {
 		return 0
 	}
-	return int(n)
+	return int(left * readRoomShareNum / readRoomShareDen)
 }
 
 // Take charges a read of tokens to the room when it fits (ok), and
