@@ -179,7 +179,7 @@ func (m *Module) rangeUnchanged(ctx context.Context, sessionID string, p *precom
 // recordDropped records the usage of a background summary that is not
 // used, so that the session's usage counts every call.
 func (m *Module) recordDropped(sessionID string, p *precomputed) {
-	if p.usage == nil || p.usage.IsZero() {
+	if p.usage == nil || p.usage.IsZero() || m.svc == nil {
 		return
 	}
 	u := p.usage

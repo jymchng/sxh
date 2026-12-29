@@ -220,7 +220,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			// The request was not sent: the context is at the blocking
 			// limit and no compaction made room (Claude Code 2.1.358,
 			// live: terminal_reason blocking_limit).
-			res.Terminal, res.APIErrorKind = "blocking_limit", ""
+			res.Terminal, res.APIErrorKind, res.Errors = "blocking_limit", "", nil
+			res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 		}
 		if res.APIErrorKind == "prompt_too_long" {
 			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
