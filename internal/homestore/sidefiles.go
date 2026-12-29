@@ -273,7 +273,14 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 			onDisk = &p
 		}
 	}
-	lt := m.lastTurnOf(ctx, sessionID)
+	lt, err := m.lastTurnOf(ctx, sessionID)
+	if err != nil {
+		// The daemon is closing, say. This is not a session without a
+		// turn: read as one it was kept as waiting for its user, and the
+		// next daemon's agents view had a finished session under Needs
+		// input. The file stays as it is.
+		return
+	}
 	result := ""
 	// noOutput: the turn concluded nothing (interrupted, stopped): as
 	// Claude Code's markTurnActive cleared it, there is no output.result.
@@ -375,6 +382,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 			noOutput = true
 		}
 	}
+	if ctx.Err() != nil {
+		return // the reads above may have been cut short
+	}
 	if lt != nil && sess.Status != session.Active {
 		// What session.overview groups the session by: the classifier's
 		// output.result only (Claude Code's row reads the detail when
@@ -435,6 +445,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		if result != "" {
 			st.Output = &jobOutput{Result: result}
 		}
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
 	m.mu.Lock()

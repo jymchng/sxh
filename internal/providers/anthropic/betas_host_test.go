@@ -120,6 +120,14 @@ func TestSideQuestionBetas(t *testing.T) {
 	if _, tail := requestBetas(req, f); !slices.Contains(tail, betaAFKMode) || slices.Contains(tail, betaFallbackCredit) {
 		t.Errorf("main request tail = %v", tail)
 	}
+	// A compaction's summary request in auto mode (2.1.358, live, parity
+	// run autocompact/failed-tui): dangerous-tool-use with the
+	// safeguards, and no afk-mode.
+	f.model = "claude-sonnet-4-6"
+	req.Compaction = true
+	if _, tail := requestBetas(req, f); !slices.Equal(tail, []string{betaDangerousToolUse, betaThinkingDisplayUpdates}) {
+		t.Errorf("summary request tail = %v", tail)
+	}
 }
 
 // OWN-122 (third round): thinking-token-count is for models that think,

@@ -2,7 +2,9 @@ package homestore
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,13 +117,19 @@ type lastTurn struct {
 	completedAt time.Time
 }
 
-func (m *Module) lastTurnOf(ctx context.Context, sessionID string) *lastTurn {
+// lastTurnOf reads the session's last turn: nil without an error when it
+// has none.
+func (m *Module) lastTurnOf(ctx context.Context, sessionID string) (*lastTurn, error) {
 	var lt lastTurn
 	var meta, errText string
 	var done *int64
-	if m.db.QueryRowContext(ctx, `SELECT id, status, error, metadata, completed_at FROM turns WHERE session_id=? ORDER BY created_at DESC, id DESC LIMIT 1`,
-		sessionID).Scan(&lt.id, &lt.status, &errText, &meta, &done) != nil {
-		return nil
+	err := m.db.QueryRowContext(ctx, `SELECT id, status, error, metadata, completed_at FROM turns WHERE session_id=? ORDER BY created_at DESC, id DESC LIMIT 1`,
+		sessionID).Scan(&lt.id, &lt.status, &errText, &meta, &done)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	var md map[string]string
 	_ = json.Unmarshal([]byte(meta), &md)
@@ -133,7 +141,7 @@ func (m *Module) lastTurnOf(ctx context.Context, sessionID string) *lastTurn {
 	if done != nil {
 		lt.completedAt = time.Unix(0, *done)
 	}
-	return &lt
+	return &lt, nil
 }
 
 // turnTexts returns what the assistant said in a turn, oldest first.
@@ -296,7 +304,7 @@ func (m *Module) jobWatchTurn(sessionID string, epoch int) {
 // jobMidTurnDetail asks the model for the detail of a running turn
 // (Claude Code's detailOnly request); only a model answer is kept.
 func (m *Module) jobMidTurnDetail(sessionID string, epoch int) {
-	lt := m.lastTurnOf(m.ctx, sessionID)
+	lt, _ := m.lastTurnOf(m.ctx, sessionID)
 	if lt == nil || !turn.Status(lt.status).Active() {
 		return
 	}

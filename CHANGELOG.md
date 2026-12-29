@@ -15,6 +15,10 @@
 - Where nobody can be asked, the model is told so in Claude Code's words. The same calls are refused as before.
 - `sxh -p`: calls refused to a background agent are in `permission_denials`, with `decision_reason_type: "asyncAgent"`.
 
+### Agents view
+
+- Fixed: a session that finished just as the daemon stopped could show "answer question" under Needs input after the restart.
+
 ### Print mode
 
 - An MCP server that does not answer is waited for once. It no longer delays every later turn or leaves the lists of the `init` line empty.

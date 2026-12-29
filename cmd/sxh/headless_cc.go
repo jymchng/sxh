@@ -196,6 +196,9 @@ type ccOut struct {
 	// failed, blocked).
 	compactUsage client.UsageTotals
 	compactions  int64
+	// droppedTokens adds up what the run's automatic compactions took
+	// out (compact_boundary's cumulative_dropped_tokens).
+	droppedTokens int64
 	// toolReferences: the provider speaks the Anthropic API, which is
 	// sent a ToolSearch result as tool_reference blocks.
 	toolReferences bool
@@ -1450,6 +1453,9 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Automatic    bool   `json:"automatic"`
 			TokensBefore int64  `json:"tokens_before"`
 			TokensAfter  int64  `json:"tokens_after"`
+			PreTokens    int64  `json:"pre_tokens"`
+			PostTokens   int64  `json:"post_tokens"`
+			ThroughSeq   int64  `json:"through_seq"`
 		}
 		if e.Decode(&p) != nil || !p.Automatic || c.compactingSince.IsZero() || turnID != "" && p.TurnID != turnID {
 			return
@@ -1469,10 +1475,26 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			}
 			parent = it.ID
 		}
+		// Claude Code's own counts when the daemon has them (feature
+		// "compacted_coarse_tokens"), else sxh's estimates.
+		pre, post := p.TokensBefore, p.TokensAfter
+		if p.PreTokens > 0 {
+			pre, post = p.PreTokens, p.PostTokens
+		}
+		c.droppedTokens += max(pre-post, 0)
+		meta := map[string]any{"trigger": "auto", "pre_tokens": pre, "post_tokens": post,
+			"cumulative_dropped_tokens": c.droppedTokens, "duration_ms": e.At().Sub(since).Milliseconds()}
+		if kept := keptLineUUIDs(s.Items(), item, p.ThroughSeq); len(kept) > 0 && item != nil {
+			// The messages kept behind the summary, by the uuid of their
+			// lines (Claude Code 2.1.358, live, parity run
+			// autocompact/kept: the call, its result and the reminder
+			// after it).
+			anchor := ccUUID(item.ID)
+			meta["preserved_segment"] = map[string]any{"head_uuid": kept[0], "anchor_uuid": anchor, "tail_uuid": kept[len(kept)-1]}
+			meta["preserved_messages"] = map[string]any{"anchor_uuid": anchor, "uuids": kept, "all_uuids": kept}
+		}
 		boundary := map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": r.sid,
-			"uuid": ccUUID(r.sid, p.TurnID, "auto-boundary", at), "written_at": at,
-			"compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": p.TokensBefore, "post_tokens": p.TokensAfter,
-				"cumulative_dropped_tokens": max(p.TokensBefore-p.TokensAfter, 0), "duration_ms": e.At().Sub(since).Milliseconds()}}
+			"uuid": ccUUID(r.sid, p.TurnID, "auto-boundary", at), "written_at": at, "compact_metadata": meta}
 		if parent != "" {
 			boundary["logical_parent_uuid"] = ccUUID(parent)
 		}
@@ -5180,3 +5202,23 @@ var (
 	searchLimitRE  = regexp.MustCompile(` limit: (\d+)`)
 	searchOffsetRE = regexp.MustCompile(` offset: (\d+)`)
 )
+
+// keptLineUUIDs are the uuids of the lines of the items a compaction
+// kept: those after throughSeq and before the compaction item comp, in
+// order (a line has the uuid of its item, ccItem).
+func keptLineUUIDs(items []*state.Item, comp *state.Item, throughSeq int64) []string {
+	if comp == nil || throughSeq <= 0 {
+		return nil
+	}
+	var out []string
+	for _, it := range items {
+		if it.Seq <= throughSeq || it.Seq >= comp.Seq || it.Seq == 0 || it.Missing {
+			continue
+		}
+		switch it.Type {
+		case state.ItemAssistant, state.ItemToolCall, state.ItemToolResult, state.ItemUser, "api_system":
+			out = append(out, ccUUID(it.ID))
+		}
+	}
+	return out
+}

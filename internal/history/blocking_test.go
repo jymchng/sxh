@@ -72,3 +72,31 @@ func TestBlockedError(t *testing.T) {
 		t.Fatalf("other error = %q", got)
 	}
 }
+
+// OWN-122, COMPACT-30: Claude Code's coarse count, each text, call and
+// result rounded on its own and a notice counted as its reminder text
+// (compact_boundary of 2.1.358, live, probes k1 to k4 of 2026-12-29).
+func TestCoarseTokens(t *testing.T) {
+	text := func(role providers.Role, n int) providers.Message {
+		return providers.Message{Role: role, Blocks: []providers.ContentBlock{providers.TextBlock{Text: strings.Repeat("x", n)}}}
+	}
+	// pre_tokens 159480 less the usage of 140010: a 77790-byte result
+	// and the tokens-left reminder (49 bytes, 86 with its tags).
+	after := []providers.Message{
+		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: strings.Repeat("r", 77790)}}},
+		text(providers.RoleSystem, 49),
+	}
+	if got := coarseTokens(after); got != 159480-140010 {
+		t.Errorf("after the response: %d, want %d", got, 159480-140010)
+	}
+	// post_tokens 2704: the listings, the environment and the model as
+	// reminders and the summary.
+	var left []providers.Message
+	for _, n := range []int{443, 1880, 6552, 846, 167} {
+		left = append(left, text(providers.RoleSystem, n-reminderWrap))
+	}
+	left = append(left, text(providers.RoleUser, 923))
+	if got := coarseTokens(left); got != 2704 {
+		t.Errorf("after the compaction: %d, want 2704", got)
+	}
+}

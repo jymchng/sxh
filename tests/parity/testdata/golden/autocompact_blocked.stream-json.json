@@ -1846,7 +1846,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/2723905.sock",
+   "messaging_socket_path": "/tmp/cc-socks/3421422.sock",
    "model": "claude-sonnet-4-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2204,8 +2204,8 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 299,
-   "duration_ms": 1095,
+   "duration_api_ms": 124,
+   "duration_ms": 475,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
    "is_error": true,

@@ -178,11 +178,28 @@ func (m *Module) roughTokens(cs *agent.CallState) int64 {
 		// The response itself is in the usage (its output tokens).
 		used, msgs = a.last.total, msgs[a.last.messages+1:]
 	}
-	var bytes int64
+	return used + coarseTokens(msgs)
+}
+
+// coarseTokens is Claude Code's coarse count of messages: a token for
+// four bytes of each text, call and result, each rounded on its own, a
+// notice counted as the <system-reminder> text it is
+// (compact_boundary's pre_tokens and post_tokens, live 2.1.358: 159480
+// for a usage of 140010, a 77790-byte result and the 86-byte tokens-left
+// reminder after it; 2704 for six texts of 443, 1880, 6552, 846, 167
+// and 923 bytes).
+func coarseTokens(msgs []providers.Message) int64 {
+	var n int64
 	for _, msg := range msgs {
-		bytes += messageBytes(msg)
+		for _, b := range msg.Blocks {
+			size := messageBytes(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
+			if tb, ok := b.(providers.TextBlock); ok && tb.Text != "" && msg.Role == providers.RoleSystem {
+				size += reminderWrap
+			}
+			n += (size + 2) / 4
+		}
 	}
-	return used + (bytes+3)/4
+	return n
 }
 
 // messageBytes is the size of a message's texts, calls and results; an
@@ -287,7 +304,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 			// says so (compact_error too_few_groups, live) and counts
 			// it as a failed compaction.
 			tr.failures++
-			reactiveFailed(ctx, m.svc.Events(), cs, CompactErrorTooFewGroups, false)
+			reactiveFailed(ctx, m.svc.Events(), cs, CompactErrorTooFewGroups, false, tr.failures)
 			return blockedIf(blocked, CompactErrorTooFewGroups)
 		}
 	}
@@ -297,7 +314,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		"tokens": current, "threshold": pol.Threshold, "after_call_id": lastResult(cs),
 	})
 	c := Compaction{
-		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated,
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated, PreTokens: m.roughTokens(cs),
 		Automatic: true, Scope: ScopeAll,
 		NoResume: cs.Iteration <= 1, Refill: refills > 0,
 	}
@@ -312,7 +329,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		code := compactErrorText(err)
 		compactionFailed(ctx, ev, cs, map[string]any{
 			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-			"error_code": code,
+			"error_code": code, "failures": tr.failures,
 		})
 		m.svc.Logger().Warn("auto-compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
 		return blockedIf(blocked, code)
@@ -482,7 +499,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		// Two prompts and no answer: Claude Code tries to compact and
 		// fails with too_few_groups; the turn ends "Prompt is too long"
 		// (2.1.353, capture cc-2.1.353/long-message).
-		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups, true)
+		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups, true, 0)
 		return false
 	default:
 		// More prompts and no answer: all but the last are summarized.
@@ -533,7 +550,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 // reactiveFailed reports a reactive compaction that could not start:
 // the started and failed phases of session.compacting, the failed one
 // with Claude Code's error code (code).
-func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool) {
+func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool, failures int) {
 	base := func(phase string) map[string]any {
 		p := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase,
 			"after_call_id": lastResult(cs)}
@@ -545,6 +562,9 @@ func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, base("started"))
 	failed := base("failed")
 	failed["error"], failed["error_code"] = code, code
+	if failures > 0 {
+		failed["failures"] = failures
+	}
 	compactionFailed(ctx, ev, cs, failed)
 }
 

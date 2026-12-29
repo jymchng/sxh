@@ -1204,21 +1204,21 @@
   "location": "none"
  },
  {
-  "id": "a-autocompact-boundary-figures",
-  "class": "a",
+  "id": "c-autocompact-boundary-post",
+  "class": "c",
   "run": "^autocompact/(kept|whole)\\.stream-json$",
-  "field": "^stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\.(pre_tokens|post_tokens|cumulative_dropped_tokens|preserved_messages|preserved_segment)$",
-  "title": "compact_boundary of an automatic compaction: token figures and preserved messages",
-  "note": "Claude Code 2.1.358 writes pre_tokens as the last response's usage plus a quarter of the bytes that came after it, post_tokens as its count of what is left, and names the kept messages (preserved_segment, preserved_messages, by uuid). sxh writes its own estimates (the compaction item's tokens_before and tokens_after) and does not name the kept messages. To do: the daemon has to report the coarse counts and the kept items with session.compacted. Found in the compaction round, OWN-122."
+  "field": "^stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\.(post_tokens|cumulative_dropped_tokens)$",
+  "title": "compact_boundary: post_tokens differs by a few tokens with the length of what is told again",
+  "note": "post_tokens is a token for four bytes of the summary, the kept messages and the notices told again. The environment notice holds the run's working directory, whose length differs between the two runs (and between the recording and the CI run), and sxh's skill and agent listings differ by a few words (AGENTS.md for CLAUDE.md, owner decision): about ten tokens of some thousands. pre_tokens, preserved_segment and preserved_messages are equal. Compaction round 2, OWN-122."
  },
  {
-  "id": "a-autocompact-raised-figure",
-  "class": "a",
+  "id": "c-autocompact-raised-figure",
+  "class": "c",
   "run": "^autocompact/raised\\.stream-json$",
   "field": "^stdout\\[system/informational#\\d+\\]\\.content$",
-  "cc": "^Raised this conversation's auto-compact window from 400k to ",
-  "sxh": "^Raised this conversation's auto-compact window from 400k to ",
-  "title": "The raised auto-compact window differs by about 1000 tokens",
-  "note": "Claude Code 2.1.358 says 631.9k, sxh 633k for a first response of 300000 tokens: the raised window is twice the load plus 33000, and Claude Code takes about 550 tokens of the first request as conversation where sxh takes almost none (the prompt alone). What Claude Code counts there is not established. Found in the compaction round, OWN-122."
+  "cc": "^Raised this conversation's auto-compact window from 400k to 632\\.[234]k tokens",
+  "sxh": "^Raised this conversation's auto-compact window from 400k to 632\\.[234]k tokens",
+  "title": "The raised auto-compact window: the last digit follows the length of the working directory",
+  "note": "The raised window is twice the load plus 33000, and the load is the prompt less the conversation, of which the environment notice, with the run's working directory in it, is a part: a third of a token a character. A directory 150 characters longer lowers the figure by 0.1k. The two runs, and the recording and the CI run, have directories of different lengths. With the same directory the figures are equal (TestConversationTokensAsClaudeCode; probes e1 to e4 of the compaction round 2, OWN-122)."
  }
 ]
