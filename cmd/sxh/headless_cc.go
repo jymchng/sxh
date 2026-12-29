@@ -119,6 +119,7 @@ type ccOut struct {
 	kids   map[string]*ccKid
 	agents map[string]*state.Subagent // agentOf
 	state  *state.Session             // streamState
+	bgSeen time.Time                  // the last event about background work (run)
 	// bgEver: the run started background work (followIdle).
 	bgEver  bool
 	kidMsgs chan kidMsg

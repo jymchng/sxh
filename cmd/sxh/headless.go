@@ -1147,6 +1147,17 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if taken() {
 		return exitOK
 	}
+	if r.idle {
+		// The wait's grace is for the turn that follows the end of
+		// background work: it counts from the last event about such
+		// work, so a run with nothing left to follow ends at once
+		// (Claude Code exits as soon as its input ends then; live,
+		// parity run sdk/rewind).
+		wait.quiet = r.cc.bgSeen
+		if wait.over(s, done) {
+			return wait.end(r, s)
+		}
+	}
 	var fgDue chan string // nil without stream-json's lines: never ready
 	if r.cc != nil && r.cc.fg != nil {
 		fgDue = r.cc.fg.due
@@ -1273,6 +1284,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if bgStarted && r.cc != nil {
 					r.cc.bgEver = true
+				}
+				if r.cc != nil && backgroundEvent(e.Type) && !r.sdk.endedByRewind(processOf(e)) {
+					r.cc.bgSeen = time.Now()
 				}
 				if wait.active {
 					wait.activity()

@@ -145,3 +145,15 @@ func (c *sdkCtl) endedByRewind(id string) bool {
 	defer c.mu.Unlock()
 	return c.rewound[id]
 }
+
+// processOf is the command an event is about, "" for another event.
+func processOf(e state.Event) string {
+	if !strings.HasPrefix(e.Type, "process.") {
+		return ""
+	}
+	var p struct {
+		ID string `json:"process_id"`
+	}
+	_ = e.Decode(&p)
+	return p.ID
+}
