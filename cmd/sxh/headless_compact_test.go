@@ -19,8 +19,10 @@ func TestCompactionContentText(t *testing.T) {
 	for _, c := range []history.Compaction{
 		{Summary: "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>", TranscriptPath: "/x/s.jsonl"},
 		{Summary: "<summary>\nA\n</summary>", ToolsUsed: []string{"Bash", "Read"}, Kept: true},
+		// In the middle of a turn: the sentence to resume (OWN-122).
+		{Summary: "<summary>\nA\n</summary>", Kept: true, Automatic: true, TranscriptPath: "/x/s.jsonl"},
 	} {
-		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath}.text()
+		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath, Automatic: c.Automatic}.text()
 		// The daemon's text for the model ends with the newline a
 		// request puts after a text block another block follows; the
 		// message Claude Code 2.1.351 writes does not (captured, the
@@ -28,6 +30,83 @@ func TestCompactionContentText(t *testing.T) {
 		if want := history.SummaryText(c); !c.Kept && got+"\n" != want || c.Kept && got != want {
 			t.Errorf("text:\n%q\nwant\n%q", got, want)
 		}
+	}
+}
+
+// OWN-122, COMPACT-29: an automatic compaction in the middle of a print
+// run writes Claude Code 2.1.358's lines (live, parity run autocompact):
+// the status when it starts, then either the failure with its reason,
+// or the success, the boundary and the message the model reads, whose
+// text has the sentence to resume. A summary request's usage is kept
+// out of the conversation's (the result's usage, the last response).
+func TestStreamJSONAutomaticCompaction(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
+	comp := history.Compaction{Summary: "<summary>S</summary>", Automatic: true, Kept: true, TranscriptPath: "/x/s.jsonl", ToolsUsed: []string{"Bash"}}
+	raw, _ := json.Marshal(comp)
+	// The events in the order the daemon numbers them.
+	withItem := func(e state.Event, it state.Item) state.Event {
+		e.Item = &it
+		return e
+	}
+	for _, e := range []state.Event{
+		link.Event("turn.started", map[string]any{"turn_id": "turn-1"}),
+		withItem(link.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemAssistant}),
+			state.Item{ID: "it-2", Seq: 2, SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"hi"}`)}),
+		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 140000, "output_tokens": 10, "stop_reason": "tool_use"}),
+		link.Event("session.compacting", map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "started"}),
+		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 500, "output_tokens": 7, "purpose": "compaction"}),
+		link.Event("session.compacting", map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "failed", "error_code": "summarization produced empty response"}),
+		link.Event("session.compacting", map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "started"}),
+		withItem(link.Event("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-1", "type": "compaction"}),
+			state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}),
+		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 600, "output_tokens": 8, "purpose": "compaction"}),
+		link.Event("session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "tokens_before": 150000, "tokens_after": 2000}),
+	} {
+		s.Apply(e)
+		r.ccEvent(s, e, "turn-1")
+	}
+	lines := ndjson(t, out.String())
+	var got []string
+	for _, m := range lines {
+		k := kinds([]map[string]any{m})
+		if m["subtype"] == "status" {
+			k += fmt.Sprintf(":%v:%v", m["status"], m["compact_result"])
+		}
+		got = append(got, k)
+	}
+	want := "system/init assistant system/status:compacting:<nil> system/status:<nil>:failed system/status:compacting:<nil> system/status:<nil>:success system/compact_boundary user"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("lines:\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+	if lines[3]["compact_error"] != "summarization produced empty response" || lines[2]["compact_output_chars"] != float64(0) {
+		t.Errorf("status lines: %v, %v", lines[2], lines[3])
+	}
+	meta, _ := lines[6]["compact_metadata"].(map[string]any)
+	if meta["trigger"] != "auto" || meta["pre_tokens"] != float64(150000) || meta["post_tokens"] != float64(2000) || meta["cumulative_dropped_tokens"] != float64(148000) {
+		t.Errorf("boundary: %v", meta)
+	}
+	msg, _ := lines[7]["message"].(map[string]any)
+	blocks, _ := msg["content"].([]any)
+	if len(blocks) != 1 || lines[7]["isSynthetic"] != true {
+		t.Fatalf("summary line: %v", lines[7])
+	}
+	if text, _ := blocks[0].(map[string]any)["text"].(string); text != history.SummaryText(comp) ||
+		!strings.Contains(text, "/x/s.jsonl\nContinue the conversation from where it left off") || !strings.HasSuffix(text, "may already have happened in them.") {
+		t.Errorf("summary text:\n%q\nwant\n%q", text, history.SummaryText(comp))
+	}
+	// The summary requests: not the conversation's usage, not a response.
+	if u := r.cc.compactUsage; u.Input != 1100 || u.Output != 15 || u.Requests != 2 || r.cc.compactions != 1 {
+		t.Errorf("compaction usage %+v, compactions %d", u, r.cc.compactions)
+	}
+	if r.cc.lastUsage["input_tokens"] != int64(140000) || r.cc.stopReason != "tool_use" {
+		t.Errorf("the last response's usage %v, stop reason %q", r.cc.lastUsage, r.cc.stopReason)
+	}
+	if got := usageLess(headlessUsage{InputTokens: 141100, OutputTokens: 25}, r.cc.compactUsage); got.InputTokens != 140000 || got.OutputTokens != 10 {
+		t.Errorf("usage without the summary requests: %+v", got)
 	}
 }
 

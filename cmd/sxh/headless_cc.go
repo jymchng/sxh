@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -172,6 +173,14 @@ type ccOut struct {
 	// compactingSince is when the automatic compaction in progress
 	// began (zero: none): its "compacting" status line is written.
 	compactingSince time.Time
+	// compactUsage is what the summary requests of the turn's
+	// compactions used, and compactions how many of its automatic
+	// compactions were stored: Claude Code 2.1.358's result leaves the
+	// first out of `usage` (modelUsage has it) and counts a turn for
+	// each of the second (live, parity run autocompact: kept, whole,
+	// failed, blocked).
+	compactUsage client.UsageTotals
+	compactions  int64
 	// toolReferences: the provider speaks the Anthropic API, which is
 	// sent a ToolSearch result as tool_reference blocks.
 	toolReferences bool
@@ -554,6 +563,7 @@ func (c *ccOut) newTurn(init func() any) {
 	c.toolResults, c.goalTurns, c.begun, c.chain = 0, 0, nil, nil
 	c.stopProblem, c.hookStopped, c.stopOverridden, c.hookDeferred = false, "", false, nil
 	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
+	c.compactUsage, c.compactions = client.UsageTotals{}, 0
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
@@ -1134,6 +1144,18 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Model      string `json:"model"`
 			ToolCalls  int    `json:"tool_calls"`
 			Dropped    bool   `json:"dropped"`
+			Purpose    string `json:"purpose"`
+		}
+		if e.Decode(&p) == nil && p.Purpose == "compaction" {
+			// A summary request is not a response of the conversation.
+			if turnID == "" || p.TurnID == turnID || slices.Contains(c.chain, p.TurnID) {
+				c.compactUsage.Input += p.Input
+				c.compactUsage.Output += p.Output
+				c.compactUsage.CacheRead += p.CacheRead
+				c.compactUsage.CacheWrite += p.CacheWrite
+				c.compactUsage.Requests++
+			}
+			return
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
 			if c.firstUsage == nil {
@@ -1396,6 +1418,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 		since := c.compactingSince
 		c.compactingSince = time.Time{}
+		c.compactions++
 		at := ccTime(e.At())
 		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "success",
 			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "auto-compacted", at), "written_at": at})

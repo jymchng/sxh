@@ -476,6 +476,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages, p.UserContext) {
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
+			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
 			sreq.Request = &r

@@ -264,6 +264,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// 2.1.358 writes no timing (live, parity run oddhooks/pre-defer).
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
+	if res.Terminal == "blocking_limit" {
+		// A request that was not sent (Claude Code 2.1.358, live): no
+		// errors list beside the message, no timing.
+		res.Errors = nil
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	if res.Terminal == "api_error" || res.Terminal == "conversation_ended" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
@@ -319,7 +325,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	// Claude Code counts one turn and one more per tool result, whether
 	// or not a request succeeded.
 	if r.cc != nil {
-		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns
+		res.Usage = usageLess(res.Usage, r.cc.compactUsage)
+		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns + r.cc.compactions
 		if r.sdk != nil && subtype == "error_interrupted" {
 			res.NumTurns++ // the SDK host's interrupt counts as a turn (probe3)
 		}
@@ -347,6 +354,15 @@ func turnsUsage(byTurn []client.TurnUsage, sid string, turns []string) (int64, h
 		tot.Requests += bt.Requests
 	}
 	return tot.Requests, usageOf(tot)
+}
+
+// usageLess is u without what the turn's summary requests used.
+func usageLess(u headlessUsage, less client.UsageTotals) headlessUsage {
+	u.InputTokens = max(u.InputTokens-less.Input, 0)
+	u.OutputTokens = max(u.OutputTokens-less.Output, 0)
+	u.CacheReadInputTokens = max(u.CacheReadInputTokens-less.CacheRead, 0)
+	u.CacheCreationInputTokens = max(u.CacheCreationInputTokens-less.CacheWrite, 0)
+	return u
 }
 
 // fastModeState is Claude Code's fast_mode_state of a session and its

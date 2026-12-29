@@ -75,6 +75,15 @@ var perTurnControl = map[string]bool{
 	"claude-fable-5-1": true, "claude-fable-5-2": true, "claude-mythos-5-2": true,
 }
 
+// PerTurnModel reports whether model is one of the per-turn-control
+// models, whatever the environment says about system messages. Claude
+// Code 2.1.358 sends the fallback-credit beta with a compaction's
+// summary request for these models only (live: claude-opus-5-5,
+// claude-opus-5-6 and claude-fable-5-2 with it; claude-sonnet-4-5,
+// claude-sonnet-4-6, claude-haiku-4-5, claude-opus-4-6, claude-opus-4-8
+// and claude-sonnet-5 without).
+func PerTurnModel(model string) bool { return perTurnControl[canonicalClaude(model)] }
+
 // PerTurnControl reports whether model's calls state the effort per
 // turn (Claude Code's per-turn-control beta).
 func PerTurnControl(model string, lookup func(string) (string, bool)) bool {

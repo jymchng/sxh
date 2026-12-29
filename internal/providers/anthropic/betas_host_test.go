@@ -42,6 +42,15 @@ func TestCompactionFallbackCredit(t *testing.T) {
 	if _, tail := requestBetas(providers.Request{}, f); slices.Contains(tail, betaFallbackCredit) {
 		t.Errorf("a main request sends fallback-credit: %v", tail)
 	}
+	// Not for the models before 5.5 (Claude Code 2.1.358, live, parity
+	// run autocompact and probes on seven models, OWN-122).
+	for _, m := range []string{"claude-sonnet-4-6", "claude-opus-4-8", "claude-sonnet-5", "claude-haiku-4-5"} {
+		g := f
+		g.model = m
+		if _, tail := requestBetas(providers.Request{Compaction: true}, g); slices.Contains(tail, betaFallbackCredit) {
+			t.Errorf("%s: a compaction sends fallback-credit: %v", m, tail)
+		}
+	}
 	f.anthropicHost = true
 	if _, tail := requestBetas(providers.Request{Compaction: true}, f); slices.Contains(tail, betaFallbackCredit) {
 		t.Errorf("fallback-credit sent to api.anthropic.com: %v", tail)
