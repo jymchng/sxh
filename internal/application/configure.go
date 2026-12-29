@@ -582,6 +582,13 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			changed[k], _ = settings.RedactEnv(v)
 		}
 	}
+	if _, model := changed[ConfigModel]; model && sess.Config[ConfigPermissionMode] == string(permissions.ModeAuto) && s.autoStartNotForModel(ctx, sess) {
+		// The new model has no auto mode: the session goes on in manual
+		// mode (Claude Code 2.1.358, live: --model claude-haiku-4-5
+		// starts in manual mode).
+		sess.Config[ConfigPermissionMode] = string(permissions.ModeDefault)
+		changed[ConfigPermissionMode] = string(permissions.ModeDefault)
+	}
 	if mode, ok := changed[ConfigPermissionMode].(string); ok && sess.Config[ConfigTeammate] != "" && c.by != teams.LeadName {
 		// A teammate's mode a person (or the teammate) changes becomes
 		// its own mode; the mode in force may be its lead's

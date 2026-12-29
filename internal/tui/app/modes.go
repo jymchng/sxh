@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -89,6 +90,10 @@ func (m *Model) autoRefused() bool {
 	return v
 }
 
+// autoNotForModel is the daemon's (and Claude Code's) word for a model
+// without auto mode (application.AutoNotForModel).
+const autoNotForModel = "auto mode unavailable for this model"
+
 const extModeTarget = "ui.mode_target"
 
 // codeInvalidParams is JSON-RPC's invalid params (an unknown mode).
@@ -159,6 +164,17 @@ func init() {
 			}
 			if t, _ := m.s.Ext(extModeTarget).(string); t == r.target {
 				m.s.SetExt(extModeTarget, "")
+			}
+			if r.target == ModeAuto && daemonlink.IsCode(r.err, daemonlink.CodeDenied) && strings.Contains(r.err.Error(), autoNotForModel) {
+				// The session's model has no auto mode: Claude Code
+				// 2.1.358 says so each time the cycle passes it (live,
+				// --model claude-haiku-4-5), and offers it again after
+				// a change of model.
+				m.toasts.Show(autoNotForModel, m.now, 4*time.Second)
+				if r.cycle {
+					return m.requestMode(ModeDefault, true)
+				}
+				return nil
 			}
 			if r.target == ModeAuto && daemonlink.IsCode(r.err, daemonlink.CodeDenied) {
 				m.s.SetExt(extAutoRefused, true)

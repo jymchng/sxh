@@ -516,8 +516,8 @@ func TestUnknownModelWarning(t *testing.T) {
 			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova", "assumed_context_window": 1000000},
 		})
 	}, "model_switch")
-	want := `Model "gpt-9-nova" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs`
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	want := `Model "gpt-9-nova" isn't recognized · context assumed to be 1m tokens · update sxh, or see https://code.claude.com/docs/en/model-config`
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 30})
 	f.mustContain(want)
 	f.command("/model")
 	f.mustContain("gpt-9-nova ✔", "Custom model")
@@ -897,6 +897,21 @@ func TestModelNoticeRow(t *testing.T) {
 	}
 	if got := modelNoticeRow(l, "gw", "claude-3-5-haiku-20241022", now); got != "" {
 		t.Errorf("another kind of provider: %q", got)
+	}
+	// The second notice, above the prompt: only for a model retired
+	// already (OWN-122; live, parity runs oddcli2/model-retired-tui and
+	// model-soon-tui).
+	for m, want := range map[string]string{
+		"claude-3-5-haiku-20241022": "⚠ Claude 3.5 Haiku was retired on February 19, 2026. Consider switching to a newer model.",
+		"claude-opus-4-5":           "",
+		"claude-opus-5-6":           "",
+	} {
+		if got := retiredModelNote(l, "anthropic", m, now); got != want {
+			t.Errorf("second notice of %s: %q", m, got)
+		}
+	}
+	if got := retiredModelNote(l, "gw", "claude-3-5-haiku-20241022", now); got != "" {
+		t.Errorf("second notice on another kind of provider: %q", got)
 	}
 	l.Session.Configured = "claude-opus-4-1"
 	if got := modelNoticeRow(l, "anthropic", "claude-opus-5-6", now); got != "Claude Opus 4.1 now runs as the latest Opus · /model to change" {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -24,6 +25,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -465,6 +467,9 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 	if c.Permissions.DisableAutoMode {
 		as.Disabled, as.Source = true, "the daemon configuration (permissions.disable_auto_mode)"
 	}
+	if !as.Disabled && m.s.autoStartNotForModel(ctx, sess) {
+		as.Disabled, as.Source = true, AutoSourceModel
+	}
 	planSetting, defMode := c.AutoMode.PlanUsesAuto(), c.Permissions.DefaultMode
 	if sm := m.s.settingsMod(); sm != nil {
 		snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
@@ -523,11 +528,39 @@ func (m *AutoModeModule) validateMode(ctx context.Context, c ConfigCheck) error 
 	if c.Value != string(permissions.ModeAuto) || c.Session == nil {
 		return nil
 	}
-	if ok, source := m.s.AutoModeAvailable(ctx, c.Session); !ok {
+	// The model the same call sets is the one that counts.
+	sess := c.Session
+	if _, model := c.Pending[ConfigModel]; model {
+		cp := *sess
+		cp.Config = make(map[string]string, len(sess.Config)+2)
+		for k, v := range sess.Config {
+			cp.Config[k] = v
+		}
+		for _, k := range []string{ConfigModel, ConfigProvider} {
+			if v, ok := c.Pending[k]; ok {
+				cp.Config[k] = v
+			}
+		}
+		sess = &cp
+	}
+	if ok, source := m.s.AutoModeAvailable(ctx, sess); !ok {
+		if source == AutoSourceModel {
+			return NewCodedError(codeDenied, "denied", AutoNotForModel)
+		}
 		return NewCodedError(codeDenied, "denied", "auto mode is disabled by "+source)
 	}
 	return nil
 }
+
+// AutoSourceModel is what turns auto mode off for a session whose model
+// has none (autoStartNotForModel); AutoNotForModel is Claude Code's
+// word for it (2.1.358, live: Shift+Tab past auto mode with --model
+// claude-haiku-4-5 shows it; --permission-mode auto then starts in
+// manual mode without a word, under -p too).
+const (
+	AutoSourceModel = "the session's model"
+	AutoNotForModel = "auto mode unavailable for this model"
+)
 
 // MetaAutoDefaultNudge marks, in a session's metadata, an interactive
 // session that the user's settings started in another mode than auto:
@@ -569,6 +602,11 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 	if !s.autoStartPossible(sess) {
 		return "", ""
 	}
+	// A Claude model older than Opus 4.6 starts in manual mode, with no
+	// question: Claude Code 2.1.358 has no auto mode for it (live).
+	if s.autoStartNotForModel(ctx, sess) {
+		return "", ""
+	}
 	snap := s.startSettings(ctx, sess)
 	if snap == nil {
 		return string(permissions.ModeAuto), ""
@@ -594,6 +632,43 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 		return "", ""
 	}
 	return string(permissions.ModeAuto), ""
+}
+
+// autoStartNotForModel reports a session whose model has no auto mode
+// in Claude Code: on a provider that speaks the Anthropic API, a
+// Claude model older than Opus 4.6 (2.1.358, live, terminal start with
+// --model: manual mode for claude-3-5-haiku-20241022,
+// claude-3-7-sonnet-20250219, claude-sonnet-4-20250514,
+// claude-sonnet-4-5, claude-haiku-4-5 and claude-opus-4-5; auto mode for
+// claude-opus-4-6, claude-sonnet-4-6, claude-opus-4-7, claude-opus-5-6,
+// a model nobody knows, and claude-opus-4-1, which runs as the latest
+// Opus). Auto mode is then unavailable for the session
+// (AutoSourceModel): it is not started in, cannot be chosen, and a
+// session in it that changes to such a model goes on in manual mode.
+func (s *Services) autoStartNotForModel(ctx context.Context, sess *session.Session) bool {
+	if s.cfg == nil || sess.ParentSessionID != "" {
+		return false // seen for a main session only
+	}
+	provider, model := s.ModelSelection(sess)
+	pc, ok := s.cfg.Providers.Registry[provider]
+	if !ok || pc.Type != "anthropic" || !autoStartNotFor(model) {
+		return false
+	}
+	if _, replaced := claudemodel.LegacyRemap(model); replaced {
+		// Runs as the latest Opus, unless the switch keeps it.
+		v, _ := netx.LookupFor(ctx)(providers.EnvKeepLegacyModel)
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+// autoStartNotFor is autoStartNotForModel's rule for a model id.
+func autoStartNotFor(model string) bool {
+	return strings.Contains(strings.ToLower(model), "claude-") && providers.PredatesAdaptive(model)
 }
 
 // AutoModeRules returns the classifier rules of a session: for each
