@@ -716,7 +716,13 @@ func (m *Model) gapBeforeOf(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
-	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && (hookRanRow(m.blocks[i].item) || attachedRow(m.blocks[i].item) || bareCall(m.blocks[i].item, m.lines(i)))) {
+	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && (hookRanRow(m.blocks[i].item) || attachedRow(m.blocks[i].item) || commandOutputRow(m.blocks[i].item) || bareCall(m.blocks[i].item, m.lines(i)))) {
+		return 0
+	}
+	if b := &m.blocks[i]; b.kind == blockGroup && len(b.members) == 1 && b.members[0].kind == blockItem && bareCall(b.members[0].item, m.lines(i)) {
+		// A search or read the session has no tool for, alone in its
+		// group (the detailed view): its error hangs under the prompt
+		// too (Claude Code 2.1.358, live: Grep, ctrl+o).
 		return 0
 	}
 	for j := i - 1; j >= 0; j-- {

@@ -35,6 +35,9 @@ type LoadedSkill struct {
 	Source string
 	// AllowedTools are the skill's allowed-tools.
 	AllowedTools int
+	// Command says the name is a custom command's (a file of a
+	// commands folder), which Claude Code shows with its slash.
+	Command bool
 }
 
 // data describes the loaded skill for clients.
@@ -42,6 +45,9 @@ func (sk LoadedSkill) data() map[string]any {
 	d := map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path}
 	if sk.AllowedTools > 0 {
 		d["skill_tools"] = sk.AllowedTools
+	}
+	if sk.Command {
+		d["skill_command"] = true
 	}
 	return d
 }

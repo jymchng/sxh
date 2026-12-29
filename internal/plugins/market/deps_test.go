@@ -217,3 +217,41 @@ func TestDependencyGitTags(t *testing.T) {
 		t.Fatalf("secrets-vault version = %s", v)
 	}
 }
+
+// Enabling a plugin does not turn on, or write beside, a dependency
+// that another scope turns off: Claude Code 2.1.358 refuses with the
+// scope's name (live, capture cc-2.1.358/extensions-cli, pl3); at that
+// very scope the dependency is turned on with the plugin.
+func TestEnableWithDependencyOffAtAnotherScope(t *testing.T) {
+	m, _ := depFixture(t, "2.1.4")
+	if _, err := m.Install(context.Background(), "deploy-kit", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Toggle("deploy-kit", "", false); err != nil {
+		t.Fatal(err)
+	}
+	// The project turns the dependency's dependency off.
+	if err := m.Settings.SetEntry(ScopeProject, KeyEnabledPlugins, "secrets-vault@mk", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.Toggle("deploy-kit", "", true)
+	wantErr(t, err, `deploy-kit depends on secrets-vault@mk (project scope), which is disabled there. Enable it at that scope, or use --scope project to write where the override lives.`)
+	if m.Enabled("deploy-kit@mk") || m.Enabled("secrets-vault@mk") {
+		t.Fatal("the refused plugin or its dependency is on")
+	}
+	// The other way round: the user's own "off" is not overridden from
+	// the project's settings.
+	if err := m.Settings.SetEntry(ScopeProject, KeyEnabledPlugins, "secrets-vault@mk", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Settings.SetEntry(ScopeUser, KeyEnabledPlugins, "audit-logger@mk", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Toggle("deploy-kit", "project", true)
+	wantErr(t, err, `deploy-kit depends on audit-logger@mk (user scope), which is disabled there. Enable it at that scope, or use --scope user to write where the override lives.`)
+	// At the scope that holds the "off", the dependency comes with it.
+	tg, err := m.Toggle("deploy-kit", "user", true)
+	if err != nil || strings.Join(tg.Also, ",") != "audit-logger@mk" || !m.Enabled("deploy-kit@mk") || !m.Enabled("audit-logger@mk") {
+		t.Fatalf("toggle = %+v, %v", tg, err)
+	}
+}

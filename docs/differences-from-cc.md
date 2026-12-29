@@ -371,7 +371,29 @@ commit stamp counts as a development build and never updates itself
   command whose frontmatter is not YAML is read as having none, as in
   Claude Code 2.1.358, but sxh keeps `disable-model-invocation: true`
   and `disallowed-tools` as far as they can be read: a typing error on
-  another line does not lift them (`restrictionsOf`).
+  another line does not lift them (`restrictionsOf`). The same holds
+  for the other keys that narrow and for the other files with a
+  frontmatter (2026-12-29):
+  - a skill keeps `user-invocable: false`, `paths` and `context: fork`
+    with its `agent`; a `disallowed-tools` list left open
+    (`[Bash, Write`) still names its tools; a skill's hooks are read
+    from their own lines. A skill of an MCP server whose frontmatter
+    is not YAML is refused (its name no longer matches the server's);
+  - a plugin's agent whose frontmatter does not parse is loaded as in
+    Claude Code (the file's name, the text as its prompt) but keeps
+    `tools`, `disallowedTools`, `permissionMode`, `isolation`,
+    `maxTurns` and its hooks, read from their own lines
+    (`brokenRestrictions` in internal/agents/definition.go); when
+    those lines cannot be read either, the agent is refused. A user's
+    or a project's agent with such a frontmatter is not loaded at
+    all. A list left open and a quote left open around
+    `permissionMode` still say what they said;
+  - an instruction rule keeps its `paths` beside a malformed line,
+    with a list item written without its space (`-src/**`) and in a
+    frontmatter that is never closed: it does not come to apply
+    everywhere (`ruleFile` in internal/instructions);
+  - an output style's frontmatter holds nothing that narrows (name,
+    description, `keep-coding-instructions`).
 - **Root and bypass permissions** (owner decision, 2026-12-08). As in
   Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
   bypassPermissions mode) run as root exits with code 1 and Claude
@@ -1626,6 +1648,20 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- the end of a streamable-HTTP MCP session: sxh sends one `DELETE`
+  with the session id when it closes the client, the protocol's own
+  way to end a session; Claude Code 2.1.358 sends none (live, case
+  mc11; knowledge/08, "SSE and WebSocket servers on localhost"; kept,
+  2026-12-29);
+- `mcp add-json "" '{…}'` is refused by sxh's name rule; Claude Code
+  2.1.358 adds a server with an empty name (live, mcp2), which no
+  command can then show or remove by name (kept, 2026-12-29);
+- `plugin enable` of a plugin whose dependency is turned off at another
+  scope is refused in both directions (Claude Code was seen refusing
+  when the project's settings hold the "off" and the call writes the
+  user's; sxh also refuses when the user's settings hold it and the
+  call writes the project's): an "off" somebody wrote is not written
+  over from elsewhere (knowledge/07, `plugin` on the command line);
 - a skill whose frontmatter `name` holds a tab or another control
   character, a hidden format character (a bidi mark, a zero-width
   space) or an angle bracket is refused with a line that names it.

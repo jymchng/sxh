@@ -899,6 +899,31 @@ func (m *Market) enableDeps(id, scope string, seen map[string]bool) ([]string, e
 	return also, nil
 }
 
+// depOffElsewhere finds a dependency of id (transitively) that the
+// settings of a scope other than scope turn off, and that scope.
+func (m *Market) depOffElsewhere(id, scope string, seen map[string]bool) (dep, at string) {
+	_, mk := SplitID(id)
+	for _, d := range m.depsOfInstalled(id) {
+		did := d.ID(mk)
+		if seen[did] {
+			continue
+		}
+		seen[did] = true
+		for _, sc := range []string{ScopeManaged, ScopeLocal, ScopeProject, ScopeUser} {
+			if v, set := m.enabledIn(sc, did); set {
+				if !v && sc != scope {
+					return did, sc
+				}
+				break
+			}
+		}
+		if dep, at = m.depOffElsewhere(did, scope, seen); dep != "" {
+			return dep, at
+		}
+	}
+	return "", ""
+}
+
 // depsOfInstalled reads the dependencies of an installed plugin.
 func (m *Market) depsOfInstalled(id string) []plugins.Dependency {
 	installed, err := m.Installed()
@@ -1015,6 +1040,13 @@ func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used st
 	if checkDeps && on {
 		if missing := m.missingDeps(id, map[string]bool{id: true}); len(missing) > 0 {
 			return id, scope, fmt.Errorf("Dependency %q is not installed. Install it first: sxh plugin install %s", missing[0], missing[0])
+		}
+		// A dependency that another scope turns off stays off: Claude
+		// Code 2.1.358 refuses (live, capture extensions-cli, pl3), and
+		// sxh never writes over, or beside, an "off" somebody set
+		// elsewhere.
+		if did, at := m.depOffElsewhere(id, scope, map[string]bool{id: true}); did != "" {
+			return id, scope, fmt.Errorf("%s depends on %s (%s scope), which is disabled there. Enable it at that scope, or use --scope %s to write where the override lives.", name, did, at, at)
 		}
 	}
 	if checkDeps && !on {

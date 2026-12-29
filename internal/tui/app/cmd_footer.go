@@ -56,6 +56,9 @@ type footState struct {
 	focus *hub.Focus // nil: the composer has the focus
 	// cleared are the finished panel rows the user removed with x.
 	cleared map[string]bool
+	// wfSeen are the workflows this client saw running: their rows stay
+	// in the panel when they end.
+	wfSeen map[string]bool
 	// Idle teammates (hub/panel_idle.go): hidden are the ones whose
 	// rows left the panel, expanded shows the folded ones (Enter on
 	// `N idle agents`, until Esc or the focus leaves the panel), and
@@ -163,7 +166,24 @@ func init() {
 		if !m.panelShown() {
 			return ""
 		}
-		return strconv.Itoa(len(m.panelRows()))
+		// A finished workflow's row is reached with ↓ but has no
+		// `↓ to manage` of its own (Claude Code 2.1.358, live).
+		n := 0
+		for _, a := range m.panelRows() {
+			if !hub.IsWorkflowRow(a) || a.Live() {
+				n++
+			}
+		}
+		return strconv.Itoa(n)
+	})
+	RegisterStatusValue(hub.ValPanelResume, func(m *Model) string {
+		if !m.panelShown() {
+			return ""
+		}
+		if rows := m.panelRows(); len(rows) == 1 && !hub.IsFold(rows[0]) && rows[0].Status == state.AgentCancelled {
+			return "1"
+		}
+		return ""
 	})
 	RegisterStatusValue(hub.ValPill, func(m *Model) string { return m.pillText() })
 	RegisterStatusValue(hub.ValPanelHint, func(m *Model) string {
@@ -286,13 +306,13 @@ func (m *Model) panelRows() []*state.Subagent {
 // panelAgents are the agents the panel lists (panelRows without the
 // fold row).
 func (m *Model) panelAgents() []*state.Subagent {
-	rows := m.panelRows()
-	for i, a := range rows {
-		if hub.IsFold(a) {
-			return append(rows[:i:i], rows[i+1:]...)
+	var out []*state.Subagent
+	for _, a := range m.panelRows() {
+		if !hub.IsFold(a) && !hub.IsWorkflowRow(a) {
+			out = append(out, a)
 		}
 	}
-	return rows
+	return out
 }
 
 // foldable counts the panel's idle teammates that may fold.
@@ -379,6 +399,8 @@ func (m *Model) panelTreeAll() ([]*state.Subagent, hub.PanelTree) {
 		for _, a := range list {
 			switch {
 			case onPath[a.ChildID]:
+			case a.Type == hub.WorkflowAgentType:
+				continue // its workflow has the row
 			case hidden.Hidden(a):
 				continue
 			case cleared[a.ChildID] && !a.Live():
@@ -394,7 +416,7 @@ func (m *Model) panelTreeAll() ([]*state.Subagent, hub.PanelTree) {
 	}
 	top := filter(hub.PanelRowsAt(ps, keep, m.now))
 	if len(path) == 0 {
-		return top, nil
+		return append(top, m.workflowRows(ps)...), nil
 	}
 	kids := func(id string) []*state.Subagent {
 		list := ps.Agents().Below(id)
@@ -404,6 +426,31 @@ func (m *Model) panelTreeAll() ([]*state.Subagent, hub.PanelTree) {
 		return filter(list)
 	}
 	return hub.PanelTreeRows(top, path, kids, m.now)
+}
+
+// workflowRows are the panel rows of the session's workflows: the
+// running ones, and the finished ones this client saw running until
+// their panel was opened from the row or x cleared them (Claude Code
+// 2.1.358, live).
+func (m *Model) workflowRows(ps *state.Session) []*state.Subagent {
+	st := foot(m)
+	var out []*state.Subagent
+	runs := ps.Workflows()
+	for i := len(runs) - 1; i >= 0; i-- { // oldest first
+		w := runs[i]
+		row := hub.WorkflowRow(w)
+		switch {
+		case w.Running():
+			if st.wfSeen == nil {
+				st.wfSeen = map[string]bool{}
+			}
+			st.wfSeen[w.TaskID] = true
+		case !st.wfSeen[w.TaskID] || st.cleared[row.ChildID]:
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // mergeAgents is tree, with the records of live that are also there
@@ -617,6 +664,9 @@ func (m *Model) focusFooter() bool {
 	// pill, in main and in a child's view (live captures run2-01,
 	// run3-01, run2-19).
 	foot(m).focus = &hub.Focus{Pill: pills[0], Row: 0}
+	if pills[0] == hub.PillAgents && hub.OnlyWorkflowRows(m.panelRows(), m.viewing()) {
+		foot(m).focus.Row = 1 // no `main` row above workflow rows alone
+	}
 	m.dlg.Push(&footerFocus{m: m})
 	return true
 }
@@ -628,6 +678,15 @@ func (m *Model) unfocusFooter() {
 	st.focus, st.expanded = nil, false
 	st.selID, st.selRow = "", 0
 	m.dlg.Remove(footerFocusID)
+}
+
+// clearPanelRow takes a finished row out of the panel.
+func (m *Model) clearPanelRow(id string) {
+	st := foot(m)
+	if st.cleared == nil {
+		st.cleared = map[string]bool{}
+	}
+	st.cleared[id] = true
 }
 
 const footerFocusID = "footer-focus"
@@ -723,8 +782,9 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 		// one (the panel is reached with ↓), so the keys stay here.
 		return true, nil
 	case "up":
+		noMain := hub.OnlyWorkflowRows(rows, m.viewing())
 		switch {
-		case f.Pill == hub.PillAgents && f.Row > 0:
+		case f.Pill == hub.PillAgents && f.Row > 1, f.Pill == hub.PillAgents && f.Row > 0 && !noMain:
 			f.Row--
 		case f.Pill == hub.PillAgents && has(hub.PillTasks):
 			f.Pill, f.Row = hub.PillTasks, 0
@@ -737,6 +797,9 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 		switch {
 		case f.Pill == hub.PillTasks && has(hub.PillAgents):
 			f.Pill, f.Row = hub.PillAgents, 0
+			if hub.OnlyWorkflowRows(rows, m.viewing()) {
+				f.Row = 1 // no `main` row above workflow rows alone
+			}
 		case f.Pill == hub.PillTasks:
 			// Nothing under the pill: ↓ opens the tasks pane (Claude
 			// Code).
@@ -767,6 +830,15 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			// where it is, on the first of them.
 			foot(m).expanded = true
 			return true, nil
+		case f.Row > 0 && f.Row <= len(rows) && hub.IsWorkflowRow(rows[f.Row-1]):
+			// A workflow's row opens its panel; a finished one leaves
+			// the list with that.
+			a := rows[f.Row-1]
+			if !a.Live() {
+				m.clearPanelRow(a.ChildID)
+			}
+			m.unfocusFooter()
+			return true, tea.Batch(seedWorkflows(m), m.Push(dialogs.NewWorkflowsOn(hub.WorkflowRowTask(a))))
 		case f.Row > 0 && f.Row <= len(rows):
 			id := rows[f.Row-1].ChildID
 			if id == m.viewing() {
@@ -787,6 +859,16 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			}
 			if a.ChildID == m.viewing() {
 				break // the viewed row: x is text for the composer (Claude Code)
+			}
+			if hub.IsWorkflowRow(a) {
+				if a.Live() {
+					return true, func() tea.Msg { return dialogs.WorkflowStopIntent{TaskID: hub.WorkflowRowTask(a)} }
+				}
+				m.clearPanelRow(a.ChildID)
+				if f.Row--; f.Row == 0 && len(rows) == 1 {
+					m.unfocusFooter()
+				}
+				return true, nil
 			}
 			if !a.Live() && !hub.TeamIdle(a) {
 				// An idle teammate is on the team: x stops it below.

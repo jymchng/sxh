@@ -626,6 +626,29 @@ func (c *cli) list(args []string) int {
 					details = append(details, d)
 				}
 				row = append(row, jsonField{"errors", msgs}, jsonField{"errorDetails", details})
+			} else if p.Enabled {
+				// A plugin that loads in part, and what was ignored
+				// (2.1.358, live).
+				les, notes := plugins.LoadIssues(p.ReadFrom)
+				for _, group := range []struct {
+					key, details string
+					list         []plugins.ListIssue
+				}{{"errors", "errorDetails", les}, {"notes", "noteDetails", notes}} {
+					if len(group.list) == 0 {
+						continue
+					}
+					var msgs []string
+					var details []obj
+					for _, e := range group.list {
+						msgs = append(msgs, e.Message)
+						d := obj{{"type", e.Type}, {"plugin", p.Name}}
+						if e.Path != "" {
+							d = append(d, jsonField{"path", e.Path})
+						}
+						details = append(details, d)
+					}
+					row = append(row, jsonField{group.key, msgs}, jsonField{group.details, details})
+				}
 			}
 			row = append(row, listServers(p.ReadFrom)...)
 			if measure && (measureID == "" || measureID == p.ID) {
@@ -710,9 +733,23 @@ func (c *cli) list(args []string) int {
 			if len(errs) > 0 {
 				st = failMark + " failed to load"
 			}
+			// One that loads in part (2.1.358, live: a hooks file that
+			// is not JSON), and what was ignored (a malformed author).
+			var les, notes []plugins.ListIssue
+			if len(errs) == 0 && p.Enabled {
+				if les, notes = plugins.LoadIssues(p.ReadFrom); len(les) > 0 {
+					st = "⚠ partly loaded"
+				}
+			}
 			fmt.Fprintf(c.out, "    Scope: %s\n    Status: %s\n", p.Scope, st)
 			for _, e := range errs {
 				fmt.Fprintf(c.out, "    Error: %s\n", e.Message)
+			}
+			for _, e := range les {
+				fmt.Fprintf(c.out, "    Error: %s\n", e.Message)
+			}
+			for _, n := range notes {
+				fmt.Fprintf(c.out, "    Note: %s\n", n.Message)
 			}
 			fmt.Fprintln(c.out)
 		}

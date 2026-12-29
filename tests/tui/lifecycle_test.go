@@ -245,7 +245,7 @@ func TestResizeMidStream(t *testing.T) {
 		term.Resize(sz.cols, sz.rows)
 		// The layout follows: the composer is on the last rows of the new
 		// size and the footer below it says esc to interrupt. While text
-		// streams there is no spinner row (Claude Code 2.1.339 hides it).
+		// streams the spinner row stays (Claude Code 2.1.358, live).
 		s := term.WaitFor(func(s harness.Screen) bool {
 			prompt, hint := s.LastRow(promptGlyph), s.LastRow(hintInterrupt)
 			return s.Cols == sz.cols && s.Rows == sz.rows && prompt >= s.Rows-4 && hint > prompt

@@ -49,6 +49,10 @@ func (m *Model) PromptHistory(s Scope) (entries []HistoryEntry, failed bool) {
 	return entries, m.history.Failed()
 }
 
+// ForgetLastPrompt takes the newest prompt out of this run's history
+// when it is text (History.ForgetLast).
+func (m *Model) ForgetLastPrompt(text string) bool { return m.history.ForgetLast(text) }
+
 // historyKey identifies a prompt for deduplication: its text as typed
 // and its pasted texts (Claude Code keys on display + pastedContents).
 func historyKey(e HistoryEntry) string {

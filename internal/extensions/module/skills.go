@@ -645,6 +645,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
 	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk), AllowedTools: len(sk.AllowedTools)}
+	out.Command = strings.HasSuffix(sk.Path, ".md") && filepath.Base(sk.Path) != "SKILL.md"
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
@@ -1045,6 +1046,23 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 	out := make(map[string]string, len(snap.skills))
 	for _, s := range snap.skills {
 		out[s.Name] = string(s.Scope)
+	}
+	return out
+}
+
+// skillWrittenNames gives, for the session's skills whose frontmatter
+// names them otherwise than their folder, that name.
+func (m *Module) skillWrittenNames(ctx context.Context, sessionID string) map[string]string {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil
+	}
+	out := map[string]string{}
+	for _, s := range snap.skills {
+		// (a bundled skill's aliases are other commands, not its name)
+		if len(s.Aliases) > 0 && !s.Bundled() && strings.HasSuffix(s.Path, "SKILL.md") {
+			out[s.Name] = s.Aliases[0]
+		}
 	}
 	return out
 }

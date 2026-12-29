@@ -431,7 +431,11 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		// the child (PERM-18). The sandbox's question about a host only
 		// refuses the connection: the command and the turn go on (Claude
 		// Code resolves the host's requests and interrupts nothing).
-		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user",
+		// Esc refuses without words, as "No" does: a note would reach
+		// the model as "the user said: …" (Claude Code 2.1.358, live:
+		// the refusal's text, then "[Request interrupted by user for
+		// tool use]").
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID,
 			CancelTurn: !p.Foreign() && ap.Tool != sandboxNetworkTool}, "", nil)
 	case SelectChosen:
 		return true, p.choose(ap)
@@ -739,6 +743,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 		if sp.kind == "diff" && sp.path != "" && !sp.noBox && !p.compact {
 			// An empty row under the file's path (Claude Code 2.1.358,
 			// live: Write and Edit prompts on 28 rows or more).
+			head = append(head, "")
+		}
+		if sp.plainLines && !p.compact {
+			// And under the host a fetch reads (2.1.358, live: the
+			// row is there at 120x40 and 200x50, not at 80x24 or
+			// 60x20).
 			head = append(head, "")
 		}
 	}

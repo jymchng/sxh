@@ -42,3 +42,45 @@ func TestToolResultItemCarriesAgentTotals(t *testing.T) {
 		t.Errorf("other data is not copied: %s", it.Content)
 	}
 }
+
+// A Workflow call's result names the size guideline the run started
+// under, for the row `· medium size (/config)` (Claude Code 2.1.358).
+func TestToolResultItemCarriesWorkflowSize(t *testing.T) {
+	res := tools.Result{Output: "Workflow launched", Data: map[string]any{"task_id": "w1", "size_guideline": "medium", "size_default": true}}
+	it, err := toolResultItem(TurnRequest{SessionID: "ses_1", TurnID: "turn_1"}, "c1", res.Output, res, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if json.Unmarshal(it.Content, &c) != nil || c["size_guideline"] != "medium" || c["size_default"] != true {
+		t.Errorf("content: %s", it.Content)
+	}
+}
+
+// The cron tools' results carry what their rows are drawn from
+// (Claude Code 2.1.358, live: `⎿  Scheduled 06d1886f (* * * * *, next
+// run 2:07 AM)`); other tools' data stays out.
+func TestToolResultItemCarriesCronRows(t *testing.T) {
+	content := func(data map[string]any) map[string]any {
+		it, err := toolResultItem(TurnRequest{SessionID: "ses_1", TurnID: "turn_1"}, "c1", "out", tools.Result{Output: "out", Data: data}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c map[string]any
+		if err := json.Unmarshal(it.Content, &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	d, _ := content(map[string]any{"id": "ab12", "cron": "* * * * *", "human_schedule": "* * * * *", "recurring": false, "durable": false, "next_run_at": "2026-12-29T02:07:00Z", "maxAgeMs": 5})["data"].(map[string]any)
+	if d["id"] != "ab12" || d["human_schedule"] != "* * * * *" || d["next_run_at"] != "2026-12-29T02:07:00Z" || d["maxAgeMs"] != nil {
+		t.Errorf("CronCreate: %v", d)
+	}
+	d, _ = content(map[string]any{"jobs": []any{map[string]any{"id": "ab12"}}})["data"].(map[string]any)
+	if jobs, _ := d["jobs"].([]any); len(jobs) != 1 {
+		t.Errorf("CronList: %v", d)
+	}
+	if c := content(map[string]any{"id": "ab12", "secret": "x"}); c["data"] != nil {
+		t.Errorf("other data copied: %v", c)
+	}
+}

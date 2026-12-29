@@ -2,6 +2,7 @@ package extmodule_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -91,5 +92,45 @@ func TestLiveReloadListsChangedLinesAndSuggests(t *testing.T) {
 		if !strings.Contains(txt, w) {
 			t.Fatalf("lacks %q:\n%s", w, txt)
 		}
+	}
+}
+
+// A Skill call that loads a custom command says so in its result
+// (`skill_command`), a skill's does not: Claude Code 2.1.358 shows the
+// first as `Skill(/latecmd)` (live, case sk12).
+func TestSkillResultMarksACommand(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/utwo/SKILL.md": "---\ndescription: User two\n---\nUTWO\n",
+		"~/commands/latecmd.md":  "---\ndescription: A command\n---\nLATE\n",
+	}, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "calls", Match: "^calls$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{skillCall("k1", "latecmd", ""), skillCall("k2", "utwo", "")}},
+		{Text: []string{"done"}},
+	}}}})
+	if tr := e.run(e.c, sid, "calls"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	items, err := e.c.ConversationHistory(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]bool{}
+	seen := 0
+	for _, it := range items {
+		var c struct {
+			CallID  string `json:"call_id"`
+			Output  any    `json:"output"`
+			Command bool   `json:"skill_command"`
+		}
+		if it.Type != "tool_result" || json.Unmarshal(it.Content, &c) != nil {
+			continue
+		}
+		seen++
+		marked[c.CallID] = c.Command
+	}
+	if seen != 2 || !marked["k1"] || marked["k2"] {
+		t.Fatalf("results %d, marks %v", seen, marked)
 	}
 }

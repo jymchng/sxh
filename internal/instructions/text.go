@@ -48,6 +48,14 @@ func ParseFrontmatter(doc string) (map[string][]string, string) {
 		}
 		k, v, found := strings.Cut(trimmed, ":")
 		if !found {
+			// A list item written without its space ("-src/**") is
+			// still an item: a rule's `paths` are not lost, and the
+			// rule made to apply everywhere, for a missing space.
+			if key != "" && strings.HasPrefix(trimmed, "-") {
+				if v := unquote(strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))); v != "" {
+					meta[key] = append(meta[key], v)
+				}
+			}
 			continue
 		}
 		key = strings.ToLower(strings.TrimSpace(k))

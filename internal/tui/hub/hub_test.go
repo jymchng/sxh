@@ -404,7 +404,7 @@ func TestRowsScheduleAndGoal(t *testing.T) {
 	f.ev("goal.evaluated", map[string]any{"turn_id": "t2", "met": false, "reason": "2 tests fail"}, nil, nil)
 	f.turn("t2", map[string]string{"source": "system", "trigger": "goal_continue"}, state.TurnCompleted)
 	out := f.render(100, false)
-	for _, want := range []string{"✻ Running scheduled task (", "◯ Goal not yet met… continuing"} {
+	for _, want := range []string{"∷ Running scheduled task (", "◯ Goal not yet met… continuing"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -627,7 +627,9 @@ func TestPanelWaitingOnShell(t *testing.T) {
 		t.Fatalf("waiting row:\n%s", out)
 	}
 	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Reading log"}, nil, nil)
-	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "Reading log") {
+	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "◯ Explore  Build ") || strings.Contains(out, "Reading log") {
+		// Claude Code 2.1.358 (live): the row names the agent's
+		// description while it works, not what it does at the moment.
 		t.Fatalf("after progress:\n%s", out)
 	}
 }

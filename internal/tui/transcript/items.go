@@ -634,6 +634,22 @@ func attachedRow(it *state.Item) bool {
 	return json.Unmarshal(it.Content, &lv) == nil && lv.Level == LevelAttached
 }
 
+// commandOutputRow reports the output a built-in command sent to the
+// model as its prompt (`/plan <description>`: a context item of source
+// "command" holding <local-command-stdout>). Claude Code 2.1.358 draws
+// it right under the command's line (live, captures
+// cc-2.1.358/slash-5/plan-description.txt).
+func commandOutputRow(it *state.Item) bool {
+	if it == nil || it.Type != "context" {
+		return false
+	}
+	var v struct {
+		Source string `json:"source"`
+		Text   string `json:"text"`
+	}
+	return json.Unmarshal(it.Content, &v) == nil && v.Source == "command" && strings.HasPrefix(v.Text, "<local-command-stdout>")
+}
+
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
@@ -1085,7 +1101,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			return nil
 		}
 		last := isLastTurn(s, t)
-		if last && s != nil && s.Agents().RunningBackground() > 0 {
+		if last && s != nil && s.Agents().RunningBackground()+s.RunningWorkflows() > 0 {
 			// The app's live area reads "Waiting for N background agents
 			// to finish" instead (REND-13).
 			return nil
@@ -1095,10 +1111,23 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// the session leads a team.
 			return nil
 		}
-		if n := bgAtTurnEnd(s, t); n > 0 {
+		if n := bgAtTurnEnd(s, t); n > 0 && !c.O.Detailed {
 			// Claude Code 2.1.339 keeps the row it drew when the turn
-			// ended with background agents running.
-			txt := g.Summary + " Waiting for " + plural(n, "background agent") + " to finish"
+			// ended with background agents running. Its detailed view
+			// has the turn's time there instead (2.1.358, live, ctrl+o:
+			// `✻ Baked for 0s · done 1:33 AM`).
+			// A workflow counts beside the agents (2.1.358, live:
+			// `Waiting for 1 background agent and 1 dynamic workflow to
+			// finish`, then `Waiting for 1 dynamic workflow to finish`
+			// after the turn the agent's end started).
+			var parts []string
+			if wf := wfAtTurnEnd(s, t); n-wf > 0 {
+				parts = append(parts, plural(n-wf, "background agent"))
+			}
+			if wf := wfAtTurnEnd(s, t); wf > 0 {
+				parts = append(parts, plural(wf, "dynamic workflow"))
+			}
+			txt := g.Summary + " Waiting for " + strings.Join(parts, " and ") + " to finish"
 			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
@@ -1175,7 +1204,33 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 		return false
 	}
 	last := s.LastTurn()
+	if last != nil && last.ID != t.ID && last.Status == state.TurnCancelled {
+		// A turn cancelled before any output was taken out of the
+		// conversation (session.rewound): the turn before it is the
+		// last one shown. Without this the row `Waiting for 1
+		// background agent to finish` of that turn showed beside the
+		// live one after Esc (Claude Code 2.1.358, live: one row).
+		ts := s.Turns()
+		for i := len(ts) - 1; i >= 0; i-- {
+			if ts[i].Status == state.TurnCancelled && !turnHasItems(s, ts[i].ID) {
+				continue
+			}
+			return ts[i].ID == t.ID
+		}
+		return false
+	}
 	return last != nil && last.ID == t.ID
+}
+
+// turnHasItems reports a conversation item of the turn.
+func turnHasItems(s *state.Session, turnID string) bool {
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].TurnID == turnID {
+			return true
+		}
+	}
+	return false
 }
 
 // UserRecordAfter reports a user record after turn t ended: a prompt, or
@@ -1511,20 +1566,43 @@ func trimRightSpaces(l sline) sline {
 	return l
 }
 
-// bgAtTurnEnd counts the turn's background agents that were still
-// running when it ended.
-func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+// wfAtTurnEnd counts the dynamic workflows that were running when the
+// turn ended, whichever turn started them.
+func wfAtTurnEnd(s *state.Session, t *state.Turn) int {
 	if s == nil || t == nil || t.CompletedAt == nil {
 		return 0
 	}
 	n := 0
+	for _, w := range s.Workflows() {
+		if w.StartedAt.IsZero() || w.StartedAt.After(*t.CompletedAt) {
+			continue
+		}
+		ended := w.EndedAt
+		if ended == nil && !w.Running() && w.DurationMs > 0 {
+			e := w.StartedAt.Add(time.Duration(w.DurationMs) * time.Millisecond)
+			ended = &e
+		}
+		if w.Running() || ended != nil && ended.After(*t.CompletedAt) {
+			n++
+		}
+	}
+	return n
+}
+
+// bgAtTurnEnd counts the turn's background agents and dynamic
+// workflows that were still running when it ended.
+func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+	if s == nil || t == nil || t.CompletedAt == nil {
+		return 0
+	}
+	n := wfAtTurnEnd(s, t)
 	for _, a := range s.Agents().All() {
-		// The turn a finished agent started waits for the agents of
-		// the turns before it too (Claude Code 2.1.358, live: two
-		// agents, the first one's wake-up turn ends with `Waiting for 1
-		// background agent to finish`).
-		mine := a.TurnID == t.ID ||
-			(t.Metadata["trigger"] == wakeTrigger && !a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
+		// A turn waits for the agents of the turns before it too
+		// (Claude Code 2.1.358, live: two agents, the first one's
+		// wake-up turn ends with `Waiting for 1 background agent to
+		// finish`; so does a prompt typed and answered while an agent
+		// of an earlier turn runs).
+		mine := a.TurnID == t.ID || (!a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
 		if mine && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}

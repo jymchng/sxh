@@ -8,6 +8,9 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Claude Code 2.1.337's SQ: more scheduled agents than the cap (25, or
@@ -80,5 +83,24 @@ func TestLargeWorkflowNotice(t *testing.T) {
 	f.m.s.SeedWorkflows([]state.Workflow{done})
 	if strings.Contains(f.screen(), text) {
 		t.Fatalf("the warning outlived the run:\n%s", f.screen())
+	}
+}
+
+// The row of a running workflow names the size guideline when no
+// setting chose it (Claude Code 2.1.358, live: `⎿  Running in
+// background · /workflows to monitor and save · medium size (/config)`).
+func TestWorkflowRowNamesTheDefaultSize(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.emit(f.ev("workflow.started", map[string]any{"task_id": "w1", "run_id": "wf_1", "call_id": "c1", "name": "ztuwf", "description": "a terminal workflow"}))
+	call := &state.Item{ID: "i1", Type: state.ItemToolCall, Content: []byte(`{"call_id":"c1","name":"Workflow","arguments":{"script":"x"}}`)}
+	c := transcript.RenderCtx{W: 120, S: f.m.s, O: transcript.Options{Theme: theme.Default(), Glyphs: term.Unicode}}
+	row := func(content string) string {
+		return term.StripANSI(strings.Join(workflowRows(call, &state.Item{ID: "i2", Type: state.ItemToolResult, Content: []byte(content)}, c), "\n"))
+	}
+	if got := row(`{"call_id":"c1","output":"Workflow launched","size_guideline":"medium","size_default":true}`); got != "  ⎿  Running in background · /workflows to monitor and save · medium size (/config)" {
+		t.Errorf("default size: %q", got)
+	}
+	if got := row(`{"call_id":"c1","output":"Workflow launched","size_guideline":"large","size_default":false}`); got != "  ⎿  Running in background · /workflows to monitor and save" {
+		t.Errorf("a chosen size: %q", got)
 	}
 }

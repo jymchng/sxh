@@ -43,6 +43,7 @@ type extensions struct {
 	deferredTools     func(sessionID string) []tools.Definition
 	skillSources      func(ctx context.Context, sessionID string) map[string]string
 	skillListing      func(ctx context.Context, sessionID, provider, model string) string
+	skillWrittenNames func(ctx context.Context, sessionID string) map[string]string
 	worktreeHooks     WorktreeHookProvider
 	modelRef          ModelRefResolver
 	modelCanon        ModelCanonicalizer
@@ -854,6 +855,26 @@ func (s *Services) SkillListing(ctx context.Context, sessionID, provider, model 
 		return ""
 	}
 	return fn(ctx, sessionID, provider, model)
+}
+
+// RegisterSkillWrittenNames sets the source of the frontmatter names of
+// a session's skills, by the name each is run by (only the skills whose
+// frontmatter names them otherwise): the unknown-command note names a
+// skill as its file does.
+func (s *Services) RegisterSkillWrittenNames(fn func(ctx context.Context, sessionID string) map[string]string) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.skillWrittenNames = fn
+}
+
+func (s *Services) skillWrittenNames(ctx context.Context, sessionID string) map[string]string {
+	s.ext.mu.RLock()
+	fn := s.ext.skillWrittenNames
+	s.ext.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(ctx, sessionID)
 }
 
 // SkillSources returns the scope of the session's skills by name.

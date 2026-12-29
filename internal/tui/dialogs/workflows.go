@@ -85,6 +85,29 @@ type Workflows struct {
 	saveErr   string
 	prevMode  wfMode
 	stopAsked map[string]time.Time
+	// fromTasks: opened on a run from the Background dialog; esc goes
+	// back there.
+	fromTasks bool
+}
+
+// WorkflowBackToTasksMsg reopens the Background dialog a workflow's
+// panel was opened from.
+type WorkflowBackToTasksMsg struct{}
+
+// NewWorkflowsOn builds the dialog on one run (the panel row of a
+// workflow opens it; esc closes it).
+func NewWorkflowsOn(taskID string) *Workflows {
+	d := NewWorkflows()
+	d.mode, d.taskID = wfDetail, taskID
+	return d
+}
+
+// NewWorkflowsRun builds the dialog on one run, opened from the
+// Background dialog.
+func NewWorkflowsRun(taskID string) *Workflows {
+	d := NewWorkflows()
+	d.mode, d.taskID, d.fromTasks = wfDetail, taskID, true
+	return d
 }
 
 // NewWorkflows builds the dialog.
@@ -365,6 +388,9 @@ func (d *Workflows) back(env Env) tea.Cmd {
 		if d.fromList {
 			d.mode, d.taskID = wfList, ""
 			return nil
+		}
+		if d.fromTasks {
+			return tea.Batch(Close(WorkflowsID, ""), emitMsg(WorkflowBackToTasksMsg{}))
 		}
 		return Close(WorkflowsID, "")
 	default:
@@ -672,6 +698,12 @@ func wfMeta(env Env, w *state.Workflow) string {
 	return strings.Join(meta, " · ")
 }
 
+// wfElapsed is a time as the workflow panel and row write it: `45s`,
+// `1m41s`, without the blank of other rows (Claude Code 2.1.358, live).
+func wfElapsed(d time.Duration) string {
+	return strings.ReplaceAll(anim.FormatElapsed(d.Truncate(time.Second)), " ", "")
+}
+
 func wfLabel(w *state.Workflow) string {
 	switch {
 	case w.Name != "":
@@ -772,9 +804,9 @@ func agentStats(env Env, a state.WorkflowRow, w *state.Workflow) (model, stats, 
 		dur = max(env.Now.Sub(time.UnixMilli(a.StartedAt)), 0)
 	}
 	if dur > 0 || st == "done" {
-		tm = anim.FormatElapsed(dur)
+		tm = wfElapsed(dur)
 	}
-	return a.Model, strings.Join(s, " · "), tm
+	return modelDisplay(env, a.Model), strings.Join(s, " · "), tm
 }
 
 func (d *Workflows) viewDetail(env Env, r *state.Workflow, w, h int) []string {
@@ -787,13 +819,29 @@ func (d *Workflows) viewDetail(env Env, r *state.Workflow, w, h int) []string {
 	if status == "" {
 		status = "Running"
 	}
-	head := statusIcon(env, r.Status) + " " + th.Render(theme.TextStrong, term.Sanitize(wfLabel(r), term.Inline))
-	sub := status + " · " + wfMeta(env, r)
-	body := []string{"  " + head, "  " + th.Render(theme.Subtle, sub)}
-	if r.Description != "" && r.Description != r.Name {
-		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(r.Description, term.Inline), w-4, g.Ellipsis)))
+	// Claude Code 2.1.358 (live): the name in bold, then the description
+	// with the run's count at the right end, two cells from the edge:
+	//
+	//	ztuwf
+	//	a terminal workflow                    1/1 agent · 1m41s · done
+	done, total := 0, 0
+	for _, p := range ph {
+		done, total = done+p.done, total+p.total
 	}
-	body = append(body, "")
+	total = max(total, r.AgentCount)
+	right := strconv.Itoa(done) + "/" + plural(total, "agent") + " · " + wfElapsed(r.Elapsed(env.Now))
+	if !r.Running() {
+		// `done` was seen; the other words are sxh's.
+		word := map[string]string{"completed": "done", "failed": "failed", "killed": "stopped", "paused": "paused"}[r.Status]
+		right += " · " + nonEmptyStr(word, strings.ToLower(status))
+	}
+	desc := ""
+	if r.Description != "" && r.Description != r.Name {
+		desc = term.TruncateWith(term.Sanitize(r.Description, term.Inline), max(w-4-term.Width(right)-2, 4), g.Ellipsis)
+	}
+	body := []string{"  " + th.Render(theme.TextStrong, term.Sanitize(wfLabel(r), term.Inline)),
+		"  " + th.Render(theme.Subtle, desc) + strings.Repeat(" ", max(w-4-term.Width(desc)-term.Width(right), 1)) + th.Render(theme.Subtle, right),
+		""}
 	lvl := d.lvl()
 	shown, _ := d.shown(r, ph)
 	if len(shown.agents) > 0 {
@@ -802,7 +850,8 @@ func (d *Workflows) viewDetail(env Env, r *state.Workflow, w, h int) []string {
 	filter := d.filterLabel()
 	// v is the dialog's width (Claude Code's v); Ge the room inside the
 	// two-column box.
-	v := w - 2
+	// (2.1.358, live: the box ends two cells before the edge.)
+	v := w - 4
 	ge := v - 7
 	viewport := max(3, h-len(body)-4)
 	cardLines := 0
@@ -916,7 +965,7 @@ func (d *Workflows) hints(r *state.Workflow, ph []wfPhase, w int, scrolls bool) 
 	}
 	add("s", "s to save", r.ScriptPath != "")
 	add("enter", "enter to view", lvl != "agent" && te)
-	if lvl != "phases" || d.fromList {
+	if lvl != "phases" || d.fromList || d.fromTasks {
 		add("esc", "esc to go back", true)
 	} else {
 		add("esc", "esc to close", true)
@@ -1214,7 +1263,7 @@ func (d *Workflows) cardBody(env Env, r *state.Workflow, a state.WorkflowRow, w 
 	x := max(8, w-2)
 	var meta []string
 	if a.Model != "" {
-		meta = append(meta, a.Model)
+		meta = append(meta, modelDisplay(env, a.Model))
 	}
 	if a.AgentType != "" {
 		meta = append(meta, a.AgentType)
