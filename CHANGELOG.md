@@ -18,7 +18,7 @@
 ### Print mode
 
 - An MCP server that does not answer is waited for once. It no longer delays every later turn or leaves the lists of the `init` line empty.
-- Protocol: features `compacting_error_code`, `context_window_raised`, `tool_result_refused`, `deny_prompts_setting`; the item field `refused`.
+- Protocol: features `compacting_error_code`, `context_window_raised`, `tool_result_refused`, `deny_prompts_setting`, `compaction_failed_event`; the item field `refused`.
 
 ## v0.1.126 — 2026-12-29 — tool results, print mode and the agents view
 

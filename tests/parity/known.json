@@ -977,10 +977,10 @@
   "class": "b",
   "run": "^sdk/context\\.sdk$",
   "field": "^stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.messageBreakdown\\.attachmentsByType\\(names\\)$",
-  "cc": "^prompt_snapshot,skill_listing,agent_listing_delta,deferred_tools_delta,environment,model,session_context,date$",
+  "cc": "^prompt_snapshot,skill_listing,agent_listing_delta,deferred_tools_delta,(environment,model|model,environment),session_context,date$",
   "sxh": "^prompt_snapshot,skill_listing,agent_listing_delta,environment,deferred_tools_delta,model,session_context,date$",
   "title": "get_context_usage: the attachments are listed largest first, and sxh's environment notice is larger (see b-sdk-context-figures)",
-  "note": "Both programs list messageBreakdown.attachmentsByType largest first. The names are the same eight; sxh's environment notice (202 tokens: the whole environment section) is larger than its deferred tools notice (99), Claude Code's environment record (67) smaller than its deferred_tools_delta (133), so the two change places. The entry pins both orders: another name, or a name missing, is not classified.",
+  "note": "Both programs list messageBreakdown.attachmentsByType largest first. The names are the same eight; sxh's environment notice (202 tokens: the whole environment section) is larger than its deferred tools notice (99), Claude Code's environment record (67) smaller than its deferred_tools_delta (133), so the two change places. The entry pins both orders: another name, or a name missing, is not classified. Claude Code's environment and model records are 63 and 64 tokens (2026-12-29): the length of the folder's path decides which comes first.",
   "location": "internal/history/context_messages.go"
  },
  {
