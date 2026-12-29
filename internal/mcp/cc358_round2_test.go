@@ -3,7 +3,9 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,5 +141,36 @@ func TestRetryOfAFailedServer(t *testing.T) {
 			t.Fatalf("no retry seen: %+v", st)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestWebSocketClientEndToEnd: a "ws" server on localhost (subprotocol
+// "mcp", one message a text frame) connects, lists, is called and
+// notifies, as the SSE one does.
+func TestWebSocketClientEndToEnd(t *testing.T) {
+	srv := mcptest.NewServer()
+	hs := httptest.NewServer(srv.WSHandler())
+	defer hs.Close()
+	cfg := ServerConfig{Name: "sock", MCPServer: config.MCPServer{Type: "ws", URL: "ws" + strings.TrimPrefix(hs.URL, "http") + "/ws"}}
+	notes := make(chan string, 4)
+	c, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), func(m string, _ json.RawMessage) { notes <- m })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	exerciseClient(t, c)
+	if _, err := c.CallTool(ctxT(t), "add_tool", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-notes; m != "notifications/tools/list_changed" {
+		t.Fatalf("notification = %q", m)
+	}
+	p := NewPool(PoolOptions{HTTPClient: hs.Client()})
+	defer p.Close()
+	if st := p.Register("/ws", cfg); st.Transport != "ws" {
+		t.Fatalf("transport = %q", st.Transport)
+	}
+	if st, err := p.Ensure(ctxT(t), "/ws", "sock"); err != nil || st.Status != StatusConnected || len(st.Tools) == 0 {
+		t.Fatalf("pool over ws: %+v, %v", st, err)
 	}
 }

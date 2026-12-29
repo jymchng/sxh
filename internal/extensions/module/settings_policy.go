@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/plugins/market"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
@@ -304,10 +305,26 @@ func (s *snapshot) shellFor(run extensions.ShellFunc) extensions.ShellFunc {
 	return run
 }
 
+// listingCharsPerToken is how many characters Claude Code 2.1.358 counts
+// for a token of model when it sizes the skill listing: 3 for the
+// models from Opus 4.7 on (the ones whose "auto" compact window is
+// tuned below their 1M window), 4 for the others. Measured with 70
+// skills (cases sk9 to sk11): the default 1 % is 30000 characters for
+// claude-opus-5-6, -5-5, -4-7, claude-sonnet-5-6 and claude-fable-5
+// (6000 with CLAUDE_CODE_DISABLE_1M_CONTEXT), 8000 for claude-haiku-4-5,
+// claude-sonnet-4-5 and claude-opus-4-6, and 40000 for the [1m] variants
+// of the last two.
+func listingCharsPerToken(model string) int {
+	if cw, ok := providers.ClaudeContextWindows(model); ok && cw.Auto > 0 {
+		return extensions.SkillListingCharsPerTokenNew
+	}
+	return extensions.SkillListingCharsPerToken
+}
+
 // listingOptions sizes the skill listing of a model call from the
-// session's settings and the model's context window (tokens; 0 =
-// unknown).
-func listingOptions(s *settings.Snapshot, window int64) extensions.ListingOptions {
+// session's settings, the model's context window (tokens; 0 = unknown)
+// and the model.
+func listingOptions(s *settings.Snapshot, window int64, model string) extensions.ListingOptions {
 	o := extensions.ListingOptions{MaxDescChars: extensions.DefaultSkillListingMaxDescChars}
 	fraction := 0.0
 	if s != nil {
@@ -318,7 +335,7 @@ func listingOptions(s *settings.Snapshot, window int64) extensions.ListingOption
 			fraction = v
 		}
 	}
-	o.Budget = extensions.SkillListingBudget(window, fraction)
+	o.Budget = extensions.SkillListingBudgetOf(window, fraction, listingCharsPerToken(model))
 	env := ""
 	if s != nil {
 		env = s.Map("env")[envSkillListingBudget]
