@@ -107,3 +107,46 @@ func TestSummaryAfterTwoWakeUps(t *testing.T) {
 		t.Fatalf("one time row, 1+2+1+7+1 s:\n%s", scr)
 	}
 }
+
+// A workflow that still runs when a turn ends counts beside the agents
+// (Claude Code 2.1.358, live: `Waiting for 1 background agent and 1
+// dynamic workflow to finish`; after the turn the agent's end started,
+// `Waiting for 1 dynamic workflow to finish`; the row after the
+// workflow's own turn counts the whole wait).
+func TestSummaryWaitsForWorkflows(t *testing.T) {
+	m, f := finishedTurn(t)
+	t0 := f.at
+	f.call("T1", "k1", "Agent", map[string]any{"description": "Slow helper", "run_in_background": true})
+	f.durable("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "T1", "description": "Slow helper", "background": true})
+	f.call("T1", "k2", "Workflow", map[string]any{"script": "x"})
+	f.durable("workflow.started", map[string]any{"task_id": "w1", "run_id": "wf_1", "call_id": "k2", "name": "ztuwf", "started_at": t0})
+	f.tick(time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	f.tick(40 * time.Second)
+	f.sync(f.durable("subagent.completed", map[string]any{"child_session_id": "ch", "status": "completed"}))
+	start := func(id string) {
+		f.seq++
+		at := f.at
+		f.apply(state.Event{
+			Envelope: events.Envelope{Type: "turn.started", Sequence: f.seq, Payload: mustJSON(f.t, map[string]any{"turn_id": id})},
+			Turn: &state.Turn{ID: id, SessionID: "S1", Input: "x", Status: state.TurnRunning, StartedAt: &at, CreatedAt: at, UpdatedAt: at,
+				Metadata: map[string]string{"trigger": "task_notification", "source": "subagent"}},
+		})
+	}
+	start("T2")
+	f.assistant("T2", "The agent is done.")
+	f.tick(time.Second)
+	f.finish("T2", state.TurnCompleted, "")
+	f.tick(3 * time.Second)
+	f.sync(f.durable("workflow.ended", map[string]any{"task_id": "w1", "status": "completed", "agent_count": 1, "duration_ms": 45000}))
+	start("T3")
+	f.assistant("T3", "The workflow is done.")
+	f.tick(time.Second)
+	f.finish("T3", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 100, 30, opts())
+	for _, want := range []string{"✻ Waiting for 1 background agent and 1 dynamic workflow to finish\n", "✻ Waiting for 1 dynamic workflow to finish\n", " for 46s · done "} {
+		if !strings.Contains(scr, want) {
+			t.Errorf("missing %q:\n%s", want, scr)
+		}
+	}
+}

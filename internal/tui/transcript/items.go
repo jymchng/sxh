@@ -1085,7 +1085,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			return nil
 		}
 		last := isLastTurn(s, t)
-		if last && s != nil && s.Agents().RunningBackground() > 0 {
+		if last && s != nil && s.Agents().RunningBackground()+s.RunningWorkflows() > 0 {
 			// The app's live area reads "Waiting for N background agents
 			// to finish" instead (REND-13).
 			return nil
@@ -1100,7 +1100,18 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// ended with background agents running. Its detailed view
 			// has the turn's time there instead (2.1.358, live, ctrl+o:
 			// `✻ Baked for 0s · done 1:33 AM`).
-			txt := g.Summary + " Waiting for " + plural(n, "background agent") + " to finish"
+			// A workflow counts beside the agents (2.1.358, live:
+			// `Waiting for 1 background agent and 1 dynamic workflow to
+			// finish`, then `Waiting for 1 dynamic workflow to finish`
+			// after the turn the agent's end started).
+			var parts []string
+			if wf := wfAtTurnEnd(s, t); n-wf > 0 {
+				parts = append(parts, plural(n-wf, "background agent"))
+			}
+			if wf := wfAtTurnEnd(s, t); wf > 0 {
+				parts = append(parts, plural(wf, "dynamic workflow"))
+			}
+			txt := g.Summary + " Waiting for " + strings.Join(parts, " and ") + " to finish"
 			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
@@ -1513,13 +1524,41 @@ func trimRightSpaces(l sline) sline {
 	return l
 }
 
-// bgAtTurnEnd counts the turn's background agents that were still
-// running when it ended.
-func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+// wfAtTurnEnd counts the dynamic workflows that were running when the
+// turn ended: the ones its own calls started, and for the turn a
+// finished agent or workflow started the ones of the turns before it.
+func wfAtTurnEnd(s *state.Session, t *state.Turn) int {
 	if s == nil || t == nil || t.CompletedAt == nil {
 		return 0
 	}
 	n := 0
+	for _, w := range s.Workflows() {
+		if w.StartedAt.IsZero() || !w.StartedAt.Before(*t.CompletedAt) {
+			continue
+		}
+		mine := t.Metadata["trigger"] == wakeTrigger
+		if call := s.ToolCallItem(w.CallID); call != nil && call.TurnID == t.ID {
+			mine = true
+		}
+		ended := w.EndedAt
+		if ended == nil && !w.Running() && w.DurationMs > 0 {
+			e := w.StartedAt.Add(time.Duration(w.DurationMs) * time.Millisecond)
+			ended = &e
+		}
+		if mine && (w.Running() || ended != nil && ended.After(*t.CompletedAt)) {
+			n++
+		}
+	}
+	return n
+}
+
+// bgAtTurnEnd counts the turn's background agents and dynamic
+// workflows that were still running when it ended.
+func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+	if s == nil || t == nil || t.CompletedAt == nil {
+		return 0
+	}
+	n := wfAtTurnEnd(s, t)
 	for _, a := range s.Agents().All() {
 		// The turn a finished agent started waits for the agents of
 		// the turns before it too (Claude Code 2.1.358, live: two

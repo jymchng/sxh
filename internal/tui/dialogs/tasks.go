@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/schedtext"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -389,7 +390,8 @@ func (d *Tasks) rows(env Env) []taskRow {
 		if len(rs) == 0 {
 			return
 		}
-		if groups > 1 {
+		// "Completed" is headed when it is alone too (2.1.358, live).
+		if groups > 1 || title == "Completed" {
 			out = append(out, taskRow{header: title})
 		}
 		out = append(out, rs...)
@@ -538,7 +540,19 @@ func modelDisplay(env Env, id string) string {
 			return info.Display
 		}
 	}
-	return id
+	return term.Sanitize(ccprompt.ModelName(id), term.Inline)
+}
+
+// agentsRunning counts the running agents that the dialog lists (a
+// workflow's agents belong to its row).
+func agentsRunning(s *state.Session) int {
+	n := 0
+	for _, c := range s.Agents().All() {
+		if c.Live() && c.Type != workflowAgentType {
+			n++
+		}
+	}
+	return n
 }
 
 func ago(d time.Duration) string {
@@ -882,7 +896,7 @@ func (d *Tasks) View(env Env, w, h int) []string {
 		case r.header != "":
 			// A heading in bold, an empty row above every one but the
 			// first.
-			if len(body) > 3 {
+			if i > 0 {
 				body = append(body, "")
 			}
 			body = append(body, "    "+th.Render(theme.TextStrong, r.header))
@@ -891,7 +905,7 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			if i == d.sel {
 				lbl = th.Render(theme.Suggestion, lbl)
 			}
-			if len(body) > 3 {
+			if i > 0 {
 				body = append(body, "")
 			}
 			body = append(body, "  "+marker+"  "+lbl)
@@ -931,7 +945,7 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			// 2.1.358, live with one agent; the keys that stop all join
 			// while more than one runs (the detail's rule).
 			hint = "↑/↓ to navigate · x to stop · f to foreground · enter to view · "
-			if env.Session != nil && env.Session.Agents().Running() > 1 {
+			if env.Session != nil && agentsRunning(env.Session) > 1 {
 				hint += stopAllKeys(env) + " to stop all agents · "
 			}
 			hint += "esc to close"
@@ -1074,7 +1088,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		hint = "← to go back · enter/space to close · esc to close"
 		if c.Live() {
 			hint = "← to go back · x to stop · f to foreground · enter/space to close · "
-			if s.Agents().Running() > 1 {
+			if agentsRunning(s) > 1 {
 				hint += stopAllKeys(env) + " to stop all agents · "
 			}
 			hint += "esc to close"
