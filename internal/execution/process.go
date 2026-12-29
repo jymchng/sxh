@@ -131,7 +131,6 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	}
 	grp := GroupOf(cmd.Process.Pid)
 	out.Start()
-	defer out.Close()
 
 	// kill releases the watcher; when the deadline fires the watcher
 	// terminates the whole process group explicitly (never relying on the
@@ -148,7 +147,7 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	}()
 
 	waitErr := cmd.Wait()
-	out.Wait() // the output to its end (descendants holding the pipe included)
+	out.End() // the output ends with the process: a job it left running adds nothing
 	close(kill)
 
 	res := Result{
