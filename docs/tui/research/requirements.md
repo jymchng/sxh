@@ -1006,9 +1006,9 @@ Owner decision in the memory study: every session of a project gets the same ins
 | HEAD-38 | An MCP server still connecting is told as such, then as failed with its limit (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/08-mcp.md) | observed | applicable | P2 | daemon |
 | HEAD-39 | A remote MCP server that failed is tried again by a call of one of its tools or a ToolSearch naming it, with waits; a disabled, denied or unapproved server never is (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/08-mcp.md) | observed | applicable | P2 | daemon |
 | HEAD-40 | Print mode's refusals in Claude Code's sentences; a bare Read deny rule covers edits; a managed rule list with no valid rule is told as unreadable (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | both |
-| HEAD-41 | stream-json: reasons of denied calls, structured Grep, Glob, Write and Edit results, the limit that fits an over-large Read (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/01-architecture-and-wire.md) | observed | applicable | P2 | both |
-| HEAD-42 | stream-json: the user message's uuid, originalFile and structuredPatch from the text the tools send, no entries without content (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/01-architecture-and-wire.md) | observed | applicable | P2 | both |
-| HEAD-43 | Requests: task tools, output limit and empty tools list as Claude Code for old, unknown and tool-less launches (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/01-architecture-and-wire.md) | observed | applicable | P2 | daemon |
+| HEAD-41 | stream-json: reasons of denied calls, structured Grep, Glob, Write and Edit results, the limit that fits an over-large Read (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | both |
+| HEAD-42 | stream-json: the user message's uuid, originalFile and structuredPatch from the text the tools send, no entries without content (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | both |
+| HEAD-43 | Requests: task tools, output limit and empty tools list as Claude Code for old, unknown and tool-less launches (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | daemon |
 
 ### 1.20 NET — outbound networking
 
