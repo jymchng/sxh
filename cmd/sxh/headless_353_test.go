@@ -245,3 +245,30 @@ func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: Claude Code 2.1.358 names the turn's user message on the
+// result and on stream events (with an empty owed_rows), no longer on
+// assistant messages (live, parity runs sdk/* and sdk353/*).
+func TestUserMessageUUIDOnStreamEventsNotAssistant(t *testing.T) {
+	var out, errw bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &errw, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.cc.initDone, r.cc.userUUID, r.cc.userUUIDs = true, "u-1", []string{"u-1"}
+	r.emit(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
+	r.emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "message_stop"}})
+	r.emit(map[string]any{"type": "result", "subtype": "success"})
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("%d lines: %s", len(lines), out.String())
+	}
+	if strings.Contains(lines[0], "user_message_uuid") {
+		t.Errorf("assistant: %s", lines[0])
+	}
+	for _, want := range []string{`"user_message_uuid":"u-1"`, `"user_message_uuids":["u-1"]`, `"owed_rows":[]`} {
+		if !strings.Contains(lines[1], want) {
+			t.Errorf("stream_event has no %s: %s", want, lines[1])
+		}
+	}
+	if !strings.Contains(lines[2], `"user_message_uuid":"u-1"`) || strings.Contains(lines[2], "owed_rows") {
+		t.Errorf("result: %s", lines[2])
+	}
+}

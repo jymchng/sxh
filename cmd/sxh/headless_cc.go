@@ -560,9 +560,16 @@ func (r headlessRun) emit(v any) {
 		c.init = nil
 		r.emit(init)
 	}
-	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "assistant" || m["type"] == "result") {
+	// Claude Code 2.1.358 (live, parity runs sdk/* and sdk353/*): the
+	// result and the stream events name the user message; an assistant
+	// message no longer does (2.1.351 did), and a stream event also has
+	// an empty owed_rows.
+	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "result" || m["type"] == "stream_event") {
 		m["user_message_uuid"] = c.userUUID
 		m["user_message_uuids"] = c.uuids()
+		if m["type"] == "stream_event" {
+			m["owed_rows"] = []any{}
+		}
 	}
 	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
 		if t, _ := m["type"].(string); t == "assistant" || t == "user" {
