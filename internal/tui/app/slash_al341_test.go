@@ -118,6 +118,48 @@ func TestAgentsHintBackFromHub(t *testing.T) {
 	f.lacks("← for agents")
 }
 
+// OWN-129: in a session that runs in the background the agents hint
+// stands right after the mode, before `esc to interrupt`, and `? for
+// shortcuts` is not shown beside it (Claude Code 2.1.358, live, captures
+// cc-2.1.358/session-marks: `⏸ manual mode on · ← for agents` after the
+// agents view handed the screen back and after `claude attach`, where a
+// session started in the terminal reads `⏸ manual mode on · ? for
+// shortcuts · ← for agents`).
+func TestAgentsHintLeadsInABackgroundSession(t *testing.T) {
+	agentsHintFor = 10 * time.Second
+	t.Cleanup(func() { agentsHintFor = 0 })
+	f := tui5Fixture(t)
+	f.route(router{"session.overview": okv(map[string]any{"sessions": []any{}})})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.has("? for shortcuts · ← for agents")
+	f.key("left")
+	f.hub()
+	f.key("esc")
+	f.has("  ← for agents")
+	f.lacks("? for shortcuts")
+	f.advance(agentsHintFor + time.Second)
+	f.has("? for shortcuts")
+	f.lacks("← for agents")
+	// A session started in the background (`sxh attach`, a task of the
+	// agents view) from its first frame.
+	g := tui5Fixture(t)
+	g.emit(g.ev("session.config_changed", map[string]any{"changed": map[string]any{"background": "true"}, "by": "test"}))
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	g.has("  ← for agents")
+	g.lacks("? for shortcuts")
+	// During a turn: before `esc to interrupt` (`⏸ manual mode on · ←
+	// for agents · esc to interrupt`), after it in a session started in
+	// the terminal.
+	g.typeText("work")
+	g.key("enter")
+	g.has("← for agents · esc to interrupt")
+	h := tui5Fixture(t)
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	h.typeText("work")
+	h.key("enter")
+	h.has("esc to interrupt · ← for agents")
+}
+
 // CMD-92: the /btw pane ends its footer with `← for agents`, never
 // expiring, once the agents view opened in this client (Claude Code
 // 2.1.341: the background service holds the session), and ← there

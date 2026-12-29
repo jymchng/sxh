@@ -1,0 +1,17 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ zwait five
+
+● Waited.
+
+✻ Sautéed for 45s · done 1:02 PM
+
+※ recap: OK. (turn off recaps in /config)
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

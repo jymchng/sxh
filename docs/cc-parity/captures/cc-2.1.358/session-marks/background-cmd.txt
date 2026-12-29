@@ -1,0 +1,6 @@
+  claude agents             list sessions
+  claude attach 628ebf49    open in this terminal
+  claude logs 628ebf49      show recent output
+  claude stop 628ebf49      stop this session
+
+Pane is dead (status 0, Tue Dec 29 14:04:27 2026)

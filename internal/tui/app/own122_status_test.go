@@ -132,3 +132,41 @@ func TestBackgroundSessionRuleNamesIt(t *testing.T) {
 		t.Fatalf("the prompt of an unlabelled background session on the rule:\n%s", scr)
 	}
 }
+
+// OWN-129: until a session has a name, the prompt's rule ends with the
+// agent the session runs as, and the header names it before the folder:
+// `sxh` for a task of the agents view (Claude Code 2.1.358 writes
+// `claude`, the agent its view starts), the agent's name under --agent
+// (live, captures cc-2.1.358/session-marks: `──── claude ─`, `──── rev
+// ─`, then `──── ok. ─` once a background session is labelled and
+// `──── my name ─` after /rename).
+func TestRuleNamesTheSessionsAgentUntilItHasAName(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	if scr := f.screen(); strings.Contains(scr, " sxh ─") {
+		t.Fatalf("a plain session's rule names an agent:\n%s", scr)
+	}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "metadata": map[string]any{"started_from": "agents_view"}}))
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"background": "true"}, "by": "test"}))
+	if scr := f.screen(); !strings.Contains(scr, "─ sxh ─") {
+		t.Fatalf("the rule of a task of the agents view:\n%s", scr)
+	}
+	// The name its prompt gave it is no name.
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "zwait one", "metadata": map[string]any{"started_from": "agents_view", "name_source": ""}}))
+	if scr := f.screen(); !strings.Contains(scr, "─ sxh ─") || strings.Contains(scr, "─ zwait one ─") {
+		t.Fatalf("the rule before the session is labelled:\n%s", scr)
+	}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "ok.", "metadata": map[string]any{"started_from": "agents_view", "name_source": "auto"}}))
+	if scr := f.screen(); !strings.Contains(scr, "─ ok. ─") || strings.Contains(scr, " sxh ─") {
+		t.Fatalf("the rule of a labelled session:\n%s", scr)
+	}
+	// --agent rev in the foreground: the agent, then the name /rename gave.
+	g := newFixture(t, daemonlink.RoleApprover)
+	g.emit(g.ev("session.config_changed", map[string]any{"changed": map[string]any{"settings": `{"agent":"rev"}`}, "by": "test"}))
+	if scr := g.screen(); !strings.Contains(scr, "─ rev ─") {
+		t.Fatalf("the rule under --agent rev:\n%s", scr)
+	}
+	g.emit(g.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "my name", "metadata": map[string]any{"name_source": "user"}}))
+	if scr := g.screen(); !strings.Contains(scr, "─ my name ─") || strings.Contains(scr, "─ rev ─") {
+		t.Fatalf("the rule after /rename:\n%s", scr)
+	}
+}

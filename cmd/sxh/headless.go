@@ -2094,9 +2094,9 @@ func printSelection(o *options, workspace string, gate func(daemonlink.Gate) boo
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }
 
-// unknownAgentFlag is Claude Code 2.1.358's refusal of -p --agent with
-// a name the session has no agent of (live, parity run
-// oddcli/agent-missing; exit 1, nothing is sent). "" when the agent
+// unknownAgentFlag is Claude Code 2.1.358's refusal of --agent with a
+// name the session has no agent of, under -p and in the terminal (live,
+// parity run oddcli/agent-missing; exit 1, nothing is sent). "" when the agent
 // exists, none was asked for, or the daemon cannot list them.
 func unknownAgentFlag(ctx context.Context, link daemonlink.Link, sid, agent string) string {
 	if agent == "" {
