@@ -183,3 +183,20 @@ func TestUpdatedAgoSeconds(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live, captures cc.80.24.t3-mk-0 and -mk-2): the
+// footer of the Marketplaces tab offers "u to update · d to remove" on
+// a marketplace, not on "+ Add marketplace".
+func TestMarketplacesFooterByRow(t *testing.T) {
+	d, env := fixture358(t)
+	d.Set(List{State: kit.State{Trusted: true}, Marketplaces: []Marketplace{{Name: "localmk"}}})
+	d.Tabs.Index = tabMarkets
+	d.HandleAction(env, keymap.SelectPrev, "up")
+	if got := pane(d, env, 80, 19); !strings.HasSuffix(got, "\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to close") {
+		t.Fatalf("on Add marketplace:\n%s", got)
+	}
+	d.HandleAction(env, keymap.SelectNext, "down")
+	if got := pane(d, env, 80, 19); !strings.HasSuffix(got, "\n  ←/→ to switch · u to update · d to remove · enter to select · esc to close") {
+		t.Fatalf("on a marketplace:\n%s", got)
+	}
+}

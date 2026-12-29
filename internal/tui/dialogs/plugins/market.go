@@ -189,7 +189,11 @@ func (d *Dialog) marketRows(env dialogs.Env) []kit.Row {
 func (d *Dialog) track(env dialogs.Env) {
 	d.onMarket = ""
 	if d.Tabs.Index == tabMarkets && d.Opened() == "" {
-		d.onMarket, _ = strings.CutPrefix(d.Current(env), marketPrefix)
+		// "+ Add marketplace" is not one (Claude Code 2.1.358, live:
+		// its footer has no "u to update · d to remove").
+		if name, ok := strings.CutPrefix(d.Current(env), marketPrefix); ok {
+			d.onMarket = name
+		}
 	}
 }
 
