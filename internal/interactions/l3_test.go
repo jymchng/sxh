@@ -463,10 +463,10 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 		t.Fatalf("plan payload = %+v %v", pp, err)
 	}
 
-	// Plan mode: the write was denied (reason names ExitPlanMode)
+	// Plan mode: the write was denied, in Claude Code 2.1.358's words,
 	// without an approval, the system prompt carried the plan-mode
 	// section, and ExitPlanMode was offered.
-	if res := toolResult(t, d.Fake(), "w1"); !res.IsError || !strings.Contains(res.Content, "ExitPlanMode") {
+	if res := toolResult(t, d.Fake(), "w1"); !res.IsError || !strings.HasPrefix(res.Content, "Cannot write to ") || !strings.HasSuffix(res.Content, " while in plan mode.") {
 		t.Fatalf("write in plan mode = %+v", res)
 	}
 	if list, _ := ctl.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 0 {

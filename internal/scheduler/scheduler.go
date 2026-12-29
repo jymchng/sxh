@@ -192,6 +192,11 @@ type Deps struct {
 	// While the daemon stops it returns an error wrapping
 	// ErrShuttingDown.
 	Enqueue func(ctx context.Context, sessionID, input, source string, meta map[string]string) (turnID string, err error)
+	// Batch, when set, is called around the runs of one tick: the
+	// inputs enqueued until done() is called start together, as one
+	// turn per session (Claude Code runs the jobs due at the same time
+	// as one turn). May be nil.
+	Batch func(ctx context.Context) (done func())
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
@@ -812,6 +817,10 @@ func (s *Service) Tick(ctx context.Context) int {
 		return 0
 	}
 	fired := 0
+	done := func() {}
+	if s.deps.Batch != nil && len(due) > 1 {
+		done = s.deps.Batch(ctx)
+	}
 	for _, sch := range due {
 		if ctx.Err() != nil {
 			break
@@ -820,6 +829,7 @@ func (s *Service) Tick(ctx context.Context) int {
 			fired++
 		}
 	}
+	done()
 	if now.Sub(s.lastGC) >= time.Hour || s.lastGC.After(now) {
 		s.lastGC = now
 		if _, err := s.deps.Store.PruneEnded(ctx, now.Add(-s.cfg.KeepEnded)); err != nil && ctx.Err() == nil {

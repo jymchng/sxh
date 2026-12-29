@@ -167,6 +167,15 @@ the user stopped it:
 | `schedule.ended` | `{schedule_id, session_id, reason, run_count, detail?}` |
 | `schedule.wakeups_cancelled` (ephemeral) | `{session_id, cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}` |
 
+Jobs that come due together (one tick of the scheduler, or the runs
+that wait behind a turn) start as one turn, as in Claude Code 2.1.358:
+the turn of the first job takes the others, each a `user_message` item
+`{text, delivered: "turn_start", source: "schedule", kind: "scheduled",
+schedule_id, queued_turn_id}` after its own prompt, and their turns end
+CANCELLED with the error `delivered_mid_turn` (`turn.queued_delivered`).
+Every job still has its `schedule.fired` with its own `turn_id`. A
+wake-up (`ScheduleWakeup`) never joins.
+
 ### Agent tool `ScheduleWakeup`
 
 `{delaySeconds: number, reason: string, prompt: string}` or `{stop:
@@ -364,6 +373,12 @@ a fallback; anything else is an evaluator error, never "met").
   `iterations` of `goal.paused` include it), and its feedback is kept
   as a context item of the turn (`message.created {type: "context",
   source: "goal_feedback"}`): the model reads it with the next message.
+- **cleared by the user**: after `session.goal.clear` cleared a goal, two
+  context items (`message.created {type: "context", source:
+  "goal_cleared"}`) keep Claude Code's record of `/goal clear` for the
+  model: the command and `<local-command-stdout>Goal cleared:
+  <condition></local-command-stdout>`. While a turn runs they wait for
+  its end. A client draws the clear from `goal.cleared`, not from them.
 - **paused**: while a goal is paused (a client renders Claude Code's `◎
   /goal paused`), turns not started by the user (monitors, notices,
   schedules) are not evaluated, except after PauseGoal. The next turn

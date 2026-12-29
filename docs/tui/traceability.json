@@ -8154,5 +8154,29 @@
     "notes": "After /compact: one blank line before the sentence on the kept messages, no note for a file the kept messages read, the second summary request still forks the conversation, the compaction prompt stands before trailing system messages. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md); OWN-122",
     "status": "done",
     "tests": "internal/history: TestSummaryTextKeptAfterACompactCommand, TestStartsWithIgnoresNotesAndUserContext, TestFilesReadInKeptMessages, TestForkSummaryPromptBeforeTrailingSystemMessages"
+  },
+  "PERM-48": {
+    "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
+    "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestAutoModeReviewsPerTool"
+  },
+  "PERM-49": {
+    "impl": "internal/permissions/modes.go (planWriteDenial), rules.go; internal/extensions/module/headless_interactions.go (filterNobodyAnswers); internal/interactions/module.go (PlanNobodyAnswers); internal/application/permissions.go (NobodyAnswers)",
+    "notes": "Plan mode refuses a Write or an Edit with Claude Code's `Cannot write to <path> while in plan mode.`; an agent in plan mode of its own keeps ExitPlanMode in a print run, where the call answers `Exit plan mode?` as an error and plan mode stays. Claude Code 2.1.358, side by side (knowledge 04 and 06); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestPlanModeWriteDenial; internal/agents: TestPlanAgentExitPlanModeInAPrintRun; internal/interactions: TestL3PlanApprovalRoundTrip"
+  },
+  "BG-41": {
+    "impl": "internal/scheduler/scheduler.go (Deps.Batch, Tick); internal/application/scheduler.go (beginBatch, enqueue), turns.go (SubmitOptions.Hold, drainSession), actors.go (drainQueue, startTurnWith), midturn.go (isScheduledRun, foldedItem)",
+    "notes": "Scheduled jobs that come due together run as one turn with one text per job, as Claude Code 2.1.358 (knowledge 06, \"In the terminal\"; docs/protocol/schedules.md); OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestE1JobsDueTogetherAreOneTurn"
+  },
+  "BG-42": {
+    "impl": "internal/goals/goals.go (Clear, Deps.UserCleared, ClearedText); internal/application/goals.go (userCleared, ContextSourceGoalCleared)",
+    "notes": "A user's /goal clear that cleared a goal leaves Claude Code's record for the model, as context items that wait for a running turn's end (knowledge 06; docs/protocol/schedules.md); OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestE1GoalClearLeavesARecord"
   }
 }

@@ -256,6 +256,13 @@ func (s *Services) exitPlanOffered(ctx context.Context, sessionID string) bool {
 	return !nonInteractive || (promptTool != "" && !channels)
 }
 
+// NobodyAnswers reports a session whose plan approval nobody can give: a
+// non-interactive one (or a subagent of one) without a permission prompt
+// tool.
+func (s *Services) NobodyAnswers(ctx context.Context, sessionID string) bool {
+	return !s.exitPlanOffered(ctx, sessionID)
+}
+
 // configMCPChannels is the extensions module's mcp_channels key
 // (--channels).
 const configMCPChannels = "mcp_channels"
