@@ -35,7 +35,7 @@
     "assistant call Glob {\"path\":\"nodir\",\"pattern\":\"*.txt\"}",
     "user error text Directory does not exist: nodir. Note: your current working directory is \u003cws\u003e.",
     "assistant call Glob {\"pattern\":\"*.{js,ts}\"}",
-    "user result text y.ts\nx.js",
+    "user result text x.js\ny.ts",
     "system text The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.",
     "assistant call Grep {\"pattern\":\"foo\"}",
     "user result text Found 6 files\nsp ace.txt\nx.js\ny.ts\na.txt\nb.txt\nsub/c.txt",

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -118,6 +119,18 @@ func (t *Told) Clip() *Told {
 		}
 	}
 	return t
+}
+
+// ToldLost reports a run without any conversation where the recording in
+// file has some: Claude Code did not start, and writing it would empty
+// the check.
+func ToldLost(file string, t *Told) bool {
+	if len(t.Conversations) > 0 {
+		return false
+	}
+	b, err := os.ReadFile(file)
+	var old Told
+	return err == nil && json.Unmarshal(b, &old) == nil && len(old.Conversations) > 0
 }
 
 // ToldOf reads what a run told its models.

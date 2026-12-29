@@ -124,7 +124,13 @@ func main() {
 				fmt.Printf("%s: %s\n", r.ID(), d)
 				bad++
 			}
-			writeJSON(filepath.Join(*told, r.FileID()+".json"), t.Clip())
+			file := filepath.Join(*told, r.FileID()+".json")
+			if parity.ToldLost(file, t) {
+				bad++
+				fmt.Fprintf(os.Stderr, "parity: %s: Claude Code asked nothing in this run (as root, bypass mode needs IS_SANDBOX=1); the recording is kept\n", r.ID())
+				continue
+			}
+			writeJSON(file, t.Clip())
 		}
 		fmt.Fprintf(os.Stderr, "parity: %d differences in what the models are told\n", bad)
 		return
