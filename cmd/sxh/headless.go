@@ -932,7 +932,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// not read yet. The snapshot (or a later batch's state) can be ahead
 	// of the events that were read, whose lines come before the result.
 	behind := false
-	var parked []state.Event // sdkHoldRequest
+	var parked []state.Event // sdkHoldRequest, afterCall
+	afterCall := ""          // the call whose result a compaction's live events wait for
+	held := func() bool {
+		if afterCall != "" && hasToolResult(s, afterCall) {
+			afterCall = ""
+		}
+		return afterCall != "" || r.sdk.holding()
+	}
 	if turn.ID == "" && adoptID != "" {
 		if r.cc != nil {
 			r.cc.adoptedTurn = adoptID
@@ -1080,7 +1087,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			for i := 0; ; i++ {
 				// The live events that came while a request's line waits
 				// for a stored event (sdkHoldRequest) follow that line.
-				if len(parked) > 0 && !r.sdk.holding() {
+				if len(parked) > 0 && !held() {
 					evs = slices.Insert(slices.Clone(evs), i, parked...)
 					parked = nil
 				}
@@ -1088,7 +1095,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					break
 				}
 				e := evs[i]
-				if e.Sequence <= 0 && r.sdk.holding() {
+				if id := followsCall(e, turn.ID); id != "" && afterCall == "" && !hasToolResult(s, id) {
+					afterCall = id
+				}
+				if e.Sequence <= 0 && held() {
 					parked = append(parked, e)
 					continue
 				}
@@ -2192,6 +2202,39 @@ func sessionEnd(link daemonlink.Link, caps daemonlink.Capabilities, sid string, 
 	for _, line := range res.Errors {
 		fmt.Fprintln(errw, line)
 	}
+}
+
+// followsCall is the id of the call whose result comes before live event
+// e of the turn, "" for none: the daemon's live events are not ordered
+// against its stored ones, and the lines of a compaction could overtake
+// the tool result they follow (docs/protocol/history.md, after_call_id).
+func followsCall(e state.Event, turnID string) string {
+	switch e.Type {
+	case "session.compacting", "session.context_window_raised":
+	default:
+		return ""
+	}
+	var p struct {
+		TurnID string `json:"turn_id"`
+		After  string `json:"after_call_id"`
+	}
+	if e.Sequence > 0 || e.Decode(&p) != nil || p.TurnID != turnID {
+		return ""
+	}
+	return p.After
+}
+
+// hasToolResult reports whether the result of call id has been read.
+func hasToolResult(s *state.Session, id string) bool {
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == state.ItemToolResult {
+			if call, _, _ := items[i].ToolResult(); call == id {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // endsTurn reports whether e is the end of the turn (turn.completed also

@@ -293,7 +293,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	ev := m.svc.Events()
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
 		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
-		"tokens": current, "threshold": pol.Threshold,
+		"tokens": current, "threshold": pol.Threshold, "after_call_id": lastResult(cs),
 	})
 	c := Compaction{
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated,
@@ -319,6 +319,29 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	tr.compacted, tr.calls, tr.failures, tr.refills = true, 0, 0, refills
 	cs.ReloadHistory = true
 	return nil
+}
+
+// lastResult is the id of the call whose result ends the request, ""
+// when it ends otherwise. The compaction's live events name it: they
+// are not ordered against the stored ones, and a client that writes
+// lines in order waits for that result (docs/protocol.md,
+// session.compacting).
+func lastResult(cs *agent.CallState) string {
+	if cs == nil || cs.Request == nil || cs.Iteration <= 1 {
+		return "" // the turn has no result yet
+	}
+	for i := len(cs.Request.Messages) - 1; i >= 0; i-- {
+		m := cs.Request.Messages[i]
+		for j := len(m.Blocks) - 1; j >= 0; j-- {
+			if b, ok := m.Blocks[j].(providers.ToolResultBlock); ok {
+				return b.CallID
+			}
+		}
+		if m.Role == providers.RoleAssistant {
+			break
+		}
+	}
+	return ""
 }
 
 // blockedIf is the error of a call at the blocking limit that no
@@ -511,7 +534,8 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 // with Claude Code's error code (code).
 func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool) {
 	base := func(phase string) map[string]any {
-		p := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase}
+		p := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase,
+			"after_call_id": lastResult(cs)}
 		if reactive {
 			p["reactive"] = true
 		}

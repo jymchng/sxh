@@ -107,6 +107,7 @@ func (m *Module) tellRaise(ctx context.Context, cs *agent.CallState, pol compact
 	}
 	m.svc.Events().Ephemeral(ctx, cs.SessionID, event.SessionWindowRaised, map[string]any{
 		"session_id": cs.SessionID, "turn_id": cs.TurnID, "from_window": pol.RaisedFrom, "to_window": pol.Configured,
+		"after_call_id": lastResult(cs),
 	})
 }
 

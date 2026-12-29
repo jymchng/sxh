@@ -358,7 +358,7 @@ Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq,
 (`trigger`: `"idle"` or `"reactive"`; `memories_changed`: the memory
 files the compacted part wrote with Write or Edit, `"saved <path>"` or
 `"updated <path>"`, also kept in the compaction item).
-Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?, reactive?, error_code?}`
+Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?, reactive?, error_code?, after_call_id?}`
 (`error_code`: `too_few_groups` or `exhausted` after a too long request; of a compaction at the threshold, see "Threshold compaction").
 
 ## 2. Context accounting
@@ -419,6 +419,12 @@ model's (400K for its 1M models: compaction and the TUI's `/context`
 and `/autocompact` measure against it while no window is configured);
 `context_window_model_default` is set for a model whose window Claude
 Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
+
+Live events are not ordered against stored ones. `session.compacting`
+(started, and a failure that never started) and
+`session.context_window_raised` carry `after_call_id` when they follow a
+tool result of their turn: the call id of the last one. A client that
+writes lines in order waits for that result (`sxh -p`, `followsCall`).
 
 Feature `context_window_raised` (OWN-122; Claude Code 2.1.358, live):
 the ephemeral event `session.context_window_raised {session_id, turn_id,
