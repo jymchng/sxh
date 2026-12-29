@@ -1,0 +1,44 @@
+$ claude mcp add srv -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc8/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc8/w]
+[exit 0]
+$ claude mcp add bad -e SRV_MODE=nostart -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server bad with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc8/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc8/w]
+[exit 0]
+$ claude mcp add --transport http deadhttp http://127.0.0.1:9/mcp
+Added HTTP MCP server deadhttp with URL: http://127.0.0.1:9/mcp to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc8/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc8/w]
+[exit 0]
+$ claude mcp add hang -e SRV_MODE=hang -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server hang with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc8/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc8/w]
+[exit 0]
+$ claude -p 'hi first' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "ok" success
+[exit 0]
+mcp tools sent in the last request: 0
+$ claude -p 'do T_SLOW' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "finished T_SLOW" success
+[exit 0]
+$ claude -p 'do T_NOMATCH' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "finished T_NOMATCH" success
+[exit 0]
+$ claude -p 'hi second' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "ok" success
+[exit 0]
+mcp tools sent in the last request: 17
+$ claude -p 'hi third' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}, {"name": "bad", "source": "local", "status": "failed"}, {"name": "deadhttp", "source": "local", "status": "failed"}, {"name": "hang", "source": "local", "status": "pending"}]
+tools 17
+result "ok" success
+[exit 0]
+mcp tools sent in the last request: 0

@@ -81,6 +81,9 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tool_schema_reduced` | an MCP tool definition too large for the model's context window is cut down, and `mcp.tool_schema_reduced` says so (see [Oversized MCP tool definitions](#oversized-mcp-tool-definitions)) |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `disabled_skills` | `commands.list` `disabled`: the skills `skillOverrides` turns off, each with its `aliases`; typed as `/name` the client answers Claude Code's 'Skill "<name>" is disabled via skillOverrides. …' and starts no turn |
+| `init_order` | What a print run's `init` needs to list as Claude Code does: `mcp.list` `order` per server (the scopes user, project, local, `--mcp-config`, each as its file is written; the list itself stays by name), `commands.list` `undescribed` on a skill whose frontmatter gives no description, and `output_style.list` `current_asked` |
+| `screens_358` | `mcp.list` `issue` per server (Claude Code's wording of `error` where it has one: `CONNECTION_CLOSED: Connection closed` for a stdio server whose process ended) and `skills.list` `display_name` (the frontmatter's name when it differs from the folder's): what `/mcp` and `/plugin` show |
 | `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
 | `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
@@ -201,7 +204,15 @@ Standard codes (see [protocol.md](../protocol.md#errors)), plus:
 
 ### `commands.list {session_id}`
 
-Result: `{workspace, trusted, off, commands: [CommandInfo], problems, model_only}`.
+Result: `{workspace, trusted, off, commands: [CommandInfo], problems, model_only, disabled}`.
+
+`disabled` (feature `disabled_skills`, omitted when empty) names the
+skills a `skillOverrides` entry of `off` hides, `{name, aliases, kind,
+scope, source}`: neither the model nor the user runs them. A client
+answers a typed `/name` or `/alias` of one with 'Skill "<name>" is
+disabled via skillOverrides. Remove the override from your settings to
+run it. If your organization set it, only an admin can remove it.' and
+sends nothing to the model.
 
 `model_only` (feature `model_only_skills`, omitted when empty) names the
 skills with `user-invocable: false` (such as the bundled

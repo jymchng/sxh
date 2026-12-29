@@ -141,7 +141,7 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
 			ArgumentHint: s.ArgumentHint, Scope: scope, Source: s.Source, Path: s.Path,
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
-			MenuDescription: s.MenuDescription,
+			MenuDescription: s.MenuDescription, Undescribed: s.NoDescription,
 		}}, s.Path)
 	}
 	for i := range snap.commands {
@@ -242,8 +242,8 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 			// will (Claude Code 2.1.358, live, capture
 			// cc-2.1.358/extensions-runtime, case mc4: `-p
 			// '/mcp__srv__greet Bob'` runs the prompt in a new process).
-			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeout()+time.Second, printListWait))
-			m.connectAll(wctx, snap)
+			wctx, cancel := context.WithTimeout(ctx, min(m.pool.StartupTimeoutOf(snap.key)+time.Second, printListWait))
+			m.connectForTurn(wctx, snap, true)
 			cancel()
 		} else {
 			m.kick(snap)
@@ -276,6 +276,20 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		}
 	}
 	sort.Slice(res.ModelOnly, func(i, j int) bool { return res.ModelOnly[i].Name < res.ModelOnly[j].Name })
+	// The skills skillOverrides turns off: a typed /name is answered,
+	// not sent to the model (Claude Code 2.1.358, live, case sk4).
+	for _, s := range snap.skills {
+		if s.Override == extensions.OverrideOff && !taken[s.Name] {
+			d := dto.CommandInfo{Name: s.Name, Kind: string(extensions.KindSkill), Scope: string(s.Scope), Source: s.Source}
+			for _, a := range s.Aliases {
+				if !taken[a] {
+					d.Aliases = append(d.Aliases, a)
+				}
+			}
+			res.Disabled = append(res.Disabled, d)
+			taken[s.Name] = true
+		}
+	}
 	return res, nil
 }
 
@@ -657,7 +671,7 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			context = "fork"
 		}
 		res.Skills = append(res.Skills, dto.SkillInfo{
-			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse, Compatibility: s.Compatibility,
+			Name: s.Name, DisplayName: s.DisplayName, Description: s.Description, WhenToUse: s.WhenToUse, Compatibility: s.Compatibility,
 			ArgumentHint: s.ArgumentHint, AllowedTools: s.AllowedTools, Model: s.Model,
 			Effort: s.Effort, Context: context, Agent: s.Agent, Paths: s.Paths, Active: m.skillOffered(sessionID, s),
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
@@ -833,7 +847,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	info := dto.MCPServerInfo{
 		Name: e.cfg.Name, Scope: e.cfg.Scope, Source: e.cfg.Source, Plugin: e.cfg.Plugin,
 		Transport: e.cfg.Transport(), Summary: e.cfg.Summary(), Status: e.gate,
-		Enabled: e.enabled, Approval: e.approval,
+		Enabled: e.enabled, Approval: e.approval, Order: serverOrder(e.cfg),
 		Tools: []dto.MCPToolInfo{}, Prompts: []dto.MCPPromptInfo{}, Resources: []dto.MCPResourceInfo{},
 	}
 	if e.gate != "" {
@@ -847,6 +861,14 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	}
 	info.Status = string(st.Status)
 	info.Error = st.Error
+	if st.Status == mcp.StatusFailed && e.cfg.Transport() == "stdio" {
+		// Claude Code's /mcp says "CONNECTION_CLOSED: Connection
+		// closed" for a server whose process ended (2.1.358, live); its
+		// other codes were not seen there and keep sxh's text.
+		if code, text := stdioFailure(e.cfg.Command, st.Error); code == "CONNECTION_CLOSED" {
+			info.Issue = code + ": " + text
+		}
+	}
 	info.ToolsError = st.ToolsError
 	for _, l := range st.LeftOut {
 		info.ToolsLeftOut = append(info.ToolsLeftOut, dto.MCPLeftOutTool{Name: l.Name, Reason: l.Reason})
@@ -886,6 +908,26 @@ func resourceInfo(server string, r mcp.Resource) dto.MCPResourceInfo {
 		Server: server, URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description,
 		MimeType: r.MimeType, Mention: "@" + server + ":" + r.URI,
 	}
+}
+
+// serverOrder is a server's place in the order Claude Code 2.1.358
+// lists the servers in (`init`'s mcp_servers, live, capture
+// cc-2.1.358/extensions-runtime, case in1): the user's, the project's,
+// the local ones, then those of --mcp-config, each as its file is
+// written. The other scopes were not seen: they follow.
+func serverOrder(c mcp.ServerConfig) int {
+	rank := 4
+	switch c.Scope {
+	case mcp.ScopeUser:
+		rank = 0
+	case mcp.ScopeProject:
+		rank = 1
+	case mcp.ScopeLocal:
+		rank = 2
+	case mcp.ScopeDynamic:
+		rank = 3
+	}
+	return rank*100000 + min(c.Seq, 99999)
 }
 
 // MCPList implements mcp.list.

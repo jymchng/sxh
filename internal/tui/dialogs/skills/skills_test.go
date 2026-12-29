@@ -115,3 +115,23 @@ func TestBundledSkillsAreNotListed(t *testing.T) {
 		t.Fatalf("mixed:\n%s", s)
 	}
 }
+
+// Claude Code 2.1.358 (live, captures cc-2.1.358/extensions-tui): a
+// plugin's skill is "locked by plugin", the rows carry no usage, and the
+// footer starts with the arrows.
+func TestRows358(t *testing.T) {
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default(), Gate: func(string) bool { return true }}
+	d := New(Data{Skills: SkillList{Skills: []Skill{
+		{Name: "alpha:sk1", Scope: "user", Source: "plugin:alpha", Plugin: "alpha"},
+		{Name: "uskill", Scope: "user", Source: "user", UsageCount: 2, LastUsedAt: 1},
+	}}})
+	s := term.StripANSI(strings.Join(d.View(env, 100, 30), "\n"))
+	for _, want := range []string{"✔ alpha:sk1   locked by plugin · < 20 tokens", "✔ uskill      user · < 20 tokens", "↑/↓ to navigate · space to change · / to search · t to sort · esc to close"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "never used") || strings.Contains(s, "2×") {
+		t.Fatalf("usage shown:\n%s", s)
+	}
+}

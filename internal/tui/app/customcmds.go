@@ -51,6 +51,9 @@ type customCmds struct {
 	// modelOnly holds the lowercased names of the skills only the model
 	// may invoke (commands.list model_only).
 	modelOnly map[string]string
+	// disabled holds the names, in lower case, of the skills that
+	// skillOverrides turns off, each with the skill's own name.
+	disabled map[string]string
 	// efforts holds the effort of rendered skill prompts not yet
 	// submitted (prompt → effort): the turn carries it (turn.submit
 	// effort).
@@ -70,6 +73,7 @@ type customCmdsMsg struct {
 	hooked    bool // commands.list command_run_hooked
 	items     []customCmd
 	modelOnly []customCmd
+	disabled  []customCmd
 	err       error
 }
 
@@ -233,7 +237,7 @@ func customCmdsRetry(n int) time.Duration {
 func (m *Model) fetchCustomCmds() tea.Cmd {
 	st := feature[customCmds](m, "custom")
 	if st.sid != m.s.ID() {
-		st.items, st.kinds, st.modelOnly, st.aliases = nil, nil, nil, nil
+		st.items, st.kinds, st.modelOnly, st.aliases, st.disabled = nil, nil, nil, nil, nil
 		st.failures = 0
 	}
 	st.sid = m.s.ID()
@@ -247,7 +251,7 @@ func (m *Model) fetchCustomCmds() tea.Cmd {
 	return func() tea.Msg {
 		var raw json.RawMessage
 		err := link.Call(ctx, "commands.list", map[string]any{"session_id": sid}, &raw)
-		return customCmdsMsg{sid: sid, seq: seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw), err: err}
+		return customCmdsMsg{sid: sid, seq: seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), disabled: decodeDisabled(raw), hooked: decodeRunHooked(raw), err: err}
 	}
 }
 
@@ -261,7 +265,7 @@ func (m *Model) takeCustomCmds(sid string, raw json.RawMessage) {
 	}
 	st.sid = sid
 	st.seq++
-	m.customCmdsLoaded(customCmdsMsg{sid: sid, seq: st.seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw)})
+	m.customCmdsLoaded(customCmdsMsg{sid: sid, seq: st.seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), disabled: decodeDisabled(raw), hooked: decodeRunHooked(raw)})
 }
 
 // decodeCustomCmds accepts a bare array or {commands: [...]}.
@@ -275,6 +279,15 @@ func decodeCustomCmds(raw json.RawMessage) []customCmd {
 	}
 	_ = json.Unmarshal(raw, &obj)
 	return obj.Commands
+}
+
+// decodeDisabled reads commands.list disabled.
+func decodeDisabled(raw json.RawMessage) []customCmd {
+	var obj struct {
+		Disabled []customCmd `json:"disabled"`
+	}
+	_ = json.Unmarshal(raw, &obj)
+	return obj.Disabled
 }
 
 // decodeModelOnly reads commands.list model_only.
@@ -346,6 +359,14 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.modelOnly[key] = name
+	}
+	st.disabled = map[string]string{}
+	for _, c := range r.disabled {
+		for _, n := range append([]string{c.Name}, c.Aliases...) {
+			if key := strings.ToLower(n); key != "" && st.kinds[key] == "" && st.aliases[key] == "" && st.disabled[key] == "" {
+				st.disabled[key] = c.Name
+			}
+		}
 	}
 }
 

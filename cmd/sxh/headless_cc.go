@@ -638,31 +638,10 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		msg["tools"] = ccToolNames(names)
 	}
 	var mcp struct {
-		Servers []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
-			Scope  string `json:"scope"`
-			Plugin string `json:"plugin"`
-		} `json:"servers"`
+		Servers []ccListedServer `json:"servers"`
 	}
 	if r.link.Call(ctx, "mcp.list", sid, &mcp) == nil {
-		servers := make([]any, 0, len(mcp.Servers))
-		for _, sv := range mcp.Servers {
-			// A plugin's server is "plugin:<plugin>:<server>" (Claude
-			// Code 2.1.358, live; its tools are mcp__plugin_<plugin>_<server>__*).
-			if own, ok := strings.CutPrefix(sv.Name, "plugin_"+sv.Plugin+"_"); ok && sv.Plugin != "" {
-				sv.Name = "plugin:" + sv.Plugin + ":" + own
-			}
-			e := map[string]any{"name": sv.Name, "status": sv.Status}
-			if sv.Scope != "" {
-				e["source"] = sv.Scope
-			}
-			if r.sdk.isSDKServer(sv.Name) {
-				e["source"] = "sdk" // a server the SDK host serves (mcp_message)
-			}
-			servers = append(servers, e)
-		}
-		msg["mcp_servers"] = servers
+		msg["mcp_servers"] = ccInitServers(mcp.Servers, r.sdk.isSDKServer)
 	}
 	if len(r.mcpSkipped) > 0 {
 		msg["mcp_server_errors"] = r.mcpSkipped
@@ -724,9 +703,15 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	var styles struct {
 		Current string `json:"current"`
+		Asked   string `json:"current_asked"`
 	}
 	if r.link.Call(ctx, "output_style.list", sid, &styles) == nil && styles.Current != "" {
 		msg["output_style"] = styles.Current
+		if styles.Asked != "" {
+			// Claude Code prints the name as the settings wrote it
+			// ("terse" for the style "Terse"; 2.1.358, live, case in1).
+			msg["output_style"] = styles.Asked
+		}
 	}
 	r.initPlaces(ctx, msg, cwd)
 	return msg
@@ -3286,56 +3271,153 @@ func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
 	return out
 }
 
+// ccListedServer is what the init's mcp_servers needs of an mcp.list
+// entry.
+type ccListedServer struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Scope  string `json:"scope"`
+	Plugin string `json:"plugin"`
+	Order  int    `json:"order"`
+}
+
+// ccInitServers is the init's mcp_servers as Claude Code 2.1.358 prints
+// it (live, capture cc-2.1.358/extensions-runtime, cases in1 and in3):
+// by scope and then as written (mcp.list's order), a server that has not
+// answered yet as "pending".
+func ccInitServers(list []ccListedServer, sdk func(string) bool) []any {
+	list = append([]ccListedServer(nil), list...)
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Order < list[j].Order })
+	servers := make([]any, 0, len(list))
+	for _, sv := range list {
+		// A plugin's server is "plugin:<plugin>:<server>" (Claude
+		// Code 2.1.358, live; its tools are mcp__plugin_<plugin>_<server>__*).
+		if own, ok := strings.CutPrefix(sv.Name, "plugin_"+sv.Plugin+"_"); ok && sv.Plugin != "" {
+			sv.Name = "plugin:" + sv.Plugin + ":" + own
+		}
+		if sv.Status == "connecting" || sv.Status == "idle" {
+			sv.Status = "pending"
+		}
+		e := map[string]any{"name": sv.Name, "status": sv.Status}
+		if sv.Scope != "" {
+			e["source"] = sv.Scope
+		}
+		if sdk != nil && sdk(sv.Name) {
+			e["source"] = "sdk" // a server the SDK host serves (mcp_message)
+		}
+		servers = append(servers, e)
+	}
+	return servers
+}
+
 // ccListedCommand is what the slash command order needs of a
 // commands.list entry.
 type ccListedCommand struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Scope    string `json:"scope"`
-	Source   string `json:"source"`
-	Unlisted bool   `json:"unlisted"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Scope       string `json:"scope"`
+	Source      string `json:"source"`
+	Plugin      string `json:"plugin"`
+	Unlisted    bool   `json:"unlisted"`
+	Undescribed bool   `json:"undescribed"`
 }
 
 // ccSlashOrder is the init's slash_commands and skills in Claude Code
-// 2.1.351's order (also initialize's commands).
+// 2.1.358's order (also initialize's commands; live, capture
+// cc-2.1.358/extensions-runtime, cases sk2, sk3 and in1). slash_commands:
+// the user's skills, the project's, the custom commands (each group by
+// name, letter case aside), /compact, a plugin's commands and skills,
+// the other front commands, the bundled skills, then the other built-in
+// commands print mode runs. skills: the user's and the project's whose
+// frontmatter has a description, the bundled workflow, the plugins', the
+// bundled ones.
 func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
 	slash, skills = []string{}, []string{}
+	var all, userSkills, projectSkills, otherSkills, pluginSkills, pluginCommands, workflows, bundled, custom []string
+	undescribed := map[string]bool{}
 	for _, c := range cmds {
 		if c.Unlisted {
 			continue // bare mode: runs as /name, listed nowhere
 		}
-		slash = append(slash, c.Name)
-		// Claude Code 2.1.351 lists its bundled workflow
-		// (/deep-research) among the skills, and /init and
-		// /security-review among the built-in commands (captured).
+		all = append(all, c.Name)
+		// Claude Code lists its bundled workflow (/deep-research) among
+		// the skills, and /init and /security-review among the built-in
+		// commands (captured).
 		bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
-		if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
-			skills = append(skills, c.Name)
+		skill := (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow
+		plugin := c.Plugin != "" || strings.HasPrefix(c.Source, "plugin:")
+		switch {
+		case bundledWorkflow:
+			workflows = append(workflows, c.Name)
+		case skill && plugin:
+			pluginSkills = append(pluginSkills, c.Name)
+		case skill && c.Scope == "user":
+			userSkills = append(userSkills, c.Name)
+		case skill && c.Scope == "bundled":
+			bundled = append(bundled, c.Name)
+		case skill && c.Scope == "project":
+			projectSkills = append(projectSkills, c.Name)
+		case skill:
+			// Not seen in Claude Code (a skill an MCP server serves):
+			// after the bundled ones, where sxh had them.
+			otherSkills = append(otherSkills, c.Name)
+		case plugin:
+			pluginCommands = append(pluginCommands, c.Name)
+		default:
+			custom = append(custom, c.Name)
+		}
+		if skill && c.Undescribed {
+			undescribed[c.Name] = true
 		}
 	}
-	// Claude Code 2.1.351's order: its front commands (built-ins and
-	// skills), the other skills, the custom commands, then the other
-	// built-in commands print mode runs.
-	skills = ccOrder(skills, ccSkillOrder)
-	builtin := printCommandNames(slash...)
-	var front, custom []string
+	for _, l := range [][]string{userSkills, projectSkills, pluginSkills, pluginCommands, custom} {
+		sort.SliceStable(l, func(i, j int) bool { return strings.ToLower(l[i]) < strings.ToLower(l[j]) })
+	}
+	bundled = ccOrder(append(workflows, bundled...), ccSkillOrder)
+	builtin := printCommandNames(all...)
+	var front, customs, rest []string
 	for _, name := range ccFrontCommands {
-		if containsString(skills, name) || ccFrontBuiltin(name) {
+		if containsString(bundled, name) || ccFrontBuiltin(name) {
 			front = append(front, name)
 		}
 	}
-	for _, name := range slash {
-		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
-			custom = append(custom, name)
+	for _, name := range custom {
+		if !containsString(builtin, name) && !containsString(front, name) {
+			customs = append(customs, name)
 		}
 	}
-	var rest []string
-	for _, name := range skills {
+	for _, name := range bundled {
 		if !containsString(front, name) {
 			rest = append(rest, name)
 		}
 	}
-	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
+	own := append(append([]string{}, userSkills...), projectSkills...)
+	slash = append(append(slash, own...), customs...)
+	plugins := append(append([]string{}, pluginCommands...), pluginSkills...)
+	if len(front) > 0 && front[0] == "compact" {
+		slash = append(append(append(slash, "compact"), plugins...), front[1:]...)
+	} else {
+		slash = append(append(slash, plugins...), front...)
+	}
+	slash = append(append(append(slash, rest...), otherSkills...), builtin...)
+
+	for _, name := range own {
+		if !undescribed[name] {
+			skills = append(skills, name)
+		}
+	}
+	for _, name := range bundled {
+		if containsString(workflows, name) {
+			skills = append(skills, name)
+		}
+	}
+	skills = append(skills, pluginSkills...)
+	for _, name := range bundled {
+		if !containsString(workflows, name) {
+			skills = append(skills, name)
+		}
+	}
+	skills = append(skills, otherSkills...)
 	return slash, skills
 }
 

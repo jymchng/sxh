@@ -331,6 +331,8 @@ type Definition struct {
 	Entry *Entry
 	// Missing lists the ${VAR} references that are not set.
 	Missing []string
+	// Seq is the entry's place in its file's "mcpServers", from 0.
+	Seq int
 }
 
 // MaxConfigBytes bounds a server file (Claude Code's limit).
@@ -345,7 +347,7 @@ func ParseServerMap(servers Object, scope, file string) ([]Definition, []Diagnos
 	warn := func(name, msg string) {
 		diags = append(diags, Diagnostic{Scope: scope, File: file, Path: "mcpServers." + name, Server: name, Message: msg})
 	}
-	for _, f := range servers {
+	for seq, f := range servers {
 		name := f.Key
 		e, err := ParseEntry(f.Value)
 		if err != nil {
@@ -369,7 +371,7 @@ func ParseServerMap(servers Object, scope, file string) ([]Definition, []Diagnos
 			}
 			continue
 		}
-		d := Definition{Name: name, Raw: f.Value, Entry: e}
+		d := Definition{Name: name, Raw: f.Value, Entry: e, Seq: seq}
 		if _, d.Missing = ExpandServer(e.Server, nil); len(d.Missing) > 0 {
 			warn(name, "Missing environment variables: "+strings.Join(d.Missing, ", "))
 		}

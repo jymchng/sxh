@@ -234,7 +234,13 @@ func (d *Dialog) skillRow(env dialogs.Env, s skillsdlg.Skill) kit.Row {
 	if env.HasGate("skill_usage") {
 		meta = append(meta, skillsdlg.UsageText(s.UsageCount, s.LastUsedAt, env.Now))
 	}
-	return kit.Row{Key: skillPrefix + s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: kindSkill + strings.Join(meta, " · ")}
+	// By its frontmatter name here ("other-name" for the folder
+	// "named"; Claude Code 2.1.358, live), by its folder's in /skills.
+	name := s.Name
+	if s.DisplayName != "" {
+		name = s.DisplayName
+	}
+	return kit.Row{Key: skillPrefix + s.Name, Glyph: g, Tok: tok, Text: kit.Clean(name), Detail: kindSkill + strings.Join(meta, " · ")}
 }
 
 // serverOff: turned off (or declined), listed under "Show disabled".
@@ -302,6 +308,11 @@ func serverLabel(s mcpdlg.Server) string {
 	if s.Plugin != "" {
 		if i := strings.LastIndex(s.Name, ":"); i >= 0 && i < len(s.Name)-1 {
 			return s.Name[i+1:]
+		}
+		// The daemon's name of it is "plugin_<plugin>_<server>"
+		// (Claude Code 2.1.358, live: "✘ asrv  MCP  failed · from alpha").
+		if own, ok := strings.CutPrefix(s.Name, "plugin_"+s.Plugin+"_"); ok && own != "" {
+			return own
 		}
 	}
 	return s.Name

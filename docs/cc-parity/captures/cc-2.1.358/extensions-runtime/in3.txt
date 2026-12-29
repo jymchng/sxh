@@ -1,0 +1,21 @@
+$ claude -p hi: local: init after 3 s
+init after about 3s [{"name": "s3", "status": "pending", "source": "local"}]
+result after about 4s success
+$ claude -p hi: local: init after 8 s
+init after about 4s [{"name": "s8", "status": "pending", "source": "local"}]
+result after about 4s success
+$ claude -p hi: local: init after 8 s, and a fast one
+init after about 3s [{"name": "s8", "status": "pending", "source": "local"}, {"name": "s0", "status": "connected", "source": "local"}]
+result after about 3s success
+$ claude -p hi: local: hanging, and a fast one
+init after about 3s [{"name": "s0", "status": "connected", "source": "local"}, {"name": "hang", "status": "pending", "source": "local"}]
+result after about 3s success
+$ claude -p hi: local: hanging only
+init after about 2s [{"name": "hang", "status": "pending", "source": "local"}]
+result after about 3s success
+$ claude -p hi: local: hanging, and init after 3 s
+init after about 2s [{"name": "hang", "status": "pending", "source": "local"}, {"name": "s3", "status": "pending", "source": "local"}]
+result after about 3s success
+$ claude -p hi: local: hanging, init after 3 s; user: init after 6 s
+init after about 2s [{"name": "u6", "status": "pending", "source": "user"}, {"name": "hang", "status": "pending", "source": "local"}, {"name": "s3", "status": "pending", "source": "local"}]
+result after about 3s success

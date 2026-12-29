@@ -34,6 +34,9 @@ type ServerConfig struct {
 	// ExpandedFromEnv says that the entry has references at all.
 	Missing         []string
 	ExpandedFromEnv bool
+	// Seq is the entry's place in its file's "mcpServers", from 0
+	// (Claude Code lists a scope's servers as written).
+	Seq int
 	// TimeoutMS is the entry's "timeout" (HasTimeout: it sets one).
 	TimeoutMS  int64
 	HasTimeout bool

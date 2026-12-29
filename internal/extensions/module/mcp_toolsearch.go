@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/config"
 	"math"
 	"regexp"
 	"slices"
@@ -216,9 +217,10 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrabl
 	if !toolSearchModelSupported(info.Model) {
 		return false
 	}
-	mode, percent, _ := m.cfg.MCP.ToolSearchMode()
+	mc := m.mcpConfigOf(ctx, info.SessionID)
+	mode, percent, _ := mc.ToolSearchMode()
 	declared, known := m.search.declared(info.SessionID)
-	if known && !declared && m.toolSearchUnset() && m.firstPartyProvider(info.ProviderName) {
+	if known && !declared && toolSearchUnset(mc) && m.firstPartyProvider(info.ProviderName) {
 		return false
 	}
 	switch mode {
@@ -245,18 +247,18 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrabl
 // toolSearchOn reports whether tool search is on for a model: the model
 // takes it and the mode is not "off" (ENABLE_TOOL_SEARCH=false). A
 // denied ToolSearch tool is off too: the caller sees no such tool.
-func (m *Module) toolSearchOn(model string) bool {
+func (m *Module) toolSearchOn(ctx context.Context, sessionID, model string) bool {
 	if !toolSearchModelSupported(model) {
 		return false
 	}
-	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	mode, _, _ := m.mcpConfigOf(ctx, sessionID).ToolSearchMode()
 	return mode != "off"
 }
 
 // toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
 // setting chose a tool search mode (Claude Code's Ojt).
-func (m *Module) toolSearchUnset() bool {
-	return strings.TrimSpace(m.cfg.MCP.ToolSearchEnv) == "" && strings.TrimSpace(m.cfg.MCP.ToolSearch) == ""
+func toolSearchUnset(c config.MCP) bool {
+	return strings.TrimSpace(c.ToolSearchEnv) == "" && strings.TrimSpace(c.ToolSearch) == ""
 }
 
 // firstPartyProvider reports whether the provider is the Anthropic API
@@ -317,7 +319,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 			candidates = append(candidates, d)
 		}
 	}
-	if hasSearch && m.toolSearchOn(info.Model) {
+	if hasSearch && m.toolSearchOn(ctx, info.SessionID, info.Model) {
 		// Claude Code offers WaitForMcpServers only when tool search is
 		// off for the model (2.1.346, probed): with it on, a server
 		// that connects late is found through ToolSearch.
@@ -475,7 +477,7 @@ func (m *Module) attachDeferred(_ context.Context, cs *agent.CallState) error {
 	m.search.mu.Unlock()
 	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
 	cs.Request.DeferredTools = defs
-	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	mode, _, _ := m.mcpConfigOf(context.Background(), cs.SessionID).ToolSearchMode()
 	cs.Request.NoToolSearch = mode == "off"
 	return nil
 }
@@ -796,6 +798,14 @@ func namesFromHistory(items []conversation.Item) []string {
 type toolSearchTool struct {
 	m     *Module
 	tools []*mcpTool
+
+	// The turn's view and the names of its tools, for the tools a
+	// server adds during the turn (LateTools, mcp.go).
+	snap           *snapshot
+	nonInteractive bool
+	mu             sync.Mutex
+	seen           map[string]bool
+	late           []tools.Tool
 }
 
 func (t *toolSearchTool) Definition() tools.Definition {
@@ -1058,6 +1068,24 @@ func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, ann
 		strings.Join(names, "\n"), strings.Join(names, ","), nil
 }
 
+// stdioFailure is Claude Code's code and text for a stdio server that
+// did not connect, from sxh's error (the text of CONNECT_TIMEOUT is the
+// caller's: it names the limit).
+func stdioFailure(command, errText string) (code, text string) {
+	code, text = "CONNECTION_CLOSED", "Connection closed"
+	switch low := strings.ToLower(errText); {
+	case strings.Contains(low, "executable file not found"):
+		code, text = "ENOENT", `ENOENT: Executable not found in $PATH: "`+command+`"`
+	case strings.Contains(low, "no such file or directory"):
+		code, text = "ENOENT", "ENOENT: no such file or directory, posix_spawn '"+command+"'"
+	case strings.Contains(low, "permission denied"):
+		code, text = "EACCES", "EACCES: permission denied, posix_spawn '"+command+"'"
+	case strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timed out"):
+		code, text = "CONNECT_TIMEOUT", ""
+	}
+	return code, text
+}
+
 // failedServersNote is what Claude Code 2.1.358 adds to a search that
 // found nothing while servers that are started as commands failed to
 // connect (live, capture cc-2.1.358/extensions-runtime, cases mc2 and
@@ -1080,16 +1108,9 @@ func (m *Module) failedServersNote(ctx context.Context) string {
 		if !ok || st.Status != mcp.StatusFailed {
 			continue
 		}
-		code, text := "CONNECTION_CLOSED", "Connection closed"
-		switch low := strings.ToLower(st.Error); {
-		case strings.Contains(low, "executable file not found"):
-			code, text = "ENOENT", `ENOENT: Executable not found in $PATH: "`+e.cfg.Command+`"`
-		case strings.Contains(low, "no such file or directory"):
-			code, text = "ENOENT", "ENOENT: no such file or directory, posix_spawn '"+e.cfg.Command+"'"
-		case strings.Contains(low, "permission denied"):
-			code, text = "EACCES", "EACCES: permission denied, posix_spawn '"+e.cfg.Command+"'"
-		case strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timed out"):
-			code, text = "CONNECT_TIMEOUT", fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeout().Milliseconds())
+		code, text := stdioFailure(e.cfg.Command, st.Error)
+		if code == "CONNECT_TIMEOUT" {
+			text = fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeoutOf(snap.key).Milliseconds())
 		}
 		failed = append(failed, e.cfg.Name+" ("+code+"): "+jsString(text))
 	}

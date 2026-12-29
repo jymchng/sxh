@@ -295,7 +295,7 @@ func pathPrompt(m *Model, sub composer.Submission) (tea.Cmd, bool) {
 	if _, ok := st.aliases[name]; ok {
 		return nil, false
 	}
-	if m.modelOnlyText(name) != "" || m.serviceCommandText(name) != "" {
+	if m.modelOnlyText(name) != "" || m.serviceCommandText(name) != "" || m.disabledSkillText(name) != "" {
 		return nil, false
 	}
 	// The name as typed (sub.Command is in lower case).

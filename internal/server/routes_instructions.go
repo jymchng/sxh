@@ -59,7 +59,9 @@ func instructionsRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, MapError(err)
 			}
-			return dto.FromOutputStyles(l.Styles, l.Problems, l.Current, l.Missing), nil
+			out := dto.FromOutputStyles(l.Styles, l.Problems, l.Current, l.Missing)
+			out.CurrentAsked = l.Asked
+			return out, nil
 		}},
 	}
 }

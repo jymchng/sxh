@@ -1343,7 +1343,9 @@ An unknown name is rejected with `-32602`. An empty value or `default`
 clears the key. The change is announced by `session.config_changed` and
 applies from the next model call. Style files are read on every model call.
 If the configured style's file has been removed, no style section is added
-and `output_style.list` reports `current_missing: true`.
+and `output_style.list` reports `current_missing: true`. `current_asked` is
+the current style's name as the session or the settings file wrote it
+(`terse` for the style `Terse`); it is absent when neither names a style.
 
 ### `output_style.list`
 
