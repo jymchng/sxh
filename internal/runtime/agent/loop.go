@@ -2655,8 +2655,6 @@ func (l *Loop) aliasTarget(name string) string {
 	return target
 }
 
-// toolCallItem builds a tool_call item tied to its response, with the
-// provider's message and request ids (apiIDs).
 // inputOK reports that the call's input passes the tool's schema (true
 // when the tool is not known here: the executor answers that).
 func (l *Loop) inputOK(use providers.ToolUseBlock) bool {
@@ -2671,6 +2669,9 @@ func (l *Loop) inputOK(use providers.ToolUseBlock) bool {
 	return tools.CheckInput(name, tool.Definition().InputSchema, input) == ""
 }
 
+// toolCallItem builds a tool_call item tied to its response, with the
+// provider's message and request ids (apiIDs). inputOK says that the
+// input passes the tool's schema.
 func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock, msg providers.Message, inputOK bool) (*conversation.Item, error) {
 	args := use.Input
 	if len(args) == 0 {

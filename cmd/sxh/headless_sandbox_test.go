@@ -92,6 +92,14 @@ func TestSandboxPrintShapes(t *testing.T) {
 		{"sxh requested permissions to edit /w/.git/config which is a sensitive file.", "safetyCheck", "sxh requested permissions to edit /w/.git/config which is a sensitive file."},
 		{"sxh requested permissions to write to /w/new.txt, but you haven't granted it yet.", "", ""},
 		{"Run outside of the sandbox", "sandboxOverride", ""},
+		// The seventh round of the requests area (parity run oddguard).
+		{"Parse error", "other", "Parse error"},
+		{"A nested command in this command can't be checked before it runs", "other", "A nested command in this command can't be checked before it runs"},
+		{"find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it", "other", "find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it"},
+		{"rm target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated", "other", "The files rm may change or delete aren't known until it runs"},
+		{"Dangerous rm operation detected: the target is the output of a command substitution (`$(...)` or backticks) and cannot be checked before the command runs. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nRun the substitution on its own first, then remove the literal paths it prints.", "safetyCheck", "Dangerous rm operation on statically-unresolvable target: command substitution output"},
+		{"sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. This requires explicit approval. A command that deletes nothing can be sent again in plain syntax that bash and zsh both read, and that is not a workaround. A command that deletes anything, by rm or any other means, needs the user: do not send that part again.", "safetyCheck", "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."},
+		{"This command could not be checked for dangerous rm operations: the shell may read it differently than it was parsed. This requires explicit approval.", "safetyCheck", "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed"},
 	} {
 		typ := ccDeniedReasonType(c.msg)
 		if why := ccDeniedReason(c.msg, typ); typ != c.typ || why != c.why {

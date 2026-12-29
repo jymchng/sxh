@@ -835,6 +835,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			return r.Effect == Allow && r.Match == "" && literalPattern(r.ResourcePattern)
 		})
 	}
+	// A command that ends inside "…" or `…`, or with a lone backslash,
+	// asks with "Parse error" unless a rule allows the whole tool
+	// (Claude Code 2.1.358, live: not Bash(echo:*), not acceptEdits, not
+	// the read-only commands; unreadable.go).
+	unparsed := q.Mode != ModeBypass && isShellTool(q.Effects) && parseError(q.Resource) &&
+		bestMatch(rs.All(), q, func(r PolicyRule) bool {
+			return r.Effect == Allow && (r.ResourcePattern == "" || r.ResourcePattern == "*")
+		}) == nil
 	finish := func(e Effect, src Source, id, reason string) Verdict {
 		if e == Allow && floor != "" {
 			// A critical removal "cannot be auto-allowed by permission
@@ -843,6 +851,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor
+		}
+		if unparsed && floor == "" {
+			switch {
+			case e == Allow:
+				e, src, id, reason = Ask, SourceDefault, "", ParseErrorText
+			case e == Ask && src != SourceSettings && src != SourcePlugin:
+				reason = ParseErrorText
+			}
 		}
 		// The protected-path check comes before the working-directory
 		// and default asks, as Claude Code's safety check does: its text
@@ -1075,6 +1091,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if r != nil && src == r.Source && runsWithOptions(q.Resource, "cp") {
 				return done(finish(Ask, SourceWorkingDirs, "", cpOptionsAskText))
 			}
+			// Nor a find that runs commands or writes files (Claude Code
+			// 2.1.358, live: not Bash(find:*), not a rule that names
+			// the command whole; unreadable.go).
+			if r != nil && src == r.Source {
+				if act := findAction(q.Resource); act != "" {
+					return done(finish(Ask, SourceWorkingDirs, "", findActionText(act)))
+				}
+			}
 		}
 		v := done(finish(e, src, id, reason))
 		v.UserAsk = v.Effect == Ask && explicitAsk(r)
@@ -1095,8 +1119,24 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if r := partsAllowed(q, rs, floor); r != nil {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+tools.RulesOfPartsSuffix)
 	}
+	// xargsHint: a rule allows the program, but not through xargs
+	// (Claude Code 2.1.348): -p and dontAsk tell the model to run it
+	// directly.
+	xargsHint := func(dv Verdict, asked bool) Verdict {
+		if dv.Effect != Allow && asked && (dv.Effect == Ask || dv.Reason == dontAskReason) {
+			if prog := xargsAllowedProgram(q, rs); prog != "" {
+				dv.XargsHint = XargsNotCovered(prog)
+				if dv.Effect == Deny {
+					dv.Reason = dv.XargsHint
+				}
+			}
+		}
+		return dv
+	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {
-		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
+		// The daemon's configuration asks about every shell command
+		// (its rule "Bash"): the same question as the default's.
+		return xargsHint(decide(r.Effect, r.Source, r, "matched "+ruleLabel(r)), r.Effect == Ask)
 	}
 
 	// A preapproved resource (WebFetch on a documentation host) is
@@ -1110,19 +1150,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if def == "" {
 		def = Ask
 	}
-	dv := decide(def, SourceDefault, nil, "default policy")
-	if dv.Effect != Allow && def == Ask && (dv.Effect == Ask || dv.Reason == dontAskReason) {
-		// A rule allows the program, but not through xargs (Claude
-		// Code 2.1.348): -p and dontAsk tell the model to run it
-		// directly.
-		if prog := xargsAllowedProgram(q, rs); prog != "" {
-			dv.XargsHint = XargsNotCovered(prog)
-			if dv.Effect == Deny {
-				dv.Reason = dv.XargsHint
-			}
-		}
-	}
-	return dv
+	return xargsHint(decide(def, SourceDefault, nil, "default policy"), def == Ask)
 }
 
 // ConfigBypassStarted is the session config key ("true") of a session

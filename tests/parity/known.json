@@ -184,6 +184,26 @@
   "location": "internal/permissions"
  },
  {
+  "id": "a-stream-messages-oddguard",
+  "class": "a",
+  "run": "^oddguard/",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type)$",
+  "title": "oddguard: permission_decision.reason_type of the commands that ran",
+  "note": "A field of the stream-json tool results, not what the scenario is about (the commands asked about and their texts are equal). Claude Code says \"rule\" for a command that ran under dontAsk with a rule for Bash, where sxh says \"mode\"; and \"subcommandResults\" for a read-only command (`ls sub`, `echo y | xargs echo`) or one acceptEdits lets run without a rule (`rm -rf build`), where sxh says \"rule\", \"mode\" or nothing. The same field differs in oddbg3 (a-stream-messages-oddbg3).",
+  "location": "cmd/sxh/headless_cc.go",
+  "sxh": "^(mode|rule|<absent>)$",
+  "cc": "^(rule|subcommandResults)$"
+ },
+ {
+  "id": "b-stricter-open-quote-oddguard",
+  "class": "b",
+  "run": "^oddguard/(norule|accept-norule|prefix)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.is_error|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.is_error|tool_result_meta\\[\\d+\\]\\.(non_execution_kind|permission_decision\\.(decision|reason_type))|tool_use_result\\.(noOutputExpected|stdout))|stdout\\[system/permission_denied#\\d+\\]\\.(tool_name|decision_reason_type)|stdout\\[result/success#\\d+\\]\\.permission_denials(\\(len\\)|\\[\\d+\\]\\.tool_(name|input\\.(command|content|file_path)))|stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.tool_calls\\.(refused|not_refused)\\.read_only)$",
+  "title": "oddguard: `echo 'x`, which Claude Code runs without a rule and sxh asks about",
+  "note": "The scenario's last step is a command that ends inside a single quote. Claude Code 2.1.358 -p runs it without a rule (bash refuses it: unexpected EOF, exit code 2) and counts it read_only among the calls that ran; sxh asks, so in print mode it refuses with \"This command requires approval\", has one more permission_denied line and denial, and counts it read_only among the refused. Claude Code is the laxer one: sxh's check is kept (standing rule: no safety property is weakened to match; same cause as b-stricter-bash-results, oddkinds/unterminated). It is the last step so that no other line moves.",
+  "location": "internal/permissions"
+ },
+ {
   "id": "b-claude-folder-write-result",
   "class": "b",
   "run": "^oddedit2\\.",

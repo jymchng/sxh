@@ -1580,6 +1580,12 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		// permission_denied line; its tool_result_meta names the hook.
 		return
 	}
+	// The hint about xargs after the part that needs approval is the
+	// model's alone: the line has the sentence before it (Claude Code
+	// 2.1.358, live, parity run oddguard/prefix).
+	if lead, _, ok := strings.Cut(message, "\n\nPermission rules already allow "); ok && strings.HasPrefix(lead, "This Bash command contains multiple operations. ") {
+		message = lead
+	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
@@ -1620,6 +1626,13 @@ func ccDeniedReasonType(message string) string {
 		return "sandboxOverride"
 	case dontAskRefusal(message):
 		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
+	case ccSafetyWarning(message) != "":
+		// A removal that cannot be checked (2.1.358, live, parity run
+		// oddguard).
+		return "safetyCheck"
+	case message == "Parse error", ccTargetReason(message) != "",
+		strings.HasPrefix(message, "find with '") && strings.HasSuffix(message, " so a general rule for find doesn't cover it"):
+		return "other" // same run
 	case strings.HasSuffix(message, " can't be checked before it runs"), message == "This command requires approval",
 		strings.HasPrefix(message, "Refusing to write ") && strings.Contains(message, " it is a symbolic link."):
 		// 2.1.358 (live, full parity run of 2026-12-29: oddkinds,
@@ -1645,8 +1658,39 @@ func ccDeniedReason(message, t string) string {
 		return ""
 	case strings.HasPrefix(message, "Refusing to write "):
 		return "Write target is a symbolic link"
+	case ccSafetyWarning(message) != "":
+		return ccSafetyWarning(message)
+	case ccTargetReason(message) != "":
+		return ccTargetReason(message)
 	}
 	return message
+}
+
+// ccSafetyWarning is the decision_reason of a refusal made for a
+// removal that cannot be checked, "" for any other message: the
+// warning line of its prompt, not the message (Claude Code 2.1.358,
+// live, parity run oddguard; the daemon's texts are in
+// internal/permissions/unreadable.go).
+func ccSafetyWarning(message string) string {
+	switch {
+	case strings.HasPrefix(message, "Dangerous rm operation detected: the target is the output of a command substitution "):
+		return "Dangerous rm operation on statically-unresolvable target: command substitution output"
+	case strings.HasPrefix(message, "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. This requires explicit approval."):
+		return "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+	case strings.HasPrefix(message, "This command could not be checked for dangerous rm operations: "):
+		return "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed"
+	}
+	return ""
+}
+
+// ccTargetReason is the decision_reason beside "rm target contains
+// command-substitution or untracked-variable output — …" (same run).
+func ccTargetReason(message string) string {
+	name, ok := strings.CutSuffix(message, " target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated")
+	if !ok || name == "" || strings.ContainsAny(name, " \n") {
+		return ""
+	}
+	return "The files " + name + " may change or delete aren't known until it runs"
 }
 
 // ccReadReason is the permission_decision reason_type of a read-only

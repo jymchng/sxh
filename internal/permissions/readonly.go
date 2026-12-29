@@ -802,6 +802,11 @@ func runsUnasked(q Query, rs RuleSet, floor string) bool {
 // shell then refuses them: unexpected EOF). This is for the count alone:
 // sxh asks before such a command.
 func ReadOnlyShellKind(cmd string) bool {
+	if parseError(cmd) {
+		// "Parse error": Claude Code counts `echo hi \` and `cat
+		// notes.txt \` as may_change (live, parity run oddguard).
+		return false
+	}
 	if openSingleQuote(cmd) {
 		cmd += "'"
 	}

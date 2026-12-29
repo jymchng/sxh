@@ -100,6 +100,14 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 // question.
 func askMessage(q Query, v Verdict) string {
 	if v.XargsHint != "" {
+		if q.PrintMode && isShellTool(q.Effects) {
+			// With other operations beside it the part is named first
+			// (Claude Code 2.1.358 -p, live, parity run oddguard/prefix:
+			// `ls | xargs -I{} echo {}` under Bash(echo:*)).
+			if why := operationsReason(q.Resource, false); why != approvalText {
+				return why + "\n\n" + v.XargsHint
+			}
+		}
 		return v.XargsHint
 	}
 	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {
@@ -147,6 +155,21 @@ func askMessage(q Query, v Verdict) string {
 			}
 			if why := variableReason(q.Resource); why != "" {
 				return why
+			}
+			if q.PrintMode {
+				// A find that runs commands or writes, then a command
+				// substitution, come before the path (Claude Code
+				// 2.1.358 -p, live, parity run oddguard: `rm $(echo
+				// x)`, `rm -rf "sub2/$(echo x)"`, `find . -delete`).
+				if act := findAction(q.Resource); act != "" {
+					return findActionText(act)
+				}
+				if why := substitutionReason(q.Resource); why != "" {
+					return why
+				}
+				if uncheckedTextReason(q.Resource) == quotedReason {
+					return quotedReason
+				}
 			}
 			// A write outside the working directories is named the same
 			// way (Claude Code 2.1.351 -p, live: `touch /var/tmp/x`
