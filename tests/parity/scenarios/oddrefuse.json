@@ -1,0 +1,810 @@
+{
+  "name": "oddrefuse",
+  "description": "What the model is told about a call refused for want of a prompt: print mode, print mode with permissions.denyInsteadOfPrompting, SDK mode and a terminal session with the setting; in the main conversation, in a subagent and in a teammate.",
+  "prompt": "parity oddrefuse main: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Read"
+  ],
+  "timeout": 200,
+  "files": {
+    "notes.txt": "alpha\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "idle",
+        "match": {
+          "last": "idle_notification",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the teammate go idle."
+            }
+          ]
+        }
+      },
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild00",
+        "match": {
+          "prompt": "paritychild",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild01",
+        "match": {
+          "prompt": "paritychild",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild02",
+        "match": {
+          "prompt": "paritychild",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild03",
+        "match": {
+          "prompt": "paritychild",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild04",
+        "match": {
+          "prompt": "paritychild",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFetch",
+              "input": {
+                "url": "https://example.com/",
+                "prompt": "title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritychild-final",
+        "match": {
+          "prompt": "paritychild",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate00",
+        "match": {
+          "prompt": "paritymate",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate01",
+        "match": {
+          "prompt": "paritymate",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate02",
+        "match": {
+          "prompt": "paritymate",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate03",
+        "match": {
+          "prompt": "paritymate",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate04",
+        "match": {
+          "prompt": "paritymate",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFetch",
+              "input": {
+                "url": "https://example.com/",
+                "prompt": "title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "paritymate-final",
+        "match": {
+          "prompt": "paritymate",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Mate report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main00",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main01",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main02",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main03",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main04",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFetch",
+              "input": {
+                "url": "https://example.com/",
+                "prompt": "title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse main-final",
+        "match": {
+          "prompt": "parity oddrefuse main",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Main finished."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse sub00",
+        "match": {
+          "prompt": "parity oddrefuse sub",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "paritychild: do the list",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse sub-final",
+        "match": {
+          "prompt": "parity oddrefuse sub",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sub finished."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse mate00",
+        "match": {
+          "prompt": "parity oddrefuse mate",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "paritymate: do the list",
+                "name": "mate"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddrefuse mate-final",
+        "match": {
+          "prompt": "parity oddrefuse mate",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Mate started."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "main-pp",
+      "prompt": "parity oddrefuse main: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "main-ppset",
+      "prompt": "parity oddrefuse main: go",
+      "modes": [
+        "stream-json"
+      ],
+      "args": [
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ]
+    },
+    {
+      "name": "main-sdkset",
+      "prompt": "parity oddrefuse main: go",
+      "modes": [
+        "sdk"
+      ],
+      "args": [
+        "--permission-prompt-tool",
+        "stdio",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddrefuse main: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "sleep": 4000
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "main-tuiset",
+      "prompt": "parity oddrefuse main: go",
+      "modes": [
+        "tui"
+      ],
+      "args": [
+        "--permission-mode",
+        "manual",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Main finished",
+          "timeout": 100
+        },
+        {
+          "since": 17
+        },
+        {
+          "settle": 3000,
+          "timeout": 20
+        },
+        {
+          "capture": "end"
+        }
+      ]
+    },
+    {
+      "name": "sub-pp",
+      "prompt": "parity oddrefuse sub: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "sub-ppset",
+      "prompt": "parity oddrefuse sub: go",
+      "modes": [
+        "stream-json"
+      ],
+      "args": [
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ]
+    },
+    {
+      "name": "sub-sdkset",
+      "prompt": "parity oddrefuse sub: go",
+      "modes": [
+        "sdk"
+      ],
+      "args": [
+        "--permission-prompt-tool",
+        "stdio",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddrefuse sub: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "sleep": 4000
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sub-tuiset",
+      "prompt": "parity oddrefuse sub: go",
+      "modes": [
+        "tui"
+      ],
+      "args": [
+        "--permission-mode",
+        "manual",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Sub finished",
+          "timeout": 100
+        },
+        {
+          "since": 17
+        },
+        {
+          "settle": 3000,
+          "timeout": 20
+        },
+        {
+          "capture": "end"
+        }
+      ]
+    },
+    {
+      "name": "mate-pp",
+      "prompt": "parity oddrefuse mate: go",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+      }
+    },
+    {
+      "name": "mate-ppset",
+      "prompt": "parity oddrefuse mate: go",
+      "modes": [
+        "stream-json"
+      ],
+      "args": [
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "env": {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+      }
+    },
+    {
+      "name": "mate-sdkset",
+      "prompt": "parity oddrefuse mate: go",
+      "modes": [
+        "sdk"
+      ],
+      "args": [
+        "--permission-prompt-tool",
+        "stdio",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddrefuse mate: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "sleep": 4000
+        },
+        {
+          "close": true
+        }
+      ],
+      "env": {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+      }
+    },
+    {
+      "name": "mate-tuiset",
+      "prompt": "parity oddrefuse mate: go",
+      "modes": [
+        "tui"
+      ],
+      "args": [
+        "--permission-mode",
+        "manual",
+        "--settings",
+        "{\"permissions\":{\"denyInsteadOfPrompting\":true}}"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Lead saw the teammate go idle|Lead saw the agent finish",
+          "timeout": 100
+        },
+        {
+          "since": 17
+        },
+        {
+          "settle": 3000,
+          "timeout": 20
+        },
+        {
+          "capture": "end"
+        }
+      ],
+      "env": {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+      }
+    }
+  ]
+}

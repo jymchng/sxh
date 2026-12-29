@@ -38,6 +38,23 @@ const DataApprovalNote = "approval_note"
 // run without a rule (outside auto mode).
 const ReadOnlyAllowReason = "read-only command"
 
+// DataRefused is the result data key of a call that was refused before
+// it ran: RefusedByPermission by the permission check (a deny rule, a
+// mode, a setting that denies instead of asking, the person's "No"; not
+// the auto mode classifier, whose refusals carry auto_mode instead),
+// RefusedByHook by a PreToolUse hook. The tool_result item carries it
+// as `refused` (feature tool_result_refused): clients draw such a call
+// as one that did not run, not as one that failed.
+const (
+	DataRefused         = "refused"
+	RefusedByPermission = "permission"
+	RefusedByHook       = "hook"
+)
+
+// AutoReadOnlyReason is that reason in auto mode, where the command ran
+// without the classifier.
+const AutoReadOnlyReason = "auto mode: read-only command"
+
 // SandboxAllowReason is a gate's reason for a sandboxed command that
 // sandbox.auto_allow let run without a rule.
 const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
@@ -405,10 +422,18 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				}
 				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeUnavailable}
 			}
+			if _, auto := data[DataAutoMode]; !auto {
+				// The auto mode classifier's refusals say so themselves
+				// (auto_mode) and keep their own rows.
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataRefused] = RefusedByPermission
+			}
 			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
-		readOnlyAllowed = reason == ReadOnlyAllowReason
+		readOnlyAllowed = reason == ReadOnlyAllowReason || reason == AutoReadOnlyReason
 		sandboxAllowed = reason == SandboxAllowReason
 		ruleAllowed = AllowedByRule(reason)
 		partsAllowed = strings.HasSuffix(reason, RulesOfPartsSuffix)

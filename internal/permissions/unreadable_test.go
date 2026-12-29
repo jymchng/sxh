@@ -478,8 +478,9 @@ func TestFindActionPromptReason(t *testing.T) {
 // `rm -rf build`, `mkdir d1` and `echo a > o.txt` in acceptEdits with
 // --allowedTools Bash, "subcommandResults" without the rule or with a
 // rule on the command): what acceptEdits lets run is put down to a rule
-// on the whole tool when there is one. Nothing else changes: the same
-// commands run, and what asks still asks.
+// that allows it when there is one (in auto mode: not a rule on the
+// whole tool, which auto mode does not see). Nothing else changes: the
+// same commands run, and what asks still asks.
 func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 	shellFx := []string{"shell"}
 	whole := RuleSet{Default: Ask, Settings: mustRules(t, "Bash")}
@@ -495,8 +496,18 @@ func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 		if v.Effect != Allow || v.Source == SourceMode || !strings.Contains(v.Reason, "settings rule Bash") {
 			t.Errorf("%s under Bash: %+v", cmd, v)
 		}
-		if v := Evaluate(qq, prefix); v.Effect != Allow || v.Source != SourceMode {
+		if v := Evaluate(qq, prefix); v.Effect != Allow || (cmd == "rm -rf build") != strings.Contains(v.Reason, "settings rule Bash(rm:*)") {
 			t.Errorf("%s under Bash(rm:*): %+v", cmd, v)
+		}
+		// Auto mode: the rule on the whole tool is not seen, the rule
+		// on the command is.
+		qa := qq
+		qa.Mode = ModeAuto
+		if v := Evaluate(qa, whole); v.Effect != Allow || v.Source != SourceMode {
+			t.Errorf("%s under Bash in auto mode: %+v", cmd, v)
+		}
+		if v := Evaluate(qa, prefix); v.Effect != Allow || (cmd == "rm -rf build") != strings.Contains(v.Reason, "settings rule Bash(rm:*)") {
+			t.Errorf("%s under Bash(rm:*) in auto mode: %+v", cmd, v)
 		}
 	}
 	// A floor is not lifted by the rule's name.
@@ -505,6 +516,37 @@ func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 		qq.Cwd = "/work/proj"
 		if v := Evaluate(qq, whole); v.Effect == Allow {
 			t.Errorf("%s under Bash in acceptEdits: allowed (%+v)", cmd, v)
+		}
+	}
+}
+
+// Claude Code 2.1.358 (live, reason types of a probe under exact rules):
+// a rule that is the command itself is named for a read-only command in
+// auto mode, and for the command before a redirection that acceptEdits
+// lets write. The verdicts are the mode's: nothing more runs.
+func TestExactRuleIsNamed(t *testing.T) {
+	shellFx := []string{"shell"}
+	exact := RuleSet{Default: Ask, Settings: mustRules(t, "Bash(echo a)")}
+	for _, c := range []struct {
+		mode  Mode
+		cmd   string
+		named bool
+	}{
+		{ModeAuto, "echo a", true},
+		{ModeAuto, "echo b", false},
+		{ModeAuto, "echo a > o.txt", false},
+		{ModeAcceptEdits, "echo a", true},
+		{ModeAcceptEdits, "echo a > o.txt", true},
+		{ModeAcceptEdits, "echo b > o.txt", false},
+	} {
+		qq := q(c.mode, "Bash", shellFx, c.cmd)
+		qq.Cwd = "/work/proj"
+		without, with := Evaluate(qq, RuleSet{Default: Ask}), Evaluate(qq, exact)
+		if without.Effect != Allow || with.Effect != Allow {
+			t.Errorf("%s in %s: %v without the rule, %v with it", c.cmd, c.mode, without.Effect, with.Effect)
+		}
+		if got := strings.Contains(with.Reason, "settings rule Bash(echo a)"); got != c.named {
+			t.Errorf("%s in %s: reason %q", c.cmd, c.mode, with.Reason)
 		}
 	}
 }

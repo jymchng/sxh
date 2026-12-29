@@ -56,6 +56,14 @@ func permissionSettings(snap *settings.Snapshot, v *permissions.SettingsView) {
 	}
 	if snap.AnyBool(KeyDenyInsteadOfPrompt, true) {
 		v.DenyInsteadOfPrompting = true
+		// Only the flag settings say so: a print-mode client's own, or
+		// the user's --settings (denySource tells them apart).
+		v.DenyByPrintMode = true
+		for sc, val := range snap.Entry(KeyDenyInsteadOfPrompt).ByScope {
+			if on, _ := val.(bool); on && sc != settings.ScopeFlag {
+				v.DenyByPrintMode = false
+			}
+		}
 	}
 	if e := snap.Entry(KeyBlockOutsideWrites); e != nil && e.Set {
 		for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
@@ -143,6 +151,37 @@ func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, def
 		}
 	}
 	return out
+}
+
+// ConfigDenySetting ("true") is set by a print-mode client whose user
+// wrote permissions.denyInsteadOfPrompting in --settings: the flag
+// settings of such a client carry the setting anyway (nobody answers its
+// prompts), so this key says the user's own is on too. The words of a
+// refusal follow it (permissions noPromptText). Feature
+// "deny_prompts_setting".
+const ConfigDenySetting = "deny_prompts_setting"
+
+// denySource fills the view's DenyByPrintMode, NoApprovalSurface and
+// Child for a session under permissions.denyInsteadOfPrompting. v
+// arrives with DenyByPrintMode true when only the flag settings carry
+// the setting.
+func (s *Services) denySource(ctx context.Context, sessionID string, v *permissions.SettingsView) {
+	headless, promptTool, users := false, "", false
+	for depth, id := 0, sessionID; id != "" && depth < 16; depth++ {
+		sess, err := s.SessionGet(ctx, id)
+		if err != nil {
+			break
+		}
+		headless = headless || sess.Config[ConfigEntrypoint] == EntrypointHeadless
+		users = users || sess.Config[ConfigDenySetting] == "true"
+		if promptTool == "" {
+			promptTool = sess.Config[configPermissionPromptTool]
+		}
+		v.Child = v.Child || depth > 0
+		id = sess.ParentSessionID
+	}
+	v.NoApprovalSurface = headless && promptTool == ""
+	v.DenyByPrintMode = v.DenyByPrintMode && v.NoApprovalSurface && !users
 }
 
 // DenyInsteadOfPrompting reports whether permissions.denyInsteadOfPrompting

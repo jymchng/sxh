@@ -375,8 +375,14 @@ func (m *Model) groupInto(out, in []block) []block {
 		// PreToolUse and PostToolUse hooks still reads "Committed …,
 		// read 1 file, listed 1 directory").
 		j := i + 1
-		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j])) {
+		// Nor does a note to the model that is not drawn (Claude Code
+		// 2.1.358, live, parity run oddnorun/mixed: the "hasn't heard
+		// from you in a while" note between two calls of one group).
+		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j]) || silentNote(&in[j])) {
 			j++
+		}
+		for j > i+1 && silentNote(&in[j-1]) {
+			j-- // a note after the last call is not the group's
 		}
 		for j > i+1 && silentHookRow(&in[j-1]) && !hookOfMember(in[i:j-1], &in[j-1]) {
 			j-- // a hook row of a later call stays with that call
@@ -394,6 +400,19 @@ func (m *Model) groupInto(out, in []block) []block {
 		i = j
 	}
 	return out
+}
+
+// silentNote reports a note the daemon gave the model in the middle of
+// a turn (an api_system item with a text and no kind): it has no row.
+func silentNote(b *block) bool {
+	if b.kind != blockItem || b.item.Missing || b.item.Type != state.ItemAPISystem {
+		return false
+	}
+	var v struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	}
+	return json.Unmarshal(b.item.Content, &v) == nil && v.Kind == "" && v.Text != ""
 }
 
 // silentHookRow reports the row of a hook that ran and said nothing.
@@ -440,6 +459,7 @@ type groupState struct {
 	noResult    int      // interrupted while they ran
 	didNotRun   int      // permission prompt denied
 	rejected    int      // of didNotRun: rejected with a comment, the turn went on
+	denied      int      // of didNotRun: refused without a prompt (a rule, a mode, a setting, a hook)
 	interrupted bool     // the turn stopped at a call of the group
 	sendNow     bool     // ... cut by send now (no question on the row)
 	unrunHint   []string // hint lines of the first call that did not run
@@ -501,6 +521,14 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				// (`Read 1 file` / `⎿  Interrupted · …`).
 				g.counts[k]++
 				g.interrupted = true
+				continue
+			}
+			if v.phase == phaseError && v.refused && k == gkShell {
+				g.didNotRun++
+				g.denied++
+				if g.unrunHint == nil {
+					g.unrunHint = unrunHint(v, it, m.o.Glyphs)
+				}
 				continue
 			}
 			if v.phase == phaseInterrupted || v.phase == phaseDenied {
@@ -969,6 +997,9 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	if gs.rejected > 0 {
 		out = append(out, fitLines(rejectedRows(c, gs.rejected, gs.calls == 1), c.W)...)
 	}
+	if gs.denied > 0 {
+		out = append(out, fitLines(deniedRows(c, gs.denied, gs.calls == 1), c.W)...)
+	}
 	if len(gs.hint) > 0 {
 		rows := make([]sline, len(gs.hint))
 		for i, h := range gs.hint {
@@ -1023,6 +1054,9 @@ func (g groupState) unrunRows(c RenderCtx) []sline {
 	}
 	if g.rejected > 0 {
 		out = append(out, rejectedRows(c, g.rejected, g.calls == 1)...)
+	}
+	if g.denied > 0 {
+		out = append(out, deniedRows(c, g.denied, g.calls == 1)...)
 	}
 	return out
 }

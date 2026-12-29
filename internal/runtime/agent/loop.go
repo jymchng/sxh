@@ -1351,6 +1351,12 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// (docs/protocol/agents.md, "Teammate plan approval").
 		content["plan_submitted"] = map[string]any{"request_id": res.Data["request_id"], "plan_path": res.Data["plan_path"]}
 	}
+	if v, _ := res.Data[tools.DataRefused].(string); v != "" && res.IsError {
+		// Refused before it ran (docs/protocol/turns.md, `refused`).
+		content[tools.DataRefused] = v
+	} else if by, _ := res.Data["blocked_by"].(string); by == "hook" && res.IsError {
+		content[tools.DataRefused] = tools.RefusedByHook
+	}
 	if v, _ := res.Data[DataRefusedResponse].(bool); v {
 		content[DataRefusedResponse] = true // refusal.go
 	}

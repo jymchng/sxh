@@ -1,0 +1,1023 @@
+{
+  "name": "oddnorun",
+  "description": "The transcript rows of calls that were refused: one, several, in one reply, mixed with calls that ran; refused by permissions.denyInsteadOfPrompting, a deny rule, a PreToolUse hook, dontAsk mode and the user (Esc at the prompt).",
+  "prompt": "parity oddnorun one: go",
+  "modes": [
+    "tui"
+  ],
+  "timeout": 150,
+  "files": {
+    "notes.txt": "alpha\n",
+    "sub/inner.txt": "x\n"
+  },
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "All done here",
+      "timeout": 80
+    },
+    {
+      "since": 17
+    },
+    {
+      "settle": 3000,
+      "timeout": 20
+    },
+    {
+      "capture": "end"
+    }
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "one-00",
+        "match": {
+          "prompt": "parity oddnorun one:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "one-final",
+        "match": {
+          "prompt": "parity oddnorun one:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "three-00",
+        "match": {
+          "prompt": "parity oddnorun three:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "three-01",
+        "match": {
+          "prompt": "parity oddnorun three:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "three-02",
+        "match": {
+          "prompt": "parity oddnorun three:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "three-final",
+        "match": {
+          "prompt": "parity oddnorun three:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-00",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-01",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-02",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-03",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-04",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-05",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mixed-final",
+        "match": {
+          "prompt": "parity oddnorun mixed:",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "batch-00",
+        "match": {
+          "prompt": "parity oddnorun batch:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "batch-final",
+        "match": {
+          "prompt": "parity oddnorun batch:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "batchmixed-00",
+        "match": {
+          "prompt": "parity oddnorun batchmixed:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "batchmixed-final",
+        "match": {
+          "prompt": "parity oddnorun batchmixed:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "files-00",
+        "match": {
+          "prompt": "parity oddnorun files:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "files-01",
+        "match": {
+          "prompt": "parity oddnorun files:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "files-final",
+        "match": {
+          "prompt": "parity oddnorun files:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "kinds-00",
+        "match": {
+          "prompt": "parity oddnorun kinds:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "kinds-01",
+        "match": {
+          "prompt": "parity oddnorun kinds:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFetch",
+              "input": {
+                "url": "https://example.com/",
+                "prompt": "title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "kinds-02",
+        "match": {
+          "prompt": "parity oddnorun kinds:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "kinds-final",
+        "match": {
+          "prompt": "parity oddnorun kinds:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "rule-00",
+        "match": {
+          "prompt": "parity oddnorun rule:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "rule-01",
+        "match": {
+          "prompt": "parity oddnorun rule:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "rule-02",
+        "match": {
+          "prompt": "parity oddnorun rule:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "rule-final",
+        "match": {
+          "prompt": "parity oddnorun rule:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "hook-00",
+        "match": {
+          "prompt": "parity oddnorun hook:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "hook-01",
+        "match": {
+          "prompt": "parity oddnorun hook:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "hook-02",
+        "match": {
+          "prompt": "parity oddnorun hook:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "hook-final",
+        "match": {
+          "prompt": "parity oddnorun hook:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "dontask-00",
+        "match": {
+          "prompt": "parity oddnorun dontask:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "dontask-01",
+        "match": {
+          "prompt": "parity oddnorun dontask:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "dontask-02",
+        "match": {
+          "prompt": "parity oddnorun dontask:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "dontask-final",
+        "match": {
+          "prompt": "parity oddnorun dontask:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "userno-00",
+        "match": {
+          "prompt": "parity oddnorun userno:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "userno-final",
+        "match": {
+          "prompt": "parity oddnorun userno:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "usernobatch-00",
+        "match": {
+          "prompt": "parity oddnorun usernobatch:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build0"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf build1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "usernobatch-final",
+        "match": {
+          "prompt": "parity oddnorun usernobatch:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "one",
+      "prompt": "parity oddnorun one: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "three",
+      "prompt": "parity oddnorun three: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "mixed",
+      "prompt": "parity oddnorun mixed: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "batch",
+      "prompt": "parity oddnorun batch: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "batchmixed",
+      "prompt": "parity oddnorun batchmixed: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "files",
+      "prompt": "parity oddnorun files: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "kinds",
+      "prompt": "parity oddnorun kinds: go",
+      "settings": {
+        "permissions": {
+          "denyInsteadOfPrompting": true
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "rule",
+      "prompt": "parity oddnorun rule: go",
+      "settings": {
+        "permissions": {
+          "deny": [
+            "Bash(rm:*)"
+          ]
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "hook",
+      "prompt": "parity oddnorun hook: go",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Bash",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"no shell here\"}}'"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "args": [
+        "--permission-mode",
+        "manual"
+      ]
+    },
+    {
+      "name": "dontask",
+      "prompt": "parity oddnorun dontask: go",
+      "args": [
+        "--permission-mode",
+        "dontAsk"
+      ]
+    },
+    {
+      "name": "userno",
+      "prompt": "parity oddnorun userno: go",
+      "args": [
+        "--permission-mode",
+        "manual"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Do you want to proceed",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "since": 17
+        },
+        {
+          "settle": 3000,
+          "timeout": 20
+        },
+        {
+          "capture": "end"
+        }
+      ]
+    },
+    {
+      "name": "usernobatch",
+      "prompt": "parity oddnorun usernobatch: go",
+      "args": [
+        "--permission-mode",
+        "manual"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Do you want to proceed",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "since": 17
+        },
+        {
+          "settle": 3000,
+          "timeout": 20
+        },
+        {
+          "capture": "end"
+        }
+      ]
+    }
+  ]
+}

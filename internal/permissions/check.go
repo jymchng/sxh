@@ -61,6 +61,17 @@ type SettingsView struct {
 	// DenyInsteadOfPrompting is permissions.denyInsteadOfPrompting (user,
 	// flag or managed settings).
 	DenyInsteadOfPrompting bool
+	// DenyByPrintMode: the setting is on only because a print-mode
+	// client put it in its flag settings (nobody answers its prompts);
+	// the user did not write it. The same calls are refused; the words
+	// differ (noprompt.go).
+	DenyByPrintMode bool
+	// NoApprovalSurface: nobody can answer a prompt of this session: a
+	// print-mode session without a permission prompt tool, or a session
+	// below one.
+	NoApprovalSurface bool
+	// Child: the session is below another (a subagent, a teammate).
+	Child bool
 	// NoLocalRules: the project's local settings file is not loaded for
 	// this session (an untrusted workspace, --setting-sources without
 	// local): no answer that saves a rule there is offered.
@@ -291,6 +302,8 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.WebFetchAllowSkipAsk = view.WebFetchAllowSkipAsk
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
+			q.DenyByPrintMode, q.NoApprovalSurface = view.DenyByPrintMode, view.NoApprovalSurface
+			q.Child = view.Child || sess.ParentSessionID != ""
 			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint
 			q.HostPrompts = sess.Config[ConfigPermissionPromptTool] == PromptToolStdio
 			q.Subagent = sess.Kind == session.KindSubagent

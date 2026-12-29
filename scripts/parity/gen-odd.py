@@ -348,3 +348,81 @@ scen("oddread3", "Read with allow_large: what the room of the response lifts, an
     R("many.txt", **AL), R("huge.txt", **AL), B("echo room"), R("big.txt", offset=1, limit=90000, **AL), R("big.txt", **AL),
     R("big.txt", offset=1, limit=499999, **AL), R("huge.txt", offset=1, limit=5000, **AL), R("huge.txt", offset=1, limit=40000), R("huge.txt"),
 ], args=["--allowedTools", "Bash,Read"])
+
+# oddrefuse: the words of a refusal for want of a prompt, by where the
+# session runs and whether the user's setting is on.
+def refusals():
+    DIPSET = ["--settings", '{"permissions":{"denyInsteadOfPrompting":true}}']
+    calls=[("Bash",{"command":"rm -rf build0"}),("Write",{"file_path":W+"/w.txt","content":"x\n"}),("Edit",{"file_path":W+"/notes.txt","old_string":"alpha","new_string":"beta"}),("Bash",{"command":"mkdir d1"}),("WebFetch",{"url":"https://example.com/","prompt":"title"})]
+    def seq(tag,cs,final="Done."):
+        r=[{"name":"%s%02d"%(tag,i),"match":{"prompt":tag,"step":i,"tools":True},"reply":{"content":[{"type":"tool_use","name":t,"input":inp}]}} for i,(t,inp) in enumerate(cs)]
+        r.append({"name":tag+"-final","match":{"prompt":tag,"step":len(cs),"tools":True},"reply":{"content":[{"type":"text","text":final}]}})
+        return r
+    rules=[{"name":"idle","match":{"last":"idle_notification","tools":True},"reply":{"content":[{"type":"text","text":"Lead saw the teammate go idle."}]}},
+           {"name":"notice","match":{"last":"<task-notification>","tools":True},"reply":{"content":[{"type":"text","text":"Lead saw the agent finish."}]}}]
+    rules+=seq("paritychild",calls,"Child report.")+seq("paritymate",calls,"Mate report.")+seq("parity oddrefuse main",calls,"Main finished.")
+    rules+=seq("parity oddrefuse sub",[("Agent",{"description":"Do it","prompt":"paritychild: do the list","subagent_type":"general-purpose"})],"Sub finished.")
+    rules+=seq("parity oddrefuse mate",[("Agent",{"description":"Do it","prompt":"paritymate: do the list","name":"mate"})],"Mate started.")
+    def sdk(p):
+        return [{"answer":"can_use_tool","response":{"behavior":"allow","updatedInput":"{{input}}"}},{"send":{"type":"control_request","request_id":"init","request":{"subtype":"initialize"}}},{"wait":'"request_id":"init"'},
+                {"send":{"type":"user","message":{"role":"user","content":p},"parent_tool_use_id":None,"session_id":"","uuid":"11111111-1111-4111-8111-111111111111"}},{"wait":'"type":"result"',"timeout":120},{"sleep":4000},{"close":True}]
+    def tui(w): return [{"preset":"start"},{"preset":"ask"},{"wait":w,"timeout":100},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}]
+    TE={"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}
+    V=[]
+    for kind,p,w in (("main","parity oddrefuse main: go","Main finished"),("sub","parity oddrefuse sub: go","Sub finished"),("mate","parity oddrefuse mate: go","Lead saw the teammate go idle|Lead saw the agent finish")):
+        env=TE if kind=="mate" else None
+        def add(n,**k):
+            v={"name":kind+"-"+n,"prompt":p}; v.update(k)
+            if env: v["env"]=env
+            V.append(v)
+        add("pp",modes=["stream-json"])
+        add("ppset",modes=["stream-json"],args=DIPSET)
+        add("sdkset",modes=["sdk"],args=["--permission-prompt-tool","stdio"]+DIPSET,sdk=sdk(p))
+        add("tuiset",modes=["tui"],args=["--permission-mode","manual"]+DIPSET,tui=tui(w))
+    s={"name":"oddrefuse","description":"What the model is told about a call refused for want of a prompt: print mode, print mode with permissions.denyInsteadOfPrompting, SDK mode and a terminal session with the setting; in the main conversation, in a subagent and in a teammate.","prompt":"parity oddrefuse main: go","modes":["stream-json"],"args":["--allowedTools","Read"],"timeout":200,"files":{"notes.txt":"alpha\n"},"script":{"rules":rules},"variants":V}
+
+    json.dump(s, open("%s/%s.json" % (out, "oddrefuse"), "w"), indent=2); open("%s/%s.json" % (out, "oddrefuse"), "a").write("\n")
+
+refusals()
+
+# oddnorun: the transcript rows of calls refused before they ran.
+def norun():
+    RD = ("Read", {"file_path": W + "/notes.txt"})
+    WR = ("Write", {"file_path": W + "/w.txt", "content": "x\n"})
+    ED = ("Edit", {"file_path": W + "/notes.txt", "old_string": "alpha", "new_string": "beta"})
+    DIP={"permissions":{"denyInsteadOfPrompting":True}}
+    HOOK={"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"no shell here\"}}'"}]}]}}
+    variants=[
+     ("one",   [[B("rm -rf build0")]], DIP, None),
+     ("three", [[B("rm -rf build0")],[B("rm -rf build1")],[B("rm -rf build2")]], DIP, None),
+     ("mixed", [[B("ls sub")],[B("rm -rf build0")],[RD],[WR],[B("rm -rf build1")],[B("ls sub")]], DIP, None),
+     ("batch", [[B("rm -rf build0"),B("rm -rf build1"),B("rm -rf build2")]], DIP, None),
+     ("batchmixed", [[B("ls sub"),B("rm -rf build1"),RD,WR]], DIP, None),
+     ("files", [[WR],[ED]], DIP, None),
+     ("kinds", [[B("mkdir d1")],[("WebFetch",{"url":"https://example.com/","prompt":"title"})],[B("rm -rf build0")]], DIP, None),
+     ("rule",  [[B("rm -rf build0")],[B("rm -rf build1")],[B("ls sub")]], {"permissions":{"deny":["Bash(rm:*)"]}}, None),
+     ("hook",  [[B("rm -rf build0")],[B("rm -rf build1")],[RD]], HOOK, None),
+     ("dontask",[[B("rm -rf build0")],[B("rm -rf build1")],[WR]], None, ["--permission-mode","dontAsk"]),
+     ("userno",[[B("rm -rf build0")]], None, None),
+     ("usernobatch",[[B("rm -rf build0"),B("rm -rf build1")]], None, None),
+    ]
+    rules=[];V=[]
+    for name,steps,settings,args in variants:
+        p="parity oddnorun %s:"%name
+        for i,calls in enumerate(steps):
+            rules.append({"name":"%s-%02d"%(name,i),"match":{"prompt":p,"step":i,"tools":True},"reply":{"content":[{"type":"tool_use","name":t,"input":inp} for t,inp in calls]}})
+        rules.append({"name":name+"-final","match":{"prompt":p,"step":len(steps),"tools":True},"reply":{"content":[{"type":"text","text":"All done here."}]}})
+        v={"name":name,"prompt":p+" go"}
+        if settings: v["settings"]=settings
+        v["args"]=args or ["--permission-mode","manual"]
+        if name.startswith("userno"):
+            v["tui"]=[{"preset":"start"},{"preset":"ask"},{"wait":"Do you want to proceed","timeout":60},{"settle":1500},{"key":"Escape"},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}]
+        V.append(v)
+    s={"name":"oddnorun","description":"The transcript rows of calls that were refused: one, several, in one reply, mixed with calls that ran; refused by permissions.denyInsteadOfPrompting, a deny rule, a PreToolUse hook, dontAsk mode and the user (Esc at the prompt).","prompt":V[0]["prompt"],"modes":["tui"],"timeout":150,
+       "files":{"notes.txt":"alpha\n","sub/inner.txt":"x\n"},
+       "tui":[{"preset":"start"},{"preset":"ask"},{"wait":"All done here","timeout":80},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}],
+       "script":{"rules":rules},"variants":V}
+
+    json.dump(s, open("%s/%s.json" % (out, "oddnorun"), "w"), indent=2); open("%s/%s.json" % (out, "oddnorun"), "a").write("\n")
+
+norun()

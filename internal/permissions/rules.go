@@ -271,6 +271,11 @@ type Query struct {
 	// DenyInsteadOfPrompting: a call that would prompt is denied at once
 	// (permissions.denyInsteadOfPrompting, noprompt.go).
 	DenyInsteadOfPrompting bool
+	// DenyByPrintMode, NoApprovalSurface and Child choose the words of
+	// such a refusal (SettingsView; noprompt.go).
+	DenyByPrintMode   bool
+	NoApprovalSurface bool
+	Child             bool
 	// PrintMode: the session is a print-mode (-p) session (entrypoint
 	// sdk-cli): a call refused for want of a prompt tells the model the
 	// reason alone, as Claude Code's print mode does.
@@ -681,17 +686,15 @@ func keyLess(a, b [5]int) bool {
 	return false
 }
 
-// wholeToolAllow returns the allow rule on the whole shell tool ("Bash",
-// "Bash(*)") that matches a shell command, if somebody wrote one (a
-// session, workspace or settings rule).
-func wholeToolAllow(q Query, rs RuleSet) *PolicyRule {
+// shellAllowRule returns the allow rule somebody wrote (a session,
+// workspace or settings rule) that matches a shell command, if any.
+func shellAllowRule(q Query, rs RuleSet) *PolicyRule {
 	if !isShellTool(q.Effects) {
 		return nil
 	}
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings} {
 		for i := range layer {
-			r := &layer[i]
-			if r.Effect == Allow && (r.ResourcePattern == "" || r.ResourcePattern == "*") && ruleMatches(*r, q) {
+			if r := &layer[i]; r.Effect == Allow && ruleMatches(*r, q) {
 				return r
 			}
 		}
@@ -1004,16 +1007,37 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			// they go to the classifier below.
 			hookScript := q.Mode == ModeAuto && editsHookScript(q) != ""
 			if floor == "" && !hookScript {
+				// The mode lets it run, and so does an allow rule: the
+				// rule is named, as Claude Code 2.1.358 does (live:
+				// permission_decision reason_type "rule" for `rm -rf
+				// build` in acceptEdits with --allowedTools Bash, and
+				// in auto mode with Bash(rm -rf build)). Auto mode
+				// does not see the rules that would answer for its
+				// classifier (a rule on the whole tool).
+				named := rs
+				if q.Mode == ModeAuto {
+					named = withoutClassifierBypass(rs, q)
+				}
+				if r := shellAllowRule(q, named); r != nil {
+					return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+				}
+				if q.Mode == ModeAcceptEdits {
+					// The mode lets the redirection write, and a rule
+					// names the command before it (live: `echo a >
+					// o.txt` under Bash(echo a) is "rule" in
+					// acceptEdits; auto mode says "mode").
+					if p := parseShell(q.Resource); !p.Opaque && len(p.Redirects) > 0 && len(p.Segments) == 1 {
+						if argv := simpleCommand(p.Segments[0]); len(argv) > 0 {
+							bare := q
+							bare.Resource = strings.Join(argv, " ")
+							if r := shellAllowRule(bare, rs); r != nil {
+								return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+							}
+						}
+					}
+				}
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
-				}
-				if r := wholeToolAllow(q, rs); r != nil {
-					// The mode lets it run, and so does a rule on the
-					// whole tool: the rule is named, as Claude Code
-					// 2.1.358 does (live: permission_decision
-					// reason_type "rule" for `rm -rf build` in
-					// acceptEdits with --allowedTools Bash).
-					return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
 				}
 				return finish(Allow, SourceMode, "", acceptReason)
 			}
@@ -1033,7 +1057,17 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if readOnlyShellCall(q, rs, floor) {
 		reason := readOnlyReason
 		if q.Mode == ModeAuto {
-			reason = autoFastReason
+			// Told apart from the rest of auto mode's fast path:
+			// Claude Code 2.1.358 puts a read-only command down to
+			// its commands in auto mode too (live: reason_type
+			// subcommandResults).
+			reason = tools.AutoReadOnlyReason
+			// A rule that is the command itself is named (live:
+			// `echo a` under Bash(echo a) is "rule" in auto mode
+			// too).
+			if r := shellAllowRule(q, withoutClassifierBypass(rs, q)); r != nil && r.Match == "" && literalPattern(r.ResourcePattern) {
+				return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+			}
 		}
 		return finish(Allow, SourceMode, "", reason)
 	}

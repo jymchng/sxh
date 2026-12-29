@@ -31,12 +31,41 @@ const InterruptedByUser = "[Request interrupted by user]\n"
 
 const NoPromptPrefix = "Permission for this tool use was denied. It requires approval, and this session has no approval surface"
 
-// NoPromptMessage is what the model is told about such a call; ask is
-// what the prompt would have asked (the gate's reason).
+// What follows the prefix: noPromptNobody where nobody can answer a
+// prompt (a print-mode session), noPromptSetting where somebody could
+// and the setting refuses (a terminal session, an SDK host that answers
+// prompts). Claude Code 2.1.358, live: knowledge 04, "Ninth round".
+const (
+	noPromptNobody  = " — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. "
+	noPromptSetting = ": the setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a permission rule or that setting. "
+	noPromptTell    = "Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: "
+)
+
+// SettingDeniesMessage is what the model is told about a call that
+// would have asked while permissions.denyInsteadOfPrompting is on, in a
+// session where somebody could have answered; ask is what the prompt
+// would have asked (the gate's reason).
+func SettingDeniesMessage(ask string) string {
+	return NoPromptPrefix + noPromptSetting + noPromptTell + strings.TrimSpace(ask)
+}
+
+// DeniedSuffix ends ChildDenied.
+const DeniedSuffix = " has been denied. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+
+// ChildDenied is what a subagent or a teammate of a print-mode session
+// is told about a call of tool that would have asked (Claude Code
+// 2.1.358 -p, live; the main conversation is told the reason alone).
+func ChildDenied(tool string) string {
+	return "Permission to use " + tool + DeniedSuffix
+}
+
+// NoPromptMessage is what the model is told about such a call where
+// nobody can answer a prompt (the setting is on in a print-mode
+// session); ask is what the prompt would have asked (the gate's
+// reason).
 func NoPromptMessage(ask string) string {
 	ask = strings.TrimSpace(ask)
-	return NoPromptPrefix + " — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. " +
-		"Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
+	return NoPromptPrefix + noPromptNobody + noPromptTell + ask
 }
 
 // BarePrefix marks a gate reason the model is told as it is, without

@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 112 | 0 | 0 | 0 | 0 | 112 |
 | P1 | 821 | 2 | 0 | 0 | 5 | 828 |
-| P2 | 366 | 2 | 0 | 0 | 7 | 375 |
+| P2 | 368 | 2 | 0 | 0 | 7 | 377 |
 | P3 | 74 | 0 | 0 | 0 | 21 | 95 |
-| all | 1373 | 4 | 0 | 0 | 33 | 1410 |
+| all | 1375 | 4 | 0 | 0 | 33 | 1412 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -412,6 +412,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERM-47 | P2 | daemon | A compound command runs unasked when each part is read-only or has its own allow rule; a deny or ask rule on … | done | internal/permissions/rules.go (partsAllowed) | internal/permissions: TestCompoundCommandUnderSeveralRules | Claude Code 2.1.358 (docs/cc-parity/knowledge/04-permissions-and-modes.md, "Third round (2026-12-28)"); OWN-122 |
 | PERM-48 | P2 | daemon | Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewe… | done | internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go | internal/permissions: TestAutoModeReviewsPerTool | Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/0… |
 | PERM-49 | P2 | daemon | Plan mode's refusal of a Write or an Edit in Claude Code's words; an agent in plan mode of its own keeps Exit… | done | internal/permissions/modes.go (planWriteDenial), rules.go; internal/extensions/module/headless_interactions.go (filterNobodyAnswers); internal/interactions/module.go (PlanNobodyAnswers); internal/application/permissions.go (NobodyAnswers) | internal/permissions: TestPlanModeWriteDenial; internal/agents: TestPlanAgentExitPlanModeInAPrintRun; internal/interactions: TestL3PlanApprovalRoundTrip | Plan mode refuses a Write or an Edit with Claude Code's `Cannot write to <path> while in plan mode.`; an agent in plan mode of its own keeps ExitPlanMode in a print run, where the call answers `Exit … |
+| PERM-50 | P2 | daemon | A call refused without a prompt is told to the model in the words of who refused it, as Claude Code 2.1.358: … | done | internal/tools/noprompt.go (SettingDeniesMessage, ChildDenied, NoPromptMessage), internal/permissions/noprompt.go (noPromptText), internal/application/permissions_settings.go (denySource; session config deny_prompts_setting, feature deny_prompts_setting), cmd/sxh/launchflags.go | TestNoPromptTextBySource, TestCheckDenyInsteadOfPrompting, TestPrintModeRefusalIsTheReason, TestPrintModeAskRuleRefusalIsGeneric | 2026-12-29 (OWN-122): parity scenario oddrefuse (main conversation, subagent and teammate; print mode with and without the setting, SDK and terminal with it). |
+| PERM-51 | P2 | both | A shell command refused before it ran (a rule, a mode, the setting, a PreToolUse hook) is drawn as a call tha… | done | internal/tools/executor.go (DataRefused), internal/runtime/agent/loop.go (toolResultItem), internal/tui/state/decoded.go (Refused), internal/tui/transcript/group.go (denied, silentNote), tool.go (deniedRows) | TestRefusedShellCallsDidNotRun, TestRefusedCallShowsTheWholeRefusal, TestNoteToTheModelDoesNotEndAGroup | 2026-12-29 (OWN-122): parity scenario oddnorun. |
 
 ## 1.9a TOOL — model-facing tools
 

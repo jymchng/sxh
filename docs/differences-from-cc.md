@@ -527,6 +527,18 @@ commit stamp counts as a development build and never updates itself
     A removal that cannot be checked (`rm -rf $(…)`, a command that ends
     inside `$(`) has the same prompt: Claude Code shows its warning alone
     with the focus on Yes (kept by the integration owner, 2026-12-29).
+  - **A limit on refusals in a row** (kept by the integration owner,
+    2026-12-29, not a decision of the project owner). Where nobody is
+    asked (`sxh -p`, or `permissions.denyInsteadOfPrompting`), sxh ends
+    the turn after 20 calls in a row were refused without a prompt
+    (`permissions.MaxRefusedStreak`; print mode ends with
+    `error_during_execution`); a call that went through starts the
+    count again. Claude Code 2.1.358 reached no limit: it went on
+    through 130 refusals in a row under `-p`, 260 in SDK mode and 45 in
+    a terminal session with the setting on. The limit is sxh's guard
+    against an endless run of refused calls
+    ([knowledge 04](cc-parity/knowledge/04-permissions-and-modes.md),
+    "Eighth round of the requests area").
   - **Plan mode after bypass.** As in Claude Code 2.1.339, plan mode
     does not ask while bypass mode is available in the session, and asks
     again once the model entered plan mode itself (`EnterPlanMode`).

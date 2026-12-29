@@ -126,11 +126,25 @@ func TestExecutorDenialAndGateError(t *testing.T) {
 	if gate.calls.Load() != 1 {
 		t.Fatal("gate must be consulted")
 	}
+	// The result says that the call was refused before it ran
+	// (docs/protocol/turns.md, `refused`).
+	if res.Data[DataRefused] != RefusedByPermission || !res.NotRun {
+		t.Fatalf("denial data: %+v", res)
+	}
 	// Gate infrastructure failure.
 	exec.SetGate(&stubGate{err: errors.New("gate down")})
 	res, err = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
 	if err != nil || !res.IsError || !contains(res.Output, "permission check failed") {
 		t.Fatalf("gate failure: %v %+v", err, res)
+	}
+	if _, ok := res.Data[DataRefused]; ok {
+		t.Fatalf("a failed check is not a refusal: %+v", res)
+	}
+	// The auto mode classifier's refusal says so in auto_mode alone.
+	exec.SetGate(&stubGate{reason: AutoDenialPrefix + "it deletes files"})
+	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if _, ok := res.Data[DataRefused]; ok || res.Data[DataAutoMode] == nil || !res.IsError {
+		t.Fatalf("classifier refusal: %+v", res)
 	}
 }
 

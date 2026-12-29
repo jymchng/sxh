@@ -114,7 +114,10 @@ type ccOut struct {
 	// subDenials are the denied calls of subagents (ccChildDenied), for
 	// the next result whichever turn it ends.
 	subDenials []ccDenial
-	denied     map[string]bool
+	// subAdded: how many of them the result built last took (they are
+	// its last permission_denials).
+	subAdded int
+	denied   map[string]bool
 	// pendingDenied: denied calls whose permission_denied line waits for
 	// the call's error result.
 	pendingDenied map[string]ccPendingDenial
@@ -1823,12 +1826,24 @@ func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d cc
 			name, input = n, in
 		}
 	}
+	if name == "Edit" && editInputComplete(input) {
+		// Claude Code's normalized Edit input, as in the agent's
+		// tool_use (2.1.358, live, oddrefuse/sub-pp).
+		input = withDefault(input, "replace_all", false)
+	}
 	c.subDenials = append(c.subDenials, ccDenial{ToolName: name, ToolUseID: callID, ToolInput: input})
 	if message == "" {
 		message = d.reason
 	}
-	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": name, "tool_use_id": callID, "agent_id": child,
-		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())})
+	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": name, "tool_use_id": callID, "agent_id": child,
+		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
+	if t := ccDeniedReasonType(message); t != "" {
+		line["decision_reason_type"] = t
+		if why := ccDeniedReason(message, t); why != "" {
+			line["decision_reason"] = why
+		}
+	}
+	r.emit(line)
 }
 
 // ccFlushDenied writes permission_denied for a denied call: before its
@@ -1893,6 +1908,9 @@ func ccDeniedReasonType(message string) string {
 	switch {
 	case message == sandboxOverrideReason:
 		return "sandboxOverride"
+	case noSurfaceReason(message) != "":
+		// Nobody is asked (2.1.358, live, parity scenario oddrefuse).
+		return "asyncAgent"
 	case dontAskRefusal(message):
 		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
 	case ccSafetyWarning(message) != "":
@@ -1917,12 +1935,50 @@ func ccDeniedReasonType(message string) string {
 	return ""
 }
 
+// noSurfaceLead starts the refusal of a call that would have asked
+// where nothing asks: permissions.denyInsteadOfPrompting, with or
+// without somebody who could answer (tools.NoPromptPrefix).
+const noSurfaceLead = "Permission for this tool use was denied. It requires approval, and this session has no approval surface"
+
+// childDeniedAdvice follows "Permission to use <Tool> has been denied."
+// in the refusal a background subagent or teammate of a print run gets
+// (tools.ChildDenied).
+const childDeniedAdvice = "IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+
+// noSurfaceAdvice is the part of such a refusal that Claude Code
+// 2.1.358's tool_result_meta gives as denial_words.advice: the lead of
+// the setting's refusal, the advice of a child's; "" for another text
+// (live, parity scenario oddrefuse).
+func noSurfaceAdvice(message string) string {
+	switch {
+	case strings.HasPrefix(message, noSurfaceLead):
+		return noSurfaceLead
+	case strings.HasPrefix(message, "Permission to use ") && strings.HasSuffix(message, " has been denied. "+childDeniedAdvice):
+		return childDeniedAdvice
+	}
+	return ""
+}
+
+// noSurfaceReason is the decision_reason of such a refusal, type
+// "asyncAgent" (same runs); "" for another text.
+func noSurfaceReason(message string) string {
+	switch noSurfaceAdvice(message) {
+	case noSurfaceLead:
+		return "no approval surface in this session; permission request denied automatically"
+	case childDeniedAdvice:
+		return "Permission prompts are not available in this context"
+	}
+	return ""
+}
+
 // ccDeniedReason is the decision_reason beside decision_reason_type t:
 // the message itself for "other" and "safetyCheck" (a write through a
 // link has its own words), none for the other types (Claude Code
 // 2.1.358, same runs).
 func ccDeniedReason(message, t string) string {
 	switch {
+	case t == "asyncAgent":
+		return noSurfaceReason(message)
 	case t != "other" && t != "safetyCheck":
 		return ""
 	case strings.HasPrefix(message, "Refusing to write "):
@@ -2154,6 +2210,13 @@ func ccBashDecision(mode string, content, input json.RawMessage) map[string]any 
 	}
 	switch mode {
 	case "", "default", "acceptEdits", "dontAsk", "plan":
+	case "auto":
+		// Auto mode (same kind of probe): "mode" for what its fast
+		// path lets run without a rule, and for a rule on the whole
+		// tool, which it does not see; otherwise as the other modes.
+		if c.By != "read_only" && c.By != "rule_parts" && (c.By != "rule" || !strings.Contains(c.Rule, "(") || strings.HasSuffix(c.Rule, "(*)")) {
+			return d
+		}
 	default:
 		return d
 	}
@@ -2173,7 +2236,18 @@ func ccWholeRule(rule, command string) bool {
 		return true
 	}
 	inner = strings.TrimSuffix(inner, ")")
-	return inner == "*" || inner == strings.TrimSpace(command)
+	if inner == "*" || inner == strings.TrimSpace(command) {
+		return true
+	}
+	// The command before its redirection (`echo a > o.txt` under
+	// Bash(echo a) in acceptEdits: live).
+	words := strings.Fields(command)
+	for i, w := range words {
+		if strings.HasPrefix(strings.TrimLeft(w, "0123456789&"), ">") {
+			return i > 0 && inner == strings.Join(words[:i], " ")
+		}
+	}
+	return false
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent
@@ -2377,6 +2451,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					meta["denial_words"] = map[string]any{"advice": out[i+1:]}
 				}
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
+			}
+			if advice := noSurfaceAdvice(out); advice != "" {
+				// Nobody is asked: the setting, or a background child
+				// of a print run (live 2.1.358, oddrefuse).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["denial_words"] = map[string]any{"advice": advice}
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "asyncAgent"}
 			}
 			if lead := hookErrorLead(out); lead != "" {
 				// Refused by a hook (live 2.1.358, oddhooks/pre-deny).
@@ -2852,6 +2933,17 @@ func (r headlessRun) finishCC(res ccResult) {
 					h.ModelUsageSinceLast = &sum
 				}
 			}
+			// Its permission_denials too: the calls refused to the
+			// background agent it waited for are the held result's, not
+			// the next one's (2.1.358, live, parity runs oddrefuse/sub-pp
+			// and mate-pp: 5 and 0).
+			if n := min(r.cc.subAdded, len(res.Denials)); n > 0 {
+				h := &r.cc.held[len(r.cc.held)-1]
+				cut := len(res.Denials) - n
+				h.Denials = append(h.Denials, res.Denials[cut:]...)
+				res.Denials = res.Denials[:cut:cut]
+			}
+			r.cc.subAdded = 0
 			empty := map[string]ccModelUsage{}
 			res.ModelUsageSinceLast = &empty
 		}

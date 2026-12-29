@@ -42,6 +42,13 @@ type toolView struct {
 	result *state.Item
 	output string
 	isErr  bool
+	// refused: the call was refused before it ran, by the permission
+	// check or a hook, and nobody was asked (the result's refused).
+	// Claude Code 2.1.358 counts such a shell command among the calls
+	// that did not run ("Did not run 1 call", "⎿  Not run · permission
+	// denied") and shows the whole refusal of another tool (live,
+	// parity scenario norun).
+	refused bool
 	// exitCode is the process exit status when the result reports one
 	// ({exit_code} in the tool_result content).
 	exitCode *int
@@ -81,6 +88,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
 		interrupted = resultOf(v.result).Interrupted
+		v.refused = v.isErr && resultOf(v.result).Refused != ""
 		v.auto = resultOf(v.result).Auto
 	}
 	t := s.Turn(call.TurnID)
@@ -698,6 +706,18 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		if v.exitCode != nil {
 			return append(append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...), notes...)
 		}
+		if v.refused && !c.O.Detailed {
+			// The whole refusal, broken at words; of a refusal with
+			// advice for the model ("Permission to use Write has been
+			// denied because … is running in don't ask mode.
+			// IMPORTANT: …") the sentence before the advice.
+			if i := strings.Index(out, ". IMPORTANT: "); i >= 0 {
+				out = out[:i+1]
+			}
+			wide := c
+			wide.O.Detailed = true
+			return append(append(append(outputRows(out, true, wide), note...), timeoutRows(v, c)...), notes...)
+		}
 		return append(append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseDenied:
 		if v.stopTurn {
@@ -763,6 +783,20 @@ func rejectedRows(c RenderCtx, n int, whole bool) []sline {
 		txt = plural(n, "action") + " not run"
 	}
 	txt += " " + g.Sep + " rejected"
+	return resultBlock(wrapSpans([]span{{text: txt, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)
+}
+
+// deniedRows is `⎿  Not run · permission denied` for the only call of a
+// group, else `⎿  2 actions not run · permission denied`: the calls a
+// rule, a mode, a setting or a hook refused without asking (Claude Code
+// 2.1.358, live, parity scenario norun).
+func deniedRows(c RenderCtx, n int, whole bool) []sline {
+	g := c.O.Glyphs
+	txt := "Not run"
+	if !whole {
+		txt = plural(n, "action") + " not run"
+	}
+	txt += " " + g.Sep + " permission denied"
 	return resultBlock(wrapSpans([]span{{text: txt, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)
 }
 

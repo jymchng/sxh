@@ -129,8 +129,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	if r.cc != nil {
 		if len(r.cc.denials) > 0 || len(r.cc.subDenials) > 0 {
 			res.Denials = append(append([]ccDenial{}, r.cc.denials...), r.cc.subDenials...)
-			r.cc.subDenials = nil
 		}
+		r.cc.subAdded = len(r.cc.subDenials)
+		r.cc.subDenials = nil
 		res.ToolCalls = r.cc.toolCallCounts()
 		if r.cc.stopReason != "" {
 			stop := r.cc.stopReason

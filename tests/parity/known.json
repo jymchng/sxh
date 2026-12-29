@@ -154,7 +154,7 @@
  {
   "id": "b-handback-tool",
   "class": "b",
-  "run": "^(agentbg|guide)\\.tui$",
+  "run": "^((agentbg|guide)\\.tui|oddrefuse/sub-tuiset\\.tui)$",
   "field": "^body\\.tools\\(names\\)$",
   "sxh": "SubagentHandback",
   "title": "SubagentHandback in the interactive subagent's tools (owner decision, see b-handback)",
@@ -169,6 +169,16 @@
   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
   "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
   "note": "Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-sub-reminders-oddrefuse",
+  "class": "b",
+  "run": "^oddrefuse/sub-tuiset\\.tui$",
+  "where": "paritychild",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
+  "note": "Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions. The same in the subagent of oddrefuse/sub-tuiset, whose requests the stub names paritychild.",
   "location": "internal/application/agents_handback.go"
  },
  {
@@ -190,6 +200,65 @@
   "title": "\"Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
   "note": "The sentence of a call nobody could be asked about names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the sentence is Claude Code 2.1.358's (internal/permissions/noprompt.go; TestPrintModeRefusalWords358).",
   "location": "internal/permissions/noprompt.go"
+ },
+ {
+  "id": "b-product-requested-approval",
+  "class": "b",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.message)$",
+  "cc": "What required approval: Claude requested permissions to (write to|edit|use) ",
+  "sxh": "What required approval: <product> requested permissions to (write to|edit|use) ",
+  "title": "\"What required approval: Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
+  "note": "The refusal of a call that would have asked, under permissions.denyInsteadOfPrompting, ends with the sentence of b-product-requested, which names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the text is Claude Code 2.1.358's (internal/tools/noprompt.go; TestNoPromptTextBySource).",
+  "location": "internal/tools/noprompt.go"
+ },
+ {
+  "id": "b-tui-product-requested-approval",
+  "class": "b",
+  "run": "^odd(norun|refuse)/",
+  "field": "^screen\\.end$",
+  "cc": "What required approval: Claude requested permissions to",
+  "sxh": "What required approval: <product> requested permissions to",
+  "title": "A refused call's row names sxh, and its last rows break at another word",
+  "note": "The row shows the whole refusal (TestRefusedCallShowsTheWholeRefusal), whose last sentence names the product (b-product-requested-approval) and the file by its full path. \"sxh\" is three letters shorter than \"Claude\" and the runs' workspaces are runs/sxh/… and runs/claude-code/…, 8 characters apart, so the same text at the same margin breaks at another word.",
+  "location": "internal/tui/transcript/tool.go"
+ },
+ {
+  "id": "c-tui-refused-row-count",
+  "class": "c",
+  "run": "^oddnorun/",
+  "field": "^screen\\.end$",
+  "cc": "^$",
+  "sxh": "^$",
+  "title": "One blank row more or less under a refusal that takes one row less",
+  "note": "The refusal of a Write names the file by its full path; the runs' workspaces differ in length (b-tui-product-requested-approval), so it can take three rows in Claude Code and two in sxh, and the screen comparison reports the blank row that moved as a difference without lines.",
+  "location": "tests/parity (workspace paths)"
+ },
+ {
+  "id": "a-agent-progress-words",
+  "class": "a",
+  "run": "^oddrefuse/(sub|mate)-(pp|ppset|sdkset)\\.",
+  "field": "^stdout\\[system/task_progress#\\d+\\]\\.(description|usage\\.total_tokens)$",
+  "title": "task_progress of a background agent: what it is doing and its tokens",
+  "note": "Claude Code 2.1.358 (live, oddrefuse): `description` is what the agent's last call does (\"Running rm -rf build0\", \"Writing w.txt\", \"Editing notes.txt\", \"Fetching https://example.com/\") and `usage.total_tokens` is not the sum of the requests' usage (106, 132, 140, 105, 111 where every stub response reports 100 and 10). sxh writes the Agent call's description (\"Do it\") and the sum (110, 220, …). Found in the ninth round of the requests area, which is about the refusals; the texts of the other tools are not captured (knowledge 06, \"task_progress of a background agent\").",
+  "location": "cmd/sxh/headless_tasks.go"
+ },
+ {
+  "id": "a-agent-stream-order",
+  "class": "a",
+  "run": "^oddrefuse/(sub|mate)-(pp|ppset)\\.stream-json$",
+  "field": "^stdout\\.sequence$",
+  "title": "A background agent's messages are written when it has finished, after its task_progress lines",
+  "note": "Claude Code 2.1.358 (live, oddrefuse) writes each of the agent's calls as it happens: assistant(tool_use), task_progress, permission_denied, user(tool_result). sxh writes the agent's messages once it completed (cmd/sxh/headless.go forwardSubagent), so its task_progress lines come first, and one more task_progress after the last call. The lines themselves are compared and equal but for a-agent-progress-words.",
+  "location": "cmd/sxh/headless.go forwardSubagent"
+ },
+ {
+  "id": "a-sdk-background-agent",
+  "class": "a",
+  "run": "^oddrefuse/(sub|mate)-sdkset\\.sdk$",
+  "field": "^(stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.(permission_denials\\(len\\)|modelUsage\\..*|model_usage_since_last_result\\..*))$",
+  "title": "--input-format stream-json: a background agent's lines and its notification turn after the result",
+  "note": "Claude Code 2.1.358 (live, oddrefuse) goes on writing after a turn's result while its input stays open: the background agent's calls, task_updated, task_notification and the turn that answers the notification, with its own result. sxh waits for background work only in a run with one prompt (cmd/sxh/headless.go waitBackground), so with an input stream it writes none of that before the next message and says at the end that the agent keeps running. The requests to the model are the same on both sides (the daemon runs the agent and the notification turn).",
+  "location": "cmd/sxh/headless.go waitBackground, cmd/sxh/headless_sdk.go"
  },
  {
   "id": "b-stricter-bash-results",
@@ -852,7 +921,7 @@
   "id": "b-handback",
   "class": "b",
   "field": "^count\\[unmatched\\]$",
-  "run": "^(agentbg|guide)\\.tui$",
+  "run": "^((agentbg|guide)\\.tui|oddrefuse/sub-tuiset\\.tui)$",
   "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
   "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. Claude Code 2.1.354 offers the tool in auto mode only and makes none of these requests in the default mode. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
   "location": "internal/application/agents_handback.go"

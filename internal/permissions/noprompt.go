@@ -93,12 +93,30 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 	if hookAsk != "" {
 		return false, tools.Bare(hookAsk)
 	}
-	if q.PrintMode {
-		// Claude Code's print mode (-p) tells the model the reason alone
-		// (parity harness bash/denied, 2026-12-10).
-		return false, tools.Bare(askMessage(q, v))
+	return false, noPromptText(q, req.Tool, askMessage(q, v))
+}
+
+// noPromptText is what the model is told about a call refused for want
+// of a prompt; ask is what the prompt would have asked. Claude Code
+// 2.1.358 (live: -p, SDK mode and a terminal session, the main
+// conversation, a subagent and a teammate, with and without the
+// setting; knowledge 04, "Ninth round"):
+//   - the user's setting is on: tools.NoPromptMessage where nobody can
+//     answer a prompt (print mode without a prompt tool), else
+//     tools.SettingDeniesMessage; a subagent and a teammate as their
+//     session;
+//   - print mode alone (the client's own setting): the reason alone in
+//     the main conversation, tools.ChildDenied below it.
+func noPromptText(q Query, tool, ask string) string {
+	switch {
+	case q.DenyByPrintMode && q.Child:
+		return tools.Bare(tools.ChildDenied(tool))
+	case q.DenyByPrintMode:
+		return tools.Bare(ask)
+	case q.NoApprovalSurface:
+		return tools.NoPromptMessage(ask)
 	}
-	return false, tools.NoPromptMessage(askMessage(q, v))
+	return tools.SettingDeniesMessage(ask)
 }
 
 // askMessage is what the prompt would have asked: the verdict's reason,
