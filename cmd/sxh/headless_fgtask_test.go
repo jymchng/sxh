@@ -103,6 +103,15 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	if got := lines(); len(got) != 0 {
 		t.Errorf("a command moved to the background: %v", got)
 	}
+	// The process told before the call is seen to run.
+	fgTaskAfter = time.Millisecond
+	r.fgProcess("c7", "prc_7")
+	begin("c7", `{"command":"sleep 5"}`)
+	r.fgDue(<-r.cc.fg.due)
+	r.fgEnd("c7", false)
+	if got := lines(); len(got) != 2 || got[0]["task_id"] != "prc_7" || got[1]["task_id"] != "prc_7" {
+		t.Errorf("a process told first: %v", got)
+	}
 	// Moved before three seconds, or by a daemon that does not tell the
 	// process: its task starts then.
 	fgTaskAfter = time.Hour

@@ -1213,7 +1213,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Process string `json:"process_id"`
 			Done    bool   `json:"done"`
 		}
-		if e.Decode(&p) == nil && p.Process != "" && !p.Done {
+		if r.format == formatStreamJSON && e.Decode(&p) == nil && p.Process != "" && !p.Done {
 			r.fgProcess(p.CallID, p.Process)
 		}
 	case "agent.progress":

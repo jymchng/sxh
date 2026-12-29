@@ -46,9 +46,14 @@ func (r headlessRun) fgProcess(callID, process string) {
 	if r.cc == nil || r.cc.fg == nil || process == "" {
 		return
 	}
-	if t := r.cc.fg.byCall[callID]; t != nil && !t.announced {
-		t.process = process
+	if t := r.cc.fg.byCall[callID]; t != nil {
+		if !t.announced {
+			t.process = process
+		}
+		return
 	}
+	// The command began before the daemon said that its call runs.
+	r.cc.fg.process[callID] = process
 }
 
 // fgTasks are the run's foreground commands by call id. due carries the
@@ -57,10 +62,12 @@ func (r headlessRun) fgProcess(callID, process string) {
 type fgTasks struct {
 	byCall map[string]*fgTask
 	due    chan string
+	// process: the process ids told before their call was seen to run.
+	process map[string]string
 }
 
 func newFgTasks() *fgTasks {
-	return &fgTasks{byCall: map[string]*fgTask{}, due: make(chan string, 16)}
+	return &fgTasks{byCall: map[string]*fgTask{}, due: make(chan string, 16), process: map[string]string{}}
 }
 
 // fgTaskID is the task id of a foreground command: "b" and eight
@@ -84,7 +91,8 @@ func (r headlessRun) fgBegin(callID string, input json.RawMessage) {
 		return
 	}
 	fg := r.cc.fg
-	t := &fgTask{desc: firstOf(in.Description, in.Command), began: time.Now()}
+	t := &fgTask{desc: firstOf(in.Description, in.Command), began: time.Now(), process: fg.process[callID]}
+	delete(fg.process, callID)
 	t.timer = time.AfterFunc(fgTaskAfter, func() {
 		select {
 		case fg.due <- callID:
@@ -136,6 +144,7 @@ func (r headlessRun) fgEnd(callID string, failed bool) {
 	if r.cc == nil || r.cc.fg == nil {
 		return
 	}
+	delete(r.cc.fg.process, callID)
 	t := r.cc.fg.byCall[callID]
 	if t == nil {
 		return
