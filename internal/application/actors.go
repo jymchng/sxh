@@ -339,7 +339,8 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	)
 	if agentTurn && !isCommandTurn(tr) {
 		for _, orig := range fold {
-			if orig.ID == tr.ID || !midTurnFoldable(orig) {
+			together := isScheduledRun(tr) && orig.Status == turn.Queued && isScheduledRun(orig)
+			if orig.ID == tr.ID || !(midTurnFoldable(orig) || together) {
 				continue
 			}
 			q := *orig // the caller's copy stays as it was if the start fails
@@ -354,7 +355,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 				continue
 			}
 			delivered := DeliveryMidTurn // a task notification, as taken at a tool round
-			if midTurnEligible(orig) {
+			if midTurnEligible(orig) || together {
 				delivered = DeliveryTurnStart
 			}
 			a.svc.saveInputImages(ctx, sess, &q, delivered == DeliveryMidTurn)
@@ -362,7 +363,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if err != nil {
 				return err
 			}
-			if delivered == DeliveryTurnStart && sess.Config[ConfigNonInteractive] == "true" {
+			if delivered == DeliveryTurnStart && !together && sess.Config[ConfigNonInteractive] == "true" {
 				// Claude Code's print mode starts a turn with its queued
 				// prompts as one text, a line each (2.1.351, captures
 				// cc-2.1.351/sdkctl sdk3-join); its terminal UI sends
@@ -370,7 +371,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 				it.Content = joinedAsLine(it.Content)
 			}
 			foldItems, foldTurns = append(foldItems, it), append(foldTurns, &q)
-			if delivered == DeliveryTurnStart {
+			if delivered == DeliveryTurnStart && !together {
 				joined = append(joined, q.ID)
 			}
 			foldEvs = append(foldEvs, evm(event.MessageCreated, map[string]any{"item_id": it.ID, "turn_id": tr.ID, "type": string(it.Type)}))
@@ -632,6 +633,14 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 			// Code runs the queued commands of the head's mode together).
 			for _, q := range queued {
 				if q.ID != next.ID && q.Status == turn.Queued && isTaskNotice(q) {
+					fold = append(fold, q)
+				}
+			}
+		case isScheduledRun(next):
+			// The scheduled jobs that wait together run as one turn,
+			// one text each (Claude Code 2.1.358, live).
+			for _, q := range queued {
+				if q.ID != next.ID && q.Status == turn.Queued && isScheduledRun(q) {
 					fold = append(fold, q)
 				}
 			}

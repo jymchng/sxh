@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/scheduler"
 )
 
 // Mid-turn delivery of queued prompts (COMP-31, docs/protocol/turns.md
@@ -166,6 +167,15 @@ func isTaskNotice(t *turn.Turn) bool {
 	return false
 }
 
+// isScheduledRun reports whether a turn is the run of a scheduled job
+// (a cron job or a /loop; not a ScheduleWakeup wake-up). The runs that
+// wait together start as one turn (Claude Code 2.1.358, live: jobs due
+// in the same minute are one request with one text per job).
+func isScheduledRun(t *turn.Turn) bool {
+	return t.Kind() == turn.KindAgent && t.Metadata[turn.MetaSource] == SourceSchedule &&
+		t.Metadata[scheduler.MetaKind] == scheduler.KindScheduled
+}
+
 // isGoalStart reports whether a turn is the first turn of a goal
 // (/goal <condition>; internal/goals).
 func isGoalStart(t *turn.Turn) bool {
@@ -289,6 +299,14 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 		content["source"] = q.Metadata[turn.MetaSource]
 		if isGoalStart(q) {
 			content["trigger"] = goalStartTrigger
+		}
+	}
+	if isScheduledRun(q) {
+		// A job that starts with another: its prompt as it is, and what
+		// started it for the transcript's row.
+		content["source"], content["kind"] = SourceSchedule, scheduler.KindScheduled
+		if id := q.Metadata[scheduler.MetaScheduleID]; id != "" {
+			content["schedule_id"] = id
 		}
 	}
 	raw, _ := json.Marshal(content)

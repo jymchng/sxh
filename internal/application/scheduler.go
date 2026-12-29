@@ -34,6 +34,59 @@ type SchedulerModule struct {
 	svc *scheduler.Service
 	// loops is each session's /loop fire state (bundledskills.LoopState).
 	loops sync.Map
+	// batch holds the sessions that got an input in the tick under way
+	// (nil outside one): their inputs wait in the queue and start
+	// together when the tick ends.
+	batchMu sync.Mutex
+	batch   map[string]bool
+}
+
+// beginBatch implements scheduler.Deps.Batch.
+func (m *SchedulerModule) beginBatch(ctx context.Context) func() {
+	m.batchMu.Lock()
+	m.batch = map[string]bool{}
+	m.batchMu.Unlock()
+	return func() {
+		m.batchMu.Lock()
+		held := m.batch
+		m.batch = nil
+		m.batchMu.Unlock()
+		for id := range held {
+			m.s.drainSession(context.WithoutCancel(ctx), id)
+		}
+	}
+}
+
+// enqueue implements scheduler.Deps.Enqueue. In a tick with several due
+// jobs the input is held in the session's queue until the tick ends.
+func (m *SchedulerModule) enqueue(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+	s := m.s
+	m.batchMu.Lock()
+	hold := m.batch != nil
+	if hold {
+		m.batch[sessionID] = true
+	}
+	m.batchMu.Unlock()
+	var id string
+	var err error
+	if !hold {
+		id, err = s.enqueueTurnID(ctx, sessionID, input, source, meta)
+	} else if s.ShuttingDown() {
+		err = fmt.Errorf("%w: daemon is shutting down", ErrConflict)
+	} else {
+		opts := SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Hold: true, Source: source, Meta: meta}
+		if opts.Input, err = s.modsReceive(ctx, opts); err == nil { // mods: session.receive
+			var tr *turn.Turn
+			if tr, err = s.TurnSubmitWith(ctx, opts); err == nil {
+				id = tr.ID
+			}
+		}
+	}
+	if err != nil && s.ShuttingDown() {
+		// The run is given back; Recover treats it as missed.
+		return "", fmt.Errorf("%w: %v", scheduler.ErrShuttingDown, err)
+	}
+	return id, err
 }
 
 // expandLoop expands the bundled /loop skill's sentinels when a schedule
@@ -89,14 +142,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 		Tick: c.Tick.D(), MinInterval: c.MinInterval.D(), DefaultExpiry: c.DefaultExpiry.D(),
 		MaxPerSession: c.MaxPerSession, MaxWakeup: c.MaxWakeup.D(),
 	}, scheduler.Deps{
-		Store: schedStore{s}, Enqueue: func(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
-			id, err := s.enqueueTurnID(ctx, sessionID, input, source, meta)
-			if err != nil && s.ShuttingDown() {
-				// The run is given back; Recover treats it as missed.
-				return "", fmt.Errorf("%w: %v", scheduler.ErrShuttingDown, err)
-			}
-			return id, err
-		},
+		Store: schedStore{s}, Enqueue: m.enqueue, Batch: m.beginBatch,
 		TurnQueued: s.turnQueued, SessionBusy: s.sessionBusy,
 		Notice: s.holdNotice, Expand: m.expandLoop, Logger: s.log,
 		Disabled: s.cronDisabled,
