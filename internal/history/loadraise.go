@@ -12,17 +12,28 @@ import (
 )
 
 // The auto-compact window raised for load (OWN-051; Claude Code 2.1.337
-// `zXs`, `Nio`, `IAt`, `AUs`, `fgd`). With the flag setting
-// autoCompactRaisedForLoad true, in a session nobody watches (print
-// mode, the SDK: OWN-056; an interactive session never raises), a
-// conversation whose window is a
-// configured size of the user settings, at least 300000 tokens and
-// under the model's window (at most 1000000), compacts at twice what
-// is still in each request after a summary (the "load": system prompt,
-// tools, instruction files, the notices, the summary) when that load is
-// over half of its threshold: the window becomes twice the load plus
-// the compaction buffer and the answer's room, capped at the model's
-// window. /context then shows "raised from N to M tokens".
+// `zXs`, `Nio`, `IAt`, `AUs`, `fgd`; the conditions are 2.1.358's, live).
+// A conversation whose window nobody configured (the window Claude Code
+// tunes for a 1M model, 400000 tokens: at least 300000 and under the
+// model's window) compacts at twice what is still in each request
+// after a summary (the "load": system prompt, tools, instruction files,
+// the notices, the summary) when that load is over half of its
+// threshold: the window becomes twice the load plus the compaction
+// buffer and the answer's room, capped at the model's window. /context
+// then shows "raised from N to M tokens".
+//
+// Up to 2.1.354 the raise needed the launch setting
+// autoCompactRaisedForLoad, a window configured in the user settings
+// and a session nobody watches (OWN-056). 2.1.358 (live, 2026-12-29,
+// claude-opus-5-6 with the stub reporting each response's usage): with
+// no configured window a print run and a terminal session alike go on
+// past 367000 tokens when the smallest prompt was over half of that
+// (usage 200000 then 380000: no compaction; 180000 then 380000: one),
+// up to the model's window (940000: none; 990000: one); a window set
+// with CLAUDE_CODE_AUTO_COMPACT_WINDOW or autoCompactWindow is never
+// raised, with autoCompactRaisedForLoad true in the user settings or
+// in --settings too, and autoCompactRaisedForLoad false changes
+// nothing.
 //
 // Claude Code measures the load on the transcript (`Nio`): the smallest
 // prompt the model reported since the last compaction minus the
@@ -40,12 +51,9 @@ const (
 )
 
 // raiseGate is what of the session decides whether its window may be
-// raised: a remote session (CLAUDE_CODE_REMOTE) never is, and only a
-// session nobody watches is (OWN-056: "sxh -p", the SDK, a session of
-// entrypoint sdk-cli or marked non-interactive, and their subagents;
-// Claude Code honours the flag only when not interactive, `pe()`).
+// raised: a remote session (CLAUDE_CODE_REMOTE) never is.
 type raiseGate struct {
-	remote, headless bool
+	remote bool
 }
 
 // headless reports whether a session's tree is driven by nobody
@@ -117,16 +125,11 @@ func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
 // is the window in force, threshold its compaction threshold and
 // reserve the answer's room.
 func (m *Module) raiseForLoad(p *compactPolicy, snap *settings.Snapshot, sessionID, model string, window, threshold, reserve int64, gate raiseGate) int64 {
-	if gate.remote || !gate.headless || !p.Enabled || !snap.AutoCompactRaisedForLoad() || p.ConfiguredSource != "settings" || p.Configured <= 0 {
+	if gate.remote || !p.Enabled || p.Configured > 0 || p.Ratio > 0 {
 		return 0
 	}
 	ceiling := min(p.Window, int64(loadRaiseCap))
 	if window < loadRaiseMin || window >= ceiling {
-		return 0
-	}
-	// The window must be the user settings' own (`Rde`: the source of
-	// the value in force is userSettings and it is the configured one).
-	if sc, w, ok := snap.AutoCompactWindowOrigin(model); !ok || sc != settings.ScopeUser || w != p.Configured {
 		return 0
 	}
 	m.mu.Lock()

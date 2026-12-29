@@ -169,6 +169,9 @@ type ccOut struct {
 	// mcpTools: the tools of the session's MCP servers when it started,
 	// by sxh's name for them, for tool_use_meta.
 	mcpTools map[string]ccListedTool
+	// compactingSince is when the automatic compaction in progress
+	// began (zero: none): its "compacting" status line is written.
+	compactingSince time.Time
 	// toolReferences: the provider speaks the Anthropic API, which is
 	// sent a ToolSearch result as tool_reference blocks.
 	toolReferences bool
@@ -1339,24 +1342,88 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
 	case "session.compacting":
-		// A compaction made because the request was refused as too
-		// long that failed: Claude Code's two status messages
-		// (2.1.353, capture cc-2.1.353/long-message: compact_error
-		// too_few_groups, exhausted).
+		// An automatic compaction of the turn: Claude Code's status
+		// messages. One made because the request was refused as too
+		// long tells of itself only when it failed, with both lines
+		// then (2.1.353, capture cc-2.1.353/long-message: compact_error
+		// too_few_groups, exhausted). One made at the threshold says
+		// "compacting" when it starts and how it ended (2.1.358, live:
+		// compact_error too_few_groups, "summarization produced empty
+		// response", exhausted, or the API error's message).
 		var p struct {
 			TurnID    string `json:"turn_id"`
 			Phase     string `json:"phase"`
+			Automatic bool   `json:"automatic"`
 			Reactive  bool   `json:"reactive"`
 			ErrorCode string `json:"error_code"`
 		}
-		if e.Decode(&p) != nil || !p.Reactive || p.Phase != "failed" || p.ErrorCode == "" || turnID != "" && p.TurnID != turnID {
+		if e.Decode(&p) != nil || !p.Automatic || turnID != "" && p.TurnID != turnID {
 			return
 		}
 		at := ccTime(e.At())
-		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "compact_output_chars": 0,
-			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-compacting", at), "written_at": at})
-		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": p.ErrorCode,
-			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "reactive-failed", at), "written_at": at})
+		compacting := func(key string) {
+			r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "compact_output_chars": 0,
+				"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, key, at), "written_at": at})
+		}
+		failed := func(key string) {
+			r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": p.ErrorCode,
+				"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, key, at), "written_at": at})
+		}
+		switch {
+		case p.Reactive && p.Phase == "failed" && p.ErrorCode != "":
+			compacting("reactive-compacting")
+			failed("reactive-failed")
+		case !p.Reactive && p.Phase == "started":
+			c.compactingSince = e.At()
+			compacting("auto-compacting")
+		case !p.Reactive && p.Phase == "failed" && p.ErrorCode != "" && !c.compactingSince.IsZero():
+			c.compactingSince = time.Time{}
+			failed("auto-failed")
+		}
+	case "session.compacted":
+		// The automatic compaction the status line announced is stored:
+		// its result, the boundary and the message the model reads in
+		// place of what was summarized (Claude Code 2.1.358, live).
+		var p struct {
+			TurnID       string `json:"turn_id"`
+			ItemID       string `json:"item_id"`
+			Automatic    bool   `json:"automatic"`
+			TokensBefore int64  `json:"tokens_before"`
+			TokensAfter  int64  `json:"tokens_after"`
+		}
+		if e.Decode(&p) != nil || !p.Automatic || c.compactingSince.IsZero() || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		since := c.compactingSince
+		c.compactingSince = time.Time{}
+		at := ccTime(e.At())
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "success",
+			"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, "auto-compacted", at), "written_at": at})
+		var item *state.Item
+		var parent string
+		for _, it := range s.Items() {
+			if it.ID == p.ItemID {
+				item = it
+				break
+			}
+			parent = it.ID
+		}
+		boundary := map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": r.sid,
+			"uuid": ccUUID(r.sid, p.TurnID, "auto-boundary", at), "written_at": at,
+			"compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": p.TokensBefore, "post_tokens": p.TokensAfter,
+				"cumulative_dropped_tokens": max(p.TokensBefore-p.TokensAfter, 0), "duration_ms": e.At().Sub(since).Milliseconds()}}
+		if parent != "" {
+			boundary["logical_parent_uuid"] = ccUUID(parent)
+		}
+		r.emit(boundary)
+		if item != nil {
+			var cc compactionContent
+			_ = json.Unmarshal(item.Content, &cc)
+			r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
+				"content": []any{map[string]any{"type": "text", "text": cc.text()}}},
+				"session_id": r.sid, "parent_tool_use_id": nil, "uuid": ccUUID(item.ID), "timestamp": ccTime(item.CreatedAt),
+				"isSynthetic": true})
+		}
 	case "provider.retrying":
 		if r.sdk.interrupting() {
 			return // the request the interrupt cut off: no retry follows

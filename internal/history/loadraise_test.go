@@ -25,17 +25,19 @@ func raiseSnap(t *testing.T, user, inline string) *settings.Snapshot {
 	return st.SnapshotFor(settings.Request{Workspace: ws, Trusted: true, Inline: inline})
 }
 
-// OWN-051 (Claude Code 2.1.337 zXs, Nio, AUs): a 400k window of the
-// user settings is raised to 2·load + 13000 + the answer's room when
-// the load is over half of its threshold.
+// OWN-051, COMPACT-28 (Claude Code 2.1.358, live): the 400k window of
+// a 1M model that nobody configured is raised to 2·load + 13000 + the
+// answer's room when the load is over half of its threshold, in any
+// session; a configured window never is, whatever
+// autoCompactRaisedForLoad says.
 func TestRaiseForLoad(t *testing.T) {
 	const model = "claude-opus-5-5"
-	user := `{"modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}`
-	flag := `{"autoCompactRaisedForLoad": true}`
+	user := `{}`
+	flag := ``
 	window, reserve := int64(400000), int64(20000)
 	threshold := window - reserve - autoCompactBuffer // 367000; half 183500
 	base := func() compactPolicy {
-		return compactPolicy{Enabled: true, Window: 1000000, Configured: window, ConfiguredSource: "settings"}
+		return compactPolicy{Enabled: true, Window: 1000000, AutoWindow: window, Source: "experiment"}
 	}
 	m := &Module{}
 	// The load is measured on a model call: prompt minus conversation.
@@ -53,42 +55,44 @@ func TestRaiseForLoad(t *testing.T) {
 	want := min(2*load+autoCompactBuffer+reserve, 1000000)
 
 	p := base()
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != want {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{}); got != want {
 		t.Fatalf("raised = %d, want %d", got, want)
 	}
+	// The setting changes nothing.
+	for _, f := range []string{`{"autoCompactRaisedForLoad": false}`, `{"autoCompactRaisedForLoad": true}`} {
+		p := base()
+		if got := m.raiseForLoad(&p, raiseSnap(t, user, f), "s", model, window, threshold, reserve, raiseGate{}); got != want {
+			t.Errorf("%s: raised = %d, want %d", f, got, want)
+		}
+	}
 	for name, c := range map[string]struct {
-		user, flag  string
-		remote      bool
-		pol         func(*compactPolicy)
-		interactive bool
+		remote bool
+		pol    func(*compactPolicy)
 	}{
-		"no flag":           {user, "", false, nil, false},
-		"flag false":        {user, `{"autoCompactRaisedForLoad": false}`, false, nil, false},
-		"user file key":     {`{"autoCompactRaisedForLoad": true, "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}`, "", false, nil, false},
-		"remote":            {user, flag, true, nil, false},
-		"interactive":       {user, flag, false, nil, true},
-		"auto-compact off":  {user, flag, false, func(p *compactPolicy) { p.Enabled = false }, false},
-		"window from env":   {user, flag, false, func(p *compactPolicy) { p.ConfiguredSource = "env" }, false},
-		"no user window":    {`{}`, flag, false, nil, false},
-		"model window only": {user, flag, false, func(p *compactPolicy) { p.Window = 400000 }, false},
+		"remote":               {true, nil},
+		"auto-compact off":     {false, func(p *compactPolicy) { p.Enabled = false }},
+		"window from settings": {false, func(p *compactPolicy) { p.Configured, p.ConfiguredSource = 400000, "settings" }},
+		"window from env":      {false, func(p *compactPolicy) { p.Configured, p.ConfiguredSource = 400000, "env" }},
+		"ratio":                {false, func(p *compactPolicy) { p.Ratio = 0.8 }},
+		"model window only":    {false, func(p *compactPolicy) { p.Window = 400000 }},
 	} {
 		p := base()
 		if c.pol != nil {
 			c.pol(&p)
 		}
-		if got := m.raiseForLoad(&p, raiseSnap(t, c.user, c.flag), "s", model, window, threshold, reserve, raiseGate{remote: c.remote, headless: !c.interactive}); got != 0 {
+		if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{remote: c.remote}); got != 0 {
 			t.Errorf("%s: raised to %d", name, got)
 		}
 	}
 	// A smaller prompt since the compaction keeps the load under half.
 	m.trackLoad(cs, 150000)
 	p = base()
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != 0 {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{}); got != 0 {
 		t.Fatalf("raised with a prompt under half the threshold: %d", got)
 	}
 	// A compaction forgets the load.
 	delete(m.loads, "s")
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != 0 {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{}); got != 0 {
 		t.Fatal("raised without a measured load")
 	}
 }

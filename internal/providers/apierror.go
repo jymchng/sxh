@@ -136,6 +136,14 @@ type APIErrorMessage struct {
 	ResetsAt time.Time
 }
 
+// Described is an error that is not a provider's failure and still ends
+// the turn with one of Claude Code's API error messages: a request that
+// is not sent because the context is at the blocking limit.
+type Described interface {
+	error
+	APIErrorMessage() APIErrorMessage
+}
+
 // APIErrorUsageLimit is Claude Code's apiError of a request a plan's
 // usage limit refused.
 const APIErrorUsageLimit = "usage_limit_reached"
@@ -179,6 +187,10 @@ func (e *Error) bodyErrorType() string {
 }
 
 func describeAPIError(err error, display ModelDisplayFunc) (m APIErrorMessage, ok bool) {
+	var d Described
+	if errors.As(err, &d) {
+		return d.APIErrorMessage(), true
+	}
 	pe, isPE := AsError(err)
 	if !isPE {
 		return APIErrorMessage{}, false

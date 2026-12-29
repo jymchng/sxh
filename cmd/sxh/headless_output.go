@@ -216,6 +216,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			// end-conversation.txt) sends no request and exits 1.
 			res.Terminal, res.Errors = "conversation_ended", nil
 		}
+		if res.APIErrorKind == "blocking_limit" {
+			// The request was not sent: the context is at the blocking
+			// limit and no compaction made room (Claude Code 2.1.358,
+			// live: terminal_reason blocking_limit).
+			res.Terminal, res.APIErrorKind = "blocking_limit", ""
+		}
 		if res.APIErrorKind == "prompt_too_long" {
 			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
 			// terminal_reason prompt_too_long; api_error is on the
@@ -656,6 +662,16 @@ func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.Raw
 	}
 	if ref := refusalOf(t); ref != nil {
 		ccRefusalMessage(msg, ref, text)
+	}
+	if t.Metadata["error_api"] == "blocking_limit" {
+		// Claude Code 2.1.358 (live): a request not sent at the blocking
+		// limit is api_error prompt_too_long; after a failed automatic
+		// compaction it says which failure instead.
+		if _, failure, ok := strings.Cut(text, " · automatic compaction failed: "); ok {
+			msg["api_error_params"] = map[string]any{"context_full": "compaction_failed", "compaction_error": failure}
+		} else {
+			msg["api_error"] = "prompt_too_long"
+		}
 	}
 	if t.Metadata["error_api"] == "prompt_too_long" {
 		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a
