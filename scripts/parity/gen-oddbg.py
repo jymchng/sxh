@@ -50,10 +50,16 @@ def agent(prompt, **k):
 
 rules = [{"name": "notice", "match": {"last": "<task-notification>", "tools": True},
           "reply": {"content": [{"type": "text", "text": "Lead saw the agent finish."}]}}]
-rules += seq("oddbgchild", CHILD, "Child report.")
-# The slow child answers each request after 400 ms: the lead's turn and
-# a second message end while it works.
-rules += seq("oddbgslow", CHILD[:3], "Slow report.", delay_ms=400)
+# Both programs write an agent's lines as they happen, so with answers
+# that come at once their place among the lead's lines would be a race.
+# The child's first answer is held 2.5 s: the lead's turn ends first, on
+# a slow machine too. The slow child's is held 4 s, time for the host's
+# second message and its whole turn, and its other answers 400 ms.
+kid = seq("oddbgchild", CHILD, "Child report.")
+kid[0]["reply"]["delay_ms"] = 2500
+slow = seq("oddbgslow", CHILD[:3], "Slow report.", delay_ms=400)
+slow[0]["reply"]["delay_ms"] = 4000
+rules += kid + slow
 rules += seq(N + " bg", [agent("oddbgchild: do the list")], "Started.")
 rules += seq(N + " fg", [agent("oddbgchild: do the list", run_in_background=False)], "Agent done.")
 rules += seq(N + " slow", [agent("oddbgslow: do the list")], "Started the slow one.")
@@ -83,7 +89,7 @@ variants = [
     {"name": "sdk-second", "prompt": N + " slow: go", "modes": ["sdk"],
      "sdk": INIT + [user(N + " slow: go", 1), RESULT, {"wait": '"state":"completed"', "timeout": 30},
                     user(N + " second: go", 2),
-                    {"wait": "Lead saw the agent finish", "timeout": 60},
+                    {"wait": "Lead saw the agent finish", "timeout": 90},
                     {"wait": '"type":"result".*"type":"result".*"type":"result"', "timeout": 60}, {"sleep": 300}, {"close": True}]},
     # The host closes its input while the agent works.
     {"name": "sdk-close", "prompt": N + " slow: go", "modes": ["sdk"],

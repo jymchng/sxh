@@ -624,9 +624,11 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 	}
 	if e.Type == "subagent.started" {
 		// Its lines are written as they happen (headless_kids.go).
+		r.cc.stillRuns(p.Child, &e)
 		r.watchChild(ctx, s, p.Child, p.CallID)
 		return
 	}
+	r.cc.stillRuns(p.Child, nil)
 	r.forwardChild(ctx, p.Child, p.CallID, r.agentOf(s, p.Child))
 }
 
@@ -890,6 +892,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	defer r.link.Detach(daemonlink.ExitReason(context.Background(), "other"), r.sid)
 	s := state.New()
 	s.Load(snap)
+	r.cc.tellRunning(s)
 	msgs := make(chan tea.Msg, 256)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -1217,7 +1220,11 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					continue
 				}
-				s.Apply(e)
+				if ch := s.Apply(e); ch.Duplicate && r.cc.running(e) {
+					// Read again from before the snapshot, which did
+					// not tell the state of the agent (tellRunning).
+					s.ApplyEphemeral(e)
+				}
 				r.sdk.seen(e.Sequence)
 				if e.Sequence >= replayTo {
 					replayTo = 0

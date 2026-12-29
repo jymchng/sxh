@@ -118,6 +118,7 @@ type ccOut struct {
 	// channel their events arrive on (headless_kids.go).
 	kids   map[string]*ccKid
 	agents map[string]*state.Subagent // agentOf
+	live   map[string]state.Event     // stillRuns
 	// bgEver: the run started background work (followIdle).
 	bgEver  bool
 	kidMsgs chan kidMsg

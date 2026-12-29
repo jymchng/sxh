@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -271,4 +272,54 @@ func callTokens(it *state.Item, args json.RawMessage) int64 {
 	_ = json.Unmarshal(it.Content, &c)
 	n := c.StartUsage["input_tokens"] + c.StartUsage["cache_creation_input_tokens"] + c.StartUsage["cache_read_input_tokens"]
 	return n + int64(len(args)/4)
+}
+
+// A run starts from a snapshot of its session, which names no subagent:
+// a later run of the same input stream (the next message's, or the one
+// that follows the session between two messages, headless_idle.go)
+// would not know that an agent an earlier run saw start still runs, and
+// would not wait for it. The runs share what follows.
+
+// stillRuns records the start of a subagent (started nil: its end).
+func (c *ccOut) stillRuns(child string, started *state.Event) {
+	if c == nil {
+		return
+	}
+	if started == nil {
+		delete(c.live, child)
+		return
+	}
+	if c.live == nil {
+		c.live = map[string]state.Event{}
+	}
+	c.live[child] = *started
+}
+
+// tellRunning tells a state just loaded of the agents that still run.
+func (c *ccOut) tellRunning(s *state.Session) {
+	if c == nil {
+		return
+	}
+	starts := make([]state.Event, 0, len(c.live))
+	for _, e := range c.live {
+		starts = append(starts, e)
+	}
+	sort.Slice(starts, func(i, j int) bool { return starts[i].Sequence < starts[j].Sequence })
+	for _, e := range starts {
+		s.ApplyEphemeral(e)
+	}
+}
+
+// running reports an event about a subagent that tellRunning told the
+// state of.
+func (c *ccOut) running(e state.Event) bool {
+	if c == nil || len(c.live) == 0 || !strings.HasPrefix(e.Type, "subagent.") {
+		return false
+	}
+	var p struct {
+		Child string `json:"child_session_id"`
+	}
+	_ = e.Decode(&p)
+	_, ok := c.live[p.Child]
+	return ok
 }

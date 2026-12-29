@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -156,13 +157,16 @@ func TestCallActivity(t *testing.T) {
 	}
 }
 
+// kidDelay is how late, in ms, each answer of kidSDK's agent comes.
+const kidDelay = 800
+
 // kidSDK starts a run with an input stream against a daemon whose model
 // follows kidScript with slow answers for the agent.
 func kidSDK(t *testing.T) (h *sdkHost, done chan int, closeIn func()) {
 	t.Helper()
 	d, link, caps, sid, ws := printDaemon(t)
 	kidFiles(t, ws)
-	d.Fake().SetScript(kidScript(ws, true, 300))
+	d.Fake().SetScript(kidScript(ws, true, kidDelay))
 	pr, pw := io.Pipe()
 	h = &sdkHost{t: t, in: pw, fake: d.Fake()}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
@@ -183,6 +187,14 @@ func kidSDK(t *testing.T) (h *sdkHost, done chan int, closeIn func()) {
 // is out before the agent's first call on any machine: the order of the
 // two streams' lines is otherwise the machine's timing.
 func TestSDKFollowsBackgroundAgent(t *testing.T) {
+	// The agent works for longer (three answers, each 800 ms late) than
+	// the run waits once nothing is left to wait for (bgWaitGrace): a
+	// run that did not know of the agent an earlier run saw start would
+	// give up on it (found on two cores, where the agent of the parity
+	// scenario outlasted that wait).
+	if kidDelay*3 <= int(bgWaitGrace/time.Millisecond) {
+		t.Fatalf("the agent's %d ms do not outlast the wait of %v", kidDelay*3, bgWaitGrace)
+	}
 	result := func(text string) func(map[string]any) bool {
 		return func(m map[string]any) bool { return m["type"] == "result" && m["result"] == text }
 	}
@@ -245,8 +257,8 @@ func TestSDKFollowsBackgroundAgent(t *testing.T) {
 		t.Setenv(settings.EnvUserFile, user)
 		h, done, closeIn := kidSDK(t)
 		h.fake.SetScript(&fake.Script{Rules: append([]fake.Rule{{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "kid_1", Name: "Bash", Args: json.RawMessage(`{"command":"make deploy"}`)}}, FirstTokenDelayMS: 300},
-			{Text: []string{"child could not"}, FirstTokenDelayMS: 300},
+			{ToolCalls: []fake.ToolCall{{ID: "kid_1", Name: "Bash", Args: json.RawMessage(`{"command":"make deploy"}`)}}, FirstTokenDelayMS: kidDelay},
+			{Text: []string{"child could not"}, FirstTokenDelayMS: kidDelay},
 		}}}, kidScript("", true, 0).Rules...)})
 		h.send(foldUser("delegate", "u1", nil))
 		first := h.wait(result("parent done"))
