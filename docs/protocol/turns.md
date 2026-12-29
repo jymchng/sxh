@@ -530,6 +530,14 @@ the result of a `CronCreate` call (`{id, human_schedule, recurring, durable, nex
 human_schedule, recurring, durable, prompt, enabled, next_run_at}]}`). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
+`refused` (feature `tool_result_refused`) marks a call that was refused
+before it ran: `"permission"` by the permission check (a deny rule, a
+permission mode, `permissions.denyInsteadOfPrompting`, print mode, the
+auto mode classifier, the person's "No" at the prompt) or `"hook"` by a
+PreToolUse hook. `is_error` is true and `output` is what the model was
+told. A client draws such a call as one that did not run ("Did not run 1
+call", "1 action not run · permission denied"), not as a failed one.
+
 `search` (feature `tool_result_search`) is what a `Grep` or `Glob` call
 counted: for Grep `{mode, count}` with `num_files` and `total_files`
 (`files_with_matches`), `num_lines` and `total_lines` (`content`), or

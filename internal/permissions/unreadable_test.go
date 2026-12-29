@@ -519,3 +519,34 @@ func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live, reason types of a probe under exact rules):
+// a rule that is the command itself is named for a read-only command in
+// auto mode, and for the command before a redirection that acceptEdits
+// lets write. The verdicts are the mode's: nothing more runs.
+func TestExactRuleIsNamed(t *testing.T) {
+	shellFx := []string{"shell"}
+	exact := RuleSet{Default: Ask, Settings: mustRules(t, "Bash(echo a)")}
+	for _, c := range []struct {
+		mode  Mode
+		cmd   string
+		named bool
+	}{
+		{ModeAuto, "echo a", true},
+		{ModeAuto, "echo b", false},
+		{ModeAuto, "echo a > o.txt", false},
+		{ModeAcceptEdits, "echo a", true},
+		{ModeAcceptEdits, "echo a > o.txt", true},
+		{ModeAcceptEdits, "echo b > o.txt", false},
+	} {
+		qq := q(c.mode, "Bash", shellFx, c.cmd)
+		qq.Cwd = "/work/proj"
+		without, with := Evaluate(qq, RuleSet{Default: Ask}), Evaluate(qq, exact)
+		if without.Effect != Allow || with.Effect != Allow {
+			t.Errorf("%s in %s: %v without the rule, %v with it", c.cmd, c.mode, without.Effect, with.Effect)
+		}
+		if got := strings.Contains(with.Reason, "settings rule Bash(echo a)"); got != c.named {
+			t.Errorf("%s in %s: reason %q", c.cmd, c.mode, with.Reason)
+		}
+	}
+}

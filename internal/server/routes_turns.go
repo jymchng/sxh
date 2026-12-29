@@ -20,7 +20,7 @@ import (
 
 func init() {
 	RegisterRoutes("turns", turnRoutes)
-	RegisterFeatures("tool_result_search", "tool_result_file_change", "tool_call_only_reads", "turn_steer", "tool_output_stream", "artifacts_read", "edit_hunks", "write_hunks", "usage_estimates", "provider_retry_events", "turn_error_codes", "turn_error_messages", "turn_error_class", "turn_error_request_id", "turn_error_refusal", "turn_prompt_hook", "item_api_ids", "item_start_usage", "message_started", "tool_allowed_by", "tool_allowed_by_rule", "tool_input_issues", "tool_allowed_rule", "tool_use_result", "tool_input_changed", "tool_result_media", "item_thinking_replay", "tool_output_process_id", "usage_tool_calls")
+	RegisterFeatures("tool_result_refused", "tool_result_search", "tool_result_file_change", "tool_call_only_reads", "turn_steer", "tool_output_stream", "artifacts_read", "edit_hunks", "write_hunks", "usage_estimates", "provider_retry_events", "turn_error_codes", "turn_error_messages", "turn_error_class", "turn_error_request_id", "turn_error_refusal", "turn_prompt_hook", "item_api_ids", "item_start_usage", "message_started", "tool_allowed_by", "tool_allowed_by_rule", "tool_input_issues", "tool_allowed_rule", "tool_use_result", "tool_input_changed", "tool_result_media", "item_thinking_replay", "tool_output_process_id", "usage_tool_calls")
 }
 
 // artifact.get limits.

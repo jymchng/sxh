@@ -146,6 +146,8 @@ func TestCCResultMetaFields(t *testing.T) {
 		{"plan", "read_only", "", "ls sub", "subcommandResults"},
 		{"plan", "rule", "Bash", "ls sub", "subcommandResults"},
 		{"acceptEdits", "rule", "Bash(rm -rf build)", "rm -rf build", "rule"},
+		{"acceptEdits", "rule", "Bash(echo a)", "echo a > o.txt", "rule"},
+		{"acceptEdits", "rule", "Bash(echo:*)", "echo a > o.txt", "subcommandResults"},
 		{"auto", "", "", "rm -rf build", "mode"},
 		{"auto", "read_only", "", "ls sub", "subcommandResults"},
 		{"auto", "rule", "Bash(rm:*)", "rm -rf build", "subcommandResults"},

@@ -118,6 +118,9 @@ type ToolResultInfo struct {
 	ExitCode *int
 	// Interrupted: the call was cut short by the turn's cancellation.
 	Interrupted bool
+	// Refused: the call was refused before it ran, "permission" or
+	// "hook" (the item's refused, feature tool_result_refused).
+	Refused string
 	// Truncated: Output is an excerpt; ArtifactID names the full output
 	// (artifact.get) and FullSize its bytes.
 	Truncated  bool
@@ -230,6 +233,7 @@ type resultFields struct {
 
 type resultExtras struct {
 	Interrupted bool            `json:"interrupted"`
+	Refused     string          `json:"refused"`
 	Edit        json.RawMessage `json:"edit"`
 	Read        json.RawMessage `json:"read"`
 	Notebook    json.RawMessage `json:"notebook"`
@@ -284,6 +288,7 @@ func imageShown(output string, parts []resultPart) []string {
 
 func (r *ToolResultInfo) setExtras(x *resultExtras) {
 	r.Interrupted, r.Edit, r.Read, r.Notebook = x.Interrupted, x.Edit, x.Read, x.Notebook
+	r.Refused = x.Refused
 	r.Auto, r.SkillTools = x.AutoMode, x.SkillTools
 	r.Truncated, r.FullSize, r.ArtifactID = x.Truncated, x.FullSize, x.Artifact.ID
 }

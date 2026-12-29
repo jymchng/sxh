@@ -440,6 +440,7 @@ type groupState struct {
 	noResult    int      // interrupted while they ran
 	didNotRun   int      // permission prompt denied
 	rejected    int      // of didNotRun: rejected with a comment, the turn went on
+	denied      int      // of didNotRun: refused without a prompt (a rule, a mode, a setting, a hook)
 	interrupted bool     // the turn stopped at a call of the group
 	sendNow     bool     // ... cut by send now (no question on the row)
 	unrunHint   []string // hint lines of the first call that did not run
@@ -501,6 +502,14 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				// (`Read 1 file` / `⎿  Interrupted · …`).
 				g.counts[k]++
 				g.interrupted = true
+				continue
+			}
+			if v.phase == phaseError && v.refused && k == gkShell {
+				g.didNotRun++
+				g.denied++
+				if g.unrunHint == nil {
+					g.unrunHint = unrunHint(v, it, m.o.Glyphs)
+				}
 				continue
 			}
 			if v.phase == phaseInterrupted || v.phase == phaseDenied {
@@ -969,6 +978,9 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	if gs.rejected > 0 {
 		out = append(out, fitLines(rejectedRows(c, gs.rejected, gs.calls == 1), c.W)...)
 	}
+	if gs.denied > 0 {
+		out = append(out, fitLines(deniedRows(c, gs.denied, gs.calls == 1), c.W)...)
+	}
 	if len(gs.hint) > 0 {
 		rows := make([]sline, len(gs.hint))
 		for i, h := range gs.hint {
@@ -1023,6 +1035,9 @@ func (g groupState) unrunRows(c RenderCtx) []sline {
 	}
 	if g.rejected > 0 {
 		out = append(out, rejectedRows(c, g.rejected, g.calls == 1)...)
+	}
+	if g.denied > 0 {
+		out = append(out, deniedRows(c, g.denied, g.calls == 1)...)
 	}
 	return out
 }

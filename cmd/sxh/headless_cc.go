@@ -2041,7 +2041,18 @@ func ccWholeRule(rule, command string) bool {
 		return true
 	}
 	inner = strings.TrimSuffix(inner, ")")
-	return inner == "*" || inner == strings.TrimSpace(command)
+	if inner == "*" || inner == strings.TrimSpace(command) {
+		return true
+	}
+	// The command before its redirection (`echo a > o.txt` under
+	// Bash(echo a) in acceptEdits: live).
+	words := strings.Fields(command)
+	for i, w := range words {
+		if strings.HasPrefix(strings.TrimLeft(w, "0123456789&"), ">") {
+			return i > 0 && inner == strings.Join(words[:i], " ")
+		}
+	}
+	return false
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent

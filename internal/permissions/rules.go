@@ -1021,6 +1021,21 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				if r := shellAllowRule(q, named); r != nil {
 					return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
 				}
+				if q.Mode == ModeAcceptEdits {
+					// The mode lets the redirection write, and a rule
+					// names the command before it (live: `echo a >
+					// o.txt` under Bash(echo a) is "rule" in
+					// acceptEdits; auto mode says "mode").
+					if p := parseShell(q.Resource); !p.Opaque && len(p.Redirects) > 0 && len(p.Segments) == 1 {
+						if argv := simpleCommand(p.Segments[0]); len(argv) > 0 {
+							bare := q
+							bare.Resource = strings.Join(argv, " ")
+							if r := shellAllowRule(bare, rs); r != nil {
+								return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+							}
+						}
+					}
+				}
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
 				}
@@ -1047,6 +1062,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			// its commands in auto mode too (live: reason_type
 			// subcommandResults).
 			reason = tools.AutoReadOnlyReason
+			// A rule that is the command itself is named (live:
+			// `echo a` under Bash(echo a) is "rule" in auto mode
+			// too).
+			if r := shellAllowRule(q, withoutClassifierBypass(rs, q)); r != nil && r.Match == "" && literalPattern(r.ResourcePattern) {
+				return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+			}
 		}
 		return finish(Allow, SourceMode, "", reason)
 	}
