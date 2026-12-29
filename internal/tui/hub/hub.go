@@ -318,6 +318,14 @@ type Options struct {
 	// given at creation (Entry.NameSource, feature session_name_source).
 	// Without it every name counts as the user's for Ctrl+R.
 	NameSource bool
+	// BackgroundJobs: the daemon marks the sessions started as
+	// background jobs (Entry.BackgroundJob, feature
+	// overview_background_job): a terminal's session nothing was typed
+	// in is then not listed (unlisted).
+	BackgroundJobs bool
+	// HasDraft reports that this client keeps a draft for the session
+	// (nil: none known): such a session stays listed.
+	HasDraft func(sessionID string) bool
 	// Intent: the daemon reports each session's first prompt
 	// (Entry.Intent, feature overview_intent). Rows are then labelled as
 	// Claude Code labels them: a real name, else the first three words
@@ -811,6 +819,9 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 		delete(h.starting, e.SessionID)
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
+		if h.unlisted(&e) {
+			continue
+		}
 		e.working = h.o.Working && !fallback
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
 		if at, ok := h.o.MovedEarlier[e.SessionID]; ok && e.SessionID != h.o.CameFrom && !e.fresh && e.Status == StatusIdle &&

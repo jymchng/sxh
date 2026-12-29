@@ -179,6 +179,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		}
 	}
 	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
+	f.BackgroundJob = backgroundJob(s)
 	f.ShellJob = s.Metadata[session.MetaShellJob] != ""
 	f.ClearedFrom = s.Metadata[session.MetaClearedFrom]
 	if s.Metadata[session.MetaClearedTo] != "" {
@@ -252,6 +253,14 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	return f
 }
 
+// backgroundJob reports a session started as a background job: session
+// config background (the guard of `sxh --bg` and of an agents view's
+// tasks), the metadata `sxh --bg` sets ("background"), or the mark of
+// an agents view's task ("started_from").
+func backgroundJob(s *session.Session) bool {
+	return s.Config[ConfigBackground] == "true" || s.Metadata["background"] != "" || s.Metadata["started_from"] != ""
+}
+
 // movedAgentName is the name of a row for a session that was started in
 // a terminal as an agent (`sxh --agent rev`) and has no name of its
 // own yet: the agent's. Claude Code 2.1.358 names the job of such a
@@ -266,7 +275,7 @@ func movedAgentName(s *session.Session) string {
 	if src := s.Metadata[session.MetaNameSource]; strings.TrimSpace(s.Name) != "" && (src == "user" || src == "auto") {
 		return ""
 	}
-	if s.Kind == session.KindSubagent || s.Config[ConfigBackground] == "true" || s.Metadata["background"] != "" || s.Metadata["started_from"] != "" {
+	if s.Kind == session.KindSubagent || backgroundJob(s) {
 		return ""
 	}
 	var flag struct {

@@ -62,6 +62,10 @@ type hubState struct {
 	// opening the agents view from them (moveToBackground): Ctrl+C
 	// twice in one shows the view again (stillRunningHub).
 	movedBg map[string]bool
+	// drafts are the sessions with a saved draft, as read at draftsAt
+	// (hasDraft).
+	drafts   map[string]bool
+	draftsAt time.Time
 	// movedAt is when this client first opened the agents view from
 	// each session (hub.Options.MovedAt).
 	movedAt map[string]time.Time
@@ -282,7 +286,8 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
 		CanCommand: m.gate(gateHubCommands),
 		CanShell:   m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
-		NameSource:   m.gate(string(daemonlink.GateNameSource)),
+		NameSource:     m.gate(string(daemonlink.GateNameSource)),
+		BackgroundJobs: m.gate(string(daemonlink.GateOverviewBackgroundJob)), HasDraft: m.hasDraft,
 		Intent:       m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:     m.gate(string(daemonlink.GateShellTerminal)),
 		Working:      m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewWorking)),
@@ -1393,6 +1398,24 @@ type hubDecidedMsg struct {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// hasDraft reports a draft this client keeps for a session: typed in
+// it and parked in this process, or saved in the composer's drafts
+// file. The agents view keeps the row of such a session (hub.unlisted).
+func (m *Model) hasDraft(id string) bool {
+	if id == m.s.ID() {
+		return m.comp.CaptureDraft() != nil || m.comp.HasStash()
+	}
+	if p := hubUI(m).parked[id]; p != nil && p.draft != nil {
+		return true
+	}
+	// The file is read once for all the rows of an overview.
+	st := hubUI(m)
+	if st.drafts == nil || !st.draftsAt.Equal(m.now) {
+		st.drafts, st.draftsAt = m.comp.SavedDrafts(), m.now
+	}
+	return st.drafts[id]
+}
 
 // agentDefined reports whether the session lists an agent of that name
 // (agent.definitions.list); false when the list cannot be read.

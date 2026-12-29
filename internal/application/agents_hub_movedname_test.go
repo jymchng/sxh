@@ -54,3 +54,26 @@ func TestMovedAgentName(t *testing.T) {
 		t.Errorf("a subagent session: %q", got)
 	}
 }
+
+// OWN-129: session.overview marks the sessions started as background
+// jobs (background_job): by the config key of `sxh --bg` and of an
+// agents view's tasks, by the metadata of `sxh --bg`, or by the mark of
+// a view's task. A session of a terminal is none.
+func TestBackgroundJob(t *testing.T) {
+	for _, c := range []struct {
+		cfg, meta map[string]string
+		want      bool
+	}{
+		{nil, nil, false},
+		{map[string]string{ConfigBackground: "true"}, nil, true},
+		{map[string]string{ConfigBackground: "false"}, nil, false},
+		{nil, map[string]string{"background": "running"}, true},
+		{nil, map[string]string{"started_from": "agents_view"}, true},
+		{map[string]string{ConfigModel: "x"}, map[string]string{session.MetaNameSource: "user"}, false},
+	} {
+		s := &session.Session{Config: c.cfg, Metadata: c.meta}
+		if got := backgroundJob(s); got != c.want {
+			t.Errorf("config %v metadata %v: %v, want %v", c.cfg, c.meta, got, c.want)
+		}
+	}
+}
