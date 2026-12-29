@@ -401,7 +401,7 @@ type anthropicRequest struct {
 	Model       string             `json:"model"`
 	Messages    []anthropicMessage `json:"messages"`
 	System      []systemBlock      `json:"system,omitempty"`
-	Tools       []anthropicTool    `json:"tools,omitempty"`
+	Tools       []anthropicTool    `json:"tools,omitzero"`
 	MaxTokens   int                `json:"max_tokens"`
 	Thinking    *thinkingParam     `json:"thinking,omitempty"`
 	Temperature float64            `json:"temperature,omitempty"`
@@ -772,6 +772,16 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			body.Safeguards = []safeguard{{Type: "dangerous_tool_use", ClassifierContext: req.Safeguards}}
 		} else {
 			body.Safeguards = nil
+		}
+		if len(body.Tools) == 0 {
+			// A request with no tool still has "tools": [] (Claude Code
+			// 2.1.358, live, parity run oddcli/tools-bogus: --tools with
+			// an unknown name; none of its 2000 requests of the full run
+			// is without the key). A side query has it at the end, below.
+			body.Tools = []anthropicTool{}
+			if req.Helper {
+				body.Tools = nil
+			}
 		}
 		payload, err := json.Marshal(body)
 		if err != nil {
