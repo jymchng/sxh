@@ -461,9 +461,8 @@ func sameItems(a, b []conversation.Item) bool {
 // messages, the compaction prompt last, nothing written to the cache),
 // else a transcript request. seen, when set, is what the request reads
 // (a threshold compaction reads the conversation as sent). A summary
-// request that is itself too long reads less: the newest rounds of what
-// it reads leave it, as Claude Code's gap-guided step does, up to
-// summaryAttempts requests in all.
+// request that is itself too long reads less: the newer half of the
+// rounds it reads leaves it, up to summaryAttempts requests in all.
 //
 // It returns the summary and the items it stands for: items, or the
 // first part of them the last request read.
@@ -494,28 +493,28 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			return summary, usage, items, nil
 		}
 		lastErr = err
-		tl, tooLong := providers.PromptTooLong(err)
+		_, tooLong := providers.PromptTooLong(err)
 		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
 			return "", usage, nil, err
 		}
-		// Read fewer rounds: those that cover the gap leave the request
-		// (half of them when the gap is not known).
+		// Read fewer rounds: the newer half of the model's rounds leaves
+		// the request (three of five, one of two), whatever the gap the
+		// refusal names; what stands before the first response stays,
+		// and one round is not cut (Claude Code 2.1.358, live, probes z1
+		// to z4 of 2026-12-29: summary requests of 9, 5 and 3 messages
+		// for four rounds, of 11, 5 and 3 for five, one for one round).
 		rounds := Rounds(read)
-		if len(rounds) < 2 {
+		head := 0
+		if len(rounds) > 0 && len(rounds[0]) > 0 {
+			if _, isResp := responseOf(rounds[0][0]); !isResp {
+				head = 1
+			}
+		}
+		n := len(rounds) - head
+		if n < 2 {
 			break
 		}
-		sizes := make([]int64, len(rounds))
-		for i, r := range rounds {
-			sizes[i] = EstimateMessages(m.svc.HistoryMessages(r))
-		}
-		drop := (len(rounds) + 1) / 2
-		if gap := tl.Gap(); gap > 0 {
-			drop = keepFor(sizes, len(rounds), gap)
-		}
-		if drop >= len(rounds) {
-			drop = len(rounds) - 1
-		}
-		read = flatten(rounds[:len(rounds)-drop])
+		read = flatten(rounds[:len(rounds)-(n+1)/2])
 		if len(seen) == 0 || len(read) < len(items) {
 			// The summary now covers less than the plan: it stands for
 			// what it read (the caller replaces items).

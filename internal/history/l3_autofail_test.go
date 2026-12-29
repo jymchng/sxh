@@ -103,3 +103,48 @@ func TestL3WholeConversationCompactedAtTheBlockingLimit(t *testing.T) {
 		t.Fatalf("after the compaction:\n%s", after)
 	}
 }
+
+// COMPACT-30 (Claude Code 2.1.358, live, probes z1 to z4): a summary
+// request refused as too long is made again without the newer half of
+// the model's rounds, whatever gap the refusal names: two of four
+// leave it, then one of two (requests of 9, 5 and 3 messages); after
+// three requests the compaction has failed and the turn goes on.
+func TestL3SummaryTooLongReadsTheOlderHalf(t *testing.T) {
+	e := claudeEnv(t)
+	f := e.d.Fake()
+	tooLong := &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+		Msg: "prompt is too long: 210000 tokens > 200000 maximum"}
+	// A small first load: the window is not raised for it.
+	small := providers.Usage{InputTokens: 1000}
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"answer one"}, Usage: small},
+		fake.TextStep{Chunks: []string{"answer two"}, Usage: small},
+		fake.TextStep{Chunks: []string{"answer three"}, Usage: small},
+		fake.TextStep{Chunks: []string{"answer four"}, Usage: small},
+		fake.TextStep{Chunks: []string{"answer five"}, Usage: providers.Usage{InputTokens: 368000}},
+		fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong},
+		fake.TextStep{Chunks: []string{"answer six"}},
+	)
+	for _, q := range []string{"question one", "question two", "question three", "question four", "question five", "question six"} {
+		e.run(t, q)
+	}
+	var sums []string
+	for _, r := range f.Requests() {
+		if text := requestText(r); strings.Contains(text, history.ForkSummaryMarker) {
+			sums = append(sums, text)
+		}
+	}
+	if len(sums) != 3 {
+		t.Fatalf("%d summary requests, want 3", len(sums))
+	}
+	// The first reads the four rounds before the kept one.
+	for i, last := range []string{"question five", "question three", "question two"} {
+		after := map[string]string{"question five": "answer five", "question three": "answer three", "question two": "answer two"}[last]
+		if !hasLine(sums[i], "question one") || !hasLine(sums[i], last) || hasLine(sums[i], after) {
+			t.Errorf("summary request %d: wants %q as its last message and no %q:\n%s", i+1, last, after, sums[i])
+		}
+	}
+	if c := e.compacted(t); len(c) != 0 {
+		t.Fatalf("compacted: %v", c)
+	}
+}
