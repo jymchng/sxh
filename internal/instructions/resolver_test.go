@@ -320,38 +320,32 @@ func TestPathScopedRulesInEveryRuleFolder(t *testing.T) {
 	}
 }
 
-// TestBudgetFromContextWindow covers MEM-05: the bundle cap is 20% of the
-// model's context window unless configured.
-func TestBudgetFromContextWindow(t *testing.T) {
-	for _, tc := range []struct {
-		opts   Options
-		bytes  int
-		source string
-	}{
-		{Options{ContextWindow: 200000}, 160000, "context_window"}, // 40,000 tokens
-		{Options{ContextWindow: 1000000}, 800000, "context_window"},
-		{Options{ContextWindow: 200000, MaxTotalBytes: 5000}, 5000, "config"},
-		{Options{}, DefaultMaxTotalBytes, "default"},
-	} {
-		if n, src := Budget(tc.opts); n != tc.bytes || src != tc.source {
-			t.Errorf("%+v: %d %s", tc.opts, n, src)
-		}
-	}
+// TestInstructionFilesAreSentWhole covers MEM-05: no file is cut and none
+// is dropped for its size (up to 4 MiB each) unless a limit is set, as in
+// Claude Code 2.1.358 (owner decision, 2026-12-29).
+func TestInstructionFilesAreSentWhole(t *testing.T) {
 	tr := newTree(t)
-	write(t, filepath.Join(tr.repo, "AGENTS.md"), strings.Repeat("a", 500))
-	write(t, filepath.Join(tr.ws, "AGENTS.md"), strings.Repeat("b", 500))
-	o := tr.opts()
-	o.ContextWindow = 1000 // 200 tokens = 800 bytes
-	b := Discover(o)
-	if b.BudgetBytes != 800 || b.BudgetSource != "context_window" {
-		t.Fatalf("budget %d %s", b.BudgetBytes, b.BudgetSource)
-	}
-	if len(b.Files) != 1 || codes(b)[filepath.Join(tr.ws, "AGENTS.md")] != DiagBudgetExceeded {
+	first, second := strings.Repeat("a", 300<<10)+"END-A", strings.Repeat("b", hardFileLimit-5)+"END-B"
+	write(t, filepath.Join(tr.repo, "AGENTS.md"), first)
+	write(t, filepath.Join(tr.ws, "AGENTS.md"), second)
+	b := Discover(tr.opts())
+	if len(b.Files) != 2 || len(b.Diagnostics) != 0 || b.Files[0].Content != first || b.Files[1].Content != second {
 		t.Fatalf("loaded %v, diagnostics %+v", loaded(b), b.Diagnostics)
 	}
-	o.ContextWindow = 2000
-	if b = Discover(o); len(b.Files) != 2 || len(b.Diagnostics) != 0 {
-		t.Fatalf("larger window: %v %+v", loaded(b), b.Diagnostics)
+	if b.BudgetBytes != 0 || b.BudgetSource != "none" {
+		t.Fatalf("budget %d %s", b.BudgetBytes, b.BudgetSource)
+	}
+	// The limits somebody set still hold.
+	o := tr.opts()
+	o.MaxTotalBytes = 400 << 10
+	b = Discover(o)
+	if b.BudgetSource != "config" || len(b.Files) != 1 || codes(b)[filepath.Join(tr.ws, "AGENTS.md")] != DiagBudgetExceeded {
+		t.Fatalf("a set cap: loaded %v, diagnostics %+v", loaded(b), b.Diagnostics)
+	}
+	o = tr.opts()
+	o.MaxFileBytes = 1000
+	if b = Discover(o); len(b.Files) != 2 || !b.Files[0].Truncated || !b.Files[1].Truncated {
+		t.Fatalf("a set file limit: %v %+v", loaded(b), b.Diagnostics)
 	}
 }
 

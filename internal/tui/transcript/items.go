@@ -824,6 +824,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 		add(theme.Subtle, model)
 		add(theme.Subtle, term.Sanitize(h.Provider, term.Inline))
 		if h.Cwd != "" {
+			add(theme.Subtle, term.Sanitize(h.Mark, term.Inline))
 			add(theme.Subtle, elideNarrow(term.Sanitize(h.Cwd, term.Inline), tw-8))
 		}
 	} else {
@@ -833,7 +834,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 			// Claude Code 2.1.341 (live, 60 to 43 columns) shortens the
 			// path four cells before the edge: whole at 56 columns,
 			// "/…/<user>/…" at 55.
-			add(theme.Subtle, term.ElidePath(term.Sanitize(h.Cwd, term.Inline), tw-4))
+			mark := term.Sanitize(h.Mark, term.Inline)
+			room := tw - 4
+			if mark != "" {
+				room -= term.Width(join(mark, " ")) - 1
+			}
+			add(theme.Subtle, join(mark, term.ElidePath(term.Sanitize(h.Cwd, term.Inline), room)))
 		}
 	}
 	if c.W < headerMinW {

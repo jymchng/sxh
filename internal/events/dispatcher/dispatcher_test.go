@@ -46,11 +46,18 @@ func newFake() *fakeOutbox {
 
 // commit appends one event (as EventRepo.AppendTx does) and returns it.
 func (f *fakeOutbox) commit(sid, typ string) events.Envelope {
+	return f.commitThen(sid, typ, func(events.Envelope) {})
+}
+
+// commitThen runs then before anything can read the event from the
+// outbox.
+func (f *fakeOutbox) commitThen(sid, typ string, then func(events.Envelope)) events.Envelope {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seqs[sid]++
 	env := events.Envelope{ID: fmt.Sprintf("%s-e%d", sid, f.seqs[sid]), Type: typ, SessionID: sid, Sequence: f.seqs[sid], OccurredAt: time.Now()}
 	f.insertLocked(&row{status: outbox.Pending, nextAt: time.Now().Add(-time.Millisecond), env: env})
+	then(env)
 	return env
 }
 

@@ -35,9 +35,12 @@ func TestDispatcherMarksOutboxReads(t *testing.T) {
 	}
 	first.Record = "late"
 	d.Handoff("s", []events.Envelope{first})
-	second := f.commit("s", "turn.started")
-	second.Record = "turn"
-	d.Handoff("s", []events.Envelope{second})
+	// No read may come between this commit and its hand-off: the lane can
+	// still be finishing the first event, or look for new ones.
+	second := f.commitThen("s", "turn.started", func(env events.Envelope) {
+		env.Record = "turn"
+		d.Handoff("s", []events.Envelope{env})
+	})
 	if env := next(); env.ID != second.ID || env.FromOutbox || env.Record != "turn" {
 		t.Errorf("handed over: %+v", env)
 	}
@@ -50,5 +53,15 @@ func TestLaneTakesLateRecord(t *testing.T) {
 	l.insertLocked(outbox.Delivery{Envelope: events.Envelope{Sequence: 1, Record: "turn"}})
 	if len(l.mem) != 1 || l.mem[0].Envelope.Record != "turn" || l.mem[0].Attempts != 1 {
 		t.Errorf("waiting entry: %+v", l.mem)
+	}
+	if l.mem[0].Envelope.FromOutbox {
+		t.Error("a handed-over entry still counts as read from the outbox")
+	}
+	// The read that comes after the hand-off, with a retry time.
+	l = &lane{}
+	l.insertLocked(outbox.Delivery{Envelope: events.Envelope{Sequence: 1, Record: "turn"}})
+	l.insertLocked(outbox.Delivery{Envelope: events.Envelope{Sequence: 1, FromOutbox: true}, NotBefore: time.Now()})
+	if len(l.mem) != 1 || l.mem[0].Envelope.Record != "turn" || l.mem[0].Envelope.FromOutbox || l.mem[0].NotBefore.IsZero() {
+		t.Errorf("a read after the hand-off: %+v", l.mem)
 	}
 }

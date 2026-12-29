@@ -106,6 +106,17 @@ func TestHeaderLines(t *testing.T) {
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("lines with empty values are omitted:\n%q\nwant\n%q", got, want)
 	}
+	// A session the agents view started; the folder gives way, not the
+	// mark.
+	got = strip(renderHeader(Header{Version: "v0.2.0", Mark: "@sxh", Cwd: "~/a/b"}, c))
+	if got[2] != " ▀▀▄   █   █▀▀▄  @sxh · ~/a/b" {
+		t.Errorf("the mark: %q", got)
+	}
+	long := RenderCtx{W: 60, O: opts().withDefaults()}
+	got = strip(renderHeader(Header{Version: "v0.2.0", Mark: "@sxh", Cwd: "~/" + strings.Repeat("folder/", 12) + "ws"}, long))
+	if !strings.Contains(got[2], "@sxh · ~/") || !strings.HasSuffix(got[2], "/ws") || term.Width(got[2]) > 56 {
+		t.Errorf("the mark with a long folder: %q", got[2])
+	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
 	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0" || got[3] != "     ~/src/calc" {

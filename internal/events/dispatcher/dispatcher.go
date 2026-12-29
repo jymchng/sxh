@@ -340,6 +340,9 @@ func (l *lane) insertLocked(dl outbox.Delivery) {
 	}
 	i := sort.Search(n, func(i int) bool { return l.mem[i].Envelope.Sequence >= seq })
 	if i < n && l.mem[i].Envelope.Sequence == seq {
+		// Handed over once is handed over, whichever copy stays.
+		read := l.mem[i].Envelope.FromOutbox && dl.Envelope.FromOutbox
+		defer func() { l.mem[i].Envelope.FromOutbox = read }()
 		// Keep the entry that knows more (a retry's attempts).
 		if dl.Attempts > l.mem[i].Attempts || dl.NotBefore.After(l.mem[i].NotBefore) {
 			if dl.Envelope.Record == nil {

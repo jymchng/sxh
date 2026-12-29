@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,13 @@ func TestTUI5HubDispatch(t *testing.T) {
 	}
 	if f.m.s.ID() != "ses-1" {
 		t.Fatal("enter dispatch attached")
+	}
+	marked := false
+	for _, c := range f.link.CallsTo("session.update") {
+		marked = marked || strings.Contains(fmt.Sprint(c.Args), "started_from:agents_view")
+	}
+	if !marked || state.HeaderMark(state.SessionInfo{Metadata: map[string]string{"started_from": "agents_view"}}) != "@sxh" || state.HeaderMark(state.SessionInfo{}) != "" {
+		t.Fatalf("the session is not marked as started here: %+v", f.link.CallsTo("session.update"))
 	}
 	f.has("fix the flaky parser test", "starting")
 	// Multi-line text (Alt+Enter and Ctrl+J are newlines, as in the

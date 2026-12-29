@@ -353,7 +353,10 @@ func (s *Services) SessionList(ctx context.Context, statuses []string, limit int
 // SessionUpdate renames / updates metadata via the session actor.
 // clientMetadataKeys are the metadata keys a client may set one at a
 // time (session.update merge_metadata).
-var clientMetadataKeys = map[string]bool{MetaTmuxSession: true, session.MetaHubRemovedAt: true}
+//
+// started_from ("agents_view") names where a client started the session;
+// terminals show it in the header.
+var clientMetadataKeys = map[string]bool{MetaTmuxSession: true, session.MetaHubRemovedAt: true, "started_from": true}
 
 // SessionMergeMetadata sets single metadata keys of a session and keeps
 // the others. Only keys a client owns are accepted.

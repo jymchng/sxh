@@ -464,7 +464,11 @@ func instructionsCmd(ctx context.Context, c *client.Client, w io.Writer, args []
 	if len(files) == 0 {
 		fmt.Fprintln(w, "no instruction files")
 	}
-	fmt.Fprintf(w, "%d of %d bytes\n", in.TotalBytes, in.BudgetBytes)
+	if in.BudgetBytes > 0 {
+		fmt.Fprintf(w, "%d of %d bytes\n", in.TotalBytes, in.BudgetBytes)
+	} else {
+		fmt.Fprintf(w, "%d bytes\n", in.TotalBytes)
+	}
 	return nil
 }
 

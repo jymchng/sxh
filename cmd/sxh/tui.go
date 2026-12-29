@@ -36,6 +36,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -915,6 +916,7 @@ func launch(o *options) int {
 		Model:         snap.Session.Config["model"],
 		Provider:      snap.Session.Config["provider"],
 		Cwd:           term.HomeRel(snap.Session.WorkspacePath, tcaps.Home),
+		Mark:          state.HeaderMark(snap.Session),
 		Notice:        firstNonEmpty(setup, noKey),
 	}
 	header.CodeMode, header.CodeModeWarning = codeMode.Line, codeMode.Warning

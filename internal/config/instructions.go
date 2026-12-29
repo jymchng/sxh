@@ -18,10 +18,9 @@ type Instructions struct {
 	UserDir string `json:"user_dir"`
 	// ClaudeUserDir holds the user's CLAUDE.md ("" = ~/.claude).
 	ClaudeUserDir string `json:"claude_user_dir"`
-	// MaxFileBytes caps one instruction file (0 = 64 KiB).
+	// MaxFileBytes cuts one instruction file (0 = whole, up to 4 MiB).
 	MaxFileBytes int `json:"max_file_bytes"`
-	// MaxTotalBytes caps the whole instruction bundle (0 = 20% of the
-	// model's context window, at 4 bytes per token).
+	// MaxTotalBytes caps the whole instruction bundle (0 = no cap).
 	MaxTotalBytes int `json:"max_total_bytes"`
 	// ManagedFile is the administrator's instruction file, loaded first
 	// ("" = /etc/sxh/instructions.md).

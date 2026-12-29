@@ -900,6 +900,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			}
 			if err == nil {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
+					// The header's "@sxh · <folder>"; a session without
+					// the mark works all the same.
+					_ = link.Call(ctx, "session.update", map[string]any{"session_id": info.ID,
+						"merge_metadata": map[string]string{state.MetaStartedFrom: state.StartedFromAgents}}, nil)
 					if len(changes) > 0 {
 						if _, err := link.Configure(ctx, info.ID, changes); err != nil {
 							return err

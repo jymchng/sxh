@@ -19,8 +19,13 @@
 - Esc while prompts are queued keeps the interrupted prompt in the conversation and goes on with the queue.
 - `/background` leaves sxh and frees the terminal, unless the agents view was opened in that session.
 - The line printed on exit repeats your launch flags. System prompts, inline JSON and values that need quoting are never printed.
+- A session started from the agents view has `@sxh · <folder>` in its header.
 - `/resume` lists each branch as a row of its own. The agents view shows folders under your home as `~/…`.
 - Fixed: the key hints of the keyboard cursor could disappear after a copy.
+
+### Instructions
+
+- `CLAUDE.md` and the other instruction files are sent whole, up to 4 MiB each. They were cut at 64 KiB, and together held to 20% of the context window. A large file now uses that much more context in every request; `daemon.instructions.maxFileBytes` and `maxTotalBytes` still set limits.
 
 ### Agents and automation
 

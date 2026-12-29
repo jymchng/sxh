@@ -43,6 +43,10 @@ import (
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
 	Notice                                       string
+	// Mark stands before the folder: "@sxh" in a session the agents view
+	// started ("@sxh · ~/ws/proj"; Claude Code 2.1.358 writes "@claude",
+	// captures cc-2.1.358/terminal-4/bg-session-opened.txt).
+	Mark string
 	// Effort is the effort level set for the session (the --effort flag,
 	// /effort, the effortLevel settings, the environment variable); ""
 	// when none is set (the model's default). The model line then reads

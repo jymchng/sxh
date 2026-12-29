@@ -60,7 +60,7 @@ type Instructions struct {
 	Files       []File       `json:"files"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 	TotalBytes  int64        `json:"total_bytes"`
-	// BudgetBytes is the cap on TotalBytes (0 = an older sxhd).
+	// BudgetBytes is the cap on TotalBytes (0 = none).
 	BudgetBytes  int64  `json:"budget_bytes"`
 	BudgetSource string `json:"budget_source"`
 }

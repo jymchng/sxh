@@ -126,9 +126,8 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 		".claude/rules/x.md":   "EXCLUDED-RULE-MARKER\n",
 		"main.go":              "package main\n",
 	})
-	// A 5,000-token window gives a budget of 1,000 tokens = 4,000 bytes.
 	d, _ := startWS(t, func(c *config.Config) {
-		c.History.DefaultContextWindow = 5000
+		c.Instructions.MaxTotalBytes = 4000
 		c.Instructions.Exclude = []string{"CLAUDE.local.md", "**/.claude/rules/**"}
 	})
 	ctx := context.Background()
@@ -138,7 +137,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.BudgetBytes != 4000 || l.BudgetSource != "context_window" {
+	if l.BudgetBytes != 4000 || l.BudgetSource != "config" {
 		t.Fatalf("budget: %d %q", l.BudgetBytes, l.BudgetSource)
 	}
 	codes := map[string]string{}
@@ -162,8 +161,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 		t.Fatalf("system prompt:\n%s", sys)
 	}
 
-	// A configured byte budget overrides the window share, and an
-	// activated on-demand file is cut at 40,000 characters with the note.
+	// An activated on-demand file is cut at 40,000 characters with the note.
 	repo2 := gitRepo(t, map[string]string{"sub/CLAUDE.md": "NESTED-HEAD-MARKER\n" + big + "NESTED-TAIL-MARKER\n", "sub/a.txt": "x"})
 	d2, _ := startWS(t, func(c *config.Config) {
 		c.History.DefaultContextWindow = 5000

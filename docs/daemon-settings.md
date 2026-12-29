@@ -1445,7 +1445,7 @@ neither is the `sxh` you start yourself.
 | `daemon.instructions.disabled` | `false` | load no instruction files (`AGENTS.md`, `CLAUDE.md`, …) |
 | `daemon.instructions.readClaudeUser`, `claudeUserDir` | `false`, `~/.claude` | also read the user's Claude Code `CLAUDE.md` |
 | `daemon.instructions.userDir`, `managedFile` | `~/.sxh`, `/etc/sxh/instructions.md` | user and managed instruction files |
-| `daemon.instructions.maxFileBytes`, `maxTotalBytes`, `exclude` | 64 KiB, 20% of the window, — | limits and excluded files |
+| `daemon.instructions.maxFileBytes`, `maxTotalBytes`, `exclude` | `0` (whole files, up to 4 MiB each), `0` (no cap), — | limits and excluded files |
 | `daemon.memory.disabled` | `false` | turn the memory off |
 | `daemon.extensions.userDir`, `disabled` | `~/.sxh` (`SXH_EXTENSIONS_USER_DIR`), `false` | the user's commands, skills, agents and plugins; all extensions off |
 | `daemon.autoMode.provider`, `model`, `timeout` | the session's, `60s` | the auto mode classifier's model (the rules are the top-level `autoMode`) |

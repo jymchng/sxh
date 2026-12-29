@@ -46,6 +46,7 @@ func (m *Model) syncHeader() {
 		}
 		m.o.Header.Model, m.o.Header.Provider = "", ""
 	}
+	m.o.Header.Mark = state.HeaderMark(m.s.Info())
 	if p, model := state.EffectiveModel(m.s); model != "" {
 		m.o.Header.Model = headerModelName(state.ModelCatalog(m.s), p, model)
 	}

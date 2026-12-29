@@ -80,15 +80,7 @@ func DiagnosticCodes() []string {
 const (
 	// MaxImportDepth is how deep imports nest: Claude Code loads files at
 	// depth 1 to 4 below a discovered file.
-	MaxImportDepth       = 4
-	DefaultMaxFileBytes  = 64 << 10
-	DefaultMaxTotalBytes = 256 << 10 // used only when the context window is unknown
-	// BudgetPercent is the share of the model's context window the
-	// instruction bundle may use by default.
-	BudgetPercent = 20
-	// bytesPerToken is the estimate used to turn the token budget into
-	// bytes (the daemon's context accounting uses the same rule).
-	bytesPerToken = 4
+	MaxImportDepth = 4
 	// OnDemandMaxChars caps one on-demand file (nested instruction file
 	// or path-scoped rule), in characters.
 	OnDemandMaxChars = 40000
@@ -169,15 +161,13 @@ type Options struct {
 	ClaudeUserDir string
 	// HomeDir expands "~/" in imports.
 	HomeDir string
-	// MaxFileBytes caps one file's content (default 64 KiB).
+	// MaxFileBytes cuts one file's content; 0 sends it whole, as Claude
+	// Code does (owner decision, 2026-12-29). A file over 4 MiB is left
+	// out either way (hardFileLimit).
 	MaxFileBytes int
-	// MaxTotalBytes caps the whole bundle. 0 derives the cap from
-	// ContextWindow (20% of the window at 4 bytes per token), or uses
-	// 256 KiB when the window is unknown too.
+	// MaxTotalBytes caps the whole bundle; 0 = no cap, as in Claude
+	// Code.
 	MaxTotalBytes int
-	// ContextWindow is the model's context window in tokens (0 =
-	// unknown).
-	ContextWindow int64
 	// ManagedFile is the administrator's file, loaded first and exempt
 	// from Exclude; "" disables it. The managed rules are the folder
 	// "rules" next to it.
@@ -251,8 +241,7 @@ type Bundle struct {
 	// Diagnostics lists everything skipped or cut.
 	Diagnostics []Diagnostic
 	// BudgetBytes is the cap on the loaded content and BudgetSource says
-	// where it comes from: "config" (max_total_bytes), "context_window"
-	// (20% of the model's window) or "default".
+	// where it comes from: "config" (max_total_bytes) or "none" (0: no cap).
 	BudgetBytes  int
 	BudgetSource string
 }
@@ -262,10 +251,8 @@ func Budget(opts Options) (bytes int, source string) {
 	switch {
 	case opts.MaxTotalBytes > 0:
 		return opts.MaxTotalBytes, "config"
-	case opts.ContextWindow > 0:
-		return int(opts.ContextWindow * BudgetPercent / 100 * bytesPerToken), "context_window"
 	}
-	return DefaultMaxTotalBytes, "default"
+	return 0, "none"
 }
 
 // TotalBytes sums the loaded content.
@@ -379,9 +366,6 @@ func (ld *loader) diag(path, code, msg, importedBy string) {
 // Discover resolves the instruction bundle of a session. It never fails:
 // problems are reported as diagnostics.
 func Discover(opts Options) Bundle {
-	if opts.MaxFileBytes <= 0 {
-		opts.MaxFileBytes = DefaultMaxFileBytes
-	}
 	ld := &loader{opts: opts, seen: map[string]bool{}}
 	ld.opts.MaxTotalBytes, ld.bundle.BudgetSource = Budget(opts)
 	ld.bundle.BudgetBytes = ld.opts.MaxTotalBytes
@@ -756,7 +740,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 			cut, reason = c, fmt.Sprintf("the file exceeds %d characters, the cap of an on-demand file", ld.opts.OnDemandMaxChars)
 		}
 	}
-	if len(cut) > ld.opts.MaxFileBytes {
+	if ld.opts.MaxFileBytes > 0 && len(cut) > ld.opts.MaxFileBytes {
 		cut, reason = cutText(cut, ld.opts.MaxFileBytes), fmt.Sprintf("the file exceeds %d bytes", ld.opts.MaxFileBytes)
 	}
 	if reason != "" {
@@ -765,7 +749,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		ld.diag(real, DiagTruncated, reason+"; only the beginning was loaded", importedBy)
 		content += "\n\n[truncated: read the rest of " + real + " with the file tools]"
 	}
-	if ld.total+len(content) > ld.opts.MaxTotalBytes {
+	if ld.opts.MaxTotalBytes > 0 && ld.total+len(content) > ld.opts.MaxTotalBytes {
 		ld.diag(real, DiagBudgetExceeded, fmt.Sprintf("the instruction budget of %d bytes is used up; the file was not loaded", ld.opts.MaxTotalBytes), importedBy)
 		return
 	}
@@ -808,11 +792,11 @@ func (ld *loader) addText(name string, scope Scope, text string) {
 	if content == "" {
 		return
 	}
-	if len(content) > ld.opts.MaxFileBytes {
+	if ld.opts.MaxFileBytes > 0 && len(content) > ld.opts.MaxFileBytes {
 		content = cutText(content, ld.opts.MaxFileBytes)
 		ld.diag(name, DiagTruncated, fmt.Sprintf("the text exceeds %d bytes; only the beginning was loaded", ld.opts.MaxFileBytes), "")
 	}
-	if ld.total+len(content) > ld.opts.MaxTotalBytes {
+	if ld.opts.MaxTotalBytes > 0 && ld.total+len(content) > ld.opts.MaxTotalBytes {
 		ld.diag(name, DiagBudgetExceeded, fmt.Sprintf("the instruction budget of %d bytes is used up; the text was not loaded", ld.opts.MaxTotalBytes), "")
 		return
 	}
@@ -882,7 +866,7 @@ func (ld *loader) inside(real string) bool { return within(ld.lay.wsRoot, real) 
 // load order: what the question about external imports shows.
 func ExternalImports(opts Options) []string {
 	opts.AllowExternal = true
-	opts.MaxTotalBytes = externalScanBytes
+	opts.MaxTotalBytes = 0 // every file counts, not only those the prompt has room for
 	var out []string
 	for _, f := range Discover(opts).Files {
 		if f.External {
@@ -891,10 +875,6 @@ func ExternalImports(opts Options) []string {
 	}
 	return out
 }
-
-// externalScanBytes is the budget of ExternalImports: every file counts,
-// not only those the prompt has room for.
-const externalScanBytes = 64 << 20
 
 // resolveImport maps an "@token" of the file at from onto a path. It
 // returns "" for a token that is not an import (a bare word such as an

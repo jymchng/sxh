@@ -55,7 +55,7 @@ Conventions used below:
 | `tasks` | tools `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `session.tasks`, event `tasks.updated`, the task reminder, hooks `TaskCreated` and `TaskCompleted` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
-| `instructions_budget` | `budget_bytes` and `budget_source` in `instructions.list`; the bundle cap is 20% of the context window; on-demand files cut at 40,000 characters |
+| `instructions_budget` | `budget_bytes` and `budget_source` in `instructions.list`; there is no bundle cap unless `instructions.max_total_bytes` sets one; on-demand files cut at 40,000 characters |
 | `output_styles` | `output_style.list`, `session.configure` key `output_style` |
 
 ## Methods and authorization
@@ -1111,8 +1111,8 @@ Role: observer. Params: `{session_id}`.
      "message": "…", "imported_by": "/home/u/project/AGENTS.md"}
   ],
   "total_bytes": 3422,
-  "budget_bytes": 160000,
-  "budget_source": "context_window"
+  "budget_bytes": 0,
+  "budget_source": "none"
 }
 ```
 
@@ -1121,9 +1121,9 @@ Role: observer. Params: `{session_id}`.
 (`CLAUDE.local.md`, `.sxh/instructions.local.md`), `rule` or `nested`
 (on-demand file of a subdirectory). `loaded: false` entries are on-demand
 rules that are not activated. `budget_bytes` is the cap on `total_bytes`
-and `budget_source` where it comes from: `context_window` (20% of the
-window of the session's model), `config` (`instructions.max_total_bytes`)
-or `default` (256 KiB, the window is unknown). Diagnostic codes:
+and `budget_source` where it comes from: `config`
+(`instructions.max_total_bytes`) or `none` (`budget_bytes` 0: no cap, the
+default). Diagnostic codes:
 `too_large`, `truncated`, `budget_exceeded`, `import_cycle`,
 `depth_exceeded`, `external_import_untrusted`, `import_not_found`,
 `unreadable`, `excluded`.
@@ -1379,7 +1379,7 @@ Role: observer. Params: `{session_id}`.
 | `instructions.read_claude_user` | `false` | also read `~/.claude/CLAUDE.md` |
 | `instructions.user_dir` | `~/.sxh` (`$SXH_CONFIG_DIR` when that is set) | directory of the user's `AGENTS.md` and `output-styles/`. Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)) |
 | `instructions.claude_user_dir` | `~/.claude` | directory of the user's `CLAUDE.md` |
-| `instructions.max_file_bytes` | `65536` | per-file cap |
-| `instructions.max_total_bytes` | `0` | bundle cap; `0` = 20% of the model's context window |
+| `instructions.max_file_bytes` | `0` | a file is cut there; `0` = sent whole (a file over 4 MiB is always left out) |
+| `instructions.max_total_bytes` | `0` | bundle cap; `0` = none |
 | `instructions.managed_file` | `/etc/sxh/instructions.md` | the administrator's file, loaded first |
 | `instructions.exclude` | `[]` | globs on absolute paths of instruction files that are not loaded |

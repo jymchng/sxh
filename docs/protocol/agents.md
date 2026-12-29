@@ -1211,6 +1211,12 @@ facts the same way.
   conversation), as Claude Code 2.1.341's agents view keeps one row
   across `/clear`; the new session's row reads `current session` until
   it runs something, then its title.
+- Metadata `started_from: "agents_view"` marks a session an agents view
+  started. The view sets it with `session.update {merge_metadata:
+  {started_from: "agents_view"}}` right after `session.create`; the
+  session's header then reads `@sxh · <folder>` (HUB-10). A daemon that
+  does not know the key refuses the update, and the session runs without
+  the mark.
 - `removed` (feature `overview_removed`, HUB-12) is true for a session
   the user removed from an agents view while attached to it (Claude Code
   2.1.341's Ctrl+X twice on the session the view was opened from):

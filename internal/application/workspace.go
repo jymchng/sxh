@@ -1373,9 +1373,6 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	}
 	opts.AllowExternal = s.externalImportsAllowed(sess.WorkspacePath)
 	window := s.instructionWindow(ctx, sess, provider, model)
-	if opts.MaxTotalBytes <= 0 {
-		opts.ContextWindow = window
-	}
 	if model == "" {
 		_, model = s.ModelSelection(sess)
 	}
