@@ -170,6 +170,26 @@ func TestEndConversationDisabledRow(t *testing.T) {
 // have rows of their own or none (Claude Code 2.1.358, live: TodoWrite and
 // TaskCreate in a session without them, ctrl+o).
 func TestNoSuchToolRowEveryView(t *testing.T) {
+	// A search tool's call, alone in its turn: in the detailed view its
+	// error hangs under the prompt with no empty row, as elsewhere.
+	gm := New()
+	gf := newFx(t).withModel(gm)
+	gf.at = t0.Add(-time.Minute)
+	gf.startTurn("T1", "find it")
+	gf.runTool("T1", "c1", "Grep", map[string]any{"pattern": "gamma"}, "<tool_use_error>Error: No such tool available: Grep. Grep is not available in this session.</tool_use_error>", true)
+	gd := opts()
+	gd.Detailed = true
+	scr := screenText(gm, gf.s, 120, 30, gd)
+	rows := strings.Split(scr, "\n")
+	hung := false
+	for i, r := range rows[:len(rows)-1] {
+		if strings.HasPrefix(r, "❯ find it") {
+			hung = strings.HasPrefix(rows[i+1], "  ⎿ \u00a0Error: No such tool available: Grep.")
+		}
+	}
+	if !hung {
+		t.Errorf("Grep, detailed:\n%s", scr)
+	}
 	for _, name := range []string{"TodoWrite", "TaskCreate"} {
 		out := "<tool_use_error>Error: No such tool available: " + name + ". " + name + " is disabled for this session.</tool_use_error>"
 		for _, detailed := range []bool{false, true} {
