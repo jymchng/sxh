@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -211,12 +212,16 @@ type phaseInfo struct {
 // realm is one run: the VM, its event loop and the run's state. Every
 // field is touched on the loop goroutine only, except where noted.
 type realm struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	opts   Options
-	vm     *goja.Runtime
-	loop   *jsrt.Loop
-	start  time.Time
+	// yielded: the script's first synchronous stretch has returned;
+	// starting: the script's first run, with the promise jobs it queues,
+	// is still on the VM.
+	yielded, starting atomic.Bool
+	ctx               context.Context
+	cancel            context.CancelFunc
+	opts              Options
+	vm                *goja.Runtime
+	loop              *jsrt.Loop
+	start             time.Time
 
 	root *slot
 	cur  *slot
@@ -313,11 +318,20 @@ func (r *realm) guard(f func() error) error { return r.loop.Guard(r.syncTO, f) }
 
 // timeoutMessage is Claude Code 2.1.358's failure of a script that runs
 // on without returning to the host (live, `while(true){}`,
-// tests/parity/told/auto-workflow-runs). Its bundle also holds
-// "… ms without yielding" for a script that keeps queueing promise jobs;
-// sxh's watchdog does not tell the two apart and gives this text for both.
+// tests/parity/told/auto-workflow-runs), and of one that returned once
+// and then keeps queueing promise jobs (live, `while(true){ await null
+// }` on line 2): "… without yielding" and three stack lines, "at value
+// (evalmachine.<anonymous>:11:30)", the script's place "at <anonymous>
+// (workflow.js:2:20)" and "at <anonymous> (evalmachine.<anonymous>:1:42)".
+// sxh gives the two lines of the host and leaves the script's place out:
+// its engine, stopped among promise jobs, knows only where the script's
+// wrapper starts.
 func (r *realm) timeoutMessage() string {
-	return fmt.Sprintf("Error: Script execution timed out after %dms", r.syncTO.Milliseconds())
+	msg := fmt.Sprintf("Error: Script execution timed out after %dms", r.syncTO.Milliseconds())
+	if !r.yielded.Load() || !r.starting.Load() {
+		return msg
+	}
+	return msg + " without yielding\n    at value (evalmachine.<anonymous>:11:30)\n    at <anonymous> (evalmachine.<anonymous>:1:42)"
 }
 
 func (r *realm) run(body string) Result {
@@ -341,11 +355,13 @@ func (r *realm) run(body string) Result {
 	for _, p := range r.opts.SeedPhases {
 		r.announce(p, "")
 	}
+	_ = vm.Set(yieldedHook, func() { r.yielded.Store(true) })
 	prg, err := goja.Compile(scriptFile, wrapBody(body), true)
 	if err != nil {
 		return Result{Error: "SyntaxError: " + syntaxMessage(err)}
 	}
 	var pv goja.Value
+	r.starting.Store(true)
 	err = r.guard(func() error {
 		var e error
 		pv, e = vm.RunProgram(prg)
@@ -354,6 +370,7 @@ func (r *realm) run(body string) Result {
 	if err != nil {
 		return r.failed(err)
 	}
+	r.starting.Store(false)
 	p, ok := pv.Export().(*goja.Promise)
 	if !ok {
 		return Result{Error: "Error: the script did not start"}

@@ -61,7 +61,7 @@ func TestOutputLimitRecoveryMain(t *testing.T) {
 	if reqs[0].MaxTokens != providers.AssumedMaxOutput || reqs[1].MaxTokens != providers.AssumedMaxOutputUpper {
 		t.Fatalf("max_tokens = %d, %d", reqs[0].MaxTokens, reqs[1].MaxTokens)
 	}
-	if got := lastUserText(reqs[1]); got != OutputLimitResume {
+	if got := lastUserText(reqs[1]); got != OutputLimitReminder(OutputLimitResume) {
 		t.Fatalf("continuation = %q", got)
 	}
 	if n := len(reqs[1].Messages); reqs[1].Messages[n-2].Role != providers.RoleAssistant || reqs[1].Messages[n-2].Text() != "part one" {
@@ -72,7 +72,7 @@ func TestOutputLimitRecoveryMain(t *testing.T) {
 	}
 	// The history rebuilds the same request.
 	msgs := HistoryToMessages(env.store.snapshot())
-	if len(msgs) != 4 || msgs[2].Role != providers.RoleUser || msgs[2].Text() != OutputLimitResume {
+	if len(msgs) != 4 || msgs[2].Role != providers.RoleUser || msgs[2].Text() != OutputLimitReminder(OutputLimitResume) {
 		t.Fatalf("history = %+v", msgs)
 	}
 }
@@ -104,7 +104,7 @@ func TestOutputLimitRecoverySubagent(t *testing.T) {
 	// asks a subagent to restate only before its last attempt).
 	want := []string{"", "", OutputLimitResume, OutputLimitRestate, OutputLimitResume}
 	for i := 2; i < 5; i++ {
-		if got := lastUserText(reqs[i]); got != want[i] {
+		if got := lastUserText(reqs[i]); got != OutputLimitReminder(want[i]) {
 			t.Errorf("request %d continuation = %q, want %q", i+1, got, want[i])
 		}
 		if reqs[i].MaxTokens != 128000 {
@@ -190,6 +190,10 @@ func TestTurnResultIsLastText(t *testing.T) {
 	f := fake.New("fake-1",
 		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`), FinalText: "the report"},
 		fake.TextStep{},
+		// Asked again once for a visible answer, also after text was
+		// written earlier in the turn (Claude Code 2.1.358, live:
+		// auto-empty-main after-text).
+		fake.TextStep{},
 	)
 	loop := env.loop(f, DefaultConfig())
 	env.store.addUser(t, "trn_o6", "go")
@@ -213,7 +217,7 @@ func TestOutputLimitRestateShorter(t *testing.T) {
 		t.Fatalf("run: %q %v", final, err)
 	}
 	reqs := f.Requests()
-	if lastUserText(reqs[1]) != OutputLimitRestate || lastUserText(reqs[2]) != OutputLimitRestateShorter {
+	if lastUserText(reqs[1]) != OutputLimitReminder(OutputLimitRestate) || lastUserText(reqs[2]) != OutputLimitReminder(OutputLimitRestateShorter) {
 		t.Fatalf("continuations = %q / %q", lastUserText(reqs[1]), lastUserText(reqs[2]))
 	}
 }
@@ -234,7 +238,7 @@ func TestOutputLimitWhileReasoning(t *testing.T) {
 		t.Fatalf("run: %q %v", final, err)
 	}
 	reqs := f.Requests()
-	if len(reqs) != 2 || lastUserText(reqs[1]) != OutputLimitThinking {
+	if len(reqs) != 2 || lastUserText(reqs[1]) != OutputLimitReminder(OutputLimitThinking) {
 		t.Fatalf("continuation = %q", lastUserText(reqs[len(reqs)-1]))
 	}
 	// It joins the prompt: no two user messages in a row.

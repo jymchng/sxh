@@ -89,14 +89,17 @@ type Command struct {
 	WithheldReason string `json:"-"`
 	Name           string
 	Description    string
-	ArgumentHint   string
-	AllowedTools   []string
-	Model          string
-	Kind           Kind
-	Source         string
-	Scope          Scope
-	Path           string
-	Body           string
+	// WhenToUse follows the description in the model's skill listing,
+	// after " - " (a saved workflow's meta.whenToUse).
+	WhenToUse    string
+	ArgumentHint string
+	AllowedTools []string
+	Model        string
+	Kind         Kind
+	Source       string
+	Scope        Scope
+	Path         string
+	Body         string
 	// Arguments are the frontmatter's argument names ("$<name>").
 	Arguments []string
 	// DisableModelInvocation keeps a plugin command out of the model's

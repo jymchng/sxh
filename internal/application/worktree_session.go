@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -234,7 +236,7 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if worktreeSessionOf(sess) != nil && !isolated(sess) {
 			return wtAlreadyIn
 		}
-		if !isolated(sess) && !gitRepositoryAt(sess.WorkspacePath) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
+		if !isolated(sess) && (!gitRepositoryAt(sess.WorkspacePath) || m.toldNoRepository(ctx, sess)) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
 			return tools.Bare(wtCreateNoGit) // live, yfiles/web: without the tags
 		}
 		return ""
@@ -261,6 +263,23 @@ func (m *workspaceModule) RefuseExitWorktree(ctx context.Context) string {
 
 // gitRepositoryAt reports a .git in dir or above it: git's own error says
 // more than that there is no repository.
+// toldNoRepository reports whether the session's environment says its
+// directory is no git repository: what the session was told stands while
+// it is there, also after a `git init` (Claude Code 2.1.358 looks once:
+// live, auto-worktree's first run, where EnterWorktree after `git init`
+// answers "not in a git repository"; announcedRepo keeps the
+// environment the same way).
+func (m *workspaceModule) toldNoRepository(ctx context.Context, sess *session.Session) bool {
+	var state sql.NullString
+	err := m.s.db.SQL().QueryRowContext(ctx, `SELECT json_extract(content,'$.state') FROM conversation_items
+		WHERE session_id=? AND type=? AND json_extract(content,'$.kind')=? ORDER BY seq DESC LIMIT 1`,
+		sess.ID, string(conversation.APISystem), NoticeEnvironment).Scan(&state)
+	if err != nil || !state.Valid || state.String == "" {
+		return false
+	}
+	return !announcedRepo(state.String, SessionCwd(sess), true)
+}
+
 func gitRepositoryAt(dir string) bool {
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
 		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
@@ -396,7 +415,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 				}
 				return wtError("%s", err.Error())
 			}
-			if err != nil && strings.HasPrefix(err.Error(), "WorktreeCreate hook failed") {
+			if err != nil && (strings.HasPrefix(err.Error(), "WorktreeCreate hook failed") || strings.HasPrefix(err.Error(), workspace.RedirectedWorktreePrefix)) {
 				return wtError("%s", err.Error()) // live, zwt
 			}
 			if err != nil {
@@ -548,7 +567,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if err := m.moveSession(ctx, sess.ID, "exit", back, cwd, nil, extra); err != nil {
 		return wtError("The session was not moved: %v", err)
 	}
-	if !st.EnteredExisting {
+	// The lock goes with the last session of this daemon that works in
+	// the worktree: one that leaves while another is still there (it
+	// entered the same name) leaves the lock to that one. A lock nobody
+	// releases is sxh's own and no obstacle to a later removal (wtlock).
+	if !st.EnteredExisting && m.otherSessionIn(ctx, sess, st.WorktreePath) == "" {
 		_ = workspace.NewGit(st.RepoRoot).WorktreeUnlock(context.WithoutCancel(ctx), st.WorktreePath)
 	}
 	_ = ws.Rebase(back)

@@ -611,8 +611,10 @@ func (r headlessRun) printGoal(ctx context.Context, args string) slashOutcome {
 			return slashOutcome{handled: true, text: "Goal cleared: " + g.Goal.Condition}
 		}
 	}
-	if n := len(utf16.Encode([]rune(cond))); n > 4000 {
-		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 4000 characters (got %d)", n)}
+	// 8,000 UTF-16 units (Claude Code 2.1.358, live: auto-goal long and
+	// huge; 4,000 before 2.1.354).
+	if n := len(utf16.Encode([]rune(cond))); n > 8000 {
+		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 8000 characters (got %d)", n)}
 	}
 	var set struct {
 		Condition string `json:"condition"`
@@ -770,7 +772,9 @@ func (c compactionContent) text() string {
 	// newline the daemon's text has after it is the one every text block
 	// gets in a request when another block follows it.
 	if c.Kept {
-		t += "\n\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+		// One blank line before it (Claude Code 2.1.358, live:
+		// auto-compact-kept; history.SummaryText).
+		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	}
 	return t
 }

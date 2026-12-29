@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -219,7 +220,18 @@ func BuildForkSummaryRequest(req SummaryRequest, system string, blocks []provide
 	var b strings.Builder
 	b.WriteString(ForkSummaryMarker + "\n\n" + guideFor(req))
 	msgs := closedToolRounds(req.Messages)
-	msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}})
+	// The prompt joins what the user or the tools said last: the system
+	// messages after that (a listing, the note that the user has not
+	// heard from the model) stay behind it (Claude Code 2.1.358, live:
+	// the summary requests of auto-compact-kept edits and twice).
+	at := len(msgs)
+	for at > 0 && msgs[at-1].Role == providers.RoleSystem {
+		at--
+	}
+	if at == 0 {
+		at = len(msgs)
+	}
+	msgs = slices.Insert(slices.Clone(msgs), at, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}})
 	cache.SkipWrite = true
 	return providers.Request{
 		Model: req.Model, System: system, SystemBlocks: blocks, Tools: tools, Effort: effort,

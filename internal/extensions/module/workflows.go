@@ -56,21 +56,7 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 		if taken[n.Name] || (n.Source == "built-in" && !bundled) {
 			continue
 		}
-		n := n
-		// A workflow that ships with sxh is listed with the bundled
-		// skills (Claude Code 2.1.341 shows /deep-research among them,
-		// in /help's Commands tab); a saved one is the user's.
-		scope := extensions.ScopeUser
-		if n.Source == "built-in" {
-			scope = extensions.ScopeBundled
-		}
-		cmds = append(cmds, extensions.Command{
-			Name: n.Name, Description: n.Description, Kind: extensions.KindCommand, Source: SourceWorkflow,
-			Scope: scope, Path: n.FilePath, Body: n.Script, DisableModelInvocation: n.DisableModelInvocation,
-			Prompt: func(arguments string) string {
-				return workflow.CommandPrompt(n.Name, n.Description, n.WhenToUse, n.Phases, arguments, true)
-			},
-		})
+		cmds = append(cmds, workflowCommand(n))
 		added = true
 	}
 	if added {
@@ -78,4 +64,24 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 		cp.commands = cmds
 	}
 	return &cp
+}
+
+// workflowCommand is a named workflow as a /name command. A workflow
+// that ships with sxh is listed with the bundled skills (Claude Code
+// 2.1.341 shows /deep-research among them, in /help's Commands tab); a
+// saved one is the user's. Its whenToUse follows its description in the
+// model's skill listing (2.1.358: `- <name>: <description> -
+// <whenToUse>`).
+func workflowCommand(n workflow.Named) extensions.Command {
+	scope := extensions.ScopeUser
+	if n.Source == "built-in" {
+		scope = extensions.ScopeBundled
+	}
+	return extensions.Command{
+		Name: n.Name, Description: n.Description, WhenToUse: n.WhenToUse, Kind: extensions.KindCommand, Source: SourceWorkflow,
+		Scope: scope, Path: n.FilePath, Body: n.Script, DisableModelInvocation: n.DisableModelInvocation,
+		Prompt: func(arguments string) string {
+			return workflow.CommandPrompt(n.Name, n.Description, n.WhenToUse, n.Phases, arguments, true)
+		},
+	}
 }

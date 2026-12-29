@@ -142,7 +142,7 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 			continue
 		}
 		out = append(out, extensions.Skill{
-			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
+			Name: c.Name, Description: c.Description, WhenToUse: c.WhenToUse, ArgumentHint: c.ArgumentHint,
 			AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
 		})

@@ -238,8 +238,13 @@ const prelude = `((__h) => {
 // wrapBody turns a script body into the expression the realm runs: an
 // async function called at once (top-level await and return work).
 func wrapBody(body string) string {
-	return "(async () => {'use strict';\n" + body + "\n})()"
+	return "[(async () => {'use strict';\n" + body + "\n})(), " + yieldedHook + "()][0]"
 }
+
+// yieldedHook is called once the script's first synchronous stretch has
+// returned to the host: a watchdog that fires after it interrupts a
+// script that keeps queueing promise jobs.
+const yieldedHook = "__sxhWorkflowYielded"
 
 // wrapChild turns a child workflow's body into a function of its realm
 // bindings.

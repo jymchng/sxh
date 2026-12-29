@@ -559,12 +559,15 @@ func (m *AgentsModule) teamSendFromTool(ctx context.Context, from *session.Sessi
 	// validateInput).
 	if len(req.Structured) == 0 {
 		if refusal := teams.FrameRefusal(req.Text); refusal != "" {
-			return tools.Result{Output: refusal, IsError: true}, true
+			return tools.Result{Output: toolUseError(refusal), IsError: true}, true
 		}
 	}
 	ref, member := m.memberOf(ctx, from)
 	if !member {
 		if len(req.Structured) > 0 {
+			if root := m.s.rootSession(ctx, from); root.Config[ConfigEntrypoint] == EntrypointHeadless && m.teamsAsked(ctx, root) {
+				return m.teamProtocolPrint(req), true
+			}
 			return tools.Result{Output: teams.ProtocolOff, IsError: true}, true
 		}
 		return tools.Result{}, false
@@ -603,6 +606,62 @@ func (m *AgentsModule) teamSendFromTool(ctx context.Context, from *session.Sessi
 	return tools.Result{Output: teams.SendResult(to, msgID, routing), Data: map[string]any{
 		"team_name": ref.team, "to": to, "to_session_id": target.SessionID, "routing": routing, "outcome": "mailbox",
 	}}, true
+}
+
+// toolUseError wraps the text of an input Claude Code's validateInput
+// refuses.
+func toolUseError(text string) string { return "<tool_use_error>" + text + "</tool_use_error>" }
+
+// PrintTeam is the team a print run's protocol messages go to: no team
+// exists there, and Claude Code 2.1.358 writes them to
+// teams/default/inboxes/<to>.json, which nothing reads.
+const PrintTeam = "default"
+
+// teamProtocolPrint answers a structured message in a print run with
+// agent teams turned on, where no teammate can exist (Claude Code
+// 2.1.358, auto-teams): a shutdown request is written to the inbox of
+// whatever name it has, and the answers are refused as they are for a
+// session that is no teammate.
+func (m *AgentsModule) teamProtocolPrint(req builtin.SendRequest) tools.Result {
+	var p struct {
+		Type      string `json:"type"`
+		RequestID string `json:"request_id"`
+		Approve   *bool  `json:"approve"`
+		Reason    string `json:"reason"`
+	}
+	if err := json.Unmarshal(req.Structured, &p); err != nil {
+		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}
+	}
+	to := strings.TrimPrefix(strings.TrimSpace(req.To), "@")
+	approve := p.Approve != nil && *p.Approve
+	now := time.Now()
+	switch p.Type {
+	case "shutdown_request":
+		if to == "main" {
+			return tools.Result{Output: teams.Result(false, fmt.Sprintf(teams.NotReachable, to))}
+		}
+		id := teams.ShutdownRequestID(to, now)
+		e := teams.NewEntry(teams.LeadName, "", "", teams.ShutdownRequest(id, p.Reason, now), now)
+		if err := m.teamStore().Append(PrintTeam, to, e); err != nil {
+			return tools.Result{Output: "message refused: " + err.Error(), IsError: true}
+		}
+		return tools.Result{Output: teams.Result(true, fmt.Sprintf(teams.ShutdownRequestSent, to, id), "request_id", id, "target", to),
+			Data: map[string]any{"team_name": PrintTeam, "to": to, "request_id": id}}
+	case "shutdown_response":
+		switch {
+		case to != teams.LeadName:
+			return tools.Result{Output: toolUseError(teams.ShutdownToLead), IsError: true}
+		case !approve && strings.TrimSpace(p.Reason) == "":
+			return tools.Result{Output: toolUseError(teams.ShutdownReasonRequired), IsError: true}
+		}
+		return tools.Result{Output: teams.Result(false, teams.ShutdownNotTeammate)}
+	case "plan_approval_response":
+		if approve {
+			return tools.Result{Output: teams.PlanApproveLead, IsError: true}
+		}
+		return tools.Result{Output: teams.PlanRejectLead, IsError: true}
+	}
+	return tools.Result{Output: teams.ProtocolOff, IsError: true}
 }
 
 // teamProtocol handles shutdown_request, shutdown_response and
@@ -870,9 +929,15 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 		if root := m.s.rootSession(ctx, sess); root.Config[ConfigEntrypoint] == EntrypointHeadless && m.teamsAsked(ctx, root) {
 			out := make([]tools.Definition, len(defs))
 			for i, d := range defs {
-				if d.Name == builtin.TaskToolName {
+				switch d.Name {
+				case builtin.TaskToolName:
 					d.InputSchema = insertBefore(d.InputSchema, `"isolation":`,
 						`"name":`+teams.SchemaName+`,"team_name":`+teams.SchemaTeamName+`,"mode":`+teams.SchemaMode+`,`)
+				case builtin.SendMessageToolName:
+					// 2.1.358 (auto-teams): SendMessage is worded for a
+					// team here too, with the protocol objects in its
+					// schema, though no teammate can exist in a print run.
+					d = teamSendMessage(d)
 				}
 				out[i] = d
 			}
@@ -898,17 +963,28 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 				}
 			}
 		case builtin.SendMessageToolName:
-			d.InputSchema = teamMessageSchema(d.InputSchema)
-			if !strings.Contains(d.Description, "Teammate by name") {
-				d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
-			}
-			if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
-				d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
-			}
+			d = teamSendMessage(d)
 		}
 		out[i] = d
 	}
 	return out
+}
+
+// teamSendMessage is SendMessage as a session with agent teams turned on
+// sees it: the protocol objects in the schema, teammates named, and the
+// section on protocol responses.
+func teamSendMessage(d tools.Definition) tools.Definition {
+	d.InputSchema = teamMessageSchema(d.InputSchema)
+	if !strings.Contains(d.Description, "Teammate by name") {
+		d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
+	}
+	if !strings.Contains(d.Description, teams.SendInboxException) {
+		d.Description = strings.Replace(d.Description, teams.SendInboxExceptionAfter, teams.SendInboxExceptionAfter+teams.SendInboxException, 1)
+	}
+	if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
+		d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
+	}
+	return d
 }
 
 // insertBefore inserts text before the first key in a JSON schema text
