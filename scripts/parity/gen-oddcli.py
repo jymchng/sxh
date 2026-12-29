@@ -20,6 +20,10 @@ var("max-turns-0", A + ["--max-turns", "0"], T)
 var("max-turns-neg", A + ["--max-turns", "-1"], T)
 var("max-turns-abc", A + ["--max-turns", "abc"], T)
 var("max-turns-float", A + ["--max-turns", "1.5"], T)
+# What the next request holds of a run stopped at its limit.
+var("max-turns-continue", ["--continue"] + A, J, prompt="parity oddcli: and then",
+    before=[{"prompt": "parity oddcli: go", "args": A + ["--max-turns", "1"]}],
+    script={"rules": [{"name": "cont", "match": {"last": "and then"}, "reply": {"content": [{"type": "text", "text": "Continued."}]}}] + rules})
 var("denied", [], T + J + SJ)
 var("disallowed", ["--disallowedTools", "Bash"], J)
 var("tools-empty", ["--tools", ""], J)

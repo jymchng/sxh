@@ -445,7 +445,9 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
+- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?, max_turns?}` → `Turn` —
+  with feature `turn_max_turns`, `max_turns` ends the turn in place of the model
+  request after that many responses ([turns](protocol/turns.md));
   with feature `ide_selection`, `ide_selection {file_path, text?, line_start?, line_count?, ide_name?}`
   is the connected editor's selection sent with the prompt ([ide](protocol/ide.md));
   with feature `unknown_command`, `unknown_command {name, available[]}` says the
@@ -759,7 +761,7 @@ Durable:
 | `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |
 | `session.created` | `{session_id, status, name, workspace_path, kind, parent_session_id, parent_turn_id, parent_call_id, forked_from_turn_id}` |
 | `session.config_changed` | `{session_id, changed: {key: value}, by}` (`""` = cleared) |
-| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. `purpose: "auto_mode"` marks a request of the auto mode classifier ([turns](protocol/turns.md)); `purpose: "side_question"` (or the side query's purpose) with `query_id` and an empty `turn_id` marks a side query ([history](protocol/history.md)). `dropped: true` marks the reply of a request sent early while hooks held the tools and dropped because they added context, blocked or stopped the turn (OWN-046, [extensions](extensions.md) `holdsTools`). |
+| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason, tool_calls?}` (`tool_calls`, feature `usage_tool_calls`: how many tool call items of this response follow; absent when none) + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. `purpose: "auto_mode"` marks a request of the auto mode classifier ([turns](protocol/turns.md)); `purpose: "side_question"` (or the side query's purpose) with `query_id` and an empty `turn_id` marks a side query ([history](protocol/history.md)). `dropped: true` marks the reply of a request sent early while hooks held the tools and dropped because they added context, blocked or stopped the turn (OWN-046, [extensions](extensions.md) `holdsTools`). |
 | `permission.requested` | adds `call_id, input, summary, effects` |
 | `permission.cancelled` | the approval resolution payload (approval fields, `resolved_by`, `note`, `resolved_at`) plus `reason`: `"requesting execution cancelled"` or `"daemon restart"` |
 | `checkpoint.taken` | carries `checkpoint_id` |

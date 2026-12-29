@@ -108,6 +108,10 @@ type SubmitOptions struct {
 	// has no command for (turn.submit unknown_command); only when the
 	// daemon advertises unknown_command.
 	UnknownCommand *UnknownCommand
+	// MaxTurns is print mode's --max-turns (turn.submit max_turns): the
+	// daemon ends the turn in place of the model request after that
+	// many responses; only when the daemon advertises turn_max_turns.
+	MaxTurns float64
 }
 
 // UnknownCommand is turn.submit's unknown_command: the command's name

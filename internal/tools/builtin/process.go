@@ -46,6 +46,9 @@ type ShellRequest struct {
 	// OnExit is called when a command that ran in the background has
 	// ended (ShellRun.Exited).
 	OnExit func(rec procs.Process) procs.ExitNote
+	// OnStart is called once the command runs, with the id of its
+	// process (procs.ForegroundSpec.OnStart).
+	OnStart func(processID string)
 }
 
 // BackgroundProcess identifies a managed process started or promoted by

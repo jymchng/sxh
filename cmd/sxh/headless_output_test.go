@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -333,5 +335,169 @@ func TestLostConnectionAtSubmitNeverExitsZero(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("format %q: the run did not end", format)
 		}
+	}
+}
+
+// OWN-122 (a-stream-result-oddcli2): modelUsage's canonicalModel is the
+// model without its 1M tag and, for an id Claude Code knows, without its
+// date (2.1.358, parity run oddcli2/model-retired).
+func TestCanonicalUsageModel(t *testing.T) {
+	for in, want := range map[string]string{
+		"claude-3-5-haiku-20241022": "claude-3-5-haiku",
+		"claude-opus-5-6":           "claude-opus-5-6",
+		"claude-opus-4-6[1m]":       "claude-opus-4-6",
+		"gpt-4":                     "gpt-4",
+		"my-model-20250101":         "my-model-20250101",
+	} {
+		if got := canonicalUsageModel(in); got != want {
+			t.Errorf("canonicalUsageModel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// OWN-122 (a-stream-result-oddhooks): the result of a turn a Stop hook
+// (or a goal) continued counts the requests of every daemon turn of it,
+// as Claude Code 2.1.358's one turn does (parity runs
+// oddhooks/stop-block and stop-forever); another session's and another
+// turn's requests are left out.
+func TestTurnsUsageAddsUpAContinuedTurn(t *testing.T) {
+	row := func(sid, turn string, in, out int64) client.TurnUsage {
+		u := client.TurnUsage{SessionID: sid, TurnID: turn}
+		u.Input, u.Output, u.Requests = in, out, 1
+		return u
+	}
+	by := []client.TurnUsage{row("s", "t0", 7, 7), row("s", "t1", 500, 50), row("s", "t2", 100, 10), row("child", "t2", 9, 9)}
+	n, u := turnsUsage(by, "s", []string{"t1", "t2"})
+	if n != 2 || u.InputTokens != 600 || u.OutputTokens != 60 {
+		t.Fatalf("continued turn: %d requests, %d/%d tokens, want 2 and 600/60", n, u.InputTokens, u.OutputTokens)
+	}
+	if n, u := turnsUsage(by, "s", []string{"t2"}); n != 1 || u.InputTokens != 100 {
+		t.Fatalf("a turn alone: %d %d", n, u.InputTokens)
+	}
+}
+
+// OWN-122 (a-stream-result-oddhooks): the result of a run that ends on
+// a call a PreToolUse hook deferred has no timing fields (Claude Code
+// 2.1.358, parity run oddhooks/pre-defer); a plain success has them.
+func TestDeferredResultHasNoTiming(t *testing.T) {
+	for _, deferred := range []bool{false, true} {
+		r := headlessRun{link: daemonlink.NewFake(), out: io.Discard, errw: io.Discard, sid: "s", format: formatStreamJSON, cc: newCCOut("s")}
+		r.cc.newTurn(nil)
+		r.cc.firstRequest, r.cc.firstContent = r.cc.turnStart.Add(time.Millisecond), r.cc.turnStart.Add(2*time.Millisecond)
+		if deferred {
+			r.cc.hookDeferred = map[string]any{"id": "c1", "name": "Bash", "input": map[string]any{}}
+		}
+		res := r.result(context.Background(), state.New(), "t1", "success", time.Now(), nil)
+		timed := res.TTFTMS != nil || res.TTFTStreamMS != nil || res.TimeToRequestMS != nil || res.FirstContentFrameMS != nil
+		if timed == deferred {
+			t.Errorf("deferred %v: timing fields present = %v (%+v)", deferred, timed, res)
+		}
+		if deferred && (res.Terminal != "tool_deferred" || res.Deferred == nil) {
+			t.Errorf("deferred result: %+v", res)
+		}
+	}
+}
+
+// OWN-122: `-p --init` against sxh-daemon. Claude Code 2.1.358 writes a
+// Setup hook's hook_started and hook_response before the init and
+// nothing of the hook on stderr, whether it says something or fails
+// (live, parity runs oddhooks/setup-sys and setup-fail).
+func TestHeadlessSetupHookLinesBeforeInit(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Hooks.Setup = config.HookList{{Command: `echo '{"systemMessage": "setup sys"}'; echo oops >&2`}}
+	}})
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "headless-setup", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "setup", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &options{print: true}
+	o.init = true
+	var errw bytes.Buffer
+	if code := runSetupHooks(ctx, link, caps, info.ID, o, &errw); code != 0 {
+		t.Fatalf("Setup hooks: exit %d: %s", code, errw.String())
+	}
+	if errw.Len() != 0 {
+		t.Errorf("stderr of a print run's Setup hook: %q, want nothing", errw.String())
+	}
+	if o.setupFrom == nil {
+		t.Fatal("no Setup hook ran: the run has no events to read their lines from")
+	}
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: info.ID, out: &out, errw: &errw, format: formatStreamJSON, verbose: true, cc: newCCOut(info.ID), setupFrom: o.setupFrom, setupTrigger: o.setupTrigger}
+	if code := r.run(ctx, "go", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	var seq []string
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("%v: %s", err, l)
+		}
+		st, _ := m["subtype"].(string)
+		seq = append(seq, m["type"].(string)+"/"+st)
+		if st == "hook_started" && m["hook_name"] != "Setup:init" {
+			t.Errorf("hook_started: %v", m)
+		}
+		if st == "informational" {
+			t.Errorf("what a Setup hook says is not written: %v", m)
+		}
+	}
+	if got := strings.Join(seq, " "); !strings.HasPrefix(got, "system/hook_started system/hook_response system/init ") || strings.Count(got, "hook_started") != 1 {
+		t.Errorf("lines: %s", got)
+	}
+	if *o.setupFrom != -1 {
+		t.Error("the Setup hooks' lines are written once: a later turn of the run does not read them again")
+	}
+}
+
+// A Setup hook that ends with exit code 2 stops a print run, as it stops
+// any launch. Claude Code 2.1.358 `-p --init` ignores it and answers the
+// prompt (live, parity run oddhooks/setup-block): a deliberate
+// difference, sxh does not lift a stop somebody wrote.
+func TestPrintSetupHookExit2StopsTheRun(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Hooks.Setup = config.HookList{{Command: `echo stop >&2; exit 2`}}
+	}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "headless-setup2", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "setup2", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errw bytes.Buffer
+	o := &options{print: true, init: true}
+	if code := runSetupHooks(ctx, link, caps, info.ID, o, &errw); code != exitError || !strings.Contains(errw.String(), "Setup hook blocked:") {
+		t.Errorf("print run: exit %d, stderr %q; want the refusal", code, errw.String())
+	}
+	errw.Reset()
+	if code := runSetupHooks(ctx, link, caps, info.ID, &options{init: true}, &errw); code != exitError || !strings.Contains(errw.String(), "Setup hook blocked:") {
+		t.Errorf("without -p: exit %d, stderr %q; want the refusal", code, errw.String())
 	}
 }

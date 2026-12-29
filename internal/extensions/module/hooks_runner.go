@@ -257,7 +257,11 @@ func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 	}
 	var texts []string
 	if o.SystemMessage != "" {
-		texts = append(texts, o.SystemMessage)
+		// Claude Code 2.1.358 hands the model a background hook's
+		// systemMessage under the same words as its additional context
+		// (live, parity run oddhooks/pre-async-slow: "PreToolUse:Bash
+		// hook additional context: later").
+		texts = append(texts, name+" hook additional context: "+o.SystemMessage)
 	}
 	failed := !o.JSON && (o.Failed || o.TimedOut || o.ExitCode != 0)
 	switch {

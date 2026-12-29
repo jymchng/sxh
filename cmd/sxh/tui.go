@@ -95,6 +95,10 @@ type options struct {
 	theme        string
 	linear       bool
 	print        bool
+	// setupFrom: the session's event sequence before the launch's Setup
+	// hooks ran (runSetupHooks, print mode): the run writes their lines.
+	setupFrom    *int64
+	setupTrigger string // "init" or "maintenance": the name of the hooks' lines (Setup:init)
 	// bgExec: `--bg --exec <command>`, a background shell job
 	// (fleetflags.go).
 	bgExec *bgExec

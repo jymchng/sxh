@@ -13,7 +13,9 @@ import (
 
 	"github.com/sxh-io/sxh/pkg/client"
 
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // LAUNCH-19: a first word one letter away from a subcommand is refused
@@ -362,9 +364,25 @@ func TestUnknownPinnedModelHasTheSignalAlone(t *testing.T) {
 			"providers": []map[string]any{{"name": "anthropic", "type": "anthropic"}},
 		})
 		var errw bytes.Buffer
-		r := headlessRun{link: f, sid: "ses-1", errw: &errw, format: formatText}
+		r := headlessRun{link: f, sid: "ses-1", errw: &errw, format: formatText, modelSignal: new(string),
+			caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
 		r.warnUnknownModel(context.Background())
+		// OWN-122 (a-model-pinned-no-request): the signal line comes
+		// with the run's first model request, once; a run that makes no
+		// request (the prompt /model) has none.
+		if got := errw.String(); strings.Contains(got, "unrecognized_model") {
+			t.Errorf("configured %q: the signal line before any model request: %q", c.configured, got)
+		}
+		r.modelRequested(state.Event{Envelope: events.Envelope{Type: "agent.started"}})
+		if got := errw.String(); strings.Contains(got, "unrecognized_model") {
+			t.Errorf("configured %q: the signal line at the agent's start, with a daemon that announces its requests: %q", c.configured, got)
+		}
+		r.modelRequested(state.Event{Envelope: events.Envelope{Type: "model.requesting"}})
+		r.modelRequested(state.Event{Envelope: events.Envelope{Type: "model.requesting"}})
 		got := errw.String()
+		if strings.Count(got, "unrecognized_model") != 1 {
+			t.Errorf("configured %q: the signal line is printed once: %q", c.configured, got)
+		}
 		if !strings.Contains(got, `[sxh:unrecognized_model] {"model":"gpt-9-nova","query_source":"sdk"}`) || strings.Contains(got, "doesn't recognize the model") != c.sentence {
 			t.Errorf("configured %q: %q", c.configured, got)
 		}

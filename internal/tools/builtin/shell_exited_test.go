@@ -69,3 +69,30 @@ func TestBackgroundCommandKeepsItsSandbox(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: the process of a foreground command is told in a tool.output
+// event once the command runs (feature tool_output_process_id): a
+// client names by it the task of a command that runs for long, and the
+// command keeps the id when it moves to the background.
+func TestForegroundCommandTellsItsProcess(t *testing.T) {
+	var req ShellRequest
+	sh := &executeShell{ws: &workspace.Workspace{}, cfg: ShellConfig{Runner: movingRunner{&req, nil}, Env: exitedEnv{new(int), new(int)}}}
+	var got []map[string]any
+	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_1", CallID: "call_1",
+		Emit: func(typ string, p map[string]any) {
+			if typ == ToolOutputEvent {
+				got = append(got, p)
+			}
+		}})
+	if _, err := sh.Execute(ctx, json.RawMessage(`{"command":"make","description":"Build"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if req.OnStart == nil {
+		t.Fatal("the runner is not asked to tell the process")
+	}
+	got = nil
+	req.OnStart("prc_9")
+	if len(got) != 1 || got[0]["process_id"] != "prc_9" || got[0]["chunk"] != "" || got[0]["description"] != "Build" || got[0]["started"] != nil {
+		t.Errorf("tool.output of the start: %v", got)
+	}
+}

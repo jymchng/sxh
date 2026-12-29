@@ -120,6 +120,11 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	if o.Invalid {
 		payload["invalid_json"] = true
 	}
+	// A hook that ran in the background (feature hook_background):
+	// `sxh -p` has no "<hook> says:" line for it.
+	if o.Background {
+		payload["background"] = true
+	}
 	// The guard did not check the action: `sxh -p` says so once per
 	// hook, which hook names.
 	if o.NoVerdict() {
@@ -406,6 +411,9 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 			Data: map[string]any{"blocked_by": "personal_config", "reason": personalStopReason}}, nil
 	}
 	snap := m.sessionView(ctx, call.SessionID)
+	if err := m.promptToolCheck(ctx, snap, call.SessionID); err != nil {
+		return nil, err // the turn ends: no call runs, no request follows
+	}
 	if snap == nil || snap.off {
 		return nil, nil
 	}

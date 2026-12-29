@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -546,5 +547,228 @@ func TestCCInitTexts(t *testing.T) {
 	}
 	if got := ccAgentTexts["Plan"]; got.model != "inherit" || got.description != "" {
 		t.Errorf("Plan: %+v", got)
+	}
+}
+
+// overtakenLink is a busy machine in another way: the stored event of a
+// message taken in mid-turn reaches the run only after the announcement
+// of the model request that carries it, and after the first live events
+// of that request's response (the daemon's live events are not ordered
+// against its stored ones).
+type overtakenLink struct {
+	daemonlink.Link
+	overtook atomic.Int32 // live events that passed a kept stored event
+}
+
+func (l *overtakenLink) Stream(ctx context.Context, sid string, cursor int64, out daemonlink.Sender) error {
+	// Each stream has its own reader: what one keeps back is its own.
+	var (
+		kept    []state.Event // the stored events from the delivery on
+		live    int           // live events passed while they were kept
+		holding bool
+	)
+	return l.Link.Stream(ctx, sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
+		ev, ok := m.(daemonlink.EventsMsg)
+		if !ok {
+			out.Send(m)
+			return
+		}
+		for _, e := range ev.Events {
+			one := ev
+			one.Events = []state.Event{e}
+			switch {
+			case e.Type == "turn.queued_delivered" && live == 0:
+				holding = true
+				kept = append(kept, e)
+			case holding && e.Sequence > 0:
+				kept = append(kept, e)
+			case holding:
+				// A live event overtakes: the announcement, then two
+				// more before the stored ones are let through.
+				out.Send(one)
+				l.overtook.Add(1)
+				if live++; live >= 3 {
+					holding = false
+					for _, k := range kept {
+						one.Events = []state.Event{k}
+						out.Send(one)
+					}
+					kept = nil
+				}
+			default:
+				out.Send(one)
+			}
+		}
+	}))
+}
+
+// OWN-122 (sdk/foldint under load, system/status#2): the announcement of
+// a model request that reaches the run before the stored event of the
+// message the request takes is written once, after that message's
+// started line, and names both messages; the response's stream events
+// that overtook the stored event too come after it.
+func TestSDKRequestingWaitsForTheTakenMessage(t *testing.T) {
+	var link *overtakenLink
+	h, done, fk, queued, closeIn := foldSDKLink(t, func(_ *sdkHost, l daemonlink.Link) daemonlink.Link {
+		link = &overtakenLink{Link: l}
+		return link
+	})
+	foldSteps(fk, fake.TextStep{Chunks: []string{"both ", "done"}})
+	ctx := context.Background()
+	h.send(foldUser("start the work", foldU1, nil))
+	h.wait(lifecycleOf(foldU1, "started"))
+	if err := fk.WaitHeld(ctx, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	h.send(foldUser("second thought", foldU2, nil))
+	h.wait(lifecycleOf(foldU2, "queued"))
+	foldWait(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	fk.Release("g1")
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "success" || uuidsOf(res) != "6666,7777" {
+		t.Errorf("result: %v", res)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+	if n := link.overtook.Load(); n < 3 {
+		t.Fatalf("the link let %d live events overtake the stored one, want 3: the test did not test", n)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var order []string
+	for _, m := range h.lines {
+		switch {
+		case m["type"] == "system" && m["status"] == "requesting":
+			order = append(order, "requesting "+uuidsOf(m))
+		case m["type"] == "command_lifecycle" && m["state"] == "started":
+			order = append(order, "started")
+		case m["type"] == "stream_event":
+			if len(order) == 0 || order[len(order)-1] != "stream" {
+				order = append(order, "stream")
+			}
+		}
+	}
+	want := "started|requesting 6666|started|requesting 6666,7777|stream"
+	if got := strings.Join(order, "|"); got != want {
+		t.Errorf("lines:\n got %s\nwant %s", got, want)
+	}
+}
+
+// endedLink is a busy machine for a turn the daemon starts by itself:
+// the run follows it only when it has ended (its second attach waits
+// for that), so the snapshot shows the turn complete before any of its
+// events was read.
+type endedLink struct {
+	daemonlink.Link
+	attaches atomic.Int32
+}
+
+func (l *endedLink) Attach(ctx context.Context, sid string, role daemonlink.Role) (state.Snapshot, error) {
+	snap, err := l.Link.Attach(ctx, sid, role)
+	if l.attaches.Add(1) != 2 {
+		return snap, err
+	}
+	for deadline := time.Now().Add(20 * time.Second); err == nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		ended := 0
+		for _, t := range snap.Turns {
+			if t.Status == state.TurnCompleted {
+				ended++
+			}
+		}
+		if ended >= 2 {
+			return snap, nil
+		}
+		snap, err = l.Link.Attach(ctx, sid, role)
+	}
+	return snap, errors.Join(err, errors.New("the scheduled turn never ended"))
+}
+
+// OWN-122 (sdk/cron under load): the result of a scheduled fire's turn
+// that ended before the run followed it is written from the turn's
+// events, as any other: its assistant line first, its stop_reason and
+// its times.
+func TestSDKScheduledTurnEndedBeforeItIsFollowed(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw}
+	r := headlessRun{link: &endedLink{Link: link}, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true, partial: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	use := providers.Usage{InputTokens: 3, OutputTokens: 2} // a provider that reports usage: usage.recorded carries the stop reason
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"first answer"}, Usage: use}, fake.TextStep{Chunks: []string{"tick answer"}, Usage: use})
+	h.send(foldUser("start", foldU1, nil))
+	if res := h.wait(isType("result", "")); res["result"] != "first answer" {
+		t.Fatalf("the first result: %v", res)
+	}
+	h.wait(lifecycleOf(foldU1, "completed"))
+	if _, err := d.App.EnqueueInput(context.Background(), sid, "tick", "schedule", nil); err != nil {
+		t.Fatal(err)
+	}
+	a := h.wait(isType("assistant", ""))
+	res := h.wait(isType("result", ""))
+	if res["result"] != "tick answer" || res["stop_reason"] != "end_turn" {
+		t.Errorf("the scheduled turn's result: result %v, stop_reason %v", res["result"], res["stop_reason"])
+	}
+	for _, k := range []string{"ttft_ms", "ttft_stream_ms", "time_to_request_ms", "first_content_frame_ms"} {
+		if _, ok := res[k].(float64); !ok {
+			t.Errorf("the scheduled turn's result has no %s: %v", k, res[k])
+		}
+	}
+	if a["message"] == nil {
+		t.Errorf("the assistant line: %v", a)
+	}
+	_ = pw.Close()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// queuedWatch looks at the run's queue when a message's queued line is
+// written.
+type queuedWatch struct {
+	w     io.Writer
+	ctl   func() *sdkCtl
+	inQ   atomic.Int32 // messages in the queue at that moment
+	lines atomic.Int32
+}
+
+func (q *queuedWatch) Write(p []byte) (int, error) {
+	if c := q.ctl(); c != nil && bytes.Contains(p, []byte(`"state":"queued"`)) {
+		c.mu.Lock()
+		q.inQ.Add(int32(len(c.queue)))
+		c.mu.Unlock()
+		q.lines.Add(1)
+	}
+	return q.w.Write(p)
+}
+
+// OWN-122 (sdk/rewind): a message's queued line is written before the
+// turn loop can take the message, so its started line never comes
+// first.
+func TestSDKQueuedLineBeforeTheMessageCanBeTaken(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw}
+	var ctl atomic.Pointer[sdkCtl]
+	watch := &queuedWatch{w: h, ctl: ctl.Load}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: watch}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	ctl.Store(r.sdk)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"answer"}})
+	h.send(foldUser("start", foldU1, nil))
+	h.wait(isType("result", ""))
+	_ = pw.Close()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+	if watch.lines.Load() != 1 || watch.inQ.Load() != 0 {
+		t.Errorf("queued lines %d, messages already in the queue when it was written %d (want 1 and 0)", watch.lines.Load(), watch.inQ.Load())
 	}
 }

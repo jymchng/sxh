@@ -107,6 +107,47 @@
       ]
     },
     {
+      "name": "prompt-tool-bogus-allowed",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--permission-prompt-tool",
+        "nosuch"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "prompt-tool-bogus-text",
+      "args": [
+        "--permission-prompt-tool",
+        "nosuch"
+      ],
+      "script": {
+        "rules": [
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddcli2",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"answer\": 42}"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "json"
+      ]
+    },
+    {
       "name": "prompt-tool-stdio",
       "args": [
         "--permission-prompt-tool",

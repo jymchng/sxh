@@ -44,6 +44,10 @@ const FeatureCancelPutBack = "cancel_put_back"
 // event.
 const FeatureModelRequesting = "model_requesting"
 
+// FeatureModelRequestingTook advertises took in model.requesting: the
+// queued prompts the request is the first to carry.
+const FeatureModelRequestingTook = "model_requesting_took"
+
 // Turn metadata of a put-back.
 const (
 	// MetaPutBackFrom is, on the new queued turn, the queued turn whose

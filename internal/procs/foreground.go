@@ -45,6 +45,9 @@ type ForegroundSpec struct {
 	// OnExit is StartSpec.OnExit, for a run that moved to the
 	// background.
 	OnExit func(rec Process) ExitNote
+	// OnStart is called once the command runs, with its process id:
+	// the id it keeps if it moves to the background. It must not block.
+	OnStart func(processID string)
 }
 
 // ForegroundResult is the outcome of a foreground run.
@@ -184,6 +187,9 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	p, err := m.spawn(ss, fg, false, nil)
 	if err != nil {
 		return ForegroundResult{}, err
+	}
+	if spec.OnStart != nil {
+		spec.OnStart(p.rec.ID) // set at spawn, never changed
 	}
 	promotable := spec.SessionID != "" && spec.CallID != ""
 	if promotable {

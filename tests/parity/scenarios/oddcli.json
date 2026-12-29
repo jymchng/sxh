@@ -148,6 +148,104 @@
       ]
     },
     {
+      "name": "max-turns-continue",
+      "args": [
+        "--continue",
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli: and then",
+      "before": [
+        {
+          "prompt": "parity oddcli: go",
+          "args": [
+            "--allowedTools",
+            "Bash",
+            "--max-turns",
+            "1"
+          ]
+        }
+      ],
+      "script": {
+        "rules": [
+          {
+            "name": "cont",
+            "match": {
+              "last": "and then"
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Continued."
+                }
+              ]
+            }
+          },
+          {
+            "name": "tool",
+            "match": {
+              "prompt": "parity oddcli",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Working."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo hi"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "tool2",
+            "match": {
+              "prompt": "parity oddcli",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo again"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddcli",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"answer\": 42}"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "json"
+      ]
+    },
+    {
       "name": "denied",
       "args": [],
       "modes": [

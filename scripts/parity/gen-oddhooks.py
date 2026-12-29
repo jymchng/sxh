@@ -45,6 +45,16 @@ var("pre-continue-false", ev("PreToolUse", J({"continue": False, "stopReason": "
 var("pre-sysmsg", ev("PreToolUse", J({"systemMessage": "a system message", "suppressOutput": True}), "Bash"))
 var("pre-timeout", ev("PreToolUse", "sleep 4; echo late", "Bash", timeout=1))
 var("pre-async", ev("PreToolUse", J({"async": True}) + "; sleep 1; " + J({"systemMessage": "later"}), "Bash"))
+# The same hook with a command that outlasts it: what the hook says late is there, in both
+# programs, when the command's result goes to the model (pre-async itself ends before the hook does).
+def steps(*cs):
+    rs = [{"name": "t%02d-%s" % (i, t), "match": {"prompt": "parity " + name, "step": i, "tools": True},
+           "reply": {"content": [{"type": "tool_use", "name": t, "input": inp}]}} for i, (t, inp) in enumerate(cs)]
+    return {"rules": rs + [rules[-1]]}
+var("pre-async-slow", ev("PreToolUse", J({"async": True}) + "; sleep 1; " + J({"systemMessage": "later"}), "Bash"),
+    script=steps(("Bash", {"command": "sleep 4; echo slow"}), ("Read", {"file_path": W + "/notes.txt"})))
+var("pre-async-ctx", ev("PreToolUse", J({"async": True}) + "; sleep 1; " + J({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "late context"}}), "Bash"),
+    script=steps(("Bash", {"command": "sleep 4; echo slow"}), ("Read", {"file_path": W + "/notes.txt"})))
 var("post-exit2", ev("PostToolUse", "echo post says no >&2; exit 2", "Bash"))
 var("post-exit1", ev("PostToolUse", "echo post warn >&2; exit 1", "Bash"))
 var("post-continue-false", ev("PostToolUse", J({"continue": False, "stopReason": "post halt"}), "Read"))
@@ -61,6 +71,10 @@ var("stop-exit1", ev("Stop", "echo stop warn >&2; exit 1"))
 var("stop-forever", ev("Stop", "echo again >&2; exit 2"))
 var("start-exit2", ev("SessionStart", "echo start refused >&2; exit 2"))
 var("start-ctx", ev("SessionStart", J({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "start ctx"}, "systemMessage": "start sys"})))
+# A Setup hook (--init) that says something: where its lines come, and whether what it says is written.
+var("setup-sys", ev("Setup", J({"systemMessage": "setup sys"})), args=["--init"], modes=["text", "stream-json"])
+var("setup-fail", ev("Setup", "echo oops >&2; exit 1"), args=["--init"], modes=["text", "stream-json"])
+var("setup-block", ev("Setup", "echo stop >&2; exit 2"), args=["--init"], modes=["text", "stream-json"])
 var("start-matcher", ev("SessionStart", "echo matched startup", "startup"))
 var("start-matcher-no", ev("SessionStart", "echo matched resume", "resume"))
 var("end-exit2", ev("SessionEnd", "echo end says >&2; exit 2"))

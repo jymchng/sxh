@@ -108,6 +108,12 @@ func ClassifyTurnError(err error) (code string, retryable bool) {
 		}
 		return ErrCodeProvider, pe.Retryable
 	}
+	var coded interface{ TurnErrorCode() string }
+	if errors.As(err, &coded) {
+		// A module's own reason to end the turn (the permission prompt
+		// tool that does not exist).
+		return coded.TurnErrorCode(), false
+	}
 	var so *agent.StructuredOutputError
 	switch {
 	case errors.As(err, &so):

@@ -1,0 +1,910 @@
+{
+  "name": "oddorder",
+  "description": "Several tool calls in one response: where each call's result line comes in the stream, and the order of the results in the next request (OWN-122). The calls that take time and run side by side (two Reads, a Read and a read-only Bash) end in an order that changes from run to run in both programs (known.json c-order-of-concurrent-results).",
+  "prompt": "parity oddorder: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read,Write,Edit"
+  ],
+  "timeout": 60,
+  "files": {
+    "notes.txt": "alpha\n",
+    "other.txt": "beta\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddorder"
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "write-write",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/a.txt",
+                    "content": "x\n"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/b.txt",
+                    "content": "x\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "write-edit",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/a.txt",
+                    "content": "x\n"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Edit",
+                  "input": {
+                    "file_path": "{{ws}}/a.txt",
+                    "old_string": "x",
+                    "new_string": "y"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "bash-bash-rw",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch x1"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch x2"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-write",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/c.txt",
+                    "content": "x\n"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "write-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Write",
+                  "input": {
+                    "file_path": "{{ws}}/c.txt",
+                    "content": "x\n"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-unknown-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/other.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "todo-todo",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "TodoWrite",
+                  "input": {
+                    "todos": [
+                      {
+                        "content": "a",
+                        "status": "pending",
+                        "activeForm": "Doing a"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "TodoWrite",
+                  "input": {
+                    "todos": [
+                      {
+                        "content": "a",
+                        "status": "completed",
+                        "activeForm": "Doing a"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {}
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "bash-rw-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch x3"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-bash-rw",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch x4"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-read-unknown",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/other.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-read-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/other.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-invalid-read",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {}
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/other.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "bash-unknown-bash",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo 1"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "echo 2"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rw-unknown-rw",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch y1"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "touch y2"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-unknown",
+      "script": {
+        "rules": [
+          {
+            "name": "calls",
+            "match": {
+              "prompt": "parity oddorder",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "NoSuchTool",
+                  "input": {
+                    "a": 2
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddorder",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
