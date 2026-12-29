@@ -41,6 +41,15 @@ func init() {
 		case dialogs.WorkflowStopIntent, dialogs.WorkflowSaveIntent, dialogs.WorkflowPauseIntent,
 			dialogs.WorkflowResumeIntent, dialogs.WorkflowAgentIntent:
 			return handleWorkflowIntent
+		case dialogs.TaskOpenWorkflowIntent:
+			// A workflow's row of the Background dialog: its panel, and
+			// back (Claude Code 2.1.358: `esc to go back`).
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				m.dlg.Remove(dialogs.TasksID)
+				return tea.Batch(seedWorkflows(m), m.Push(dialogs.NewWorkflowsRun(msg.(dialogs.TaskOpenWorkflowIntent).TaskID)))
+			}
+		case dialogs.WorkflowBackToTasksMsg:
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.Push(m.newTasks()) }
 		}
 		return nil
 	})

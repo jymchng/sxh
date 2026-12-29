@@ -1,6 +1,7 @@
 package dialogs
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -41,7 +42,18 @@ const (
 	// TaskSetup is the running scan of /auto-mode-setup (a task of this
 	// client: Tasks.Setup reports it).
 	TaskSetup = "setup"
+	// TaskWorkflow is a running dynamic workflow: Enter opens its panel.
+	TaskWorkflow = "workflow"
 )
+
+// workflowAgentType is the type of an agent a workflow started: listed
+// with its workflow, not among the background agents.
+const workflowAgentType = "workflow-subagent"
+
+// TaskOpenWorkflowIntent opens the panel of a workflow listed in the
+// Background dialog (Claude Code 2.1.358: its `esc to go back` returns
+// to the list).
+type TaskOpenWorkflowIntent struct{ TaskID string }
 
 // TaskOpenSetupIntent opens the detail of the /auto-mode-setup scan.
 type TaskOpenSetupIntent struct{}
@@ -125,6 +137,8 @@ type taskRow struct {
 	pending bool   // a hollow marker: a schedule waiting, a goal not working
 	header  string // group header row
 	earlier bool   // the "Earlier in this session" toggle
+	count   int    // the rows under the "Earlier" toggle
+	done    bool   // a finished agent under "Completed": `✔`
 	// child is the subagent that runs a shell row (Claude Code lists a
 	// subagent's shells under Shells, `running · general-purpose
 	// subagent`); call is its foreground Bash call.
@@ -262,12 +276,14 @@ func (d *Tasks) rows(env Env) []taskRow {
 		return nil
 	}
 	b, a := s.Background(), s.Agents()
-	var shells, mons, agents, scheds, goals, earlier []taskRow
+	var shells, mons, agents, flows, completed, scheds, goals, earlier []taskRow
 	for _, p := range b.Processes() {
 		if b.MonitorOfProcess(p.ID) != nil {
 			continue
 		}
-		r := taskRow{kind: TaskShell, id: p.ID, label: p.Label(), live: p.Running()}
+		// Claude Code 2.1.358 lists a shell by its command (`sleep 70`);
+		// its description heads the detail.
+		r := taskRow{kind: TaskShell, id: p.ID, label: orBlank(p.Command, p.Label()), live: p.Running()}
 		r.status = procStatus(p)
 		if r.live {
 			shells = append(shells, r)
@@ -300,13 +316,29 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 	}
 	for _, c := range a.All() {
+		if c.Type == workflowAgentType {
+			continue // listed with its workflow
+		}
 		r := taskRow{kind: TaskAgent, id: c.ChildID, label: c.RowLabel(), live: c.Live()}
-		r.status = agentStatus(c, env.Now)
-		if r.live {
+		r.status = agentStatus(env, c)
+		switch {
+		case r.live:
 			agents = append(agents, r)
-		} else {
+		case c.Status == state.AgentCompleted:
+			// `✔ Slow helper   done · Opus 5.6` under "Completed".
+			r.done = true
+			completed = append(completed, r)
+		default:
 			earlier = append(earlier, r)
 		}
+	}
+	for _, w := range s.Workflows() {
+		if !w.Running() {
+			continue
+		}
+		// `● ztuwf   1 agent` under "Dynamic workflows".
+		flows = append(flows, taskRow{kind: TaskWorkflow, id: w.TaskID, label: wfLabel(w),
+			status: plural(max(w.AgentCount, len(w.Agents())), "agent"), live: true})
 	}
 	for _, sc := range b.Schedules() {
 		if !sc.Live() {
@@ -347,7 +379,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 	}
 	groups := 0
-	for _, g := range [][]taskRow{shells, mons, agents, scripts, scheds, goals, setup} {
+	for _, g := range [][]taskRow{shells, mons, agents, flows, completed, scripts, scheds, goals, setup} {
 		if len(g) > 0 {
 			groups++
 		}
@@ -365,12 +397,14 @@ func (d *Tasks) rows(env Env) []taskRow {
 	add("Shells", shells)
 	add("Monitors", mons)
 	add("Background agents", agents)
+	add("Dynamic workflows", flows)
+	add("Completed", completed)
 	add("Scripts", scripts)
 	add("Scheduled", scheds)
 	add("Goal", goals)
 	// Claude Code lists the scan after a blank row, without a heading.
 	add(" ", setup)
-	out = append(out, taskRow{earlier: true, label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
+	out = append(out, taskRow{earlier: true, count: len(earlier), label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
 	if d.expanded {
 		out = append(out, earlier...)
 	}
@@ -463,7 +497,8 @@ func monStatus(m *state.Monitor) string {
 // ago`, with `stopped · ` or `failed · ` first when it did not finish.
 // `needs input` replaces `running` while a request of the agent waits
 // (sxh's subagent.attention).
-func agentStatus(c *state.Subagent, now time.Time) string {
+func agentStatus(env Env, c *state.Subagent) string {
+	now := env.Now
 	var parts []string
 	if c.Live() {
 		st := "running"
@@ -472,11 +507,16 @@ func agentStatus(c *state.Subagent, now time.Time) string {
 		}
 		parts = append(parts, st)
 		if c.Model != "" {
-			parts = append(parts, c.Model)
+			parts = append(parts, modelDisplay(env, c.Model))
 		}
 		return strings.Join(parts, " · ")
 	}
 	switch c.Status {
+	case state.AgentCompleted:
+		if c.Model != "" {
+			return "done · " + modelDisplay(env, c.Model)
+		}
+		return "done"
 	case state.AgentCancelled:
 		parts = append(parts, "stopped")
 	case state.AgentFailed:
@@ -487,6 +527,18 @@ func agentStatus(c *state.Subagent, now time.Time) string {
 		parts = append(parts, "started "+ago(now.Sub(c.StartedAt))+" ago")
 	}
 	return strings.Join(parts, " · ")
+}
+
+// modelDisplay is a model as Claude Code's dialogs name it: the display
+// name of the catalog ("Opus 5.6"), else the id (2.1.358, live: the
+// Background dialog, an agent's detail and the workflow panel).
+func modelDisplay(env Env, id string) string {
+	if env.Session != nil {
+		if info, ok := state.FindModel(state.ModelCatalog(env.Session), "", id); ok && info.Display != "" {
+			return info.Display
+		}
+	}
+	return id
 }
 
 func ago(d time.Duration) string {
@@ -614,8 +666,11 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 			return true, nil
 		}
 		if r.earlier {
-			d.expanded = !d.expanded
+			d.expanded = !d.expanded && r.count > 0
 			return true, nil
+		}
+		if r.kind == TaskWorkflow {
+			return true, emitMsg(TaskOpenWorkflowIntent{TaskID: r.id})
 		}
 		if r.kind == TaskScheduled || r.kind == TaskGoal {
 			return true, nil // no detail view (Claude Code: x to stop)
@@ -633,6 +688,9 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		}
 	case TaskStop:
 		if r, ok := d.current(env); ok {
+			if r.kind == TaskWorkflow {
+				return true, emitMsg(WorkflowStopIntent{TaskID: r.id})
+			}
 			return true, d.stop(env, r)
 		}
 	case keymap.SelectCancel, TaskClose, keymap.AppEscape:
@@ -701,6 +759,11 @@ func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
 			}
 		}
 		r.live = live
+		if r.kind == TaskAgent && live {
+			// Claude Code 2.1.358 (live): stopping an agent from its
+			// detail closes the dialog.
+			return true, tea.Batch(d.stop(env, r), Close(TasksID, ""))
+		}
 		return true, d.stop(env, r)
 	case TaskForeground:
 		if r.kind == TaskAgent {
@@ -763,8 +826,11 @@ func (d *Tasks) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	rows := d.rows(env)
 	d.current(env)
-	var shells, mons, agents, others int
+	var shells, mons, agents, others, completed int
 	for _, r := range rows {
+		if r.done {
+			completed++
+		}
 		if r.live {
 			switch r.kind {
 			case TaskShell:
@@ -788,13 +854,25 @@ func (d *Tasks) View(env Env, w, h int) []string {
 	case sub == "":
 		sub = "No tasks currently running"
 	}
-	body = append(body, "  "+th.Render(theme.Subtle, sub), "")
-	// The label column gives way to the widest status, down to 12 cells.
-	statusW := 0
-	for _, r := range rows {
-		statusW = max(statusW, term.Width(r.status))
+	if sub == "No tasks currently running" && completed > 0 {
+		// Claude Code 2.1.358: only finished agents, no count row.
+		body = append(body, "")
+	} else {
+		body = append(body, "  "+th.Render(theme.Subtle, sub), "")
 	}
-	labelW := min(50, max(w-9-statusW, 12))
+	// The label column is as wide as the widest label (Claude Code
+	// 2.1.358, live: `● sleep 70      running` above `● Slow helper
+	// running · Opus 5.6`); it gives way to the widest status, down to
+	// 12 cells.
+	statusW, labelW := 0, 0
+	for _, r := range rows {
+		if r.header != "" || r.earlier {
+			continue
+		}
+		statusW = max(statusW, term.Width(r.status))
+		labelW = max(labelW, term.Width(term.Sanitize(r.label, term.Inline)))
+	}
+	labelW = min(labelW, max(w-9-statusW, 12))
 	for i, r := range rows {
 		marker := "  "
 		if i == d.sel {
@@ -802,20 +880,30 @@ func (d *Tasks) View(env Env, w, h int) []string {
 		}
 		switch {
 		case r.header != "":
-			body = append(body, "    "+th.Render(theme.Subtle, r.header))
+			// A heading in bold, an empty row above every one but the
+			// first.
+			if len(body) > 3 {
+				body = append(body, "")
+			}
+			body = append(body, "    "+th.Render(theme.TextStrong, r.header))
 		case r.earlier:
 			lbl := r.label
 			if i == d.sel {
 				lbl = th.Render(theme.Suggestion, lbl)
 			}
-			body = append(body, "  "+marker+lbl)
+			if len(body) > 3 {
+				body = append(body, "")
+			}
+			body = append(body, "  "+marker+"  "+lbl)
 		default:
 			dot := th.Render(theme.Subtle, "  ")
 			switch {
+			case r.done:
+				dot = th.Render(theme.Success, g.Check) + " "
 			case r.pending:
 				dot = th.Render(theme.Subtle, g.RadioOff) + " "
 			case r.live:
-				dot = th.Render(theme.Accent, g.Bullet) + " "
+				dot = th.Render(theme.Subtle, g.Bullet) + " "
 			}
 			label := term.PadRight(term.TruncateWith(term.Sanitize(r.label, term.Inline), labelW, g.Ellipsis), labelW)
 			if i == d.sel {
@@ -830,6 +918,8 @@ func (d *Tasks) View(env Env, w, h int) []string {
 		switch {
 		case r.earlier && len(rows) == 1:
 			hint = "esc to close"
+		case r.earlier && r.count == 0:
+			hint = "↑/↓ to navigate · esc to close"
 		case r.earlier:
 			hint = "↑/↓ to navigate · enter to expand · esc to close"
 			if d.expanded {
@@ -838,7 +928,13 @@ func (d *Tasks) View(env Env, w, h int) []string {
 		case r.kind == TaskScheduled || r.kind == TaskGoal:
 			hint = "↑/↓ to navigate · x to stop · esc to close"
 		case r.kind == TaskAgent && r.live:
-			hint = "↑/↓ to navigate · x to stop · enter to view · f to foreground · " + stopAllKeys(env) + " to stop all agents · esc to close"
+			// 2.1.358, live with one agent; the keys that stop all join
+			// while more than one runs (the detail's rule).
+			hint = "↑/↓ to navigate · x to stop · f to foreground · enter to view · "
+			if env.Session != nil && env.Session.Agents().Running() > 1 {
+				hint += stopAllKeys(env) + " to stop all agents · "
+			}
+			hint += "esc to close"
 		case r.live:
 			hint = "↑/↓ to navigate · x to stop · enter to view · esc to close"
 		default:
@@ -922,6 +1018,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 				break
 			}
 			cmd, status, started, ended = p.Command, procStatus(p), p.StartedAt, p.EndedAt
+			r.label = p.Label() // the description, where the list has the command
 			if !p.Running() {
 				hint = "← to go back · enter/space to close · esc to close"
 			}
@@ -997,7 +1094,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 			meta = append(meta, plural(n, "tool"))
 		}
 		if c.Model != "" {
-			meta = append(meta, c.Model)
+			meta = append(meta, modelDisplay(env, c.Model))
 		}
 		if c.WorktreeBranch != "" {
 			// sxh addition (AGENT-15): the branch of an isolated agent.
@@ -1022,9 +1119,19 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 				}
 			}
 		}
-		if c.Prompt != "" {
+		prompt := c.Prompt
+		if call := s.ToolCallItem(c.CallID); prompt == "" && call != nil {
+			// The Agent call of this session names it.
+			_, _, args := call.ToolCall()
+			var a struct {
+				Prompt string `json:"prompt"`
+			}
+			_ = json.Unmarshal(args, &a)
+			prompt = a.Prompt
+		}
+		if prompt != "" {
 			body = append(body, "", "  "+th.Render(theme.TextStrong, "Prompt"))
-			for i, l := range term.Wrap(term.Sanitize(c.Prompt, term.Prose), w-4) {
+			for i, l := range term.Wrap(term.Sanitize(prompt, term.Prose), w-4) {
 				if i == 2 {
 					break
 				}

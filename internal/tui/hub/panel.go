@@ -345,14 +345,16 @@ func panelStatus(a *state.Subagent, now time.Time) string {
 }
 
 // panelActivity is the middle text of an agent row and its colour: the
-// live activity once the agent works, its description before that
-// (Claude Code: progress.summary, else the description); a request that
+// agent's progress label when it has one, else its description (Claude
+// Code: progress.summary, else the description; 2.1.358, live: `◯
+// general-purpose  Slow helper` while the agent waits for the model and
+// after it was stopped, where sxh wrote `running`); a request that
 // waits for the user in the warning colour (sxh: children are sessions
 // with their own approvals); `<activity> · since 4:23 PM` for a child
 // blocked on its own background work.
 func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
 	g := env.Glyphs
-	act, tok := a.Activity, theme.Subtle
+	act, tok := "", theme.Subtle
 	if a.Live() && a.Summary != "" {
 		// Claude Code's row reads the progress label of a background
 		// child.

@@ -627,7 +627,9 @@ func TestPanelWaitingOnShell(t *testing.T) {
 		t.Fatalf("waiting row:\n%s", out)
 	}
 	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Reading log"}, nil, nil)
-	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "Reading log") {
+	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "◯ Explore  Build ") || strings.Contains(out, "Reading log") {
+		// Claude Code 2.1.358 (live): the row names the agent's
+		// description while it works, not what it does at the moment.
 		t.Fatalf("after progress:\n%s", out)
 	}
 }
