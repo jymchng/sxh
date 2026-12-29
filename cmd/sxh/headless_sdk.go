@@ -158,6 +158,17 @@ type sdkCtl struct {
 	hooks      *sdkHooks
 	mcp        *sdkMCPProxy
 	served     map[string]bool // SDK MCP servers registered with the daemon
+	// The order of an SDK server's first messages (headless_sdk_init.go
+	// serveSDKMCP): mcpInit names the servers whose initialize was
+	// answered; mcpGate, while open (not nil, not closed), holds what
+	// follows it back until the initialize response is written;
+	// mcpReady is closed when the servers have connected (a message
+	// starts after that).
+	mcpInit  map[string]bool
+	mcpGate  chan struct{}
+	mcpReady chan struct{}
+	// mcpSettling: closed when the servers have connected.
+	mcpSettling chan struct{}
 	// setSDK are the in-process (type sdk) servers mcp_set_servers named
 	// that the host does not serve, in order: Claude Code adds them,
 	// listed pending (2.1.353, capture cc-2.1.353/sdk-capabilities).

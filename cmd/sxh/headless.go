@@ -1059,9 +1059,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
-			if !ev.Replay && len(ev.Events) > 0 {
-				replayTo = 0 // live events: the replay is over
-			}
+			// The replay is over at the event the snapshot ended with
+			// (below), not at the first batch the daemon does not mark as
+			// replayed: the events between the cursor and the snapshot can
+			// come unmarked and in several batches, and a turn judged
+			// after the first of them lost its assistant lines (seen under
+			// load in TestSDKFoldPutBack).
 			for _, e := range ev.Events {
 				if e.Sequence > 0 && e.Sequence <= setupTo {
 					if r.cc != nil && setupHookEvent(e) {
@@ -1576,6 +1579,7 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			// (headless_sdk_fold.go).
 			text = ""
 		}
+		c.waitSDKMCP(ctx) // the host's servers have listed their tools
 		c.lifecycle(u.uuid, "started")
 		if r.cc != nil {
 			// Claude Code 2.1.351 writes an init before each turn of a
