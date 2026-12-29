@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -520,14 +521,10 @@ func TestUnknownModelWarning(t *testing.T) {
 	f.mustContain(want)
 	f.command("/model")
 	f.mustContain("gpt-9-nova ✔", "Custom model")
-	n := 0
-	for _, w := range f.m.o.Warnings {
-		if w == want {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Fatalf("warnings %v", f.m.o.Warnings)
+	// The row is the header's (Claude Code 2.1.358 draws it under the
+	// header), not the start-up warning row's, and it is there once.
+	if f.m.o.Header.ModelWarning != want || len(f.m.o.Warnings) != 0 {
+		t.Fatalf("header warning %q, warnings %v", f.m.o.Header.ModelWarning, f.m.o.Warnings)
 	}
 }
 
@@ -830,5 +827,69 @@ func TestModelFallbackRowKeepsItsPlace(t *testing.T) {
 		if strings.HasPrefix(it.ID, "model-fallback-") && it.Seq != 2 {
 			t.Fatalf("the row's seq is %d, want 2 (the seq of the item before it)", it.Seq)
 		}
+	}
+}
+
+// OWN-122: without a complete list, only a provider that speaks the
+// Anthropic API can call a model unknown (from Claude Code's own list
+// of Claude model ids); an OpenAI-compatible provider's other models
+// are normal.
+func TestUnknownModelNeedsAListOrAnAnthropicProvider(t *testing.T) {
+	var l modelList
+	raw := `{"models":[{"provider":"gw","model":"gpt-6-luna"},{"provider":"anthropic","model":"claude-opus-5-6"}],
+		"providers":[{"name":"gw","type":"openai","authoritative":false},{"name":"anthropic","type":"anthropic","authoritative":false}],
+		"session":{"provider":"gw","model":"llama-70b","assumed_context_window":1000000}}`
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"llama-70b", "gpt-4", "claude-opus-5-7"} {
+		if row, long := unknownModelTexts(l, "gw", m); row != "" || long != "" {
+			t.Errorf("%s on an OpenAI-compatible provider without a complete list: %q", m, row)
+		}
+	}
+	for _, m := range []string{"claude-opus-5-7", "gpt-4", "my-opus-proxy"} {
+		if row, _ := unknownModelTexts(l, "anthropic", m); !strings.Contains(row, `Model "`+m+`" isn't recognized`) {
+			t.Errorf("%s on an Anthropic provider: %q", m, row)
+		}
+	}
+	for _, m := range []string{"claude-3-haiku-20240307", "claude-haiku-4-5", "claude-opus-5-6-20261001"} {
+		if row, _ := unknownModelTexts(l, "anthropic", m); row != "" {
+			t.Errorf("%s: %q", m, row)
+		}
+	}
+	// A complete list says so for any kind of provider.
+	yes := true
+	l.Providers[0].Authoritative = &yes
+	if row, _ := unknownModelTexts(l, "gw", "llama-70b"); row == "" {
+		t.Error("a complete list: no warning")
+	}
+}
+
+// OWN-122: the start-up warning of a retired, soon retired or replaced
+// Claude model (Claude Code 2.1.358, live, oddcli2/model-*-tui), on a
+// provider that speaks the Anthropic API only.
+func TestModelNoticeRow(t *testing.T) {
+	var l modelList
+	raw := `{"providers":[{"name":"anthropic","type":"anthropic"},{"name":"gw","type":"openai"}],"session":{"provider":"anthropic","model":"claude-3-5-haiku-20241022"}}`
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for m, want := range map[string]string{
+		"claude-3-5-haiku-20241022": "Claude 3.5 Haiku retired February 19, 2026 · /model to switch",
+		"claude-opus-4-5":           "Claude Opus 4.5 retires January 22, 2027 · /model to switch",
+		"claude-opus-5-6":           "",
+		"gpt-4":                     "",
+	} {
+		if got := modelNoticeRow(l, "anthropic", m, now); got != want {
+			t.Errorf("%s: %q", m, got)
+		}
+	}
+	if got := modelNoticeRow(l, "gw", "claude-3-5-haiku-20241022", now); got != "" {
+		t.Errorf("another kind of provider: %q", got)
+	}
+	l.Session.Configured = "claude-opus-4-1"
+	if got := modelNoticeRow(l, "anthropic", "claude-opus-5-6", now); got != "Claude Opus 4.1 now runs as the latest Opus · /model to change" {
+		t.Errorf("replaced: %q", got)
 	}
 }

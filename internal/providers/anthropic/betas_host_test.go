@@ -112,3 +112,23 @@ func TestSideQuestionBetas(t *testing.T) {
 		t.Errorf("main request tail = %v", tail)
 	}
 }
+
+// OWN-122 (third round): thinking-token-count is for models that think,
+// and advanced-tool-use for a tool list that holds ToolSearch (Claude
+// Code 2.1.358, live, parity runs oddcli/model-odd3, tools-list).
+func TestBetasOfOldModelsAndNarrowToolLists(t *testing.T) {
+	head, _ := requestBetas(providers.Request{}, wireFacts{model: "claude-3-5-sonnet-20241022", experimental: true})
+	if strings.Join(head, ",") != betaClaudeCode {
+		t.Errorf("claude-3-5-sonnet: %v", head)
+	}
+	head, _ = requestBetas(providers.Request{}, wireFacts{model: "claude-opus-4", experimental: true})
+	if !slices.Contains(head, betaThinkingTokenCount) {
+		t.Errorf("claude-opus-4: %v", head)
+	}
+	if offersToolSearch([]anthropicTool{{Name: "Bash"}, {Name: "DeferredToolPlaceholder"}, {Name: "Read"}}) {
+		t.Error("a list without ToolSearch")
+	}
+	if !offersToolSearch([]anthropicTool{{Name: "Bash"}, {Name: "ToolSearch"}}) {
+		t.Error("a list with ToolSearch")
+	}
+}

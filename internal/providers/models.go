@@ -262,6 +262,11 @@ func GuessCapabilities(providerType, id string) (effort, thinking bool, mode str
 			// adaptive thinking (probe 2026-12-18).
 			return true, true, ThinkingAdaptive
 		}
+		// The id without its date; claude-opus-4 and claude-sonnet-4,
+		// bare or dated, are the 4.0 models (Claude Code 2.1.358, live,
+		// parity run oddcli2/model-opus4: --model claude-opus-4 gets a
+		// thinking budget and no effort).
+		l = CanonicalClaude(l)
 		// Models before the 3.7 generation have no reasoning at all.
 		for _, old := range []string{"claude-2", "claude-instant", "claude-3-opus", "claude-3-sonnet", "claude-3-haiku", "claude-3-5"} {
 			if strings.HasPrefix(l, old) {

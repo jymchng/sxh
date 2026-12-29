@@ -831,7 +831,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" && h.ModelWarning == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -868,6 +868,18 @@ func renderHeader(h Header, c RenderCtx) []string {
 		var sl []sline
 		for _, l := range term.WrapIndent(text, c.W, "", "  ") {
 			sl = append(sl, sline{tokSpan(th, tok, l)})
+		}
+		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.ModelWarning != "" {
+		// The colour was not captured: the warning colour, as the
+		// other ⚠ rows.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		var sl []sline
+		for _, l := range term.WrapIndent("⚠ "+term.Sanitize(h.ModelWarning, term.Inline), c.W, "", "  ") {
+			sl = append(sl, sline{tokSpan(th, theme.Warning, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
 	}
@@ -1507,7 +1519,13 @@ func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
 	}
 	n := 0
 	for _, a := range s.Agents().All() {
-		if a.TurnID == t.ID && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+		// The turn a finished agent started waits for the agents of
+		// the turns before it too (Claude Code 2.1.358, live: two
+		// agents, the first one's wake-up turn ends with `Waiting for 1
+		// background agent to finish`).
+		mine := a.TurnID == t.ID ||
+			(t.Metadata["trigger"] == wakeTrigger && !a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
+		if mine && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}
 	}

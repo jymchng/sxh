@@ -56,6 +56,12 @@ type ToolUseBlock struct {
 	CallID string
 	Name   string
 	Input  json.RawMessage
+	// CalledAs and CalledInput are the name and input the model used
+	// when it called the tool by an older name (KillShell for
+	// TaskStop): Name and Input are then the tool that runs. The
+	// conversation sent back names the call as the model made it.
+	CalledAs    string
+	CalledInput json.RawMessage
 }
 
 func (ToolUseBlock) BlockType() string { return "tool_use" }
@@ -136,6 +142,11 @@ const (
 type Message struct {
 	Role   Role
 	Blocks []ContentBlock
+	// Apart keeps a user message from joining the user message after
+	// it on the wire: the first reminder of a prompt's "@" mentions,
+	// which Claude Code 2.1.358 sends as a message of its own (live,
+	// parity runs oddcli/at-file, oddcli2/at-two, at-dir, at-file-tui).
+	Apart bool
 	// StopReason is set on completed assistant messages (see the Stop*
 	// constants); empty when the provider did not report one.
 	StopReason string

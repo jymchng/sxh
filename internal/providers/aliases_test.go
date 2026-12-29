@@ -90,3 +90,63 @@ func TestCatalogClaudeAliases(t *testing.T) {
 		t.Errorf("models %+v", ms)
 	}
 }
+
+// OWN-122: an Opus 4 or Opus 4.1 id runs as the latest Opus on an
+// anthropic provider (Claude Code 2.1.358, live, parity run
+// oddcli2/model-remap: the request names claude-opus-5-6), unless the
+// provider's list names the id or the switch keeps it. Another kind of
+// provider keeps every name.
+func TestCatalogLegacyRemap(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_DEFAULT_OPUS_MODEL", "SXH_ANTHROPIC_DEFAULT_OPUS_MODEL", EnvKeepLegacyModel} {
+		t.Setenv(k, "")
+	}
+	c := NewCatalog("claude",
+		ProviderSpec{Name: "claude", Type: "anthropic", DefaultModel: "claude-opus-5-6", ClaudeDefault: true},
+		ProviderSpec{Name: "listed", Type: "anthropic", DefaultModel: "claude-opus-5-6", Models: []ModelInfo{{ID: "claude-opus-4-1"}}},
+		ProviderSpec{Name: "gw", Type: "openai", DefaultModel: "gpt-6-luna"},
+	)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		prov, name, want string
+		known            bool
+	}{
+		{"claude", "claude-opus-4-1", "claude-opus-5-6", true},
+		{"claude", "claude-opus-4-1-20250805", "claude-opus-5-6", true},
+		{"claude", "claude-opus-4-0", "claude-opus-5-6", true},
+		{"claude", "claude-opus-4-20250514", "claude-opus-5-6", true},
+		{"claude", "claude-opus-4", "claude-opus-4", false},
+		{"claude", "claude-opus-4-5", "claude-opus-4-5", false},
+		{"listed", "claude-opus-4-1", "claude-opus-4-1", true},
+		{"gw", "claude-opus-4-1", "claude-opus-4-1", false},
+		// A Claude id in another case (oddcli/model-odd9).
+		{"claude", "CLAUDE-OPUS-5-6", "claude-opus-5-6", true},
+		{"claude", "Claude-Haiku-4-5", "claude-haiku-4-5", false},
+		{"claude", "My-Proxy", "My-Proxy", false},
+		{"gw", "CLAUDE-OPUS-5-6", "CLAUDE-OPUS-5-6", false},
+	} {
+		info, known, _ := c.Resolve(ctx, tc.prov, tc.name)
+		if info.ID != tc.want || known != tc.known {
+			t.Errorf("Resolve(%s, %q) = %q %v, want %q %v", tc.prov, tc.name, info.ID, known, tc.want, tc.known)
+		}
+	}
+	t.Setenv(EnvKeepLegacyModel, "1")
+	if info, known, _ := c.Resolve(ctx, "claude", "claude-opus-4-1"); info.ID != "claude-opus-4-1" || known {
+		t.Errorf("with the switch: %q %v", info.ID, known)
+	}
+}
+
+// OWN-122: claude-opus-4 and claude-sonnet-4, bare or dated, are the 4.0
+// models: a thinking budget, no adaptive thinking (Claude Code 2.1.358,
+// live, parity run oddcli2/model-opus4).
+func TestGuessCapabilitiesOfBareAndDatedFour(t *testing.T) {
+	for id, want := range map[string]string{
+		"claude-opus-4": ThinkingBudget, "claude-opus-4-20250514": ThinkingBudget, "claude-sonnet-4": ThinkingBudget,
+		"claude-sonnet-4-20250514": ThinkingBudget, "claude-opus-4-0": ThinkingBudget, "claude-opus-4-1-20250805": ThinkingBudget,
+		"claude-opus-4-6": ThinkingAdaptive, "claude-sonnet-4-6": ThinkingAdaptive, "claude-opus-5-6-20261001": ThinkingAdaptive,
+		"claude-3-5-haiku-20241022": ThinkingNone,
+	} {
+		if _, _, mode := GuessCapabilities("anthropic", id); mode != want {
+			t.Errorf("%s: %s, want %s", id, mode, want)
+		}
+	}
+}

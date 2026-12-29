@@ -1,0 +1,35 @@
+{
+  "name": "mcphang",
+  "description": "Print mode with a stdio MCP server that never answers initialize: the run waits out the server's start limit (30 s by default), marks it failed and answers (OWN-122).",
+  "prompt": "parity mcphang: go",
+  "modes": [
+    "text",
+    "json",
+    "stream-json"
+  ],
+  "timeout": 150,
+  "args": [
+    "--allowedTools",
+    "Bash",
+    "--mcp-config",
+    "{\"mcpServers\": {\"hang\": {\"command\": \"sleep\", \"args\": [\"600\"]}}}"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity mcphang"
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "answered"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

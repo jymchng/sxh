@@ -1,0 +1,6 @@
+  ctrl+r to rename          ctrl+t to pin to top
+  ctrl+f to find            alt+1-4 to open
+  alt+↑/↓ to jump groups    ctrl+x to remove
+  ctrl+s to switch views    esc to quit
+  ctrl+j to add a line      ? to close
+  @ to mention

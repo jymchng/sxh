@@ -349,3 +349,45 @@ func TestOrderedRouteHasItsOwnTimeout(t *testing.T) {
 		t.Fatalf("turn.submit is bounded by %s, a turn's start by %s", spec.Timeout, min)
 	}
 }
+
+// OWN-122: runtime.health, the client's liveness probe, is answered
+// while an ordered request of the connection's session still runs. On a
+// session's socket every request has the session's key, and the probe
+// waited behind turn.submit, which a print run holds until its MCP
+// servers have connected or failed: the client took the daemon for dead
+// after 6 s and `sxh -p` ended with "submit: sxh-daemon connection
+// lost".
+func TestHealthNotBehindTheSessionsSlowWrite(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan string, 1)
+	d := newTestDaemon(t)
+	spec := blockingRoute("test.slow_write", false, started, release)
+	d.Srv.specs[spec.Method] = spec
+	sock := filepath.Join(d.Dir, "scoped.sock")
+	ut := NewUnixTransport(d.Srv, sock)
+	ut.scope = "ses_scoped" // as a session's socket
+	if err := ut.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ut.Stop(context.Background()) })
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	r := bufio.NewReader(conn)
+	writeLines(t, conn, `{"jsonrpc":"2.0","id":1,"method":"test.slow_write","params":{"session_id":"ses_scoped","tag":"a"}}`)
+	select {
+	case <-started:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the session's write did not start")
+	}
+	writeLines(t, conn, `{"jsonrpc":"2.0","id":2,"method":"runtime.health","params":{}}`)
+	if id := readID(t, conn, r); id != 2 {
+		t.Fatalf("answer %d, want the probe's (2) while the session's write runs", id)
+	}
+	close(release)
+	if id := readID(t, conn, r); id != 1 {
+		t.Fatalf("answer %d, want 1", id)
+	}
+}

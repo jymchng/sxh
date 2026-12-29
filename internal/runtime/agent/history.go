@@ -274,16 +274,20 @@ func (m *historyMapper) addItem(it conversation.Item) {
 	joinNext := m.joinNext
 	m.joinNext = false
 	var content struct {
-		Text       string          `json:"text"`
-		CallID     string          `json:"call_id"`
-		Name       string          `json:"name"`
-		Arguments  json.RawMessage `json:"arguments"`
-		Output     json.RawMessage `json:"output"`
-		IsError    bool            `json:"is_error"`
-		ExitCode   *int            `json:"exit_code"`
-		TimedOut   bool            `json:"timed_out"`
-		TimeoutMs  int64           `json:"timeout_ms"`
-		ResponseID string          `json:"response_id"`
+		Text      string          `json:"text"`
+		CallID    string          `json:"call_id"`
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+		// CalledAs, CalledArguments: the call as the model made it,
+		// when it used an older name of the tool (toolCallItem).
+		CalledAs        string          `json:"called_as"`
+		CalledArguments json.RawMessage `json:"called_arguments"`
+		Output          json.RawMessage `json:"output"`
+		IsError         bool            `json:"is_error"`
+		ExitCode        *int            `json:"exit_code"`
+		TimedOut        bool            `json:"timed_out"`
+		TimeoutMs       int64           `json:"timeout_ms"`
+		ResponseID      string          `json:"response_id"`
 		// ThinkingReplay: the response's signed thinking blocks,
 		// on its first item (agent.thinkingContent).
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
@@ -489,7 +493,7 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			// prompt, a reminder followed by text ending in a newline.
 			if len(pre) > 0 && !joinNext {
 				if _, ok := pre[0].(providers.TextBlock); ok {
-					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
+					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1], Apart: true})
 					pre = pre[1:]
 				}
 			}
@@ -558,6 +562,12 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		m.openAssistant, m.openResp = true, it.ID
 	case conversation.ToolCall:
 		use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
+		if content.CalledAs != "" {
+			use.Name = content.CalledAs
+			if len(content.CalledArguments) > 0 {
+				use.Input = content.CalledArguments
+			}
+		}
 		last := len(m.out) - 1
 		sameResponse := m.openAssistant && last >= 0 && m.out[last].Role == providers.RoleAssistant &&
 			(content.ResponseID == "" || m.openResp == "" || content.ResponseID == m.openResp)

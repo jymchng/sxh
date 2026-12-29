@@ -46,3 +46,13 @@ compared cell by cell.
   colours (the verb swells); `q3`, `q4`: `prefersReducedMotion`;
   `st-<theme>`, `st6-<theme>`: 22 s of silence in the other themes at
   24-bit and at 256 colours.
+
+Third round (terminal, 2026-12-28), in `dark` and `light` at both depths
+only: `cmd-config-list` (`/config`, Down twice: the cursor in the list),
+`slash` (`/co` typed: the command menu) and `slash-2` (Down once more).
+In these runs the `Auto-update channel` value is the long `disabled (set
+by env: CLAUDE_CODE_DISABLE_NONESSENTIAL_T…`, and the name column of
+`/config` is 34 cells where the earlier `cmd-config` has 44. sxh was
+captured beside each and compared row by row: `/config`, `/status` (the
+selected tab), the command menu, AskUserQuestion and the detailed
+transcript have the same colours in all four.

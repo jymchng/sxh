@@ -1,0 +1,10 @@
+## wt-file-text
+These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  <scratch>/flagbad.json (cleanupPeriodDays): Expected number, but received string
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+## wt-inl-text
+These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  --settings (inline JSON) (cleanupPeriodDays): Expected number, but received string
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+## wt-file-json
+## wt-inl-json

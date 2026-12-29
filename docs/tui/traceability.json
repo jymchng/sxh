@@ -8010,5 +8010,71 @@
     "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, third round); OWN-122",
     "status": "done",
     "tests": "internal/tui/app: TestStatusSettingSourcesRowWithNone"
+  },
+  "CMD-135": {
+    "impl": "internal/tui/app/host.go (Auto mode server row)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatusAutoModeServerFollowsTheMode"
+  },
+  "CMD-136": {
+    "impl": "internal/tui/dialogs/config/config.go (rowLines), internal/tui/composer/slashview.go (highlight), internal/tui/dialogs/pane.go (InverseText, Frame.rule), internal/tui/app/tmode.go",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/dialogs/config: TestValuesAreSecondaryGrey; internal/tui/composer: TestSlashMenuMatchedLetters; internal/tui/dialogs: TestSelectedTabColours, TestQuestionRuleHasNoColour; internal/tui/app: TestDetailedTranscriptRuleIsDim"
+  },
+  "REND-33": {
+    "impl": "internal/tui/transcript/items.go (bgAtTurnEnd)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestSummaryAfterTwoWakeUps"
+  },
+  "HUB-41": {
+    "impl": "internal/tui/hub/hub.go (dispatchMode), internal/tui/app/view.go (composerRule)",
+    "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/hub: TestNewSessionTakesTheViewsMode; internal/tui/app: TestBackgroundSessionRuleNamesIt"
+  },
+  "HEAD-31": {
+    "impl": "internal/claudemodel/notices.go; cmd/sxh/headless_cc.go (unknownModelLine, warnUnknownModel, modelNotice); internal/providers/catalog.go (legacyRemap); internal/tui/app/cmd_model.go (modelNoticeRow); internal/tui/transcript/items.go (Header.ModelWarning)",
+    "notes": "Unknown, retired, soon retired and replaced Claude models are told from Claude Code's own list, on providers that speak the Anthropic API; a non-Claude model behind another kind of provider draws nothing (docs/cc-parity/knowledge/15-headless-and-sdk.md, \"Third round, requests\"); OWN-122",
+    "status": "done",
+    "tests": "internal/claudemodel: TestRecognized, TestRetirementNoticeAndRemap; cmd/sxh: TestUnknownModelLine, TestModelNotice; internal/providers: TestCatalogLegacyRemap, TestGuessCapabilitiesOfBareAndDatedFour; internal/tui/app: TestUnknownModelNeedsAListOrAnAnthropicProvider, TestModelNoticeRow; internal/tui/transcript: TestHeaderModelWarning"
+  },
+  "HEAD-32": {
+    "impl": "internal/ccprompt/models.go (ModelNotice); internal/application/notices.go (modelNotice, withSettingsDirs); internal/providers/anthropic/betas.go, anthropic.go (Apart); internal/runtime/agent/loop.go (replacesPrompt), history.go; cmd/sxh/launchflags.go; internal/application/budget_notice.go; internal/extensions/module/mcp_instructions.go (failedMCPServersNotice)",
+    "notes": "Request details as Claude Code 2.1.358: the model's name and id as told, betas of old models and narrow tool lists, an empty replacement prompt, the updates display for verbose json, the first mention reminder as its own message, the settings' directories, the failed MCP servers notice, the USD budget line for priced models; OWN-122",
+    "status": "done",
+    "tests": "internal/ccprompt: TestModelNotice; internal/providers/anthropic: TestBetasOfOldModelsAndNarrowToolLists, TestMentionReminderStaysApart; internal/runtime/agent: TestEmptyReplacementPromptIsTheIdentityAlone; cmd/sxh: TestThinkingDisplayOfVerboseJSON; internal/application: TestSettingsDirsInTheEnvironmentText, TestBudgetLine; internal/extensions/module: TestFailedMCPServersNotice"
+  },
+  "HEAD-33": {
+    "impl": "cmd/sxh/profile.go (settingsRuleLines, unknownToolLines, warnCLIRules, quietOutput, guardsSomething)",
+    "notes": "Rules of unknown tools in settings files are told under -p with text output; json output prints no such note, except for a --settings value that did not load and held sandbox settings or deny/ask rules (docs/differences-from-cc.md); OWN-122",
+    "status": "done",
+    "tests": "cmd/sxh: TestLaunchWarnings358, TestQuietSettingsUnlessTheyGuard"
+  },
+  "HEAD-34": {
+    "impl": "internal/providers/retrygroup.go; internal/providers/anthropic/anthropic.go; internal/runtime/agent/loop.go (callProvider)",
+    "notes": "CLAUDE_CODE_RETRY_GROUP_HEADER adds anthropic-retry-group-id, one UUID for a request and its retries; off by default, Anthropic API providers only; OWN-122",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestRetryGroupHeader"
+  },
+  "TOOL-136": {
+    "impl": "internal/tools/builtin/markchapter.go; internal/application/chapters.go; internal/tui/transcript/tool_more.go",
+    "notes": "MarkChapter behind CLAUDE_CODE_ENABLE_CHAPTERS, as Claude Code 2.1.358 (docs/cc-parity/knowledge/03-tools.md); OWN-122",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestMarkChapterTool"
+  },
+  "TOOL-137": {
+    "impl": "internal/application/tasklist.go (launchNamesTodoTool); internal/runtime/agent/loop.go (resolveAliases), history.go; cmd/sxh/headless_cc.go (toolUseAsCalled)",
+    "notes": "--allowedTools or --tools naming a todo tool opts into the task list tools; a call by an older tool name is kept as made; OWN-122",
+    "status": "done",
+    "tests": "internal/application: TestNamesTodoTool; internal/runtime/agent: TestCallByAnOlderNameGoesBackAsCalled; cmd/sxh: TestToolUseAsCalled"
+  },
+  "HEAD-35": {
+    "impl": "internal/server/dispatch.go (runtime.health waits for no request); internal/runtime/agent/loop.go (only_reads); cmd/sxh/headless_cc.go (readOnlyBash); cmd/sxh/profile.go (warnCLIRules); internal/mcp/redact.go (RedactURLs)",
+    "notes": "A print run outlasts an MCP server that never answers: the liveness probe is not held behind turn.submit on a session's socket. The client reads a Bash call's kind from the daemon (only_reads, feature tool_call_only_reads; ARCH-01). A --disallowedTools rule that is not applied is told in every output format. URL secrets are redacted in MCP server errors; OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   }
 }
