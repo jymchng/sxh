@@ -109,3 +109,56 @@ func TestLossyUTF8(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122, Claude Code 2.1.358 (live, parity runs oddedit, oddedit2):
+// an Edit of a file the session has not seen that only takes whole
+// lines off the file's end lists no lines; the result's data says the
+// file was unseen and which lines were listed, and a Write over a file
+// says whether the file ended in a newline.
+func TestUnseenEditDataAndEndOfFile(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_own122_unseen"})
+	call := func(name string, in map[string]any) tools.Result {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		res, err := regGet(reg, name).Execute(ctx, b)
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %q", name, err, res.Output)
+		}
+		return res
+	}
+	data := func(res tools.Result) map[string]any {
+		return res.Data
+	}
+	putFile(t, root, "notes.txt", []byte("al\npha line\nsecond line\nthird line\n"))
+	res := call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "third line\n", "new_string": ""})
+	if _, listed := data(res)["nearby"]; strings.Contains(res.Output, unseenEditHead) || data(res)["unseen"] != true || listed {
+		t.Errorf("lines taken off the end: %q %v", res.Output, data(res))
+	}
+	res = call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "second line", "new_string": ""})
+	if near, _ := data(res)["nearby"].(string); !strings.HasSuffix(res.Output, near) || !strings.HasPrefix(near, unseenEditHead) || data(res)["unseen"] != true {
+		t.Errorf("a part of a line taken out: %q %v", res.Output, data(res))
+	}
+	for _, c := range []struct {
+		content, old, repl string
+		want               bool
+	}{
+		{"a\nb\nc\n", "c\n", "", true},
+		{"a\nb\nc\n", "b\nc\n", "", true},
+		{"a\nb\nc\n", "a\nb\nc\n", "", false}, // nothing is left
+		{"a\nb\nc\n", "b\n", "", false},       // not the end
+		{"a\nbc\n", "c\n", "", false},         // not a whole line
+		{"a\nb\nc\n", "c\n", "C\n", false},
+	} {
+		if got := unseenEditAtEnd(c.content, c.old, c.repl); got != c.want {
+			t.Errorf("unseenEditAtEnd(%q, %q, %q) = %v", c.content, c.old, c.repl, got)
+		}
+	}
+	// A Write over a file.
+	putFile(t, root, "w.txt", []byte("secret\n"))
+	call("Read", map[string]any{"file_path": "w.txt"})
+	if d := data(call("Write", map[string]any{"file_path": "w.txt", "content": "x"})); d["old_newline"] != true || d["edit"] == nil {
+		t.Errorf("Write over a file: %v", d)
+	}
+}

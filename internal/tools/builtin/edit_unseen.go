@@ -120,3 +120,14 @@ func unseenEditLine(line string) string {
 	}
 	return fmt.Sprintf("%s\u2026 [+%d chars]", string(utf16.Decode(u[:unseenEditColumns])), len(u)-unseenEditColumns)
 }
+
+// unseenEditAtEnd reports an Edit that only takes whole lines off the
+// end of a file and leaves some: Claude Code 2.1.358 lists no lines
+// for it (live, parity run oddedit2: "third line\n" taken off a file
+// of four lines; nearbyLines is absent from the result).
+func unseenEditAtEnd(content, old, repl string) bool {
+	if repl != "" || !strings.HasSuffix(old, "\n") || !strings.HasSuffix(content, old) || len(content) == len(old) {
+		return false
+	}
+	return strings.Index(content, old) == len(content)-len(old) && content[len(content)-len(old)-1] == '\n'
+}

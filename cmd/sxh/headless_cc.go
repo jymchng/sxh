@@ -1928,6 +1928,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
 			}
+			if res, ok := result.(map[string]any); ok && call.name == "Write" && !strings.HasPrefix(out, "File created successfully") {
+				// A Write over a file (Claude Code 2.1.358, live, parity
+				// run oddedit): type "update", the file before and the
+				// patch.
+				res["type"] = "update"
+				ccEditPatch(res, it.Content)
+			}
 			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
 				var a *state.Subagent
 				if c.sess != nil {
@@ -3169,8 +3176,25 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 				NewLines []string `json:"new_lines"`
 			} `json:"hunks"`
 		} `json:"edit"`
+		// OldNewline: whether the file ended in a newline before (a
+		// Write; an Edit keeps the file's ending).
+		OldNewline *bool `json:"old_newline"`
+		// Unseen, Nearby: an Edit of a file the session had not seen,
+		// and the lines its result lists (absent: none are listed).
+		Unseen bool    `json:"unseen"`
+		Nearby *string `json:"nearby"`
 	}
-	if json.Unmarshal(content, &c) != nil || c.Edit == nil || len(c.Edit.Hunks) == 0 {
+	if json.Unmarshal(content, &c) != nil {
+		return
+	}
+	if c.Unseen {
+		// Claude Code 2.1.358 (live, parity runs oddedit, oddedit2).
+		res["contentNotInModelContext"] = true
+		if c.Nearby != nil {
+			res["nearbyLines"] = *c.Nearby
+		}
+	}
+	if c.Edit == nil || len(c.Edit.Hunks) == 0 {
 		return
 	}
 	path, _ := res["filePath"].(string)
@@ -3204,6 +3228,14 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		oldLines = append(oldLines[:at], append(append([]string(nil), h.OldLines...), oldLines[at+len(h.NewLines):]...)...)
 	}
 	original := strings.Join(oldLines, "\n")
+	trailingNow := trailing
+	if c.OldNewline != nil {
+		trailing = *c.OldNewline
+	}
+	// A last line with no newline is marked as diff does (Claude Code
+	// 2.1.358, live, parity run oddedit: a Write over "no newline").
+	const noNewlineMark = "\\ No newline at end of file"
+	oldEnded := trailing
 	if trailing && len(oldLines) > 0 {
 		original += "\n"
 	}
@@ -3252,11 +3284,17 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		}
 		cur.newEnd += o - cur.oldEnd
 		cur.oldEnd = o
-		for _, l := range h.OldLines {
+		for k, l := range h.OldLines {
 			lines = append(lines, "-"+l)
+			if !oldEnded && cur.oldEnd+k == len(oldLines)-1 {
+				lines = append(lines, noNewlineMark)
+			}
 		}
-		for _, l := range h.NewLines {
+		for k, l := range h.NewLines {
 			lines = append(lines, "+"+l)
+			if !trailingNow && cur.newEnd+k == len(newLines)-1 {
+				lines = append(lines, noNewlineMark)
+			}
 		}
 		cur.oldEnd += len(h.OldLines)
 		cur.newEnd += len(h.NewLines)
