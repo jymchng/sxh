@@ -1045,9 +1045,9 @@
   "run": "^mcphang[/.]",
   "field": "^stdout\\[system/init#1\\]\\.mcp_servers\\[hang\\]\\.status$",
   "cc": "^(pending|failed)$",
-  "sxh": "^failed$",
+  "sxh": "^(pending|failed)$",
   "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
-  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
+  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended: \"failed\", or \"pending\" when the pool is already trying the server again (a loaded machine). The request that follows is the same in both (the \"still connecting\" notice).",
   "location": "cmd/sxh/headless_cc.go ccInitServers"
  },
  {

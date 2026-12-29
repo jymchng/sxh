@@ -73,6 +73,27 @@ func TestStartTimedOutIsStillConnecting(t *testing.T) {
 	}
 }
 
+// OWN-122: a print run waits for a --mcp-config server's start once. A
+// server whose attempt failed, or that the pool tries again, is not
+// waited for a second time (mcphang/t60 on a loaded machine: tools.list
+// for the init line waited the start limit again and timed out).
+func TestHadItsWait(t *testing.T) {
+	for _, c := range []struct {
+		st   mcp.State
+		want bool
+	}{
+		{mcp.State{Status: mcp.StatusConnecting}, false}, // the first attempt
+		{mcp.State{Status: mcp.StatusConnected, Restarts: 2}, false},
+		{mcp.State{Status: mcp.StatusFailed, Error: "context deadline exceeded", NextRetry: time.Now().Add(time.Minute)}, true},
+		{mcp.State{Status: mcp.StatusConnecting, Restarts: 1, RetryOf: "context deadline exceeded"}, true},
+		{mcp.State{Status: mcp.StatusConnecting, Restarts: 1}, true},
+	} {
+		if got := hadItsWait(c.st); got != c.want {
+			t.Errorf("%+v: %v", c.st, got)
+		}
+	}
+}
+
 // OWN-122: the server that ran into the start limit is passed over in
 // the request that first sees it (it is told as still connecting there)
 // and is told as failed, with Claude Code's line, in the requests after

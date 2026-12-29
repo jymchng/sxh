@@ -1,0 +1,541 @@
+{
+ "name": "autocompact",
+ "description": "Automatic compaction in the middle of a print run, by the usage the stub reports: a compaction that keeps the last round, one that fails, one that fails at the blocking limit, one of the whole conversation, and a window raised for load.",
+ "prompt": "parity autocompact: go",
+ "modes": [
+  "stream-json"
+ ],
+ "timeout": 240,
+ "script": {
+  "rules": []
+ },
+ "variants": [
+  {
+   "name": "kept",
+   "prompt": "parity autocompact kept: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "s00-Bash",
+      "match": {
+       "prompt": "parity autocompact kept",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "seq 1 8000 > f.txt"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "s01-Read",
+      "match": {
+       "prompt": "parity autocompact kept",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Read",
+         "input": {
+          "file_path": "{{ws}}/f.txt"
+         }
+        }
+       ],
+       "input_tokens": 140000
+      }
+     },
+     {
+      "name": "s02-Bash",
+      "match": {
+       "prompt": "parity autocompact kept",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "final",
+      "match": {
+       "prompt": "parity autocompact kept",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "failed",
+   "prompt": "parity autocompact failed: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "s00-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo a"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s01-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s02-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo c"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s03-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 3,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo d"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s04-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 4,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo e"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s05-Bash",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "step": 5,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo f"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "final",
+      "match": {
+       "prompt": "parity autocompact failed",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "blocked",
+   "prompt": "parity autocompact blocked: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "s00-Bash",
+      "match": {
+       "prompt": "parity autocompact blocked",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "seq 1 8000 > f.txt"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "s01-Read",
+      "match": {
+       "prompt": "parity autocompact blocked",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Read",
+         "input": {
+          "file_path": "{{ws}}/f.txt"
+         }
+        }
+       ],
+       "input_tokens": 158000
+      }
+     },
+     {
+      "name": "s02-Bash",
+      "match": {
+       "prompt": "parity autocompact blocked",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "final",
+      "match": {
+       "prompt": "parity autocompact blocked",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "whole",
+   "prompt": "parity autocompact whole: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "s00-Bash",
+      "match": {
+       "prompt": "parity autocompact whole",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo a"
+         }
+        }
+       ],
+       "input_tokens": 190000
+      }
+     },
+     {
+      "name": "s01-Bash",
+      "match": {
+       "prompt": "parity autocompact whole",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "final",
+      "match": {
+       "prompt": "parity autocompact whole",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "raised",
+   "prompt": "parity autocompact raised: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-opus-5-6"
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "s00-Bash",
+      "match": {
+       "prompt": "parity autocompact raised",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo a"
+         }
+        }
+       ],
+       "input_tokens": 300000
+      }
+     },
+     {
+      "name": "s01-Bash",
+      "match": {
+       "prompt": "parity autocompact raised",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 400000
+      }
+     },
+     {
+      "name": "s02-Bash",
+      "match": {
+       "prompt": "parity autocompact raised",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo c"
+         }
+        }
+       ],
+       "input_tokens": 400000
+      }
+     },
+     {
+      "name": "final",
+      "match": {
+       "prompt": "parity autocompact raised",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -108,6 +108,27 @@ func (m *Module) connectAll(ctx context.Context, snap *snapshot) {
 	}
 }
 
+// hadItsWait reports whether a --mcp-config server has had a print
+// run's wait for its start: an attempt of its ended in a failure, and
+// the pool is trying it again or will.
+func hadItsWait(st mcp.State) bool {
+	return st.Status == mcp.StatusFailed || st.RetryOf != "" || st.Restarts > 0 && st.Status != mcp.StatusConnected
+}
+
+// onlyHadTheirWait reports whether every server of snap is a
+// --mcp-config server that has had its wait: nothing is waited for.
+func onlyHadTheirWait(m *Module, snap *snapshot) bool {
+	for _, e := range snap.servers {
+		if e.cfg.Scope != mcp.ScopeDynamic {
+			return false
+		}
+		if st, ok := m.pool.State(snap.key, e.cfg.Name); !ok || !hadItsWait(st) {
+			return false
+		}
+	}
+	return true
+}
+
 // connectForTurn starts the servers and waits for them as long as the
 // connection switches say: every one when connections block, else up to
 // MCP_CONNECT_TIMEOUT_MS; a print-mode session also waits for each of
@@ -134,8 +155,22 @@ func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, printMode b
 		// start now; the others get the bounded wait below.
 		rest, dynamic := *snap, *snap
 		rest.servers, dynamic.servers = nil, nil
+		held := false
 		for _, e := range snap.servers {
 			if e.cfg.Scope == mcp.ScopeDynamic {
+				if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && hadItsWait(st) {
+					// Its first attempt ended (it ran into the start
+					// limit, say) and the pool tries it again: it is
+					// started and not waited for a second time. Else
+					// every list a print run asks for while that attempt
+					// runs (tools.list for its init line) and every later
+					// turn waited the start limit again (parity run
+					// mcphang/t60 on a loaded machine: an init line with
+					// empty lists a minute late).
+					rest.servers = append(rest.servers, e)
+					held = true
+					continue
+				}
 				dynamic.servers = append(dynamic.servers, e)
 			} else {
 				rest.servers = append(rest.servers, e)
@@ -143,6 +178,9 @@ func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, printMode b
 		}
 		m.startServers(&rest)
 		m.connectAll(ctx, &dynamic)
+		if held && len(rest.servers) > 0 && onlyHadTheirWait(m, &rest) {
+			return
+		}
 		snap = &rest
 	}
 	for _, ch := range m.startServers(snap) {

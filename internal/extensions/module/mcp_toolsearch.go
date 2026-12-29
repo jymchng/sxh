@@ -259,11 +259,18 @@ func (m *Module) toolSearchOn(ctx context.Context, sessionID, model string) bool
 // when tool search is switched off (ENABLE_TOOL_SEARCH=false or the
 // setting): Claude Code 2.1.358's system/init does not list it then
 // (live, probes al2 and ca of round 7).
+//
+// With tool search on for the model, WaitForMcpServers is not listed
+// while a server is connecting, as it is not offered in the requests
+// (mcphang/t60: an init line written while the server was tried again).
 func (m *Module) filterListedSearch(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	if mode, _, _ := m.mcpConfigOf(ctx, info.SessionID).ToolSearchMode(); mode != "off" {
-		return defs
+	if mode, _, _ := m.mcpConfigOf(ctx, info.SessionID).ToolSearchMode(); mode == "off" {
+		return dropNamed(defs, ToolSearchName)
 	}
-	return dropNamed(defs, ToolSearchName)
+	if m.toolSearchOn(ctx, info.SessionID, info.Model) {
+		return dropNamed(defs, WaitForMcpServersName)
+	}
+	return defs
 }
 
 // toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
