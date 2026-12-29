@@ -177,6 +177,9 @@ func (t *sseTransport) send(ctx context.Context, msg []byte) error {
 	}
 	t.setHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
+	// Claude Code 2.1.358 (live, a localhost SSE server): the POST of a
+	// message accepts what a streamable HTTP one does.
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	resp, err := doWithin(t.client, req, cancel, t.forms)
 	if err != nil {
 		return err
