@@ -27,6 +27,8 @@ type sdkHost struct {
 	buf   strings.Builder
 	lines []map[string]any
 	seen  int
+	// fake is the daemon's model, when the test changes its script.
+	fake *fake.Fake
 	// answer, when set, answers the run's own control requests.
 	answer func(req map[string]any) (map[string]any, string)
 }

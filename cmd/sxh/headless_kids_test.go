@@ -11,7 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // kidScript is a parent that starts an agent, the agent's two calls
@@ -160,7 +164,7 @@ func kidSDK(t *testing.T) (h *sdkHost, done chan int, closeIn func()) {
 	kidFiles(t, ws)
 	d.Fake().SetScript(kidScript(ws, true, 300))
 	pr, pw := io.Pipe()
-	h = &sdkHost{t: t, in: pw}
+	h = &sdkHost{t: t, in: pw, fake: d.Fake()}
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
 		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true}
 	r.sdk = newSDKCtl(r, false, false, nil)
@@ -230,6 +234,34 @@ func TestSDKFollowsBackgroundAgent(t *testing.T) {
 		}
 		check(t, h)
 	})
+	// oddrefuse/sub-sdkset: a result lists the calls refused since its
+	// turn began. What the agent was refused between the two turns has
+	// its permission_denied line and is in neither result.
+	t.Run("a refusal between two turns", func(t *testing.T) {
+		user := filepath.Join(t.TempDir(), "settings.json")
+		if err := os.WriteFile(user, []byte(`{"permissions":{"denyInsteadOfPrompting":true}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(settings.EnvUserFile, user)
+		h, done, closeIn := kidSDK(t)
+		h.fake.SetScript(&fake.Script{Rules: append([]fake.Rule{{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "kid_1", Name: "Bash", Args: json.RawMessage(`{"command":"make deploy"}`)}}, FirstTokenDelayMS: 300},
+			{Text: []string{"child could not"}, FirstTokenDelayMS: 300},
+		}}}, kidScript("", true, 0).Rules...)})
+		h.send(foldUser("delegate", "u1", nil))
+		first := h.wait(result("parent done"))
+		h.wait(func(m map[string]any) bool { return m["subtype"] == "permission_denied" && m["tool_use_id"] == "kid_1" })
+		second := h.wait(result("lead saw it"))
+		closeIn()
+		if code := <-done; code != exitOK {
+			t.Fatalf("exit %d", code)
+		}
+		for _, m := range []map[string]any{first, second} {
+			if d, _ := m["permission_denials"].([]any); len(d) != 0 {
+				t.Errorf("result %q lists %v", m["result"], d)
+			}
+		}
+	})
 	t.Run("a second message while the agent works", func(t *testing.T) {
 		h, done, closeIn := kidSDK(t)
 		h.send(foldUser("delegate", "u1", nil))
@@ -254,4 +286,119 @@ func TestSDKFollowsBackgroundAgent(t *testing.T) {
 			t.Fatalf("results %q, want %q", got, want)
 		}
 	})
+}
+
+// A foreground agent (Claude Code 2.1.358, live, parity run oddbg/fg):
+// each task_progress comes before its call's line; the notification
+// names the agent's file and does not call its summary a report; the
+// Agent result's meta gives the parts of its text and toolsUsed is the
+// note's list; the agent's requests do not ask for thinking updates.
+func TestStreamJSONForegroundAgent(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	kidFiles(t, ws)
+	d.Fake().SetScript(kidScript(ws, false, 0))
+	ctx := context.Background()
+	// What sxh -p --output-format stream-json sets (launchflags.go): only
+	// a headless session runs an agent in the foreground.
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		t.Fatal(err)
+	}
+	if err := link.Call(ctx, "session.configure", map[string]any{"session_id": sid, "thinking_display": "updates", "entrypoint": "sdk-cli"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true,
+		cc: newCCOut(sid), waitBackground: true, denyPrompts: true, workspace: ws}
+	if code := r.run(ctx, "delegate", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d", code)
+	}
+	lines := ndjson(t, out.String())
+	const want = "task_started c:prompt task_progress c:tu c:tr task_progress c:tu c:tr task_updated task_notification"
+	if got := kidKinds(lines, agentLine); got != want {
+		t.Fatalf("agent lines %q, want %q", got, want)
+	}
+	var result bool
+	for _, m := range lines {
+		if m["subtype"] == "task_notification" {
+			if f, _ := m["output_file"].(string); !strings.HasSuffix(f, ".jsonl") {
+				t.Errorf("output_file %q", f)
+			}
+			if _, has := m["summary_is_report"]; has {
+				t.Errorf("summary_is_report on a foreground agent's notification")
+			}
+		}
+		res, _ := m["tool_use_result"].(map[string]any)
+		if m["parent_tool_use_id"] != nil || res == nil || res["status"] != "completed" {
+			continue
+		}
+		result = true
+		if got := fmt.Sprint(res["toolsUsed"]); got != "[Read]" {
+			t.Errorf("toolsUsed %s", got)
+		}
+		meta, _ := m["tool_result_meta"].([]any)
+		var kinds []string
+		if len(meta) == 1 {
+			parts, _ := meta[0].(map[string]any)["parts"].([]any)
+			for _, p := range parts {
+				kinds = append(kinds, fmt.Sprint(p.(map[string]any)["kind"]))
+			}
+		}
+		if got := strings.Join(kinds, " "); got != "note wording report other wording" {
+			t.Errorf("parts %q", got)
+		}
+	}
+	if !result {
+		t.Fatalf("no Agent result:\n%s", out.String())
+	}
+	kid := d.Fake().RequestsFor("child")
+	if len(kid) == 0 {
+		t.Fatal("no request of the agent")
+	}
+	for _, q := range kid {
+		if q.ThinkingDisplay != "" {
+			t.Errorf("the agent's request asks for thinking display %q", q.ThinkingDisplay)
+		}
+	}
+	if lead := d.Fake().RequestsFor("parent"); len(lead) == 0 || lead[0].ThinkingDisplay != "updates" {
+		t.Errorf("the lead's request does not ask for updates")
+	}
+}
+
+// The parts of an agent's result (same run: 84, 475, 15, 1 and 192 of
+// 767 characters).
+func TestCCAgentParts(t *testing.T) {
+	text := handback.Result{Tools: []string{"Bash", "Edit", "Read", "Write"}, Report: "Child report.", Framed: true,
+		Trailer: handback.Trailer("a11efd5155c4d22e5", "", "", handback.Usage{Tokens: 110, ToolUses: 9, DurationMs: 573}, true)}.Text()
+	b, _ := json.Marshal(ccAgentParts(text))
+	const want = `[{"kind":"note","length":84},{"kind":"wording","length":475},{"kind":"report","length":15},{"kind":"other","length":1},{"kind":"wording","length":192}]`
+	if string(b) != want || len(text) != 767 {
+		t.Errorf("parts %s of %d characters, want %s of 767", b, len(text), want)
+	}
+	if p := ccAgentParts("Async agent launched successfully."); p != nil {
+		t.Errorf("parts of a launch: %v", p)
+	}
+}
+
+// The usage of a finished agent's result has Claude Code 2.1.358's keys
+// (live, oddbg/fg), and toolsUsed is the list of the note.
+func TestCCAgentResultUsageAndTools(t *testing.T) {
+	res := map[string]any{"status": "completed"}
+	ccAgentResult(res, &state.Subagent{Usage: &state.TokenUsage{InputTokens: 100, OutputTokens: 10}})
+	b, _ := json.Marshal(res["usage"])
+	const want = `{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":0,"cache_read_input_tokens":0,` +
+		`"fallback_credit":null,"inference_geo":"","input_tokens":100,"iterations":[],"output_tokens":10,"output_tokens_details":{"thinking_tokens":0},` +
+		`"server_tool_use":{"web_fetch_requests":0,"web_search_requests":0},"service_tier":"standard","speed":"standard"}`
+	if string(b) != want {
+		t.Errorf("usage %s", b)
+	}
+	framed := map[string]any{"status": "completed", "harnessSectionHash": "x", "toolsUsedLine": handback.ToolsNote([]string{"Bash", "Read"})}
+	ccAgentTotals(framed, json.RawMessage(`{"tools_used":["Bash","Glob","Read","TodoWrite"]}`))
+	if got := fmt.Sprint(framed["toolsUsed"]); got != "[Bash Read]" {
+		t.Errorf("toolsUsed %s", got)
+	}
+	none := map[string]any{"status": "completed", "harnessSectionHash": "x"}
+	ccAgentTotals(none, json.RawMessage(`{"tools_used":["Glob"]}`))
+	if _, has := none["toolsUsed"]; has {
+		t.Errorf("toolsUsed without a note: %v", none["toolsUsed"])
+	}
 }

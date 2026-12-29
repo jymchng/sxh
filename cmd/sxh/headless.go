@@ -939,6 +939,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc.userUUID, r.cc.userUUIDs = "", nil
 		r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false
 	}
+	if r.cc != nil && r.followBG && !r.idle {
+		r.cc.subDenials = nil // as for the notification's turn, below
+	}
 	if r.cc != nil && !r.idle {
 		r.cc.lastInterrupted = false
 		r.cc.lastFailed = false
@@ -1287,6 +1290,15 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						// state (which may be ahead) shows it, so that
 						// its init follows the lines before it.
 						if next := s.Turn(id); next != nil {
+							// A result lists the calls refused since its
+							// turn began: what a background agent was
+							// refused between two turns is in neither
+							// result (Claude Code 2.1.358, live, parity
+							// run oddrefuse/sub-sdkset: four refusals
+							// before the first result, which lists
+							// them, one after it, and none in the
+							// notification's result).
+							r.cc.subDenials = nil
 							adopt(*next)
 							r.sdk.setTurn(id)
 							behind = e.Sequence <= snap.Cursor
