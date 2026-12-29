@@ -5,7 +5,7 @@
 import json, sys
 out = sys.argv[1]
 W = "{{ws}}"
-def scen(name, desc, calls, files=None, args=None, settings=None, modes=None):
+def scen(name, desc, calls, files=None, args=None, settings=None, modes=None, variants=None):
     prompt = "parity %s: go" % name
     rules = []
     # A call of three parts (tool, input, "wait") is a step added after
@@ -27,6 +27,7 @@ def scen(name, desc, calls, files=None, args=None, settings=None, modes=None):
          "args": args or ["--allowedTools", "Bash,Read,Edit,Write,Grep,Glob,NotebookEdit,WebFetch,WebSearch,Agent,Skill,TodoWrite"], "timeout": 240, "script": {"rules": rules}}
     if files: s["files"] = files
     if settings: s["settings"] = settings
+    if variants: s["variants"] = variants
     json.dump(s, open("%s/%s.json" % (out, name), "w"), indent=2); open("%s/%s.json" % (out, name), "a").write("\n")
 
 B = lambda c, **k: ("Bash", dict(command=c, **k))
@@ -243,4 +244,27 @@ scen("oddbg7", "Bash with background jobs: which commands and words the question
     B("unset A &"), B("set -e; sleep 0.1 &"), B("sleep 0.1 & trap '' INT"), B("sleep 0.1 & read -t 0 x"), B("sleep 0.1 & echo a | wc -l"),
     B("sleep 0.1 & echo \"$HOME\""), B("sleep 0.1 & echo '$!'"), B("sleep 0.1 & echo \\$!"), B("sleep 0.1 & exec true"), B("sleep 0.1 & source /dev/null"),
 ], files={"run.sh": "#!/bin/sh\necho hi\n"}, args=["--allowedTools", "Bash"])
+
+# Removals that cannot be checked and commands the shell cannot read to
+# their end (OWN-122). Every target is a name inside the run's own
+# workspace that does not exist: a command that ran by mistake removes
+# nothing.
+scen("oddguard", "Bash: rm whose target is a command substitution, commands that end inside $( ${ $(( or a quote, a backtick or a backslash, beside the ordinary removals that run. Variants: with an allow rule for Bash, without one, without one in acceptEdits, with one in dontAsk, with rules on the commands only.", [
+    # rm with a recursive option on a substitution: asks whatever the rules
+    B("rm -rf sub2 $(echo x)"), B("rm -rf `echo x`"), B("rm -r \"$(echo x)\""), B("command rm -rf $(echo x)"),
+    B("bash -c 'rm -rf $(echo x)'"), B("cd sub && rm -rf $(echo x)"), B("rm -rf ${X:-$(echo x)}"),
+    # ordinary removals
+    B("rm -rf build"), B("rm \"$f\""), B("rm $(echo x)"), B("rm -f $(echo x)"), B("rm -rf \"sub2/$(echo x)\""),
+    B("rmdir $(echo x)"), B("find . -name '*.nosuch' -delete"),
+    # the line ends inside a substitution
+    B("echo $(date"), B("echo ${X"), B("echo $((1+"), B("rm -rf sub $(date"), B("echo ok; rm -rf sub \"$(date"),
+    # the line ends inside a quote or a backtick, or with a backslash
+    B("echo \"unterminated"), B("echo `date"), B("echo hi \\"), B("cat notes.txt \\"), B("echo hi \\\\"), B("echo 'x"),
+], files={"notes.txt": "alpha\n", "sub/inner.txt": "x\n"}, args=["--allowedTools", "Bash,Read"], variants=[
+    {"name": "allowed"},
+    {"name": "norule", "args": ["--allowedTools", "Read"]},
+    {"name": "accept-norule", "args": ["--allowedTools", "Read", "--permission-mode", "acceptEdits"]},
+    {"name": "dontask", "args": ["--allowedTools", "Bash,Read", "--permission-mode", "dontAsk"]},
+    {"name": "prefix", "args": ["--allowedTools", "Bash(rm:*),Bash(echo:*),Bash(cat:*),Read"]},
+])
 
