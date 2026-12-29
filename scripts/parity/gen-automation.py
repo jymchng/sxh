@@ -363,8 +363,19 @@ scenario("auto-tasklist", "Task tools: inputs, answers and errors", "ztl go", se
 def Mo(**k): return ("Monitor", k)
 scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors", "zmo go", seq("zmo go", [
     LOAD("Monitor", "ScheduleWakeup", "TaskStop"),
-    Mo(command="echo one; sleep 1; echo two", description="two lines", timeout_ms=20000),
-    WAIT(3),
+    # A command that prints stays alive for 3 s after its last line, and
+    # the wait after it is 6 s. Both programs gather a monitor's lines
+    # for 200 ms; lines still waiting when the command ends go out with
+    # the end notice, and lines whose window closed first are an event of
+    # their own. A command that ended right after printing left that to
+    # the load of the machine (TestTold failed twice in six runs at load
+    # 37: the event and the end notice came apart). The notice of lines
+    # that wait at the end is tested in internal/procs.
+    # Both lines in one window: a second batch while the first event
+    # still waits is an event of its own in Claude Code and joins what
+    # waits in sxh (knowledge 06, "Monitor events while one waits").
+    Mo(command="echo one; echo two; sleep 3", description="two lines", timeout_ms=20000),
+    WAIT(6),
     Mo(command="echo x"),
     Mo(description="no command", timeout_ms=5000),
     Mo(command="echo x", description="short", timeout_ms=10),
@@ -374,15 +385,14 @@ scenario("auto-monitor", "Monitor and ScheduleWakeup: inputs, events and errors"
     Mo(command="sleep 30", description="times out", timeout_ms=1000),
     WAIT(3),
     # One write of 400 lines: a shell loop of 400 echo calls took up to
-    # 210 ms on the loaded test machine, past the 200 ms window in which
-    # both programs gather lines into one event, and the burst then came
-    # as two events (the scenario failed once under TestTold).
-    Mo(command="seq -f 'line %g' 1 400", description="many lines", timeout_ms=10000),
-    WAIT(3),
-    Mo(command="head -c 30000 /dev/zero | tr '\\0' a; echo", description="one long line", timeout_ms=10000),
-    WAIT(3),
-    Mo(command="echo err >&2; echo out", description="stderr", timeout_ms=10000, persistent=True),
-    WAIT(2),
+    # 210 ms on the loaded test machine, past the 200 ms window, and the
+    # burst then came as two events.
+    Mo(command="seq -f 'line %g' 1 400; sleep 3", description="many lines", timeout_ms=10000),
+    WAIT(6),
+    Mo(command="head -c 30000 /dev/zero | tr '\\0' a; echo; sleep 3", description="one long line", timeout_ms=10000),
+    WAIT(6),
+    Mo(command="echo err >&2; echo out; sleep 3", description="stderr", timeout_ms=10000, persistent=True),
+    WAIT(6),
     ("ScheduleWakeup", {}),
     ("ScheduleWakeup", {"delaySeconds": 5, "reason": "soon", "prompt": "zmo again"}),
     ("ScheduleWakeup", {"delaySeconds": 99999, "reason": "late", "prompt": "zmo again"}),

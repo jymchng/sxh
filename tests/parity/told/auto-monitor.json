@@ -44,7 +44,7 @@
        "type": "tool_use",
        "name": "Monitor",
        "input": {
-        "command": "echo one; sleep 1; echo two",
+        "command": "echo one; echo two; sleep 3",
         "description": "two lines",
         "timeout_ms": 20000
        }
@@ -65,7 +65,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 3",
+        "command": "sleep 6",
         "description": "wait"
        }
       }
@@ -251,7 +251,7 @@
        "type": "tool_use",
        "name": "Monitor",
        "input": {
-        "command": "seq -f 'line %g' 1 400",
+        "command": "seq -f 'line %g' 1 400; sleep 3",
         "description": "many lines",
         "timeout_ms": 10000
        }
@@ -272,7 +272,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 3",
+        "command": "sleep 6",
         "description": "wait"
        }
       }
@@ -292,7 +292,7 @@
        "type": "tool_use",
        "name": "Monitor",
        "input": {
-        "command": "head -c 30000 /dev/zero | tr '\\0' a; echo",
+        "command": "head -c 30000 /dev/zero | tr '\\0' a; echo; sleep 3",
         "description": "one long line",
         "timeout_ms": 10000
        }
@@ -313,7 +313,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 3",
+        "command": "sleep 6",
         "description": "wait"
        }
       }
@@ -333,7 +333,7 @@
        "type": "tool_use",
        "name": "Monitor",
        "input": {
-        "command": "echo err >&2; echo out",
+        "command": "echo err >&2; echo out; sleep 3",
         "description": "stderr",
         "timeout_ms": 10000,
         "persistent": true
@@ -355,7 +355,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 2",
+        "command": "sleep 6",
         "description": "wait"
        }
       }

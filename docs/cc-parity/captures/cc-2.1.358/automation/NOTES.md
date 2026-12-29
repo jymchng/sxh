@@ -27,6 +27,8 @@ How the order after a compaction was read: each run's transcript (`<home>/.claud
 
 After the change, `go test ./tests/parity -run 'TestTold/(auto-monitor|auto-prompt-rules)' -count=3` passed at load 30.
 
+`auto-monitor` then differed twice more in six runs of all `TestTold/auto-` scenarios at load 37, for a second reason: its commands ended right after printing, so whether the lines went out with the end notice or as an event before it was a race of the 200 ms window with the end of the process (knowledge 06, "Monitor events while one waits"). The commands now stay alive for 3 s after their last line and the waits are 6 s.
+
 ### Terminal probes (2026-12-29)
 
 `auto-tui` (rows, `/tasks`, `/workflows`), `auto-tui-goal` (`/goal`, `/loop`), `auto-tui-cron`, `-cron1`, `-cron2`, `-cron3` (jobs with an empty prompt, one and several in a minute), `auto-tui-interrupt` (Escape, an agent stopped from `/tasks`) and the print probe `auto-cron-more` (how a schedule is worded, the tasks named after a new one-shot task) are in `scripts/parity/gen-automation.py` and are made only when named. The terminal ones run both programs in tmux at 120 columns with `--permission-mode acceptEdits`, allow rules for Bash, Agent, Workflow and the cron tools, auto mode disabled and `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK=1`; why each is needed is in knowledge 06, "In the terminal". No screen is kept here: they show the test machine's paths; the texts that matter are quoted in the knowledge file.
