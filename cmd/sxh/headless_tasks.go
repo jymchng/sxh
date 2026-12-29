@@ -391,7 +391,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			return
 		}
 		ts.started[id] = true
-		r.ccLiveTasks(s, e) // first, as for an agent (captured)
+		r.fgEnd(proc.CallID, false, true) // it goes on in the background
+		r.ccLiveTasks(s, e)               // first, as for an agent (captured)
 		r.emit(r.taskMsg("task_started", id, e, map[string]any{"tool_use_id": proc.CallID,
 			"description": firstOf(proc.Name, proc.Command), "is_backgrounded": true, "task_type": "local_bash"}))
 	case "process.exited":

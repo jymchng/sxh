@@ -1020,12 +1020,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// result is out (PERF-BOOT-01; Claude Code 2.1.346 `claude -p` exits
 	// right after the answer when nothing was started in the background).
 	bgStarted := false
+	var fgDue chan string // nil without stream-json's lines: never ready
+	if r.cc != nil && r.cc.fg != nil {
+		fgDue = r.cc.fg.due
+	}
 	for {
 		select {
 		case <-wait.tick:
 			if wait.over(s, done) {
 				return wait.end(r, s)
 			}
+		case callID := <-fgDue:
+			r.fgDue(callID) // a command that runs in the foreground for long
 		case sig := <-sigs:
 			if wait.active {
 				// Nothing of the run is running in the foreground.

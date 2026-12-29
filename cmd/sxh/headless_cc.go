@@ -84,6 +84,8 @@ type ccOut struct {
 	// outputFiles: the output file of a background task by the call that
 	// started it (its task_notification output_file).
 	outputFiles map[string]string
+	// fg: the Bash calls that run in the foreground (headless_fgtask.go).
+	fg *fgTasks
 	// promptTool: how the --permission-prompt-tool answered a call
 	// ("allow", "deny", or "invalid" for an answer it could not read).
 	promptTool map[string]string
@@ -485,7 +487,7 @@ func uncheckedError(denials []ccDenial) string {
 
 func newCCOut(sid string) *ccOut {
 	return &ccOut{sid: sid, calls: map[string]ccCall{}, denied: map[string]bool{}, written: map[string]bool{},
-		pendingDenied: map[string]ccPendingDenial{}, outputFiles: map[string]string{}, promptTool: map[string]string{}}
+		pendingDenied: map[string]ccPendingDenial{}, outputFiles: map[string]string{}, promptTool: map[string]string{}, fg: newFgTasks()}
 }
 
 // ccUUID derives a stable UUID from an sxh id (item, event or turn id):
@@ -1212,7 +1214,16 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Tool   string `json:"tool"`
 			CallID string `json:"call_id"`
 		}
-		if e.Decode(&p) != nil || p.Phase != "hook_deferred" || turnID != "" && p.TurnID != turnID {
+		if e.Decode(&p) != nil || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		if p.Phase == "tool_call" && p.Tool == "Bash" && r.format == formatStreamJSON {
+			// The command begins to run: a long one gets its task lines
+			// (headless_fgtask.go).
+			r.fgBegin(p.CallID, c.calls[p.CallID].input)
+			return
+		}
+		if p.Phase != "hook_deferred" {
 			return
 		}
 		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
@@ -1903,6 +1914,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
 		if parent == nil {
+			r.fgEnd(id, isErr, false)
 			r.ccFlushDenied(id, out)
 			c.toolResults++
 		}
