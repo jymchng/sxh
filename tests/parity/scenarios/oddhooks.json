@@ -1043,6 +1043,26 @@
       }
     },
     {
+      "name": "setup-sys",
+      "settings": {
+        "hooks": {
+          "Setup": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"systemMessage\": \"setup sys\"}'"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "args": [
+        "--init"
+      ]
+    },
+    {
       "name": "start-matcher",
       "settings": {
         "hooks": {

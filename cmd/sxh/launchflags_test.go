@@ -203,7 +203,7 @@ func TestPrintLimits(t *testing.T) {
 	requesting := func(turn string) state.Event {
 		return state.Event{Envelope: events.Envelope{Type: "model.requesting", Payload: []byte(`{"turn_id":"` + turn + `","iteration":2}`)}}
 	}
-	r = headlessRun{maxTurns: 1.5, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
+	r = headlessRun{maxTurns: 2.5, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
 	calls = 0
 	if sub, _, _ := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped at the first request")
@@ -217,8 +217,16 @@ func TestPrintLimits(t *testing.T) {
 	if sub, _, _ := r.limitHit(ctx, requesting("other"), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("another turn's request counted")
 	}
-	if sub, msg, reason := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (1.5)" || reason != "Reached maximum number of turns (1.5)" {
+	if sub, msg, reason := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (2.5)" || reason != "Reached maximum number of turns (2.5)" {
 		t.Fatalf("max turns at the next request: %q %q %q", sub, msg, reason)
+	}
+	// Claude Code stops the request whose number is above the limit:
+	// with 1.5 the second one (parity run oddcli/max-turns-float).
+	r = headlessRun{maxTurns: 1.5, link: link, caps: r.caps}
+	calls = 0
+	r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil)
+	if _, msg, _ := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); msg != "Error: Reached max turns (1.5)" {
+		t.Fatalf("max turns 1.5 at the second request: %q", msg)
 	}
 	// A daemon that applies the limit itself (turn_max_turns): the run
 	// does not stop the turn at the next request, which could outrun the

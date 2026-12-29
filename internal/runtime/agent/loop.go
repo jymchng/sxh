@@ -122,10 +122,11 @@ type TurnRequest struct {
 	// none runs its prompt again, as Claude Code resubmits it.
 	ResumePrompt string
 	// RunLimit, when not 0, is print mode's --max-turns as it was given
-	// (1.5 and -1 are taken): once that many responses came (at least
-	// one), their tool calls ran and their results are recorded, the
-	// turn ends with ErrRunLimit in place of its next model request
-	// (Claude Code 2.1.358: no request follows the last allowed one).
+	// (1.5 and -1 are taken): a model request whose number in the turn
+	// (2 or more) is above it is not made. The calls of the response
+	// before ran and their results are recorded, and the turn ends with
+	// ErrRunLimit (Claude Code 2.1.358: no request follows the last
+	// allowed one; with 1.5 or -1 the first response is the last).
 	RunLimit float64
 }
 
@@ -303,7 +304,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
 			return fail(fmt.Errorf("%w %d reached", ErrIterationLimit, l.cfg.MaxIterations))
 		}
-		if tr.RunLimit != 0 && iteration > 1 && float64(iteration-1) >= tr.RunLimit {
+		if tr.RunLimit != 0 && iteration > 1 && float64(iteration) > tr.RunLimit {
 			iteration--
 			return "", ErrRunLimit
 		}

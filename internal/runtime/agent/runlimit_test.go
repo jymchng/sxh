@@ -21,7 +21,7 @@ func TestLoopRunLimit(t *testing.T) {
 	for _, tc := range []struct {
 		limit    float64
 		requests int
-	}{{1, 1}, {1.5, 2}, {2, 2}, {-1, 1}, {0, 4}, {9, 4}} {
+	}{{1, 1}, {1.5, 1}, {2, 2}, {2.5, 2}, {-1, 1}, {0, 4}, {9, 4}} {
 		t.Run(fmt.Sprint(tc.limit), func(t *testing.T) {
 			var steps []fake.Step
 			for i := 0; i < 3; i++ {

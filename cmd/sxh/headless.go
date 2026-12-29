@@ -709,7 +709,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		}
 		return "", "", ""
 	}
-	if _, own := requestingOf(e, turnID); own && !daemonLimit && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
+	if _, own := requestingOf(e, turnID); own && !daemonLimit && r.maxTurns != 0 && *calls > 0 && float64(*calls+1) > r.maxTurns {
 		// The request after the last allowed one: its tool calls ran
 		// and their results are written.
 		return r.maxTurnsHit()
@@ -741,7 +741,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 	// Code 2.1.358 (live, parity run oddcli/max-turns-1) writes the
 	// calls and their results first: with a daemon that announces its
 	// model requests the run stops at the next one (above).
-	if r.maxTurns != 0 && !daemonLimit && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
+	if r.maxTurns != 0 && !daemonLimit && float64(*calls+1) > r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
 		return r.maxTurnsHit()
 	}
 	return "", "", ""
