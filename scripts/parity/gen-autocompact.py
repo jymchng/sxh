@@ -37,7 +37,8 @@ V = [
     ("failed", SONNET, [bash("echo %s" % c, 168000) for c in "abcdef"], False),
     ("blocked", SONNET, [bash("seq 1 8000 > f.txt", 100), read("f.txt", 158000), bash("echo b", 100)], False),
     ("whole", SONNET, [bash("echo a", 190000), bash("echo b", 100)], True),
-    ("raised", OPUS, [bash("echo a", 300000), bash("echo b", 400000), bash("echo c", 400000)], True),
+    # 300011: the raised window is then in the middle of what is written as 632.3k.
+    ("raised", OPUS, [bash("echo a", 300011), bash("echo b", 400000), bash("echo c", 400000)], True),
 ]
 scenario = {
     "name": "autocompact",
