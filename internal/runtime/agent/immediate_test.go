@@ -86,3 +86,30 @@ func TestImmediateResultsComeBeforeTheNextCall(t *testing.T) {
 		})
 	}
 }
+
+// OWN-122: usage.recorded tells how many tool call items of the
+// response follow (feature usage_tool_calls), so that a client writing
+// the response as it streams knows its last block. Not for a response
+// cut at the output limit (its calls are not kept) nor a dropped one.
+func TestUsagePayloadToolCalls(t *testing.T) {
+	call := providers.ToolUseBlock{CallID: "c", Name: "Read"}
+	res := func(stop string, blocks ...providers.ContentBlock) *ModelResult {
+		return &ModelResult{Usage: &providers.Usage{InputTokens: 1}, StopReason: stop, Message: providers.Message{Role: providers.RoleAssistant, Blocks: blocks}}
+	}
+	cs := &CallState{Request: &providers.Request{Model: "m"}}
+	for _, tc := range []struct {
+		name    string
+		res     *ModelResult
+		dropped bool
+		want    any
+	}{
+		{"two calls", res(providers.StopToolUse, providers.TextBlock{Text: "a"}, call, call), false, 2},
+		{"text only", res(providers.StopEndTurn, providers.TextBlock{Text: "a"}), false, nil},
+		{"cut at the limit", res(providers.StopMaxTokens, call), false, nil},
+		{"dropped", res(providers.StopToolUse, call), true, nil},
+	} {
+		if got := usagePayload(TurnRequest{TurnID: "t"}, cs, 1, tc.res, tc.dropped)["tool_calls"]; got != tc.want {
+			t.Errorf("%s: tool_calls %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

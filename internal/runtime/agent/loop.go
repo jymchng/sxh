@@ -1141,6 +1141,12 @@ func usagePayload(tr TurnRequest, cs *CallState, iteration int, res *ModelResult
 	}
 	if dropped {
 		payload["dropped"] = true
+	} else if n := len(res.Message.ToolUses()); n > 0 && res.StopReason != providers.StopMaxTokens {
+		// The tool calls whose items follow (feature usage_tool_calls):
+		// a client that writes the response as it streams knows when
+		// its last block is out. None for a response cut at the output
+		// limit: its calls are not kept.
+		payload["tool_calls"] = n
 	}
 	return payload
 }

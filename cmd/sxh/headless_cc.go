@@ -1035,10 +1035,15 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			CacheWrite int64  `json:"cache_write_tokens"`
 			StopReason string `json:"stop_reason"`
 			Model      string `json:"model"`
+			ToolCalls  int    `json:"tool_calls"`
+			Dropped    bool   `json:"dropped"`
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
 			if c.firstUsage == nil {
 				c.firstUsage = &[2]int64{p.Input + p.CacheRead + p.CacheWrite, p.CacheRead}
+			}
+			if r.partial && !p.Dropped {
+				c.stream.calls = p.ToolCalls // their blocks follow (ccStreamCall)
 			}
 			r.ccStreamStop(e, p.StopReason, p.Output)
 			c.lastUsage = map[string]any{"input_tokens": p.Input, "output_tokens": p.Output,
@@ -1917,8 +1922,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			c.mainCalls = append(c.mainCalls, id)
 		}
 		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
-		r.emit(assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)))
+		block := toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)
+		streamed := parent == nil && r.ccStreamCall(it.ID, resp.ResponseID, block)
+		r.emit(assistant(resp.ResponseID, block))
 		if parent == nil {
+			if streamed {
+				r.ccStreamCallEnd(it.ID)
+			}
 			r.ccStreamFlush(false)
 		}
 	case state.ItemToolResult:
@@ -3159,6 +3169,11 @@ type ccStream struct {
 	stopReason any
 	output     int64
 	at         state.Event
+	// calls: the tool calls of the response whose items have not come
+	// yet (usage.recorded tool_calls). Their blocks are written with
+	// their items (ccStreamCall); message_delta and message_stop wait
+	// for the last one.
+	calls int
 }
 
 func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[string]any) {
@@ -3170,6 +3185,80 @@ func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[
 		msg[k] = v
 	}
 	r.emit(msg)
+}
+
+// ccStreamBegin opens the streamed message of a response: message_start
+// with the provider's message id and usage (id is used without them).
+func (r headlessRun) ccStreamBegin(e state.Event, id string) {
+	c := r.cc
+	st := &c.stream
+	{ // (one block: the message's own values)
+		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+		// The provider's message id and message_start usage, as Claude
+		// Code writes them (api_message_id, begun_message_ids).
+		if ns := c.nextStart; ns != nil {
+			if ns.id != "" {
+				id = ns.id
+			}
+			for k, v := range ns.usage {
+				usage[k] = v
+			}
+			c.nextStart = nil
+		}
+		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}, calls: st.calls,
+			stopped: st.stopped, stopReason: st.stopReason, output: st.output, at: st.at}
+		c.noteBegun(id)
+		ttft := int64(0)
+		if !c.turnStart.IsZero() {
+			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
+		}
+		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
+			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
+			"usage": usage}},
+			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
+	}
+}
+
+// ccStreamCall writes the stream events of a tool call's block before
+// its assistant message: message_start when the response streamed
+// nothing before (a response that is only calls), content_block_start
+// with the call's id and name and an empty input, and one
+// content_block_delta with the whole input as an input_json_delta.
+// Claude Code 2.1.358 (live, parity runs sdk/foldint and sdk/requeue):
+// message_start, content_block_start, content_block_delta, the
+// assistant message, content_block_stop, message_delta, message_stop.
+// It reports whether the block was written: only for a response whose
+// usage.recorded told its calls (feature usage_tool_calls).
+func (r headlessRun) ccStreamCall(itemID, responseID string, block map[string]any) bool {
+	c := r.cc
+	st := &c.stream
+	if !r.partial || st.calls <= 0 {
+		return false
+	}
+	e := st.at
+	if !st.started {
+		r.ccStreamBegin(e, firstOf(responseID, itemID))
+	}
+	if st.block != "" {
+		st.pending[st.block] = st.index
+		st.block = ""
+		r.ccStreamFlush(false)
+	}
+	st.index++
+	input, _ := json.Marshal(block["input"])
+	r.streamEvent(e, map[string]any{"type": "content_block_start", "index": st.index,
+		"content_block": map[string]any{"type": "tool_use", "id": block["id"], "name": block["name"], "input": map[string]any{}}}, nil)
+	r.streamEvent(e, map[string]any{"type": "content_block_delta", "index": st.index,
+		"delta": map[string]any{"type": "input_json_delta", "partial_json": string(input)}}, nil)
+	return true
+}
+
+// ccStreamCallEnd closes a tool call's block once its assistant message
+// is written; the last one lets the message end (ccStreamFlush).
+func (r headlessRun) ccStreamCallEnd(itemID string) {
+	st := &r.cc.stream
+	st.pending[itemID] = st.index
+	st.calls--
 }
 
 // ccStreamDelta writes Claude Code's stream events for one streamed
@@ -3194,28 +3283,8 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 				id = resp.ResponseID
 			}
 		}
-		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
-		// The provider's message id and message_start usage, as Claude
-		// Code writes them (api_message_id, begun_message_ids).
-		if ns := c.nextStart; ns != nil {
-			if ns.id != "" {
-				id = ns.id
-			}
-			for k, v := range ns.usage {
-				usage[k] = v
-			}
-			c.nextStart = nil
-		}
-		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
-		c.noteBegun(id)
-		ttft := int64(0)
-		if !c.turnStart.IsZero() {
-			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
-		}
-		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
-			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-			"usage": usage}},
-			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
+		*st = ccStream{} // nothing of a response whose calls never came
+		r.ccStreamBegin(e, id)
 	}
 	thinking := false
 	if it := s.Item(itemID); it != nil && it.Type == state.ItemReasoning {
@@ -3247,7 +3316,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 // tokens, message_stop.
 func (r headlessRun) ccStreamStop(e state.Event, stopReason string, output int64) {
 	c := r.cc
-	if !r.partial || !c.stream.started {
+	if !r.partial || !c.stream.started && c.stream.calls <= 0 {
 		return
 	}
 	st := &c.stream
@@ -3294,7 +3363,7 @@ func (r headlessRun) ccStreamFlush(force bool) {
 		r.streamEvent(st.at, map[string]any{"type": "content_block_stop", "index": st.pending[id]}, nil)
 		delete(st.pending, id)
 	}
-	if !st.stopped || len(st.pending) > 0 {
+	if !st.stopped || len(st.pending) > 0 || st.calls > 0 && !force {
 		return
 	}
 	r.streamEvent(st.at, map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": st.stopReason, "stop_sequence": nil},

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"io"
 	"strings"
 	"testing"
@@ -118,5 +120,94 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	begin("c6", `{"command":"sleep 60"}`)
 	if r.fgMoved("c6", "prc_6") || len(r.cc.fg.byCall) != 0 {
 		t.Error("a command moved to the background before its task was written")
+	}
+}
+
+// OWN-122 (a-sdk-stream-sequence-sdk, sdk/foldint and sdk/requeue):
+// --include-partial-messages writes the stream events of a tool call's
+// block. Claude Code 2.1.358: message_start, content_block_start (the
+// call with an empty input), content_block_delta (the whole input as
+// an input_json_delta), the assistant message, content_block_stop,
+// and after the last call of the response message_delta and
+// message_stop.
+func TestStreamJSONPartialToolCalls(t *testing.T) {
+	link := daemonlink.NewFake()
+	call := func(item, id, input string) state.Event {
+		e := link.Event("message.created", map[string]any{"item_id": item, "turn_id": "turn-1", "type": state.ItemToolCall})
+		e.Item = &state.Item{ID: item, SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall,
+			Content: []byte(`{"call_id":"` + id + `","name":"Bash","arguments":` + input + `,"response_id":"it-r"}`)}
+		return e
+	}
+	text := link.Event("message.created", map[string]any{"item_id": "it-t", "turn_id": "turn-1", "type": state.ItemAssistant})
+	text.Item = &state.Item{ID: "it-t", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"hi","message_id":"msg_9"}`)}
+	started := link.Event("message.started", map[string]any{"turn_id": "turn-1", "item_id": "it-r", "message_id": "msg_9",
+		"usage": map[string]any{"input_tokens": 100, "output_tokens": 1}})
+	for _, tc := range []struct {
+		name   string
+		events []state.Event
+		want   string
+	}{
+		{"a response that is one call", []state.Event{started,
+			link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 10, "stop_reason": "tool_use", "tool_calls": 1}),
+			call("it-1", "c1", `{"command":"sleep 3"}`)},
+			"message_start content_block_start:tool_use:0 content_block_delta:input_json_delta:0 assistant content_block_stop:0 message_delta message_stop"},
+		{"text and two calls", []state.Event{started,
+			link.Event("message.delta", map[string]any{"item_id": "it-t", "turn_id": "turn-1", "delta": "hi"}),
+			link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 10, "stop_reason": "tool_use", "tool_calls": 2}),
+			text, call("it-1", "c1", `{"command":"a"}`), call("it-2", "c2", `{"command":"b"}`)},
+			"message_start content_block_start:text:0 content_block_delta:text_delta:0 assistant content_block_stop:0 " +
+				"content_block_start:tool_use:1 content_block_delta:input_json_delta:1 assistant content_block_stop:1 " +
+				"content_block_start:tool_use:2 content_block_delta:input_json_delta:2 assistant content_block_stop:2 message_delta message_stop"},
+		{"a daemon that does not tell the calls", []state.Event{started,
+			link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 10, "stop_reason": "tool_use"}),
+			call("it-1", "c1", `{"command":"a"}`)}, "assistant"},
+	} {
+		s := state.New()
+		var out bytes.Buffer
+		r := headlessRun{sid: "ses-1", out: &out, errw: io.Discard, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true}
+		r.cc.initDone = true
+		for _, e := range tc.events {
+			s.Apply(e)
+			r.ccEvent(s, e, "turn-1")
+		}
+		var got []string
+		for _, m := range ndjson(t, out.String()) {
+			ev, ok := m["event"].(map[string]any)
+			if !ok {
+				if m["type"] != "system" {
+					got = append(got, m["type"].(string))
+				}
+				continue
+			}
+			if m["api_message_id"] != "msg_9" {
+				t.Errorf("%s: api_message_id of %v", tc.name, m)
+			}
+			k := ev["type"].(string)
+			switch k {
+			case "content_block_start":
+				b := ev["content_block"].(map[string]any)
+				k += ":" + b["type"].(string)
+				if in, isCall := b["input"].(map[string]any); b["type"] == "tool_use" && (!isCall || len(in) != 0 || b["name"] != "Bash" || b["id"] == nil) {
+					t.Errorf("%s: the call's block starts as %v", tc.name, b)
+				}
+			case "content_block_delta":
+				d := ev["delta"].(map[string]any)
+				k += ":" + d["type"].(string)
+				if pj, isCall := d["partial_json"].(string); d["type"] == "input_json_delta" && (!isCall || !strings.HasPrefix(pj, `{"command":"`)) {
+					t.Errorf("%s: input_json_delta %v", tc.name, d)
+				}
+			case "message_delta":
+				if ev["delta"].(map[string]any)["stop_reason"] != "tool_use" {
+					t.Errorf("%s: message_delta %v", tc.name, ev)
+				}
+			}
+			if i, ok := ev["index"].(float64); ok {
+				k += fmt.Sprintf(":%d", int(i))
+			}
+			got = append(got, k)
+		}
+		if g := strings.Join(got, " "); g != tc.want {
+			t.Errorf("%s:\n%s\nwant\n%s", tc.name, g, tc.want)
+		}
 	}
 }
