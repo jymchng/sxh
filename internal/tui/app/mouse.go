@@ -422,8 +422,13 @@ func copiedNotice(env term.Env, c copiedMsg) (string, time.Duration) {
 }
 
 func (m *Model) copied(c copiedMsg) tea.Cmd {
-	text, d := copiedNotice(m.o.Term.Env, c)
-	m.toasts.Show(text, m.now, d)
+	// A clipboard that answers after the keyboard cursor was started again
+	// does not take the row its keys are shown in: nothing would bring
+	// them back.
+	if !m.kcursorOn() {
+		text, d := copiedNotice(m.o.Term.Env, c)
+		m.toasts.Show(text, m.now, d)
+	}
 	if c.method == term.CopyOSC52 && !osc52Suppressed(m.o.Term.Env) {
 		return tea.SetClipboard(c.text)
 	}

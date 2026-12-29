@@ -95,6 +95,9 @@ var textRules = []struct {
 	// (parity-model-which-model-vivid-shore.md): the prompt's words are
 	// compared, the random ones not.
 	{regexp.MustCompile(`(/\.<product>/plans/[a-z0-9-]+?)-[a-z]+-[a-z]+\.md\b`), "${1}-<words>.md"},
+	// An agent's has its id after them
+	// (parity-teams-start-a-concurrent-backus-agent-amate-9f9225db.md).
+	{regexp.MustCompile(`(/\.<product>/plans/[a-z0-9-]+?)-[a-z]+-[a-z]+-agent-[A-Za-z0-9_<>-]+\.md\b`), "${1}-<words>-agent-<id>.md"},
 }
 
 func (n *normalizer) text(s string) string {

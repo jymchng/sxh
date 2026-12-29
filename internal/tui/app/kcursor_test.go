@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // kcursorFixture is a session with one reply holding a link.
@@ -68,6 +69,18 @@ func TestKeyCursorSelectAndCopy(t *testing.T) {
 	}
 	if !strings.Contains(f.toastText(), "2 chars") {
 		t.Fatalf("copy notice %q", f.toastText())
+	}
+}
+
+// The copy notice of a slow clipboard does not take the keys row of a
+// cursor started since.
+func TestKeyCursorKeepsItsRowWhenACopyEndsLate(t *testing.T) {
+	f := kcursorFixture(t)
+	f.key("shift+left")
+	row := f.toastText()
+	f.m.copied(copiedMsg{text: "ab", method: term.CopyNativeTool})
+	if got := f.toastText(); got != row {
+		t.Fatalf("the late copy notice replaced the keys row: %q", got)
 	}
 }
 

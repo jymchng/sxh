@@ -116,6 +116,11 @@ func TestPlanFileWordsNormalized(t *testing.T) {
 	if c := n.text("<home>/.sxh/plans/other-words-foamy-pebble.md"); c == a {
 		t.Fatal("the prompt's words are compared")
 	}
+	a = n.text("<home>/.claude/plans/parity-teams-start-a-concurrent-backus-agent-amate-9f9225dbb5fc1b4f.md")
+	b = n.text("<home>/.sxh/plans/parity-teams-start-a-abstract-karp-agent-ses_71916a5847a70ce0bb5069bc.md")
+	if a != b || !strings.Contains(a, "/plans/parity-teams-start-a-<words>-agent-<id>.md") {
+		t.Fatalf("an agent's plan file: %q / %q", a, b)
+	}
 }
 
 // A screen difference is one per differing stretch of rows, so the
