@@ -660,6 +660,10 @@ commit stamp counts as a development build and never updates itself
   2026-12-29). Claude Code 2.1.358 writes `@claude · <folder>` in the
   header of a session its agents view started; sxh writes
   `@sxh · <folder>` (session metadata `started_from: "agents_view"`).
+  The same name stands where Claude Code writes `claude` at the right
+  end of the prompt's rule until the session has a name, and for a
+  session started with `--agent claude`. Any other agent is named as in
+  Claude Code (`@rev · <folder>`, `──── rev ─`).
 - **Background-work switches that Claude Code decides on its servers**
   are settings, off by default as in the bundle: the quiet check-in of a
   background command (`daemon.processes.quietCheckin`), the move of a command
