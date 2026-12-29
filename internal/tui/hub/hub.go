@@ -34,7 +34,11 @@ const PollEvery = 2 * time.Second
 const spinStep = 120 * time.Millisecond
 
 // freshFor is how long after its last activity a running row animates.
-const freshFor = 5 * time.Second
+// Claude Code 2.1.358 (live): the glyph of a session whose request the
+// model does not answer keeps turning, and was steady once its job had
+// not been updated for five minutes (turning at 4 min 36 s, steady at
+// 5 min 17 s). sxh stopped it after 5 s.
+const freshFor = 5 * time.Minute
 
 // shellFreshFor is how long a running shell job's row animates after the
 // hub saw its output change: one poll period (PollEvery) and a margin, so
@@ -326,6 +330,18 @@ type Options struct {
 	// (not from one it opened from a hub): Claude Code's notice `Your
 	// session moved to the background` shows.
 	Moved bool
+	// MovedAt is when this client first opened the view from that
+	// session: Claude Code's job of a session starts when the session
+	// moves to the background, and its row's age counts from then
+	// (2.1.358, live: `hello  OK.  16s` beside tasks started later, and
+	// `createdAt` of its job file is the time of ←).
+	MovedAt time.Time
+	// MovedEarlier are the other sessions this client moved to the
+	// background, with the time of each move. Claude Code 2.1.358
+	// (live): after another session was opened from the view and left
+	// again, the first one is still listed under Needs input, its age
+	// counting from its move; sxh listed it under Completed.
+	MovedEarlier map[string]time.Time
 	// StillRunning: the hub was opened by Ctrl+C twice in a session
 	// that had moved to the background: Claude Code 2.1.358 does not
 	// leave then, it shows the agents view with `session still running
@@ -783,6 +799,11 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
 		e.working = h.o.Working && !fallback
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
+		if at, ok := h.o.MovedEarlier[e.SessionID]; ok && e.SessionID != h.o.CameFrom && !e.fresh && e.Status == StatusIdle &&
+			e.TurnID != "" && e.AttachedClients == 0 && !lastActive(&e).After(at.Add(movedSlack)) {
+			// Nothing happened in it since: it still waits for its user.
+			e.awaiting = true
+		}
 		if shellRunning(&e) {
 			// When the hub saw the job's output change (spinning): a
 			// job seen for the first time counts from its own times.
@@ -796,6 +817,15 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 					e.shellSeen = old.shellSeen
 				}
 			}
+		}
+		if old := h.entries[e.SessionID]; old != nil && old.ShellJob {
+			// A job this view started stays a job: an overview read
+			// while the daemon was still starting it (the session
+			// made, the job not yet marked) does not say so, and Enter
+			// on its row then opened the session instead of the job's
+			// output (TestHubJobOutputViewLikeClaudeCode on a busy
+			// machine).
+			e.ShellJob = true
 		}
 		next[e.SessionID] = &e
 	}
@@ -1100,7 +1130,7 @@ func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
 	}
 	switch {
 	case h.stopSec == "" && r.e.SessionID == h.stopID:
-	case h.stopSec != "" && r.sec == h.stopSec && !h.mine(r.e.SessionID) && r.e.Status != StatusStarting:
+	case h.stopSec != "" && r.sec == h.stopSec && r.e.Status != StatusStarting:
 	default:
 		return ""
 	}
@@ -3078,8 +3108,11 @@ func (h *Hub) terminate() tea.Cmd {
 
 // removeGroup is Ctrl+X on a group header (Claude Code): the first press
 // arms every row of the group (each reads `ctrl+x again to remove`), a
-// second press within 2 s removes them all; the attached session is left
-// out.
+// second press within 2 s removes them all, the session the view was
+// opened from included (2.1.358, live: a `Needs input` group holding only
+// that session offers `ctrl+x to remove all`, arms its row and removes
+// it; sxh left it out). That session is let go as Ctrl+X twice on its
+// own row lets it go: kept, and resumable.
 func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 	ids := h.removable(r.sec)
 	if len(ids) == 0 {
@@ -4201,6 +4234,9 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 		title = renameField(th, g, []rune(h.ren.Value()), h.ren.Cursor(), titleW)
 	}
 	age := rowAge(e, grp, now)
+	if at := h.movedAt(e.SessionID); r.kind == rowSession && at.After(e.CreatedAt) && !now.Before(at) && ageTicks(e, grp) {
+		age = FormatAge(now.Sub(at))
+	}
 	// Right part: chips, children, workspace, cost, age.
 	var right []string
 	if grp == GroupNeedsYou {
@@ -4461,6 +4497,11 @@ func (h *Hub) activityOf(e *Entry, grp Group, key string, now time.Time) string 
 		return filepath.Base(filepath.Clean(e.WorkspacePath))
 	case e.fresh:
 		return "send a prompt to start"
+	case e.awaiting && e.SessionID != h.o.CameFrom:
+		// The session moved earlier, seen again after a visit to
+		// another one: Claude Code 2.1.358 (live, twice) reads what its
+		// job needs there, where it read the last answer before.
+		return "send a prompt to start"
 	}
 	return activityText(e, grp)
 }
@@ -4520,6 +4561,31 @@ func rowAge(e *Entry, grp Group, now time.Time) string {
 		end = lastActive(e)
 	}
 	return FormatAge(end.Sub(e.CreatedAt))
+}
+
+// movedSlack is how long after its move a session's last record may be
+// dated for the session to count as untouched since.
+const movedSlack = 2 * time.Second
+
+// movedAt is when this client moved the session to the background (zero:
+// it did not).
+func (h *Hub) movedAt(id string) time.Time {
+	if h.o.Moved && !h.o.Root && id == h.o.CameFrom {
+		return h.o.MovedAt
+	}
+	if e := h.entries[id]; e != nil && e.awaiting {
+		return h.o.MovedEarlier[id]
+	}
+	return time.Time{}
+}
+
+// ageTicks reports a row whose age still counts (rowAge): one under
+// Working or waiting under Needs input, not a finished job.
+func ageTicks(e *Entry, grp Group) bool {
+	if grp != GroupRunning && (grp != GroupNeedsYou || e.Status == StatusFailed || e.Status == StatusInterrupted) {
+		return false
+	}
+	return !(e.Status == StatusWorking && !e.Busy && e.Job != nil && terminalJob(e.Job.State))
 }
 
 // FormatAge is the compact age: 41s, 5m, 2h, 3d.
@@ -4593,14 +4659,17 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 // one in plan mode in plan mode, from one in auto mode in auto mode.
 // sxh started them in the configured default (auto) whatever the view
 // showed. A view in "don't ask" mode hands that on too: the configured
-// default could be looser. A view in bypass mode hands nothing on (not
-// seen in Claude Code): such a session starts in the configured mode.
+// default could be looser. A view in bypass mode hands that on as well
+// (2.1.358, live in a scratch folder: the job's flags read
+// `--permission-mode bypassPermissions`, and `dontAsk` from a don't-ask
+// view; the opened session's footer says so). The new session is never
+// looser than the view.
 func (h *Hub) dispatchMode() string {
 	if h.def.Mode != "" {
 		return h.def.Mode
 	}
 	switch h.o.Mode {
-	case "default", "plan", "acceptEdits", "auto", "dontAsk":
+	case "default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions":
 		return h.o.Mode
 	}
 	return ""
@@ -4805,7 +4874,7 @@ func (h *Hub) removable(sec string) []string {
 			continue
 		}
 		for _, e := range s.rows {
-			if !h.mine(e.SessionID) && e.Status != StatusStarting {
+			if e.Status != StatusStarting {
 				ids = append(ids, e.SessionID)
 			}
 		}

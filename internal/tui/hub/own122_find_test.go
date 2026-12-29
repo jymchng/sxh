@@ -130,3 +130,113 @@ func TestDirectoryViewNamesEachRowsState(t *testing.T) {
 		t.Fatalf("state view:\n%s", out)
 	}
 }
+
+// Claude Code 2.1.358 (live): under Working the row updated last stands
+// first: a new session, a prompt sent to one, a tool call in its turn and
+// the turn's end each put the row on top. sxh listed by creation time,
+// oldest first, so alt+N opened another session than Claude Code's.
+func TestWorkingRowsUpdatedLastFirst(t *testing.T) {
+	h, e := newHub(Options{})
+	at := func(s int) time.Time { return t0.Add(time.Duration(s-600) * time.Second) }
+	list := []Entry{
+		{SessionID: "old", Name: "oldest", Status: StatusRunning, TurnID: "t1", CreatedAt: at(0), LastActivityAt: at(10)},
+		{SessionID: "mid", Name: "middle", Status: StatusRunning, TurnID: "t2", CreatedAt: at(20), LastActivityAt: at(30)},
+		{SessionID: "new", Name: "newest", Status: StatusRunning, TurnID: "t3", CreatedAt: at(40), LastActivityAt: at(50)},
+	}
+	h.SetOverview(list, "", t0, false)
+	h.View(e, 100, 30)
+	if got := strings.Join(h.visible, " "); got != "new mid old" {
+		t.Fatalf("order %q, want the newest first", got)
+	}
+	if m, ok := find[AttachIntent](kx(h, e, "alt+1")); !ok || m.SessionID != "new" {
+		t.Fatalf("alt+1: %#v", m)
+	}
+	// The oldest one's turn does something: it goes on top.
+	list[0].LastActivityAt = at(60)
+	h.SetOverview(list, "", t0, false)
+	h.View(e, 100, 30)
+	if got := strings.Join(h.visible, " "); got != "old new mid" {
+		t.Fatalf("order %q after an update of the oldest", got)
+	}
+}
+
+// Claude Code 2.1.358 (live): the glyph of a session whose request the
+// model does not answer keeps turning for minutes (steady once its job
+// was not updated for five). sxh stopped it after 5 s.
+func TestWaitingRowKeepsSpinning(t *testing.T) {
+	en := Entry{SessionID: "s", Status: StatusRunning, TurnID: "t", LastActivityAt: t0}
+	if !spinning(&en, t0.Add(4*time.Minute)) {
+		t.Fatal("a row in a turn is steady after 4 minutes of silence")
+	}
+	if spinning(&en, t0.Add(5*time.Minute+time.Second)) {
+		t.Fatal("a row in a turn still spins after 5 minutes of silence")
+	}
+}
+
+// Claude Code 2.1.358 (live): the age of the session the view was opened
+// from counts from the move to the background (`hello  OK.  16s` 16 s
+// after ←, whatever the session's own age).
+func TestMovedSessionAgeStartsAtTheMove(t *testing.T) {
+	h, e := newHub(Options{CameFrom: "m", Attached: "m", Moved: true, MovedAt: t0.Add(-16 * time.Second)})
+	h.SetOverview([]Entry{
+		{SessionID: "m", Name: "hello", Status: StatusIdle, TurnID: "t", Activity: "OK.", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0.Add(-9 * time.Minute)},
+		{SessionID: "o", Name: "other", Status: StatusRunning, TurnID: "t2", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0},
+	}, "", t0, false)
+	out := plain(h.View(e, 100, 30))
+	var moved, other string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "hello") {
+			moved = strings.TrimSpace(l)
+		}
+		if strings.Contains(l, "other") {
+			other = strings.TrimSpace(l)
+		}
+	}
+	if !strings.HasSuffix(moved, " 16s") || !strings.HasSuffix(other, " 10m") {
+		t.Fatalf("ages: %q and %q, want 16s and 10m\n%s", moved, other, out)
+	}
+}
+
+// Claude Code 2.1.358 (live): the session the view was first opened from
+// stays under Needs input after another session was opened from the view
+// and left again, its age counting from its move. sxh listed it under
+// Completed then. A session that did something since is listed by its
+// own state.
+func TestEarlierMovedSessionStillAwaits(t *testing.T) {
+	moved := t0.Add(-4 * time.Minute)
+	h, e := newHub(Options{CameFrom: "b", Attached: "b", MovedEarlier: map[string]time.Time{"a": moved, "c": moved}})
+	h.SetOverview([]Entry{
+		{SessionID: "a", Name: "hello", Status: StatusIdle, TurnID: "t", Activity: "OK.", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0.Add(-9 * time.Minute)},
+		{SessionID: "b", Name: "second", Status: StatusIdle, TurnID: "t2", Activity: "OK.", CreatedAt: t0.Add(-3 * time.Minute), LastActivityAt: t0.Add(-3 * time.Minute), AttachedClients: 1},
+		{SessionID: "c", Name: "went on", Status: StatusIdle, TurnID: "t3", Activity: "more", CreatedAt: t0.Add(-10 * time.Minute), LastActivityAt: t0.Add(-time.Minute)},
+	}, "", t0, false)
+	out := plain(h.View(e, 100, 30))
+	needs, done := strings.Index(out, "Needs input"), strings.Index(out, "Completed")
+	row := strings.Index(out, "hello")
+	if needs < 0 || row < needs || (done >= 0 && row > done) {
+		t.Fatalf("the earlier moved session is not under Needs input:\n%s", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "hello") && (!strings.HasSuffix(strings.TrimSpace(l), " 4m") || !strings.Contains(l, "send a prompt to start")) {
+			t.Fatalf("its age does not count from the move, or its text is not what it needs: %q", l)
+		}
+	}
+	if other := strings.Index(out, "went on"); done < 0 || other < done {
+		t.Fatalf("a session that went on since its move is not under Completed:\n%s", out)
+	}
+}
+
+// A `!` job started from the view stays a job when an overview read
+// during its start lists its session without the job mark: Enter opens
+// the job's output, not the session.
+func TestDispatchedJobStaysAJob(t *testing.T) {
+	h, e := newHub(Options{Terminal: true})
+	h.Dispatched("job", "read x; echo…", t0, "read x; echo got $x")
+	h.DispatchedJob("job")
+	list := append(entries(), Entry{SessionID: "job", Name: "read x; echo…", Status: StatusRunning, CreatedAt: t0, LastActivityAt: t0})
+	h.SetOverview(list, "", t0, false)
+	h.selectKey("job")
+	if m, ok := find[OpenJobIntent](kx(h, e, "enter")); !ok || m.SessionID != "job" {
+		t.Fatalf("enter on the job's row: %#v", m)
+	}
+}

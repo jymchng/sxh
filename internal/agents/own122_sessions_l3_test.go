@@ -118,6 +118,10 @@ func TestBackgroundJobReadsStartingUntilItReports(t *testing.T) {
 	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": job, "background": "true"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	// `sxh --bg` marks its session so.
+	if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": job, "metadata": map[string]string{"background": "1"}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	first := h.submit(job, "first job")
 	if err := h.d.Fake().WaitHeld(h.ctx, "g-first"); err != nil {
 		t.Fatal(err)
@@ -135,6 +139,25 @@ func TestBackgroundJobReadsStartingUntilItReports(t *testing.T) {
 	}
 	h.d.Fake().Release("g-reply")
 	h.waitTurn(job, second, "COMPLETED")
+	// A session started from the agents view (background, not `--bg`)
+	// reads its prompt from the start (Claude Code 2.1.358, live).
+	view := h.session("view", "controller")
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": view, "background": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "view", Match: "^view task$", Steps: []fake.ScriptStep{{Text: []string{"view done"}, Hold: "g-view"}}},
+		{Name: "plain", Match: "^plain one$", Steps: []fake.ScriptStep{{Text: []string{"plain done"}, Hold: "g-plain"}}},
+	}})
+	fourth := h.submit(view, "view task")
+	if err := h.d.Fake().WaitHeld(h.ctx, "g-view"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.waitEntry(view, "running", ""); e.Activity != "view task" {
+		t.Fatalf("a session started from the agents view: activity %q, want its prompt", e.Activity)
+	}
+	h.d.Fake().Release("g-view")
+	h.waitTurn(view, fourth, "COMPLETED")
 	// A session that is not a background job reads its prompt.
 	plain := h.session("plain", "controller")
 	third := h.submit(plain, "plain one")

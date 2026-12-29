@@ -349,6 +349,42 @@ func (m *Model) recapFire() tea.Cmd {
 	})
 }
 
+// recapOnOpen asks for the recap of a session opened from the agents
+// view whose turn ended while no client was attached. Claude Code
+// 2.1.358 (live): such a session, opened 20 s after its one turn ended,
+// sends the recap request at once and shows `※ recap: OK. (turn off
+// recaps in /config)` under the turn; one opened 24 minutes after its
+// turn asked nothing (the recap reuses the prompt cache). The rules of
+// the recap while away (prompts counted, the terminal out of focus) do
+// not apply here. sxh showed no recap.
+func (m *Model) recapOnOpen(ended time.Time) tea.Cmd {
+	st := recapUI(m)
+	if !m.recapOn() || st.running || ended.IsZero() || m.now.Sub(ended) > recapCacheTTL*9/10 ||
+		m.s.ActiveTurn() != nil || !recapHasTurn(m.s) {
+		return nil
+	}
+	if items := m.s.Items(); len(items) > 0 && isRecap(items[len(items)-1]) {
+		return nil
+	}
+	st.running = true
+	sid := m.sid()
+	params := map[string]any{"session_id": sid, "query_id": newQueryID(), "purpose": "away_summary"}
+	return call(m, "session.side_query", params, func(m *Model, r sideAnswer, err error) tea.Cmd {
+		st := recapUI(m)
+		st.running = false
+		text := strings.TrimSpace(r.Answer)
+		if err != nil || text == "" || m.sid() != sid || m.s.ActiveTurn() != nil {
+			return nil
+		}
+		if st.shown < recapHints {
+			text += recapSuffix
+		}
+		st.shown++
+		m.addRecap(text)
+		return nil
+	})
+}
+
 // recapDue: enough prompts since the start, or since the last recap.
 func recapDue(s *state.Session) bool {
 	due, _ := recapDueKnown(s)

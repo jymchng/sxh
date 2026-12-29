@@ -62,6 +62,13 @@ type hubState struct {
 	// opening the agents view from them (moveToBackground): Ctrl+C
 	// twice in one shows the view again (stillRunningHub).
 	movedBg map[string]bool
+	// movedAt is when this client first opened the agents view from
+	// each session (hub.Options.MovedAt).
+	movedAt map[string]time.Time
+	// viewMode is the permission mode of the agents view: that of the
+	// session it was first opened from (not of one opened from it).
+	viewMode    string
+	viewModeSet bool
 	// held: the agents view opened in this client (or it started in
 	// one): Claude Code's session is then held by its background
 	// service, and the /btw pane shows `← for agents` and takes ← to
@@ -256,6 +263,16 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		// always shown.
 		mode = ""
 	}
+	// The view keeps its mode: the one of the session it was first
+	// opened from. Claude Code 2.1.358 (live): after a session in auto
+	// mode was opened from a view in manual mode and left again with ←,
+	// a task typed in the view still starts in manual mode. sxh took
+	// the mode of the session just left, so the task started in auto.
+	if vs := hubUI(m); !root && vs.viaHub[m.s.ID()] && vs.viewModeSet {
+		mode = vs.viewMode
+	} else {
+		vs.viewMode, vs.viewModeSet = mode, true
+	}
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
@@ -282,8 +299,25 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		o.ClearedHeld = hubUI(m).clearedHeld[m.s.ID()]
 	}
 	o.Attached, o.Holder = m.s.ID(), m.o.HubHolder
-	h := hub.New(o)
 	st := hubUI(m)
+	if o.Moved {
+		if st.movedAt == nil {
+			st.movedAt = map[string]time.Time{}
+		}
+		if st.movedAt[m.s.ID()].IsZero() {
+			st.movedAt[m.s.ID()] = m.now
+		}
+		o.MovedAt = st.movedAt[m.s.ID()]
+	}
+	if len(st.movedAt) > 0 {
+		o.MovedEarlier = map[string]time.Time{}
+		for id, at := range st.movedAt {
+			if id != m.s.ID() {
+				o.MovedEarlier[id] = at
+			}
+		}
+	}
+	h := hub.New(o)
 	// The rows this client knows are on the hub's first frame, as
 	// Claude Code's agents view draws its list with its first frame:
 	// the overview the launch read for `sxh agents`, else the newest
@@ -764,6 +798,14 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					}
 				}
 				hubUI(m).pollAt = m.now
+				for _, id := range ids {
+					if id == own && own != "" {
+						// The session the view was opened from is in
+						// the group: it is let go as Ctrl+X twice on
+						// its own row lets it go (kept, resumable).
+						return m.removeOwnSession(own)
+					}
+				}
 				return nil
 			}
 		})
@@ -1572,9 +1614,15 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 	// A background session that failed before it started (OWN-050):
 	// Claude Code's Enter respawns the job, which runs its prompt.
 	resume := ""
+	// unwatched: when the turn of a session nobody was attached to
+	// ended (zero otherwise): opening it shows its recap (recapOnOpen).
+	var unwatched time.Time
 	if h := m.hub(); h != nil {
 		if e := h.Entry(id); e != nil && e.StartError != "" {
 			resume = e.StartPrompt
+		} else if e != nil && e.Shell == nil && e.AttachedClients == 0 && e.TurnID != "" &&
+			(e.Status == hub.StatusIdle || e.Status == hub.StatusWorking) {
+			unwatched = e.LastActivityAt
 		}
 	}
 	return m.switchTo(id, func(m *Model) tea.Cmd {
@@ -1582,7 +1630,7 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		if resume != "" {
 			return m.submit(composer.Submission{Text: resume})
 		}
-		return nil
+		return m.recapOnOpen(unwatched)
 	})
 }
 
