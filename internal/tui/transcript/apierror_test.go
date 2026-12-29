@@ -164,3 +164,24 @@ func TestEndConversationDisabledRow(t *testing.T) {
 		t.Errorf("a row for the call:\n%s", scr)
 	}
 }
+
+// A call to a tool the session does not have is its error alone, with
+// no call row: in the detailed view too, and for a tool whose calls
+// have rows of their own or none (Claude Code 2.1.358, live: TodoWrite and
+// TaskCreate in a session without them, ctrl+o).
+func TestNoSuchToolRowEveryView(t *testing.T) {
+	for _, name := range []string{"TodoWrite", "TaskCreate"} {
+		out := "<tool_use_error>Error: No such tool available: " + name + ". " + name + " is disabled for this session.</tool_use_error>"
+		for _, detailed := range []bool{false, true} {
+			m, f := finishedTurn(t)
+			f.runTool("T1", "c9", name, map[string]any{"pattern": "gamma", "subject": "Read the notes"}, out, true)
+			o := opts()
+			o.Detailed = detailed
+			scr := screenText(m, f.s, 120, 30, o)
+			if !strings.Contains(scr, "  ⎿ \u00a0Error: No such tool available: "+name+". "+name+" is disabled for this session.\n") ||
+				strings.Contains(scr, "Error: Error:") || strings.Contains(scr, "● "+name) || strings.Contains(scr, "Search(") {
+				t.Errorf("%s, detailed %v:\n%s", name, detailed, scr)
+			}
+		}
+	}
+}

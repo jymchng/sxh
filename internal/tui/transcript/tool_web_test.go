@@ -43,6 +43,11 @@ func TestWebToolRows(t *testing.T) {
 	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "Go docs answer") {
 		t.Fatalf("detailed view lacks the answer:\n%s", scr)
 	}
+	// The detailed view names both arguments of the fetch (Claude Code
+	// 2.1.358, live).
+	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● Fetch(url: "https://go.dev/doc/", prompt: "summary")`) {
+		t.Fatalf("detailed fetch row:\n%s", scr)
+	}
 	for n, want := range map[int64]string{512: "512 bytes", 1024: "1KB", 1536 * 1024: "1.5MB"} {
 		if got := webFileSize(n); got != want {
 			t.Errorf("webFileSize(%d) = %q", n, got)

@@ -89,3 +89,25 @@ func TestWriteBodyTruncates(t *testing.T) {
 		t.Errorf("Detailed shows every written line:\n%s", got)
 	}
 }
+
+// The detailed view names a written file by its whole path, the normal
+// view by its path in the workspace (Claude Code 2.1.358, live, ctrl+o).
+func TestWriteRowPathDetailed(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	ws := f.s.Info().WorkspacePath
+	if ws == "" {
+		t.Fatal("the fixture has no workspace")
+	}
+	f.runTool("T1", "c1", "Write", map[string]any{"file_path": ws + "/out.txt", "content": "one\ntwo\n"}, "wrote", false)
+	if got := strings.Join(strip(m.View(f.s, 100, 24, opts())), "\n"); !strings.Contains(got, "Wrote 2 lines to out.txt\n") {
+		t.Errorf("normal view:\n%s", got)
+	}
+	o := opts()
+	o.Detailed = true
+	if got := strings.Join(strip(m.View(f.s, 100, 24, o)), "\n"); !strings.Contains(got, "Wrote 2 lines to "+ws+"/out.txt\n") {
+		t.Errorf("detailed view:\n%s", got)
+	}
+}

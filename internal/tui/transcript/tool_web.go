@@ -24,7 +24,16 @@ func init() {
 	RegisterTool("WebFetch", ToolRenderer{
 		Title: "Fetch",
 		Arg:   func(a json.RawMessage) string { return argString(a, "url") },
-		Body:  webFetchBody,
+		// The detailed view names both arguments (Claude Code 2.1.358,
+		// live, ctrl+o): Fetch(url: "https://…", prompt: "…").
+		ArgDetailed: func(a json.RawMessage) string {
+			out := "url: " + strconv.Quote(argString(a, "url"))
+			if p := argString(a, "prompt"); p != "" {
+				out += ", prompt: " + strconv.Quote(p)
+			}
+			return out
+		},
+		Body: webFetchBody,
 	})
 	RegisterTool("WebSearch", ToolRenderer{
 		Title: "Web Search",
