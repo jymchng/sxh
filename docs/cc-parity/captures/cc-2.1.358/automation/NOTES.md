@@ -32,3 +32,17 @@ After the change, `go test ./tests/parity -run 'TestTold/(auto-monitor|auto-prom
 ### Terminal probes (2026-12-29)
 
 `auto-tui` (rows, `/tasks`, `/workflows`), `auto-tui-goal` (`/goal`, `/loop`), `auto-tui-cron`, `-cron1`, `-cron2`, `-cron3` (jobs with an empty prompt, one and several in a minute), `auto-tui-interrupt` (Escape, an agent stopped from `/tasks`) and the print probe `auto-cron-more` (how a schedule is worded, the tasks named after a new one-shot task) are in `scripts/parity/gen-automation.py` and are made only when named. The terminal ones run both programs in tmux at 120 columns with `--permission-mode acceptEdits`, allow rules for Bash, Agent, Workflow and the cron tools, auto mode disabled and `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK=1`; why each is needed is in knowledge 06, "In the terminal". No screen is kept here: they show the test machine's paths; the texts that matter are quoted in the knowledge file.
+
+## Round 4 (2026-12-29): auto mode's check, plan mode, jobs together
+
+Probes in `scripts/parity/gen-automation.py`, made only when named, run with `scripts/parity/run.sh --told --run <name>` and `CLAUDE_BIN` on 2.1.358 (isolated home, the parity stub, nothing leaves the machine):
+
+- `auto-review-bare`, `-pass`, `-flag`: a print run with `--permission-mode auto` and `ENABLE_TOOL_SEARCH=false`, one variant per tool call (36), an MCP server of a few lines (`srv.py`, tools `poke` and `peek` with `readOnlyHint`, one resource) and three skills (plain, `context: fork`, `allowed-tools`). The call under test has the id `toolu_zrv`. "bare": the stub's response has no `safeguard_results`; "pass": `[{"type":"dangerous_tool_use","status":{"type":"available","tool_uses":{}}}]`; "flag": the same with `{"toolu_zrv":{"type":"evaluated","outcome":"flagged","explanation":…,"reason":…}}`. Calls that need something first (a job to delete, a background command to stop, a repository for the worktree, a notebook that was read) have steps before them, allowed by `--allowedTools` where they need the check themselves. The result is the table in knowledge 04, "Which calls auto mode reviews".
+- `auto-plan-refusals`: `--permission-mode plan`, a Write, an Edit, a NotebookEdit, three commands, a Write outside and one to `.claude/settings.json`, with and without allow rules.
+- `auto-wt-init`: EnterWorktree after `git init` and a commit in the session, five orders of the steps, in the default mode.
+- `auto-tui-nocheck`: the terminal in auto mode, its default, where the stub sends no verdict: a CronCreate, then Enter on each screen.
+- `auto-tui-teams`: the terminal with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`: a named Agent call, a SendMessage, a `shutdown_request`.
+- `auto-tui-wftok`: a workflow's agent and an Agent tool's agent whose two responses have the usage 300/500 and 1000/2000 (`input_tokens`, `output_tokens` of the stub's replies).
+- `auto-tui-cron3`, `auto-tui-goal`, `auto-agent-special`: run again after the changes of this round.
+
+No screen or request is kept here (they hold the test machine's paths); the texts that matter are quoted in knowledge 04 and 06.

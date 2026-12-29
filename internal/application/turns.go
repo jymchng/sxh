@@ -39,6 +39,11 @@ type SubmitOptions struct {
 	// QUEUED, durable turn.queued) instead of rejecting it with a
 	// conflict. Queued turns start in FIFO order when the session frees.
 	Queue bool
+	// Hold (with Queue) leaves the input QUEUED even when the session is
+	// free: the caller queues several inputs and then drains the queue
+	// (drainSession), so that they start as one turn (the scheduler's
+	// jobs due at the same time).
+	Hold bool
 	// Source is user (default), monitor, message, schedule or system.
 	Source string
 	// Meta is copied into the turn metadata (the "source" key is
@@ -251,7 +256,7 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 		return s.repos.Idempotency.PutTx(ctx, tx, idemScope, opts.IdempotencyKey, tr.ID, 24*time.Hour)
 	}
 
-	if busy != nil || len(queued) > 0 {
+	if busy != nil || len(queued) > 0 || (opts.Hold && opts.Queue) {
 		if !opts.Queue {
 			cur := "queued turns"
 			if busy != nil {
@@ -273,7 +278,7 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 		}).WithRecord(turnRecord(tr))); err != nil {
 			return nil, err
 		}
-		if busy == nil {
+		if busy == nil && !opts.Hold {
 			// Leftover queue on an idle session (e.g. after a restart):
 			// start the oldest entry now.
 			a.drainQueue(ctx)
@@ -395,6 +400,13 @@ func (s *Services) drainAllQueues(ctx context.Context) {
 		if _, err := s.askActorWithin(ctx, id, cmdDrain{}, s.turnStartAskTimeout()); err != nil {
 			s.log.Warn("queue: drain", "session", id, "err", err)
 		}
+	}
+}
+
+// drainSession starts the oldest queued turn of a session that is free.
+func (s *Services) drainSession(ctx context.Context, sessionID string) {
+	if _, err := s.askActorWithin(ctx, sessionID, cmdDrain{}, s.turnStartAskTimeout()); err != nil {
+		s.log.Warn("queue: drain", "session", sessionID, "err", err)
 	}
 }
 

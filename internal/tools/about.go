@@ -35,6 +35,10 @@ type About struct {
 	// frontmatter name. A deny or ask rule on any of them covers the
 	// call; an allow rule counts on the canonical name or the name the
 	// call gave (permissions, skill_names.go). Not part of a prompt.
+	// SkillForks: the skill runs in a subagent ("context: fork"); auto
+	// mode reviews its start as it reviews an Agent call. Not part of a
+	// prompt.
+	SkillForks     bool     `json:"-"`
 	SkillNames     []string `json:"-"`
 	SkillCanonical string   `json:"-"`
 }

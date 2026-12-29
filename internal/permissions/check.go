@@ -240,6 +240,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		}
 		if req.Tool == SkillTool {
 			q.SkillAsks = req.About.Skill
+			q.SkillForks = req.About.SkillForks
 			q.SkillNames, q.SkillCanonical = req.About.SkillNames, req.About.SkillCanonical
 		}
 	}

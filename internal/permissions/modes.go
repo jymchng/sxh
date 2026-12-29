@@ -86,6 +86,17 @@ func PlanDenyReason(tool string) string {
 	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes", tool)
 }
 
+// planWriteDenial is what the model is told when plan mode refuses a
+// Write or an Edit: Claude Code 2.1.358's words, the same for both tools
+// (live, a print run in plan mode: auto-plan-refusals). "" for any other
+// tool: not seen, PlanDenyReason stands.
+func planWriteDenial(q Query) string {
+	if (q.Tool != "Write" && q.Tool != "Edit") || q.Path == nil || q.Path.Abs == "" {
+		return ""
+	}
+	return "Cannot write to " + q.Path.Abs + " while in plan mode."
+}
+
 // planModeActive is Claude Code's opening of the plan-mode
 // instructions; planModeException its plan-file exception.
 const (

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -63,7 +64,7 @@ func (m *GoalsModule) Init(s *Services) error {
 		MaxIterations: c.MaxIterations, EvalTimeout: c.EvalTimeout.D(), CheckinInterval: c.CheckinInterval.D(),
 	}, goals.Deps{
 		Store: goalStore{s}, Complete: m.complete, HookInput: m.hookInput,
-		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log, Note: m.note,
+		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log, Note: m.note, UserCleared: m.userCleared,
 		BackgroundWork: m.backgroundWork, SessionBusy: s.sessionBusy, Go: m.bg.spawn,
 		CheckinMinutes: func(sessionID string) (int, bool) {
 			return EnvInt(s.SessionEnvLookup(context.Background(), sessionID), envGoalCheckinMinutes, 0, goalCheckinMinutesMax)
@@ -319,6 +320,82 @@ func (m *GoalsModule) note(ctx context.Context, sessionID, turnID, text string) 
 	_, err = s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
 		return s.repos.Items.AppendTx(ctx, tx, item)
 	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type), "source": ContextSourceGoalFeedback}))
+	return err
+}
+
+// ContextSourceGoalCleared is the source of the context items that keep
+// the record of the user's /goal clear for the model.
+const ContextSourceGoalCleared = "goal_cleared"
+
+// userCleared implements goals.Deps.UserCleared: the model reads the
+// record Claude Code 2.1.358 leaves of a "/goal clear" that cleared a
+// goal (live, auto-tui-goal), the command and
+// "<local-command-stdout>Goal cleared: <condition></local-command-stdout>",
+// with its next message. They are context items, not a local_command
+// item: the clients draw the clear from goal.cleared, whoever cleared
+// it. While a turn runs they wait for its end, as a client's record
+// does (SessionRecordLocalCommand).
+func (m *GoalsModule) userCleared(ctx context.Context, sessionID, condition string) error {
+	s := m.s
+	wm, err := s.wsModule()
+	if err != nil {
+		return err
+	}
+	out := goals.ClearedText(condition)
+	texts := LocalCommandBlocks("goal", "clear", &out, nil)[1:] // without the caveat, as a "system" record
+	var items []*conversation.Item
+	for _, t := range texts {
+		raw, err := json.Marshal(map[string]any{"text": t, "source": ContextSourceGoalCleared})
+		if err != nil {
+			return err
+		}
+		item, err := conversation.New(sessionID, "", conversation.Context, raw)
+		if err != nil {
+			return err
+		}
+		items = append(items, item)
+	}
+	recCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	_, err = s.RunInSession(recCtx, sessionID, func(ctx context.Context) (any, error) {
+		cur, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+		if err != nil {
+			return nil, ErrNotFound
+		}
+		active := false
+		if cur.CurrentTurnID != "" {
+			if tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), cur.CurrentTurnID); err == nil && tr.Status.Active() {
+				active = true
+			}
+		}
+		if active {
+			return nil, s.db.WithTx(ctx, func(tx *sqlTx) error {
+				for n, it := range items {
+					if _, err := tx.ExecContext(ctx, `INSERT INTO pending_shell_items(item_id, session_id, item_type, content, created_at) VALUES(?,?,?,?,?)`,
+						it.ID, sessionID, string(it.Type), string(it.Content), it.CreatedAt.UnixNano()+int64(n)); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+		}
+		if err := wm.flushPendingShell(ctx, sessionID); err != nil {
+			return nil, err
+		}
+		evs := make([]Event, 0, len(items))
+		for _, it := range items {
+			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": it.ID, "turn_id": "", "type": string(it.Type), "source": ContextSourceGoalCleared}))
+		}
+		_, err = s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
+			for _, it := range items {
+				if err := s.repos.Items.AppendTx(ctx, tx, it); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, evs...)
+		return nil, err
+	})
 	return err
 }
 
