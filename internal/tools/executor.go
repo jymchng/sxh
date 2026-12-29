@@ -199,6 +199,9 @@ type Call struct {
 	// MessageID identifies the model response the call came in ("" when
 	// unknown): calls of one response share it.
 	MessageID string
+	// Model is the model the call's turn runs on ("" when unknown), for
+	// a tool whose result depends on what the model takes (Read of a PDF).
+	Model string
 }
 
 // Executor runs tools under timeout, gating and audit discipline.
@@ -494,7 +497,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
-		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
+		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name, Model: c.Model,
 		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson, UserModified: userModified,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {
@@ -512,15 +515,16 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	})
 
 	audit("tool.execution.started", map[string]any{"resource": resource})
+	began := time.Now()
 	res, err := modsRun(tctx, c, tool) // mods: tool.run
-	res.Duration = time.Since(start)
+	res.Duration, res.Ran = time.Since(start), time.Since(began)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
-			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration, Ran: res.Ran}
 		} else if ctx.Err() != nil {
 			return res, ctx.Err()
 		} else {
-			res = Result{Output: fmt.Sprintf("tool %s failed: %v", name, err), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s failed: %v", name, err), IsError: true, Duration: res.Duration, Ran: res.Ran}
 		}
 	}
 	if res.IsError && strings.HasPrefix(res.Output, "InputValidationError: ") {

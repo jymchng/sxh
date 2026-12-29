@@ -75,7 +75,7 @@ func (l *Loop) refusedCalls(ctx context.Context, hooks *Hooks, tr TurnRequest, i
 		if text != "" || i > 0 {
 			msg.Thinking = nil // stored with the response's first item
 		}
-		item, ierr := toolCallItem(tr, res.ItemID, use, msg)
+		item, ierr := toolCallItem(tr, res.ItemID, use, msg, use.Name != "Bash" || l.inputOK(use))
 		if ierr != nil {
 			continue
 		}

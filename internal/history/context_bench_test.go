@@ -91,7 +91,7 @@ func longSession(b *testing.B, n int) (*daemontest.Daemon, *client.Client, strin
 	return d, c, sid
 }
 
-func waitTurn(b *testing.B, d *daemontest.Daemon, sid, id string) {
+func waitTurn(b testing.TB, d *daemontest.Daemon, sid, id string) {
 	b.Helper()
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
 		tr, err := d.App.TurnGet(context.Background(), sid, id)

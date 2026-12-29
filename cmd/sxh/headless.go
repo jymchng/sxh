@@ -772,7 +772,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		// run's last turn.
 		cursor = adoptAfter
 	}
-	r.sdk.seen(snap.Cursor)
+	r.sdk.seen(cursor) // what the run reads from here on, not what the snapshot is ahead of it
 	go func() {
 		_ = r.link.Stream(sctx, r.sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
 			select {
@@ -838,6 +838,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// replayTo: the events up to this sequence are read before the
 	// turn's state is looked at (a turn followed from behind).
 	replayTo := int64(0)
+	// behind: the turn is one the daemon's queue carried, and its end was
+	// not read yet. The snapshot (or a later batch's state) can be ahead
+	// of the events that were read, whose lines come before the result.
+	behind := false
 	if turn.ID == "" && adoptID != "" {
 		turn = state.Turn{ID: adoptID}
 		if t := s.Turn(adoptID); t != nil {
@@ -849,6 +853,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			// written from its events, so the turn is not judged from
 			// the snapshot before they were all read.
 			replayTo = snap.Cursor
+			behind = true
+		} else if r.sdk.carried() && adoptAfter > 0 {
+			behind = true
 		} else {
 			// It may have ended before the stream caught up: look once.
 			msgs <- daemonlink.EventsMsg{}
@@ -964,14 +971,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
-			if !ev.Replay && len(ev.Events) > 0 {
-				replayTo = 0 // live events: the replay is over
-			}
 			for _, e := range ev.Events {
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
 				if e.Sequence >= replayTo {
 					replayTo = 0
+				}
+				if behind && endsTurn(e, turn.ID) {
+					behind, replayTo = false, 0
 				}
 				r.sdkEvent(e, turn.ID)
 				gf.event(e)
@@ -1174,6 +1181,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			t := s.Turn(turn.ID)
 			if t == nil || !(state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
 				continue
+			}
+			if behind {
+				continue // its last events are on their way
 			}
 			if t.Status == state.TurnCompleted && anyTrue(running) {
 				// --forward-subagent-text: the subagents run in the
@@ -2039,4 +2049,22 @@ func sessionEnd(link daemonlink.Link, caps daemonlink.Capabilities, sid string, 
 	for _, line := range res.Errors {
 		fmt.Fprintln(errw, line)
 	}
+}
+
+// endsTurn reports whether e is the end of the turn (turn.completed also
+// reports a turn that waits, with another status).
+func endsTurn(e state.Event, turnID string) bool {
+	switch e.Type {
+	case "turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted":
+	default:
+		return false
+	}
+	var p struct {
+		TurnID string `json:"turn_id"`
+		Status string `json:"status"`
+	}
+	if e.Decode(&p) != nil || p.TurnID != turnID {
+		return false
+	}
+	return e.Type != "turn.completed" || p.Status == "" || state.IsTerminalTurn(p.Status) || p.Status == state.TurnInterrupted
 }

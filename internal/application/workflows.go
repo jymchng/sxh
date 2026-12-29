@@ -147,6 +147,7 @@ func (m *workflowsModule) Init(s *Services) error {
 	if a := s.Agents(); a != nil {
 		s.AddHooks(a.workflowAgentHooks())
 	}
+	s.AddHooks(&agent.Hooks{FinalToolFilters: []agent.ToolFilter{inlineWorkflowReference}})
 	return nil
 }
 
@@ -224,6 +225,27 @@ func workflowDescription(size string, isDefault bool) string {
 		d += "\n\n" + g
 	}
 	return d
+}
+
+// inlineWorkflowReference puts the authoring reference into the Workflow
+// tool's text when the model has no Skill tool to load it with, as
+// Claude Code 2.1.358 does (workflow.InlineReference).
+func inlineWorkflowReference(_ context.Context, _ agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	at := -1
+	for i, d := range defs {
+		switch d.Name {
+		case "Skill":
+			return defs
+		case workflow.ToolName:
+			at = i
+		}
+	}
+	if at < 0 || !strings.Contains(defs[at].Description, workflow.AuthoringParagraph) {
+		return defs
+	}
+	out := append([]tools.Definition(nil), defs...)
+	out[at].Description = strings.Replace(out[at].Description, workflow.AuthoringParagraph, workflow.InlineReference(), 1)
+	return out
 }
 
 // workflowSchema is Claude Code's input schema with sxh's saved

@@ -62,6 +62,41 @@ func parsePages(s string) (pageRange, string) {
 	return pr, ""
 }
 
+// noWholePDF is Claude Code 2.1.358's refusal of a PDF read without
+// pages on a model that takes no PDF document (live, --model
+// claude-3-haiku-20240307; one text in its string table, whatever is
+// installed).
+var noWholePDF = fmt.Sprintf("Reading full PDFs is not supported with this model. Use a newer model (Sonnet 3.5 v2 or later), or use the pages parameter to read specific page ranges (e.g., pages: \"1-5\", maximum %d pages per request). Page extraction requires poppler-utils: install with `brew install poppler` on macOS or `apt-get install poppler-utils` on Debian/Ubuntu.", pdfMaxPagesPerRead)
+
+// readPDFLine is the line of the Read tool's text that a model which
+// takes no PDF document does not get.
+const readPDFLine = "- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), provide the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Maximum 20 pages per request.\n"
+
+// ReadsNoPDF reports a model that takes no PDF document: the first
+// Claude 3 models (claude-3-haiku, claude-3-opus, claude-3-sonnet, under
+// any provider's name of them). Claude Code 2.1.358 gives such a model
+// the Read text without its PDF line and refuses a PDF read without
+// pages (live: those three; claude-3-5-haiku, claude-3-5-sonnet,
+// claude-3-7-sonnet and the later models read PDFs).
+func ReadsNoPDF(model string) bool {
+	m := strings.ToLower(model)
+	for _, old := range []string{"claude-3-haiku", "claude-3-opus", "claude-3-sonnet"} {
+		if strings.Contains(m, old) {
+			return true
+		}
+	}
+	return false
+}
+
+// WithoutPDF is the Read tool's definition for a model that takes no
+// PDF document (ReadsNoPDF): its text has no PDF line.
+func WithoutPDF(d tools.Definition) tools.Definition {
+	if d.Name == "Read" {
+		d.Description = strings.Replace(d.Description, readPDFLine, "", 1)
+	}
+	return d
+}
+
 // pdfPageCount asks pdfinfo for the page count (ok=false when it
 // cannot tell).
 func pdfPageCount(ctx context.Context, p string) (int, bool) {
@@ -103,6 +138,9 @@ func (r *reader) pdf() (tools.Result, error) {
 			return r.fail(msg)
 		}
 		return r.pdfPages(st.Size(), pr, 0)
+	}
+	if cc, _ := tools.CallFrom(r.ctx); ReadsNoPDF(cc.Model) {
+		return r.fail(noWholePDF)
 	}
 	if n, ok := pdfPageCount(r.ctx, r.abs); ok && n > pdfMaxPagesWhole {
 		// Claude Code 2.1.347 (D347-51; capture

@@ -29,12 +29,12 @@ func TestThinkingStoredAndRebuilt(t *testing.T) {
 	}
 	noThink := r1
 	noThink.Thinking = nil
-	call1, _ := toolCallItem(tr, text.ID, use("c1"), noThink)
+	call1, _ := toolCallItem(tr, text.ID, use("c1"), noThink, true)
 	res1, _ := conversation.New("s", "t", conversation.ToolResult, json.RawMessage(`{"call_id":"c1","output":"ok"}`))
 	// Response 2: calls only; its thinking goes on the first call.
 	r2 := providers.Message{Role: providers.RoleAssistant, Thinking: think("S2")}
-	call2, _ := toolCallItem(tr, "resp2", use("c2"), r2)
-	call3, _ := toolCallItem(tr, "resp2", use("c3"), noThink)
+	call2, _ := toolCallItem(tr, "resp2", use("c2"), r2, true)
+	call3, _ := toolCallItem(tr, "resp2", use("c3"), noThink, true)
 	res2, _ := conversation.New("s", "t", conversation.ToolResult, json.RawMessage(`{"call_id":"c2","output":"ok"}`))
 	res3, _ := conversation.New("s", "t", conversation.ToolResult, json.RawMessage(`{"call_id":"c3","output":"ok"}`))
 	// Response 3: text without thinking.

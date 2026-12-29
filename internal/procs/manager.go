@@ -714,33 +714,33 @@ func (p *proc) subscribeLocked(onLine func(string), onExit func(Process)) (cance
 // wait reaps the child and records its end.
 func (m *Manager) wait(p *proc) {
 	defer m.wg.Done()
-	waitErr := p.cmd.Wait()
-	code, sig := exitInfo(p.cmd, waitErr)
-	if p.out != nil {
-		// The output to its end; descendants that keep the pipes open
-		// do not hold the record past WaitDelay (what is in the pipes
-		// then is read first).
-		done := make(chan struct{})
-		go func() { p.out.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(m.cfg.WaitDelay):
-			p.out.Drain()
-			p.out.Close()
-			<-done
-		}
-		p.out.Close()
-	}
+	var (
+		code int
+		sig  string
+	)
 	if p.shim {
+		// The shim closes its frames when the command ended, and stays
+		// for as long as a job the command left running holds the
+		// command's output (it reads and drops what the job writes): the
+		// record does not wait for that.
 		<-p.framesDone // every forwarded chunk delivered
 		_ = p.frames.Close()
 		if st, ok := readShimStatus(p.rec.LogPath); ok {
 			code, sig = st.ExitCode, st.Signal
 			p.log.advance(st.OutputBytes)
+			go func() { _ = p.cmd.Wait() }() // reaped when it ends
+		} else {
+			// No status: the shim itself was ended.
+			code, sig = exitInfo(p.cmd, p.cmd.Wait())
 		}
 		p.mu.Lock()
 		_ = p.ctl.Close()
 		p.mu.Unlock()
+	} else {
+		code, sig = exitInfo(p.cmd, p.cmd.Wait())
+		// The output ends with the command; a job it left running adds
+		// nothing and is neither blocked nor ended by a closed pipe.
+		p.out.End()
 	}
 	m.finish(p, code, sig, "")
 }

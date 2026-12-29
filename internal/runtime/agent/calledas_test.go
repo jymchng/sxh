@@ -1,11 +1,15 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // OWN-122: a call the model made by an older name of a tool (KillShell
@@ -22,7 +26,7 @@ func TestCallByAnOlderNameGoesBackAsCalled(t *testing.T) {
 	}
 	// The stored item keeps both, and the history built from it names
 	// the call as made.
-	item, err := toolCallItem(TurnRequest{SessionID: "ses_1", TurnID: "t1"}, "r1", use, providers.Message{})
+	item, err := toolCallItem(TurnRequest{SessionID: "ses_1", TurnID: "t1"}, "r1", use, providers.Message{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +80,7 @@ func TestToolCallItemSaysWhetherBashOnlyReads(t *testing.T) {
 		{"Bash", `{}`, false},
 		{"Read", `{"file_path":"/etc/hosts"}`, nil},
 	} {
-		it, err := toolCallItem(TurnRequest{SessionID: "s", TurnID: "t"}, "r", providers.ToolUseBlock{CallID: "c", Name: c.name, Input: json.RawMessage(c.input)}, providers.Message{})
+		it, err := toolCallItem(TurnRequest{SessionID: "s", TurnID: "t"}, "r", providers.ToolUseBlock{CallID: "c", Name: c.name, Input: json.RawMessage(c.input)}, providers.Message{}, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +90,46 @@ func TestToolCallItemSaysWhetherBashOnlyReads(t *testing.T) {
 		}
 		if got["only_reads"] != c.want {
 			t.Errorf("%s %s: only_reads = %v, want %v", c.name, c.input, got["only_reads"], c.want)
+		}
+	}
+}
+
+type bashSchemaTool struct{}
+
+func (bashSchemaTool) Definition() tools.Definition {
+	return tools.Definition{Name: "Bash", InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["command"],"properties":{"command":{"type":"string"},"description":{"type":"string"},"timeout":{"type":"number"}}}`)}
+}
+
+func (bashSchemaTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
+	return tools.Result{}, nil
+}
+
+// Claude Code 2.1.358 (live, oddbash and one command a run): a Bash
+// call whose input the tool refuses (a number as description, an
+// unknown key) counts as one that may change, whatever its command.
+func TestRefusedBashInputDoesNotCountAsOnlyReading(t *testing.T) {
+	reg := tools.NewRegistry()
+	if err := reg.Register(bashSchemaTool{}); err != nil {
+		t.Fatal(err)
+	}
+	l := &Loop{executor: tools.NewExecutor(reg, nil, time.Minute, observability.NewNopLogger(), nil)}
+	for input, want := range map[string]bool{
+		`{"command":"echo hi"}`:                 true,
+		`{"command":"echo hi","timeout":1000}`:  true,
+		`{"command":"echo hi","description":5}`: false,
+		`{"command":"echo hi","bogus":true}`:    false,
+	} {
+		use := providers.ToolUseBlock{CallID: "c", Name: "Bash", Input: json.RawMessage(input)}
+		it, err := toolCallItem(TurnRequest{SessionID: "s", TurnID: "t"}, "r", use, providers.Message{}, l.inputOK(use))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(it.Content, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["only_reads"] != want {
+			t.Errorf("%s: only_reads = %v, want %v", input, got["only_reads"], want)
 		}
 	}
 }

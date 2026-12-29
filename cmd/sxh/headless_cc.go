@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
-	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/shellline"
 	"io"
 	"net/url"
 	"os"
@@ -1816,7 +1816,7 @@ func ccBashDecision(mode string, content, input json.RawMessage) map[string]any 
 	}
 	_ = json.Unmarshal(content, &c)
 	_ = json.Unmarshal(input, &in)
-	if d["source"] == "config" && d["reason_type"] == "rule" && strings.Contains(c.Rule, "(") && !strings.HasSuffix(c.Rule, "(*)") && procs.CommandCount(in.Command) > 1 {
+	if d["source"] == "config" && d["reason_type"] == "rule" && strings.Contains(c.Rule, "(") && !strings.HasSuffix(c.Rule, "(*)") && shellline.Count(in.Command) > 1 {
 		d["reason_type"] = "subcommandResults"
 	}
 	return d
@@ -3156,7 +3156,7 @@ func ccResultData(name string, input json.RawMessage, result any, out string, co
 			NoSandbox *bool  `json:"dangerouslyDisableSandbox"`
 		}
 		_ = json.Unmarshal(input, &in)
-		res["noOutputExpected"] = procs.NoOutputExpected(in.Command)
+		res["noOutputExpected"] = shellline.NoOutputExpected(in.Command)
 		if c.ExitNote != "" {
 			res["returnCodeInterpretation"] = c.ExitNote
 			if m := exitMeanings[c.ExitNote]; m != "" {

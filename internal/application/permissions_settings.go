@@ -138,6 +138,9 @@ func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, def
 	out := make([]tools.Definition, len(defs))
 	for i, d := range defs {
 		out[i] = builtin.LegacyDefinition(d, headless)
+		if builtin.ReadsNoPDF(info.Model) {
+			out[i] = builtin.WithoutPDF(out[i])
+		}
 	}
 	return out
 }

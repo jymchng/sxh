@@ -53,6 +53,8 @@ type CallContext struct {
 	TurnID    string
 	CallID    string
 	Tool      string
+	// Model is the model the call's turn runs on ("" when unknown).
+	Model string
 	// Emit publishes an ephemeral event for this call (droppable, never
 	// persisted). The executor adds session/turn/call/tool identifiers to
 	// the payload. Never nil when installed by the executor.

@@ -692,7 +692,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				// first item (thinkingContent).
 				msg.Thinking = nil
 			}
-			item, err := toolCallItem(tr, res.ItemID, use, msg)
+			item, err := toolCallItem(tr, res.ItemID, use, msg, use.Name != "Bash" || l.inputOK(use))
 			if err != nil {
 				continue
 			}
@@ -1145,6 +1145,7 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 				SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
 				RequestedBy: "agent", Name: use.Name, Input: call.Input,
 				MessageID: fmt.Sprintf("%s:%d", info.TurnID, info.Iteration),
+				Model:     info.Model,
 			})
 			if execErr != nil {
 				res.Output = fmt.Sprintf("tool execution aborted: %v", execErr)
@@ -2657,7 +2658,21 @@ func (l *Loop) aliasTarget(name string) string {
 
 // toolCallItem builds a tool_call item tied to its response, with the
 // provider's message and request ids (apiIDs).
-func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock, msg providers.Message) (*conversation.Item, error) {
+// inputOK reports that the call's input passes the tool's schema (true
+// when the tool is not known here: the executor answers that).
+func (l *Loop) inputOK(use providers.ToolUseBlock) bool {
+	if l.executor == nil || l.executor.Registry() == nil {
+		return true
+	}
+	name, input := l.executor.Registry().Resolve(use.Name, use.Input)
+	tool, err := l.executor.Registry().Get(name)
+	if err != nil {
+		return true
+	}
+	return tools.CheckInput(name, tool.Definition().InputSchema, input) == ""
+}
+
+func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock, msg providers.Message, inputOK bool) (*conversation.Item, error) {
 	args := use.Input
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
@@ -2679,7 +2694,10 @@ func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock,
 		var in struct {
 			Command string `json:"command"`
 		}
-		content["only_reads"] = json.Unmarshal(args, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+		// A call whose input the tool refuses counts as one that may
+		// change, whatever its command (Claude Code 2.1.358, live:
+		// `echo hi` with a number as description or an unknown key).
+		content["only_reads"] = inputOK && json.Unmarshal(args, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
 	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(content, msg), msg)))
 }

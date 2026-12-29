@@ -214,6 +214,32 @@ func TestExecutorPreviewEventAndDeniedData(t *testing.T) {
 	}
 }
 
+type slowGate struct{ wait time.Duration }
+
+func (g slowGate) Check(context.Context, CheckRequest) (bool, string, error) {
+	time.Sleep(g.wait)
+	return true, "stub decision", nil
+}
+
+// Result.Ran is the tool's own time: the wait for the permission check
+// (a person's answer to a prompt) is in Duration only.
+func TestExecutorRanLeavesOutThePermissionWait(t *testing.T) {
+	reg := NewRegistry()
+	if err := reg.Register(&stubTool{}); err != nil {
+		t.Fatal(err)
+	}
+	exec := NewExecutor(reg, nil, time.Minute, observability.NewNopLogger(), nil)
+	const wait = 150 * time.Millisecond
+	exec.SetGate(slowGate{wait})
+	res, err := exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if err != nil || res.IsError {
+		t.Fatalf("execute: %v %+v", err, res)
+	}
+	if res.Ran <= 0 || res.Duration-res.Ran < wait {
+		t.Fatalf("Duration %s, Ran %s: the %s of the check should be in Duration only", res.Duration, res.Ran, wait)
+	}
+}
+
 // HEAD-44: what a result says of its call for print mode's
 // tool_result_meta: a command whose parts each have a rule
 // (allowed_by rule_parts: Claude Code's subcommandResults), a call a

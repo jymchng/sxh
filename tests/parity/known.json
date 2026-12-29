@@ -207,13 +207,24 @@
  {
   "id": "c-notebook-cell-id",
   "class": "c",
-  "run": "^oddtools\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason))$",
-  "cc": "(Inserted cell [0-9a-f]{8} |\\\"id\\\": \\\"[0-9a-f]{8}\\\"|\\\"cell_id\\\":\\\"[0-9a-f]{8}\\\")",
-  "sxh": "(Inserted cell [0-9a-f]{8} |\\\"id\\\": \\\"[0-9a-f]{8}\\\")",
-  "title": "The random id of a notebook cell NotebookEdit inserts",
+  "run": "^(oddtools)\\.",
+  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.cell_id$",
+  "cc": "^[0-9a-f]{8}$",
+  "sxh": "^[0-9a-f]{8}$",
+  "title": "The id of a cell NotebookEdit inserts",
   "note": "Eight random hexadecimal digits in both programs.",
-  "location": "internal/tools/builtin"
+  "location": "internal/tools/builtin/notebook_edit.go"
+ },
+ {
+  "id": "c-cron-next-fire",
+  "class": "c",
+  "run": "^(sdk/cron)\\.",
+  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt$",
+  "cc": "^\\d{13}$",
+  "sxh": "^\\d{13}$",
+  "title": "When a scheduled task fires next (the clock of the run)",
+  "note": "Epoch milliseconds of the next minute: the two programs run one after the other and may fall on either side of a minute.",
+  "location": "cmd/sxh/headless_cc.go"
  },
  {
   "id": "c-bg-pids",
@@ -346,13 +357,24 @@
   "location": "internal/extensions/module hooks"
  },
  {
+  "id": "b-plan-autocheck-calls",
+  "class": "b",
+  "run": "^oddsettings/mode-plan",
+  "field": "^(count\\[unmatched\\]|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\.(errors|usage\\.(input|output)_tokens|modelUsage\\.[^.]+\\.(input|output)Tokens|permission_denials\\[\\d+\\]\\.auto_mode_unchecked))$",
+  "sxh": "^(Auto mode could not (evaluate this action|check some actions)|no_verdict$|\\d+$)",
+  "title": "Plan mode under -p: what sxh's own auto mode check leaves in the run (see b-plan-autocheck)",
+  "note": "Same cause as b-plan-autocheck. Claude Code hands a shell command in plan mode to auto mode's check, which runs on its server and which the stub (a gateway) does not pass through: \"Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. …\", auto_mode_unchecked no_check_in_session, and \"Bash (2 calls). To run them, use another permission mode.\" in the result's errors. sxh's check is two requests of its own (count[unmatched], and their tokens in the usage), which the stub does not answer: \"Auto mode could not evaluate this action and is blocking it for safety …\", no_verdict, and \"Bash. To run them, try again or use another permission mode.\".",
+  "location": "internal/permissions, internal/application/automode.go"
+ },
+ {
   "id": "a-plan-mode-gateway",
   "class": "a",
   "run": "^oddsettings/mode-plan",
-  "field": "^(count\\[unmatched\\]|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\.(errors|usage\\.(input|output)_tokens|modelUsage\\.[^.]+\\.(input|output)Tokens|permission_denials\\[\\d+\\]\\.auto_mode_unchecked))$",
-  "title": "oddsettings/mode-plan: a shell command in plan mode behind a gateway",
-  "note": "Claude Code hands a shell command in plan mode to auto mode's check, which the stub (a gateway) does not pass through: \"Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. …\", permission_denials with auto_mode_unchecked, and the errors of the result. sxh answers with plan mode's own sentence or its own classifier's refusal; its check is two requests of its own (count[unmatched], and their tokens in the usage). Not changed: seen behind a gateway only (knowledge 04, round 5).",
-  "location": "internal/permissions, internal/application/automode.go"
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\.permission_denials\\[\\d+\\]\\.auto_mode_unchecked)$",
+  "title": "oddsettings/mode-plan: a shell command plan mode itself refuses in sxh",
+  "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04).",
+  "location": "internal/permissions, internal/application/automode.go",
+  "sxh": "^(denied by permission policy: plan mode: Bash is not allowed while planning|<absent>$)"
  },
  {
   "id": "a-model-pinned-no-request",
@@ -364,85 +386,31 @@
   "location": "cmd/sxh/headless_cc.go warnUnknownModel"
  },
  {
-  "id": "a-oddbash-tool-calls",
-  "class": "a",
-  "run": "^oddbash\\.",
-  "field": "^stdout\\[result/success#\\d+\\]\\.tool_calls\\.not_refused\\.(may_change|read_only)$",
-  "title": "oddbash: one command counted as read-only by sxh and as changing by Claude Code",
-  "note": "tool_calls.not_refused of the result: Claude Code may_change 34, read_only 23; sxh 33 and 24. Which of the 58 commands it is was not found.",
-  "location": "internal/permissions (ReadOnlyShellCommand)"
- },
- {
-  "id": "a-bash-prompt-tui-screen",
-  "class": "a",
-  "run": "^bash/prompt\\.tui",
-  "field": "^screen\\.permission$",
-  "title": "bash/prompt.tui: the permission prompt's screen",
-  "note": "A TUI scenario; the screens of the prompt differ. Not looked into in the requests round.",
-  "location": "internal/tui"
- },
- {
   "id": "a-sdk-message-blocks-sdk",
   "class": "a",
   "run": "^(sdk/cron)\\.",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
-  "title": "sdk/cron: the CronCreate result",
-  "note": "The task id and the next run time differ from run to run; sxh says \"not kept across a restart\" where Claude Code says \"not written to disk\" (sxh's own wording, its jobs live in the daemon). (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-message-blocks for these runs.)",
-  "location": "see the note"
+  "title": "sdk/cron: the CronCreate result says where the job lives",
+  "note": "sxh says \"Session-only (not kept across a restart, dies when sxh-daemon exits)\" where Claude Code says \"Session-only (not written to disk, dies when Claude exits)\": sxh's session-only jobs are records in the daemon's store that end when it restarts, so Claude Code's words would be untrue of it (docs/differences-from-cc.md §8, \"Session-only cron jobs\": a recorded difference, without an owner decision of its own). The job's id and the next run's minute are no longer compared (tests/parity/normalize.go).",
+  "location": "internal/tools/builtin/cron.go"
  },
  {
-  "id": "a-message-blocks-bash",
-  "class": "a",
-  "run": "^(bash/prompt)\\.",
-  "field": "^(body\\.messages\\(len\\)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.cache_control)$",
-  "title": "bash/prompt.tui: the request after the permission prompt",
-  "note": "The TUI scenario's second request has one message more in sxh (5 against 4) and its cache_control on another block. Not looked into in the requests round (a TUI scenario). (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-message-blocks-oddbg",
-  "class": "a",
+  "id": "c-job-output-race",
+  "class": "c",
   "run": "^(oddbg5|oddbg7)\\.",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.stdout)$",
-  "title": "Output of a job the shell leaves running",
-  "note": "Claude Code's result of a command ends when the shell exits: `time sleep 0.1 &`, `stdbuf -o0 ls &`, `echo a & echo ${X}` and `nohup echo a & echo b` have none of the job's output (\"(Bash completed with no output)\", or only what the shell itself wrote); sxh reads until the job closes its output and shows it. `echo a & echo b & echo c; wait` has the three lines in the order the jobs wrote them, which differs from run to run. Not changed: it is how sxh's process runner ends a read (internal/execution), outside the requests area. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
+  "title": "Output a background job writes as its shell exits",
+  "note": "Both programs make a command's result when its shell exits (sxh since the sixth round of the requests area: internal/execution OutputReader.End; TestRunResultEndsWithTheShell, TestForegroundResultEndsWithTheShell). What a job the shell left running (`echo a & echo ${X}`, `echo a & echo b & echo c; wait`) wrote by then is in the result, and the order of several jobs' lines is theirs: a race in each program, so a line can be there in one run and not in the next (Claude Code 2.1.358 had no `a` for `echo a & echo ${X}` in the full run of 2026-12-29 and had it on the same day's later runs).",
+  "location": "tests/parity (timing of the jobs)"
  },
  {
-  "id": "a-message-blocks-oddcli2",
-  "class": "a",
+  "id": "b-budget-line-shift",
+  "class": "b",
   "run": "^(oddcli2/budget\\-big)\\.",
   "field": "^(body\\.messages\\(len\\)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.cache_control)$",
-  "title": "oddcli2/budget-big: one message fewer in sxh's last request",
-  "note": "Claude Code's last request of the run with a budget that is not reached has 5 messages, sxh's 4, with the cache mark on another block. Not looked into. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-message-blocks-oddsearch",
-  "class": "a",
-  "run": "^(oddsearch)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
-  "title": "Glob and Grep: order of files changed within the same moment",
-  "note": "Both list files by modification time; files the scenario writes within one moment come in another order (Claude Code: latin1, bom, nul, locked, nonl, long, utf16, empty, mixed; sxh: bom, latin1, nul, locked, long, nonl, empty, mixed, utf16). How Claude Code breaks the tie was not found. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-sdk-tool-text-sdk",
-  "class": "a",
-  "run": "^(sdk/context)\\.",
-  "field": "^(body\\.tools\\[Agent\\]\\.description|body\\.tools\\[ListAgents\\]\\.description)$",
-  "title": "sdk/context: Agent and ListAgents texts in count_tokens requests",
-  "note": "The count_tokens requests of /context carry sxh's texts of the two tools (ListAgents: \"Lists the agents and Claude sessions this session can see\"). (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-tool-text for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-tool-text-oddcli2",
-  "class": "a",
-  "run": "^(oddcli2/model\\-claude3|oddcli2/no\\-slash)\\.",
-  "field": "^(body\\.tools\\[Read\\]\\.description|body\\.tools\\[Workflow\\]\\.description)$",
-  "title": "Tool texts for a claude-3 model and with slash commands off",
-  "note": "oddcli2/model-claude3: the Read text has no line about PDF files in Claude Code for a model that reads none. oddcli2/no-slash: the Workflow text differs with slash commands off. (Round 5, full run of 2026-12-29: this entry replaces the generic a-tool-text for these runs.)",
-  "location": "see the note"
+  "title": "oddcli2/budget-big: the request without the USD budget line (owner decision, see b-budget-line)",
+  "note": "Claude Code's request after the tool round ends with a system message \"USD budget: $0.0006000000000000001/$5; $4.9994 remaining\", which carries the cache mark: 5 messages. sxh sends that line only for a model with a configured price (b-budget-line; the stub's models have none), so its request has 4 messages and the mark is on the tool result. Same cause as b-budget-line.",
+  "location": "internal/application/budget_notice.go"
  },
  {
   "id": "a-sdk-stream-sequence-sdk",
@@ -517,23 +485,16 @@
   "location": "see the note"
  },
  {
-  "id": "a-stream-messages-oddsearch",
-  "class": "a",
-  "run": "^(oddsearch)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.filenames)$",
-  "title": "oddsearch: Glob file order",
-  "note": "The order of files changed within the same moment (a-message-blocks-oddsearch), in the content and in tool_use_result.filenames. Fixed in round 6 and gone from here: the tool_use_result of an input the schema refuses (the validator's issue list).",
-  "location": "see the note"
- },
- {
-  "id": "a-title-body-oddcli",
-  "class": "a",
+  "id": "b-attribution-shift-mentions",
+  "class": "b",
   "run": "^(oddcli/(at-dir|at-file|at-two|slash-unknown)|oddcli2/(at-dir|at-file-tui|at-two))\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\(len\\)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text)$",
-  "title": "@file and unknown-slash prompts: the title request",
-  "note": "In the request the stub has no rule for (the session title), Claude Code's user message has three blocks (the attribution reminder, the Read result of the @file, the prompt), sxh's two; the Read reminder ends with a newline in sxh. (Round 5, full run of 2026-12-29: this entry replaces the generic a-title-body for these runs.)",
-  "location": "see the note",
-  "where": "unmatched#"
+  "where": "unmatched#",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.text)$",
+  "cc_only": "^(<system-reminder>|</system-reminder>|Attribution for git commits and pull requests you create from here on .*|- End git commit messages with:|Co-Authored-By: Claude .* <noreply@anthropic\\.com>|- End pull request descriptions with:|🤖 Generated with \\[<product>\\]\\(https://claude\\.com/claude-code\\)|[35]|)$",
+  "sxh_only": "^(parity oddcli2?: .*|/nosuchcommand x|[24]|)$",
+  "title": "@file and unknown-command prompts: the blocks around the missing attribution reminder (owner decision, see b-attribution)",
+  "note": "The user message of a prompt with an @file (or an unknown slash command) is a list of blocks: the results of reading the files, Claude Code's attribution <system-reminder>, the prompt. sxh adds no attribution (b-attribution), so its message has one block less and the prompt sits where Claude Code has the reminder. The reminder right before the prompt ends with a line break in both: Claude Code's attribution reminder, and, as sxh has none, the last Read (or Bash) result (the rule of b-attribution-legacy-newline). Checked on the runs of 2026-12-29: the other blocks are the same. The entry takes only the lines named.",
+  "location": "internal/providers/noteorder.go"
  },
  {
   "id": "b-attribution-heal",
@@ -1117,27 +1078,5 @@
   "title": "Skipped deny and ask rules are told with json output too",
   "note": "Claude Code 2.1.358 prints the \"These settings entries were skipped\" block with text output only. sxh prints it with json and stream-json output as well, for the deny and ask rules alone: a rule the user wrote to guard the session and that is not applied (owner instruction of 2026-12-28, docs/differences-from-cc.md).",
   "location": "cmd/sxh/profile.go warnSkippedRules"
- },
- {
-  "id": "c-notebook-cell-id",
-  "class": "c",
-  "run": "^(oddtools)\\.",
-  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.cell_id$",
-  "cc": "^[0-9a-f]{8}$",
-  "sxh": "^[0-9a-f]{8}$",
-  "title": "The id of a cell NotebookEdit inserts",
-  "note": "Eight random hexadecimal digits in both programs.",
-  "location": "internal/tools/builtin/notebook_edit.go"
- },
- {
-  "id": "c-cron-next-fire",
-  "class": "c",
-  "run": "^(sdk/cron)\\.",
-  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt$",
-  "cc": "^\\d{13}$",
-  "sxh": "^\\d{13}$",
-  "title": "When a scheduled task fires next (the clock of the run)",
-  "note": "Epoch milliseconds of the next minute: the two programs run one after the other and may fall on either side of a minute.",
-  "location": "cmd/sxh/headless_cc.go"
  }
 ]
