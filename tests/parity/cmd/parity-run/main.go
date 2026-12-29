@@ -127,7 +127,7 @@ func main() {
 			file := filepath.Join(*told, r.FileID()+".json")
 			if parity.ToldLost(file, t) {
 				bad++
-				fmt.Fprintf(os.Stderr, "parity: %s: Claude Code asked nothing in this run (as root, bypass mode needs IS_SANDBOX=1); the recording is kept\n", r.ID())
+				fmt.Fprintf(os.Stderr, "parity: %s: Claude Code asked nothing in this run (as root it refuses to start in bypass mode); the recording is kept\n", r.ID())
 				continue
 			}
 			writeJSON(file, t.Clip())
