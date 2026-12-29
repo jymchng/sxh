@@ -26,3 +26,7 @@ How the order after a compaction was read: each run's transcript (`<home>/.claud
 - `auto-prompt-rules`: the scenario wrote its rule files in the order the generator's dictionary gave, and had always-on rules in one home folder only; Claude Code reads a rules folder in the directory's own order (knowledge 02), which on the test file system depends on how the files were made. The files are now written in sorted order, with one always-on rule in each folder (the project's and both of the home's).
 
 After the change, `go test ./tests/parity -run 'TestTold/(auto-monitor|auto-prompt-rules)' -count=3` passed at load 30.
+
+### Terminal probes (2026-12-29)
+
+`auto-tui` (rows, `/tasks`, `/workflows`), `auto-tui-goal` (`/goal`, `/loop`), `auto-tui-cron`, `-cron1`, `-cron2`, `-cron3` (jobs with an empty prompt, one and several in a minute), `auto-tui-interrupt` (Escape, an agent stopped from `/tasks`) and the print probe `auto-cron-more` (how a schedule is worded, the tasks named after a new one-shot task) are in `scripts/parity/gen-automation.py` and are made only when named. The terminal ones run both programs in tmux at 120 columns with `--permission-mode acceptEdits`, allow rules for Bash, Agent, Workflow and the cron tools, auto mode disabled and `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK=1`; why each is needed is in knowledge 06, "In the terminal". No screen is kept here: they show the test machine's paths; the texts that matter are quoted in the knowledge file.

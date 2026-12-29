@@ -360,6 +360,10 @@ a fallback; anything else is an evaluator error, never "met").
   goal checks kept finding it unmet this turn · send a message to
   continue"}`. A turn that made a tool call starts the count anew. In a
   session nobody watches (`-p`) the run ends and the goal is not paused.
+  That last check counts (`iteration` of its `goal.evaluated` and
+  `iterations` of `goal.paused` include it), and its feedback is kept
+  as a context item of the turn (`message.created {type: "context",
+  source: "goal_feedback"}`): the model reads it with the next message.
 - **paused**: while a goal is paused (a client renders Claude Code's `◎
   /goal paused`), turns not started by the user (monitors, notices,
   schedules) are not evaluated, except after PauseGoal. The next turn
