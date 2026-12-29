@@ -119,3 +119,29 @@ func backgroundEvent(typ string) bool {
 	}
 	return false
 }
+
+// rewoundTask records (on true) that a rewind stops the command id and
+// writes its lines itself, or takes that back; endedByRewind reports
+// it to the run that reads the command's end between two turns, which
+// then writes none.
+func (c *sdkCtl) rewoundTask(id string, on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rewound == nil {
+		c.rewound = map[string]bool{}
+	}
+	if on {
+		c.rewound[id] = true
+	} else {
+		delete(c.rewound, id)
+	}
+}
+
+func (c *sdkCtl) endedByRewind(id string) bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rewound[id]
+}

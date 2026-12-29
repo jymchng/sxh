@@ -426,6 +426,10 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if e.Decode(&p) != nil || !ts.started[p.ProcessID] || ts.ended[p.ProcessID] {
 			return
 		}
+		if r.sdk.endedByRewind(p.ProcessID) {
+			ts.ended[p.ProcessID] = true // the rewind wrote its lines
+			return
+		}
 		proc := s.Background().Process(p.ProcessID)
 		if proc == nil {
 			return

@@ -146,7 +146,8 @@ type sdkCtl struct {
 	wake     chan struct{}
 	idleWake chan struct{}
 	eof      bool
-	ended    bool // end_session, or a fatal input error
+	rewound  map[string]bool // rewoundTask
+	ended    bool            // end_session, or a fatal input error
 	exitCode int
 	turn     string // the running turn
 	// cutPending: an interrupt came for a message whose turn had no id
@@ -2336,7 +2337,9 @@ func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
 			continue
 		}
 		rec := p
+		c.rewoundTask(p.ID, true) // before its end is read (headless_idle.go)
 		if c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, &rec) != nil {
+			c.rewoundTask(p.ID, false)
 			left = append(left, p)
 			continue
 		}
