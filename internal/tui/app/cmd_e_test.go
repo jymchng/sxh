@@ -272,9 +272,19 @@ func TestSandboxManagedAndDeps(t *testing.T) {
 	st["errors"] = []any{"bubblewrap (bwrap) not installed"}
 	st["dependencies"] = []any{map[string]any{"name": "bwrap", "found": false, "required": true}}
 	f.command("/sandbox")
-	f.mustContain("Dependencies", "bubblewrap (bwrap)", "not installed", "apt install bubblewrap", "seccomp filter")
+	// Claude Code 2.1.358 (live): labels end in a colon, what to install
+	// is on its own row two cells right of the values, and the footer
+	// names the tab keys with one tab too.
+	f.mustContain("Dependencies", "  bubblewrap (bwrap):  ✘ not installed\n                         apt install bubblewrap\n  seccomp filter:      ✔ installed\n",
+		"←/→ to switch · esc to close")
 	if d := sandboxDescription(sandboxCache(f.m)); !strings.HasPrefix(d, "⚠ sandbox enabled") {
 		t.Fatalf("description %q", d)
+	}
+	// Off and unable to run: the open circle, as when it is only off.
+	c := *sandboxCache(f.m)
+	c.st.Enabled = false
+	if d := sandboxDescription(&c); d != "◯ sandbox disabled (⏎ to configure)" {
+		t.Fatalf("description, off with errors: %q", d)
 	}
 }
 
