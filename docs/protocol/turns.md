@@ -16,6 +16,7 @@ Capability strings (`runtime.capabilities.features`):
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
 | `tool_allowed_by_rule` | `allowed_by: "rule"` on the result of a call an allow rule let run |
+| `tool_input_issues` | `input_issues` on the result of a call whose input the tool's schema refused: the validator's list of issues |
 | `message_started` | ephemeral `message.started` when a response starts streaming |
 | `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
@@ -433,6 +434,16 @@ allow rule let run has `allowed_by: "rule"`; print mode writes
 `reason_type: "rule"` for a read-only tool's call so allowed (a Read
 outside the working directory that `--allowedTools Read` names), where a
 read the mode lets run has `"mode"`.
+
+With the feature `tool_input_issues`, the error result of a call whose
+input the tool's schema refused carries `input_issues`: the validator's
+own message, `InputValidationError: ` and its list of issues as indented
+JSON (`invalid_type` with `expected` and `path`, `unrecognized_keys` with
+`keys`, and the value issues), parameters in the schema's order and the
+unknown keys last. The model reads sentences (`output`); print mode's
+stream-json writes `input_issues` as the result's `tool_use_result`, as
+Claude Code does. A result whose `output` is already that list, and an
+input that is no object, have no `input_issues`.
 
 A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
 is a request of the auto mode classifier, not of the turn's model: its

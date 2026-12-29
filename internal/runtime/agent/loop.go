@@ -1307,6 +1307,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// tool_allowed_by): "read_only" for a read-only command.
 		content[tools.DataAllowedBy] = by
 	}
+	if issues, _ := res.Data[tools.DataInputIssues].(string); issues != "" {
+		// The validator's issue list of an input the schema refused
+		// (feature tool_input_issues).
+		content[tools.DataInputIssues] = issues
+	}
 	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
 		// The auto mode classifier decided this call: {decision, reason?}
 		// (docs/protocol/permissions.md, Auto mode).

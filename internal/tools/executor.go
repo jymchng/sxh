@@ -50,6 +50,22 @@ const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 // tool_allowed_by_rule).
 const DataAllowedBy = "allowed_by"
 
+// DataInputIssues is the result data key of a call whose input the
+// schema refused: the validator's own message, its list of issues as
+// indented JSON behind "InputValidationError: " (feature
+// tool_input_issues; Claude Code's stream-json writes it as the call's
+// tool_use_result where the model reads sentences).
+const DataInputIssues = "input_issues"
+
+// refusedInputData is the result data of a call the schema refused.
+func refusedInputData(name string, start time.Time, issues string) map[string]any {
+	data := map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}
+	if issues != "" {
+		data[DataInputIssues] = issues
+	}
+	return data
+}
+
 // AllowedByRule reports whether a gate's allow reason names an allow
 // rule somebody wrote (the settings, the command line, a grant):
 // "matched <scope> settings rule <text>" or "allowed by … settings rule
@@ -274,9 +290,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	// InputValidationError, before anything else). MCP tools pass their
 	// input as it is.
 	if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
-		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
+		if refusal, issues := CheckInputIssues(asked, def.InputSchema, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: ToolUseError(refusal), IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			return Result{Output: ToolUseError(refusal), IsError: true, Data: refusedInputData(name, start, issues)}, nil
 		}
 		c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
 	}
@@ -382,9 +398,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			// own state) refuses the call; nobody is asked twice.
 			if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
 				c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
-				if refusal := checkAmended(asked, def.InputSchema, c.Input); refusal != "" {
+				if refusal, issues := checkAmended(asked, def.InputSchema, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: refusedInputData(name, start, issues)}, nil
 				}
 			}
 			resource = ResourceOf(def, c.Input)

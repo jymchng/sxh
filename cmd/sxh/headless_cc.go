@@ -1939,6 +1939,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			// Claude Code 2.1.351: the text without its <tool_use_error>
 			// wrapper (parity harness todo.stream-json).
 			result = ccErrorResult(toolUseErrorText(out))
+			if issues := ccInputIssues(it.Content); issues != "" {
+				// An input the schema refused: the validator's list of
+				// issues, where the model reads sentences (Claude Code
+				// 2.1.358, live, parity runs oddread, oddbash, oddsearch).
+				result = issues
+			}
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
@@ -2901,6 +2907,16 @@ func ccErrorResult(text string) string {
 		return text
 	}
 	return "Error: " + text
+}
+
+// ccInputIssues is the validator's message of a result whose input
+// the schema refused (content input_issues, feature tool_input_issues).
+func ccInputIssues(content json.RawMessage) string {
+	var c struct {
+		Issues string `json:"input_issues"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Issues
 }
 
 // toolUseErrorText is a failed call's text without the
