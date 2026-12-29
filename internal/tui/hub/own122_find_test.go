@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // OWN-122, Claude Code 2.1.358 (live, `claude agents` beside `sxh
@@ -248,5 +250,29 @@ func TestHeaderFolderUnderHome(t *testing.T) {
 	out := plain(h.View(e, 120, 40))
 	if !strings.Contains(out, "~/ws/proj") || strings.Contains(out, "/home/ana/ws/proj") {
 		t.Fatalf("the header's folder:\n%s", out)
+	}
+}
+
+// Claude Code 2.1.358 and 2.1.351 (live, captures
+// cc-2.1.358/terminal-5/ctrl-o-agent-120.txt): the detailed view of a
+// backgrounded agent's call is `⎿  Backgrounded agent` without key
+// hints, `⎿  Prompt:` with its own connector, and the prompt two cells
+// further in. sxh kept the hints and drew both at the result indent.
+func TestBackgroundedAgentDetailedRows(t *testing.T) {
+	f := newFx(t)
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "go"})
+	f.item("c1", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "Agent", "arguments": map[string]any{
+		"description": "Count lines", "subagent_type": "general-purpose", "prompt": "SUBTASK count the lines of notes.txt", "run_in_background": true}})
+	f.item("r1", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "launched", "data": map[string]any{"background": true}}})
+	want := "● Agent(Count lines)\n" +
+		"  ⎿  Backgrounded agent\n" +
+		"  ⎿  Prompt:\n" +
+		"       SUBTASK count the lines of notes.txt"
+	if out := strings.ReplaceAll(f.render(120, true), "\u00a0", " "); !strings.Contains(out, want) {
+		t.Fatalf("detailed:\n%s", out)
+	}
+	if out := f.render(120, false); !strings.Contains(out, "Backgrounded agent (↓ to manage · ctrl+o to expand)") || strings.Contains(out, "Prompt:") {
+		t.Fatalf("brief:\n%s", out)
 	}
 }
