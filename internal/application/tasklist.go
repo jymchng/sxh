@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -184,9 +185,15 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 		on = true
 	}
 	if !on {
-		_, model := s.ModelSelection(root)
+		provider, model := s.ModelSelection(root)
 		c := providers.CanonicalClaude(model)
 		on = olderTodoModels[c] || strings.Contains(model, "application-inference-profile")
+		if on && s.runsAsLatestOpus(ctx, provider, model) {
+			// The model that runs is the latest Opus, which is not
+			// offered them (Claude Code 2.1.358, live, parity run
+			// oddcli2/model-remap: --model claude-opus-4-1).
+			on = false
+		}
 	}
 	if !on {
 		on, _ = envBool(lookup, "CLAUDE_CODE_ENABLE_TODO_TOOLS")
@@ -705,4 +712,25 @@ func launchNamesTodoTool(cfg map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// runsAsLatestOpus reports a model id that an anthropic provider runs
+// as the latest Opus (claudemodel.LegacyRemap), unless
+// CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP keeps it.
+func (s *Services) runsAsLatestOpus(ctx context.Context, provider, model string) bool {
+	if s.cfg == nil {
+		return false
+	}
+	if pc, ok := s.cfg.Providers.Registry[provider]; !ok || pc.Type != "anthropic" {
+		return false
+	}
+	if _, replaced := claudemodel.LegacyRemap(model); !replaced {
+		return false
+	}
+	v, _ := netx.LookupFor(ctx)(providers.EnvKeepLegacyModel)
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return false
+	}
+	return true
 }
