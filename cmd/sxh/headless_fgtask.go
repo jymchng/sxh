@@ -78,20 +78,16 @@ func fgTaskID(sid, callID string) string {
 
 // fgBegin notes that the main conversation's Bash call began to run in
 // the foreground (agent.progress, phase tool_call).
-func (r headlessRun) fgBegin(callID string, input json.RawMessage) {
-	if r.cc == nil || r.cc.fg == nil || callID == "" || r.cc.fg.byCall[callID] != nil {
-		return
-	}
-	var in struct {
-		Command     string `json:"command"`
-		Description string `json:"description"`
-		Background  bool   `json:"run_in_background"`
-	}
-	if json.Unmarshal(input, &in) != nil || in.Background {
+//
+// The announcement is not ordered against the call's stored item: the
+// command's description is read when the line is written (fgDue), and
+// background is the announcement's own word of run_in_background.
+func (r headlessRun) fgBegin(callID string, background bool) {
+	if r.cc == nil || r.cc.fg == nil || callID == "" || background || r.cc.fg.byCall[callID] != nil {
 		return
 	}
 	fg := r.cc.fg
-	t := &fgTask{desc: firstOf(in.Description, in.Command), began: time.Now(), process: fg.process[callID]}
+	t := &fgTask{began: time.Now(), process: fg.process[callID]}
 	delete(fg.process, callID)
 	t.timer = time.AfterFunc(fgTaskAfter, func() {
 		select {
@@ -108,6 +104,16 @@ func (r headlessRun) fgDue(callID string) {
 	if t == nil || t.announced {
 		return
 	}
+	var in struct {
+		Command     string `json:"command"`
+		Description string `json:"description"`
+		Background  bool   `json:"run_in_background"`
+	}
+	_ = json.Unmarshal(r.cc.calls[callID].input, &in)
+	if in.Background {
+		return
+	}
+	t.desc = firstOf(in.Description, in.Command)
 	t.announced = true
 	now := time.Now()
 	id := t.id(r.sid, callID)

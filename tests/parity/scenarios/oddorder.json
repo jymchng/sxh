@@ -1,6 +1,6 @@
 {
   "name": "oddorder",
-  "description": "Several tool calls in one response: where each call's result line comes in the stream, and the order of the results in the next request.",
+  "description": "Several tool calls in one response: where each call's result line comes in the stream, and the order of the results in the next request (OWN-122). The calls that take time and run side by side (two Reads, a Read and a read-only Bash) end in an order that changes from run to run in both programs (known.json c-order-of-concurrent-results).",
   "prompt": "parity oddorder: go",
   "modes": [
     "stream-json"
@@ -111,54 +111,6 @@
                     "file_path": "{{ws}}/a.txt",
                     "old_string": "x",
                     "new_string": "y"
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "name": "final",
-            "match": {
-              "prompt": "parity oddorder",
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Done."
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "bash-bash-ro",
-      "script": {
-        "rules": [
-          {
-            "name": "calls",
-            "match": {
-              "prompt": "parity oddorder",
-              "step": 0,
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "tool_use",
-                  "name": "Bash",
-                  "input": {
-                    "command": "echo 1"
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "Bash",
-                  "input": {
-                    "command": "echo 2"
                   }
                 }
               ]
@@ -797,116 +749,6 @@
       }
     },
     {
-      "name": "read-unknown-read-b",
-      "script": {
-        "rules": [
-          {
-            "name": "calls",
-            "match": {
-              "prompt": "parity oddorder",
-              "step": 0,
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/notes.txt"
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "NoSuchTool",
-                  "input": {
-                    "a": 1
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/other.txt"
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "name": "final",
-            "match": {
-              "prompt": "parity oddorder",
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Done."
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "read-unknown-read-c",
-      "script": {
-        "rules": [
-          {
-            "name": "calls",
-            "match": {
-              "prompt": "parity oddorder",
-              "step": 0,
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/notes.txt"
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "NoSuchTool",
-                  "input": {
-                    "a": 1
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/other.txt"
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "name": "final",
-            "match": {
-              "prompt": "parity oddorder",
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Done."
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
       "name": "bash-unknown-bash",
       "script": {
         "rules": [
@@ -993,61 +835,6 @@
                   "name": "Bash",
                   "input": {
                     "command": "touch y2"
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "name": "final",
-            "match": {
-              "prompt": "parity oddorder",
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "text",
-                  "text": "Done."
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "read-read-read",
-      "script": {
-        "rules": [
-          {
-            "name": "calls",
-            "match": {
-              "prompt": "parity oddorder",
-              "step": 0,
-              "tools": true
-            },
-            "reply": {
-              "content": [
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/notes.txt"
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/other.txt"
-                  }
-                },
-                {
-                  "type": "tool_use",
-                  "name": "Read",
-                  "input": {
-                    "file_path": "{{ws}}/notes.txt"
                   }
                 }
               ]

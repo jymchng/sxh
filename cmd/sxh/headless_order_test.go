@@ -51,10 +51,24 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 		t.Errorf("a short command: %v", got)
 	}
 	// One started in the background is no foreground task.
-	begin("c2", `{"command":"sleep 9","run_in_background":true}`)
+	r.cc.calls["c2"] = ccCall{name: "Bash", input: json.RawMessage(`{"command":"sleep 9","run_in_background":true}`)}
+	r.ccEvent(state.New(), state.Event{Envelope: events.Envelope{Type: "agent.progress",
+		Payload: []byte(`{"phase":"tool_call","tool":"Bash","turn_id":"t","call_id":"c2","background":true}`)}}, "t")
 	if len(r.cc.fg.byCall) != 0 {
 		t.Error("a run_in_background call is watched as a foreground command")
 	}
+	// The call's announcement before its stored item (the two are not
+	// ordered): the description is read when the line is written.
+	fgTaskAfter = time.Millisecond
+	r.ccEvent(state.New(), state.Event{Envelope: events.Envelope{Type: "agent.progress",
+		Payload: []byte(`{"phase":"tool_call","tool":"Bash","turn_id":"t","call_id":"c0"}`)}}, "t")
+	r.cc.calls["c0"] = ccCall{name: "Bash", input: json.RawMessage(`{"command":"sleep 4","description":"Late item"}`)}
+	r.fgDue(<-r.cc.fg.due)
+	if got := lines(); len(got) != 1 || got[0]["description"] != "Late item" {
+		t.Errorf("a call announced before its item: %v", got)
+	}
+	r.fgEnd("c0", false)
+	lines()
 
 	// A long one: task_started when the time has passed, the
 	// notification at its end.

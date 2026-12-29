@@ -1272,10 +1272,11 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		// A PreToolUse hook deferred a call: the run ends with it
 		// (Claude Code 2.1.358, live, parity run oddhooks/pre-defer).
 		var p struct {
-			TurnID string `json:"turn_id"`
-			Phase  string `json:"phase"`
-			Tool   string `json:"tool"`
-			CallID string `json:"call_id"`
+			TurnID     string `json:"turn_id"`
+			Phase      string `json:"phase"`
+			Tool       string `json:"tool"`
+			CallID     string `json:"call_id"`
+			Background bool   `json:"background"` // a Bash call with run_in_background
 		}
 		if e.Decode(&p) != nil || turnID != "" && p.TurnID != turnID {
 			return
@@ -1283,7 +1284,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		if p.Phase == "tool_call" && p.Tool == "Bash" && r.format == formatStreamJSON {
 			// The command begins to run: a long one gets its task lines
 			// (headless_fgtask.go).
-			r.fgBegin(p.CallID, c.calls[p.CallID].input)
+			r.fgBegin(p.CallID, p.Background)
 			return
 		}
 		if p.Phase != "hook_deferred" {
