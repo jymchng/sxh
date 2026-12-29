@@ -86,7 +86,10 @@ func TestHubTaskForAnAgentRunsAsIt(t *testing.T) {
 	// which may be after an overview listed the session: a key pressed
 	// before that would move the mark off it.
 	eventually(t, "the new row marked", func() bool {
-		return strings.HasPrefix(rowWith(term.Screen(), "look at this"), "❯ ")
+		// Not the input line, which a screen drawn before the task was
+		// sent still shows ("❯ @rev look at this").
+		row := rowWith(term.Screen(), "look at this")
+		return strings.HasPrefix(row, "❯ ") && !strings.Contains(row, "@rev")
 	})
 	term.Send(harness.KeyEnter)
 	term.WaitFor("@rev · ")
