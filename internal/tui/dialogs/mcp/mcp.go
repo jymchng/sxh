@@ -101,6 +101,9 @@ type Server struct {
 	// Issue is Claude Code's wording of Error, when it has one
 	// ("CONNECTION_CLOSED: Connection closed").
 	Issue string `json:"issue"`
+	// RetryingAfter: the daemon is trying the failed server again on
+	// its own; the lists keep it failed (see UnmarshalJSON).
+	RetryingAfter string `json:"retrying_after"`
 	// Auth is the OAuth state of a remote server (none, needs_auth,
 	// signing_in, authenticated); AuthURL the sign-in page.
 	Auth      string `json:"auth"`
@@ -139,6 +142,24 @@ func (s Server) Gated() bool {
 		return true
 	}
 	return false
+}
+
+// UnmarshalJSON reads a server of mcp.list. One the daemon is trying
+// again on its own after a failure ("connecting" with retrying_after)
+// stays "failed" with that failure's error: Claude Code 2.1.358 (live)
+// lists a stdio server whose process ended as "✘ … failed" under "Needs
+// attention" and never as connecting.
+func (s *Server) UnmarshalJSON(b []byte) error {
+	type plain Server
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*s = Server(p)
+	if s.Status == "connecting" && s.RetryingAfter != "" {
+		s.Status, s.Error = "failed", s.RetryingAfter
+	}
+	return nil
 }
 
 // StatusWord is the server's status in words.

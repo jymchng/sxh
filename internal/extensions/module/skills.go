@@ -145,9 +145,28 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
 			AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
+			ListNameOnly: c.ListNameOnly, Override: c.Override,
 		})
 	}
 	return out
+}
+
+// overrideHides reports whether name is a skill, or a command of the
+// user's or the project's folder, that skillOverrides keeps from the
+// model ("off" and "user-invocable-only").
+func overrideHides(snap *snapshot, name string) bool {
+	hides := func(v string) bool {
+		return v == extensions.OverrideOff || v == extensions.OverrideUserInvocableOnly
+	}
+	if sk, ok := snap.skill(name); ok {
+		return hides(sk.Override)
+	}
+	for _, c := range append(append([]extensions.Command(nil), snap.commands...), snap.offCommands...) {
+		if c.Name == name {
+			return hides(c.Override)
+		}
+	}
+	return false
 }
 
 // loadable returns the skill, or plugin command, the model may load.
@@ -589,7 +608,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	}
 	sk, isCommand, ok := l.find(ctx, name)
 	if !ok {
-		if off, found := l.snap.skill(name); found && (off.Override == extensions.OverrideOff || off.Override == extensions.OverrideUserInvocableOnly) {
+		if overrideHides(l.snap, name) {
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(overrideOffSkill, name)}, true
 		}
 		if userOnly(l.snap, name) {

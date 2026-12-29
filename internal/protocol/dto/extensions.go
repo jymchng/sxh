@@ -243,6 +243,10 @@ type SkillsListResult struct {
 	ExtState
 	Skills   []SkillInfo  `json:"skills"`
 	Problems []ExtProblem `json:"problems"`
+	// Commands are the commands of the user's and the project's command
+	// folders, which /skills and /plugin list with the skills and which
+	// skillOverrides switches by their names (Claude Code 2.1.358).
+	Commands []SkillInfo `json:"commands,omitempty"`
 	// NestedWithheld: the skills of the project's subfolders were not
 	// loaded because the Bash sandbox has been on in the session (Claude
 	// Code's "Skills in this project's subfolders aren't loaded
@@ -435,6 +439,11 @@ type MCPServerInfo struct {
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
+	// RetryingAfter is set while the daemon tries a failed server again
+	// on its own (status "connecting"): the error of the failure it
+	// retries after. Claude Code keeps such a server "failed" in /mcp
+	// and /plugin, and so do sxh's lists (feature mcp_retrying).
+	RetryingAfter string `json:"retrying_after,omitempty"`
 	// LogPath is the server's JSONL log: connection events and the
 	// stderr lines of a stdio server, under ~/.sxh/cache/<workspace
 	// slug>/mcp-logs-<server>/ (feature mcp_log; absent before the

@@ -520,6 +520,17 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	// The Built-in tab indents its headings and keeps the focused
 	// row's description bright (capture 29-plugin-menu-tab2).
 	d.GroupIndent, d.FocusDetail, d.GroupBold = 0, false, false
+	// A list longer than the pane is a window of lines between "↑ N
+	// more" and "↓ N more" (Claude Code 2.1.358, live). The names of
+	// the Installed tab fill at least the name column of the Built-in
+	// tab: 20 cells there, the length of its longest built-in name,
+	// "Plugin feature flags"; 17 in sxh, which has no such plugin.
+	d.Viewport, d.MinText = true, 0
+	if d.Tabs.Index == tabInstalled {
+		for _, b := range Builtins {
+			d.MinText = max(d.MinText, term.Width(b.Name)+2)
+		}
+	}
 	// Discover and Marketplaces put the detail three cells after the
 	// longest name, the other tabs two (Claude Code 2.1.358, live).
 	d.DetailGap = 0
@@ -732,10 +743,41 @@ func (d *Dialog) matches(q string) bool {
 	return d.installedMatches(q)
 }
 
+// Parts of the hints that give way in a narrow pane, in this order.
+const (
+	hintNavigate = "↑/↓ to navigate"
+	hintSwitch   = "←/→ to switch"
+	hintSelect   = "enter to select"
+)
+
+// fitHint shortens a hint that is wider than the pane as Claude Code
+// 2.1.358 does (live, 80 and 100 columns): "↑/↓ to navigate" goes first,
+// then "←/→ to switch", then "enter to select", until the rest fits in
+// the width less four.
+func fitHint(hint string, w int) string {
+	parts := strings.Split(hint, " · ")
+	for _, drop := range []string{hintNavigate, hintSwitch, hintSelect} {
+		if term.Width(strings.Join(parts, " · ")) <= w-4 {
+			break
+		}
+		for i, p := range parts {
+			if p == drop {
+				parts = append(parts[:i], parts[i+1:]...)
+				break
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (d *Dialog) hint(w int, detail bool) string {
 	if detail {
 		return ""
 	}
+	return fitHint(d.fullHint(), w)
+}
+
+func (d *Dialog) fullHint() string {
 	switch d.Tabs.Index {
 	case tabBuiltin:
 		if d.rowsEnv != nil && d.onGuard(*d.rowsEnv) {
@@ -761,6 +803,9 @@ func (d *Dialog) hint(w int, detail bool) string {
 		}
 		return "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	}
+	if d.inst.focused == allBuiltinKey {
+		return "↑/↓ to navigate · ←/→ to switch · / to search · enter to select · esc to close"
+	}
 	if d.favoriteOf(d.inst.focused) != "" {
 		return "↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close"
 	}
@@ -784,6 +829,14 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool,
 	}
 	if a == keymap.SelectAccept && d.Tabs.Index == tabInstalled && d.Opened() == "" && d.Current(env) == disabledKey {
 		d.inst.showDisabled = !d.inst.showDisabled
+		return true, nil
+	}
+	if a == keymap.SelectAccept && d.Tabs.Index == tabInstalled && d.Opened() == "" && d.Current(env) == allBuiltinKey {
+		// Enter on "All N built-in plugins →" is the Built-in tab.
+		d.Tabs.Index = tabBuiltin
+		d.SetQuery("")
+		d.Search = d.searchFor()
+		d.track(env)
 		return true, nil
 	}
 	if (k == "j" || k == "k") && d.Search != "" && d.Opened() == "" {

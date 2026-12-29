@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -104,5 +105,39 @@ func TestPoolLimitsOfAKey(t *testing.T) {
 	p.SetLimits(ws, 0, 0)
 	if p.StartupTimeoutOf(ws) != 20*time.Second || p.CallTimeoutOf(ws, "test") != time.Minute {
 		t.Fatal("the key's bounds were not dropped")
+	}
+}
+
+// TestRetryOfAFailedServer: while the pool tries a failed server again
+// on its own, its state names the failure it retries after. Claude Code 2.1.358 (live) keeps a stdio
+// server whose process ended "failed" in its lists.
+func TestRetryOfAFailedServer(t *testing.T) {
+	p := NewPool(PoolOptions{BackoffBase: 50 * time.Millisecond, BackoffMax: 50 * time.Millisecond, StartupTimeout: 3 * time.Second})
+	defer p.Close()
+	ws := t.TempDir()
+	mark := filepath.Join(ws, "ran")
+	// The first start ends at once, the next ones never answer.
+	script := `if [ -e "` + mark + `" ]; then sleep 30; else : > "` + mark + `"; exit 1; fi`
+	p.Register(ws, ServerConfig{Name: "bad", Scope: ScopeUser, MCPServer: config.MCPServer{Command: "sh", Args: []string{"-c", script}}})
+	if _, err := p.Ensure(ctxT(t), ws, "bad"); err == nil {
+		t.Fatal("the first start succeeded")
+	}
+	first, _ := p.State(ws, "bad")
+	if first.Status != StatusFailed || first.Error == "" || first.RetryOf != "" {
+		t.Fatalf("after the first start: %+v", first)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, _ := p.State(ws, "bad")
+		if st.Status == StatusConnecting {
+			if st.RetryOf != first.Error || st.Error != "" {
+				t.Fatalf("during the retry: RetryOf %q, Error %q, want RetryOf %q", st.RetryOf, st.Error, first.Error)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no retry seen: %+v", st)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

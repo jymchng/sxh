@@ -65,6 +65,7 @@ const (
 	skillPrefix   = "skill\x00"
 	statePrefix   = "state:"
 	disabledKey   = "show-disabled"
+	allBuiltinKey = "all-builtin"
 	childIndent   = "└ "
 	kindPlugin    = "Plugin  "
 	kindMCP       = "MCP     "
@@ -483,7 +484,7 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 			word = "Hide"
 		}
 		// A spacer: Claude Code leaves one blank line before the row.
-		out = append(out, kit.Row{Spacer: true}, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
+		out = append(out, kit.Row{Spacer: true}, kit.Row{Key: disabledKey, Free: true, Text: word + " disabled (" + itoa(n) + ")"})
 		if d.inst.showDisabled {
 			first := true
 			for _, scope := range scopes {
@@ -507,7 +508,24 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 			}
 		}
 	}
+	// Claude Code 2.1.358 (live) ends the tab with the way to the
+	// Built-in tab: "All 12 built-in plugins →" (sxh counts its own).
+	out = append(out, kit.Row{Spacer: true}, kit.Row{Key: allBuiltinKey, Free: true, Text: "All " + itoa(d.builtinCount()) + " built-in plugins →"})
 	return out
+}
+
+// builtinCount is the number of rows of the Built-in tab.
+func (d *Dialog) builtinCount() int {
+	n := 0
+	for _, b := range Builtins {
+		if !b.Sub {
+			n++
+		}
+	}
+	if d.guard {
+		n++
+	}
+	return n
 }
 
 // offGroup is the group of a turned-off server.

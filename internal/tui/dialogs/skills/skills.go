@@ -53,6 +53,10 @@ type SkillList struct {
 	kit.State
 	Skills   []Skill       `json:"skills"`
 	Problems []kit.Problem `json:"problems"`
+	// Commands are the commands of the user's and the project's command
+	// folders: Claude Code 2.1.358 lists them as skills (live: "5
+	// skills" with the project command `pc` among them).
+	Commands []Skill `json:"commands"`
 	// NestedWithheld: the project's subfolder skills were not loaded
 	// because the Bash sandbox has been on (skills.list).
 	NestedWithheld bool `json:"nested_withheld"`
@@ -155,8 +159,19 @@ func listed(data Data) Data {
 			keep = append(keep, s)
 		}
 	}
-	data.Skills.Skills = keep
+	data.Skills.Skills = append(keep, data.Skills.Commands...)
+	data.Skills.Commands = nil
 	return data
+}
+
+// WithCommands is the skills and the folder commands of a skills.list
+// result, as the lists show them.
+func (l SkillList) WithCommands() []Skill {
+	all := append(append([]Skill(nil), l.Skills...), l.Commands...)
+	if len(l.Commands) > 0 {
+		sort.SliceStable(all, func(i, j int) bool { return all[i].Name < all[j].Name })
+	}
+	return all
 }
 
 // Saving shows "Saving…" while the app writes the settings.

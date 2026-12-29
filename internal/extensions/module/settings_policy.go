@@ -267,6 +267,28 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 				sk.ApplyOverride(v)
 			}
 		}
+		// The commands of the user's and the project's folders are
+		// skills to the setting (Claude Code 2.1.358, live, case sk8:
+		// "off" answers a typed /name and the Skill tool as for a
+		// skill, "user-invocable-only" the Skill tool only).
+		cmds := make([]extensions.Command, 0, len(snap.commands))
+		cp.offCommands = nil
+		for _, c := range snap.commands {
+			if v := overrides[c.Name]; v != "" && folderCommand(c) {
+				switch v {
+				case extensions.OverrideOff:
+					c.Override = v
+					cp.offCommands = append(cp.offCommands, c)
+					continue
+				case extensions.OverrideUserInvocableOnly:
+					c.Override, c.DisableModelInvocation = v, true
+				case extensions.OverrideNameOnly:
+					c.Override, c.ListNameOnly = v, true
+				}
+			}
+			cmds = append(cmds, c)
+		}
+		cp.commands = cmds
 	}
 	return &cp
 }

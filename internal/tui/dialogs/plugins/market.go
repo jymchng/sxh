@@ -210,7 +210,8 @@ func updatedAgo(stamp string, now time.Time) string {
 	age := now.Sub(t)
 	switch {
 	case age < time.Minute:
-		return "just now"
+		// Claude Code 2.1.358 (live): "updated 42s ago", "55s ago".
+		return itoa(int(max(age, 0)/time.Second)) + "s ago"
 	case age < time.Hour:
 		return itoa(int(age/time.Minute)) + "m ago"
 	case age < 24*time.Hour:
