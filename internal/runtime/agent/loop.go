@@ -700,20 +700,39 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// Tools run: the next cut starts a new series (Claude Code resets
 		// its recovery count on the next turn of its loop).
 		cuts, lastNudge = 0, ""
-		// Persist every tool call of the response before executing any.
-		for i, use := range uses {
-			msg := res.Message
-			if text != "" || i > 0 {
-				// The response's thinking is stored once, with its
-				// first item (thinkingContent).
-				msg.Thinking = nil
+		// The tool calls of the response are persisted before any of
+		// them that takes time runs. A call whose result is there at
+		// once (immediateCalls: a tool that does not exist, a leading
+		// call that is refused for its input or that does nothing but
+		// answer) is persisted with the calls before it, then its
+		// result, then the calls after it: Claude Code 2.1.358 writes
+		// such a result before the next call of the response, and sends
+		// it first in the next request (parity scenario oddorder and
+		// oddcli2/chapters-*).
+		calls := uses // the response's order
+		persisted := 0
+		persistCalls := func(n int) error {
+			for ; persisted < n && persisted < len(calls); persisted++ {
+				msg := res.Message
+				if text != "" || persisted > 0 {
+					// The response's thinking is stored once, with its
+					// first item (thinkingContent).
+					msg.Thinking = nil
+				}
+				item, err := toolCallItem(tr, res.ItemID, calls[persisted], msg)
+				if err != nil {
+					continue
+				}
+				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+					return fmt.Errorf("agent: persist tool call: %w", err)
+				}
 			}
-			item, err := toolCallItem(tr, res.ItemID, use, msg)
-			if err != nil {
-				continue
-			}
-			if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
-				return "", fmt.Errorf("agent: persist tool call: %w", err)
+			return nil
+		}
+		immediate := l.immediateCalls(ctx, hooks, info, calls, allowed)
+		if len(immediate) == 0 {
+			if err := persistCalls(len(calls)); err != nil {
+				return "", err
 			}
 		}
 
@@ -743,6 +762,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			err error
 		}
 		uses = append([]providers.ToolUseBlock(nil), uses...) // reordered below
+		if len(immediate) > 0 {
+			// The calls answered at once come first, in their order.
+			sort.SliceStable(uses, func(a, b int) bool {
+				_, ia := immediate[uses[a].CallID]
+				_, ib := immediate[uses[b].CallID]
+				return ia && !ib
+			})
+		}
 		started := map[int]chan toolOutcome{}
 		finished := map[int]chan chan toolOutcome{} // a run's calls as they finish
 		startRun := func(from int) {
@@ -785,6 +812,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 		paused := false // an AskUserQuestion of this response was answered
 		for i, use := range uses {
+			if persisted < len(calls) {
+				through := len(calls)
+				if at, ok := immediate[use.CallID]; ok {
+					through = at + 1
+				}
+				if err := persistCalls(through); err != nil {
+					return "", err
+				}
+			}
 			if rejected || paused {
 				// The calls after a refusal in the same response do not
 				// run. Claude Code 2.1.353 (D353-29, live): after the
@@ -818,6 +854,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// that it was cut while running.
 			if _, running := started[i]; !running && ctx.Err() != nil {
 				if !UserInterrupted(ctx) && !taskStopped(ctx) {
+					_ = persistCalls(len(calls)) // a result needs its call
 					l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
 					return "", ctx.Err()
 				}
@@ -863,6 +900,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				out = tools.Result{Output: "tool execution aborted", IsError: true}
 			}
 			if err != nil {
+				_ = persistCalls(len(calls)) // a result needs its call
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
 			}
@@ -941,6 +979,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
 			if resultItem != nil {
 				if err := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, resultItem); err != nil {
+					_ = persistCalls(len(calls)) // a result needs its call
 					l.abandonCalls(ctx, tr, uses[i+1:], "turn aborted: could not record an earlier result")
 					return "", fmt.Errorf("agent: persist tool result: %w", err)
 				}
@@ -2610,6 +2649,55 @@ func asCalled(u providers.ToolUseBlock) providers.ToolUseBlock {
 	return out
 }
 
+// immediateCalls are the calls of a response whose result is there at
+// once, by call id, with their place in the response. Claude Code
+// 2.1.358 starts a call when its block has arrived, while the rest of
+// the response still comes in, and writes a result that is ready before
+// the next call (the stream's lines and the next request alike; live,
+// parity scenario oddorder, 21 responses of two and three calls):
+//
+//   - a call of a tool that does not exist is answered where it stands,
+//     unless a call that is not concurrency-safe runs before it (its
+//     result then keeps its place);
+//   - at the start of the response, a call refused for its input, or of
+//     a tool that only answers (tools.Definition.Instant: MarkChapter),
+//     is answered before the next call. After the first call that takes
+//     time such calls wait their turn.
+//
+// The calls that take time (Read, Bash, Write, …) end in an order that
+// depends on the machine there too; sxh runs them once the whole
+// response has arrived.
+func (l *Loop) immediateCalls(ctx context.Context, hooks *Hooks, info TurnInfo, uses []providers.ToolUseBlock, allowed map[string]tools.Definition) map[string]int {
+	if len(uses) < 2 {
+		return nil
+	}
+	var out map[string]int
+	leading, blocked := true, false
+	for i, use := range uses {
+		def, ok := allowed[use.Name]
+		if !ok {
+			def, ok = hooks.lateTool(ctx, info, use.Name, use.Input)
+		}
+		switch {
+		case !ok && !blocked:
+		case ok && leading && (def.Instant || !strings.HasPrefix(use.Name, "mcp__") && tools.CheckInput(use.Name, def.InputSchema, use.Input) != ""):
+		default:
+			if ok && leading && !l.concurrencySafe(allowed, use) {
+				blocked = true // it runs alone: what follows waits for it
+			}
+			if ok {
+				leading = false
+			}
+			continue
+		}
+		if out == nil {
+			out = map[string]int{}
+		}
+		out[use.CallID] = i
+	}
+	return out
+}
+
 // concurrencySafe reports whether a call may run beside the
 // concurrency-safe calls next to it in the same response.
 func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use providers.ToolUseBlock) bool {
@@ -2617,7 +2705,14 @@ func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use provider
 	if !ok {
 		return false
 	}
-	return d.ConcurrencySafe || l.executor.ConcurrencySafeCall(use.Name, use.Input)
+	if !d.ConcurrencySafe && !l.executor.ConcurrencySafeCall(use.Name, use.Input) {
+		return false
+	}
+	// A call whose input the tool's schema refuses runs alone, in its
+	// place: Claude Code 2.1.358 answers it after the calls before it
+	// (live, parity run oddorder/read-invalid-read: Read, Read {} and
+	// Read give their results in that order).
+	return strings.HasPrefix(use.Name, "mcp__") || tools.CheckInput(use.Name, d.InputSchema, use.Input) == ""
 }
 
 // resolveAliases maps calls made by a Claude Code name of an sxh tool
