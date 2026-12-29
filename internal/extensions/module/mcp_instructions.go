@@ -188,6 +188,10 @@ func failedServersText(session, again []string) string {
 	return b.String()
 }
 
+// postErrorRE finds the body of an HTTP error answer to a request sent
+// to a streamable-HTTP server (internal/mcp/http.go).
+var postErrorRE = regexp.MustCompile(`(?s)mcp: send [^:]+: HTTP [45]\d\d from server: (.*)$`)
+
 // httpStatusRE finds the HTTP status in a remote server's error.
 var httpStatusRE = regexp.MustCompile(`\bHTTP ([45]\d\d)\b`)
 
@@ -216,6 +220,16 @@ func failedMCPServerLine(name, errText string) string {
 		if m := httpStatusRE.FindStringSubmatch(errText); m != nil {
 			code = " (" + m[1] + ")"
 		}
+	}
+	// The quoted text of a server over HTTP, in Claude Code's words where
+	// they were seen live (2.1.358): nothing listens at the URL, and an
+	// HTTP error answer to a request (its body follows). Other errors
+	// keep sxh's own text.
+	switch m := postErrorRE.FindStringSubmatch(errText); {
+	case code == " (ECONNREFUSED)" && strings.Contains(errText, "mcp: send "):
+		errText = "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
+	case m != nil && m[1] != "":
+		errText = "Error POSTing to endpoint: " + m[1]
 	}
 	return name + code + ": " + jsString(errText)
 }

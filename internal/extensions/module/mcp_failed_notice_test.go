@@ -30,8 +30,11 @@ func TestFailedMCPServersNotice(t *testing.T) {
 	if got := failedMCPServerLine("h", "dial tcp 127.0.0.1:9: connect: connection refused"); got != `h (ECONNREFUSED): "dial tcp 127.0.0.1:9: connect: connection refused"` {
 		t.Errorf("refused %q", got)
 	}
-	if got := failedMCPServerLine("p", "mcp: send initialize: HTTP 503 from server: down"); got != `p (503): "mcp: send initialize: HTTP 503 from server: down"` {
+	if got := failedMCPServerLine("p", "mcp: send initialize: HTTP 503 from server: down"); got != `p (503): "Error POSTing to endpoint: down"` {
 		t.Errorf("HTTP status %q", got)
+	}
+	if got := failedMCPServerLine("p", `Version negotiation probe failed: mcp: send server/discover: Post "http://127.0.0.1:9/mcp": dial tcp 127.0.0.1:9: connect: connection refused`); got != `p (ECONNREFUSED): "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"` {
+		t.Errorf("nothing listens: %q", got)
 	}
 	text := failedMCPServersText([]string{line})
 	if !strings.HasPrefix(text, "The following MCP servers are configured but failed to connect — their tools (typically named mcp__<server>__*) are unavailable for this session:\nx (ENOENT): ") ||

@@ -8070,5 +8070,11 @@
     "notes": "An MCP server still connecting, or that ran into the start limit, is told to the model as still connecting, then as failed with Claude Code's CONNECT_TIMEOUT line; a hidden tool's call with refused input draws Claude Code's row; OWN-122",
     "status": "done",
     "tests": "internal/extensions/module: TestStartTimedOutIsStillConnecting, TestFailedServersStep; internal/tui/transcript: TestHiddenToolInvalidParametersRow"
+  },
+  "HEAD-39": {
+    "impl": "internal/extensions/module/mcp_reconnect.go (reconnectRuns, reconnectText, reconnectForSearch, failedRemoteNote); mcp_toolsearch.go (Execute); mcp_instructions.go (failedServersText, failedMCPServerLine); internal/mcp/pool.go (TryAgain)",
+    "notes": "A remote MCP server that failed is connected again by a call of one of its tools or a ToolSearch naming it, with Claude Code's waits (10, 20, 40 s) and words; the failed-servers notice has Claude Code's heading for such servers; a disabled, denied or unapproved server is never tried; OWN-122",
+    "status": "done",
+    "tests": "internal/extensions/module: TestFailedRemoteServerConnectsOnACall, TestFailedRemoteServerConnectsOnASearch, TestFailedServersStep, TestFailedMCPServersNotice"
   }
 }

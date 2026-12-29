@@ -97,6 +97,20 @@ func TestFailedRemoteServerConnectsOnACall(t *testing.T) {
 	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
+	// The notice of the failed server says it can be connected to again.
+	noticed := false
+	for _, r := range e.d.Fake().Requests() {
+		for _, m := range r.Messages {
+			for _, blk := range m.Blocks {
+				if x, ok := blk.(providers.TextBlock); ok && strings.Contains(x.Text, "are unavailable for now; calling one of a server's tools by name") && strings.Contains(x.Text, "\nprobe (503): ") {
+					noticed = true
+				}
+			}
+		}
+	}
+	if !noticed {
+		t.Error("no notice that the failed remote server can be connected to again")
+	}
 	got := results()
 	if len(got) != 3 {
 		t.Fatalf("results %q", got)
