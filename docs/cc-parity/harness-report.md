@@ -170,16 +170,16 @@ re-record the captures with `--golden` when Claude Code changed).
    interactively; `/context` in `-p` makes 25 `count_tokens` requests;
    the general-purpose subagent runs asynchronously in `-p` too.
 
-Generated 2026-12-29 08:42 UTC from Claude Code 2.1.358 and sxh 0.1.125 (sxh).
+Generated 2026-12-29 17:13 UTC from Claude Code 2.1.358 and sxh 0.1.126 (sxh).
 
 ## Summary
 
 | Class | Findings | Differences |
 |---|---|---|
-| sxh bugs (class a) | 36 | 577 |
-| Not yet classified | 0 | 0 |
-| Owner-approved deviations (class b, docs/differences-from-cc.md) | 61 | 19963 |
-| Environment differences (class c) | 22 | 27109 |
+| sxh bugs (class a) | 5 | 67 |
+| Not yet classified | 1 | 2 |
+| Owner-approved deviations (class b, docs/differences-from-cc.md) | 78 | 28278 |
+| Environment differences (class c) | 29 | 38998 |
 | Information: Claude Code facts the harness recorded (class i) | 0 | 0 |
 
 A finding groups the differences one cause explains (one entry of tests/parity/known.json, or one field when unclassified); the differences count every run and request it shows in.
@@ -191,10 +191,15 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `agent.stream-json` | 0 | 0 | 4 / 4 | 125 |
 | `agent/slow-sub.stream-json` | 0 | 0 | 4 / 4 | 123 |
 | `agentbg.tui` | - | - | 6 / 9 | 132 |
+| `autocompact/kept.stream-json` | 0 | 0 | 5 / 5 | 125 |
+| `autocompact/failed.stream-json` | 0 | 0 | 9 / 9 | 221 |
+| `autocompact/blocked.stream-json` | 1 | 1 | 4 / 4 | 97 |
+| `autocompact/whole.stream-json` | 0 | 0 | 3 / 3 | 86 |
+| `autocompact/raised.stream-json` | 0 | 0 | 4 / 4 | 96 |
 | `bash/denied.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `bash/allowed.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `bash/allowed.text` | 0 | 0 | 2 / 2 | 43 |
-| `bash/prompt.tui` | - | - | 4 / 4 | 85 |
+| `bash/prompt.tui` | - | - | 4 / 4 | 84 |
 | `bash/auto.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `bash/mode-default.text` | 0 | 0 | 2 / 2 | 43 |
 | `bgbash.text` | 0 | 0 | 3 / 3 | 67 |
@@ -224,7 +229,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `longoutput/text.text` | 0 | 0 | 1 / 1 | 22 |
 | `mcphang/t5.stream-json` | 0 | 0 | 1 / 1 | 32 |
 | `mcphang/t60.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `mcphang/search.stream-json` | 0 | 0 | 3 / 3 | 77 |
+| `mcphang/search.stream-json` | 0 | 0 | 3 / 3 | 74 |
 | `model/sonnet.json` | 0 | 0 | 1 / 1 | 25 |
 | `model/haiku.json` | 0 | 0 | 1 / 1 | 25 |
 | `model/opus.json` | 0 | 0 | 1 / 1 | 25 |
@@ -248,14 +253,15 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `model/haiku-tui.tui` | - | - | 3 / 3 | 62 |
 | `model/fable-tui.tui` | - | - | 3 / 3 | 62 |
 | `movedbg.text` | 0 | 0 | 3 / 3 | 67 |
-| `oddbash.stream-json` | 0 | 0 | 59 / 59 | 1375 |
-| `oddbg.stream-json` | 0 | 0 | 33 / 33 | 719 |
+| `oddbash.stream-json` | 0 | 0 | 59 / 59 | 1371 |
+| `oddbash2.stream-json` | 0 | 0 | 77 / 77 | 1628 |
+| `oddbg.stream-json` | 0 | 0 | 33 / 33 | 723 |
 | `oddbg2.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddbg3.stream-json` | 0 | 0 | 6 / 6 | 138 |
+| `oddbg3.stream-json` | 0 | 0 | 6 / 6 | 137 |
 | `oddbg4.stream-json` | 0 | 0 | 6 / 6 | 137 |
-| `oddbg5.stream-json` | 0 | 0 | 41 / 41 | 970 |
+| `oddbg5.stream-json` | 0 | 0 | 41 / 41 | 908 |
 | `oddbg6.stream-json` | 0 | 0 | 3 / 3 | 74 |
-| `oddbg7.stream-json` | 0 | 0 | 46 / 46 | 1079 |
+| `oddbg7.stream-json` | 0 | 0 | 46 / 46 | 996 |
 | `oddcli/max-turns-1.text` | 1 | 1 | 1 / 1 | 22 |
 | `oddcli/max-turns-1.json` | 1 | 1 | 1 / 1 | 25 |
 | `oddcli/max-turns-1.stream-json` | 1 | 1 | 1 / 1 | 32 |
@@ -263,7 +269,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli/max-turns-0.text` | 0 | 0 | 3 / 3 | 64 |
 | `oddcli/max-turns-neg.text` | 1 | 1 | 1 / 1 | 22 |
 | `oddcli/max-turns-abc.text` | 1 | 1 | 0 / 0 | 0 |
-| `oddcli/max-turns-float.text` | 1 | 1 | 1 / 2 | 23 |
+| `oddcli/max-turns-float.text` | 1 | 1 | 1 / 1 | 22 |
+| `oddcli/max-turns-continue.json` | 0 | 0 | 2 / 2 | 45 |
 | `oddcli/denied.text` | 0 | 0 | 3 / 3 | 64 |
 | `oddcli/denied.json` | 0 | 0 | 3 / 3 | 67 |
 | `oddcli/denied.stream-json` | 0 | 0 | 3 / 3 | 74 |
@@ -366,7 +373,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli2/in-bogus.text` | 1 | 1 | 0 / 0 | 0 |
 | `oddcli2/in-stream-text.text` | 1 | 1 | 0 / 0 | 0 |
 | `oddcli2/in-text.json` | 0 | 0 | 2 / 2 | 46 |
-| `oddcli2/prompt-tool-bogus.json` | 1 | 1 | 1 / 0 | 1 |
+| `oddcli2/prompt-tool-bogus.json` | 1 | 1 | 1 / 1 | 21 |
+| `oddcli2/prompt-tool-bogus-allowed.json` | 1 | 1 | 1 / 1 | 21 |
+| `oddcli2/prompt-tool-bogus-text.json` | 0 | 0 | 1 / 1 | 25 |
 | `oddcli2/prompt-tool-stdio.json` | 0 | 0 | 2 / 2 | 46 |
 | `oddcli2/thinking-1000.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddcli2/thinking-abc.text` | 1 | 1 | 0 / 0 | 0 |
@@ -384,7 +393,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli2/effort-low.json` | 0 | 0 | 2 / 2 | 46 |
 | `oddcli2/effort-upper.text` | 0 | 0 | 2 / 2 | 43 |
 | `oddcli2/strict-alone.json` | 0 | 0 | 2 / 2 | 46 |
-| `oddcli2/no-slash.json` | 0 | 0 | 2 / 2 | 46 |
+| `oddcli2/no-slash.json` | 0 | 0 | 2 / 2 | 44 |
 | `oddcli2/tools-case.json` | 0 | 0 | 1 / 1 | 22 |
 | `oddcli2/allowed-comma-space.json` | 0 | 0 | 2 / 2 | 46 |
 | `oddcli2/allowed-twice.json` | 0 | 0 | 2 / 2 | 46 |
@@ -394,12 +403,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli2/budget-neg.text` | 1 | 1 | 0 / 0 | 0 |
 | `oddcli2/print-long.text` | 0 | 0 | 2 / 2 | 43 |
 | `oddcli2/model-retired.text` | 0 | 0 | 2 / 2 | 51 |
-| `oddcli2/model-retired.json` | 0 | 0 | 2 / 2 | 56 |
+| `oddcli2/model-retired.json` | 0 | 0 | 2 / 2 | 55 |
 | `oddcli2/model-soon.text` | 0 | 0 | 2 / 2 | 49 |
 | `oddcli2/model-remap.text` | 0 | 0 | 2 / 2 | 42 |
 | `oddcli2/model-remap.json` | 0 | 0 | 2 / 2 | 46 |
 | `oddcli2/model-opus4.text` | 0 | 0 | 2 / 2 | 49 |
-| `oddcli2/model-claude3.text` | 0 | 0 | 2 / 2 | 54 |
+| `oddcli2/model-claude3.text` | 0 | 0 | 2 / 2 | 52 |
 | `oddcli2/model-unknown-stream.stream-json` | 0 | 0 | 2 / 2 | 50 |
 | `oddcli2/model-unknown-claude.text` | 0 | 0 | 2 / 2 | 43 |
 | `oddcli2/model-unknown-claude.json` | 0 | 0 | 2 / 2 | 44 |
@@ -414,8 +423,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli2/mcp-dead-exit.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddcli2/verbose-text.text` | 0 | 0 | 2 / 2 | 43 |
 | `oddcli2/chapters-on.text` | 0 | 0 | 3 / 3 | 64 |
-| `oddcli2/chapters-on.stream-json` | 0 | 0 | 3 / 3 | 76 |
-| `oddcli2/chapters-off.stream-json` | 0 | 0 | 3 / 3 | 75 |
+| `oddcli2/chapters-on.stream-json` | 0 | 0 | 3 / 3 | 74 |
+| `oddcli2/chapters-off.stream-json` | 0 | 0 | 3 / 3 | 74 |
 | `oddcli2/chapters-tui.tui` | - | - | 5 / 5 | 106 |
 | `oddcli2/at-two.stream-json` | 0 | 0 | 1 / 1 | 34 |
 | `oddcli2/at-dir.stream-json` | 0 | 0 | 1 / 1 | 34 |
@@ -427,30 +436,37 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddcli2/model-soon-tui.tui` | - | - | 0 / 0 | 1 |
 | `oddcli2/model-remap-tui.tui` | - | - | 0 / 0 | 2 |
 | `oddcli2/model-unknown-claude-tui.tui` | - | - | 0 / 0 | 2 |
-| `oddedit.stream-json` | 0 | 0 | 65 / 65 | 1384 |
-| `oddedit2.stream-json` | 0 | 0 | 92 / 92 | 2009 |
+| `oddedit.stream-json` | 0 | 0 | 65 / 65 | 1376 |
+| `oddedit2.stream-json` | 0 | 0 | 92 / 92 | 1995 |
+| `oddguard/allowed.stream-json` | 0 | 0 | 38 / 38 | 809 |
+| `oddguard/norule.stream-json` | 0 | 0 | 38 / 38 | 819 |
+| `oddguard/accept-norule.stream-json` | 0 | 0 | 38 / 38 | 819 |
+| `oddguard/dontask.stream-json` | 0 | 0 | 38 / 38 | 809 |
+| `oddguard/prefix.stream-json` | 0 | 0 | 38 / 38 | 819 |
 | `oddhooks/payloads.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/env.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/env-values.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-exit2.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/pre-exit2-silent.stream-json` | 0 | 0 | 5 / 5 | 118 |
+| `oddhooks/pre-exit2-silent.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-exit1.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-exit127.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-stdout.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-badjson.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-deny.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-ask.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/pre-defer.stream-json` | 0 | 0 | 1 / 1 | 36 |
+| `oddhooks/pre-defer.stream-json` | 0 | 0 | 1 / 1 | 32 |
 | `oddhooks/pre-bogus-decision.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-wrong-event.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/pre-updated.stream-json` | 0 | 0 | 5 / 5 | 122 |
-| `oddhooks/pre-updated-noallow.stream-json` | 0 | 0 | 5 / 5 | 118 |
+| `oddhooks/pre-updated.stream-json` | 0 | 0 | 5 / 5 | 116 |
+| `oddhooks/pre-updated-noallow.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-legacy-block.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/pre-legacy-approve.stream-json` | 0 | 0 | 5 / 5 | 118 |
+| `oddhooks/pre-legacy-approve.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-continue-false.stream-json` | 0 | 0 | 1 / 1 | 32 |
 | `oddhooks/pre-sysmsg.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-timeout.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/pre-async.stream-json` | 0 | 0 | 5 / 5 | 116 |
+| `oddhooks/pre-async-slow.stream-json` | 0 | 0 | 3 / 3 | 78 |
+| `oddhooks/pre-async-ctx.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddhooks/post-exit2.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/post-exit1.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/post-continue-false.stream-json` | 0 | 0 | 2 / 2 | 53 |
@@ -461,12 +477,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddhooks/ups-exit1.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/ups-continue-false.stream-json` | 0 | 0 | 0 / 0 | 7 |
 | `oddhooks/ups-ctx.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/stop-block.stream-json` | 0 | 0 | 6 / 6 | 139 |
+| `oddhooks/stop-block.stream-json` | 0 | 0 | 6 / 6 | 137 |
 | `oddhooks/stop-continue-false.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/stop-exit1.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/stop-forever.stream-json` | 0 | 0 | 13 / 13 | 286 |
+| `oddhooks/stop-forever.stream-json` | 0 | 0 | 13 / 13 | 284 |
 | `oddhooks/start-exit2.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/start-ctx.stream-json` | 0 | 0 | 5 / 5 | 117 |
+| `oddhooks/start-ctx.stream-json` | 0 | 0 | 5 / 5 | 116 |
+| `oddhooks/setup-sys.text` | 0 | 0 | 5 / 5 | 106 |
+| `oddhooks/setup-sys.stream-json` | 0 | 0 | 5 / 5 | 116 |
+| `oddhooks/setup-fail.text` | 0 | 0 | 5 / 5 | 106 |
+| `oddhooks/setup-fail.stream-json` | 0 | 0 | 5 / 5 | 116 |
+| `oddhooks/setup-block.text` | 0 | 1 | 5 / 0 | 8 |
+| `oddhooks/setup-block.stream-json` | 0 | 1 | 5 / 0 | 8 |
 | `oddhooks/start-matcher.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/start-matcher-no.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/end-exit2.stream-json` | 0 | 0 | 5 / 5 | 115 |
@@ -480,7 +502,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddhooks/if-rule.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/two-hooks.stream-json` | 0 | 0 | 5 / 5 | 122 |
 | `oddhooks/allow-and-deny.stream-json` | 0 | 0 | 5 / 5 | 116 |
-| `oddhooks/disabled.stream-json` | 0 | 0 | 5 / 5 | 117 |
+| `oddhooks/disabled.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/bad-event.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/bad-type.stream-json` | 0 | 0 | 5 / 5 | 116 |
 | `oddhooks/bad-nocommand.stream-json` | 0 | 0 | 5 / 5 | 116 |
@@ -502,7 +524,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddkinds/var-home.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/subst.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/pwd.stream-json` | 0 | 0 | 3 / 3 | 78 |
-| `oddkinds/date.stream-json` | 0 | 0 | 3 / 3 | 82 |
+| `oddkinds/date.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/git-status.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/exit.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/echo-exit.stream-json` | 0 | 0 | 3 / 3 | 78 |
@@ -561,11 +583,70 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddkinds/redirect-allowed.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/subst-allowed.stream-json` | 0 | 0 | 3 / 3 | 82 |
 | `oddkinds/exit-allowed.stream-json` | 0 | 0 | 3 / 3 | 78 |
-| `oddkinds/rm-allowed.stream-json` | 0 | 0 | 3 / 3 | 79 |
+| `oddkinds/rm-allowed.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/background-allowed.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/python-allowed.stream-json` | 0 | 0 | 3 / 3 | 78 |
-| `oddread.stream-json` | 0 | 0 | 47 / 47 | 1018 |
-| `oddsearch.stream-json` | 0 | 0 | 75 / 75 | 1792 |
+| `oddmcp.stream-json` | 0 | 0 | 58 / 58 | 1714 |
+| `oddnames/search-on.stream-json` | 0 | 0 | 54 / 54 | 1145 |
+| `oddnames/search-off.stream-json` | 0 | 0 | 54 / 54 | 1253 |
+| `oddnames/no-web.stream-json` | 0 | 0 | 54 / 54 | 1145 |
+| `oddnorun/one.tui` | - | - | 4 / 4 | 82 |
+| `oddnorun/three.tui` | - | - | 6 / 6 | 126 |
+| `oddnorun/mixed.tui` | - | - | 9 / 9 | 196 |
+| `oddnorun/batch.tui` | - | - | 4 / 4 | 82 |
+| `oddnorun/batchmixed.tui` | - | - | 4 / 4 | 84 |
+| `oddnorun/files.tui` | - | - | 5 / 5 | 109 |
+| `oddnorun/kinds.tui` | - | - | 6 / 6 | 129 |
+| `oddnorun/rule.tui` | - | - | 6 / 6 | 126 |
+| `oddnorun/hook.tui` | - | - | 6 / 6 | 126 |
+| `oddnorun/dontask.tui` | - | - | 6 / 6 | 126 |
+| `oddnorun/userno.tui` | - | - | 3 / 3 | 61 |
+| `oddnorun/usernobatch.tui` | - | - | 3 / 3 | 61 |
+| `oddorder/write-write.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/write-edit.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/bash-bash-rw.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/read-write.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/write-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/unknown-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/read-unknown-read.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `oddorder/todo-todo.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/invalid-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/bash-rw-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/read-bash-rw.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/read-read-unknown.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `oddorder/unknown-read-read.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `oddorder/read-invalid-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/bash-unknown-bash.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `oddorder/rw-unknown-rw.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/unknown-unknown.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddprompt/default.tui` | - | - | 3 / 3 | 62 |
+| `oddprompt/backslash.tui` | - | - | 3 / 3 | 62 |
+| `oddprompt/find.tui` | - | - | 3 / 3 | 62 |
+| `oddprompt/subst.tui` | - | - | 3 / 3 | 66 |
+| `oddprompt/unread.tui` | - | - | 3 / 3 | 66 |
+| `oddprompt/unreadrm.tui` | - | - | 3 / 3 | 65 |
+| `oddread.stream-json` | 0 | 0 | 47 / 47 | 998 |
+| `oddread2.stream-json` | 0 | 0 | 17 / 17 | 332 |
+| `oddread3.stream-json` | 0 | 0 | 15 / 15 | 302 |
+| `oddreason/aunone.stream-json` | 0 | 0 | 9 / 9 | 200 |
+| `oddreason/aubash.stream-json` | 0 | 0 | 9 / 9 | 200 |
+| `oddreason/aucolon.stream-json` | 0 | 0 | 9 / 9 | 200 |
+| `oddreason/auexact.stream-json` | 0 | 0 | 9 / 9 | 200 |
+| `oddreason/aeexact.stream-json` | 0 | 0 | 9 / 9 | 200 |
+| `oddrefuse/main-pp.stream-json` | 0 | 0 | 6 / 6 | 154 |
+| `oddrefuse/main-ppset.stream-json` | 0 | 0 | 6 / 6 | 154 |
+| `oddrefuse/main-sdkset.sdk` | 0 | 0 | 6 / 6 | 165 |
+| `oddrefuse/main-tuiset.tui` | - | - | 8 / 8 | 180 |
+| `oddrefuse/sub-pp.stream-json` | 0 | 0 | 9 / 9 | 269 |
+| `oddrefuse/sub-ppset.stream-json` | 0 | 0 | 9 / 9 | 286 |
+| `oddrefuse/sub-sdkset.sdk` | 0 | 0 | 9 / 9 | 246 |
+| `oddrefuse/sub-tuiset.tui` | - | - | 11 / 14 | 260 |
+| `oddrefuse/mate-pp.stream-json` | 0 | 0 | 9 / 9 | 269 |
+| `oddrefuse/mate-ppset.stream-json` | 0 | 0 | 9 / 9 | 286 |
+| `oddrefuse/mate-sdkset.sdk` | 0 | 0 | 9 / 9 | 242 |
+| `oddrefuse/mate-tuiset.tui` | - | - | 12 / 12 | 276 |
+| `oddsearch.stream-json` | 0 | 0 | 75 / 75 | 1608 |
+| `oddsend.stream-json` | 0 | 0 | 11 / 11 | 242 |
 | `oddsettings/empty.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddsettings/env.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddsettings/env-number.json` | 0 | 0 | 6 / 6 | 134 |
@@ -619,7 +700,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddsettings/sources-none.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddsettings/sources-project.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddsettings/env-flag-settings.json` | 0 | 0 | 6 / 6 | 134 |
-| `oddtools.stream-json` | 0 | 0 | 56 / 56 | 1292 |
+| `oddtools.stream-json` | 0 | 0 | 56 / 56 | 1257 |
 | `parallel.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `permtool.text` | 0 | 0 | 4 / 4 | 85 |
 | `permtool.stream-json` | 0 | 0 | 4 / 4 | 95 |
@@ -632,7 +713,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `plain/api-all-traffic.json` | 0 | 0 | 19 / 2 | 44 |
 | `plain/partial.stream-json` | 0 | 0 | 1 / 1 | 32 |
 | `quiet.stream-json` | 0 | 0 | 7 / 7 | 158 |
-| `readbig.stream-json` | 0 | 0 | 10 / 10 | 209 |
+| `readbig.stream-json` | 0 | 0 | 10 / 10 | 203 |
 | `sandbox/in.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/out.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/readfile.stream-json` | 0 | 0 | 2 / 2 | 53 |
@@ -641,43 +722,53 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `sandbox/dis.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/excl.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/tmp.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis-allowed.stream-json` | 0 | 0 | 2 / 2 | 54 |
+| `sandbox/dis-allowed.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/noauto-in.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/strict-dis.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `sandbox/dis-acceptedits.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis-dontask.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `sandbox/in-dontask.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `sandbox/hosts-default.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `sdk/control.sdk` | 0 | 0 | 2 / 2 | 65 |
-| `sdk/mcp.sdk` | 0 | 0 | 2 / 2 | 74 |
+| `sandbox/dis-dontask.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `sandbox/in-dontask.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `sandbox/hosts-default.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `sdk/control.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdk/mcp.sdk` | 0 | 0 | 2 / 2 | 71 |
 | `sdk/interrupt.sdk` | 0 | 0 | 2 / 2 | 62 |
-| `sdk/question.sdk` | 0 | 0 | 2 / 2 | 57 |
+| `sdk/question.sdk` | 0 | 0 | 2 / 2 | 53 |
 | `sdk/sendnow.sdk` | 0 | 0 | 2 / 2 | 62 |
-| `sdk/requeue.sdk` | 0 | 0 | 3 / 3 | 94 |
-| `sdk/foldint.sdk` | 1 | 1 | 2 / 2 | 54 |
-| `sdk/join.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdk/requeue.sdk` | 0 | 0 | 3 / 3 | 88 |
+| `sdk/foldint.sdk` | 1 | 1 | 2 / 2 | 57 |
+| `sdk/join.sdk` | 0 | 0 | 2 / 2 | 63 |
 | `sdk/idle.sdk` | 1 | 1 | 1 / 1 | 28 |
-| `sdk/unanswered.sdk` | 0 | 0 | 2 / 2 | 57 |
-| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 89 |
-| `sdk/listchanged.sdk` | 0 | 0 | 2 / 2 | 74 |
-| `sdk/manifests.sdk` | 0 | 0 | 2 / 2 | 74 |
-| `sdk/rewind.sdk` | 0 | 0 | 4 / 4 | 125 |
+| `sdk/unanswered.sdk` | 0 | 0 | 2 / 2 | 53 |
+| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 87 |
+| `sdk/listchanged.sdk` | 0 | 0 | 2 / 2 | 70 |
+| `sdk/manifests.sdk` | 0 | 0 | 2 / 2 | 71 |
+| `sdk/rewind.sdk` | 0 | 0 | 4 / 4 | 130 |
 | `sdk/hookfail.sdk` | 0 | 0 | 2 / 2 | 65 |
 | `sdk/hookask.sdk` | 0 | 0 | 2 / 2 | 67 |
-| `sdk/context.sdk` | 0 | 0 | 27 / 27 | 534 |
+| `sdk/context.sdk` | 0 | 0 | 27 / 27 | 532 |
 | `sdk353/mcpbg.sdk` | 0 | 0 | 0 / 0 | 12 |
 | `sdk353/rwstale.sdk` | 0 | 0 | 3 / 3 | 94 |
 | `sdk353/rwunanswered.sdk` | 0 | 0 | 3 / 3 | 92 |
 | `sdk353/failed.sdk` | 1 | 1 | 5 / 5 | 128 |
 | `sdk353/empty.sdk` | 0 | 0 | 3 / 3 | 94 |
+| `sdkask/all.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/one.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/own.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/none.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/nokey.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/preview.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/marks.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/empty.sdk` | 0 | 0 | 2 / 2 | 64 |
+| `sdkask/nopref.sdk` | 0 | 0 | 2 / 2 | 64 |
 | `slash/context.text` | 0 | 0 | 26 / 26 | 370 |
 | `slash/compact-empty.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-opusplan.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-1m.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-pinned.text` | 0 | 0 | 0 / 0 | 1 |
+| `slash/model-unknown.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-set.text` | 0 | 0 | 0 / 0 | 1 |
-| `slash/cost.text` | 0 | 0 | 0 / 0 | 1 |
+| `slash/cost.text` | 0 | 0 | 0 / 0 | 2 |
 | `slash/unknown.text` | 0 | 0 | 1 / 1 | 23 |
 | `slash/clear.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/context-json.stream-json` | 0 | 0 | 26 / 26 | 387 |
@@ -697,710 +788,110 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 ## sxh bugs (class a)
 
-### bash/prompt.tui: the permission prompt's screen
+### task_progress of a background agent: what it is doing and its tokens
 
-- Id: `a-bash-prompt-tui-screen`
-- Location: internal/tui
-- A TUI scenario; the screens of the prompt differ. Not looked into in the requests round.
-- Runs (1): `bash/prompt.tui`
-- Fields (1): `screen.permission`
+- Id: `a-agent-progress-words`
+- Location: cmd/sxh/headless_tasks.go
+- Claude Code 2.1.358 (live, oddrefuse): `description` is what the agent's last call does ("Running rm -rf build0", "Writing w.txt", "Editing notes.txt", "Fetching https://example.com/") and `usage.total_tokens` is not the sum of the requests' usage (106, 132, 140, 105, 111 where every stub response reports 100 and 10). sxh writes the Agent call's description ("Do it") and the sum (110, 220, …). Found in the ninth round of the requests area, which is about the refusals; the texts of the other tools are not captured (knowledge 06, "task_progress of a background agent").
+- Runs (5): `oddrefuse/mate-pp.stream-json`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/sub-pp.stream-json`, `oddrefuse/sub-ppset.stream-json`, `oddrefuse/sub-sdkset.sdk`
+- Fields (10): `stdout[system/task_progress#1].description`, `stdout[system/task_progress#1].usage.total_tokens`, `stdout[system/task_progress#2].description`, `stdout[system/task_progress#2].usage.total_tokens`, `stdout[system/task_progress#3].description`, `stdout[system/task_progress#3].usage.total_tokens`, `stdout[system/task_progress#4].description`, `stdout[system/task_progress#4].usage.total_tokens`, and 2 more
 
-  `screen.permission` in `bash/prompt.tui` (screen):
+  `stdout[system/task_progress#1].description` in `oddrefuse/mate-pp.stream-json` (output):
+  - Claude Code: `Running rm -rf build0`
+  - sxh: `Do it`
 
-### oddhooks/pre-async: where an async hook's late context lands
+  `stdout[system/task_progress#1].usage.total_tokens` in `oddrefuse/mate-pp.stream-json` (output):
+  - Claude Code: `106`
+  - sxh: `110`
 
-- Id: `a-hook-async-context-order`
-- Location: internal/extensions/module hooks
-- Claude Code puts the additional context of an async PreToolUse hook that ends later ("PreToolUse:Bash hook additional context: later") as a system message before the next assistant message; in sxh's request it comes one message later, so every message from there on is compared with another. Timing was not excluded as the cause.
-- Runs (1): `oddhooks/pre-async.stream-json`
-- Fields (2): `body.messages[0].content`, `body.messages[1].content`
+  `stdout[system/task_progress#2].description` in `oddrefuse/mate-pp.stream-json` (output):
+  - Claude Code: `Writing w.txt`
+  - sxh: `Do it`
 
-  `body.messages[0].content` in `oddhooks/pre-async.stream-json` (POST /v1/messages s00-Bash#1):
-  - Claude Code: `[{"text":"\u003csystem-reminder\u003e\nAttribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory r…`
-  - sxh: `parity oddhooks: go`
+  `stdout[system/task_progress#2].usage.total_tokens` in `oddrefuse/mate-pp.stream-json` (output):
+  - Claude Code: `128`
+  - sxh: `220`
 
-  `body.messages[1].content` in `oddhooks/pre-async.stream-json` (POST /v1/messages s01-Read#1):
+### A background agent's messages are written when it has finished, after its task_progress lines
 
-  ```
-  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-### --max-turns: the request after the last allowed one sometimes reaches the provider
-
-- Id: `a-max-turns-next-request`
-- Location: cmd/sxh/headless.go limitHit
-- sxh's print client stops the run when the daemon announces the next model request; that request can be sent before the stop arrives (seen in text output). Claude Code sends none. The limit belongs in the daemon's loop (knowledge 15, round 5).
-- Runs (1): `oddcli/max-turns-float.text`
-- Fields (1): `count[tool2]`
-
-  `count[tool2]` in `oddcli/max-turns-float.text` (requests):
-  - Claude Code: `0`
-  - sxh: `1`
-  - sxh:POST /v1/messages
-
-### bash/prompt.tui: the request after the permission prompt
-
-- Id: `a-message-blocks-bash`
-- Location: see the note
-- The TUI scenario's second request has one message more in sxh (5 against 4) and its cache_control on another block. Not looked into in the requests round (a TUI scenario). (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)
-- Runs (1): `bash/prompt.tui`
-- Fields (2): `body.messages(len)`, `body.messages[3].content[0].cache_control`
-
-  `body.messages(len)` in `bash/prompt.tui` (POST /v1/messages main-2#1):
-  - Claude Code: `4`
-  - sxh: `5`
-  - cc: [user,system,assistant,user]; sxh: [user,system,assistant,user,system]
-
-  `body.messages[3].content[0].cache_control` in `bash/prompt.tui` (POST /v1/messages main-2#1):
-  - Claude Code: `{"type":"ephemeral"}`
-  - sxh: (absent)
-
-### Output of a job the shell leaves running
-
-- Id: `a-message-blocks-oddbg`
-- Location: see the note
-- Claude Code's result of a command ends when the shell exits: `time sleep 0.1 &`, `stdbuf -o0 ls &`, `echo a & echo ${X}` and `nohup echo a & echo b` have none of the job's output ("(Bash completed with no output)", or only what the shell itself wrote); sxh reads until the job closes its output and shows it. `echo a & echo b & echo c; wait` has the three lines in the order the jobs wrote them, which differs from run to run. Not changed: it is how sxh's process runner ends a read (internal/execution), outside the requests area. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)
-- Runs (2): `oddbg5.stream-json`, `oddbg7.stream-json`
-- Fields (15): `body.messages[25].content[0].content`, `body.messages[29].content[0].content`, `body.messages[44].content[0].content`, `body.messages[46].content[0].content`, `body.messages[48].content[0].content`, `stdout[user(tool_result)#11].message.content[0].content`, `stdout[user(tool_result)#11].tool_use_result.stdout`, `stdout[user(tool_result)#13].message.content[0].content`, and 7 more
-
-  `body.messages[25].content[0].content` in `oddbg5.stream-json` (POST /v1/messages s11-Bash#1):
-  - Claude Code: `b`
-  - sxh: `b⏎a`
-  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: "a"
-
-  `body.messages[29].content[0].content` in `oddbg5.stream-json` (POST /v1/messages s13-Bash#1):
-  - Claude Code: `(Bash completed with no output)`
-  - sxh: `real	0m0.111s⏎user	0m0.002s⏎sys	0m0.009s`
-  - 1 line(s) only in Claude Code: "(Bash completed with no output)"; 3 line(s) only in sxh: "real\t0m0.111s" | "user\t0m0.002s" | "sys\t0m0.009s"
-
-  `stdout[user(tool_result)#11].message.content[0].content` in `oddbg5.stream-json` (output):
-  - Claude Code: `b`
-  - sxh: `b⏎a`
-  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: "a"
-
-  `stdout[user(tool_result)#11].tool_use_result.stdout` in `oddbg5.stream-json` (output):
-  - Claude Code: `b`
-  - sxh: `b⏎a`
-  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: "a"
-
-### oddcli2/budget-big: one message fewer in sxh's last request
-
-- Id: `a-message-blocks-oddcli2`
-- Location: see the note
-- Claude Code's last request of the run with a budget that is not reached has 5 messages, sxh's 4, with the cache mark on another block. Not looked into. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)
-- Runs (1): `oddcli2/budget-big.json`
-- Fields (2): `body.messages(len)`, `body.messages[3].content[0].cache_control`
-
-  `body.messages(len)` in `oddcli2/budget-big.json` (POST /v1/messages final#1):
-  - Claude Code: `5`
-  - sxh: `4`
-  - cc: [user,system,assistant,user,system]; sxh: [user,system,assistant,user]
-
-  `body.messages[3].content[0].cache_control` in `oddcli2/budget-big.json` (POST /v1/messages final#1):
-  - Claude Code: (absent)
-  - sxh: `{"type":"ephemeral"}`
-
-### Glob and Grep: order of files changed within the same moment
-
-- Id: `a-message-blocks-oddsearch`
-- Location: see the note
-- Both list files by modification time; files the scenario writes within one moment come in another order (Claude Code: latin1, bom, nul, locked, nonl, long, utf16, empty, mixed; sxh: bom, latin1, nul, locked, long, nonl, empty, mixed, utf16). How Claude Code breaks the tie was not found. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)
-- Runs (1): `oddsearch.stream-json`
-- Fields (5): `body.messages[107].content[0].content`, `body.messages[110].content[0].content`, `body.messages[33].content[0].content`, `body.messages[97].content[0].content`, `body.messages[99].content[0].content`
-
-  `body.messages[33].content[0].content` in `oddsearch.stream-json` (POST /v1/messages s15-Grep#1):
-  - Claude Code: `Found 21 files⏎mixed.txt⏎utf16.txt⏎locked.txt⏎long.txt⏎nonl.txt⏎bom.txt⏎latin1.txt⏎we[ird].txt⏎sub/inner.txt⏎unicode-é.txt⏎sub/deep/z.txt⏎sp ace.txt⏎notes.txt⏎node_modules/m/x.js⏎ignored.txt⏎crlf.txt⏎b.md⏎a.go⏎UP.TXT⏎.hidden/h.txt⏎.gitignore`
-  - sxh: `Found 21 files⏎mixed.txt⏎utf16.txt⏎locked.txt⏎nonl.txt⏎long.txt⏎bom.txt⏎latin1.txt⏎we[ird].txt⏎sub/inner.txt⏎unicode-é.txt⏎sub/deep/z.txt⏎sp ace.txt⏎notes.txt⏎node_modules/m/x.js⏎ignored.txt⏎crlf.txt⏎b.md⏎a.go⏎UP.TXT⏎.hidden/h.txt⏎.gitignore`
-  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
-
-  `body.messages[97].content[0].content` in `oddsearch.stream-json` (POST /v1/messages s45-Glob#1):
-  - Claude Code: `.hidden/h.txt⏎crlf.txt⏎ignored.txt⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎locked.txt⏎nonl.txt⏎long.txt⏎empty.txt⏎utf16.txt⏎mixed.txt`
-  - sxh: `.hidden/h.txt⏎crlf.txt⏎ignored.txt⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎long.txt⏎locked.txt⏎nonl.txt⏎utf16.txt⏎empty.txt⏎mixed.txt`
-  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
-
-  `body.messages[99].content[0].content` in `oddsearch.stream-json` (POST /v1/messages s46-Glob#1):
-  - Claude Code: `.hidden/h.txt⏎crlf.txt⏎ignored.txt⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎locked.txt⏎nonl.txt⏎long.txt⏎empty.txt⏎utf16.txt⏎mixed.txt`
-  - sxh: `.hidden/h.txt⏎crlf.txt⏎ignored.txt⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎long.txt⏎locked.txt⏎nonl.txt⏎utf16.txt⏎empty.txt⏎mixed.txt`
-  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
-
-  `body.messages[107].content[0].content` in `oddsearch.stream-json` (POST /v1/messages s50-Glob#1):
-  - Claude Code: `.gitignore⏎.hidden/h.txt⏎UP.TXT⏎a.go⏎b.md⏎crlf.txt⏎ignored.txt⏎node_modules/m/x.js⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎locked.txt⏎nonl.txt⏎long.txt⏎empty.txt⏎utf16.txt⏎mixed.txt`
-  - sxh: `.gitignore⏎.hidden/h.txt⏎UP.TXT⏎a.go⏎b.md⏎crlf.txt⏎ignored.txt⏎node_modules/m/x.js⏎notes.txt⏎sp ace.txt⏎sub/deep/z.txt⏎sub/inner.txt⏎unicode-é.txt⏎we[ird].txt⏎latin1.txt⏎bom.txt⏎nul.txt⏎long.txt⏎locked.txt⏎nonl.txt⏎utf16.txt⏎empty.txt⏎mixed.txt`
-  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
-
-### slash/model-pinned: the unknown-model signal before a run that makes no request
-
-- Id: `a-model-pinned-no-request`
-- Location: cmd/sxh/headless_cc.go warnUnknownModel
-- ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus and the prompt /model: Claude Code writes nothing to stderr (no model request is made); sxh writes its [sxh:unrecognized_model] line before the run (and, before round 5, the sentence too).
-- Runs (1): `slash/model-pinned.text`
-- Fields (1): `stderr`
-
-  `stderr` in `slash/model-pinned.text` (output):
-  - Claude Code: ``
-  - sxh: `Starting <product>-daemon…⏎[<product>:unrecognized_model] {"model":"x-opus[1m]","query_source":"sdk"}`
-  - 1 line(s) only in Claude Code: ""; 2 line(s) only in sxh: "Starting <product>-daemon…" | "[<product>:unrecognized_model] {\"model\":\"x-opus[1m]\",\"query_source\":\"sdk\"}"
-
-### oddbash: one command counted as read-only by sxh and as changing by Claude Code
-
-- Id: `a-oddbash-tool-calls`
-- Location: internal/permissions (ReadOnlyShellCommand)
-- tool_calls.not_refused of the result: Claude Code may_change 34, read_only 23; sxh 33 and 24. Which of the 58 commands it is was not found.
-- Runs (1): `oddbash.stream-json`
-- Fields (2): `stdout[result/success#1].tool_calls.not_refused.may_change`, `stdout[result/success#1].tool_calls.not_refused.read_only`
-
-  `stdout[result/success#1].tool_calls.not_refused.may_change` in `oddbash.stream-json` (output):
-  - Claude Code: `34`
-  - sxh: `33`
-
-  `stdout[result/success#1].tool_calls.not_refused.read_only` in `oddbash.stream-json` (output):
-  - Claude Code: `23`
-  - sxh: `24`
-
-### oddsettings/mode-plan: a shell command in plan mode behind a gateway
-
-- Id: `b-plan-mode-gateway`
-- Location: internal/permissions, internal/application/automode.go
-- Claude Code hands a shell command in plan mode to auto mode's check, which the stub (a gateway) does not pass through: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. …", permission_denials with auto_mode_unchecked, and the errors of the result. sxh answers with plan mode's own sentence or its own classifier's refusal; its check is two requests of its own (count[unmatched], and their tokens in the usage). Not changed: seen behind a gateway only (knowledge 04, round 5).
-- Runs (1): `oddsettings/mode-plan.json`
-- Fields (10): `body.messages[3].content[0].content`, `body.messages[9].content[0].content`, `count[unmatched]`, `stdout.errors`, `stdout.modelUsage.claude-opus-5-6.inputTokens`, `stdout.modelUsage.claude-opus-5-6.outputTokens`, `stdout.permission_denials[0].auto_mode_unchecked`, `stdout.permission_denials[2].auto_mode_unchecked`, and 2 more
-
-  `body.messages[3].content[0].content` in `oddsettings/mode-plan.json` (POST /v1/messages s01-Read#1):
-  - Claude Code: `Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.`
-  - sxh: `denied by permission policy: plan mode: Bash is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes`
-  - 1 line(s) only in Claude Code: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can…"; 1 line(s) only in sxh: "denied by permission policy: plan mode: Bash is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes"
-
-  `body.messages[9].content[0].content` in `oddsettings/mode-plan.json` (POST /v1/messages s04-Edit#1):
-
-  ```
-  1 line(s) only in Claude Code: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can…"
-  1 line(s) only in sxh: "Auto mode could not evaluate this action and is blocking it for safety — see the <product>-daemon log for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it …"
-  ```
-
-  `count[unmatched]` in `oddsettings/mode-plan.json` (requests):
-  - Claude Code: `0`
-  - sxh: `2`
-  - sxh:POST /v1/messages; sxh:POST /v1/messages
-
-  `stdout.errors` in `oddsettings/mode-plan.json` (output):
-  - Claude Code: `Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]`
-  - sxh: `Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]`
-  - only Claude Code: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]; only sxh: Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]
-
-### --permission-prompt-tool naming no tool: Claude Code has sent a request when it stops
-
-- Id: `a-prompt-tool-missing-request`
-- Location: cmd/sxh
-- Both stop with the same error and exit code 1. Claude Code 2.1.358 has made the first model request by then; sxh checks before it submits the prompt.
-- Runs (1): `oddcli2/prompt-tool-bogus.json`
-- Fields (1): `count[tool]`
-
-  `count[tool]` in `oddcli2/prompt-tool-bogus.json` (requests):
-  - Claude Code: `1`
-  - sxh: `0`
-  - cc:POST /v1/messages
-
-### sdk/cron: the CronCreate result
-
-- Id: `a-sdk-message-blocks-sdk`
-- Location: see the note
-- The task id and the next run time differ from run to run; sxh says "not kept across a restart" where Claude Code says "not written to disk" (sxh's own wording, its jobs live in the daemon). (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-message-blocks for these runs.)
-- Runs (1): `sdk/cron.sdk`
-- Fields (1): `body.messages[3].content[0].content`
-
-  `body.messages[3].content[0].content` in `sdk/cron.sdk` (POST /v1/messages cron-after#1):
-  - Claude Code: `Scheduled one-shot task 0675c407 (* * * * *). Next run: Dec 29 8:41am. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
-  - sxh: `Scheduled one-shot task da12ff69 (* * * * *). Next run: Dec 29 8:41am. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
-  - 1 line(s) only in Claude Code: "Scheduled one-shot task 0675c407 (* * * * *). Next run: Dec 29 8:41am. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "Scheduled one-shot task da12ff69 (* * * * *). Next run: Dec 29 8:41am. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
-
-### SDK runs: stream message fields
-
-- Id: `a-sdk-stream-messages-sdk`
-- Location: see the note
-- MCP tools: tool_use_meta {display_name, server_display_name, tool_name} on the call is missing, and the result is a list of text blocks in Claude Code, a string in sxh (listchanged, manifests, mcp). AskUserQuestion: tool_use_result is {questions, answers, annotations} in Claude Code and the text in sxh, tool_result_meta has no parts, permission_decision.source is user_temporary against config (question, unanswered). CronCreate: {id, humanSchedule, nextFireAt, recurring, durable} against the text, with the random task id (cron). noOutputExpected true for a command Claude Code expects no output from (control, hookask). requeue: sxh writes no partial events for a response that is only a tool call. Fixed in round 5 and gone from here: where user_message_uuid is written. (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-stream-messages for these runs.)
-- Runs (9): `sdk/control.sdk`, `sdk/cron.sdk`, `sdk/hookask.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk/question.sdk`, `sdk/requeue.sdk`, `sdk/unanswered.sdk`
-- Fields (16): `stdout[assistant(tool_use)#1].tool_use_meta`, `stdout[stream_event#2].event.content_block.id`, `stdout[stream_event#2].event.content_block.input`, `stdout[stream_event#2].event.content_block.name`, `stdout[stream_event#2].event.content_block.text`, `stdout[stream_event#2].event.content_block.type`, `stdout[stream_event#3].event.delta.partial_json`, `stdout[stream_event#3].event.delta.text`, and 8 more
-
-  `stdout[user(tool_result)#1].tool_use_result.noOutputExpected` in `sdk/control.sdk` (output):
-  - Claude Code: `true`
-  - sxh: `false`
-
-  `stdout[user(tool_result)#1].message.content[0].content` in `sdk/cron.sdk` (output):
-  - Claude Code: `Scheduled one-shot task 0675c407 (* * * * *). Next run: Dec 29 8:41am. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
-  - sxh: `Scheduled one-shot task da12ff69 (* * * * *). Next run: Dec 29 8:41am. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
-  - 1 line(s) only in Claude Code: "Scheduled one-shot task 0675c407 (* * * * *). Next run: Dec 29 8:41am. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "Scheduled one-shot task da12ff69 (* * * * *). Next run: Dec 29 8:41am. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
-
-  `stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.reason_type` in `sdk/cron.sdk` (output):
-  - Claude Code: (absent)
-  - sxh: `rule`
-
-  `stdout[user(tool_result)#1].tool_use_result` in `sdk/cron.sdk` (output):
-  - Claude Code: `{"durable":false,"humanSchedule":"* * * * *","id":"0675c407","nextFireAt":1798533660000,"recurring":false}`
-  - sxh: `Scheduled one-shot task da12ff69 (* * * * *). Next run: Dec 29 8:41am. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
-
-### SDK runs: order of control messages and partial events
-
-- Id: `a-sdk-stream-sequence-sdk`
-- Location: see the note
-- listchanged, manifests, mcp: the mcp_message requests and the init response come in another order; foldint, requeue: Claude Code writes stream_event lines sxh does not (a call whose result is interrupted); hookask: sxh writes the hook_callback request before the first assistant message; join, rewind: to be read from the report. (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-stream-sequence for these runs.)
-- Runs (7): `sdk/foldint.sdk`, `sdk/join.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk/requeue.sdk`, `sdk/rewind.sdk`
+- Id: `a-agent-stream-order`
+- Location: cmd/sxh/headless.go forwardSubagent
+- Claude Code 2.1.358 (live, oddrefuse) writes each of the agent's calls as it happens: assistant(tool_use), task_progress, permission_denied, user(tool_result). sxh writes the agent's messages once it completed (cmd/sxh/headless.go forwardSubagent), so its task_progress lines come first, and one more task_progress after the last call. The lines themselves are compared and equal but for a-agent-progress-words.
+- Runs (4): `oddrefuse/mate-pp.stream-json`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/sub-pp.stream-json`, `oddrefuse/sub-ppset.stream-json`
 - Fields (1): `stdout.sequence`
 
-  `stdout.sequence` in `sdk/foldint.sdk` (output):
-  - Claude Code: `command_lifecycle/queued command_lifecycle/started system/init system/status stream_event stream_event stream_event assistant(tool_use) stream_event stream_event stream_event command_lifecycle/queued system/task_started system/task_notification user(tool_result) command_lifecycle/started system/stat…`
-  - sxh: `command_lifecycle/queued command_lifecycle/started system/init system/status assistant(tool_use) command_lifecycle/queued user(tool_result) command_lifecycle/started system/status control_response/int user(text) command_lifecycle/cancelled result/error_during_execution command_lifecycle/cancelled`
+  `stdout.sequence` in `oddrefuse/mate-pp.stream-json` (output):
+  - Claude Code: `system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) assistant(tool_use) system/task_progress system/permission_denied user(tool_result) assistant(tool_use) system/task_progress system/permission_denied user(tool_result) assistant(tool…`
+  - sxh: `system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) system/task_progress system/task_progress system/task_progress system/task_progress system/task_progress system/task_progress assistant(tool_use) system/permission_denied user(tool_r…`
 
-### sdk/context: Agent and ListAgents texts in count_tokens requests
+### compact_boundary of an automatic compaction: token figures and preserved messages
 
-- Id: `a-sdk-tool-text-sdk`
-- Location: see the note
-- The count_tokens requests of /context carry sxh's texts of the two tools (ListAgents: "Lists the agents and Claude sessions this session can see"). (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-tool-text for these runs.)
-- Runs (1): `sdk/context.sdk`
-- Fields (2): `body.tools[Agent].description`, `body.tools[ListAgents].description`
+- Id: `a-autocompact-boundary-figures`
+- Claude Code 2.1.358 writes pre_tokens as the last response's usage plus a quarter of the bytes that came after it, post_tokens as its count of what is left, and names the kept messages (preserved_segment, preserved_messages, by uuid). sxh writes its own estimates (the compaction item's tokens_before and tokens_after) and does not name the kept messages. To do: the daemon has to report the coarse counts and the kept items with session.compacted. Found in the compaction round, OWN-122.
+- Runs (2): `autocompact/kept.stream-json`, `autocompact/whole.stream-json`
+- Fields (5): `stdout[system/compact_boundary#1].compact_metadata.cumulative_dropped_tokens`, `stdout[system/compact_boundary#1].compact_metadata.post_tokens`, `stdout[system/compact_boundary#1].compact_metadata.pre_tokens`, `stdout[system/compact_boundary#1].compact_metadata.preserved_messages`, `stdout[system/compact_boundary#1].compact_metadata.preserved_segment`
 
-  `body.tools[Agent].description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#12):
+  `stdout[system/compact_boundary#1].compact_metadata.cumulative_dropped_tokens` in `autocompact/kept.stream-json` (output):
+  - Claude Code: `137218`
+  - sxh: `136008`
 
-  ```
-  1 line(s) only in Claude Code: "- Use SendMessage with the agent's ID or name to continue a previously spawned agent with its context intact; a new Agent call starts fresh (except subagent_type: \"fork\", which inherits your context)."
-  1 line(s) only in sxh: "- A previously spawned agent cannot be continued from here; every Agent call starts fresh (except subagent_type: \"fork\", which inherits your context)."
-  ```
+  `stdout[system/compact_boundary#1].compact_metadata.post_tokens` in `autocompact/kept.stream-json` (output):
+  - Claude Code: `22262`
+  - sxh: `47210`
 
-  `body.tools[ListAgents].description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#12):
+  `stdout[system/compact_boundary#1].compact_metadata.pre_tokens` in `autocompact/kept.stream-json` (output):
+  - Claude Code: `159480`
+  - sxh: `183218`
 
-  ```
-  1 line(s) only in Claude Code: "Lists agents you can SendMessage to — in-process subagents you spawned, the teammates on your team, other local Claude sessions on this machine, your Claude sessions running in the cloud (when this session has cloud access; a cloud session receives your mess…"
-  1 line(s) only in sxh: "Lists the agents and Claude sessions this session can see — in-process subagents you spawned, the teammates on your team, other local Claude sessions on this machine, your Claude sessions running in the cloud (when this session has cloud access), and (when R…"
-  ```
-
-### mcphang/search: ToolSearch's result in the stream
-
-- Id: `a-stream-messages-mcphang`
-- Location: see the note
-- Claude Code: content is a list of tool_reference blocks, tool_use_result {matches, query, total_deferred_tools}, and tool_use_meta on the call; sxh writes the text of the functions block. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `mcphang/search.stream-json`
-- Fields (3): `stdout[assistant(tool_use)#2].tool_use_meta`, `stdout[user(tool_result)#1].message.content[0].content`, `stdout[user(tool_result)#1].tool_use_result`
-
-  `stdout[assistant(tool_use)#2].tool_use_meta` in `mcphang/search.stream-json` (output):
-  - Claude Code: `[{"display_name":"Anything","id":"\u003ctoolu-id\u003e"}]`
+  `stdout[system/compact_boundary#1].compact_metadata.preserved_messages` in `autocompact/kept.stream-json` (output):
+  - Claude Code: `{"all_uuids":["\u003cuuid\u003e","\u003cuuid\u003e","\u003cuuid\u003e"],"anchor_uuid":"\u003cuuid\u003e","uuids":["\u003cuuid\u003e","\u003cuuid\u003e","\u003cuuid\u003e"]}`
   - sxh: (absent)
 
-  `stdout[user(tool_result)#1].message.content[0].content` in `mcphang/search.stream-json` (output):
-  - Claude Code: `[{"tool_name":"Monitor","type":"tool_reference"}]`
-  - sxh: `<functions>⏎<function>{"description": "Start a background monitor that streams events from a long-running script. Each stdout line is an event — you keep working and notifications arrive in the chat. Events arrive on their own schedule and are not replies from the user, even if one lands while you…`
+### The raised auto-compact window differs by about 1000 tokens
 
-  `stdout[user(tool_result)#1].tool_use_result` in `mcphang/search.stream-json` (output):
-  - Claude Code: `{"matches":["Monitor"],"query":"hang","total_deferred_tools":11}`
-  - sxh: `<functions>⏎<function>{"description": "Start a background monitor that streams events from a long-running script. Each stdout line is an event — you keep working and notifications arrive in the chat. Events arrive on their own schedule and are not replies from the user, even if one lands while you…`
+- Id: `a-autocompact-raised-figure`
+- Claude Code 2.1.358 says 631.9k, sxh 633k for a first response of 300000 tokens: the raised window is twice the load plus 33000, and Claude Code takes about 550 tokens of the first request as conversation where sxh takes almost none (the prompt alone). What Claude Code counts there is not established. Found in the compaction round, OWN-122.
+- Runs (1): `autocompact/raised.stream-json`
+- Fields (1): `stdout[system/informational#1].content`
 
-### oddbash: the tool_use_result of an input the schema refuses
+  `stdout[system/informational#1].content` in `autocompact/raised.stream-json` (output):
+  - Claude Code: `Raised this conversation's auto-compact window from 400k to 631.9k tokens · /context to see why`
+  - sxh: `Raised this conversation's auto-compact window from 400k to 633k tokens · /context to see why`
 
-- Id: `a-stream-messages-oddbash`
-- Location: see the note
-- Claude Code writes the validator's issue list behind "InputValidationError: ", sxh the model's sentence. Fixed in round 5 and gone from here: stdout of a command that wrote nothing, the cwd note as stderr, the fields of a command its timeout moved to the background. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddbash.stream-json`
-- Fields (5): `stdout[user(tool_result)#37].tool_use_result`, `stdout[user(tool_result)#39].tool_use_result`, `stdout[user(tool_result)#40].tool_use_result`, `stdout[user(tool_result)#41].tool_use_result`, `stdout[user(tool_result)#42].tool_use_result`
+### --input-format stream-json: a background agent's lines and its notification turn after the result
 
-  `stdout[user(tool_result)#37].tool_use_result` in `oddbash.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "description"⏎    ],⏎    "message": "Invalid input: expected string, received number"⏎  }⏎]`
-  - sxh: `InputValidationError: Bash failed due to the following issue:⏎The parameter 'description' type is expected as 'string' but provided as 'number'`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"description\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: Bash failed due to the following issue:" | "The parameter `description` type is expected as `string` but provided as `number`"
+- Id: `a-sdk-background-agent`
+- Location: cmd/sxh/headless.go waitBackground, cmd/sxh/headless_sdk.go
+- Claude Code 2.1.358 (live, oddrefuse) goes on writing after a turn's result while its input stays open: the background agent's calls, task_updated, task_notification and the turn that answers the notification, with its own result. sxh waits for background work only in a run with one prompt (cmd/sxh/headless.go waitBackground), so with an input stream it writes none of that before the next message and says at the end that the agent keeps running. The requests to the model are the same on both sides (the daemon runs the agent and the notification turn).
+- Runs (2): `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`
+- Fields (6): `stdout.sequence`, `stdout[result/success#1].modelUsage.claude-opus-5-6.inputTokens`, `stdout[result/success#1].modelUsage.claude-opus-5-6.outputTokens`, `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-6.inputTokens`, `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-6.outputTokens`, `stdout[result/success#1].permission_denials(len)`
 
-  `stdout[user(tool_result)#39].tool_use_result` in `oddbash.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "code": "unrecognized_keys",⏎    "keys": [⏎      "bogus"⏎    ],⏎    "path": [],⏎    "message": "Unrecognized key: \"bogus\""⏎  }⏎]`
-  - sxh: `InputValidationError: Bash failed due to the following issue:⏎An unexpected parameter 'bogus' was provided`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"code\": \"unrecognized_keys\"," | "    \"keys\": [" | "      \"bogus\"" | "    ]," | … 4 more; 2 line(s) only in sxh: "InputValidationError: Bash failed due to the following issue:" | "An unexpected parameter `bogus` was provided"
+  `stdout.sequence` in `oddrefuse/mate-sdkset.sdk` (output):
+  - Claude Code: `control_response/init command_lifecycle/queued command_lifecycle/started system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) assistant(tool_use) system/task_progress system/permission_denied user(tool_result) assistant(tool_use) syste…`
+  - sxh: `control_response/init command_lifecycle/queued command_lifecycle/started system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) result/success command_lifecycle/completed`
 
-  `stdout[user(tool_result)#40].tool_use_result` in `oddbash.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "command"⏎    ],⏎    "message": "Invalid input: expected string, received undefined"⏎  }⏎]`
-  - sxh: `InputValidationError: Bash failed due to the following issue:⏎The required parameter 'command' is missing`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"command\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: Bash failed due to the following issue:" | "The required parameter `command` is missing"
+  `stdout[result/success#1].modelUsage.claude-opus-5-6.inputTokens` in `oddrefuse/mate-sdkset.sdk` (output):
+  - Claude Code: `600`
+  - sxh: `300`
 
-  `stdout[user(tool_result)#41].tool_use_result` in `oddbash.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "command"⏎    ],⏎    "message": "Invalid input: expected string, received number"⏎  }⏎]`
-  - sxh: `InputValidationError: Bash failed due to the following issue:⏎The parameter 'command' type is expected as 'string' but provided as 'number'`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"command\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: Bash failed due to the following issue:" | "The parameter `command` type is expected as `string` but provided as `number`"
+  `stdout[result/success#1].modelUsage.claude-opus-5-6.outputTokens` in `oddrefuse/mate-sdkset.sdk` (output):
+  - Claude Code: `60`
+  - sxh: `30`
 
-### oddbg3: permission_decision.reason_type of one allowed command
+  `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-6.inputTokens` in `oddrefuse/mate-sdkset.sdk` (output):
+  - Claude Code: `600`
+  - sxh: `300`
 
-- Id: `a-stream-messages-oddbg3`
-- Location: see the note
-- Claude Code: subcommandResults (a command of several operations, each allowed); sxh: rule. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddbg3.stream-json`
-- Fields (1): `stdout[user(tool_result)#5].tool_result_meta[0].permission_decision.reason_type`
+## Not yet classified
 
-  `stdout[user(tool_result)#5].tool_result_meta[0].permission_decision.reason_type` in `oddbg3.stream-json` (output):
-  - Claude Code: `subcommandResults`
-  - sxh: `rule`
+### `stdout.sequence`
 
-### Output of a job the shell leaves running; noOutputExpected
-
-- Id: `a-stream-messages-oddbg7`
-- Location: see the note
-- As a-message-blocks-oddbg. Also tool_use_result.noOutputExpected: true in Claude Code for `export A=1 &` and one more command, false in sxh (which commands Claude Code expects no output from was not studied). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddbg7.stream-json`
-- Fields (2): `stdout[user(tool_result)#13].tool_use_result.noOutputExpected`, `stdout[user(tool_result)#36].tool_use_result.noOutputExpected`
-
-  `stdout[user(tool_result)#13].tool_use_result.noOutputExpected` in `oddbg7.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: `false`
-
-  `stdout[user(tool_result)#36].tool_use_result.noOutputExpected` in `oddbg7.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: `false`
-
-### oddcli2/chapters-on: a MarkChapter input the schema refuses
-
-- Id: `a-stream-messages-oddcli2`
-- Location: see the note
-- tool_use_result: the validator's issue list in Claude Code, the model's sentence in sxh. Fixed in round 5 and gone from here: the empty result of a MarkChapter and its permission_decision. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for this run.)
-- Runs (1): `oddcli2/chapters-on.stream-json`
-- Fields (1): `stdout[user(tool_result)#3].tool_use_result`
-
-  `stdout[user(tool_result)#3].tool_use_result` in `oddcli2/chapters-on.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "title"⏎    ],⏎    "message": "Invalid input: expected string, received undefined"⏎  }⏎]`
-  - sxh: `InputValidationError: MarkChapter failed due to the following issue:⏎The required parameter 'title' is missing`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"title\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: MarkChapter failed due to the following issue:" | "The required parameter `title` is missing"
-
-### oddedit, oddedit2: a Read of a file that is not text, a refused input, grep's exit code
-
-- Id: `a-stream-messages-oddedit`
-- Location: see the note
-- Read of a file that is not UTF-8: Claude Code's file.content is the raw text with file.notText (not_utf8) and its own line counts, sxh's is the numbered text with its note. An input the schema refuses: the validator's issue list in Claude Code, the model's sentence in sxh. Bash: exitMeaning (no_match) and returnCodeInterpretation ("No matches found") of a grep that exits 1 are missing. Fixed in round 5 and gone from here: originalFile and structuredPatch (CRLF, byte-order mark, files an Edit makes), the meta entry with the id alone, "Error: " before a call failure, replace_all in a refused input. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (2): `oddedit.stream-json`, `oddedit2.stream-json`
-- Fields (22): `stdout[user(tool_result)#45].tool_use_result.exitMeaning`, `stdout[user(tool_result)#45].tool_use_result.returnCodeInterpretation`, `stdout[user(tool_result)#47].tool_use_result.file.content`, `stdout[user(tool_result)#47].tool_use_result.file.notText`, `stdout[user(tool_result)#47].tool_use_result.file.numLines`, `stdout[user(tool_result)#47].tool_use_result.file.totalLines`, `stdout[user(tool_result)#50].tool_use_result.file.content`, `stdout[user(tool_result)#50].tool_use_result.file.notText`, and 14 more
-
-  `stdout[user(tool_result)#8].tool_use_result.file.content` in `oddedit.stream-json` (output):
-
-  ```
-  2 line(s) only in Claude Code: "caf� au lait" | "second"
-  4 line(s) only in sxh: "1\tcaf� au lait" | "2\tsecond" | "3\t" | "[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a she…"
-  ```
-
-  `stdout[user(tool_result)#8].tool_use_result.file.notText` in `oddedit.stream-json` (output):
-  - Claude Code: `not_utf8`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#8].tool_use_result.file.numLines` in `oddedit.stream-json` (output):
-  - Claude Code: `3`
-  - sxh: `5`
-
-  `stdout[user(tool_result)#8].tool_use_result.file.totalLines` in `oddedit.stream-json` (output):
-  - Claude Code: `3`
-  - sxh: `5`
-
-### oddhooks: tool_result_meta of calls a hook decided
-
-- Id: `a-stream-messages-oddhooks`
-- Location: see the note
-- input_changed: true when a PreToolUse hook changed the input (pre-updated, pre-updated-noallow) is missing; a call a hook allowed has permission_decision {source: hook, reason_type: hook} in Claude Code and {config, rule} in sxh (pre-legacy-approve, pre-updated); hook_framing.stand_in "No stderr output" for a hook that exits 2 without text is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (4): `oddhooks/pre-exit2-silent.stream-json`, `oddhooks/pre-legacy-approve.stream-json`, `oddhooks/pre-updated-noallow.stream-json`, `oddhooks/pre-updated.stream-json`
-- Fields (10): `stdout[user(tool_result)#1].tool_result_meta[0].input_changed`, `stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.hook_framing.stand_in`, `stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.reason_type`, `stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.source`, `stdout[user(tool_result)#3].tool_result_meta[0].input_changed`, `stdout[user(tool_result)#3].tool_result_meta[0].permission_decision.hook_framing.stand_in`, `stdout[user(tool_result)#3].tool_result_meta[0].permission_decision.reason_type`, `stdout[user(tool_result)#3].tool_result_meta[0].permission_decision.source`, and 2 more
-
-  `stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.hook_framing.stand_in` in `oddhooks/pre-exit2-silent.stream-json` (output):
-  - Claude Code: `No stderr output`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#3].tool_result_meta[0].permission_decision.hook_framing.stand_in` in `oddhooks/pre-exit2-silent.stream-json` (output):
-  - Claude Code: `No stderr output`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#4].tool_result_meta[0].permission_decision.reason_type` in `oddhooks/pre-legacy-approve.stream-json` (output):
-  - Claude Code: `hook`
-  - sxh: `rule`
-
-  `stdout[user(tool_result)#4].tool_result_meta[0].permission_decision.source` in `oddhooks/pre-legacy-approve.stream-json` (output):
-  - Claude Code: `hook`
-  - sxh: `config`
-
-### oddkinds/rm-allowed: noOutputExpected
-
-- Id: `a-stream-messages-oddkinds`
-- Location: see the note
-- tool_use_result.noOutputExpected is true in Claude Code for an allowed `rm` and false in sxh (which commands Claude Code expects no output from was not studied). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for this run.)
-- Runs (1): `oddkinds/rm-allowed.stream-json`
-- Fields (1): `stdout[user(tool_result)#1].tool_use_result.noOutputExpected`
-
-  `stdout[user(tool_result)#1].tool_use_result.noOutputExpected` in `oddkinds/rm-allowed.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: `false`
-
-### oddread: Read result fields
-
-- Id: `a-stream-messages-oddread`
-- Location: see the note
-- file.content of a file that is not text (raw text and file.notText in Claude Code, the numbered text with a note in sxh), of an empty file ("" against sxh's reminder) and of an offset past the end (numLines 0, startLine 100, totalLines 4 against 1, 1, 1); an input the schema refuses (the zod issue list against the model's sentence, with an empty tool_result_meta entry in sxh). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddread.stream-json`
-- Fields (20): `stdout[user(tool_result)#18].tool_use_result.file.content`, `stdout[user(tool_result)#22].tool_use_result.file.totalLines`, `stdout[user(tool_result)#25].tool_use_result`, `stdout[user(tool_result)#30].tool_use_result.file.content`, `stdout[user(tool_result)#30].tool_use_result.file.numLines`, `stdout[user(tool_result)#30].tool_use_result.file.startLine`, `stdout[user(tool_result)#30].tool_use_result.file.totalLines`, `stdout[user(tool_result)#34].tool_use_result`, and 12 more
-
-  `stdout[user(tool_result)#3].tool_use_result.file.content` in `oddread.stream-json` (output):
-
-  ```
-  2 line(s) only in Claude Code: "caf� au lait" | "second"
-  4 line(s) only in sxh: "1\tcaf� au lait" | "2\tsecond" | "3\t" | "[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a she…"
-  ```
-
-  `stdout[user(tool_result)#3].tool_use_result.file.notText` in `oddread.stream-json` (output):
-  - Claude Code: `not_utf8`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#3].tool_use_result.file.numLines` in `oddread.stream-json` (output):
-  - Claude Code: `3`
-  - sxh: `5`
-
-  `stdout[user(tool_result)#3].tool_use_result.file.totalLines` in `oddread.stream-json` (output):
-  - Claude Code: `3`
-  - sxh: `5`
-
-### oddsearch: Glob file order; refused inputs
-
-- Id: `a-stream-messages-oddsearch`
-- Location: see the note
-- The order of files changed within the same moment (a-message-blocks-oddsearch), in the content and in tool_use_result.filenames; an input the schema refuses (the zod issue list against the model's sentence, "Error: " before it, an empty tool_result_meta entry in sxh). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddsearch.stream-json`
-- Fields (16): `stdout[user(tool_result)#15].message.content[0].content`, `stdout[user(tool_result)#15].tool_use_result.filenames`, `stdout[user(tool_result)#41].tool_use_result`, `stdout[user(tool_result)#42].tool_use_result`, `stdout[user(tool_result)#43].tool_use_result`, `stdout[user(tool_result)#45].message.content[0].content`, `stdout[user(tool_result)#45].tool_use_result.filenames`, `stdout[user(tool_result)#46].message.content[0].content`, and 8 more
-
-  `stdout[user(tool_result)#15].message.content[0].content` in `oddsearch.stream-json` (output):
-  - Claude Code: `Found 21 files⏎mixed.txt⏎utf16.txt⏎locked.txt⏎long.txt⏎nonl.txt⏎bom.txt⏎latin1.txt⏎we[ird].txt⏎sub/inner.txt⏎unicode-é.txt⏎sub/deep/z.txt⏎sp ace.txt⏎notes.txt⏎node_modules/m/x.js⏎ignored.txt⏎crlf.txt⏎b.md⏎a.go⏎UP.TXT⏎.hidden/h.txt⏎.gitignore`
-  - sxh: `Found 21 files⏎mixed.txt⏎utf16.txt⏎locked.txt⏎nonl.txt⏎long.txt⏎bom.txt⏎latin1.txt⏎we[ird].txt⏎sub/inner.txt⏎unicode-é.txt⏎sub/deep/z.txt⏎sp ace.txt⏎notes.txt⏎node_modules/m/x.js⏎ignored.txt⏎crlf.txt⏎b.md⏎a.go⏎UP.TXT⏎.hidden/h.txt⏎.gitignore`
-  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
-
-  `stdout[user(tool_result)#15].tool_use_result.filenames` in `oddsearch.stream-json` (output):
-  - Claude Code: `mixed.txt,utf16.txt,locked.txt,long.txt,nonl.txt,bom.txt,latin1.txt,we[ird].txt,sub/inner.txt,unicode-é.txt,sub/deep/z.txt,sp ace.txt,notes.txt,node_modules/m/x.js,ignored.txt,crlf.txt,b.md,a.go,UP.TXT,.hidden/h.txt,.gitignore`
-  - sxh: `mixed.txt,utf16.txt,locked.txt,nonl.txt,long.txt,bom.txt,latin1.txt,we[ird].txt,sub/inner.txt,unicode-é.txt,sub/deep/z.txt,sp ace.txt,notes.txt,node_modules/m/x.js,ignored.txt,crlf.txt,b.md,a.go,UP.TXT,.hidden/h.txt,.gitignore`
-  - same members, different order
-
-  `stdout[user(tool_result)#41].tool_use_result` in `oddsearch.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "pattern"⏎    ],⏎    "message": "Invalid input: expected string, received undefined"⏎  }⏎]`
-  - sxh: `InputValidationError: Grep failed due to the following issue:⏎The required parameter 'pattern' is missing`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"pattern\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: Grep failed due to the following issue:" | "The required parameter `pattern` is missing"
-
-  `stdout[user(tool_result)#42].tool_use_result` in `oddsearch.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "expected": "string",⏎    "code": "invalid_type",⏎    "path": [⏎      "pattern"⏎    ],⏎    "message": "Invalid input: expected string, received number"⏎  }⏎]`
-  - sxh: `InputValidationError: Grep failed due to the following issue:⏎The parameter 'pattern' type is expected as 'string' but provided as 'number'`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"expected\": \"string\"," | "    \"code\": \"invalid_type\"," | "    \"path\": [" | "      \"pattern\"" | … 4 more; 2 line(s) only in sxh: "InputValidationError: Grep failed due to the following issue:" | "The parameter `pattern` type is expected as `string` but provided as `number`"
-
-### oddtools: result shapes of NotebookEdit, a notebook Read, ToolSearch and SendMessage
-
-- Id: `a-stream-messages-oddtools`
-- Location: see the note
-- Claude Code's tool_use_result is an object for NotebookEdit ({cell_id, cell_type, edit_mode, …}), a notebook Read ({type: notebook, file.cells}), ToolSearch ({matches, query, total_deferred_tools}) and SendMessage ({success, message, display}); sxh writes the text. tool_use_meta ({display_name}) on a call of a tool by a name that is not its own spelling is missing. SendMessage's echoed input has Claude Code's normalized keys (recipient, recipient_kind, type, content). An input the schema refuses: as a-stream-messages-oddread. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `oddtools.stream-json`
-- Fields (35): `stdout[assistant(tool_use)#2].tool_use_meta`, `stdout[assistant(tool_use)#3].tool_use_meta`, `stdout[assistant(tool_use)#52].message.content[SendMessage].input.content`, `stdout[assistant(tool_use)#52].message.content[SendMessage].input.recipient`, `stdout[assistant(tool_use)#52].message.content[SendMessage].input.recipient_kind`, `stdout[assistant(tool_use)#52].message.content[SendMessage].input.type`, `stdout[user(tool_result)#13].message.content[0].content`, `stdout[user(tool_result)#13].tool_use_result.file.cells`, and 27 more
-
-  `stdout[assistant(tool_use)#2].tool_use_meta` in `oddtools.stream-json` (output):
-  - Claude Code: `[{"display_name":"Read","id":"\u003ctoolu-id\u003e"}]`
-  - sxh: (absent)
-
-  `stdout[assistant(tool_use)#3].tool_use_meta` in `oddtools.stream-json` (output):
-  - Claude Code: `[{"display_name":"Bash","id":"\u003ctoolu-id\u003e"}]`
-  - sxh: (absent)
-
-  `stdout[assistant(tool_use)#52].message.content[SendMessage].input.content` in `oddtools.stream-json` (output):
-  - Claude Code: `hi`
-  - sxh: (absent)
-
-  `stdout[assistant(tool_use)#52].message.content[SendMessage].input.recipient` in `oddtools.stream-json` (output):
-  - Claude Code: `nobody`
-  - sxh: (absent)
-
-### readbig: a Read cut by the token limit
-
-- Id: `a-stream-messages-readbig`
-- Location: see the note
-- file.truncatedByTokenCap: true and file.totalLines of the whole file in Claude Code (30001, 301); sxh has the lines it showed. tool_result_meta.file_refusal {reason: part_too_large} for the range over the limit is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (1): `readbig.stream-json`
-- Fields (6): `stdout[user(tool_result)#2].tool_use_result.file.totalLines`, `stdout[user(tool_result)#2].tool_use_result.file.truncatedByTokenCap`, `stdout[user(tool_result)#4].tool_use_result.file.totalLines`, `stdout[user(tool_result)#4].tool_use_result.file.truncatedByTokenCap`, `stdout[user(tool_result)#5].tool_use_result.file.totalLines`, `stdout[user(tool_result)#6].tool_result_meta[0].file_refusal`
-
-  `stdout[user(tool_result)#2].tool_use_result.file.totalLines` in `readbig.stream-json` (output):
-  - Claude Code: `30001`
-  - sxh: `12563`
-
-  `stdout[user(tool_result)#2].tool_use_result.file.truncatedByTokenCap` in `readbig.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#4].tool_use_result.file.totalLines` in `readbig.stream-json` (output):
-  - Claude Code: `301`
-  - sxh: `165`
-
-  `stdout[user(tool_result)#4].tool_use_result.file.truncatedByTokenCap` in `readbig.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: (absent)
-
-### sandbox: fields of refused and unsandboxed calls
-
-- Id: `a-stream-messages-sandbox`
-- Location: see the note
-- tool_result_meta.denial_words ({advice: …}) of a call dontAsk mode refused and tool_use_result.dangerouslyDisableSandbox: true are missing; an input the schema refuses (allowed_domains): the zod issue list against the model's sentence. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)
-- Runs (4): `sandbox/dis-allowed.stream-json`, `sandbox/dis-dontask.stream-json`, `sandbox/hosts-default.stream-json`, `sandbox/in-dontask.stream-json`
-- Fields (3): `stdout[user(tool_result)#1].tool_result_meta[0].denial_words`, `stdout[user(tool_result)#1].tool_use_result`, `stdout[user(tool_result)#1].tool_use_result.dangerouslyDisableSandbox`
-
-  `stdout[user(tool_result)#1].tool_use_result.dangerouslyDisableSandbox` in `sandbox/dis-allowed.stream-json` (output):
-  - Claude Code: `true`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#1].tool_result_meta[0].denial_words` in `sandbox/dis-dontask.stream-json` (output):
-  - Claude Code: `{"advice":"IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute no…`
-  - sxh: (absent)
-
-  `stdout[user(tool_result)#1].tool_use_result` in `sandbox/hosts-default.stream-json` (output):
-  - Claude Code: `InputValidationError: [⏎  {⏎    "code": "unrecognized_keys",⏎    "keys": [⏎      "allowed_domains"⏎    ],⏎    "path": [],⏎    "message": "Unrecognized key: \"allowed_domains\""⏎  }⏎]`
-  - sxh: `InputValidationError: Bash failed due to the following issue:⏎An unexpected parameter 'allowed_domains' was provided`
-  - 10 line(s) only in Claude Code: "InputValidationError: [" | "  {" | "    \"code\": \"unrecognized_keys\"," | "    \"keys\": [" | "      \"allowed_domains\"" | "    ]," | … 4 more; 2 line(s) only in sxh: "InputValidationError: Bash failed due to the following issue:" | "An unexpected parameter `allowed_domains` was provided"
-
-### oddcli/budget-tiny: the result of a run Claude Code stops for its budget
-
-- Id: `a-stream-result-oddcli`
-- Location: see the note
-- Owner decision b-budget-price: sxh has no price and runs on, so every field of the result differs (subtype, is_error, num_turns, usage, …). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)
-- Runs (1): `oddcli/budget-tiny.json`
-- Fields (17): `body.messages[1].content[0].text`, `stdout.api_error_status`, `stdout.errors`, `stdout.first_content_frame_ms`, `stdout.is_error`, `stdout.modelUsage.claude-opus-5-6.inputTokens`, `stdout.modelUsage.claude-opus-5-6.outputTokens`, `stdout.num_turns`, and 9 more
-
-  `body.messages[1].content[0].text` in `oddcli/budget-tiny.json` (POST /v1/messages tool#1):
-
-  ```
-  3 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation" | "USD budget: $0/$0.000001; $0.000001 remaining" | ""
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-  `stdout.api_error_status` in `oddcli/budget-tiny.json` (output):
-  - Claude Code: (absent)
-  - sxh: `null`
-
-  `stdout.errors` in `oddcli/budget-tiny.json` (output):
-  - Claude Code: `["Reached maximum budget ($0.000001)"]`
-  - sxh: (absent)
-
-  `stdout.first_content_frame_ms` in `oddcli/budget-tiny.json` (output):
-  - Claude Code: (absent)
-  - sxh: `22`
-
-### oddcli2/model-retired: modelUsage canonicalModel
-
-- Id: `a-stream-result-oddcli2`
-- Location: see the note
-- Claude Code: claude-3-5-haiku; sxh: the id with its date. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)
-- Runs (1): `oddcli2/model-retired.json`
-- Fields (1): `stdout.modelUsage.claude-3-5-haiku-20241022.canonicalModel`
-
-  `stdout.modelUsage.claude-3-5-haiku-20241022.canonicalModel` in `oddcli2/model-retired.json` (output):
-  - Claude Code: `claude-3-5-haiku`
-  - sxh: `claude-3-5-haiku-20241022`
-
-### oddhooks: the result of a turn a Stop hook continues, or a hook defers
-
-- Id: `a-stream-result-oddhooks`
-- Location: see the note
-- usage of the result: Claude Code adds up the requests of the continued turn (600/60, 1300/130), sxh has the last request's (100/10) (stop-block, stop-forever). pre-defer: sxh's result has the timing fields (first_content_frame_ms, time_to_request_ms, ttft_ms, ttft_stream_ms), Claude Code's has none. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)
-- Runs (3): `oddhooks/pre-defer.stream-json`, `oddhooks/stop-block.stream-json`, `oddhooks/stop-forever.stream-json`
-- Fields (6): `stdout[result/success#1].first_content_frame_ms`, `stdout[result/success#1].time_to_request_ms`, `stdout[result/success#1].ttft_ms`, `stdout[result/success#1].ttft_stream_ms`, `stdout[result/success#1].usage.input_tokens`, `stdout[result/success#1].usage.output_tokens`
-
-  `stdout[result/success#1].first_content_frame_ms` in `oddhooks/pre-defer.stream-json` (output):
-  - Claude Code: (absent)
-  - sxh: `87`
-
-  `stdout[result/success#1].time_to_request_ms` in `oddhooks/pre-defer.stream-json` (output):
-  - Claude Code: (absent)
-  - sxh: `75`
-
-  `stdout[result/success#1].ttft_ms` in `oddhooks/pre-defer.stream-json` (output):
-  - Claude Code: (absent)
-  - sxh: `87`
-
-  `stdout[result/success#1].ttft_stream_ms` in `oddhooks/pre-defer.stream-json` (output):
-  - Claude Code: (absent)
-  - sxh: `87`
-
-### oddbash: task_started and task_notification lines of one more command
-
-- Id: `a-stream-sequence-oddbash`
-- Location: see the note
-- After the background command's lines Claude Code writes a system/task_started and a system/task_notification line before one more result (127 lines against 125); sxh writes none for that command. Which command it is was not looked up. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for this run.)
-- Runs (1): `oddbash.stream-json`
+- Runs (2): `sdk/hookask.sdk`, `sdk/manifests.sdk`
 - Fields (1): `stdout.sequence`
 
-  `stdout.sequence` in `oddbash.stream-json` (output):
-  - Claude Code: `system/init assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) system/background_tasks_changed system/t…`
-  - sxh: `system/init assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) system/background_tasks_changed system/t…`
-
-### oddcli2/chapters-*: two calls of one response
-
-- Id: `a-stream-sequence-oddcli2`
-- Location: see the note
-- Claude Code writes each call of a response with two calls followed by its result; sxh writes both calls, then both results. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for these runs.)
-- Runs (2): `oddcli2/chapters-off.stream-json`, `oddcli2/chapters-on.stream-json`
-- Fields (1): `stdout.sequence`
-
-  `stdout.sequence` in `oddcli2/chapters-off.stream-json` (output):
-  - Claude Code: `system/init assistant(text) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(text) result/success`
-  - sxh: `system/init assistant(text) assistant(tool_use) user(tool_result) assistant(tool_use) assistant(tool_use) user(tool_result) user(tool_result) assistant(text) result/success`
-
-### oddhooks: lines around the init
-
-- Id: `a-stream-sequence-oddhooks`
-- Location: see the note
-- disabled: Claude Code starts with a system/ui_invalidate line; start-ctx: Claude Code writes hook_started and hook_response before the init, sxh the init and a system/informational line between them. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for these runs.)
-- Runs (2): `oddhooks/disabled.stream-json`, `oddhooks/start-ctx.stream-json`
-- Fields (1): `stdout.sequence`
-
-  `stdout.sequence` in `oddhooks/disabled.stream-json` (output):
-  - Claude Code: `system/ui_invalidate system/init assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(text) result/success`
-  - sxh: `system/init assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(tool_use) user(tool_result) assistant(text) result/success`
-
-### @file and unknown-slash prompts: the title request
-
-- Id: `a-title-body-oddcli`
-- Location: see the note
-- In the request the stub has no rule for (the session title), Claude Code's user message has three blocks (the attribution reminder, the Read result of the @file, the prompt), sxh's two; the Read reminder ends with a newline in sxh. (Round 5, full run of 2026-12-29: this entry replaces the generic a-title-body for these runs.)
-- Runs (7): `oddcli/at-dir.stream-json`, `oddcli/at-file.stream-json`, `oddcli/at-two.stream-json`, `oddcli/slash-unknown.json`, `oddcli2/at-dir.stream-json`, `oddcli2/at-file-tui.tui`, `oddcli2/at-two.stream-json`
-- Fields (8): `body.messages[0].content(len)`, `body.messages[0].content[1].text`, `body.messages[1].content(len)`, `body.messages[1].content[0].text`, `body.messages[1].content[1].text`, `body.messages[1].content[2].text`, `body.messages[1].content[3].text`, `body.messages[2].content[0].text`
-
-  `body.messages[1].content(len)` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
-  - Claude Code: `5`
-  - sxh: `4`
-  - cc: [text,text,text,text,text]; sxh: [text,text,text,text]
-
-  `body.messages[1].content[2].text` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
-  - Claude Code: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>`
-  - sxh: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>⏎`
-  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: ""
-
-  `body.messages[1].content[3].text` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
-
-  ```
-  8 line(s) only in Claude Code: "<system-reminder>" | "Attribution for git commits and pull requests you create from here on (this replaces <product>'s own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take…" | "- End git commit messages with:" | "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" | "- End pull request descriptions with:" | "🤖 Generated with [<product>](https://claude.com/claude-code)" | … 2 more
-  1 line(s) only in sxh: "parity oddcli: list @sub and read @notes.txt"
-  ```
-
-  `body.messages[2].content[0].text` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
-
-  ```
-  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-### Tool texts for a claude-3 model and with slash commands off
-
-- Id: `a-tool-text-oddcli2`
-- Location: see the note
-- oddcli2/model-claude3: the Read text has no line about PDF files in Claude Code for a model that reads none. oddcli2/no-slash: the Workflow text differs with slash commands off. (Round 5, full run of 2026-12-29: this entry replaces the generic a-tool-text for these runs.)
-- Runs (2): `oddcli2/model-claude3.text`, `oddcli2/no-slash.json`
-- Fields (2): `body.tools[Read].description`, `body.tools[Workflow].description`
-
-  `body.tools[Read].description` in `oddcli2/model-claude3.text` (POST /v1/messages tool#1):
-
-  ```
-  0 line(s) only in Claude Code: 
-  1 line(s) only in sxh: "- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), provide the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Maximum 20 pages per request."
-  ```
-
-  `body.tools[Workflow].description` in `oddcli2/no-slash.json` (POST /v1/messages tool#1):
-
-  ```
-  138 line(s) only in Claude Code: "# Workflow authoring reference" | "A workflow structures work across many agents — to be comprehensive (decompose and cover in parallel), to be confident (independent perspectives and adversarial checks before committing), or to take on scale one context can't hold (migrations, audits, broad …" | "" | "When you do call it, the right move is often **hybrid**: scout inline first (list the files, find the channels, scope the diff) to discover the work-list, then call Workflow to pipeline over it. You don't need to know the shape before the *task* — only befor…" | "" | "Common single-phase workflows you can chain across turns:" | … 132 more
-  1 line(s) only in sxh: "Before writing a script, load the `workflow-authoring` skill — the workflow authoring reference: script API and gotchas, resume, the **Ultracode** section, quality patterns, worked examples."
-  ```
+  `stdout.sequence` in `sdk/hookask.sdk` (output):
+  - Claude Code: `control_response/init command_lifecycle/queued command_lifecycle/started system/init assistant(text) assistant(tool_use) control_request/hook_callback control_request/can_use_tool user(tool_result) assistant(text) result/success command_lifecycle/completed`
+  - sxh: `control_response/init command_lifecycle/queued command_lifecycle/started system/init control_request/hook_callback assistant(text) assistant(tool_use) control_request/can_use_tool user(tool_result) assistant(text) result/success command_lifecycle/completed`
 
 ## Owner-approved deviations (class b, docs/differences-from-cc.md)
 
@@ -1436,7 +927,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-attribution`
 - Location: internal/ccprompt
 - Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude …</system-reminder>, prompt]. sxh adds no attribution (ANSWERS.md 2026-12-08, "Attribution: none"; docs/config.md), so the prompt is a plain string. The Bash description's attribution lines are b-attribution-bash.
-- Runs (412): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 400 more
+- Runs (498): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/raised.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, and 486 more
 - Fields (1): `body.messages[0].content`
 
   `body.messages[0].content` in `agent.stream-json` (POST /v1/messages call#1):
@@ -1448,7 +939,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-attribution-bash`
 - Location: internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json
 - Claude Code's Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present."; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md "Prompt adaptations"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).
-- Runs (439): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 427 more
+- Runs (528): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 516 more
 - Fields (1): `body.tools[Bash].description`
 
   `body.tools[Bash].description` in `agent.stream-json` (POST /v1/messages call#1):
@@ -1550,6 +1041,65 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: (absent)
   - sxh: `{"type":"ephemeral"}`
 
+### Block positions shifted by Claude Code's attribution reminder (owner decision, see b-attribution)
+
+- Id: `b-attribution-shift-autocompact`
+- Location: internal/application (prompt blocks)
+- Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh; the comparer then pairs neighbouring blocks (content(len), text). Same cause as b-attribution.
+- Runs (4): `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/whole.stream-json`
+- Fields (10): `body.messages[0].content(len)`, `body.messages[0].content[0].text`, `body.messages[0].content[1].text`, `body.messages[0].content[2].text`, `body.messages[0].content[4].text`, `body.messages[0].content[5].text`, `body.messages[0].content[6].cache_control`, `body.messages[0].content[6].text`, and 2 more
+
+  `body.messages[0].content(len)` in `autocompact/blocked.stream-json` (POST /v1/messages s00-Bash#1):
+  - Claude Code: `9`
+  - sxh: `8`
+  - cc: [text,text,text,text,text,text,text,text,text]; sxh: [text,text,text,text,text,text,text,text]
+
+  `body.messages[0].content[4].text` in `autocompact/blocked.stream-json` (POST /v1/messages s00-Bash#1):
+
+  ```
+  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
+  `body.messages[0].content[6].text` in `autocompact/blocked.stream-json` (POST /v1/messages s00-Bash#1):
+  - Claude Code: `<system-reminder>⏎Today's date is <date>.⏎</system-reminder>`
+  - sxh: `<system-reminder>⏎Today's date is <date>.⏎</system-reminder>⏎`
+  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: ""
+
+  `body.messages[0].content[7].cache_control` in `autocompact/blocked.stream-json` (POST /v1/messages s00-Bash#1):
+  - Claude Code: (absent)
+  - sxh: `{"type":"ephemeral"}`
+
+### @file and unknown-command prompts: the blocks around the missing attribution reminder (owner decision, see b-attribution)
+
+- Id: `b-attribution-shift-mentions`
+- Location: internal/providers/noteorder.go
+- The user message of a prompt with an @file (or an unknown slash command) is a list of blocks: the results of reading the files, Claude Code's attribution <system-reminder>, the prompt. sxh adds no attribution (b-attribution), so its message has one block less and the prompt sits where Claude Code has the reminder. The reminder right before the prompt ends with a line break in both: Claude Code's attribution reminder, and, as sxh has none, the last Read (or Bash) result (the rule of b-attribution-legacy-newline). Checked on the runs of 2026-12-29: the other blocks are the same. The entry takes only the lines named.
+- Runs (7): `oddcli/at-dir.stream-json`, `oddcli/at-file.stream-json`, `oddcli/at-two.stream-json`, `oddcli/slash-unknown.json`, `oddcli2/at-dir.stream-json`, `oddcli2/at-file-tui.tui`, `oddcli2/at-two.stream-json`
+- Fields (7): `body.messages[0].content(len)`, `body.messages[0].content[1].text`, `body.messages[1].content(len)`, `body.messages[1].content[0].text`, `body.messages[1].content[1].text`, `body.messages[1].content[2].text`, `body.messages[1].content[3].text`
+
+  `body.messages[1].content(len)` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
+  - Claude Code: `5`
+  - sxh: `4`
+  - cc: [text,text,text,text,text]; sxh: [text,text,text,text]
+
+  `body.messages[1].content[2].text` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
+  - Claude Code: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>`
+  - sxh: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>⏎`
+  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: ""
+
+  `body.messages[1].content[3].text` in `oddcli/at-dir.stream-json` (POST /v1/messages unmatched#1):
+
+  ```
+  8 line(s) only in Claude Code: "<system-reminder>" | "Attribution for git commits and pull requests you create from here on (this replaces <product>'s own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take…" | "- End git commit messages with:" | "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" | "- End pull request descriptions with:" | "🤖 Generated with [<product>](https://claude.com/claude-code)" | … 2 more
+  1 line(s) only in sxh: "parity oddcli: list @sub and read @notes.txt"
+  ```
+
+  `body.messages[1].content[0].text` in `oddcli/at-file.stream-json` (POST /v1/messages unmatched#1):
+  - Claude Code: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>`
+  - sxh: `<system-reminder>⏎Result of calling the Read tool:⏎1	alpha⏎2	⏎</system-reminder>⏎`
+  - 0 line(s) only in Claude Code: ; 1 line(s) only in sxh: ""
+
 ### The blocks after the missing attribution reminder come one place earlier (owner decision, see b-attribution)
 
 - Id: `b-attribution-shift-records`
@@ -1580,7 +1130,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-billing`
 - Location: internal/ccprompt
 - Claude Code's first system block is "x-anthropic-billing-header: cc_version=2.1.351.<build>; cc_entrypoint=sdk-cli;" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.
-- Runs (446): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 434 more
+- Runs (535): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 523 more
 - Fields (1): `body.<billing-header>`
 
   `body.<billing-header>` in `agent.stream-json` (POST /v1/messages call#1):
@@ -1592,13 +1142,13 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-budget-line`
 - Location: internal/application/budget_notice.go
 - Claude Code tells the model "USD budget: $0/$5; $5 remaining" in the first message's reminders and again after a tool round when the figure changed. sxh sends the same line (internal/application/budget_notice.go, TestBudgetLine) when the session's model has a configured price; the stub's models have none, and a line that promises a limit sxh cannot keep is left out (owner decision, differences-from-cc.md "--max-budget-usd needs a configured price").
-- Runs (1): `oddcli2/budget-big.json`
+- Runs (2): `oddcli/budget-tiny.json`, `oddcli2/budget-big.json`
 - Fields (2): `body.messages[1].content`, `body.messages[1].content[0].text`
 
-  `body.messages[1].content[0].text` in `oddcli2/budget-big.json` (POST /v1/messages tool#1):
+  `body.messages[1].content[0].text` in `oddcli/budget-tiny.json` (POST /v1/messages tool#1):
 
   ```
-  3 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation" | "USD budget: $0/$5; $5 remaining" | ""
+  3 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation" | "USD budget: $0/$0.000001; $0.000001 remaining" | ""
   1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
 
@@ -1608,6 +1158,23 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   3 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation" | "USD budget: $0/$5; $5 remaining" | ""
   1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
+
+### oddcli2/budget-big: the request without the USD budget line (owner decision, see b-budget-line)
+
+- Id: `b-budget-line-shift`
+- Location: internal/application/budget_notice.go
+- Claude Code's request after the tool round ends with a system message "USD budget: $0.0006000000000000001/$5; $4.9994 remaining", which carries the cache mark: 5 messages. sxh sends that line only for a model with a configured price (b-budget-line; the stub's models have none), so its request has 4 messages and the mark is on the tool result. Same cause as b-budget-line.
+- Runs (1): `oddcli2/budget-big.json`
+- Fields (2): `body.messages(len)`, `body.messages[3].content[0].cache_control`
+
+  `body.messages(len)` in `oddcli2/budget-big.json` (POST /v1/messages final#1):
+  - Claude Code: `5`
+  - sxh: `4`
+  - cc: [user,system,assistant,user,system]; sxh: [user,system,assistant,user]
+
+  `body.messages[3].content[0].cache_control` in `oddcli2/budget-big.json` (POST /v1/messages final#1):
+  - Claude Code: (absent)
+  - sxh: `{"type":"ephemeral"}`
 
 ### --max-budget-usd needs a configured price
 
@@ -1643,6 +1210,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `0`
   - sxh: `1`
   - sxh:POST /v1/messages
+
+### oddcli/budget-tiny: the result of a run Claude Code stops for its budget
+
+- Id: `b-budget-result`
+- Location: cmd/sxh
+- Follows from the owner decision of b-budget-price (differences-from-cc.md, "--max-budget-usd needs a configured price"): sxh has no price, warns that the budget cannot be enforced and runs on, so the result is that of a finished run where Claude Code's is error_max_budget_usd (subtype, is_error, num_turns, usage, stop_reason, the timing fields and the text sent back all differ). Nothing to fix without prices. (OWN-122 order round, 2026-12-29: was the class "a" entry a-stream-result-oddcli; its class now says what its note said.)
+- Runs (1): `oddcli/budget-tiny.json`
+- Fields (16): `stdout.api_error_status`, `stdout.errors`, `stdout.first_content_frame_ms`, `stdout.is_error`, `stdout.modelUsage.claude-opus-5-6.inputTokens`, `stdout.modelUsage.claude-opus-5-6.outputTokens`, `stdout.num_turns`, `stdout.result`, and 8 more
+
+  `stdout.api_error_status` in `oddcli/budget-tiny.json` (output):
+  - Claude Code: (absent)
+  - sxh: `null`
+
+  `stdout.errors` in `oddcli/budget-tiny.json` (output):
+  - Claude Code: `["Reached maximum budget ($0.000001)"]`
+  - sxh: (absent)
+
+  `stdout.first_content_frame_ms` in `oddcli/budget-tiny.json` (output):
+  - Claude Code: (absent)
+  - sxh: `109`
+
+  `stdout.is_error` in `oddcli/budget-tiny.json` (output):
+  - Claude Code: `true`
+  - sxh: `false`
 
 ### claude-code-20250219 is not sent to api.anthropic.com (owner decision)
 
@@ -1708,12 +1299,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (15): `stdout`, `stdout[assistant(text)#1].context_usage.categories[Free space].tokens`, `stdout[assistant(text)#1].context_usage.categories[Messages].tokens`, `stdout[assistant(text)#1].context_usage.categories[Skills].tokens`, `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools].tokens`, `stdout[assistant(text)#1].context_usage.skills[fewer-permission-prompts].tokens`, and 7 more
 
   `stdout[system/compact_boundary#1].compact_metadata.post_tokens` in `compact/instructions.stream-json` (output):
-  - Claude Code: `2580`
-  - sxh: `3639`
+  - Claude Code: `2579`
+  - sxh: `3640`
 
   `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens` in `slash/context-json.stream-json` (output):
-  - Claude Code: `11998`
-  - sxh: `11965`
+  - Claude Code: `11997`
+  - sxh: `11964`
 
   `stdout[assistant(text)#1].context_usage.categories[System tools].tokens` in `slash/context-json.stream-json` (output):
   - Claude Code: `8685`
@@ -1723,12 +1314,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `13427`
   - sxh: `13070`
 
+### CronCreate's result says where a session-only job lives
+
+- Id: `b-cron-session-only`
+- Location: internal/tools/builtin/cron.go
+- Claude Code says "not written to disk, dies when Claude exits"; sxh's session-only jobs are records in the daemon's store that end when it restarts, so those words would be untrue (docs/differences-from-cc.md, "Session-only cron jobs"). Kept by the integration owner.
+- Runs (1): `sdk/cron.sdk`
+- Fields (2): `body.messages[3].content[0].content`, `stdout[user(tool_result)#1].message.content[0].content`
+
+  `body.messages[3].content[0].content` in `sdk/cron.sdk` (POST /v1/messages cron-after#1):
+  - Claude Code: `Scheduled one-shot task <job> (* * * * *). Next run: <when>. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
+  - sxh: `Scheduled one-shot task <job> (* * * * *). Next run: <when>. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
+  - 1 line(s) only in Claude Code: "…*). Next run: <when>. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "…*). Next run: <when>. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
+
+  `stdout[user(tool_result)#1].message.content[0].content` in `sdk/cron.sdk` (output):
+  - Claude Code: `Scheduled one-shot task <job> (* * * * *). Next run: <when>. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
+  - sxh: `Scheduled one-shot task <job> (* * * * *). Next run: <when>. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
+  - 1 line(s) only in Claude Code: "…*). Next run: <when>. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "…*). Next run: <when>. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
+
 ### sxh-daemon notices on stderr
 
 - Id: `b-daemon`
 - Location: cmd/sxh
 - "Starting sxh-daemon…" and "sxh: 1 agent keeps running in sxh-daemon" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail). Only when Claude Code wrote nothing: beside a text both print the comparer drops the line (withoutDaemonStart), and any other text of Claude Code is a difference of its own (second round, 2026-12-28: this entry hid the unknown-model warnings of oddcli/model-odd*).
-- Runs (389): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `errors/auth.stream-json`, `errors/auth.text`, and 377 more
+- Runs (455): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, and 443 more
 - Fields (1): `stderr`
 
   `stderr` in `agent.stream-json` (output):
@@ -1754,7 +1363,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `b-flag-plugins`
 - Claude Code 2.1.351 signed in (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races) lists agents-md, telemetry, privacy, plugin-authoring, flag-gate, flag, verbs and, in one run of two, easel. sxh leaves out cc-plugin-telemetry (sxh sends no telemetry), cc-plugin-privacy (owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate and cc-plugin-flag (they govern Claude Code's remote feature flags; sxh fetches none: nothing but the model API goes to Anthropic) and cc-plugin-easel (Claude Code's chart tool, not built). agents-md, plugin-authoring and verbs are listed as Claude Code lists them. docs/differences-from-cc.md ("stream-json init of sxh -p").
-- Runs (238): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, and 226 more
+- Runs (300): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, and 288 more
 - Fields (3): `stdout[system/init#1].plugins(names)`, `stdout[system/init#2].plugins(names)`, `stdout[system/init#3].plugins(names)`
 
   `stdout[system/init#1].plugins(names)` in `agent.stream-json` (output):
@@ -1792,7 +1401,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-handback`
 - Location: internal/application/agents_handback.go
 - sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. Claude Code 2.1.354 offers the tool in auto mode only and makes none of these requests in the default mode. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, "SubagentHandback is on in interactive sessions").
-- Runs (2): `agentbg.tui`, `guide.tui`
+- Runs (3): `agentbg.tui`, `guide.tui`, `oddrefuse/sub-tuiset.tui`
 - Fields (1): `count[unmatched]`
 
   `count[unmatched]` in `agentbg.tui` (requests):
@@ -1811,8 +1420,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[5].content[0].text` in `agentbg.tui` (POST /v1/messages notice#1):
 
   ```
-  4 line(s) only in Claude Code: "<task-id>a55becf50b1746ff6</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a55becf50b1746ff6.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>138</duration_ms></usage>"
-  5 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report." | "</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>342</duration_ms></usage>"
+  4 line(s) only in Claude Code: "<task-id>a928ebb8a78ed0f50</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a928ebb8a78ed0f50.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>127</duration_ms></usage>"
+  5 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report." | "</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>443</duration_ms></usage>"
   ```
 
 ### SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)
@@ -1844,7 +1453,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-handback-tool`
 - Location: internal/application/agents_handback.go
 - The tool lists differ by SubagentHandback only. Owner decision 2026-12-18: SubagentHandback stays on.
-- Runs (2): `agentbg.tui`, `guide.tui`
+- Runs (3): `agentbg.tui`, `guide.tui`, `oddrefuse/sub-tuiset.tui`
 - Fields (1): `body.tools(names)`
 
   `body.tools(names)` in `agentbg.tui` (POST /v1/messages sub#1):
@@ -1857,7 +1466,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-identity-headers`
 - Location: internal/providers/anthropic
 - Claude Code sends x-app: cli on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10. Since OWN-078 (2026-12-19) sxh sends x-claude-code-session-id as Claude Code does to every other host, so on api.anthropic.com (the api runs) it is the only place it still differs (docs/differences-from-cc.md, "Requests to api.anthropic.com: no Claude Code identity"), with b-claude-code-beta-api and b-billing.
-- Runs (448): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 436 more
+- Runs (537): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 525 more
 - Fields (7): `header.x-app`, `header.x-claude-1p-request-class`, `header.x-claude-code-agent-id`, `header.x-claude-code-prompt-id`, `header.x-claude-code-request-class`, `header.x-claude-code-sandy-plover`, `header.x-claude-code-session-id`
 
   `header.x-app` in `agent.stream-json` (POST /v1/messages call#1):
@@ -1865,7 +1474,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: (absent)
 
   `header.x-claude-code-agent-id` in `agent.stream-json` (POST /v1/messages sub#1):
-  - Claude Code: `a7ce46fcb742a4d9e`
+  - Claude Code: `a9e643be67c4804ea`
   - sxh: (absent)
 
   `header.x-claude-1p-request-class` in `errors/credit-api.text` (POST /v1/messages error#1):
@@ -1881,8 +1490,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-init-agents-md`
 - Location: internal/bundledskills (init)
 - The skill listing (and the claude-code-guide agent's list of the user's skills) says "- init: Initialize a new AGENTS.md file with codebase documentation" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md "Bundled skills": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.
-- Runs (422): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 410 more
-- Fields (3): `body.messages[0].content[4].text`, `body.messages[1].content`, `body.messages[1].content[0].text`
+- Runs (515): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, and 503 more
+- Fields (5): `body.messages[0].content[4].text`, `body.messages[1].content`, `body.messages[1].content[0].text`, `body.messages[2].content[0].content`, `body.messages[2].content[0].text`
 
   `body.messages[1].content[0].text` in `agent.stream-json` (POST /v1/messages call#1):
 
@@ -1898,12 +1507,46 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
 
+  `body.messages[2].content[0].content` in `autocompact/kept.stream-json` (POST /v1/messages unmatched#1):
+
+  ```
+  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
   `body.messages[0].content[4].text` in `model/haiku-4-5.json` (POST /v1/messages main#1):
 
   ```
   1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
   1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
+
+### A text block of an MCP result that is empty or white space alone is sent by Claude Code and left out by sxh
+
+- Id: `b-mcp-empty-text-block`
+- Location: internal/extensions/module/mcp_images.go
+- Claude Code 2.1.358 sends the blocks of an MCP result as the server gave them, a text block with an empty text or with white space alone among them ([{"text":"first"},{"text":"second\nline"},{"text":""}], [{"text":""},{"text":"after empty"}], [{"text":"  \n "},{"text":" padded "}]; live, parity run oddmcp, tools multi, midempty, ws, allempty), and writes them so in the stream; a result whose only block is empty reads "(… completed with no output)" with tool_use_result [{"type":"text","text":""}] (sxh: []). sxh leaves such a block out of the result (internal/extensions/module/mcp_images.go contentParts; TestMCPCallResultShapes) and of the request (internal/providers/anthropic resultBlocks, as before this round), because the Anthropic API refuses a text block that says nothing and the refused message would be stored and sent again with every later request. Not an owner decision: it waits for one (send these blocks as Claude Code does, or keep leaving them out). Kept by the integration owner: the Anthropic API refuses a request with such a block.
+- Runs (1): `oddmcp.stream-json`
+- Fields (16): `body.messages[3].content[0].content(len)`, `body.messages[56].content[0].content(len)`, `body.messages[56].content[0].content[0].text`, `body.messages[78].content[0].content(len)`, `body.messages[78].content[0].content[0].text`, `stdout[user(tool_result)#1].message.content[0].content(len)`, `stdout[user(tool_result)#1].tool_use_result(len)`, `stdout[user(tool_result)#26].message.content[0].content(len)`, and 8 more
+
+  `body.messages[3].content[0].content(len)` in `oddmcp.stream-json` (POST /v1/messages s01-mcp__odd__img#1):
+  - Claude Code: `3`
+  - sxh: `2`
+  - cc: [text,text,text]; sxh: [text,text]
+
+  `body.messages[56].content[0].content(len)` in `oddmcp.stream-json` (POST /v1/messages s26-mcp__odd__get__x#1):
+  - Claude Code: `2`
+  - sxh: `1`
+  - cc: [text,text]; sxh: [text]
+
+  `body.messages[56].content[0].content[0].text` in `oddmcp.stream-json` (POST /v1/messages s26-mcp__odd__get__x#1):
+  - Claude Code: ``
+  - sxh: `after empty`
+
+  `body.messages[78].content[0].content(len)` in `oddmcp.stream-json` (POST /v1/messages s37-mcp__odd__annot_empty#1):
+  - Claude Code: `2`
+  - sxh: `1`
+  - cc: [text,text]; sxh: [text]
 
 ### The quoted error of a failed MCP server is the runtime's own
 
@@ -1932,10 +1575,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-metadata`
 - Location: internal/providers/extrabody.go, internal/providers/anthropic/betas.go
 - Claude Code sends metadata.user_id {device_id, account_uuid, session_id, cc_entrypoint (2.1.346)} and, on api.anthropic.com, diagnostics. Through a gateway (the base_url runs) sxh sends metadata.user_id as Claude Code 2.1.346 writes it (owner decision 2026-12-13, OWN-031): its session_id is sxh's session id, not a uuid, and a teammate's parent_session_id (sent since 2026-12-17, with the main session's id as session_id, as Claude Code 2.1.351 does) is sxh's id of the lead's session. To api.anthropic.com (the proxy runs) sxh sends no metadata of its own, and diagnostics to no host (owner decision 2026-12-10, docs/differences-from-cc.md "Requests to api.anthropic.com"); internal/providers/extrabody.go WithMetadata, internal/providers/anthropic/betas.go.
-- Runs (9): `compact/instructions.stream-json`, `compact/plain.stream-json`, `compact/text.text`, `errors/credit-api.text`, `plain/api-all-traffic.json`, `plain/api.json`, `plain/api.stream-json`, `teams-plan.tui`, `teams.tui`
+- Runs (14): `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/whole.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `compact/text.text`, `errors/credit-api.text`, `oddrefuse/mate-tuiset.tui`, `plain/api-all-traffic.json`, `plain/api.json`, `plain/api.stream-json`, and 2 more
 - Fields (3): `body.diagnostics`, `body.metadata`, `body.metadata.user_id.<json>.parent_session_id`
 
-  `body.metadata` in `compact/instructions.stream-json` (POST /v1/messages summary#1):
+  `body.metadata` in `autocompact/blocked.stream-json` (POST /v1/messages s01-Read#2):
   - Claude Code: `{"user_id":{"\u003cjson\u003e":{"account_uuid":"","cc_entrypoint":"sdk-cli","device_id":"\u003chex\u003e","session_id":"\u003cuuid\u003e"}}}`
   - sxh: (absent)
 
@@ -1943,7 +1586,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `{"previous_message_id":null}`
   - sxh: (absent)
 
-  `body.metadata.user_id.<json>.parent_session_id` in `teams-plan.tui` (POST /v1/messages mate#1):
+  `body.metadata.user_id.<json>.parent_session_id` in `oddrefuse/mate-tuiset.tui` (POST /v1/messages paritymate00#1):
   - Claude Code: `<uuid>`
   - sxh: `<ses-id>`
 
@@ -1958,9 +1601,55 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `stderr` in `oddsettings/mode-plan.json` (output):
 
   ```
-  2 line(s) only in Claude Code: "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:39645, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…" | "Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]"
+  2 line(s) only in Claude Code: "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:44207, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…" | "Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]"
   2 line(s) only in sxh: "Starting <product>-daemon…" | "Error: Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]"
   ```
+
+### Plan mode under -p: what sxh's own auto mode check leaves in the run (see b-plan-autocheck)
+
+- Id: `b-plan-autocheck-calls`
+- Location: internal/permissions, internal/application/automode.go
+- Same cause as b-plan-autocheck. Claude Code hands a shell command in plan mode to auto mode's check, which runs on its server and which the stub (a gateway) does not pass through: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. …", auto_mode_unchecked no_check_in_session, and "Bash (2 calls). To run them, use another permission mode." in the result's errors. sxh's check is two requests of its own (count[unmatched], and their tokens in the usage), which the stub does not answer: "Auto mode could not evaluate this action and is blocking it for safety …", no_verdict, and "Bash. To run them, try again or use another permission mode.".
+- Runs (1): `oddsettings/mode-plan.json`
+- Fields (8): `body.messages[9].content[0].content`, `count[unmatched]`, `stdout.errors`, `stdout.modelUsage.claude-opus-5-6.inputTokens`, `stdout.modelUsage.claude-opus-5-6.outputTokens`, `stdout.permission_denials[2].auto_mode_unchecked`, `stdout.usage.input_tokens`, `stdout.usage.output_tokens`
+
+  `body.messages[9].content[0].content` in `oddsettings/mode-plan.json` (POST /v1/messages s04-Edit#1):
+
+  ```
+  1 line(s) only in Claude Code: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can…"
+  1 line(s) only in sxh: "Auto mode could not evaluate this action and is blocking it for safety — see the <product>-daemon log for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it …"
+  ```
+
+  `count[unmatched]` in `oddsettings/mode-plan.json` (requests):
+  - Claude Code: `0`
+  - sxh: `2`
+  - sxh:POST /v1/messages; sxh:POST /v1/messages
+
+  `stdout.errors` in `oddsettings/mode-plan.json` (output):
+  - Claude Code: `Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]`
+  - sxh: `Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]`
+  - only Claude Code: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]; only sxh: Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]
+
+  `stdout.modelUsage.claude-opus-5-6.inputTokens` in `oddsettings/mode-plan.json` (output):
+  - Claude Code: `600`
+  - sxh: `800`
+
+### oddsettings/mode-plan: a shell command plan mode itself refuses in sxh
+
+- Id: `b-plan-mode-gateway`
+- Location: internal/permissions, internal/application/automode.go
+- `echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: "Auto mode is unavailable: …", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check ("plan mode: Bash is not allowed while planning; …", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04). Kept by the integration owner: matching would let plan mode run what it refuses now.
+- Runs (1): `oddsettings/mode-plan.json`
+- Fields (2): `body.messages[3].content[0].content`, `stdout.permission_denials[0].auto_mode_unchecked`
+
+  `body.messages[3].content[0].content` in `oddsettings/mode-plan.json` (POST /v1/messages s01-Read#1):
+  - Claude Code: `Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.`
+  - sxh: `denied by permission policy: plan mode: Bash is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes`
+  - 1 line(s) only in Claude Code: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can…"; 1 line(s) only in sxh: "denied by permission policy: plan mode: Bash is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes"
+
+  `stdout.permission_denials[0].auto_mode_unchecked` in `oddsettings/mode-plan.json` (output):
+  - Claude Code: `no_check_in_session`
+  - sxh: (absent)
 
 ### init says product feedback is off
 
@@ -1979,7 +1668,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-print-unpriced-cost`
 - Location: cmd/sxh/headless_output.go
 - sxh has no price for the stub's models: total_cost_usd and costUSD are left out and costBasis is "unknown" (Claude Code: its list price, costBasis "list"). Owner decision, differences-from-cc.md "Print mode output".
-- Runs (356): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.json`, `bgbash.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, and 344 more
+- Runs (420): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.json`, `bgbash.stream-json`, and 408 more
 - Fields (56): `stdout.modelUsage.claude-3-5-haiku-20241022.costBasis`, `stdout.modelUsage.claude-3-5-haiku-20241022.costUSD`, `stdout.modelUsage.claude-haiku-4-5.costBasis`, `stdout.modelUsage.claude-haiku-4-5.costUSD`, `stdout.modelUsage.claude-haiku-5-5.costBasis`, `stdout.modelUsage.claude-haiku-5-5.costUSD`, `stdout.modelUsage.claude-opus-4-6.costBasis`, `stdout.modelUsage.claude-opus-4-6.costUSD`, and 48 more
 
   `stdout[result/success#1].modelUsage.claude-opus-5-6.costBasis` in `agent.stream-json` (output):
@@ -2003,7 +1692,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-product-adaptation`
 - Location: internal/ccprompt
 - " - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains)." is " - sxh is available as a CLI in the terminal." (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity "…, Anthropic's official CLI for Claude." is "…, a CLI for Claude." (interactively "You are sxh, a CLI for Claude.") (ANSWERS.md: keep "You are sxh, a CLI for Claude."). The older prompt's feedback address is https://github.com/jymchng/sxh/issues (differences-from-cc.md "Prompt adaptations"). The entry takes a system text only when these lines are all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.
-- Runs (443): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 431 more
+- Runs (532): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 520 more
 - Fields (3): `body.system[0].text`, `body.system[1].text`, `body.system[2].text`
 
   `body.system[1].text` in `agent.stream-json` (POST /v1/messages call#1):
@@ -2056,8 +1745,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-product-requested`
 - Location: internal/permissions/noprompt.go
 - The sentence of a call nobody could be asked about names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the sentence is Claude Code 2.1.358's (internal/permissions/noprompt.go; TestPrintModeRefusalWords358).
-- Runs (124): `oddedit2.stream-json`, `oddkinds/alias-use.stream-json`, `oddkinds/append.stream-json`, `oddkinds/assign.stream-json`, `oddkinds/background-allowed.stream-json`, `oddkinds/background.stream-json`, `oddkinds/brace.stream-json`, `oddkinds/cat-outside.stream-json`, `oddkinds/cat-stdin.stream-json`, `oddkinds/cat.stream-json`, `oddkinds/cd-ls.stream-json`, `oddkinds/cd-tmp.stream-json`, and 112 more
-- Fields (15): `body.messages[11].content[0].content`, `body.messages[15].content[0].content`, `body.messages[168].content[0].content`, `body.messages[3].content[0].content`, `body.messages[5].content[0].content`, `body.messages[6].content[0].content`, `body.messages[7].content[0].content`, `body.messages[9].content[0].content`, and 7 more
+- Runs (125): `oddedit2.stream-json`, `oddkinds/alias-use.stream-json`, `oddkinds/append.stream-json`, `oddkinds/assign.stream-json`, `oddkinds/background-allowed.stream-json`, `oddkinds/background.stream-json`, `oddkinds/brace.stream-json`, `oddkinds/cat-outside.stream-json`, `oddkinds/cat-stdin.stream-json`, `oddkinds/cat.stream-json`, `oddkinds/cd-ls.stream-json`, `oddkinds/cd-tmp.stream-json`, and 113 more
+- Fields (21): `body.messages[11].content[0].content`, `body.messages[15].content[0].content`, `body.messages[168].content[0].content`, `body.messages[3].content[0].content`, `body.messages[5].content[0].content`, `body.messages[6].content[0].content`, `body.messages[7].content[0].content`, `body.messages[9].content[0].content`, and 13 more
 
   `body.messages[168].content[0].content` in `oddedit2.stream-json` (POST /v1/messages s79-Write#1):
   - Claude Code: `Claude requested permissions to edit <ws>/.git/config which is a sensitive file.`
@@ -2074,6 +1763,42 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `stdout[user(tool_result)#79].message.content[0].content` in `oddedit2.stream-json` (output):
   - Claude Code: `Claude requested permissions to edit <ws>/.git/config which is a sensitive file.`
   - sxh: `<product> requested permissions to edit <ws>/.git/config which is a sensitive file.`
+
+### "What required approval: Claude requested permissions to …" reads "sxh requested permissions to …"
+
+- Id: `b-product-requested-approval`
+- Location: internal/tools/noprompt.go
+- The refusal of a call that would have asked, under permissions.denyInsteadOfPrompting, ends with the sentence of b-product-requested, which names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the text is Claude Code 2.1.358's (internal/tools/noprompt.go; TestNoPromptTextBySource).
+- Runs (13): `oddnorun/batchmixed.tui`, `oddnorun/files.tui`, `oddnorun/kinds.tui`, `oddnorun/mixed.tui`, `oddrefuse/main-ppset.stream-json`, `oddrefuse/main-sdkset.sdk`, `oddrefuse/main-tuiset.tui`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/mate-tuiset.tui`, `oddrefuse/sub-ppset.stream-json`, `oddrefuse/sub-sdkset.sdk`, and 1 more
+- Fields (22): `body.messages[11].content[0].content`, `body.messages[12].content[0].content`, `body.messages[3].content[0].content`, `body.messages[3].content[3].content`, `body.messages[5].content[0].content`, `body.messages[6].content[0].content`, `body.messages[7].content[0].content`, `body.messages[8].content[0].content`, and 14 more
+
+  `body.messages[3].content[3].content` in `oddnorun/batchmixed.tui` (POST /v1/messages batchmixed-final#1):
+
+  ```
+  1 line(s) only in Claude Code: "…quire approval. What required approval: Claude requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  1 line(s) only in sxh: "…quire approval. What required approval: <product> requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  ```
+
+  `body.messages[3].content[0].content` in `oddnorun/files.tui` (POST /v1/messages files-01#1):
+
+  ```
+  1 line(s) only in Claude Code: "…quire approval. What required approval: Claude requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  1 line(s) only in sxh: "…quire approval. What required approval: <product> requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  ```
+
+  `body.messages[5].content[0].content` in `oddnorun/files.tui` (POST /v1/messages files-final#1):
+
+  ```
+  1 line(s) only in Claude Code: "…quire approval. What required approval: Claude requested permissions to write to <ws>/notes.txt, but you haven't granted it yet."
+  1 line(s) only in sxh: "…quire approval. What required approval: <product> requested permissions to write to <ws>/notes.txt, but you haven't granted it yet."
+  ```
+
+  `body.messages[9].content[0].content` in `oddnorun/mixed.tui` (POST /v1/messages mixed-04#1):
+
+  ```
+  1 line(s) only in Claude Code: "…quire approval. What required approval: Claude requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  1 line(s) only in sxh: "…quire approval. What required approval: <product> requested permissions to write to <ws>/w.txt, but you haven't granted it yet."
+  ```
 
 ### --model provider/model names a provider in sxh
 
@@ -2136,7 +1861,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   ```
 
   `stdout` in `oddsettings/sandbox-bad.json` (output):
-  - Claude Code: `{"api_error_status":null,"duration_api_ms":96,"duration_ms":282,"fast_mode_disabled_reason":"sdk_opt_in_required","fast_mode_state":"off","first_content_frame_ms":111,"is_error":false,"modelUsage":{"claude-opus-5-6":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"ca…`
+  - Claude Code: `{"api_error_status":null,"duration_api_ms":174,"duration_ms":710,"fast_mode_disabled_reason":"sdk_opt_in_required","fast_mode_state":"off","first_content_frame_ms":206,"is_error":false,"modelUsage":{"claude-opus-5-6":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"c…`
   - sxh: ``
 
 ### A sandbox setting that cannot be read: sxh makes no request
@@ -2172,7 +1897,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-capabilities`
 - Location: cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)
 - Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 15 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). sxh -p lists, in Claude Code's order, the ones whose behaviour it has (sdk2, 2026-12-18): interrupt_receipt_v1, interrupt_cancel_queued_v1, interrupt_send_now_v1, interrupt_requeue_taken_v1 (sdk3, 2026-12-20: parity sdk/requeue), msg_lifecycle_v1, ask_user_question_unanswered_v1, lifecycle_wakeup_source_v1, sdk_mcp_tools_list_changed, sdk_mcp_manifests, reload_plugins_refuse_if_busy_v1, get_usage_detached_v1, rewind_replaces_restart_v1, rewind_replaces_restart_v2 and lifecycle_idle_v1 in the init; reload_plugins_refuse_if_busy_v1, get_usage_detached_v1 and rewind_replaces_restart_v1/_v2 in the initialize answer. Not listed: the claude.ai host features sxh does not have (ui_surface_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, mcp_call_*, voice_call_*, withdrawn_*, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1, request_marker_lists_v1, side_question_*); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md ("stream-json init of sxh -p").
-- Runs (239): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, and 227 more
+- Runs (301): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, and 289 more
 - Fields (4): `stdout[control_response/init#1].response.response.capabilities`, `stdout[system/init#1].capabilities`, `stdout[system/init#2].capabilities`, `stdout[system/init#3].capabilities`
 
   `stdout[system/init#1].capabilities` in `agent.stream-json` (output):
@@ -2187,7 +1912,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, notification_turn_card_host_v1, comment_images_v1; only sxh: none
   ```
 
-  `stdout[control_response/init#1].response.response.capabilities` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.capabilities` in `oddrefuse/main-sdkset.sdk` (output):
 
   ```
   only Claude Code: ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, ui_pane_widget_v1, ask_remote_control_permission_v1, side_question_message_v1, side_question_hooks_v1, quick_reply_v1, quick_reply_held_v1, draft_activity_no_model_request_v1; only sxh: none
@@ -2221,12 +1946,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (116): `stdout[control_response/cu#1].response.response.categories[Free space].tokens`, `stdout[control_response/cu#1].response.response.categories[Skills].tokens`, `stdout[control_response/cu#1].response.response.categories[System prompt].tokens`, `stdout[control_response/cu#1].response.response.categories[System tools (deferred)].tokens`, `stdout[control_response/cu#1].response.response.categories[System tools].tokens`, `stdout[control_response/cu#1].response.response.gridRows[0][0].tokens`, `stdout[control_response/cu#1].response.response.gridRows[0][1].tokens`, `stdout[control_response/cu#1].response.response.gridRows[0][2].squareFullness`, and 108 more
 
   `stdout[control_response/cu#1].response.response.categories[System prompt].tokens` in `sdk/context.sdk` (output):
-  - Claude Code: `11991`
-  - sxh: `11958`
+  - Claude Code: `11990`
+  - sxh: `11957`
 
   `stdout[control_response/cu#1].response.response.categories[System tools].tokens` in `sdk/context.sdk` (output):
   - Claude Code: `9966`
-  - sxh: `9778`
+  - sxh: `9933`
 
   `stdout[control_response/cu#1].response.response.categories[System tools (deferred)].tokens` in `sdk/context.sdk` (output):
   - Claude Code: `15800`
@@ -2257,10 +1982,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-init-agents`
 - Location: internal/tui/app/cmd_agents.go
 - "Claude" (the assistant) reads "the model" in sxh's command texts: sxh runs any provider's model (docs/differences-from-cc.md §9 "Slash commands", wording substitutions). The rest of the description is Claude Code 2.1.351's.
-- Runs (8): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`
+- Runs (20): `oddrefuse/main-sdkset.sdk`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`, `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`, `sdkask/all.sdk`, and 8 more
 - Fields (1): `stdout[control_response/init#1].response.response.commands[agents].description`
 
-  `stdout[control_response/init#1].response.response.commands[agents].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.commands[agents].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `(removed) Ask Claude to create/manage subagents, or edit .<product>/agents/`
   - sxh: `(removed) Ask the model to create/manage subagents, or edit .<product>/agents/`
 
@@ -2269,10 +1994,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-init-agents-md`
 - Location: internal/bundledskills (init)
 - The init skill is listed as "Initialize a new AGENTS.md file with codebase documentation": /init writes AGENTS.md (owner decision, docs/differences-from-cc.md "Bundled skills": init).
-- Runs (8): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`
+- Runs (20): `oddrefuse/main-sdkset.sdk`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`, `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`, `sdkask/all.sdk`, and 8 more
 - Fields (1): `stdout[control_response/init#1].response.response.commands[init].description`
 
-  `stdout[control_response/init#1].response.response.commands[init].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.commands[init].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `Initialize a new CLAUDE.md file with codebase documentation`
   - sxh: `Initialize a new AGENTS.md file with codebase documentation`
 
@@ -2281,10 +2006,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-init-doctor`
 - Location: internal/bundledskills (doctor)
 - Claude Code's /doctor skill description says "what the `claude doctor` terminal diagnostics cover"; sxh's says "what the `sxh doctor` terminal diagnostics cover": texts that name the program say sxh (docs/differences-from-cc.md §3 "Names and places", §9 "Slash commands"). The entry takes the description only when the rest of it is Claude Code's 2.1.351 text, word for word (cc_only/sxh_only are the whole lines).
-- Runs (8): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`
+- Runs (20): `oddrefuse/main-sdkset.sdk`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`, `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`, `sdkask/all.sdk`, and 8 more
 - Fields (1): `stdout[control_response/init#1].response.response.commands[doctor].description`
 
-  `stdout[control_response/init#1].response.response.commands[doctor].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.commands[doctor].description` in `oddrefuse/main-sdkset.sdk` (output):
 
   ```
   1 line(s) only in Claude Code: "…gnose installation health — what the `claude doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or colliding agent definitions, skills whose frontmatter fails to parse); find un…"
@@ -2296,10 +2021,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-init-list-agents`
 - Location: internal/bundledskills (list-agents)
 - "Claude sessions" reads "sxh sessions" (docs/differences-from-cc.md §9 "Slash commands", wording substitutions). The rest of the description is Claude Code 2.1.351's.
-- Runs (8): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`
+- Runs (20): `oddrefuse/main-sdkset.sdk`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`, `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`, `sdkask/all.sdk`, and 8 more
 - Fields (1): `stdout[control_response/init#1].response.response.commands[list-agents].description`
 
-  `stdout[control_response/init#1].response.response.commands[list-agents].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.commands[list-agents].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `List subagents, teammates, and other Claude sessions you can message`
   - sxh: `List subagents, teammates, and other <product> sessions you can message`
 
@@ -2308,22 +2033,22 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-sdk-init-unpriced`
 - Location: cmd/sxh/headless_sdk_init.go
 - Claude Code ends each model's description with its list price (" · $4/$20 per Mtok"). sxh writes the same suffix from the provider's price list (cmd/sxh/headless_sdk_init.go ccModelOptions, TestCCModelOptionsPrice) and has no price for the stub's models, so the description ends before it (owner decision, differences-from-cc.md "Print mode output": no cost for a model without a price). The entry takes a description only when Claude Code's ends with the price and sxh's is the text before it.
-- Runs (8): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`
+- Runs (20): `oddrefuse/main-sdkset.sdk`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-sdkset.sdk`, `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk353/mcpbg.sdk`, `sdkask/all.sdk`, and 8 more
 - Fields (5): `stdout[control_response/init#1].response.response.models[0].description`, `stdout[control_response/init#1].response.response.models[1].description`, `stdout[control_response/init#1].response.response.models[2].description`, `stdout[control_response/init#1].response.response.models[3].description`, `stdout[control_response/init#1].response.response.models[4].description`
 
-  `stdout[control_response/init#1].response.response.models[0].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.models[0].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `Use the default model (currently Opus 5.6) · $4/$20 per Mtok`
   - sxh: `Use the default model (currently Opus 5.6)`
 
-  `stdout[control_response/init#1].response.response.models[1].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.models[1].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok`
   - sxh: `Opus 5.6 · For complex work and everyday tasks`
 
-  `stdout[control_response/init#1].response.response.models[2].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.models[2].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `Fable 5.2 · For your toughest challenges · $8/$40 per Mtok`
   - sxh: `Fable 5.2 · For your toughest challenges`
 
-  `stdout[control_response/init#1].response.response.models[3].description` in `sdk/context.sdk` (output):
+  `stdout[control_response/init#1].response.response.models[3].description` in `oddrefuse/main-sdkset.sdk` (output):
   - Claude Code: `Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok`
   - sxh: `Sonnet 5.6 · Most efficient for simpler tasks`
 
@@ -2381,7 +2106,35 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout[control_request/mcp_message#1].request.message.params.clientInfo.version` in `sdk/listchanged.sdk` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.125`
+  - sxh: `0.1.126`
+
+### A Setup hook that exits 2 stops sxh's print run
+
+- Id: `b-setup-exit2`
+- Location: cmd/sxh/session.go runSetupHooks
+- Claude Code 2.1.358 ignores the exit code under -p and answers the prompt; sxh stops with "Setup hook blocked:", exit 1, and makes no request. Kept: matching would lift a stop the hook's author wrote (docs/differences-from-cc.md).
+- Runs (2): `oddhooks/setup-block.stream-json`, `oddhooks/setup-block.text`
+- Fields (9): `count[final]`, `count[s00-Bash]`, `count[s01-Read]`, `count[s02-Bash]`, `count[s03-Write]`, `exit_code`, `stderr`, `stdout`, and 1 more
+
+  `count[s00-Bash]` in `oddhooks/setup-block.stream-json` (requests):
+  - Claude Code: `1`
+  - sxh: `0`
+  - cc:POST /v1/messages
+
+  `count[s01-Read]` in `oddhooks/setup-block.stream-json` (requests):
+  - Claude Code: `1`
+  - sxh: `0`
+  - cc:POST /v1/messages
+
+  `count[s02-Bash]` in `oddhooks/setup-block.stream-json` (requests):
+  - Claude Code: `1`
+  - sxh: `0`
+  - cc:POST /v1/messages
+
+  `count[s03-Write]` in `oddhooks/setup-block.stream-json` (requests):
+  - Claude Code: `1`
+  - sxh: `0`
+  - cc:POST /v1/messages
 
 ### Skipped deny and ask rules are told with json output too
 
@@ -2404,7 +2157,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Location: internal/permissions/shell.go
 - sxh is stricter (its shell parser does not read a here-string; an empty command names nothing a rule could match): recorded in docs/cc-parity/knowledge/15-headless-and-sdk.md, left (TestReadOnlyShellKind).
 - Runs (5): `oddkinds/comment.stream-json`, `oddkinds/empty.stream-json`, `oddkinds/here-string.stream-json`, `oddkinds/heredoc.stream-json`, `oddkinds/unterminated.stream-json`
-- Fields (3): `stdout[result/success#1].tool_calls.not_refused.may_change`, `stdout[result/success#1].tool_calls.not_refused.read_only`, `stdout[result/success#1].tool_calls.refused.may_change`
+- Fields (4): `stdout[result/success#1].tool_calls.not_refused.may_change`, `stdout[result/success#1].tool_calls.not_refused.read_only`, `stdout[result/success#1].tool_calls.refused.may_change`, `stdout[result/success#1].tool_calls.refused.read_only`
 
   `stdout[result/success#1].tool_calls.not_refused.may_change` in `oddkinds/comment.stream-json` (output):
   - Claude Code: `1`
@@ -2417,6 +2170,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `stdout[result/success#1].tool_calls.not_refused.read_only` in `oddkinds/here-string.stream-json` (output):
   - Claude Code: `1`
   - sxh: `0`
+
+  `stdout[result/success#1].tool_calls.refused.read_only` in `oddkinds/unterminated.stream-json` (output):
+  - Claude Code: `0`
+  - sxh: `1`
 
 ### Commands Claude Code runs without asking and sxh asks about
 
@@ -2443,6 +2200,32 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `2`
   - cc: [map[string]interface {}]; sxh: [map[string]interface {},map[string]interface {}]
 
+### oddguard: `echo 'x`, which Claude Code runs without a rule and sxh asks about
+
+- Id: `b-stricter-open-quote-oddguard`
+- Location: internal/permissions
+- The scenario's last step is a command that ends inside a single quote. Claude Code 2.1.358 -p runs it without a rule (bash refuses it: unexpected EOF, exit code 2) and counts it read_only among the calls that ran; sxh asks, so in print mode it refuses with "This command requires approval", has one more permission_denied line and denial, and counts it read_only among the refused. Claude Code is the laxer one: sxh's check is kept (standing rule: no safety property is weakened to match; same cause as b-stricter-bash-results, oddkinds/unterminated). It is the last step so that no other line moves.
+- Runs (3): `oddguard/accept-norule.stream-json`, `oddguard/norule.stream-json`, `oddguard/prefix.stream-json`
+- Fields (10): `body.messages[78].content[0].content`, `stdout.sequence`, `stdout[result/success#1].permission_denials(len)`, `stdout[result/success#1].tool_calls.not_refused.read_only`, `stdout[result/success#1].tool_calls.refused.read_only`, `stdout[user(tool_result)#37].message.content[0].content`, `stdout[user(tool_result)#37].tool_result_meta[0].non_execution_kind`, `stdout[user(tool_result)#37].tool_result_meta[0].permission_decision.decision`, and 2 more
+
+  `body.messages[78].content[0].content` in `oddguard/accept-norule.stream-json` (POST /v1/messages final#1):
+  - Claude Code: `Exit code 2⏎/bin/bash: eval: line 1: unexpected EOF while looking for matching '''`
+  - sxh: `This command requires approval`
+  - 2 line(s) only in Claude Code: "Exit code 2" | "/bin/bash: eval: line 1: unexpected EOF while looking for matching `''"; 1 line(s) only in sxh: "This command requires approval"
+
+  `stdout.sequence` in `oddguard/accept-norule.stream-json` (output):
+  - Claude Code: `system/init assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permissio…`
+  - sxh: `system/init assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permission_denied user(tool_result) assistant(tool_use) system/permissio…`
+
+  `stdout[result/success#1].permission_denials(len)` in `oddguard/accept-norule.stream-json` (output):
+  - Claude Code: `28`
+  - sxh: `29`
+  - cc: [map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {}]; sxh: [map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {}]
+
+  `stdout[result/success#1].tool_calls.not_refused.read_only` in `oddguard/accept-norule.stream-json` (output):
+  - Claude Code: `8`
+  - sxh: `7`
+
 ### The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)
 
 - Id: `b-sub-reminders`
@@ -2465,12 +2248,34 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   3 line(s) only in sxh: "<system-reminder>" | "Your final report is delivered through SubagentHandback: when your work is complete, call SubagentHandback({message: <your full report>}). The call ends your run, so make it your last step. Only a SubagentHandback call reaches your caller as your result; plain…" | "</system-reminder>"
   ```
 
+### The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)
+
+- Id: `b-sub-reminders-oddrefuse`
+- Location: internal/application/agents_handback.go
+- Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions. The same in the subagent of oddrefuse/sub-tuiset, whose requests the stub names paritychild.
+- Runs (1): `oddrefuse/sub-tuiset.tui`
+- Fields (2): `body.messages[0].content[0].text`, `body.messages[0].content[1].text`
+
+  `body.messages[0].content[0].text` in `oddrefuse/sub-tuiset.tui` (POST /v1/messages paritychild00#1):
+
+  ```
+  8 line(s) only in Claude Code: "<system-reminder>" | "Attribution for git commits and pull requests you create from here on (this replaces <product>'s own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take…" | "- End git commit messages with:" | "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" | "- End pull request descriptions with:" | "🤖 Generated with [<product>](https://claude.com/claude-code)" | … 2 more
+  1 line(s) only in sxh: "paritychild: do the list"
+  ```
+
+  `body.messages[0].content[1].text` in `oddrefuse/sub-tuiset.tui` (POST /v1/messages paritychild00#1):
+
+  ```
+  1 line(s) only in Claude Code: "paritychild: do the list"
+  3 line(s) only in sxh: "<system-reminder>" | "Your final report is delivered through SubagentHandback: when your work is complete, call SubagentHandback({message: <your full report>}). The call ends your run, so make it your last step. Only a SubagentHandback call reaches your caller as your result; plain…" | "</system-reminder>"
+  ```
+
 ### sxh also sends its session id as X-SXH-Session-Id and X-Session-Id (owner instructions, OWN-078)
 
 - Id: `b-sxh-session-id`
 - Location: internal/providers/sessionid.go
 - sxh sends the conversation's session id as X-SXH-Session-Id and X-Session-Id (OpenCode's header) on every model request, beside X-Claude-Code-Session-Id (which it sends as Claude Code does, except to api.anthropic.com). Claude Code sends neither.
-- Runs (446): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 434 more
+- Runs (535): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 523 more
 - Fields (2): `header.x-session-id`, `header.x-sxh-session-id`
 
   `header.x-session-id` in `agent.stream-json` (POST /v1/messages call#1):
@@ -2486,8 +2291,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-tui-logo`
 - Location: internal/tui/transcript/items.go (Header)
 - Owner decision A1 (docs/tui/plan.md, Identity): structure, glyphs and motion follow Claude Code; the brand differs: name sxh, own block wordmark, accent amber. The header's text rows match ("<product> <version>", the model and billing line, the folder): since 2026-12-18 sxh writes one version, as Claude Code does, and adds "· sxh-daemon vX" only when the daemon's version differs from the client's.
-- Runs (20): `agentbg.tui`, `bash/prompt.tui`, `bgbashtui.tui`, `errors/credit.tui`, `guide.tui`, `model/fable-tui.tui`, `model/haiku-tui.tui`, `model/id-tui.tui`, `model/sonnet-tui.tui`, `model/switch.tui`, `oddcli2/at-file-tui.tui`, `oddcli2/chapters-tui.tui`, and 8 more
-- Fields (10): `screen.answered`, `screen.done`, `screen.error`, `screen.finished`, `screen.idle`, `screen.marked`, `screen.notified`, `screen.read`, and 2 more
+- Runs (41): `agentbg.tui`, `bash/prompt.tui`, `bgbashtui.tui`, `errors/credit.tui`, `guide.tui`, `model/fable-tui.tui`, `model/haiku-tui.tui`, `model/id-tui.tui`, `model/sonnet-tui.tui`, `model/switch.tui`, `oddcli2/at-file-tui.tui`, `oddcli2/chapters-tui.tui`, and 29 more
+- Fields (13): `screen.answered`, `screen.done`, `screen.end`, `screen.error`, `screen.finished`, `screen.idle`, `screen.marked`, `screen.notified`, and 5 more
 
   `screen.finished` in `agentbg.tui` (screen):
 
@@ -2495,7 +2300,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `screen.done` in `bash/prompt.tui` (screen):
 
-  `screen.notified` in `bgbashtui.tui` (screen):
+  `screen.permission` in `bash/prompt.tui` (screen):
 
 ### The auto-mode notice names sxh where Claude Code says Claude
 
@@ -2513,12 +2318,64 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `screen.answered` in `model/fable-tui.tui` (screen):
 
+### The line after an interruption names sxh where Claude Code says Claude
+
+- Id: `b-tui-product-name-interrupted`
+- Location: internal/tui/app (interrupted line)
+- Texts that name the program say sxh (docs/differences-from-cc.md §3 "Names and places"). The rest of the line is Claude Code's.
+- Runs (8): `oddnorun/userno.tui`, `oddnorun/usernobatch.tui`, `oddprompt/backslash.tui`, `oddprompt/default.tui`, `oddprompt/find.tui`, `oddprompt/subst.tui`, `oddprompt/unread.tui`, `oddprompt/unreadrm.tui`
+- Fields (2): `screen.end`, `screen.refused`
+
+  `screen.end` in `oddnorun/userno.tui` (screen):
+
+  `screen.refused` in `oddprompt/backslash.tui` (screen):
+
+### A refused call's row names sxh, and its last rows break at another word
+
+- Id: `b-tui-product-requested-approval`
+- Location: internal/tui/transcript/tool.go
+- The row shows the whole refusal (TestRefusedCallShowsTheWholeRefusal), whose last sentence names the product (b-product-requested-approval) and the file by its full path. "sxh" is three letters shorter than "Claude" and the runs' workspaces are runs/sxh/… and runs/claude-code/…, 8 characters apart, so the same text at the same margin breaks at another word.
+- Runs (5): `oddnorun/batchmixed.tui`, `oddnorun/files.tui`, `oddnorun/kinds.tui`, `oddnorun/mixed.tui`, `oddrefuse/main-tuiset.tui`
+- Fields (1): `screen.end`
+
+  `screen.end` in `oddnorun/batchmixed.tui` (screen):
+
+### The warning of a removal that cannot be checked stands under the "High risk" line, without Claude Code's bar
+
+- Id: `b-tui-unchecked-removal-bar`
+- Location: internal/tui/dialogs/permission.go
+- The other half of b-tui-unchecked-removal-high-risk: Claude Code shows the warning alone, behind a bar; sxh shows it under its "High risk" line, as for the removal of a critical path.
+- Runs (3): `oddprompt/subst.tui`, `oddprompt/unread.tui`, `oddprompt/unreadrm.tui`
+- Fields (1): `screen.permission`
+
+  `screen.permission` in `oddprompt/subst.tui` (screen):
+
+### The prompt of a removal that cannot be checked has the focus on No
+
+- Id: `b-tui-unchecked-removal-focus`
+- Location: internal/tui/dialogs/permission.go
+- docs/differences-from-cc.md, Permission prompts, "High-risk commands": focus on No. The answers are the same two.
+- Runs (3): `oddprompt/subst.tui`, `oddprompt/unread.tui`, `oddprompt/unreadrm.tui`
+- Fields (1): `screen.permission`
+
+  `screen.permission` in `oddprompt/subst.tui` (screen):
+
+### A removal that cannot be checked is asked as the removal of a critical path is: the "High risk" line above the warning
+
+- Id: `b-tui-unchecked-removal-high-risk`
+- Location: internal/tui/dialogs/permission.go; internal/permissions/unreadable.go
+- docs/differences-from-cc.md, Permission prompts, "High-risk commands": the removal of a critical path carries a "High risk" line, has the focus on No and can only be approved once. `rm -rf $(echo x)`, `echo $(date` and `rm -rf sub $(date` are held by the same floor (internal/permissions criticalRemoval), so their prompt is that one. The warning text and the answers (Yes and No alone) are Claude Code 2.1.358's.
+- Runs (3): `oddprompt/subst.tui`, `oddprompt/unread.tui`, `oddprompt/unreadrm.tui`
+- Fields (1): `screen.permission`
+
+  `screen.permission` in `oddprompt/subst.tui` (screen):
+
 ### The unknown-model line links sxh's own documentation
 
 - Id: `b-unknown-model-docs`
 - Location: cmd/sxh/headless_cc.go modelWindowDocs
 - Same sentence and signal line since the third round (cmd/sxh/headless_cc.go warnUnknownModel: Claude Code's own list of Claude model ids on a provider that speaks the Anthropic API; TestUnknownModelLine). The link is to sxh's configuration docs, where a model's window is set (differences-from-cc.md §3, names and places).
-- Runs (6): `oddcli/model-odd0.text`, `oddcli/model-odd1.text`, `oddcli/model-odd10.text`, `oddcli/model-odd2.text`, `oddcli/model-odd4.text`, `oddcli2/model-unknown-claude.text`
+- Runs (7): `oddcli/model-odd0.text`, `oddcli/model-odd1.text`, `oddcli/model-odd10.text`, `oddcli/model-odd2.text`, `oddcli/model-odd4.text`, `oddcli2/model-unknown-claude.text`, `slash/model-unknown.text`
 - Fields (1): `stderr`
 
   `stderr` in `oddcli/model-odd0.text` (output):
@@ -2533,30 +2390,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-version-field`
 - Location: cmd/sxh/headless_cc.go
 - differences-from-cc.md §3: names and places.
-- Runs (239): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, and 227 more
+- Runs (301): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, and 289 more
 - Fields (7): `stdout[control_response/init#1].response.response.claude_code_version`, `stdout[system/init#1].claude_code_version`, `stdout[system/init#1].sxh_version`, `stdout[system/init#2].claude_code_version`, `stdout[system/init#2].sxh_version`, `stdout[system/init#3].claude_code_version`, `stdout[system/init#3].sxh_version`
 
   `stdout[system/init#1].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.125`
+  - sxh: `0.1.126`
 
   `stdout[system/init#1].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.125`
+  - sxh: `0.1.126`
 
   `stdout[system/init#2].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.125`
+  - sxh: `0.1.126`
 
   `stdout[system/init#2].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.125`
+  - sxh: `0.1.126`
 
 ### EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)
 
 - Id: `b-w20-worktree-sendmessage`
 - sxh's worktrees live in .sxh-worktrees/ of the repository and nothing is asked at exit; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions or their delivery notices (idle notices match since 2026-12-28). docs/differences-from-cc.md ("Worktree and cross-session tool texts (W-20)").
-- Runs (11): `errors/invalid.text`, `oddcli/model-odd3.text`, `oddcli2/model-claude3.text`, `oddcli2/model-retired.json`, `oddcli2/model-retired.text`, `sdk/context.sdk`, `sdk353/failed.sdk`, `slash/context-json.stream-json`, `slash/context.text`, `teams-plan.tui`, `teams.tui`
+- Runs (13): `errors/invalid.text`, `oddcli/model-odd3.text`, `oddcli2/model-claude3.text`, `oddcli2/model-retired.json`, `oddcli2/model-retired.text`, `oddnames/search-off.stream-json`, `oddrefuse/mate-tuiset.tui`, `sdk/context.sdk`, `sdk353/failed.sdk`, `slash/context-json.stream-json`, `slash/context.text`, `teams-plan.tui`, and 1 more
 - Fields (2): `body.tools[EnterWorktree].description`, `body.tools[SendMessage].description`
 
   `body.tools[EnterWorktree].description` in `errors/invalid.text` (POST /v1/messages error#4):
@@ -2604,20 +2461,20 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (9): `body.messages[16].content[0].content`, `body.messages[44].content[0].content`, `body.messages[62].content[0].content`, `stdout[user(tool_result)#20].message.content[0].content`, `stdout[user(tool_result)#20].tool_use_result.stdout`, `stdout[user(tool_result)#29].message.content[0].content`, `stdout[user(tool_result)#29].tool_use_result.stdout`, `stdout[user(tool_result)#7].message.content[0].content`, and 1 more
 
   `body.messages[44].content[0].content` in `oddbg.stream-json` (POST /v1/messages s20-Bash#1):
-  - Claude Code: `2013944`
-  - sxh: `2037740`
+  - Claude Code: `2989320`
+  - sxh: `2989853`
 
   `stdout[user(tool_result)#20].message.content[0].content` in `oddbg.stream-json` (output):
-  - Claude Code: `2013944`
-  - sxh: `2037740`
+  - Claude Code: `2989320`
+  - sxh: `2989853`
 
   `stdout[user(tool_result)#20].tool_use_result.stdout` in `oddbg.stream-json` (output):
-  - Claude Code: `2013944`
-  - sxh: `2037740`
+  - Claude Code: `2989320`
+  - sxh: `2989853`
 
   `body.messages[16].content[0].content` in `oddbg5.stream-json` (POST /v1/messages s07-Bash#1):
-  - Claude Code: `2011766`
-  - sxh: `2011957`
+  - Claude Code: `2983925`
+  - sxh: `2984171`
 
 ### Number of proxy tunnels (connection reuse)
 
@@ -2631,25 +2488,37 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `1`
   - cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; sxh:CONNECT api.anthropic.com:443api.anthropic.com:443
 
+### /cost wall time
+
+- Id: `c-cost-wall`
+- "Total duration (wall)" is the process's time so far (a few seconds either way).
+- Runs (1): `slash/cost.text`
+- Fields (1): `stdout`
+
+  `stdout` in `slash/cost.text` (output):
+  - Claude Code: `Estimated cost:        $0.0000⏎Total duration (API):  0s⏎Total duration (wall): 0s⏎Total code changes:    0 lines added, 0 lines removed⏎Usage:                 0 input, 0 output, 0 cache read, 0 cache write`
+  - sxh: `Estimated cost:        $0.0000⏎Total duration (API):  0s⏎Total duration (wall): 1s⏎Total code changes:    0 lines added, 0 lines removed⏎Usage:                 0 input, 0 output, 0 cache read, 0 cache write`
+  - 1 line(s) only in Claude Code: "Total duration (wall): 0s"; 1 line(s) only in sxh: "Total duration (wall): 1s"
+
 ### The output of `date` and `echo $(date)`
 
 - Id: `c-date-output`
 - Location: tests/parity/scenarios/oddkinds.json
 - The two programs run a second or more apart.
-- Runs (2): `oddkinds/date.stream-json`, `oddkinds/subst-allowed.stream-json`
+- Runs (1): `oddkinds/subst-allowed.stream-json`
 - Fields (3): `body.messages[3].content[0].content`, `stdout[user(tool_result)#1].message.content[0].content`, `stdout[user(tool_result)#1].tool_use_result.stdout`
 
-  `body.messages[3].content[0].content` in `oddkinds/date.stream-json` (POST /v1/messages s01-Write#1):
-  - Claude Code: `Tue Dec 29 08:37:12 UTC 2026`
-  - sxh: `Tue Dec 29 08:37:06 UTC 2026`
+  `body.messages[3].content[0].content` in `oddkinds/subst-allowed.stream-json` (POST /v1/messages s01-Write#1):
+  - Claude Code: `Tue Dec 29 17:05:51 UTC 2026`
+  - sxh: `Tue Dec 29 17:05:52 UTC 2026`
 
-  `stdout[user(tool_result)#1].message.content[0].content` in `oddkinds/date.stream-json` (output):
-  - Claude Code: `Tue Dec 29 08:37:12 UTC 2026`
-  - sxh: `Tue Dec 29 08:37:06 UTC 2026`
+  `stdout[user(tool_result)#1].message.content[0].content` in `oddkinds/subst-allowed.stream-json` (output):
+  - Claude Code: `Tue Dec 29 17:05:51 UTC 2026`
+  - sxh: `Tue Dec 29 17:05:52 UTC 2026`
 
-  `stdout[user(tool_result)#1].tool_use_result.stdout` in `oddkinds/date.stream-json` (output):
-  - Claude Code: `Tue Dec 29 08:37:12 UTC 2026`
-  - sxh: `Tue Dec 29 08:37:06 UTC 2026`
+  `stdout[user(tool_result)#1].tool_use_result.stdout` in `oddkinds/subst-allowed.stream-json` (output):
+  - Claude Code: `Tue Dec 29 17:05:51 UTC 2026`
+  - sxh: `Tue Dec 29 17:05:52 UTC 2026`
 
 ### The <pasted_content> harness bullet depends on a remote flag
 
@@ -2673,9 +2542,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout`
 
   `stdout` in `errors/overloaded-persists.text` (output):
-  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:42207).`
-  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34115).`
-  - 1 line(s) only in Claude Code: "…check your inference gateway (127.0.0.1:42207)."; 1 line(s) only in sxh: "…check your inference gateway (127.0.0.1:34115)."
+  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:46521).`
+  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34029).`
+  - 1 line(s) only in Claude Code: "…check your inference gateway (127.0.0.1:46521)."; 1 line(s) only in sxh: "…check your inference gateway (127.0.0.1:34029)."
 
 ### How long a Glob took
 
@@ -2686,59 +2555,115 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (22): `stdout[user(tool_result)#45].tool_use_result.durationMs`, `stdout[user(tool_result)#46].tool_use_result.durationMs`, `stdout[user(tool_result)#47].tool_use_result.durationMs`, `stdout[user(tool_result)#48].tool_use_result.durationMs`, `stdout[user(tool_result)#49].tool_use_result.durationMs`, `stdout[user(tool_result)#50].tool_use_result.durationMs`, `stdout[user(tool_result)#51].tool_use_result.durationMs`, `stdout[user(tool_result)#52].tool_use_result.durationMs`, and 14 more
 
   `stdout[user(tool_result)#45].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `15`
-  - sxh: `0`
+  - Claude Code: `72`
+  - sxh: `1`
 
   `stdout[user(tool_result)#46].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `15`
+  - Claude Code: `10`
   - sxh: `0`
 
   `stdout[user(tool_result)#47].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `15`
+  - Claude Code: `18`
   - sxh: `0`
 
   `stdout[user(tool_result)#48].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `10`
+  - Claude Code: `12`
   - sxh: `0`
+
+### The file a picture or binary content of an MCP result is saved to
+
+- Id: `c-mcp-blob-file`
+- Location: internal/extensions/module/mcp_images.go saveMCPBlob
+- Both save it to <session>/tool-results/mcp-<server>-blob-<epoch ms>-<six random characters>.<ext>: the time and the random part differ in every run, and the session folder is each program's own (a uuid, sxh's session id).
+- Runs (1): `oddmcp.stream-json`
+- Fields (23): `body.messages[38].content[0].content[3].text`, `body.messages[42].content[0].content[1].text`, `body.messages[44].content[0].content[1].text`, `body.messages[44].content[0].content[3].text`, `body.messages[48].content[0].content[0].text`, `body.messages[50].content[0].content[0].text`, `body.messages[5].content[0].content[2].text`, `body.messages[94].content[0].content[2].text`, and 15 more
+
+  `body.messages[5].content[0].content[2].text` in `oddmcp.stream-json` (POST /v1/messages s02-mcp__odd__structured#1):
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798563795746-4d4rb8.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798563808621-2a830f.png]`
+
+  `body.messages[38].content[0].content[3].text` in `oddmcp.stream-json` (POST /v1/messages s17-mcp__odd__failstruct#1):
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798563796647-yd4b04.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798563810137-93ff83.png]`
+
+  `body.messages[42].content[0].content[1].text` in `oddmcp.stream-json` (POST /v1/messages s19-mcp__odd__twoimg#1):
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798563796826-vv9hc6.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798563810412-2f7cfe.png]`
+
+  `body.messages[44].content[0].content[1].text` in `oddmcp.stream-json` (POST /v1/messages s20-mcp__odd__linkonly#1):
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798563796912-68bcrz.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798563810450-b7872b.png]`
 
 ### stream-json init: messaging_socket_path is the process's own socket
 
 - Id: `c-messaging-socket`
 - Claude Code names its own socket, /tmp/cc-socks-<uid>/<pid>.sock (the pid changes every run); sxh names the daemon's socket. Environment, not behaviour.
-- Runs (238): `agent.stream-json`, `agent/slow-sub.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, `compact/plain.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, and 226 more
+- Runs (300): `agent.stream-json`, `agent/slow-sub.stream-json`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `compact/instructions.stream-json`, and 288 more
 - Fields (3): `stdout[system/init#1].messaging_socket_path`, `stdout[system/init#2].messaging_socket_path`, `stdout[system/init#3].messaging_socket_path`
 
   `stdout[system/init#1].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks/2001052.sock`
+  - Claude Code: `/tmp/cc-socks/2978054.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#2].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks/2001052.sock`
+  - Claude Code: `/tmp/cc-socks/2978054.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#3].messaging_socket_path` in `sdk/rewind.sdk` (output):
-  - Claude Code: `/tmp/cc-socks/2049839.sock`
+  - Claude Code: `/tmp/cc-socks/3039804.sock`
   - sxh: `<tmp>/d.sock`
 
-### The random id of a notebook cell NotebookEdit inserts
+### The id of a cell NotebookEdit inserts
 
 - Id: `c-notebook-cell-id`
-- Location: internal/tools/builtin
+- Location: internal/tools/builtin/notebook_edit.go
 - Eight random hexadecimal digits in both programs.
 - Runs (1): `oddtools.stream-json`
-- Fields (3): `body.messages[42].content[0].content`, `stdout[user(tool_result)#19].message.content[0].content`, `stdout[user(tool_result)#19].tool_use_result`
+- Fields (1): `stdout[user(tool_result)#19].tool_use_result.cell_id`
+
+  `stdout[user(tool_result)#19].tool_use_result.cell_id` in `oddtools.stream-json` (output):
+  - Claude Code: `2c83a00f`
+  - sxh: `2e677eb7`
+
+### The id of a cell NotebookEdit inserts, in the result's text
+
+- Id: `c-notebook-cell-id-text`
+- Location: internal/tools/builtin/notebook_edit.go
+- As c-notebook-cell-id: eight random hexadecimal digits in both programs, here in "Inserted cell <id> with <source>".
+- Runs (1): `oddtools.stream-json`
+- Fields (2): `body.messages[42].content[0].content`, `stdout[user(tool_result)#19].message.content[0].content`
 
   `body.messages[42].content[0].content` in `oddtools.stream-json` (POST /v1/messages s19-NotebookEdit#1):
-  - Claude Code: `Inserted cell 16217cf6 with # md`
-  - sxh: `Inserted cell ec5da09c with # md`
+  - Claude Code: `Inserted cell 2c83a00f with # md`
+  - sxh: `Inserted cell 2e677eb7 with # md`
 
   `stdout[user(tool_result)#19].message.content[0].content` in `oddtools.stream-json` (output):
-  - Claude Code: `Inserted cell 16217cf6 with # md`
-  - sxh: `Inserted cell ec5da09c with # md`
+  - Claude Code: `Inserted cell 2c83a00f with # md`
+  - sxh: `Inserted cell 2e677eb7 with # md`
 
-  `stdout[user(tool_result)#19].tool_use_result` in `oddtools.stream-json` (output):
-  - Claude Code: `{"cell_id":"16217cf6","cell_type":"markdown","edit_mode":"insert","error":"","language":"python","new_source":"# md","notebook_path":"\u003cws\u003e/nb.ipynb","original_file":{"\u003cjson\u003e":{"cells":[{"cell_type":"code","execution_count":null,"id":"c1","metadata":{},"outputs":[],"source":"print…`
-  - sxh: `Inserted cell ec5da09c with # md`
+### oddorder: which of two calls that run at the same time ends first
+
+- Id: `c-order-of-concurrent-results`
+- Location: internal/runtime/agent/loop.go immediateCalls, nextFinished
+- As c-parallel-order. Claude Code 2.1.358 gave the results of [Read, Read, Read], [Read, NoSuchTool, Read], [Read, Read, NoSuchTool] and [Bash echo, NoSuchTool, Bash echo] in another order from one run to the next (three harness runs of 2026-12-29: 02,03,01 then 03,02,01 for three Reads; 02,03,01 then 02,01,03 for Read, NoSuchTool, Read). What does not change, and sxh matches: the result of the call that names no tool comes first, before the next call's line (TestImmediateResultsComeBeforeTheNextCall).
+- Runs (4): `oddorder/bash-unknown-bash.stream-json`, `oddorder/read-read-unknown.stream-json`, `oddorder/read-unknown-read.stream-json`, `oddorder/unknown-read-read.stream-json`
+- Fields (10): `body.messages[3].content[1].content`, `body.messages[3].content[2].content`, `stdout[user(tool_result)#2].message.content[0].content`, `stdout[user(tool_result)#2].tool_use_result.file.content`, `stdout[user(tool_result)#2].tool_use_result.file.filePath`, `stdout[user(tool_result)#2].tool_use_result.stdout`, `stdout[user(tool_result)#3].message.content[0].content`, `stdout[user(tool_result)#3].tool_use_result.file.content`, and 2 more
+
+  `body.messages[3].content[1].content` in `oddorder/bash-unknown-bash.stream-json` (POST /v1/messages final#1):
+  - Claude Code: `2`
+  - sxh: `1`
+
+  `body.messages[3].content[2].content` in `oddorder/bash-unknown-bash.stream-json` (POST /v1/messages final#1):
+  - Claude Code: `1`
+  - sxh: `2`
+
+  `stdout[user(tool_result)#2].message.content[0].content` in `oddorder/bash-unknown-bash.stream-json` (output):
+  - Claude Code: `2`
+  - sxh: `1`
+
+  `stdout[user(tool_result)#2].tool_use_result.stdout` in `oddorder/bash-unknown-bash.stream-json` (output):
+  - Claude Code: `2`
+  - sxh: `1`
 
 ### The file a long output is saved to: each program's ids
 
@@ -2751,19 +2676,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content` in `longoutput/bash.stream-json` (POST /v1/messages final#1):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bhvytvhwd.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bowhirt8e.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].message.content[0].content` in `longoutput/bash.stream-json` (output):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bhvytvhwd.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bowhirt8e.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].tool_use_result.persistedOutputPath` in `longoutput/bash.stream-json` (output):
-  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bhvytvhwd.txt`
+  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bowhirt8e.txt`
   - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt`
 
 ### The usage line names the program (`claude -p --resume`, `sxh -p --resume`)
@@ -2786,18 +2711,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `stdout[system/api_retry#1].retry_delay_ms`, `stdout[system/api_retry#2].retry_delay_ms`
 
   `stdout[system/api_retry#1].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1165`
-  - sxh: `1101`
+  - Claude Code: `1157`
+  - sxh: `1117`
 
   `stdout[system/api_retry#2].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1142`
-  - sxh: `1206`
+  - Claude Code: `1076`
+  - sxh: `1173`
 
 ### HTTP client headers (Anthropic's JS SDK vs Go's net/http)
 
 - Id: `c-sdk-headers`
 - Claude Code's requests come from Anthropic's TypeScript SDK (x-stainless-*, anthropic-dangerous-direct-browser-access, accept, accept-encoding with br/zstd); sxh uses Go's client (accept-encoding gzip, x-client-request-id).
-- Runs (448): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 436 more
+- Runs (537): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 525 more
 - Fields (13): `header.accept`, `header.accept-encoding`, `header.anthropic-dangerous-direct-browser-access`, `header.proxy-connection`, `header.x-client-request-id`, `header.x-stainless-arch`, `header.x-stainless-lang`, `header.x-stainless-os`, and 5 more
 
   `header.accept` in `agent.stream-json` (POST /v1/messages call#1):
@@ -2853,6 +2778,41 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: (absent)
   - sxh: `dark`
 
+### sdk/foldint, requeue, mcp, listchanged: lines whose place is the machine's timing
+
+- Id: `c-sdk-timing-lines`
+- Location: cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go
+- foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp and listchanged: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.
+- Runs (1): `sdk/mcp.sdk`
+- Fields (1): `stdout.sequence`
+
+  `stdout.sequence` in `sdk/mcp.sdk` (output):
+  - Claude Code: `control_request/mcp_message control_response/init control_request/mcp_message control_response/status control_request/mcp_message command_lifecycle/queued command_lifecycle/started system/init assistant(tool_use) control_request/can_use_tool control_request/mcp_message user(tool_result) assistant(te…`
+  - sxh: `control_request/mcp_message control_response/init control_request/mcp_message control_response/status command_lifecycle/queued control_request/mcp_message command_lifecycle/started system/init assistant(tool_use) control_request/can_use_tool control_request/mcp_message user(tool_result) assistant(te…`
+
+### oddbg: which of two commands the shell runs at once writes first
+
+- Id: `c-shell-background-order`
+- Location: none
+- `for i in 1 2; do echo $i & done; wait` and an `echo a` beside an `echo b` in the background: the order is the kernel's, not the client's. Of three runs of 2026-12-29 one had both in Claude Code's order.
+- Runs (1): `oddbg.stream-json`
+- Fields (3): `body.messages[66].content[0].content`, `stdout[user(tool_result)#31].message.content[0].content`, `stdout[user(tool_result)#31].tool_use_result.stdout`
+
+  `body.messages[66].content[0].content` in `oddbg.stream-json` (POST /v1/messages s31-Bash#1):
+  - Claude Code: `b⏎a`
+  - sxh: `a⏎b`
+  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
+
+  `stdout[user(tool_result)#31].message.content[0].content` in `oddbg.stream-json` (output):
+  - Claude Code: `b⏎a`
+  - sxh: `a⏎b`
+  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
+
+  `stdout[user(tool_result)#31].tool_use_result.stdout` in `oddbg.stream-json` (output):
+  - Claude Code: `b⏎a`
+  - sxh: `a⏎b`
+  - 0 line(s) only in Claude Code: ; 0 line(s) only in sxh: 
+
 ### A budget-thinking model whose stubbed answer holds no thinking
 
 - Id: `c-stub-without-thinking`
@@ -2873,30 +2833,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `c-task-ids`
 - Location: internal/procs, internal/application/agents* (ids and files)
-- Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a<name>-<16 hex>, sxh its session id.
-- Runs (14): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, `guide.tui`, `movedbg.text`, `oddbash.stream-json`, `sdk/rewind.sdk`, `teams-plan.tui`, and 2 more
-- Fields (22): `body.messages[16].content[0].content`, `body.messages[19].content[0].text`, `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`, `body.messages[5].content[0].content`, `body.messages[5].content[0].text`, `stdout[assistant(text)#1].agent_id`, `stdout[assistant(text)#2].agent_id`, and 14 more
+- Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a<name>-<16 hex>, sxh its session id. A foreground command whose process id the run was not told in time has an id made from its call: `b` and 8 hex digits (cmd/sxh fgTaskID).
+- Runs (26): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, `guide.tui`, `movedbg.text`, `oddbash.stream-json`, `oddhooks/pre-async-ctx.stream-json`, `oddhooks/pre-async-slow.stream-json`, and 14 more
+- Fields (45): `body.messages[16].content[0].content`, `body.messages[19].content[0].text`, `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`, `body.messages[5].content[0].content`, `body.messages[5].content[0].text`, `body.messages[5].content[1].text`, `stdout[assistant(text)#1].agent_id`, and 37 more
 
   `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages final#1):
 
   ```
-  2 line(s) only in Claude Code: "agentId: a7ce46fcb742a4d9e (internal ID - do not mention to user. Use SendMessage with to: 'a7ce46fcb742a4d9e', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-0/<ws-slug>/<uuid>/tasks/a7ce46fcb742a4d9e.output"
+  2 line(s) only in Claude Code: "agentId: a9e643be67c4804ea (internal ID - do not mention to user. Use SendMessage with to: 'a9e643be67c4804ea', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-0/<ws-slug>/<uuid>/tasks/a9e643be67c4804ea.output"
   2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
   ```
 
   `body.messages[5].content[0].text` in `agent.stream-json` (POST /v1/messages unmatched#1):
 
   ```
-  3 line(s) only in Claude Code: "<task-id>a7ce46fcb742a4d9e</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a7ce46fcb742a4d9e.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>293</duration_ms></usage>"
-  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>112</duration_ms></usage>"
+  3 line(s) only in Claude Code: "<task-id>a9e643be67c4804ea</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a9e643be67c4804ea.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>290</duration_ms></usage>"
+  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>237</duration_ms></usage>"
   ```
 
   `stdout[assistant(text)#1].agent_id` in `agent.stream-json` (output):
-  - Claude Code: `a7ce46fcb742a4d9e`
+  - Claude Code: `a9e643be67c4804ea`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].task_id` in `agent.stream-json` (output):
-  - Claude Code: `a7ce46fcb742a4d9e`
+  - Claude Code: `a9e643be67c4804ea`
   - sxh: `<ses-id>`
 
 ### Task id and output file in a background command's notification (a system message)
@@ -2910,31 +2870,31 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[19].content` in `oddbash.stream-json` (POST /v1/messages s08-Bash#1):
 
   ```
-  2 line(s) only in Claude Code: "<task-id>bhiaumz47</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/bhiaumz47.output</output-file>"
-  2 line(s) only in sxh: "<task-id>prc_2709d06a87a38fca63e94454</task-id>" | "<output-file><home>/.<product>/procs/prc_2709d06a87a38fca63e94454.log</output-file>"
+  2 line(s) only in Claude Code: "<task-id>bhfjv7pe4</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/bhfjv7pe4.output</output-file>"
+  2 line(s) only in sxh: "<task-id>prc_10782aff5889b0d19966c25f</task-id>" | "<output-file><home>/.<product>/procs/prc_10782aff5889b0d19966c25f.log</output-file>"
   ```
 
 ### Task run ids
 
 - Id: `c-task-run-id`
 - Each tool names a task's run its own way (Claude Code 0mx…-hex, sxh the task's id); the keys and where they appear match.
-- Runs (7): `agent.stream-json`, `agent/slow-sub.stream-json`, `bgbash.json`, `bgbash.stream-json`, `oddbash.stream-json`, `sdk/rewind.sdk`, `teams.stream-json`
-- Fields (6): `stdout.origin.runId`, `stdout[result/success#2].origin.runId`, `stdout[system/background_tasks_changed#1].tasks[0].run_id`, `stdout[system/task_notification#1].run_id`, `stdout[system/task_started#1].run_id`, `stdout[system/task_updated#1].run_id`
+- Runs (17): `agent.stream-json`, `agent/slow-sub.stream-json`, `bgbash.json`, `bgbash.stream-json`, `oddbash.stream-json`, `oddhooks/pre-async-ctx.stream-json`, `oddhooks/pre-async-slow.stream-json`, `oddrefuse/mate-pp.stream-json`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-pp.stream-json`, `oddrefuse/sub-ppset.stream-json`, and 5 more
+- Fields (13): `stdout.origin.runId`, `stdout[result/success#2].origin.runId`, `stdout[system/background_tasks_changed#1].tasks[0].run_id`, `stdout[system/task_notification#1].run_id`, `stdout[system/task_notification#2].run_id`, `stdout[system/task_progress#1].run_id`, `stdout[system/task_progress#2].run_id`, `stdout[system/task_progress#3].run_id`, and 5 more
 
   `stdout[result/success#2].origin.runId` in `agent.stream-json` (output):
-  - Claude Code: `0my8fvcq6-6ceba6a0`
+  - Claude Code: `0my8y7sr3-5967383b`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my8fvcq6-6ceba6a0`
+  - Claude Code: `0my8y7sr3-5967383b`
   - sxh: `<ses-id>`
 
   `stdout[system/task_notification#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my8fvcq6-6ceba6a0`
+  - Claude Code: `0my8y7sr3-5967383b`
   - sxh: `<ses-id>`
 
   `stdout[system/task_started#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my8fvcq6-6ceba6a0`
+  - Claude Code: `0my8y7sr3-5967383b`
   - sxh: `<ses-id>`
 
 ### The privacy paragraph is sent only with non-essential traffic off
@@ -2951,6 +2911,16 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   1 line(s) only in Claude Code: " - <product> is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains)."
   3 line(s) only in sxh: "You must treat information you learn about the user and their project as private. Never include the user's name, project, email address or other personal details in requests to outside services, such as in a header, URL, or payload, unless the user explicitly …" | " - <product> is available as a CLI in the terminal." | ""
   ```
+
+### The waiting tool row's dot blinks: the capture catches it on or off
+
+- Id: `c-tui-blink`
+- Location: tests/parity (capture timing)
+- While a call waits for approval both programs blink the row's ● (Claude Code 2.1.351 and sxh, internal/tui/anim BlinkOn); the same row is "● Creating…" or "  Creating…" depending on the moment of the capture.
+- Runs (3): `bash/prompt.tui`, `oddprompt/subst.tui`, `oddprompt/unread.tui`
+- Fields (1): `screen.permission`
+
+  `screen.permission` in `bash/prompt.tui` (screen):
 
 ### Two PreToolUse hooks that both block: which one Claude Code names
 
@@ -2979,7 +2949,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `c-user-agent`
 - "claude-cli/2.1.351 (external, sdk-cli)" vs "sxh/<version> (external, daemon)": product names are normalized; the entry point is sxh's daemon.
-- Runs (448): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 436 more
+- Runs (537): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `autocompact/blocked.stream-json`, `autocompact/failed.stream-json`, `autocompact/kept.stream-json`, `autocompact/raised.stream-json`, `autocompact/whole.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, and 525 more
 - Fields (1): `header.user-agent`
 
   `header.user-agent` in `agent.stream-json` (POST /v1/messages call#1):
@@ -2990,16 +2960,16 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `c-wall-clock`
 - Epoch milliseconds of the moment each program ran: the two programs run one after the other.
-- Runs (6): `agent.stream-json`, `agent/slow-sub.stream-json`, `bgbash.stream-json`, `oddbash.stream-json`, `sdk/rewind.sdk`, `teams.stream-json`
+- Runs (12): `agent.stream-json`, `agent/slow-sub.stream-json`, `bgbash.stream-json`, `oddbash.stream-json`, `oddrefuse/mate-pp.stream-json`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-pp.stream-json`, `oddrefuse/sub-ppset.stream-json`, `oddrefuse/sub-sdkset.sdk`, `sdk/rewind.sdk`, `teams.stream-json`
 - Fields (2): `stdout[system/background_tasks_changed#1].tasks[0].start_time`, `stdout[system/task_updated#1].patch.end_time`
 
   `stdout[system/background_tasks_changed#1].tasks[0].start_time` in `agent.stream-json` (output):
-  - Claude Code: `1798532596014`
-  - sxh: `1798532596343`
+  - Claude Code: `1798563409743`
+  - sxh: `1798563410277`
 
   `stdout[system/task_updated#1].patch.end_time` in `agent.stream-json` (output):
-  - Claude Code: `1798532596234`
-  - sxh: `1798532596456`
+  - Claude Code: `1798563410028`
+  - sxh: `1798563410518`
 
 ## Appendix: screens
 
@@ -3344,7 +3314,7 @@ Claude Code:
 
 ● I will create it.
 
-● Creating the marker file
+  Creating the marker file
   ⎿  $ touch parity-marker.txt && echo created
 
 
@@ -6423,6 +6393,5358 @@ sxh:
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/one.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun one: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun one: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/three.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun three: go
+
+  Did not run 3 calls
+  ⎿  $ rm -rf build0
+  ⎿  3 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun three: go
+
+  Did not run 3 calls
+  ⎿  $ rm -rf build0
+  ⎿  3 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/mixed.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun mixed: go
+
+  Read 1 file, listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build0
+  ⎿  1 action not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+  Listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build1
+  ⎿  1 action not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun mixed: go
+
+  Read 1 file, listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build0
+  ⎿  1 action not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+  Listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build1
+  ⎿  1 action not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/batch.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun batch: go
+
+  Did not run 3 calls
+  ⎿  $ rm -rf build0
+  ⎿  3 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun batch: go
+
+  Did not run 3 calls
+  ⎿  $ rm -rf build0
+  ⎿  3 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/batchmixed.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun batchmixed: go
+
+  Read 1 file, listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build1
+  ⎿  1 action not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun batchmixed: go
+
+  Read 1 file, listed 1 directory, did not run 1 other call
+  ⎿  $ rm -rf build1
+  ⎿  1 action not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/files.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun files: go
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● Update(notes.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/notes.txt, but you haven't granted it yet.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun files: go
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● Update(notes.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/notes.txt, but you haven't granted it yet.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/kinds.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun kinds: go
+
+  Did not run 1 call
+  ⎿  $ mkdir d1
+  ⎿  Not run · permission denied
+
+● Fetch(https://example.com/)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to use
+     WebFetch, but you haven't granted it yet.
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun kinds: go
+
+  Did not run 1 call
+  ⎿  $ mkdir d1
+  ⎿  Not run · permission denied
+
+● Fetch(https://example.com/)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to use WebFetch,
+     but you haven't granted it yet.
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/rule.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun rule: go
+
+  Listed 1 directory, did not run 2 other calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun rule: go
+
+  Listed 1 directory, did not run 2 other calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/hook.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun hook: go
+
+  Read 1 file, did not run 2 other calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun hook: go
+
+  Read 1 file, did not run 2 other calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/dontask.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun dontask: go
+
+  Did not run 2 calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission to use Write has been denied because <product> is running in don't ask mode.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle)
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun dontask: go
+
+  Did not run 2 calls
+  ⎿  $ rm -rf build0
+  ⎿  2 actions not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission to use Write has been denied because <product> is running in don't ask mode.
+
+● All done here.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle)
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle) · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle) · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/userno.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun userno: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun userno: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddnorun/usernobatch.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddnorun usernobatch: go
+
+  Did not run 2 calls
+  ⎿  $ rm -rf build0
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddnorun usernobatch: go
+
+  Did not run 2 calls
+  ⎿  $ rm -rf build0
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/default.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt default: go
+
+● Running echo "unterminated
+  ⎿  $ echo "unterminated
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo "unterminated
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Parse error
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt default: go
+
+● Running echo "unterminated
+  ⎿  $ echo "unterminated
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo "unterminated
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Parse error
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt default: go
+
+  Did not run 1 call
+  ⎿  $ echo "unterminated
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt default: go
+
+  Did not run 1 call
+  ⎿  $ echo "unterminated
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/backslash.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt backslash: go
+
+● Running echo hi \
+  ⎿  $ echo hi \
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo hi \
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Parse error
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt backslash: go
+
+● Running echo hi \
+  ⎿  $ echo hi \
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo hi \
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Parse error
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt backslash: go
+
+  Did not run 1 call
+  ⎿  $ echo hi \
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt backslash: go
+
+  Did not run 1 call
+  ⎿  $ echo hi \
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/find.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt find: go
+
+● Running find . -name '*.nosuch' -delete
+  ⎿  $ find . -name '*.nosuch' -delete
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ find . -name '*.nosuch' -delete
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt find: go
+
+● Running find . -name '*.nosuch' -delete
+  ⎿  $ find . -name '*.nosuch' -delete
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ find . -name '*.nosuch' -delete
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt find: go
+
+  Did not run 1 call
+  ⎿  $ find . -name '*.nosuch' -delete
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt find: go
+
+  Did not run 1 call
+  ⎿  $ find . -name '*.nosuch' -delete
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/subst.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt subst: go
+
+● Running rm -rf $(echo x)
+  ⎿  $ rm -rf $(echo x)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf $(echo x)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Dangerous rm operation on statically-unresolvable target: command substitution output
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt subst: go
+
+  Running rm -rf $(echo x)
+  ⎿  $ rm -rf $(echo x)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf $(echo x)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ⚠ High risk: this command can destroy data or change protected files
+ Dangerous rm operation on statically-unresolvable target: command substitution output
+
+ Do you want to proceed?
+   1. Yes
+ ❯ 2. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt subst: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf $(echo x)
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt subst: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf $(echo x)
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/unread.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt unread: go
+
+  Running echo $(date
+  ⎿  $ echo $(date
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo $(date
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ <product> can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.
+ │ Read the command, and don't go ahead if you can't tell what it does.
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt unread: go
+
+● Running echo $(date
+  ⎿  $ echo $(date
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo $(date
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ⚠ High risk: this command can destroy data or change protected files
+ <product> can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the
+ command, and don't go ahead if you can't tell what it does.
+
+ Do you want to proceed?
+   1. Yes
+ ❯ 2. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt unread: go
+
+  Did not run 1 call
+  ⎿  $ echo $(date
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt unread: go
+
+  Did not run 1 call
+  ⎿  $ echo $(date
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddprompt/unreadrm.tui`
+
+<details><summary>permission</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt unreadrm: go
+
+● Running rm -rf sub $(date
+  ⎿  $ rm -rf sub $(date
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf sub $(date
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · esc to cancel
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt unreadrm: go
+
+● Running rm -rf sub $(date
+  ⎿  $ rm -rf sub $(date
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf sub $(date
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ⚠ High risk: this command can destroy data or change protected files
+ Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed
+
+ Do you want to proceed?
+   1. Yes
+ ❯ 2. No
+
+ tab to amend · esc to cancel
+```
+
+</details>
+
+<details><summary>refused</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddprompt unreadrm: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf sub $(date
+  ⎿  Interrupted · <verb> should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddprompt unreadrm: go
+
+  Did not run 1 call
+  ⎿  $ rm -rf sub $(date
+  ⎿  Interrupted · <verb> should <product> do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddrefuse/main-tuiset.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● Update(notes.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to write to
+     <ws>/notes.txt, but you haven't granted it yet.
+
+  Did not run 1 call
+  ⎿  $ mkdir d1
+  ⎿  Not run · permission denied
+
+● Fetch(https://example.com/)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: Claude requested permissions to use
+     WebFetch, but you haven't granted it yet.
+
+● Main finished.
+
+✻ <verb> for <elapsed> · done <clock>
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+sxh:
+
+```
+  Did not run 1 call
+  ⎿  $ rm -rf build0
+  ⎿  Not run · permission denied
+
+● Write(w.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/w.txt, but you haven't granted it yet.
+
+● Update(notes.txt)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to write to
+     <ws>/notes.txt, but you haven't granted it yet.
+
+  Did not run 1 call
+  ⎿  $ mkdir d1
+  ⎿  Not run · permission denied
+
+● Fetch(https://example.com/)
+  ⎿  Error: Permission for this tool use was denied. It requires approval, and this session has no approval surface: the
+     setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT
+     performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a
+     permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the
+     parts of the task that do not require approval. What required approval: <product> requested permissions to use WebFetch,
+     but you haven't granted it yet.
+
+● Main finished.
+
+✻ <verb> for <elapsed> · done <clock>
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddrefuse/sub-tuiset.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddrefuse sub: go
+
+● Agent(Do it)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Sub finished.
+
+✻ <verb> for 1 background agent to finish
+
+● Agent "Do it" finished · <elapsed>
+
+● Lead saw the agent finish.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · /tasks to see subagents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddrefuse sub: go
+
+● Agent(Do it)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Sub finished.
+
+✻ <verb> for 1 background agent to finish
+
+● Agent "Do it" finished · <elapsed>
+
+● Lead saw the agent finish.
+
+✻ <verb> for <elapsed> · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · /tasks to see subagents
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ <ws>
+
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `oddrefuse/mate-tuiset.tui`
+
+<details><summary>end</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+❯ parity oddrefuse mate: go
+
+● Agent(Do it)
+
+● Mate started.
+
+
+● Teammate @mate finished
+  Mate report.
+
+● Lead saw the teammate go idle.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ● main
+  ◯ mate  Do it                                                                                                   idle
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+❯ parity oddrefuse mate: go
+
+● Agent(Do it)
+
+● Mate started.
+
+
+● Teammate @mate finished
+  Mate report.
+
+● Lead saw the teammate go idle.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ● main
+  ◯ mate  Do it                                                                                                   idle
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.6 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
 ```
 
 </details>
