@@ -2372,7 +2372,11 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		// The sentence is for a reader: json and stream-json output
 		// get the signal line alone (Claude Code 2.1.358, live:
 		// --model gpt-4 in the three formats).
-		if r.format == formatText {
+		// A model nobody named (the default, pinned to an id of the
+		// user's gateway with ANTHROPIC_DEFAULT_OPUS_MODEL) has the
+		// signal line alone in text output too (2.1.358, live, probe mp
+		// of round 5).
+		if r.format == formatText && ml.Session.Configured != "" {
 			fmt.Fprintln(r.errw, msg)
 		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))

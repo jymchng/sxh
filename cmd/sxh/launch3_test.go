@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/pkg/client"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
 // LAUNCH-19: a first word one letter away from a subcommand is refused
@@ -341,5 +344,29 @@ func TestSkippedManagedSettingsEntries(t *testing.T) {
 	writeSkippedEntries(&w, entries, true, "")
 	if w.String() != managed {
 		t.Errorf("json output:\n%s\nwant:\n%s", w.String(), managed)
+	}
+}
+
+// OWN-122: a model nobody named (the default, pinned to an id the
+// provider does not know) has the signal line alone in text output; a
+// model the user named has the sentence before it (Claude Code 2.1.358,
+// live, probe mp of round 5: ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus).
+func TestUnknownPinnedModelHasTheSignalAlone(t *testing.T) {
+	for _, c := range []struct {
+		configured string
+		sentence   bool
+	}{{"", false}, {"gpt-9-nova", true}} {
+		f := daemonlink.NewFake()
+		f.Respond("model.list", map[string]any{
+			"session":   map[string]any{"provider": "anthropic", "model": "gpt-9-nova", "configured": c.configured},
+			"providers": []map[string]any{{"name": "anthropic", "type": "anthropic"}},
+		})
+		var errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", errw: &errw, format: formatText}
+		r.warnUnknownModel(context.Background())
+		got := errw.String()
+		if !strings.Contains(got, `[sxh:unrecognized_model] {"model":"gpt-9-nova","query_source":"sdk"}`) || strings.Contains(got, "doesn't recognize the model") != c.sentence {
+			t.Errorf("configured %q: %q", c.configured, got)
+		}
 	}
 }
