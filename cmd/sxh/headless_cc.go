@@ -622,6 +622,7 @@ func (r headlessRun) emitReplay(msg map[string]any) {
 // output style.
 func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[string]any {
 	sid := map[string]any{"session_id": r.sid}
+	r.uiInvalidate(ctx)
 	info := s.Info()
 	cwd := s.Cwd()
 	if cwd == "" {
@@ -739,6 +740,32 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	r.initPlaces(ctx, msg, cwd)
 	return msg
+}
+
+// uiInvalidate writes, before the init, the line Claude Code 2.1.358
+// starts a run with when the settings turn every hook off
+// (disableAllHooks): `{"type":"system","subtype":"ui_invalidate",
+// "event":"ui.render",…}`, which tells a surface that draws through
+// ui.render hooks to ask again (live, parity run oddhooks/disabled; no
+// other run of the harness has the line).
+func (r headlessRun) uiInvalidate(ctx context.Context) {
+	if !r.caps.Features["hooks_state"] {
+		return
+	}
+	var hooks struct {
+		Disabled string `json:"disabled"`
+	}
+	if r.link.Call(ctx, "hooks.list", map[string]any{"session_id": r.sid}, &hooks) != nil || hooks.Disabled == "" {
+		return
+	}
+	msg := map[string]any{"type": "system", "subtype": "ui_invalidate", "event": "ui.render",
+		"uuid": ccUUID(r.sid, "ui-invalidate"), "session_id": r.sid, "written_at": ccTime(time.Now())}
+	switch {
+	case r.format == formatStreamJSON:
+		r.writeLine(msg)
+	case r.format == formatJSON && r.verbose:
+		r.cc.collected = append(r.cc.collected, msg)
+	}
 }
 
 // initPlaces adds the init keys Claude Code 2.1.339 writes about where
@@ -1368,7 +1395,12 @@ func (r headlessRun) ccHook(e state.Event) {
 	}
 	// Claude Code 2.1.358 (live, parity scenario oddhooks): what a hook
 	// says, a run it ended, a Stop hook that failed.
-	if p.SystemMessage != "" {
+	// What a SessionStart or Setup hook says is not written: the hook
+	// ran before the conversation, and its hook_response carries the
+	// answer (2.1.358, live, parity runs oddhooks/start-ctx and
+	// setup-sys; the line would also put the init before the hook's
+	// response).
+	if p.SystemMessage != "" && !alwaysHookEvents[p.Event] {
 		who := p.Event
 		if p.Tool != "" {
 			who += ":" + p.Tool
@@ -2403,6 +2435,14 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		if r.format == formatText && ml.Session.Configured != "" {
 			fmt.Fprintln(r.errw, msg)
 		}
+		// The signal line belongs to the model request (its
+		// query_source): a run that makes none, such as the prompt
+		// /model, prints the sentence alone (2.1.358, live, parity runs
+		// slash/model-pinned and slash/model-unknown).
+		if r.modelSignal != nil {
+			*r.modelSignal = unrecognizedModelSignal(ml.Session.Model)
+			return
+		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
 		return
 	}
@@ -2411,6 +2451,21 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 			fmt.Fprintln(r.errw, msg)
 		}
 	}
+}
+
+// modelRequested prints the unknown-model signal line warnUnknownModel
+// kept, at the first model request of the run: the daemon's
+// model.requesting, or the agent's start with a daemon that does not
+// announce its requests.
+func (r headlessRun) modelRequested(e state.Event) {
+	if r.modelSignal == nil || *r.modelSignal == "" {
+		return
+	}
+	if e.Type != "model.requesting" && (e.Type != "agent.started" || r.caps.Features["model_requesting"]) {
+		return
+	}
+	fmt.Fprintln(r.errw, *r.modelSignal)
+	*r.modelSignal = ""
 }
 
 // modelNotice is Claude Code 2.1.358's stderr line of a text -p run

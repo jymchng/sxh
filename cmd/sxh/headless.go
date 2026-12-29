@@ -392,7 +392,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool), keyHelperTold: new(bool),
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool), keyHelperTold: new(bool), modelSignal: new(string),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
@@ -456,7 +456,11 @@ type headlessRun struct {
 	errw io.Writer
 	// keyHelperTold: the apiKeyHelper's failure was printed.
 	keyHelperTold *bool
-	format        string // text (""), json or stream-json
+	// modelSignal holds the unknown-model signal line until the run's
+	// first model request (warnUnknownModel, modelRequested); nil: the
+	// line is printed at once.
+	modelSignal *string
+	format      string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
 	// budgetWarned: stderr said that --max-budget-usd cannot count the
@@ -1074,6 +1078,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if forwardFirst {
 					r.forwardSubagent(ctx, s, e, subCalls)
 				}
+				r.modelRequested(e)
 				r.ccEvent(s, e, turn.ID)
 				if msg := promptToolMissing(r.promptTool, e); msg != "" {
 					// Claude Code ends the run when the permission prompt
