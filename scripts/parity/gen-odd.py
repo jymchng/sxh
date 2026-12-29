@@ -8,8 +8,18 @@ W = "{{ws}}"
 def scen(name, desc, calls, files=None, args=None, settings=None, modes=None):
     prompt = "parity %s: go" % name
     rules = []
-    for i, (tool, inp) in enumerate(calls):
-        rules.append({"name": "s%02d-%s" % (i, tool), "match": {"prompt": "parity " + name, "step": i, "tools": True},
+    # A call of three parts (tool, input, "wait") is a step added after
+    # the others were numbered: it takes the name of the call before it
+    # (s06-wait), so the names of the calls after it stay.
+    n = 0
+    for i, call in enumerate(calls):
+        tool, inp = call[0], call[1]
+        rname = "s%02d-%s" % (n, tool)
+        if len(call) > 2:
+            rname = "s%02d-%s" % (n - 1, call[2])
+        else:
+            n += 1
+        rules.append({"name": rname, "match": {"prompt": "parity " + name, "step": i, "tools": True},
                       "reply": {"content": [{"type": "tool_use", "name": tool, "input": inp}]}})
     rules.append({"name": "final", "match": {"prompt": "parity " + name, "step": len(calls), "tools": True},
                   "reply": {"content": [{"type": "text", "text": "Done."}]}})
@@ -111,9 +121,11 @@ scen("oddedit2", "Edit and Write: line endings, encodings, permissions, whitespa
     B("chmod 755 rodir; echo restored"),  # so that the next run can remove the workspace
 ], files=files)
 
-scen("oddbash", "Bash on unusual commands and arguments.", [
+scen("oddbash", "Bash on unusual commands and arguments. The step after the command that is moved to the background (sleep 3 with a timeout of 500 ms) waits 5 seconds, so that its notification does not move with the speed of the steps after it.", [
     B("echo out; echo err >&2; exit 3"), B("exit 0"), B("echo only-err >&2"), B("false"), B(""), B("   "),
-    B("sleep 3", timeout=500), B("echo hi", timeout=700000), B("echo hi", timeout=0), B("echo hi", timeout=-5), B("echo hi", timeout="1000"),
+    B("sleep 3", timeout=500),
+    ("Bash", {"command": "sleep 5", "description": "Wait until the command of the step before, moved to the background after 500 ms, has ended: its notification then comes at one place in both programs"}, "wait"),
+    B("echo hi", timeout=700000), B("echo hi", timeout=0), B("echo hi", timeout=-5), B("echo hi", timeout="1000"),
     B("kill -9 $$"), B("kill -TERM $$"), B("exit 130"), B("printf 'no newline'"), B("printf '\\n\\n\\nlead and trail\\n\\n\\n'"),
     B("printf 'a\\r\\nb\\r\\n'"), B("printf '\\033[31mred\\033[0m\\n'"), B("printf 'caf\\xe9\\n'"), B("printf 'tab\\tsep\\n'"),
     B("cd sub && pwd"), B("pwd"), B("export FOO=bar; echo set"), B("echo \"[$FOO]\""), B("cd /tmp && pwd"), B("pwd"),
