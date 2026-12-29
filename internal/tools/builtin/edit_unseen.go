@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 const (
@@ -130,4 +131,32 @@ func unseenEditAtEnd(content, old, repl string) bool {
 		return false
 	}
 	return strings.Index(content, old) == len(content)-len(old) && content[len(content)-len(old)-1] == '\n'
+}
+
+// maxOriginalBytes bounds the text of the file before a change that a
+// result carries (file_change.original); past it clients rebuild it
+// from the file and the hunks.
+const maxOriginalBytes = 256 << 10
+
+// setFileChange adds what the print stream's originalFile and
+// structuredPatch need to a result's file_change: original, the file's
+// text before the change as Claude Code 2.1.358 shows it ("\r\n" read
+// as "\n", U+FEFF first for a file with a byte-order mark, UTF-8 or
+// UTF-16; live, parity runs oddedit and oddedit2), and new_newline,
+// whether the text after it ends with a newline. Nothing for a text
+// past maxOriginalBytes or one that is not UTF-8.
+func setFileChange(data map[string]any, enc textFileEnc, before, after string) {
+	if len(before) > maxOriginalBytes || !utf8.ValidString(before) {
+		return
+	}
+	if enc.bom || enc.utf16le {
+		before = "\ufeff" + before
+	}
+	fc, _ := data["file_change"].(map[string]any)
+	if fc == nil {
+		fc = map[string]any{}
+		data["file_change"] = fc
+	}
+	fc["original"] = before
+	fc["new_newline"] = strings.HasSuffix(after, "\n")
 }

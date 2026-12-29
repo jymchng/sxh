@@ -465,3 +465,62 @@ func TestWriteUpdateAndUnseenEditResult(t *testing.T) {
 		t.Errorf("a seen file: %v", res)
 	}
 }
+
+// OWN-122: originalFile and structuredPatch from the text the result
+// carries, as Claude Code 2.1.358 writes them (live, parity runs oddedit
+// steps 11, 29, 41 and oddedit2 steps 60, 69, 72).
+func TestPatchFromTheOriginalText(t *testing.T) {
+	hunk := func(start int, old, nw []string) map[string]any {
+		return map[string]any{"old_start": start, "new_start": start, "old_lines": old, "new_lines": nw}
+	}
+	for _, c := range []struct {
+		name     string
+		res      map[string]any
+		original string
+		newline  bool
+		hunks    []map[string]any
+		patch    string
+		content  string
+	}{
+		{"mark", map[string]any{}, "\ufeffbom line\nnext\n", true, []map[string]any{hunk(1, []string{"bom line"}, []string{"BOM LINE"})},
+			`[{"lines":["-\ufeffbom line","+\ufeffBOM LINE"," next"],"newLines":2,"newStart":1,"oldLines":2,"oldStart":1}]`, ""},
+		{"empty old_string", map[string]any{"newString": "created by edit\n"}, "", true, nil,
+			`[{"lines":["+created by edit"],"newLines":1,"newStart":1,"oldLines":0,"oldStart":1}]`, ""},
+		{"no newline before", map[string]any{}, "replaced without read", true, []map[string]any{hunk(1, []string{"replaced without read"}, []string{"kept", "", ""})},
+			`[{"lines":["-replaced without read","\\ No newline at end of file","+kept","+","+"],"newLines":3,"newStart":1,"oldLines":1,"oldStart":1}]`, ""},
+		{"a Write over a marked file", map[string]any{"type": "update", "content": "replaced\n"}, "\ufeffbom line\nnext\n", false, nil,
+			`[{"lines":["-\ufeffbom line","-next","+\ufeffreplaced"],"newLines":1,"newStart":1,"oldLines":2,"oldStart":1}]`, "\ufeffreplaced\n"},
+		{"the last line taken off", map[string]any{}, "al\npha line\nsecond line\nthird line\n", true, []map[string]any{hunk(4, []string{"third line"}, nil)},
+			`[{"lines":[" al"," pha line"," second line","-third line"],"newLines":3,"newStart":1,"oldLines":4,"oldStart":1}]`, ""},
+		{"every line taken off", map[string]any{}, "inner one\ninner two\n", false, []map[string]any{hunk(1, []string{"inner one", "inner two"}, nil)},
+			`[{"lines":["-inner one","-inner two"],"newLines":0,"newStart":1,"oldLines":2,"oldStart":1}]`, ""},
+	} {
+		content, _ := json.Marshal(map[string]any{
+			"edit":        map[string]any{"path": "/nowhere/x.txt", "hunks": c.hunks},
+			"file_change": map[string]any{"original": c.original, "new_newline": c.newline},
+		})
+		ccEditPatch(c.res, content)
+		patch, _ := json.Marshal(c.res["structuredPatch"])
+		// The mark is written out in the raw strings above.
+		c.patch = strings.ReplaceAll(c.patch, `\ufeff`, "\ufeff")
+		if c.res["originalFile"] != c.original || string(patch) != c.patch {
+			t.Errorf("%s: originalFile %q, patch %s, want %s", c.name, c.res["originalFile"], patch, c.patch)
+		}
+		if c.content != "" && c.res["content"] != c.content {
+			t.Errorf("%s: content %q", c.name, c.res["content"])
+		}
+	}
+}
+
+// OWN-122: the tool_use_result of a failed call (Claude Code 2.1.358).
+func TestErrorResultPrefix(t *testing.T) {
+	for in, want := range map[string]string{
+		"File does not exist.": "Error: File does not exist.",
+		"Error calling tool (Edit): EISDIR: illegal operation on a directory, read": "Error calling tool (Edit): EISDIR: illegal operation on a directory, read",
+		"InputValidationError: [\n  {}\n]":                                          "InputValidationError: [\n  {}\n]",
+	} {
+		if got := ccErrorResult(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}

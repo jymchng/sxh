@@ -252,6 +252,10 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 			data["file_change"] = map[string]any{"old_newline": bytes.HasSuffix(before, []byte("\n"))}
 		}
 	}
+	if existed && len(before) > 0 {
+		text, enc := decodeTextFile(before)
+		setFileChange(data, enc, strings.ReplaceAll(text, "\r\n", "\n"), a.Content)
+	}
 	return tools.Result{
 		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
 		Data:   data,
@@ -495,6 +499,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
 		noteVia(cc.SessionID, loc.Real, loc.Abs)
+		setFileChange(out, textFileEnc{}, "", updated)
 		if cc.UserModified {
 			return tools.Result{Output: strings.TrimSuffix(fmt.Sprintf(fileUpdated, a.Path), ".") + editUserModified + "." + ruleNotes, Data: out, Real: loc.Real}, nil
 		}
@@ -551,6 +556,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	case p.unseen:
 		out["file_change"] = map[string]any{"unseen": true, "nearby": ""}
 	}
+	setFileChange(out, p.enc, p.content, updated)
 	return tools.Result{Output: msg + ruleNotes, Data: out, Real: loc.Real}, nil
 }
 

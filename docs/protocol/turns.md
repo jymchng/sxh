@@ -489,8 +489,13 @@ truncated, duration_ms}`. `file_change` (feature `tool_result_file_change`)
 is what an `Edit` or `Write` found: `unseen` (the session had not seen
 the file's text) with `nearby`, the lines the result lists for the model
 (absent when it lists none), and for a Write over a file `old_newline`,
-whether the file ended in a newline before. The print client writes
-Claude Code's `tool_use_result` from them.
+whether the file ended in a newline before. `original` is the file's
+text before the change (`"\r\n"` read as `"\n"`, U+FEFF first for a file
+with a byte-order mark, `""` for a file an `Edit` makes), and
+`new_newline` whether the text after it ends with a newline; both are
+absent for a text over 256 KiB or one that is not UTF-8, and for a
+`Write` that makes a file. The print client writes Claude Code's
+`tool_use_result` from them (`originalFile`, `structuredPatch`).
 
 #### Edit hunks
 

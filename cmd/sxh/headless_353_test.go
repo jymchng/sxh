@@ -227,12 +227,24 @@ func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
 		item(f, "turn-1", "it-2", state.ItemToolResult, `{"call_id":"b1","output":""}`),
 		item(f, "turn-1", "it-3", state.ItemToolCall, `{"call_id":"g1","name":"Grep","arguments":{"pattern":"alpha"}}`),
 		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","search":{"mode":"files_with_matches","num_files":1,"total_files":1,"count":1}}`),
+		item(f, "turn-1", "it-4a", state.ItemToolCall, `{"call_id":"e1","name":"Edit","arguments":{"file_path":"/tmp","old_string":"a","new_string":"b"}}`),
+		item(f, "turn-1", "it-4b", state.ItemToolResult, `{"call_id":"e1","output":"<tool_use_error>Error calling tool (Edit): EISDIR: illegal operation on a directory, read</tool_use_error>","is_error":true}`),
 		item(f, "turn-1", "it-5", state.ItemAssistant, `{"text":"Done."}`),
 		turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the run did not end")
+	}
+	// A plain error: no "Error: " before a failure of the call itself,
+	// and no tool_result_meta that would hold the id alone.
+	for _, l := range strings.Split(out.String(), "\n") {
+		if strings.Contains(l, `"tool_use_id":"e1"`) && (!strings.Contains(l, `"tool_use_result":"Error calling tool (Edit): EISDIR`) || strings.Contains(l, "tool_result_meta")) {
+			t.Errorf("the failed Edit: %s", l)
+		}
+	}
+	if !strings.Contains(out.String(), `"tool_use_id":"e1"`) {
+		t.Errorf("no result of the failed Edit:\n%s", out.String())
 	}
 	for _, want := range []string{
 		`"content":"(Bash completed with no output)"`,

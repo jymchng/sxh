@@ -1938,7 +1938,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			block["is_error"] = true
 			// Claude Code 2.1.351: the text without its <tool_use_error>
 			// wrapper (parity harness todo.stream-json).
-			result = "Error: " + toolUseErrorText(out)
+			result = ccErrorResult(toolUseErrorText(out))
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
@@ -2026,7 +2026,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
-		msg["tool_result_meta"] = []any{meta}
+		if len(meta) > 1 {
+			// An entry that would hold the call's id alone is not
+			// written (Claude Code 2.1.358, full parity run of
+			// 2026-12-29: none in 964 results, 21 results without the
+			// field, each a plain error).
+			msg["tool_result_meta"] = []any{meta}
+		}
 		if refused {
 			msg["refusal_retry"] = true
 		}
@@ -2819,6 +2825,18 @@ func persistedStart(file string, n int) (string, int64, error) {
 	return s, st.Size(), nil
 }
 
+// ccErrorResult is the tool_use_result of a failed call: its text
+// behind "Error: ", as an error is printed. A failure of the call
+// itself ("Error calling tool (Edit): EISDIR: …") and an input the
+// schema refused ("InputValidationError: …") have no "Error: " (Claude
+// Code 2.1.358, live, parity runs oddedit, oddedit2, oddsearch).
+func ccErrorResult(text string) string {
+	if strings.HasPrefix(text, "Error calling tool (") || strings.HasPrefix(text, "InputValidationError: ") {
+		return text
+	}
+	return "Error: " + text
+}
+
 // toolUseErrorText is a failed call's text without the
 // <tool_use_error> wrapper the model is sent.
 func toolUseErrorText(out string) string {
@@ -3207,13 +3225,8 @@ func (r headlessRun) flushDeferred() {
 func ccEditPatch(res map[string]any, content json.RawMessage) {
 	var c struct {
 		Edit *struct {
-			Path  string `json:"path"`
-			Hunks []struct {
-				OldStart int      `json:"old_start"`
-				NewStart int      `json:"new_start"`
-				OldLines []string `json:"old_lines"`
-				NewLines []string `json:"new_lines"`
-			} `json:"hunks"`
+			Path  string       `json:"path"`
+			Hunks []ccEditHunk `json:"hunks"`
 		} `json:"edit"`
 		// OldNewline: whether the file ended in a newline before (a
 		// Write; an Edit keeps the file's ending).
@@ -3223,6 +3236,12 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 			OldNewline *bool   `json:"old_newline"`
 			Unseen     bool    `json:"unseen"`
 			Nearby     *string `json:"nearby"`
+			// Original: the file's text before the change, and whether
+			// the text after it ends with a newline (feature
+			// tool_result_file_change; an older daemon sends neither,
+			// and the file as it is now is patched back).
+			Original   *string `json:"original"`
+			NewNewline bool    `json:"new_newline"`
 		} `json:"file_change"`
 	}
 	if json.Unmarshal(content, &c) != nil {
@@ -3234,6 +3253,14 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		if c.Change.Nearby != nil {
 			res["nearbyLines"] = *c.Change.Nearby
 		}
+	}
+	if c.Change.Original != nil {
+		var hunks []ccEditHunk
+		if c.Edit != nil {
+			hunks = c.Edit.Hunks
+		}
+		ccPatchFromOriginal(res, *c.Change.Original, c.Change.NewNewline, hunks)
+		return
 	}
 	if c.Edit == nil || len(c.Edit.Hunks) == 0 {
 		return
@@ -3281,6 +3308,97 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		original += "\n"
 	}
 	res["originalFile"] = original
+	if patch := ccRenderPatch(oldLines, len(newLines), oldEnded, trailingNow, c.Edit.Hunks); patch != nil {
+		res["structuredPatch"] = patch
+	}
+}
+
+// ccEditHunk is a hunk of a tool_result item's edit: 1-based starts,
+// the lines taken out and the lines put in.
+type ccEditHunk struct {
+	OldStart int      `json:"old_start"`
+	NewStart int      `json:"new_start"`
+	OldLines []string `json:"old_lines"`
+	NewLines []string `json:"new_lines"`
+}
+
+// ccPatchFromOriginal sets originalFile and structuredPatch from the
+// file's text before the change, as Claude Code 2.1.358 writes them
+// (live, parity runs oddedit and oddedit2): the text with "\r\n" read
+// as "\n" and U+FEFF first for a file with a byte-order mark, which is
+// then on the first line of both sides of the patch; a Write's patch
+// takes the file's lines out and puts the content's in, and its content
+// has the mark too; an Edit with an empty old_string puts new_string's
+// lines into the empty file.
+func ccPatchFromOriginal(res map[string]any, original string, newEnded bool, hunks []ccEditHunk) {
+	const bom = "\ufeff"
+	lines := func(text string) []string {
+		if text == "" {
+			return nil
+		}
+		return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	}
+	text := strings.TrimPrefix(original, bom)
+	marked := text != original
+	oldLines := lines(text)
+	res["originalFile"] = original
+	if content, ok := res["content"].(string); ok && res["type"] == "update" {
+		hunks = []ccEditHunk{{OldStart: 1, NewStart: 1, OldLines: oldLines, NewLines: lines(content)}}
+		newEnded = strings.HasSuffix(content, "\n")
+		if marked {
+			res["content"] = bom + content
+		}
+	} else if len(hunks) == 0 {
+		put, _ := res["newString"].(string)
+		if text != "" || put == "" {
+			return
+		}
+		hunks = []ccEditHunk{{OldStart: 1, NewStart: 1, NewLines: lines(put)}}
+	}
+	newCount := len(oldLines)
+	for _, h := range hunks {
+		if h.OldStart < 1 || h.OldStart-1+len(h.OldLines) > len(oldLines) {
+			return // not this file's hunks
+		}
+		newCount += len(h.NewLines) - len(h.OldLines)
+	}
+	patch := ccRenderPatch(oldLines, newCount, text == "" || strings.HasSuffix(text, "\n"), newEnded, hunks)
+	if patch == nil {
+		return
+	}
+	if marked {
+		for _, h := range patch {
+			h := h.(map[string]any)
+			if h["oldStart"] != 1 {
+				continue
+			}
+			ls := h["lines"].([]string)
+			if len(ls) == 0 {
+				continue
+			}
+			first := ls[0]
+			ls[0] = first[:1] + bom + first[1:]
+			if first[0] != '-' {
+				continue // the first line stays: one line for both sides
+			}
+			for k, l := range ls {
+				if l[0] == '+' {
+					ls[k] = "+" + bom + l[1:]
+					break
+				}
+			}
+		}
+	}
+	res["structuredPatch"] = patch
+}
+
+// ccRenderPatch is structuredPatch: the hunks with up to 3 lines of
+// context from oldLines, the file's lines before. newCount is the
+// number of lines after; oldEnded and trailingNow say whether the text
+// before and after ends with a newline (a last line without one is
+// marked as diff does).
+func ccRenderPatch(oldLines []string, newCount int, oldEnded, trailingNow bool, hunks []ccEditHunk) []any {
+	const noNewlineMark = "\\ No newline at end of file"
 	const ctxLines = 3
 	// A hunk: 0-based starts and ends (exclusive), context included.
 	type span struct{ oldStart, oldEnd, newStart, newEnd int }
@@ -3301,7 +3419,7 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 			"newStart": cur.newStart + 1, "newLines": cur.newEnd - cur.newStart, "lines": lines})
 		cur, lines = nil, nil
 	}
-	for _, h := range c.Edit.Hunks {
+	for _, h := range hunks {
 		// The lines a hunk leaves as they were are context (Claude
 		// Code's line diff: "-alpha line", "+beta line", " second line").
 		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[0] == h.NewLines[0] {
@@ -3333,7 +3451,7 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		}
 		for k, l := range h.NewLines {
 			lines = append(lines, "+"+l)
-			if !trailingNow && cur.newEnd+k == len(newLines)-1 {
+			if !trailingNow && cur.newEnd+k == newCount-1 {
 				lines = append(lines, noNewlineMark)
 			}
 		}
@@ -3341,9 +3459,7 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		cur.newEnd += len(h.NewLines)
 	}
 	closeHunk()
-	if patch != nil {
-		res["structuredPatch"] = patch
-	}
+	return patch
 }
 
 // addModelUsage adds two modelUsage maps: the counts and costs add up,
