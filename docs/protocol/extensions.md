@@ -1137,7 +1137,7 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "transport": "stdio", "summary": "./tools/mcp --stdio",
   "status": "connected", "enabled": true, "approval": "approved", "error": "",
   "server_name": "test-server", "server_version": "1.0", "instructions": "",
-  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
+  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "annotation_title": "", "description": "Echo text", "read_only_hint": false}],
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
   "restarts": 0, "next_retry_at": "",

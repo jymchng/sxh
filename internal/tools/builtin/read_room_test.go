@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
-// TOOL-116: Read with allow_large in the room of its response, as
+// TOOL-138: Read with allow_large in the room of its response, as
 // Claude Code 2.1.358 (live, probes of 2026-12-29 on the recording
 // stub, whose count_tokens says 1000 + a quarter of the request body):
 // the text is counted with its line numbers; a file within the room

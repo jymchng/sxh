@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TOOL-116: the room of reads with allow_large is 70% of what is left
+// TOOL-138: the room of reads with allow_large is 70% of what is left
 // before compaction, rounded down, and the reads of one response share
 // it (Claude Code 2.1.358, live: 366883 tokens left give "room for
 // 256818 tokens"; after a read of 100468 tokens in the same response

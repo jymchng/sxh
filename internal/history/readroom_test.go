@@ -8,7 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
-// TOOL-116: the context when a response's calls run, as Claude Code
+// TOOL-138: the context when a response's calls run, as Claude Code
 // 2.1.358 measures it for the room of allow_large (live, probes q00,
 // q02, q05, t1, u1 to u3 and s8 of 2026-12-29; the room in each banner
 // is 70% of 367000 less this figure).
