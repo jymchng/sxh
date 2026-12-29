@@ -671,6 +671,10 @@ def cmd(text_, name, wait=None, timeout=20):
     if wait:
         st.append({"wait": wait, "timeout": timeout})
     return st + cap(name)
+# Allow rules, not bypass mode: Claude Code refuses that mode to root
+# ("--dangerously-skip-permissions cannot be used with root/sudo
+# privileges for security reasons"), and the probes are run as root here.
+TUISET = {"permissions": {"allow": ["Bash"]}}
 scenario("auto-tui", "The terminal: background rows, /tasks, /workflows, /goal, /loop", "ztu go", {"rules": [
     {"name": "kid-slow", "match": {"prompt": "ztukid slow"}, "reply": slow("slow kid done", 45000)},
     {"name": "kid", "match": {"prompt": "ztukid"}, "reply": text("kid done")},
@@ -680,7 +684,7 @@ scenario("auto-tui", "The terminal: background rows, /tasks, /workflows, /goal, 
     {"name": "s2", "match": {"prompt": "ztu go", "step": 2, "tools": True}, "reply": call("Bash", {"command": "sleep 60", "description": "a long sleep", "run_in_background": True})},
     {"name": "s3", "match": {"prompt": "ztu go", "step": 3, "tools": True}, "reply": text("ztu launched")},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
-    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    modes=["tui"], settings=TUISET, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "ztu launched", "timeout": 40}] + cap("rows", 2000)
         + cmd("/tasks", "tasks") + [{"key": "Escape"}, {"settle": 500}]
         + cmd("/workflows", "workflows") + [{"key": "Escape"}, {"settle": 500}]
@@ -699,7 +703,7 @@ scenario("auto-tui-cron", "The terminal: a cron job with an empty prompt fires",
     {"name": "s2", "match": {"prompt": "zce go", "step": 2, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": "   ", "recurring": False})},
     {"name": "s3", "match": {"prompt": "zce go", "step": 3, "tools": True}, "reply": text("zce made")},
     {"name": "any", "match": {}, "reply": text("zce fired answer")}]},
-    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    modes=["tui"], settings=TUISET, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "zce made", "timeout": 40}] + cap("made")
         + [{"wait": "zce fired answer", "timeout": 100}] + cap("fired", 4000),
     variants=[{"name": "plain"}])
@@ -709,7 +713,7 @@ scenario("auto-tui-interrupt", "The terminal: Escape while a foreground agent ru
     {"name": "s0", "match": {"prompt": "zin go", "last": "zin go", "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one", "run_in_background": False})},
     {"name": "n0", "match": {"last": "zin bg", "tools": True}, "reply": call("Agent", {"description": "Background helper", "prompt": "zinkid slow two", "run_in_background": True})},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
-    modes=["tui"], args=["--dangerously-skip-permissions"], settings={"daemon": {"permissions": {"allowBypass": True}}}, timeout=200, probe=True,
+    modes=["tui"], settings=TUISET, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 2500)
         + [{"key": "Escape"}] + cap("interrupted", 2500)
         + cmd("zin next", "next", wait="ok done")
