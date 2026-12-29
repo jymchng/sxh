@@ -383,14 +383,13 @@ func TestPrintModeAskRuleRefusalIsGeneric(t *testing.T) {
 
 // OWN-122: plan mode of a print-mode session (Claude Code 2.1.358,
 // live, parity run oddsettings/mode-plan): a Write is refused with
-// "Cannot write to <path> while in plan mode.", a shell command with
-// the words of auto mode without its check; outside print mode sxh's
-// own plan-mode sentence stays.
+// "Cannot write to <path> while in plan mode."; a shell command and
+// every call outside print mode keep sxh's own plan-mode sentence.
 func TestPrintModePlanRefusals(t *testing.T) {
 	ctx := context.Background()
 	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true})
 	req := newReq(map[string]string{configEntrypoint: entrypointPrint, "permission_mode": "plan"})
-	if ok, reason, err := svc.Check(ctx, req); err != nil || ok || reason != tools.Bare(tools.AutoNoCheckMessage("Bash")) {
+	if ok, reason, err := svc.Check(ctx, req); err != nil || ok || !strings.Contains(reason, PlanDenyReason("Bash")) {
 		t.Fatalf("shell command: %v %q %v", ok, reason, err)
 	}
 	req = newReq(map[string]string{configEntrypoint: entrypointPrint, "permission_mode": "plan"})

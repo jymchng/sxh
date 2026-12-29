@@ -374,11 +374,7 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	}
 	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
 	classify := s.classify
-	if classify == nil || (q.Mode == ModePlan && q.PrintMode) {
-		// Plan mode of a print-mode session: Claude Code 2.1.358 makes
-		// no classifier request there and tells the model that auto
-		// mode's check does not run for the session (live, parity run
-		// oddsettings/mode-plan).
+	if classify == nil {
 		// A plugin's tool.judge still hears the call (Claude Code 2.1.341:
 		// its next(e) answers ask, "No classifier runs for this session").
 		classify = func(context.Context, ClassifyRequest) (ClassifyResult, error) {

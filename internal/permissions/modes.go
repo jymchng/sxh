@@ -5,8 +5,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Mode is a session permission mode. It is daemon session state (session
@@ -89,19 +87,16 @@ func PlanDenyReason(tool string) string {
 }
 
 // planDenial is what Claude Code 2.1.358's print mode (-p) tells the
-// model about a call plan mode refuses (live, parity run
-// oddsettings/mode-plan, permissions.defaultMode "plan"): a Write or an
-// Edit "Cannot write to <path> while in plan mode.", a shell command the
-// words of auto mode without its check (no classifier request is made in
-// such a session). "" for the other tools and outside print mode: sxh's
-// PlanDenyReason is told.
+// model about a Write or an Edit plan mode refuses: "Cannot write to
+// <path> while in plan mode." (live, parity run oddsettings/mode-plan,
+// permissions.defaultMode "plan"). "" for the other tools and outside
+// print mode: sxh's PlanDenyReason is told. A shell command was refused
+// there in the words of auto mode without its check, which is the
+// gateway's doing (the stub does not pass Claude Code's server-side
+// check through), not plan mode's.
 func planDenial(q Query) string {
-	switch {
-	case !q.PrintMode:
-	case (q.Tool == "Write" || q.Tool == "Edit") && q.Path != nil && q.Path.Abs != "":
+	if q.PrintMode && (q.Tool == "Write" || q.Tool == "Edit") && q.Path != nil && q.Path.Abs != "" {
 		return "Cannot write to " + q.Path.Abs + " while in plan mode."
-	case isShellTool(q.Effects):
-		return tools.AutoNoCheckMessage(q.Tool)
 	}
 	return ""
 }
