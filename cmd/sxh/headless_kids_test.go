@@ -274,6 +274,33 @@ func TestSDKFollowsBackgroundAgent(t *testing.T) {
 			}
 		}
 	})
+	// oddagent/sdk-shell-close: the same for a command in the background
+	// that outlasts the wait.
+	t.Run("a background command, input closed", func(t *testing.T) {
+		user := filepath.Join(t.TempDir(), "settings.json")
+		if err := os.WriteFile(user, []byte(`{"permissions":{"allow":["Bash"]}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(settings.EnvUserFile, user)
+		h, done, closeIn := kidSDK(t)
+		h.fake.SetScript(&fake.Script{Rules: append([]fake.Rule{{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "call_9", Name: "Bash", Args: json.RawMessage(`{"command":"sleep 3; echo late","run_in_background":true}`)}}},
+			{Text: []string{"parent done"}},
+		}}}, kidScript("", true, 0).Rules...)})
+		h.send(foldUser("delegate", "u1", nil))
+		h.wait(result("parent done"))
+		closeIn()
+		if code := <-done; code != exitOK {
+			t.Fatalf("exit %d", code)
+		}
+		h.mu.Lock()
+		lines := append([]map[string]any(nil), h.lines...)
+		h.mu.Unlock()
+		got := kidKinds(lines, func(k string) bool { return strings.HasPrefix(k, "task_") || k == "result" || k == "init" })
+		if want := "init task_started result task_updated task_notification init result"; got != want {
+			t.Fatalf("lines %q, want %q", got, want)
+		}
+	})
 	t.Run("a second message while the agent works", func(t *testing.T) {
 		h, done, closeIn := kidSDK(t)
 		h.send(foldUser("delegate", "u1", nil))

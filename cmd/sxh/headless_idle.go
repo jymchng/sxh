@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -84,4 +85,37 @@ func (c *sdkCtl) queued() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.queue) > 0 || c.ended
+}
+
+// A run starts from a snapshot of its session, which tells nothing of
+// its background work (subagents, commands, monitors, workflows,
+// schedules): the state learns of it from the events. The runs of an
+// input stream therefore share one state, so that a later run (the next
+// message's, or the one between two messages) knows what an earlier run
+// saw start, and waits for it. A run that did not know gave up on an
+// agent that worked for longer than bgWaitGrace (found by repeating the
+// parity scenario oddagent on two cores).
+
+// streamState is the state of the run: the stream's, with shared true
+// when an earlier run used it, or a new one (print mode, share false).
+func (c *ccOut) streamState(share bool) (s *state.Session, shared bool) {
+	if c == nil || !share {
+		return state.New(), false
+	}
+	if c.state == nil {
+		c.state = state.New()
+		return c.state, false
+	}
+	return c.state, true
+}
+
+// backgroundEvent reports an event about background work, which a
+// snapshot does not carry.
+func backgroundEvent(typ string) bool {
+	for _, p := range []string{"subagent.", "process.", "monitor.", "workflow.", "schedule.", "mcp.task"} {
+		if strings.HasPrefix(typ, p) {
+			return true
+		}
+	}
+	return false
 }

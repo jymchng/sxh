@@ -63,6 +63,8 @@ rules += kid + slow
 rules += seq(N + " bg", [agent("oddagentchild: do the list")], "Started.")
 rules += seq(N + " fg", [agent("oddagentchild: do the list", run_in_background=False)], "Agent done.")
 rules += seq(N + " slow", [agent("oddagentslow: do the list")], "Started the slow one.")
+# A command in the background that outlasts the turn.
+rules += seq(N + " shell", [("Bash", {"command": "sleep 4; echo late", "run_in_background": True}, {})], "Shell started.")
 rules.insert(1, {"name": "second", "match": {"last": N + " second", "tools": True},
                  "reply": {"content": [{"type": "text", "text": "Second answer."}]}})
 
@@ -94,6 +96,12 @@ variants = [
     # The host closes its input while the agent works.
     {"name": "sdk-close", "prompt": N + " slow: go", "modes": ["sdk"],
      "sdk": INIT + [user(N + " slow: go", 1), RESULT, {"close": True}]},
+    # The same with a background command in place of the agent.
+    {"name": "sdk-shell", "prompt": N + " shell: go", "modes": ["sdk"],
+     "sdk": INIT + [user(N + " shell: go", 1), RESULT, {"wait": "Lead saw the agent finish", "timeout": 30},
+                    {"wait": '"type":"result".*"type":"result"', "timeout": 30}, {"sleep": 300}, {"close": True}]},
+    {"name": "sdk-shell-close", "prompt": N + " shell: go", "modes": ["sdk"],
+     "sdk": INIT + [user(N + " shell: go", 1), RESULT, {"close": True}]},
 ]
 s = {
     "name": "oddagent",

@@ -624,11 +624,9 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 	}
 	if e.Type == "subagent.started" {
 		// Its lines are written as they happen (headless_kids.go).
-		r.cc.stillRuns(p.Child, &e)
 		r.watchChild(ctx, s, p.Child, p.CallID)
 		return
 	}
-	r.cc.stillRuns(p.Child, nil)
 	r.forwardChild(ctx, p.Child, p.CallID, r.agentOf(s, p.Child))
 }
 
@@ -890,9 +888,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		return exitError
 	}
 	defer r.link.Detach(daemonlink.ExitReason(context.Background(), "other"), r.sid)
-	s := state.New()
+	// The runs of one input stream share their state (headless_idle.go).
+	s, shared := r.cc.streamState(r.followBG)
+	seenBefore := r.sdk.lastSeen()
 	s.Load(snap)
-	r.cc.tellRunning(s)
 	msgs := make(chan tea.Msg, 256)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -915,7 +914,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 		*r.setupFrom = -1
 	}
-	if last := r.sdk.lastSeen(); last > 0 && last < cursor && adoptID == "" && setupTo == 0 &&
+	if last := seenBefore; last > 0 && last < cursor && setupTo == 0 &&
 		(r.idle || (r.followBG && r.cc != nil && r.cc.bgEver)) {
 		// What happened since the run's last turn (or idle run) read
 		// its last event: between two runs of an input stream that
@@ -1220,9 +1219,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					continue
 				}
-				if ch := s.Apply(e); ch.Duplicate && r.cc.running(e) {
-					// Read again from before the snapshot, which did
-					// not tell the state of the agent (tellRunning).
+				if ch := s.Apply(e); ch.Duplicate && shared && e.Sequence > seenBefore && backgroundEvent(e.Type) {
+					// Behind the snapshot, and not read by an earlier
+					// run of the stream: the snapshot does not tell
+					// what it did to the background work.
 					s.ApplyEphemeral(e)
 				}
 				r.sdk.seen(e.Sequence)
