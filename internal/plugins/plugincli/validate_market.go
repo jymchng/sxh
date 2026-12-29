@@ -57,9 +57,22 @@ type marketReport struct {
 		Errors   []marketIssue `json:"errors"`
 		Warnings []marketIssue `json:"warnings"`
 	} `json:"manifest"`
-	Runs struct {
+	// Contents are the hooks files of the entries' folders that are not
+	// JSON, each a section of its own (Claude Code 2.1.358, live, text
+	// report; the member's JSON shape is the plugin report's, not seen
+	// for a marketplace).
+	Contents []marketContent `json:"contents,omitempty"`
+	Runs     struct {
 		Entries []marketEntryRuns `json:"entries"`
 	} `json:"runs"`
+}
+
+// marketContent is one file of an entry's folder with its errors.
+type marketContent struct {
+	File     string        `json:"file"`
+	Type     string        `json:"type"`
+	Errors   []marketIssue `json:"errors"`
+	Warnings []marketIssue `json:"warnings"`
 }
 
 // marketplaceTarget returns the marketplace manifest the argument names:
@@ -159,9 +172,27 @@ func validateMarketplace(file string, strict bool) marketReport {
 		var src string
 		if json.Unmarshal(e["source"], &src) == nil && strings.HasPrefix(src, "./") {
 			dir := filepath.Join(root, filepath.FromSlash(src))
+			// A hooks file that is not JSON, with or without a manifest
+			// beside it.
+			hf := filepath.Join(dir, "hooks", "hooks.json")
+			if msg := plugins.JSONFileProblem(hf); msg != "" {
+				r.Contents = append(r.Contents, marketContent{File: hf, Type: "hooks", Warnings: []marketIssue{},
+					Errors: []marketIssue{{Path: "json", Message: "Invalid JSON syntax: " + msg + ". At runtime this breaks the entire plugin load."}}})
+			}
 			if _, man := pluginTarget(dir); man != "" {
+				// The entry's version beside the manifest's.
+				var ev string
+				if json.Unmarshal(e["version"], &ev) == nil && ev != "" {
+					if mv := plugins.ManifestVersion(man); mv != "" && mv != ev {
+						rel, _ := filepath.Rel(root, man)
+						warnf(fmt.Sprintf("plugins[%d].version", i), fmt.Sprintf("Entry declares version %q but %s says %q. At install time, plugin.json wins (calculatePluginVersion precedence) — the entry version is silently ignored. Update this entry to %q to match.", ev, filepath.ToSlash(rel), mv, mv))
+					}
+				}
 				pr := plugins.Validate(dir)
 				for _, x := range pr.Errors {
+					if strings.HasPrefix(x, "hooks/hooks.json: json: ") && plugins.JSONFileProblem(hf) != "" {
+						continue // told in the file's own section
+					}
 					errorf(fmt.Sprintf("plugins[%d] plugin.json", i), x)
 				}
 				for _, x := range pr.Warnings {
@@ -175,7 +206,7 @@ func validateMarketplace(file string, strict bool) marketReport {
 	if m.Description == "" && m.Metadata.Description == "" && len(r.Manifest.Errors) == 0 {
 		r.Manifest.Warnings = append([]marketIssue{{Path: "description", Message: marketplaceNoDescription}}, r.Manifest.Warnings...)
 	}
-	r.Success = len(r.Manifest.Errors) == 0 && (!strict || len(r.Manifest.Warnings) == 0)
+	r.Success = len(r.Manifest.Errors) == 0 && len(r.Contents) == 0 && (!strict || len(r.Manifest.Warnings) == 0)
 	return r
 }
 
@@ -269,8 +300,16 @@ func writeMarketValidation(w io.Writer, r marketReport) {
 		}
 		fmt.Fprintln(w)
 	}
+	for _, c := range r.Contents {
+		fmt.Fprintf(w, "Validating %s: %s\n\n", c.Type, c.File)
+		fmt.Fprintf(w, "✘ Found %d error%s:\n\n", len(c.Errors), plural(len(c.Errors)))
+		for _, x := range c.Errors {
+			fmt.Fprintf(w, "  ❯ %s\n", line(x))
+		}
+		fmt.Fprintln(w)
+	}
 	switch {
-	case len(r.Manifest.Errors) > 0:
+	case len(r.Manifest.Errors) > 0 || len(r.Contents) > 0:
 		fmt.Fprintln(w, "✘ Validation failed")
 	case r.Strict && len(r.Manifest.Warnings) > 0:
 		fmt.Fprintln(w, "✘ Validation failed (--strict treats warnings as errors)")

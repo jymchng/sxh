@@ -71,4 +71,5 @@ cases print what they read from the request log themselves.
 | sk14 | live reload: `when_to_use` changed, two names as near |
 | sk15 | the unknown-command note for `/has_upper`, `/psk`, `/hel`, `/modle`, `/zz`, `/aab` with the skills of sk3 |
 | sk16 | frontmatter names with a tab, a space, a bidi mark, a zero-width space, angle brackets: `init` and the listing |
+| sk17 | sk15 without the skill whose folder has a space (only the model can call it): the count of the note (`32 more` for 33) |
 | mc11 | one local server (`internal/mcp/mcptest/mcpstub` of the repository) over SSE, streamable HTTP and WebSocket, and dead ports: `mcp add`, `add-json`, `list`, `get`, calls, a tool that arrives later; the server's request log |

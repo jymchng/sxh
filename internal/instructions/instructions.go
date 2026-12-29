@@ -565,7 +565,15 @@ func rulesUnder(rulesDir string, scope Scope) []File {
 func ruleFile(p string, scope Scope) File {
 	f := File{Path: p, Scope: scope}
 	if head, err := readHead(p, 8<<10); err == nil {
-		if meta, _ := ParseFrontmatter(head); meta != nil {
+		meta, _ := ParseFrontmatter(head)
+		if meta == nil && strings.HasPrefix(strings.TrimPrefix(head, "\ufeff"), "---") {
+			// A frontmatter that is never closed (or is longer than the
+			// head read here) is no frontmatter, and its lines are part
+			// of the rule's text; its `paths` still hold, so that a
+			// missing line does not make the rule apply everywhere.
+			meta, _ = ParseFrontmatter(strings.TrimRight(head, "\n") + "\n---\n")
+		}
+		if meta != nil {
 			f.Globs = ruleGlobs(expandRuleGlobs(meta["paths"]))
 		}
 	}

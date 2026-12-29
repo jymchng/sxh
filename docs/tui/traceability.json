@@ -8078,16 +8078,16 @@
     "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   },
   "EXT-37": {
-    "impl": "internal/plugins; internal/mcp/mcpcli; internal/mods",
-    "notes": "Claude Code 2.1.358; OWN-122. The `modules` member of `plugin validate --json` stays null.",
-    "status": "done",
-    "tests": "internal/plugins/plugincli: TestPluginCLI358, TestValidate358, TestValidateHooksModule358; internal/mcp/mcpcli: TestAdd358Texts, TestGetAndList358Texts, TestPendingAndDocument358Texts"
+    "impl": "internal/plugins; internal/mcp/mcpcli; internal/mods; internal/plugins/validate_cc.go (LoadIssues); internal/plugins/plugincli/validate_market.go; internal/plugins/market/ops.go (depOffElsewhere)",
+    "notes": "Claude Code 2.1.358; OWN-122. Not built: the `modules` member of `plugin validate --json` (only its empty shape was captured), plugins without plugin.json read in place, `entryDeclarations`.",
+    "status": "partial",
+    "tests": "internal/plugins/plugincli: TestPluginCLI358, TestValidate358, TestValidateHooksModule358; internal/mcp/mcpcli: TestAdd358Texts, TestGetAndList358Texts, TestPendingAndDocument358Texts, TestListIssuesAndMarketplaceWarnings358; internal/plugins/market: TestEnableWithDependencyOffAtAnotherScope"
   },
   "EXT-38": {
-    "impl": "internal/extensions (skills.go, commands.go, frontmatter.go yamlBroken); internal/extensions/module/skills.go, ops.go; internal/application/unknown_command.go (closestCommand), mentions.go",
-    "notes": "Claude Code 2.1.358; OWN-122. Not built: the note lists each listed name once (Claude Code repeats shadowed names and leaves out odd frontmatter names); the re-invocation note and the text are one block; `Skill(/name)` as the transcript header of a command.",
+    "impl": "internal/extensions (skills.go, commands.go, frontmatter.go yamlBroken); internal/extensions/module/skills.go, ops.go; internal/application/unknown_command.go (closestCommand), mentions.go; internal/extensions/module/skills.go (skillWrittenNames); internal/tools/builtin/skill.go (skill_command); internal/tui/transcript/tool_more.go",
+    "notes": "Claude Code 2.1.358; OWN-122. The note names skills as their frontmatter does and `Skill(/name)` heads a finished call of a custom command. Not built: the re-invocation note and the text are one block (design sent to the integration owner); a command whose name a skill's written name takes is listed once.",
     "status": "partial",
-    "tests": "internal/extensions/module: TestSkillNamesAndOrder358; internal/extensions: TestSkillNames358; cmd/sxh: TestSlashOrder358; internal/application: TestUnknownCommandClosest; internal/extensions: TestFrontmatterThatIsNotYAML"
+    "tests": "internal/extensions/module: TestSkillNamesAndOrder358; internal/extensions: TestSkillNames358; cmd/sxh: TestSlashOrder358; internal/application: TestUnknownCommandClosest; internal/extensions: TestFrontmatterThatIsNotYAML; internal/extensions/module: TestUnknownCommandNoteNames, TestSkillResultMarksACommand; internal/tui/transcript: TestOtherToolLines"
   },
   "EXT-39": {
     "impl": "internal/permissions/skill_names.go (matchSkillRule), service.go (SkillDeniedByRule); internal/extensions/module/settings_policy.go (withSessionSettings), skills.go (overrideHides)",
@@ -8178,5 +8178,11 @@
     "notes": "A user's /goal clear that cleared a goal leaves Claude Code's record for the model, as context items that wait for a running turn's end (knowledge 06; docs/protocol/schedules.md); OWN-122",
     "status": "done",
     "tests": "internal/server: TestE1GoalClearLeavesARecord"
+  },
+  "EXT-44": {
+    "impl": "internal/extensions/frontmatter.go (restrictionsOf, yamlBroken); internal/agents/definition.go (brokenRestrictions, list); internal/instructions/text.go, instructions.go (ruleFile)",
+    "notes": "OWN-122, owner's rule of 2026-12-29: matching Claude Code never lifts a restriction somebody wrote (docs/differences-from-cc.md, \"Restrictions of a malformed frontmatter stay\").",
+    "status": "done",
+    "tests": "internal/extensions: TestBrokenFrontmatterKeepsRestrictions, TestBrokenFrontmatterKeepsNarrowingKeys, TestFrontmatterThatIsNotYAML; internal/agents: TestMalformedAgentKeepsRestrictions; internal/instructions: TestMalformedRuleKeepsItsPaths"
   }
 }

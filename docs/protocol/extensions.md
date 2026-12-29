@@ -802,7 +802,7 @@ command of an enabled plugin.
 | Effects | `read` |
 | Input | Claude Code's `{"skill": string (required), "args": string}`; the older `name` and `arguments` are still read |
 | Output | `Launching skill: <name>`, followed in the same message by the skill's content, `Base directory for this skill: <dir>\n\n<body>` (a command of a plugin: the rendered template) |
-| Result data | `{name, dir, path, skill_tools?}` (`skill_tools`: how many `allowed-tools` the skill has) |
+| Result data | `{name, dir, path, skill_tools?, skill_command?}` (`skill_tools`: how many `allowed-tools` the skill has; `skill_command`: the name is a custom command's) |
 
 `tools.list` (the daemon-wide catalogue) lists `Skill`; MCP tools depend on
 the workspace and only appear in the tools a session offers the model.

@@ -47,10 +47,15 @@ func TestOtherToolLines(t *testing.T) {
 		id := fmt.Sprintf("cs%d", i)
 		run(id, "Skill", map[string]any{"skill": id}, "Launching skill: "+id, map[string]any{"skill_tools": n})
 	}
+	// A custom command has its slash; a skill does not (2.1.358, live).
+	run("cc1", "Skill", map[string]any{"skill": "latecmd"}, "Launching skill: latecmd", map[string]any{"skill_command": true})
+	run("cc2", "Skill", map[string]any{"skill": "two"}, "Launching skill: two")
 	o := opts()
 	o.Clock = anim.Clock24()
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
+		"● Skill(/latecmd)\n  ⎿ \u00a0Loaded skill",
+		"● Skill(two)\n  ⎿ \u00a0Loaded skill",
 		"● Skill(review)\n  ⎿ \u00a0Loaded skill",
 		"● Skill(cs0)\n  ⎿ \u00a0Loaded skill · 1 tool allowed",
 		"● Skill(cs1)\n  ⎿ \u00a0Loaded skill · 3 tools allowed",
