@@ -240,3 +240,13 @@ func TestDispatchedJobStaysAJob(t *testing.T) {
 		t.Fatalf("enter on the job's row: %#v", m)
 	}
 }
+
+// Claude Code 2.1.358 (live): the header's folder reads `~/ws/proj`
+// under the home directory. sxh drew the whole path.
+func TestHeaderFolderUnderHome(t *testing.T) {
+	h, e := newHub(Options{Workspace: "/home/ana/ws/proj", Home: "/home/ana"})
+	out := plain(h.View(e, 120, 40))
+	if !strings.Contains(out, "~/ws/proj") || strings.Contains(out, "/home/ana/ws/proj") {
+		t.Fatalf("the header's folder:\n%s", out)
+	}
+}

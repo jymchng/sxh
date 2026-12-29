@@ -330,6 +330,9 @@ type Options struct {
 	// (not from one it opened from a hub): Claude Code's notice `Your
 	// session moved to the background` shows.
 	Moved bool
+	// Home is the user's home directory, for the `~` form of the
+	// header's folder.
+	Home string
 	// MovedAt is when this client first opened the view from that
 	// session: Claude Code's job of a session starts when the session
 	// moves to the background, and its row's age counts from then
@@ -3450,7 +3453,9 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) (head []string, nh, nn int) {
 		}
 		texts := []string{product}
 		ns := h.newSessionsText(sep, tw)
-		cwd := nonEmpty(h.def.Workspace, h.o.Workspace)
+		// The folder under the home directory reads `~/ws/proj`, as in
+		// Claude Code 2.1.358 (live); sxh drew the whole path.
+		cwd := term.HomeRel(nonEmpty(h.def.Workspace, h.o.Workspace), h.o.Home)
 		ownRow := cwd != "" && term.Width(h.newSessionsFull(sep))+3+term.Width(cwd) > tw
 		switch {
 		case cwd == "":
@@ -4261,9 +4266,9 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	if u == nil {
 		u = e.Usage
 	}
-	if w > 100 && u != nil && u.Total() > 0 {
-		right = append(right, th.Render(theme.Subtle, anim.FormatTokens(u.Total())+" tok"))
-	}
+	// No token count: Claude Code's rows have none (2.1.358, live: name,
+	// activity and age at every width) and no requirement asks for one;
+	// the cost stays (HUB-05).
 	if w > 100 {
 		if c := costText(u); c != "" {
 			right = append(right, th.Render(theme.Subtle, c))
