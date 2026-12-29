@@ -8077,7 +8077,6 @@
     "status": "done",
     "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   },
-<<<<<<< HEAD
   "HEAD-36": {
     "impl": "internal/settings/keys.go (lowerCaseToolProblem); cmd/sxh/profile.go (warnSkippedRules, writeSkippedEntries); internal/tui/app/cmd_status.go (Found invalid entries in)",
     "notes": "Settings entries that are skipped are told as Claude Code tells them: the block on stderr under -p (deny and ask rules in json and stream-json too), the /status line, lower-case tool names skipped; OWN-122",
@@ -8095,7 +8094,7 @@
     "notes": "An MCP server still connecting, or that ran into the start limit, is told to the model as still connecting, then as failed with Claude Code's CONNECT_TIMEOUT line; a hidden tool's call with refused input draws Claude Code's row; OWN-122",
     "status": "done",
     "tests": "internal/extensions/module: TestStartTimedOutIsStillConnecting, TestFailedServersStep; internal/tui/transcript: TestHiddenToolInvalidParametersRow"
-=======
+  },
   "BG-39": {
     "impl": "internal/tools/builtin/cron.go (otherOneShots, the empty prompt); internal/scheduler/scheduler.go (CreateSpec.EmptyPrompt, EmptyPromptText), human.go; internal/schedtext/schedtext.go (HumanOnce)",
     "notes": "CronCreate takes an empty prompt and its run sends \"(no content)\"; a one-shot task's schedule is worded \"Once at 9:00 AM\" or is the expression itself; the answer for a new one-shot task names the session-only one-shot tasks that wait. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/06-agents-and-background.md, \"In the terminal\"); OWN-122",
@@ -8113,6 +8112,5 @@
     "notes": "After /compact: one blank line before the sentence on the kept messages, no note for a file the kept messages read, the second summary request still forks the conversation, the compaction prompt stands before trailing system messages. Claude Code 2.1.358, side by side (docs/cc-parity/knowledge/12-compaction.md); OWN-122",
     "status": "done",
     "tests": "internal/history: TestSummaryTextKeptAfterACompactCommand, TestStartsWithIgnoresNotesAndUserContext, TestFilesReadInKeptMessages, TestForkSummaryPromptBeforeTrailingSystemMessages"
->>>>>>> 74c101979
   }
 }
