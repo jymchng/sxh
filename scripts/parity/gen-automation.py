@@ -736,19 +736,33 @@ cronprobe("auto-tui-cron1", [""])
 cronprobe("auto-tui-cron2", ["   "])
 cronprobe("auto-tui-cron3", ["zcx one", "", "zcx two"])
 
+scenario("auto-cron-more", "Cron tools: how a schedule is worded, and the one-shot tasks named after a new one", "zcm go", seq("zcm go", [
+    LOAD("CronCreate", "CronList", "CronDelete"),
+    C(cron="* * * * *", prompt="zcm every"),
+    C(cron="*/5 * * * *", prompt="zcm a", recurring=False),
+    C(cron="0 9 * * *", prompt="zcm b " + "long " * 50 + "\nsecond line", recurring=False),
+    C(cron="*/7 * * * *", prompt="zcm rec"),
+    C(cron="0 10 * * *", prompt="zcm durable once", recurring=False, durable=True),
+    C(cron="0 11 * * 1-5", prompt="zcm c", recurring=False),
+    C(cron="0 * * * *", prompt="", recurring=False),
+    C(cron="15 * * * *", prompt="zcm d", recurring=True, durable=True),
+    ("CronList", {}),
+]), args=["--allowedTools", "Bash,CronCreate,CronList,CronDelete"], timeout=150, probe=True)
+
 # Agents start in the background in the terminal (both programs), so
 # there is no foreground agent to interrupt: Escape stops the main turn
 # while the agent goes on, and the agent is stopped from /tasks.
 scenario("auto-tui-interrupt", "The terminal: Escape while an agent runs, and an agent stopped from /tasks", "zin go", {"rules": [
-    {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 90000)},
-    {"name": "s0", "match": {"prompt": "zin go", "step": 0, "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one"})},
-    {"name": "s1", "match": {"prompt": "zin go", "step": 1, "tools": True}, "reply": slow("zin main slow", 25000)},
+    {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 170000)},
+    {"name": "s0", "match": {"prompt": "zin go", "last": "zin go", "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one"})},
+    {"name": "two", "match": {"last": "zin two", "tools": True}, "reply": slow("zin main slow", 30000)},
     {"name": "last", "match": {"last": "zin last", "tools": True}, "reply": text("zin end")},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
     modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
-    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 3000)
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "ok done", "timeout": 40}] + cap("running", 1000)
+        + [{"type": "zin two"}, {"settle": 400}, {"key": "Enter"}] + cap("main-busy", 4000)
         + [{"key": "Escape"}] + cap("interrupted", 2500)
-        + cmd("/tasks", "tasks") + [{"key": "x"}] + cap("tasks-x", 2000) + [{"key": "Escape"}, {"settle": 500}] + cap("after-stop", 2500)
+        + cmd("/tasks", "tasks") + [{"key": "x"}] + cap("tasks-x", 2500) + [{"key": "Escape"}, {"settle": 500}] + cap("after-stop", 3000)
         + cmd("zin last", "last", wait="zin end") + cap("end", 3000),
     variants=[{"name": "plain"}])
 

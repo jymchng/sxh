@@ -559,8 +559,8 @@ func TestGoalChecksCapped(t *testing.T) {
 		}
 		// The ninth check counts, and its feedback is kept for the
 		// model (Claude Code 2.1.358, live, probe auto-tui-goal).
-		if p["iterations"] != 9 {
-			t.Fatalf("goal.paused counts %v checks", p["iterations"])
+		if p["iterations"] != 9 || h.store.last(EventEvaluated)["iteration"] != 9 {
+			t.Fatalf("goal.paused counts %v checks, goal.evaluated %v", p["iterations"], h.store.last(EventEvaluated)["iteration"])
 		}
 		if len(h.notes) != 1 || !strings.Contains(h.notes[0], "Stop hook feedback:\n[say hi]: no") || !strings.HasPrefix(h.notes[0], "<system-reminder>") {
 			t.Fatalf("kept feedback: %q", h.notes)

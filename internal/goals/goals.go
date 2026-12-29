@@ -729,6 +729,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		// (Claude Code 2.1.358, live, probe auto-tui-goal: nine
 		// feedback messages in the conversation, "9 turns" in /goal).
 		g.Iterations++
+		evalPayload["iteration"] = g.Iterations // what /goal shows as its turns
 		if s.deps.Note != nil {
 			if err := s.deps.Note(ctx, g.SessionID, end.TurnID, hookfeedback.Reminder(FeedbackText(g.Condition, reason))); err != nil {
 				s.log.Warn("goals: keep the last feedback", "session", g.SessionID, "err", err)
