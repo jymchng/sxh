@@ -93,6 +93,10 @@ func TestSandboxPrintShapes(t *testing.T) {
 		{"sxh requested permissions to write to /w/new.txt, but you haven't granted it yet.", "", ""},
 		{"Run outside of the sandbox", "sandboxOverride", ""},
 		// The seventh round of the requests area (parity run oddguard).
+		// The ninth round (parity scenario oddrefuse): nobody is asked.
+		{noSurfaceLead + " — nobody can answer a permission prompt here — so it was denied automatically. …", "asyncAgent", "no approval surface in this session; permission request denied automatically"},
+		{noSurfaceLead + ": the setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. …", "asyncAgent", "no approval surface in this session; permission request denied automatically"},
+		{"Permission to use Write has been denied. " + childDeniedAdvice, "asyncAgent", "Permission prompts are not available in this context"},
 		{"Parse error", "other", "Parse error"},
 		{"A nested command in this command can't be checked before it runs", "other", "A nested command in this command can't be checked before it runs"},
 		{"find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it", "other", "find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it"},
@@ -198,6 +202,23 @@ func TestSearchToolUseResult(t *testing.T) {
 		want := strings.ReplaceAll(c.want, "\n", `\n`)
 		if string(got) != want {
 			t.Errorf("%s %s:\n got %s\nwant %s", c.tool, c.in, got, want)
+		}
+	}
+}
+
+// The advice of a refusal nobody was asked about, as tool_result_meta's
+// denial_words gives it (Claude Code 2.1.358, live, parity scenario
+// oddrefuse); none for the refusal of dontAsk mode or a plain reason.
+func TestNoSurfaceAdvice(t *testing.T) {
+	for msg, want := range map[string]string{
+		noSurfaceLead + ": the setting permissions.denyInsteadOfPrompting is on, …":                             noSurfaceLead,
+		noSurfaceLead + " — nobody can answer a permission prompt here — …":                                     noSurfaceLead,
+		"Permission to use Bash has been denied. " + childDeniedAdvice:                                          childDeniedAdvice,
+		"Permission to use Bash has been denied because sxh is running in don't ask mode. " + childDeniedAdvice: "",
+		"sxh requested permissions to write to /w/new.txt, but you haven't granted it yet.":                     "",
+	} {
+		if got := noSurfaceAdvice(msg); got != want {
+			t.Errorf("%q: advice %q, want %q", msg, got, want)
 		}
 	}
 }

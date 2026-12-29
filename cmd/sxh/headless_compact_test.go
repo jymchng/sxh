@@ -193,6 +193,36 @@ func TestStreamJSONHeldResult(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.358 (live, parity runs oddrefuse/sub-pp and mate-pp):
+// the calls refused to a background agent are in the permission_denials
+// of the held result that waited for it, not in the next result's.
+func TestHeldResultTakesTheAgentsDenials(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), waitBackground: true}
+	r.cc.initDone = true
+	r.cc.holdResult = true
+	own := ccDenial{ToolName: "Write", ToolUseID: "c0", ToolInput: json.RawMessage(`{}`)}
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first"), Denials: []ccDenial{own}})
+	// The next result was built with the main conversation's denial and
+	// the agent's two.
+	sub := []ccDenial{{ToolName: "Bash", ToolUseID: "c1", ToolInput: json.RawMessage(`{}`)}, {ToolName: "Edit", ToolUseID: "c2", ToolInput: json.RawMessage(`{}`)}}
+	r.cc.subAdded = len(sub)
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second"), Denials: append([]ccDenial{own}, sub...)})
+	got := map[string]int{}
+	for _, m := range ndjson(t, out.String()) {
+		if m["type"] == "result" {
+			d, ok := m["permission_denials"].([]any)
+			if !ok {
+				t.Fatalf("%v: permission_denials %v", m["result"], m["permission_denials"])
+			}
+			got[fmt.Sprint(m["result"])] = len(d)
+		}
+	}
+	if got["first"] != 3 || got["second"] != 1 {
+		t.Fatalf("permission_denials %v, want first 3, second 1", got)
+	}
+}
+
 func ptr(s string) *string { return &s }
 
 // Claude Code 2.1.351 (parity harness errors/auth.stream-json): the API
