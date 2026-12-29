@@ -287,10 +287,10 @@ type recapState struct {
 	// jobEnd: the last turn ended in a background job this client has
 	// open while its terminal was out of focus (recapJob): the recap is
 	// due at once and after one prompt.
-	jobEnd bool
-	running     bool
-	failures    int
-	shown       int
+	jobEnd   bool
+	running  bool
+	failures int
+	shown    int
 }
 
 func recapUI(m *Model) *recapState { return feature[recapState](m, "away_summary") }
