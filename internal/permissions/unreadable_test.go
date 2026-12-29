@@ -194,6 +194,14 @@ func TestUnreadableNeverAllowsMore(t *testing.T) {
 			for _, cmd := range list {
 				for name, rs := range unreadableRuleSets(t, cmd) {
 					before, after := both(q(mode, "Bash", shellFx, cmd), rs)
+					if findAction(cmd) != "" {
+						// A find that deletes runs under a rule on the
+						// whole tool only: stricter under the others.
+						if rank[after.Effect] < rank[before.Effect] {
+							t.Errorf("%s, %s, %q: %s before, %s now", mode, name, cmd, before.Effect, after.Effect)
+						}
+						continue
+					}
 					if after.Effect != before.Effect || after.Reason != before.Reason || after.Floor != before.Floor {
 						t.Errorf("%s, %s, %q: %s (%q) before, %s (%q) now", mode, name, cmd, before.Effect, before.Reason, after.Effect, after.Reason)
 					}
