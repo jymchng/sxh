@@ -223,6 +223,28 @@ func TestHeldResultTakesTheAgentsDenials(t *testing.T) {
 	}
 }
 
+// A subagent's refused call: its permission_denied line says why nobody
+// was asked, and a refused Edit is recorded with Claude Code's
+// normalized input (2.1.358, live, parity run oddrefuse/sub-pp).
+func TestChildDeniedLineAndInput(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true, cc: newCCOut("ses-1")}
+	r.cc.initDone = true
+	cs := state.New()
+	cs.Apply(itemEvent(daemonlink.NewFake(), "it-1", state.ItemToolCall, map[string]any{"call_id": "e1", "name": "Edit",
+		"arguments": map[string]any{"file_path": "/w/notes.txt", "old_string": "a", "new_string": "b"}}))
+	msg := "Permission to use Edit has been denied. " + childDeniedAdvice
+	r.ccChildDenied(cs, "child-1", "e1", ccPendingDenial{tool: "Edit"}, msg)
+	if len(r.cc.subDenials) != 1 || !strings.Contains(string(r.cc.subDenials[0].ToolInput), `"replace_all":false`) {
+		t.Fatalf("denial %+v", r.cc.subDenials)
+	}
+	lines := ndjson(t, out.String())
+	if len(lines) != 1 || lines[0]["decision_reason_type"] != "asyncAgent" || lines[0]["decision_reason"] != "Permission prompts are not available in this context" ||
+		lines[0]["agent_id"] != "child-1" || lines[0]["message"] != msg {
+		t.Fatalf("line %v", lines)
+	}
+}
+
 func ptr(s string) *string { return &s }
 
 // Claude Code 2.1.351 (parity harness errors/auth.stream-json): the API

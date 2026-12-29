@@ -1699,6 +1699,11 @@ func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d cc
 			name, input = n, in
 		}
 	}
+	if name == "Edit" && editInputComplete(input) {
+		// Claude Code's normalized Edit input, as in the agent's
+		// tool_use (2.1.358, live, oddrefuse/sub-pp).
+		input = withDefault(input, "replace_all", false)
+	}
 	c.subDenials = append(c.subDenials, ccDenial{ToolName: name, ToolUseID: callID, ToolInput: input})
 	if message == "" {
 		message = d.reason

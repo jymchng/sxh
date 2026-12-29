@@ -155,11 +155,21 @@
  {
   "id": "b-sub-reminders",
   "class": "b",
-  "run": "^((agentbg|guide)\\.tui|oddrefuse/sub-tuiset\\.tui)$",
+  "run": "^(agentbg|guide)\\.tui$",
   "where": "sub#",
   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
   "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
   "note": "Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-sub-reminders-oddrefuse",
+  "class": "b",
+  "run": "^oddrefuse/sub-tuiset\\.tui$",
+  "where": "paritychild",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
+  "note": "Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions. The same in the subagent of oddrefuse/sub-tuiset, whose requests the stub names paritychild.",
   "location": "internal/application/agents_handback.go"
  },
  {
